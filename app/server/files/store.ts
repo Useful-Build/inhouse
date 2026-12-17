@@ -189,6 +189,9 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       return { rows, last: found.length > q.limit && lastRow ? { atMs: lastRow.at_ms, id: lastRow.id } : null }
     },
 
+    /** The listed files with these ids (deleted or not), by id: an id the Library doesn't list is absent. */
+    byIds: resolve,
+
     /** One listed file (deleted or not), or null. */
     async byId(id: string): Promise<LibraryRow | null> {
       return (await resolve([id])).get(id) ?? null

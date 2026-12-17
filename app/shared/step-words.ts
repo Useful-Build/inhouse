@@ -29,6 +29,7 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   // The Library tools (server/mcp/tools/library).
   library_search: 'Searching your Library',
   library_get: 'Opening a file from your Library',
+  library_delete: 'Asking to delete files from your Library',
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */

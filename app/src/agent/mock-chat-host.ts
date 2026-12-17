@@ -39,4 +39,6 @@ export interface Host {
   loadActions(): Promise<MockActions>
   questionAsked(): void
   loadedActions(): MockActions | null
+  /** The demo Library's live files among these ids, as a delete card lists them (one that is deleted or unknown is left out). */
+  libraryCardFiles(ids: readonly string[]): import('../../shared/contract/questions').LibraryDeleteCard['files']
 }

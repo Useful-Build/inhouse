@@ -1,0 +1,203 @@
+// Delete from chat (`library_delete`), on the real turn engine, D1 and R2: the deferral makes the card, the person
+// answers it through the questions flow, and the call that runs again on the resume deletes. (The tool's own cases are
+// in mcp/tools/library/tools.test.ts.) Ways it could fail, written first:
+//  1. the card doesn't hold the files as the Library lists them (a name, type, size or revision is off), shows the
+//     revisions to the browser, or isn't asked of the chat's own person;
+//  2. a card is made for a file that isn't a live Library file (deleted, a chat's attachment, unknown), for an input the
+//     tool would refuse, or in a routine's chat; or the chat is left waiting on a card nobody can see;
+//  3. a file is deleted before the person's Delete: when the card is made, while it is open, on Keep, on own words, or
+//     at its expiry;
+//  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's.
+import { env } from 'cloudflare:workers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { RunEventBody } from '../../shared/protocol/index.ts'
+import type { SendTurnResult } from '../../shared/contract/runs.ts'
+import { QuestionSchema } from '../../shared/contract/questions.ts'
+import { openStores } from '../db/stores.ts'
+import type { Refusal } from '../do/brand-agent/ports.ts'
+import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
+import type { ToolResult } from '../mcp/server/tool.ts'
+import { SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import type { Harness } from '../testing/brand-agent/core-harness.ts'
+import { questionWaits, waitingQuestionOf } from './agent.ts'
+import { questionOnDeferred } from './ask.ts'
+import { answerQuestion } from './flow.ts'
+import type { QuestionAgent } from './flow.ts'
+import { DELETE_OPTIONS, LIBRARY_DELETE_TOOL, deleteQuestion } from './library-delete.ts'
+import { questionStore } from './store.ts'
+import { QUESTION_TTL_MS, libraryDeleteOf, toQuestion } from './types.ts'
+
+const db = env.DB
+const bucket = env.FILES
+const store = questionStore({ db })
+const library = openStores(env).library
+const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+  return r
+}
+const qid = (turnId: string) => `q_${turnId.slice(2)}`
+const resumes = (h: Harness, id: string) => h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turns WHERE client_key = ?', `resume_${id}`).one().n
+const agentOf = (h: Harness): QuestionAgent => ({ waits: async ids => questionWaits(h.sql, ids), resume: (c, q) => h.core.resumeDeferred(c, 'allow', q) })
+const at = (h: Harness, actorId: string) => ({ actorId, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now })
+
+beforeAll(async () => {
+  for (const [id, role] of [['m_dother', 'member'], ['m_dadmin', 'admin']]) {
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, created_at_ms) VALUES (?, 'person', ?, 'active', 0)").bind(id, role).run()
+  }
+})
+
+let n = 0
+/** A team upload through the Library's own store (route 63's). */
+async function upload(by: string, name: string, body: string): Promise<string> {
+  await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, created_at_ms) VALUES (?, 'person', 'member', 'active', 0)").bind(by).run()
+  const bytes = new TextEncoder().encode(body)
+  const request = new Request('https://brand.example.test/u', { method: 'POST', headers: { 'Content-Length': String(bytes.length) }, body: bytes })
+  const saved = await library.upload({ name, request, sha256: undefined, at: { actorId: by, requestId: `req-${crypto.randomUUID()}`, nowMs: 10 + ++n } })
+  if (!('ok' in saved)) throw new Error(saved.refused)
+  return saved.ok.id
+}
+/** A person's message in `chatId` whose run defers `library_delete` with `input`; the hook runs. Returns the asking turn. */
+async function askDelete(h: Harness, chatId: string, owner: string, input: unknown, toolUseId = 'tu_delete') {
+  const a = ok(await h.submit(chatId, `key-d-${String(++n).padStart(6, '0')}`, { member: owner }))
+  await settle()
+  const deferred: RunEventBody = { type: 'deferred', toolUseId, toolName: LIBRARY_DELETE_TOOL, input }
+  h.push(a.turnId, ev.started(), deferred, ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+  await h.tick(SEC)
+  return a
+}
+/** The resume the deferral took for a card it didn't show, played to its end. */
+async function finishResume(h: Harness, id: string) {
+  const r = h.turns().find(t => t.client_key === `resume_${id}`)!
+  h.push(r.turn_id, ev.started(), ev.text('no card'), ev.checkpoint(3, 'u3', 2), ev.success(), ev.released({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }))
+  await settle()
+}
+/** The call the SDK runs again on the resume: the same tool-use id, in the same chat, as the chat's person. */
+function rerun(h: Harness, chatId: string, owner: string, fileIds: string[], toolUseId = 'tu_delete'): Promise<ToolResult> {
+  const tool = TOOL_HANDLERS.get('library_delete')!
+  return tool.call(tool.input.parse({ file_ids: fileIds }), {
+    memberId: owner, chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: h.clock.now, requestId: `req-${crypto.randomUUID()}`, toolUseId,
+  }, { db, bucket })
+}
+const live = async (ids: string[]) => (await Promise.all(ids.map(id => library.live(id)))).flatMap(r => (r ? [r.id] : []))
+
+describe('the card (failure 1)', () => {
+  it("a Member's own chat: one card listing the files as the Library has them, Delete and Keep, nothing deleted by asking", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-card', 'm_dmember')
+    const a1 = await upload('m_dother', 'Old price list (1).csv', 'sku,price\nA,1\n')
+    const a2 = await upload('m_dmember', '<img src=x onerror=alert(1)>.md', '# x\n')
+    const a = await askDelete(h, 'c-del-card', 'm_dmember', { file_ids: [a1, a2] })
+    const row = (await store.get(qid(a.turnId)))!
+    expect(row).toMatchObject({ asked_of: 'm_dmember', asked_as: 'owner', question: 'Delete these 2 files from the Library?', options_json: JSON.stringify(DELETE_OPTIONS), state: 'open', connect_json: null })
+    expect(deleteQuestion(1)).toBe('Delete this file from the Library?')
+    expect(libraryDeleteOf(row)).toEqual({
+      files: [{ id: a1, name: 'Old price list (1).csv', type: 'CSV', size: '14 B', rev: 1 }, { id: a2, name: '<img src=x onerror=alert(1)>.md', type: 'MD', size: '4 B', rev: 1 }],
+    })
+    // What the browser gets: the names as plain text in their own field, and no revision.
+    const shown = toQuestion(row)
+    expect(QuestionSchema.parse(shown)).toEqual(shown)
+    expect(shown).toMatchObject({ chatId: 'c-del-card', options: ['Delete', 'Keep'] })
+    expect(shown.libraryDelete).toEqual({ files: [{ id: a1, name: 'Old price list (1).csv', type: 'CSV', size: '14 B' }, { id: a2, name: '<img src=x onerror=alert(1)>.md', type: 'MD', size: '4 B' }] })
+    expect(shown.connect).toBeUndefined()
+    expect(waitingQuestionOf(h.sql, 'c-del-card')).toBe(row.id)
+    expect(resumes(h, row.id)).toBe(0)
+    expect(await live([a1, a2])).toEqual([a1, a2])
+  }))
+})
+
+describe('no card (failure 2)', () => {
+  it('a file that is not a live Library file, or an input the tool would refuse: no card, and the call runs again at once to say why', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-none', 'm_dmember2')
+    const good = await upload('m_dmember2', 'keep me.csv', 'k,1\n')
+    const gone = await upload('m_dmember2', 'gone already.csv', 'g,1\n')
+    expect(await library.delete([{ id: gone, ifRev: 1 }], at(h, 'm_dmember2'))).toHaveProperty('ok')
+    const unknown = `f_${'Z'.repeat(22)}`
+    for (const input of [
+      { file_ids: [good, gone] }, { file_ids: [unknown] }, { file_ids: [good, good] }, { file_ids: [] }, { file_ids: ['not-an-id'] },
+      { file_ids: Array.from({ length: 26 }, (_, i) => `f_${String(i).padStart(22, 'A')}`) }, { file_ids: [good], confirmed: true }, {},
+    ]) {
+      const a = await askDelete(h, 'c-del-none', 'm_dmember2', input)
+      expect(await store.get(qid(a.turnId)), JSON.stringify(input).slice(0, 60)).toBeNull()
+      expect(resumes(h, qid(a.turnId))).toBe(1)
+      expect(waitingQuestionOf(h.sql, 'c-del-none')).toBeNull()
+      await finishResume(h, qid(a.turnId))
+    }
+    // The call that runs again names the file that isn't there, and deletes nothing.
+    const said = await rerun(h, 'c-del-none', 'm_dmember2', [good, gone])
+    expect(said.structuredContent).toMatchObject({ error: 'not_found' })
+    expect(said.content[0]!.text).toContain(`"${gone}" isn't a file in the Library now`)
+    expect(await live([good])).toEqual([good])
+  }))
+
+  it("a routine's chat: no card, whoever made the routine", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-routine', 'm_dmember3')
+    const f = await upload('m_dmember3', 'routine wants this gone.csv', 'r,1\n')
+    const turn = ok(await h.submit('c-del-routine', 'key-d-routine', { member: 'm_dmember3' }))
+    await settle()
+    // A routine's chat is owned by the system member: the same deferral, read directly.
+    const resumed: string[] = []
+    await questionOnDeferred({ questionId: 'q_RoutineDeleteRoutine01', chatId: 'c-del-routine', turnId: turn.turnId, runId: turn.runId, ownerId: 'm_system', toolUseId: 'tu_r', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: [f] } },
+      { env, nowMs: h.clock.now, sql: h.sql, scheduler: h.sched, agent: h.core, resumeDeferred: async (_c: string, d: string, q: string) => { resumed.push(`${d}:${q}`); return { refused: { code: 'not_found' } } } } as never)
+    expect(resumed).toEqual(['deny:q_RoutineDeleteRoutine01'])
+    expect(await store.get('q_RoutineDeleteRoutine01')).toBeNull()
+    expect(await live([f])).toEqual([f])
+  }))
+})
+
+describe("the person's answer (failures 3 and 4)", () => {
+  it('own words are refused and the card stays open; Delete resumes the turn once, and the call run again deletes the listed files', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-yes', 'm_dmember4')
+    const ids = [await upload('m_dother', 'q3 report.csv', 'a,1\n'), await upload('m_dmember4', 'q3 report copy.csv', 'a,1\n')]
+    const other = await upload('m_dmember4', 'q4 report.csv', 'b,1\n')
+    const a = await askDelete(h, 'c-del-yes', 'm_dmember4', { file_ids: ids })
+    const id = qid(a.turnId)
+    const viewer = { memberId: 'm_dmember4', role: 'member' as const }
+    // While it waits, the call (were it run) deletes nothing.
+    expect((await rerun(h, 'c-del-yes', 'm_dmember4', ids)).structuredContent).toMatchObject({ error: 'not_answered' })
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { text: 'Yes, delete them all' }, viewer, at: at(h, 'm_dmember4') })).toMatchObject({ refused: 'invalid' })
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete everything' }, viewer, at: at(h, 'm_dmember4') })).toMatchObject({ refused: 'invalid' })
+    // Someone the card wasn't asked of can't answer it, an Admin included (a chat is its person's own).
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer: { memberId: 'm_dadmin', role: 'admin' }, at: at(h, 'm_dadmin') })).toEqual({ refused: 'not_found' })
+    expect((await store.get(id))!.state).toBe('open')
+    expect(await live([...ids, other])).toEqual([...ids, other])
+
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer, at: at(h, 'm_dmember4') })).toMatchObject({ ok: { state: 'answered', answer: 'Delete', answered_by: 'm_dmember4' } })
+    expect(resumes(h, id)).toBe(1)
+    // The answer alone deletes nothing: the delete is the resumed call's.
+    expect(await live([...ids, other])).toEqual([...ids, other])
+    const done = await rerun(h, 'c-del-yes', 'm_dmember4', ids)
+    expect(done.isError).toBeUndefined()
+    expect(done.structuredContent).toMatchObject({ question_id: id, answer: 'Delete', deleted: [{ file_id: ids[0], name: 'q3 report.csv' }, { file_id: ids[1], name: 'q3 report copy.csv' }] })
+    expect(await live([...ids, other])).toEqual([other])
+  }))
+
+  it('Keep resumes the turn and deletes nothing', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-keep', 'm_dmember5')
+    const ids = [await upload('m_dmember5', 'keep a.csv', 'a,1\n'), await upload('m_dmember5', 'keep b.csv', 'b,1\n')]
+    const a = await askDelete(h, 'c-del-keep', 'm_dmember5', { file_ids: ids })
+    const id = qid(a.turnId)
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Keep' }, viewer: { memberId: 'm_dmember5', role: 'member' }, at: at(h, 'm_dmember5') })).toMatchObject({ ok: { state: 'answered', answer: 'Keep' } })
+    expect(resumes(h, id)).toBe(1)
+    expect((await rerun(h, 'c-del-keep', 'm_dmember5', ids)).structuredContent).toMatchObject({ answer: 'Keep', deleted: [] })
+    expect(await live(ids)).toEqual(ids)
+  }))
+
+  it('nobody answers: the card expires after 7 days, the turn resumes once, and nothing is deleted', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-exp', 'm_dmember6')
+    const ids = [await upload('m_dmember6', 'unanswered.csv', 'u,1\n')]
+    const a = await askDelete(h, 'c-del-exp', 'm_dmember6', { file_ids: ids })
+    const id = qid(a.turnId)
+    await h.tick(QUESTION_TTL_MS)
+    expect((await store.get(id))!.state).toBe('expired')
+    expect(resumes(h, id)).toBe(1)
+    expect((await rerun(h, 'c-del-exp', 'm_dmember6', ids)).structuredContent).toMatchObject({ error: 'question_expired' })
+    // A late Delete is refused, and still nothing goes.
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer: { memberId: 'm_dmember6', role: 'member' }, at: at(h, 'm_dmember6') })).toMatchObject({ refused: 'closed' })
+    expect(await live(ids)).toEqual(ids)
+  }))
+})

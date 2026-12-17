@@ -1,5 +1,6 @@
-// The Library tools: `library_search` finds files in the brand's Library and `library_get` copies
-// one into this chat's `inputs/`, where the agent reads it like an attachment.
+// The Library tools: `library_search` finds files in the brand's Library, `library_get` copies
+// one into this chat's `inputs/`, where the agent reads it like an attachment, and `library_delete` deletes the files
+// the person confirmed on its card.
 //
 // Who sees what: exactly the Library page's list (server/files/store.ts: a chat's current saved output or a saved team
 // upload, not deleted), through the store's own `find` and `live`, never a rule of this file's. That list is the team's,
@@ -13,6 +14,12 @@
 // route 39's name and type rules, and publishes the row only while all of that still holds. The runner brings it into
 // the work folder through the egress's files route, which captures a text file for the fetch leak check (with the
 // per-file filter past 5,000 tokens) before its bytes go back, exactly as for an attachment.
+//
+// A delete never happens in the call that asks for it. The card is made when the runner defers the lone call
+// (server/questions/ask.ts, library-delete.ts); this handler only reads the card by the call's id in its own chat and,
+// once the chat's person has answered Delete, deletes the card's files (never the call's own list) at the revisions the
+// card stored, as that person, through the Library's own soft delete: all of them or none. A call with no card says
+// why and deletes nothing.
 import { z } from 'zod'
 import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
@@ -25,11 +32,32 @@ import { copyIntoChat } from '../../../files-io/library-copy.ts'
 import { KINDS, formatSize, kindOf } from '../../../files/kinds.ts'
 import { FIND_SCAN_MAX, libraryStore } from '../../../files/store.ts'
 import type { LibraryRow } from '../../../files/store.ts'
+import { DELETE, KEEP, LibraryDeleteInputSchema, deleteCardOf } from '../../../questions/library-delete.ts'
+import type { StoredDelete } from '../../../questions/library-delete.ts'
+import { questionStore } from '../../../questions/store.ts'
+import { libraryDeleteOf } from '../../../questions/types.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
+import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 /** What to do when a search finds nothing: try once more, then say so, never guess the file. */
 export const NO_LIBRARY_MATCH_TEXT = "Try fewer or other words; if it still isn't there, tell the person (in a routine, say it's missing) and don't guess what it holds."
+
+/** What `library_delete` says when its call got no card, or its card's files can't be deleted as shown: nothing was deleted, and what to do. */
+export const DELETE_TEXTS = {
+  notInRoutine: "Nothing was deleted: Library files are deleted only when a person asks in their own chat and confirms the list, never from a routine. Say in your summary which files you'd delete and why, so a person can.",
+  notShown:
+    'Nothing was deleted and no card was shown: the person is asked only when library_delete is the only tool call in your reply. '
+    + 'Call it again on its own, with no other tool call beside it and nothing after it. The turn then waits, and their choice comes back as this call\'s result.',
+  otherFiles: 'Nothing was deleted: this call names other files than the card the person answered. Call library_delete again on its own with the files to delete, so they see that list.',
+  otherPerson: "Nothing was deleted: the card wasn't answered by the person this chat belongs to. Tell them, and don't ask again unless they bring it up.",
+  changed:
+    'Nothing was deleted: a file on the card changed after the person saw it (someone deleted, restored or replaced it). Find the files again with '
+    + 'library_search and, if the person still wants them gone, call library_delete again on its own so they see the list as it is now.',
+  kept: "The person chose Keep, so nothing was deleted. Don't ask again unless they bring it up.",
+  expired: 'Nobody answered the card within 7 days, so it was closed and nothing was deleted.',
+  closed: 'The card was withdrawn before anyone answered it, so nothing was deleted.',
+  notYet: "The card has no answer yet, so nothing was deleted. Don't call library_delete again: end your reply and say you're waiting for the person to choose Delete or Keep.",
+} as const
 
 /** The most files one search returns. */
 export const LIBRARY_SEARCH_MAX = 25
@@ -64,6 +92,21 @@ function origin(row: LibraryRow, scope: ToolScope): { place: 'uploads' | 'chats'
 }
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+/** What a delete card's call returns once the person chose Delete: the card's files deleted, all or none. */
+async function deleteConfirmed(card: StoredDelete, questionId: string, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
+  const out = await stores(deps).library.delete(card.files.map(f => ({ id: f.id, ifRev: f.rev })), { actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
+  // The same call run again after its delete landed (a resume that was retried) finds every file deleted at the next
+  // revision: that is this delete, done. Any other difference is a file someone changed, and nothing was deleted.
+  const done = 'ok' in out
+    || ('conflict' in out && card.files.every(f => out.conflict.some(r => r.id === f.id && r.deleted_at_ms !== null && r.rev === f.rev + 1)))
+  if (!done) return refusal('changed', DELETE_TEXTS.changed)
+  const n = card.files.length
+  return answer(
+    `Deleted ${n} Library ${n === 1 ? 'file' : 'files'}, as the person confirmed: ${card.files.map(f => JSON.stringify(f.name)).join(', ')}. ${LIBRARY_DATA_TEXT}`,
+    { question_id: questionId, answer: DELETE, deleted: card.files.map(f => ({ file_id: f.id, name: f.name, type: f.type, size: f.size })) },
+  )
+}
 
 /** The Library area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
@@ -136,6 +179,34 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       }
       const said = `${JSON.stringify(name)} is in ${JSON.stringify(out.path)} (${kindOf(out.contentType).type}, ${formatSize(out.bytes)}). Read it there like an attachment. ${LIBRARY_DATA_TEXT}`
       return answer(said, { file_id, path: out.path, name, type: kindOf(out.contentType).type, bytes: out.bytes })
+    },
+  }),
+
+  library_delete: tool({
+    input: LibraryDeleteInputSchema,
+    async call({ file_ids }, scope, deps) {
+      if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('not_in_routine', DELETE_TEXTS.notInRoutine)
+      const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
+      const card = row === null ? null : libraryDeleteOf(row)
+      if (row === null || card === null) {
+        // No card: an id that isn't a live Library file is named, so the next call can leave it out; else the call wasn't alone.
+        const found = await deleteCardOf(stores(deps).library, file_ids)
+        if ('missing' in found) {
+          return refusal('not_found', `Nothing was deleted and no card was shown: ${found.missing.map(id => `"${id}"`).join(', ')} ${found.missing.length === 1 ? "isn't a file" : "aren't files"} in the Library now (deleted already, or never a Library file). Find the files again with library_search and call library_delete with only file_ids it returned.`)
+        }
+        return refusal('not_shown', DELETE_TEXTS.notShown)
+      }
+      // The person's answer is for the card's files: a call that comes back naming others deletes nothing.
+      if (card.files.map(f => f.id).join() !== file_ids.join()) return refusal('other_files', DELETE_TEXTS.otherFiles)
+      // Only an answer its turn still waited for counts: a card that expired or was withdrawn deletes nothing, whatever it holds.
+      if (row.state === 'expired') return refusal('question_expired', DELETE_TEXTS.expired)
+      if (row.state === 'closed') return refusal('question_closed', DELETE_TEXTS.closed)
+      if (row.state !== 'answered') return refusal('not_answered', DELETE_TEXTS.notYet)
+      if (row.answer === KEEP) return answer(DELETE_TEXTS.kept, { question_id: row.id, answer: KEEP, deleted: [] })
+      if (row.answer !== DELETE) throw new Error('library_delete: a card answered with neither of its options')
+      // Deleted as the person who said yes, and only when that is the chat's own person (the card is asked of nobody else).
+      if (row.answered_by !== scope.memberId) return refusal('other_person', DELETE_TEXTS.otherPerson)
+      return deleteConfirmed(card, row.id, scope, deps)
     },
   }),
 }
