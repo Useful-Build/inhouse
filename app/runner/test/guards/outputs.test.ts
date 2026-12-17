@@ -26,7 +26,7 @@ import { preToolUseHooks } from '../../src/guards/options.ts'
 import { EXTENSION_TYPES, FILE_TOOLS, outputsDecision, outputsHook } from '../../src/guards/outputs.ts'
 import { userPaths } from '../../src/guards/paths.ts'
 import { OUTPUTS_REFUSAL } from '../../../test/scripted-model/scenarios.ts'
-import { FILE_CAPS, TYPE_EXTENSIONS } from '../../../server/files-io/caps.ts'
+import { FILE_CAPS, TOOL_VIDEO_TYPES, TYPE_EXTENSIONS } from '../../../server/files-io/caps.ts'
 
 /** CAP-01's session folders (app/evals/results/2026-12-02-m6-capability-run/raw/CAP-01-r1.json and -r3.json). */
 const R1 = '/work/eval-e8038fd0014c4f15aef93d55'
@@ -150,7 +150,10 @@ describe('the outputs hook', () => {
   )
 
   it("the hook's table gives each saved extension the server's type, so the two can't drift (failure 9)", () => {
+    // A connected tool's videos are the server's own save, never a run's: the one difference between the two tables.
+    expect(Object.keys(TYPE_EXTENSIONS).filter(t => !FILE_CAPS.allowedTypes.includes(t))).toEqual(TOOL_VIDEO_TYPES)
     for (const [type, exts] of Object.entries(TYPE_EXTENSIONS)) {
+      if (TOOL_VIDEO_TYPES.includes(type)) continue
       // Plain text takes any name (the server's TEXT_EXTENSIONS only pick a download's name): the table needs only .txt.
       for (const ext of type === 'text/plain' ? ['txt'] : exts) expect(EXTENSION_TYPES[ext], ext).toBe(type)
     }
