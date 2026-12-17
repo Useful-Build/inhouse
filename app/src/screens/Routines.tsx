@@ -168,7 +168,8 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   const last = keepUnitsTogether(lastOf(ctx.agent.routineRuns, r, nowOf()) || 'Not run yet')
   const words = [reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'}` : '', doesWord(r)].filter(Boolean).join(' · ')
   return (
-    <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
+    // The row whose sheet is open keeps its fill; its muted lines step up so they keep 4.5:1 on it in dark.
+    <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'picked-muted bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
       <span aria-hidden="true" className={cn('flex size-9.5 flex-none items-center justify-center rounded-xl', r.builtIn ? 'bg-foreground text-background' : 'bg-fill text-foreground-3')}>
         {r.builtIn ? <InhouseMark size={18} className="text-current" /> : <Icon name="event_repeat" size={18} />}
       </span>
