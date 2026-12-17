@@ -1,4 +1,4 @@
-// The thread's row keys (U-02). A question keeps the key it was first shown under (the store's `rowKeyOf`, past the
+// The thread's row keys. A question keeps the key it was first shown under (the store's `rowKeyOf`, past the
 // `local-…` rename), and an answer turn is keyed by the question before it and how many turns came since, so the turn the
 // person waits for has its row from Send and keeps it (and its DOM node) when its first part arrives.
 // A turn keeps the key it was first shown under, too: a page can start part way into a turn (an odd count, or a turn of
