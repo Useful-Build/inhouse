@@ -244,8 +244,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   // Regenerate has Undo: the old answer comes back (with its rating) and the new question goes.
   await fresh.getByRole('button', { name: 'Regenerate' }).click()
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
-  // The newest toast is on top of the stack.
-  await page.locator('[data-toast]').first().getByRole('button', { name: 'Undo', exact: true }).click()
+  await page.locator('[data-toast]').last().getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
   await expect(msg(page, REFUNDS_A)).toHaveCount(1)
   await expect(log(page).locator('[data-chat-msg]').getByText(REFUNDS_Q, { exact: true })).toHaveCount(1)

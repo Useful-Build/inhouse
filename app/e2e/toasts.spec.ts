@@ -1,5 +1,5 @@
-// The toast stack: on a computer it sits in the top-right corner under the top bar, newest on top, each toast at most
-// 360px wide. Each toast keeps its own Undo and its own countdown (brief 3 s, Undo 6 s), an approval goes out at once
+// The toast stack: on a computer it sits in the bottom-right corner, newest at the bottom, each toast at most 360px
+// wide. Each toast keeps its own Undo and its own countdown (brief 3 s, Undo 6 s), an approval goes out at once
 // and its toast has no Undo, a notice never takes another toast's Undo, hover and focus pause the countdowns, the close button dismisses, and on a
 // phone the stack sits above the chat's composer. Screenshots of each state are attached to the report.
 // Time runs on Playwright's clock (`runFor`, and a held clock while a stack is built), so no check races a countdown.
@@ -29,15 +29,10 @@ const approveOnCard = (page: Page, title: string) => card(page, title).getByRole
 async function hold(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
 }
-/** A routine's row menu item, by keyboard: with the clock held a stack of toasts stays in the top-right corner, over
- *  the rows' menu buttons, and a click there would land on a toast. */
-async function rowMenu(page: Page, name: string, item: string) {
-  await page.getByRole('button', { name: `Actions for ${name}` }).press('Enter')
-  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: item }).press('Enter')
-}
 /** Deletes a routine from its row menu, through the confirm dialog. */
 async function deleteRoutine(page: Page, name: string) {
-  await rowMenu(page, name, 'Delete')
+  await page.getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
 }
@@ -60,13 +55,12 @@ test('Toasts: two approvals each go out at once with their own sent notice, and 
   await expect(toasts(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(card(page, PAYOUT)).toHaveCount(0)
   await expect(card(page, STUCK)).toHaveCount(0)
-  // Top right, under the top bar and 18px in from the window's edge, newest on top, none wider than 360px.
-  await expect(toasts(page).first()).toContainText('Posted to #ops-alerts about #4821')
-  const bar = (await page.getByRole('banner').boundingBox())!
+  // Bottom right: 24px up (Approvals has no bottom dock) and 18px in from the window's edge, newest at the bottom, none
+  // wider than 360px.
+  await expect(toasts(page).last()).toContainText('Posted to #ops-alerts about #4821')
   const stack = (await page.locator('[data-toast-stack]').boundingBox())!
-  const width = page.viewportSize()!.width
-  expect(stack.y).toBeGreaterThanOrEqual(bar.y + bar.height)
-  expect(Math.round(stack.y)).toBe(66)
+  const { width, height } = page.viewportSize()!
+  expect(Math.round(height - (stack.y + stack.height))).toBe(24)
   expect(Math.round(width - (stack.x + stack.width))).toBe(18)
   for (const t of await toasts(page).all()) expect((await t.boundingBox())!.width).toBeLessThanOrEqual(360)
   await shot(page, 'toasts-two-approvals-sent')
@@ -100,8 +94,9 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
   await deleteRoutine(page, 'Amazon payout check')
   await deleteRoutine(page, 'Weekly numbers report')
   for (let i = 0; i < 2; i++) {
-    await rowMenu(page, 'Morning check', 'Run now')
-    // The menu animates out: opening it again before it has gone reaches the closing menu's item, which then detaches.
+    await page.getByRole('button', { name: 'Actions for Morning check' }).click()
+    await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Run now' }).click()
+    // The menu animates out: opening it again before it has gone clicks the closing menu's item, which then detaches.
     await expect(page.getByRole('menu', { name: 'Routine actions' })).toHaveCount(0)
   }
   await expect(toasts(page)).toHaveCount(4)
@@ -114,11 +109,11 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
   await deleteRoutine(page, 'Stuck orders check')
   await expect(toasts(page)).toHaveCount(4)
   await expect(toasts(page).filter({ has: page.getByRole('button', { name: 'Undo', exact: true }) })).toHaveCount(4)
-  await expect(page.getByRole('menu', { name: 'Routine actions' })).toHaveCount(0)
-  await rowMenu(page, 'Morning check', 'Run now')
+  await page.getByRole('button', { name: 'Actions for Morning check' }).click()
+  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Run now' }).click()
   await expect(toasts(page)).toHaveCount(5)
   await expect(toasts(page).filter({ has: page.getByRole('button', { name: 'Undo', exact: true }) })).toHaveCount(4)
-  await expect(toasts(page).first()).toContainText('Morning check is running now')
+  await expect(toasts(page).last()).toContainText('Morning check is running now')
   await shot(page, 'toasts-routines-notice-over-four-undos')
 
   await toast(page, 'Deleted Weekly numbers report').getByRole('button', { name: 'Undo', exact: true }).click()
@@ -135,10 +130,10 @@ test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, th
   // The close button is "Dismiss", described by its toast's text.
   const close = toast(page, 'Deleted Monday reorder list').getByRole('button', { name: 'Dismiss', exact: true })
   await expect(close).toHaveAccessibleDescription(/^Deleted Monday reorder list/)
-  // F6 goes to the newest toast, on top; after its Undo, focus moves down to the next one.
+  // F6 goes to the newest toast, at the bottom; after its Undo, focus moves to the one left.
   await page.keyboard.press('F6')
-  await expect(toasts(page).first().getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
-  await expect(toasts(page).first()).toContainText('Deleted Amazon payout check')
+  await expect(toasts(page).last().getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
+  await expect(toasts(page).last()).toContainText('Deleted Amazon payout check')
   await page.keyboard.press('Enter')
   await expect(toasts(page)).toHaveCount(1)
   await expect(toasts(page).first().getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
@@ -178,6 +173,21 @@ test('Toasts: hover pauses the countdown, leaving resumes it, and the close butt
   await page.mouse.move(5, 5)
   await page.clock.runFor(6500)
   await expect(toasts(page)).toHaveCount(0)
+})
+
+test('Toasts: in a chat the stack sits bottom right, 12px above the composer', async ({ fx, page }) => {
+  await start(page, fx, '#/chats/refunds')
+  // No `force`: the click waits for the button to stop moving while the thread lays out and scrolls to its end.
+  await page.locator('main').getByRole('button', { name: 'More' }).last().click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  const deleted = toast(page, 'Message deleted')
+  await expect(deleted).toBeVisible()
+  const t = (await deleted.boundingBox())!
+  const dock = (await page.locator('[data-bottom-dock]').first().boundingBox())!
+  // 12px above the dock (--app-toast-dock-gap), right edge 18px in from the window's.
+  expect(Math.round(dock.y - (t.y + t.height))).toBe(12)
+  expect(Math.round(page.viewportSize()!.width - (t.x + t.width))).toBe(18)
+  await shot(page, 'toasts-chat-above-composer')
 })
 
 if (phoneOn) test.describe('Toasts on a phone', () => {

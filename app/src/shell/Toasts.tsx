@@ -1,5 +1,5 @@
-// The toast stack. On a computer it sits in the top-right corner under the top bar, newest on top; on a phone (frozen)
-// it stays centred above the bottom dock, newest at the bottom. Each toast keeps its own Undo and its own countdown (a
+// The toast stack, newest at the bottom, above the bottom dock (the chat's composer, a selection bar): on a computer in
+// the bottom-right corner, on a phone (frozen) centred. Each toast keeps its own Undo and its own countdown (a
 // toast that stays has none); pointer over a toast or focus inside the stack pauses every countdown, and leaving
 // resumes each with the time it had left.
 // The stack portals to body at `z-toast`, above every window, panel and sheet (they portal to body too), so an Undo
@@ -17,12 +17,10 @@ import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton } from '../ui'
 import { TAP } from '../ui/fields'
 
-/** A phone's stack: where its bottom edge goes, above the tallest `[data-bottom-dock]` element, or null for
- *  `bottom-toast`. Off (null) on a computer, where the stack sits in the top-right corner. */
-function useDockOffset(on: boolean): number | null {
+/** Where the stack's bottom edge goes: above the tallest `[data-bottom-dock]` element, or null for `bottom-toast`. */
+function useDockOffset(): number | null {
   const [bottom, setBottom] = useState<number | null>(null)
   useEffect(() => {
-    if (!on) return
     let docks: Element[] = []
     const measure = () => {
       const tops = docks.map(d => d.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.top)
@@ -46,8 +44,8 @@ function useDockOffset(on: boolean): number | null {
     window.addEventListener('resize', measure)
     follow()
     return () => { mutations.disconnect(); resize.disconnect(); window.removeEventListener('resize', measure) }
-  }, [on])
-  return on ? bottom : null
+  }, [])
+  return bottom
 }
 
 function ToastItem({ toast, paused, onHover, onFocusIn, onLeave }: {
@@ -98,7 +96,7 @@ export function Toasts() {
   const [focusId, setFocusId] = useState<number | null>(null)
   const paused = toasts.some(t => t.id === hoverId || t.id === focusId)
   const phone = useUi(s => s.phone)
-  const bottom = useDockOffset(phone)
+  const bottom = useDockOffset()
   const stackRef = useRef<HTMLDivElement>(null)
   // Where focus was when F6 moved it into the stack; null when F6 didn't, or once focus left the stack.
   const from = useRef<HTMLElement | null>(null)
@@ -168,12 +166,11 @@ export function Toasts() {
   // readers except live regions that already exist when it opens. Each toast takes clicks over a modal too, for Undo.
   return createPortal(
     <div ref={stackRef} role="status" aria-live="polite" data-toast-stack
-      // A phone's: computed from the docks on screen; with none it sits at bottom-toast, above the safe area.
+      // Computed from the docks on screen; with none it sits at bottom-toast, above the safe area.
       style={bottom === null ? undefined : { bottom }}
-      className={cn('pointer-events-none fixed z-toast flex flex-col gap-2',
-        phone ? 'bottom-toast left-1/2 -translate-x-1/2 items-center' : 'top-toast-top right-toast-right items-end')}>
-      {/* Newest on top on a computer, so the page order matches what's seen (and Tab moves down the stack). */}
-      {(phone ? toasts : [...toasts].reverse()).map(t => <ToastItem key={t.id} toast={t} paused={paused} onHover={setHoverId} onFocusIn={setFocusId} onLeave={onLeave} />)}
+      className={cn('pointer-events-none fixed bottom-toast z-toast flex flex-col gap-2',
+        phone ? 'left-1/2 -translate-x-1/2 items-center' : 'right-toast-right items-end')}>
+      {toasts.map(t => <ToastItem key={t.id} toast={t} paused={paused} onHover={setHoverId} onFocusIn={setFocusId} onLeave={onLeave} />)}
     </div>,
     document.body,
   )

@@ -241,8 +241,7 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
   try {
     const toasts = page.locator('[data-toast-stack] [data-toast]')
-    // The newest toast is on top of the stack.
-    const newestUndo = () => toasts.first().getByRole('button', { name: 'Undo', exact: true })
+    const newestUndo = () => toasts.last().getByRole('button', { name: 'Undo', exact: true })
     /** A toast with Undo, from deleting a routine; then back to Today, whose composer is the focused control below.
      * Today's ring sets cards aside with an inline Undo, not a toast. */
     async function undoToast(name: string) {
