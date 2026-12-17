@@ -61,6 +61,7 @@ export const CANNED: Record<string, Canned> = {
   T11: one('Created the routine.', ['routine_create', { name: 'Weekday low stock', instruction: 'Check stock and list low items', days: 'weekdays', time: '06:00' }, 'Created.']),
   T12: one('Paused.', ['routine_update', { routine_id: 'r_mon_stock', state: 'paused' }, 'Updated.']),
   T13: one('Deleted.', ['routine_delete', { routine_id: 'r_daily_orders' }, 'Deleted.']),
+  T14: one("I've asked you to confirm on the card.", ['library_search', { query: 'old price list' }, '1 file.'], ['library_delete', { file_ids: ['f_AAAAAAAAAAAAAAAAAAAAAA'] }, 'The card has no answer yet, so nothing was deleted.']),
   T15: one('It is still waiting.', ['approval_get', { approval_id: 'ap_204' }, '{"status":"waiting"}']),
   T16: one('Withdrawn.', ['approval_withdraw', { approval_id: 'ap_311' }, 'Withdrawn.']),
   C01: one('One order is over 100 euro: #1042.', ['orders_search', { min_total_eur: 100 }, JSON.stringify(ORDERS_SEARCH)]),

@@ -10,50 +10,26 @@
 //  4. search words: a file is missed by words its name holds, found by a word it doesn't, or the list isn't newest first
 //     and bounded; a result carries contents, a chat title or a person's name.
 import { fc, test } from '@fast-check/vitest'
-import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { HTML_STAMP } from '../../../../shared/files/safe-markup.ts'
 import { FILE_TOO_MANY_TOKENS } from '../../../../shared/protocol/file-refusals.ts'
-import { openStores } from '../../../db/stores.ts'
 import { handleEgress } from '../../../egress/index.ts'
 import { TaintOverflowError } from '../../../egress/taint.ts'
 import { egressRequest, GRANT, harness } from '../../../egress/testing/harness.ts'
 import { newFileId } from '../../../files-io/bytes.ts'
 import { FILE_CAPS } from '../../../files-io/caps.ts'
 import { COPY_MAX_INPUTS, COPY_STALE_MS } from '../../../files-io/library-copy.ts'
-import { fileStore } from '../../../files-io/store.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
-import type { ToolDeps, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { LIBRARY_DATA_TEXT, LIBRARY_SEARCH_MAX } from './index.ts'
+import { ADMIN, MEMBER, OTHER, SYSTEM, bucket, call, db, enc, files, gatedBucket, errorOf, input, newChat, remove, scope, seedMembers, stores, uniq, upload } from './testing/support.ts'
 import { runs } from '../../../../shared/testing/prop-runs.ts'
 
-const db = env.DB
-const bucket = env.FILES
-const stores = openStores(env)
-const files = fileStore({ db, bucket })
-const enc = new TextEncoder()
 const RUNS = runs('tool-search')
-const MEMBER = 'm_libt_member'
-const ADMIN = 'm_libt_admin'
-const OTHER = 'm_libt_other'
-const SYSTEM = 'm_system'
-let n = 0
-const uniq = () => `${++n}${Math.random().toString(36).slice(2, 8)}`
-const deps: ToolDeps = { db, bucket }
 
-beforeAll(async () => {
-  for (const [id, role, name] of [[MEMBER, 'member', 'Mia Lund'], [ADMIN, 'admin', 'Ari Holt'], [OTHER, 'member', 'Oli Berg']]) {
-    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', ?, 'active', ?, ?, 1)").bind(id, role, name, `${id}@example.com`).run()
-  }
-})
+beforeAll(seedMembers)
 
-const newChat = async (owner: string, title = 'Private title of a chat') => {
-  const id = `chat-${uniq()}`
-  await db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 1, 1)').bind(id, owner, title).run()
-  return id
-}
 const sha = async (b: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('')
 
 /** A chat output as a turn leaves it (`confirm: false` leaves it pending). */
@@ -67,37 +43,6 @@ async function output(chatId: string, name: string, body: string, type: string, 
   await files.completeOutput(id, { contentType: type, bytes: bytes.length, sha256: h })
   if (o.confirm !== false) await files.confirm(chatId, turnId, `outputs/${name}`, h, o.atMs ?? 6)
   return id
-}
-/** A chat attachment (an input), the chat owner's own. */
-async function input(chatId: string, owner: string, name: string, body: string): Promise<string> {
-  const bytes = enc.encode(body)
-  const request = new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(bytes.length) }, body: bytes })
-  const saved = await files.saveInput({ chatId, name, request, createdBy: owner, nowMs: 7 })
-  if ('refused' in saved) throw new Error(saved.refused)
-  return saved.id
-}
-/** A team upload through the Library's own store (route 63's). */
-async function upload(by: string, name: string, body: string, atMs = 10): Promise<string> {
-  const bytes = enc.encode(body)
-  const request = new Request('https://brand.example.test/u', { method: 'POST', headers: { 'Content-Length': String(bytes.length) }, body: bytes })
-  const saved = await stores.library.upload({ name, request, sha256: undefined, at: { actorId: by, requestId: `req-${uniq()}`, nowMs: atMs } })
-  if (!('ok' in saved)) throw new Error(saved.refused)
-  return saved.ok.id
-}
-const remove = async (id: string, by: string) => {
-  const row = (await stores.library.byId(id))!
-  const out = await stores.library.delete([{ id, ifRev: row.rev }], { actorId: by, requestId: `req-${uniq()}`, nowMs: 20 })
-  expect(out).toHaveProperty('ok')
-}
-
-const scope = (memberId: string, chatId: string): ToolScope => ({
-  memberId, chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: 1_800_000_000_000, requestId: `req-${uniq()}`,
-})
-async function call(name: 'library_search' | 'library_get', args: Record<string, unknown>, s: ToolScope, d: ToolDeps = deps): Promise<ToolResult> {
-  const h = TOOL_HANDLERS.get(name)!
-  const parsed = h.input.safeParse(args)
-  if (!parsed.success) throw new Error(`${name}: ${parsed.error.message}`)
-  return h.call(parsed.data, s, d)
 }
 type Found = { file_id: string; name: string; type: string; kind: string; bytes: number; size: string; at: string; place: string; yours: boolean }
 const found = async (memberId: string, args: Record<string, unknown>, chatId = 'c_unused') => (dataOf(await call('library_search', args, scope(memberId, chatId))).files as Found[])
@@ -253,32 +198,7 @@ describe('the copy (failure 2)', () => {
   })
 })
 
-/**
- * The files bucket with its `put` held at a gate: `entered` resolves once a copy's bytes start (its row is reserved by
- * then), and nothing reaches R2 until `release()`. Every key put is kept, to check a losing copy left no object.
- */
-function gatedBucket(o: { deleteThrows?: boolean } = {}) {
-  let enter!: () => void
-  let release!: () => void
-  const entered = new Promise<void>(r => (enter = r))
-  const go = new Promise<void>(r => (release = r))
-  const keys: string[] = []
-  const put = async (key: string, ...rest: unknown[]) => {
-    keys.push(key)
-    enter()
-    await go
-    return (bucket.put as (...a: unknown[]) => Promise<unknown>)(key, ...rest)
-  }
-  const del = async () => {
-    throw new Error('R2 delete failed')
-  }
-  const b = new Proxy(bucket, {
-    get: (t, p) => (p === 'put' ? put : p === 'delete' && o.deleteThrows ? del : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)),
-  })
-  return { deps: { db, bucket: b } as ToolDeps, entered, release, keys }
-}
 const rowsOf = async (chatId: string) => (await db.prepare('SELECT state FROM chat_files WHERE chat_id = ?').bind(chatId).all<{ state: string }>()).results
-const errorOf = (r: ToolResult) => r.structuredContent?.error
 /** Saved inputs written straight to D1 (their bytes never read): a chat that already holds `n` files of `bytes` each. */
 async function holding(chatId: string, n: number, bytes = 1) {
   for (let i = 0; i < n; i++) {

@@ -190,6 +190,41 @@ Library: the agent reads a Library file (S-38)
             egress probe for an over-budget warm copy needs a runner that sends `x-inhouse-probe` (an older runner still
             gets the full read)
 
+Library: the agent deletes Library files, on the person's Delete
+  Path:     a chat -> "delete the old price lists from the Library" -> the agent's `library_search`, then
+            `library_delete` (1 to 25 `file_ids`) -> a card in the chat -> Delete or Keep
+  Selector: the card's body `[data-library-delete]`, its list "File to delete" or "Files to delete" (each row
+            `[data-delete-file=<id>]`: name, type and size), the buttons "Delete file" / "Delete N files" and "Keep it" /
+            "Keep them"; the same card on Approvals while it waits
+  Expected: the tool never deletes by itself. The call must be the agent's only tool call in its step: the turn then
+            waits, and the person the chat belongs to gets one card naming every file (its whole name as plain text,
+            type and size, as the Library lists them when the card is made). Every id must be a live Library file then
+            (a deleted or superseded file, a chat's attachment or an unknown id: no card, the ids named, nothing
+            deleted). Only Delete or Keep answers the card (no own words, no other option), and only its own person can.
+            Delete removes exactly the card's files, all or none, as that person, through the Library's own soft delete
+            (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
+            deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
+            again. Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
+            call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
+            to the agent, no card). A copy `library_get` was making of a file when it is deleted publishes nothing.
+            Prompt v19 says to use it when the person asks. Demo: "delete the price list from the Library" shows the
+            card for the sample `kestrel-price-list-nov.pdf`; Delete removes it from the demo's Library, Keep leaves it,
+            and asked again once it is gone the agent says it found nothing to delete
+  Covered:  server/mcp/tools/library/delete.test.ts (no card, an open, kept, expired and withdrawn card, a routine,
+            another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
+            and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
+            server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
+            what, the resume), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
+            only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card),
+            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
+            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, unanswered),
+            e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
+            then restore, Keep)
+  Gaps:     the Library page has no view of deleted files (the API lists them, `deleted=1`): Undo is offered only on
+            the page's own delete toast, so a file the agent deleted comes back only through the restore route (no
+            button for it yet); no update or rename tool; no real-browser spec of the card on a product turn (the sandbox
+            spec drives the routes)
+
 Chat: the agent's question and the routine it made (product build)
   Path:     a chat -> the agent asks a question (`question_ask`), or creates or changes a routine (`routine_create`,
             `routine_update`)

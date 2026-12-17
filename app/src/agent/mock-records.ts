@@ -171,7 +171,14 @@ export class MockAgentRecords extends MockAgentCore {
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
   settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
   answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
-    return this.acted(a => a.answerQuestion(id, answer)).then(this.asksChanged)
+    return this.acted(a => a.answerQuestion(id, answer)).then(async q => {
+      // Only the person's Delete on a delete card deletes its files (the server's tool, run again on the resume), as the
+      // page's own delete does. Which files is the card's to say: read from the chunk the answer already loaded, so the
+      // first load carries none of it.
+      const gone = q.libraryDelete ? (await import('./mock-chat-question')).deletedBy(q) : []
+      if (gone.length > 0) await this.deleteFiles(gone)
+      return this.asksChanged(q)
+    })
   }
   /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */
   questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
