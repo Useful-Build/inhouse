@@ -12,13 +12,13 @@ live-qa needs Aside on Wasim's Mac. These never run on fleet or cloud runners (`
 
 ```bash
 node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" release chat files vendors
-node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" speed   # twice, for 10 turns
+node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" speed   # the speed bench, below
 node qa/run.mjs --target <the PR's preview origin> preview
 ```
 
 - `--target` is the origin. It's never written into this repo: each flow says `__TARGET__` and `run.mjs` fills it into a temp copy, and scrubs it from what it prints. `flow.js@Klaviyo` also fills the flow's `__ARG__`.
 - Name batches or flow files. One call films every flow into one fresh run folder, `verify/<branch>/qa/<UTC stamp>-<names>/` in the main checkout (gitignored), and builds one `qa-reel.mp4`, `raw.mp4`, `steps/` and `report.md`. `--run <dir>` picks the folder (it must be empty), `--interval <ms>` overrides every flow's frame interval, `--title` names the report.
-- Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over), 130 stopped by Ctrl-C or SIGTERM (temp copies and the lock are removed).
+- Exit: 0 PASS, 1 a flow failed or crashed or the speed bench failed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 5 the speed bench was inconclusive, 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over), 130 stopped by Ctrl-C or SIGTERM (temp copies and the lock are removed).
 - One Aside run at a time. A run opens tabs in Wasim's main Aside window, so tell him if he's at the Mac.
 - Then follow the skill: look at every still and a contact sheet of the reel, re-run a failed flow once into a fresh folder (fails again: a finding; passes: flaky, with both reels), and report the verdict first. In PR text and comments write `house`, never its origin. Reels and reports stay local; one leaves the Mac only with Wasim's OK.
 
@@ -49,9 +49,23 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/connect-detect-google.js` | Google Drive's official Workspace MCP address asks for a sign-in, never says connected; closed at the sign-in, nothing left behind |
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
-| `speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |
+| `speed` | `house/speed-chat.js@1` ... `@4`, `house/speed-tool.js@1`, `@2` | The speed bench (below): each send's time from the Send press to the first words, on the path its case is about, against `qa/speed-budgets.json`. A run over budget fails |
+| (on demand) | `house/speed-idle.js@<task id>` | The bench's idle case: a follow-up in a task idle for 15 minutes or more finds a resumed session waiting |
+| `klaviyo-speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |
 | (on demand) | `house/tools-remove-reconnect.js@Klaviyo` | Remove asks first and takes the tool off Connected; connecting it again drafts "What it's for" ("Drafted from Klaviyo's tools.") with the trust offer ticked; Done saves and the page shows the line. In no batch: Remove signs Inhouse out of the vendor, and Klaviyo's consent can lead to its own login, which only Wasim can pass. Run it with him at hand; a run that starts with the vendor removed only reconnects it |
 | (manual) | Langfuse traces, below | Real traces from the house project |
+
+## Speed bench
+
+The `speed` batch guards how fast a send feels on house. It runs after every house release (`VERIFY.md` §5), and a run that breaks a budget fails.
+
+- **What it measures.** `lib/speed-probe.js` (put in front of each speed flow by its `qa-include` line) records, in the page and in memory only, the Send press, each chat-socket message's arrival and the turn's timing record (numbers only). `speed-check.mjs` takes, per send, **first words** (Send press to the first words on the page: what a person feels) and **to the model** (the message reaching the server to the first request to the model: the part that is ours, without the model's own wait), and a tool read's slowest tool call.
+- **The cases** (`speed-budgets.json`, a median and a worst-run budget each): a new task's first send, a follow-up, a tool read as a follow-up, a tool read in a new task, and a follow-up after 15 minutes idle (on demand: `speed-check` prints its command with the task's id).
+- **The path is part of the case.** A new task's first send must run on the session started ahead of it, a follow-up on the task's kept session, and no tool server may connect again before the message goes in. A send off its path fails whatever its time: the 16 s first answers of 2026-12-17 were on the right session with two servers connecting again.
+- **Inconclusive is not a pass.** The bench's own surroundings can spoil a sample: sessions are started ahead for one opened task per person every 30 s (the flows wait 35 s first), and a container holds 8 sessions for 15 minutes. So start after 15 quiet minutes on house, with nothing else using it. A spoiled sample, or too few good ones, ends the run INCONCLUSIVE (exit 5): film again, and never read it as a pass.
+- **Judge a run again**, or several together: `node qa/speed-check.mjs <run folder>...` (exit 0 within budget, 1 failed, 3 inconclusive). It writes `speed.md` and `speed.json` into the first run folder.
+- **Budgets change by a reviewed edit only.** `--propose` prints what a run would propose (a quarter over each median, half over each worst run) and writes nothing. Tighten them when a change makes a case faster; raise one only with the reason in the PR. A breach is fixed or explained, never re-run until it passes.
+- The judge's own tests are `app/scripts/speed-check.test.mjs` (CI's unit job).
 
 ## Limits to know when reading a report
 
