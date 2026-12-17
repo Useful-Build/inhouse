@@ -85,8 +85,15 @@ export type HubEgressLog = {
   turnId: string
   /** `tools/list` only: answered from the list its turn's connect read in this isolate (true), or from a new hub read (false). */
   connect_hit?: boolean
+  /**
+   * `initialize` only, when it read a list with a turn cache set up: what the list weighs (`listWeight`), and whether it
+   * was kept for the turn's lists. Without the weight a brand whose list is over the cap only shows as `connect_hit`
+   * false on every list, which doesn't say by how much.
+   */
+  connect_bytes?: number
+  connect_kept?: boolean
 }
-const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit']
+const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit', 'connect_bytes', 'connect_kept']
 
 export interface HubRouteDeps {
   hub: ReadGatewayLike
@@ -179,19 +186,21 @@ export class HubTurnCache {
   /**
    * A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX` reads and
    * `CONNECT_READS_MAX_BYTES` in all. It replaces the key's earlier read; one over `CONNECT_READ_MAX_BYTES` is not kept.
+   * Answers what the read weighs and whether it is kept.
    */
-  keepConnect(key: string, value: unknown, now: number): void {
+  keepConnect(key: string, value: unknown, now: number): { bytes: number; kept: boolean } {
     // Only the truly old go here: one from a clock that went back is judged when its list reads it, like any lookup.
     for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.dropConnect(k)
     this.dropConnect(key)
     const bytes = listWeight(value)
-    if (bytes > CONNECT_READ_MAX_BYTES) return
+    if (bytes > CONNECT_READ_MAX_BYTES) return { bytes, kept: false }
     this.#connects.set(key, { at: now, value, bytes })
     this.#connectBytes += bytes
     for (const k of this.#connects.keys()) {
       if (this.#connects.size <= CONNECT_READS_KEEP_MAX && this.#connectBytes <= CONNECT_READS_MAX_BYTES) break
       this.dropConnect(k)
     }
+    return { bytes, kept: this.#connects.has(key) }
   }
 
   /** Forgets a connect's read: a reconnect that read no list leaves none, so its turn's next list reads the hub. */
@@ -468,6 +477,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   let method: HubLogMethod = 'none'
   let tool: string | undefined
   let connectHit: boolean | undefined
+  let connectRead: { bytes: number; kept: boolean } | undefined
   // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
   const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
@@ -483,11 +493,12 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     const ms = Math.max(0, deps.now() - started)
     setAttrs(span, {
       'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms, 'inhouse.connect_hit': connectHit,
+      'inhouse.connect_bytes': connectRead?.bytes, 'inhouse.connect_kept': connectRead?.kept,
       'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
-    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}) }
+    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}), ...(connectRead !== undefined ? { connect_bytes: connectRead.bytes, connect_kept: connectRead.kept } : {}) }
     // The runtime allowlist behind the type: a field nobody listed never reaches the log.
     const out: Record<string, unknown> = {}
     for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number' || typeof line[k] === 'boolean') out[k] = line[k]
@@ -570,7 +581,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (code === 'not_configured' && message.method === 'initialize') return { tools: [] }
       return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
     }
-    if (message.method === 'initialize') cache?.keepConnect(connectKey, parsed.data.value, deps.now())
+    if (message.method === 'initialize') connectRead = cache?.keepConnect(connectKey, parsed.data.value, deps.now())
     return { tools: parsed.data.value }
   }
 
