@@ -31,32 +31,53 @@ const INVENTORY_FORMAT = 'test-inventory/1'
 
 class UsageError extends Error {}
 
-/** Every test in a Playwright JSON report (a run's, or `--list`'s), in report order: project, file, title path, ms. */
+/**
+ * Every test in a Playwright JSON report (a run's, or `--list`'s), in report order: project, file, title path, ms, and
+ * the spec file that registers it (`specFile`). `file` is where the test is written, which for a test made by a shared
+ * helper (a `*.ts` that a spec imports and calls) is the helper, not the spec.
+ */
 export function testsOf(report) {
   if (!Array.isArray(report?.suites)) throw new UsageError('not a Playwright JSON report')
   const tests = []
+  let specFile
   const walk = (suite, file, titles) => {
     for (const spec of suite.specs ?? []) {
       for (const t of spec.tests ?? []) {
         const ms = (t.results ?? []).reduce((sum, r) => sum + (r.duration ?? 0), 0)
-        tests.push({ project: t.projectName, file: spec.file ?? file, titles: [...titles, spec.title], ms })
+        tests.push({ project: t.projectName, file: spec.file ?? file, specFile, titles: [...titles, spec.title], ms })
       }
     }
     // An anonymous describe has an empty title, which Playwright's title path (and so --test-list) leaves out.
     for (const child of suite.suites ?? []) walk(child, child.file ?? file, child.title ? [...titles, child.title] : titles)
   }
-  for (const fileSuite of report.suites) walk(fileSuite, fileSuite.file, [])
+  for (const fileSuite of report.suites) {
+    specFile = fileSuite.file
+    walk(fileSuite, fileSuite.file, [])
+  }
   return tests
 }
 
 export const keyOf = t => JSON.stringify([t.project, t.file, ...t.titles])
 
-/** A test as a --test-list line, or null when Playwright couldn't read it back as written (it splits on › and trims). */
-export function lineOf(t) {
-  const parts = [t.file, ...t.titles]
-  if (parts.some(p => !p || p.includes('›') || p !== p.trim()) || !t.project || /[[\]›]/.test(t.project)) return null
-  return `[${t.project}] › ${parts.join(' › ')}`
+const lineFor = (project, file, titles) => {
+  const parts = [file, ...titles]
+  if (parts.some(p => !p || p.includes('›') || p !== p.trim()) || !project || /[[\]›]/.test(project)) return null
+  return `[${project}] › ${parts.join(' › ')}`
 }
+
+/** A test as a --test-list line, or null when Playwright couldn't read it back as written (it splits on › and trims). */
+export const lineOf = t => lineFor(t.project, t.file, t.titles)
+
+/**
+ * The line that makes Playwright load a helper-made test's spec file, or null for a test written in its spec. A test
+ * list loads only the files its lines name, and matches a test by the file it's written in, so the helper's line alone
+ * selects a test in a file that never loads. This line names the spec with the test's own title path: it selects no
+ * test (the spec can't hold a second test of that title path; the guard checks it) and loads the file.
+ */
+export const loaderOf = t => (t.specFile && t.specFile !== t.file ? lineFor(t.project, t.specFile, t.titles) : null)
+
+/** A shard's --test-list: each test's line, and the loader lines its helper-made tests need, once each. */
+export const listOf = tests => [...new Set(tests.flatMap(t => [lineOf(t), loaderOf(t)].filter(Boolean)))]
 
 /** How many of `tests` a --test-list line selects: Playwright matches the project, the file and a title-path prefix. */
 export function selects(line, tests) {
@@ -99,6 +120,11 @@ export function guard(listed, shards) {
     if (!line) { problems.push(`a title --test-list can't hold as written (empty, a ›, or spaces at an end): ${keyOf(t)}`); continue }
     const n = selects(line, listed)
     if (n !== 1) problems.push(`the line "${line}" selects ${n} tests, not 1 (one test's title path is the start of another's)`)
+    if (t.specFile && t.specFile !== t.file) {
+      const loader = loaderOf(t)
+      if (!loader) problems.push(`a spec file --test-list can't hold as written: ${t.specFile}, for ${keyOf(t)}`)
+      else if (selects(loader, listed) !== 0) problems.push(`the loader line "${loader}" would also select a test`)
+    }
   }
   return problems
 }
@@ -204,7 +230,7 @@ export async function main(argv, log = console.log) {
       return 1
     }
     mkdirSync(o.out, { recursive: true })
-    shards.forEach((s, i) => writeFileSync(path.join(o.out, `shard-${i + 1}.txt`), s.tests.map(lineOf).join('\n') + '\n'))
+    shards.forEach((s, i) => writeFileSync(path.join(o.out, `shard-${i + 1}.txt`), listOf(s.tests).join('\n') + '\n'))
     const mine = shards[shard - 1].tests.map(t => ({ project: t.project, file: t.file, title: t.titles.join(' › '), status: 'listed' }))
     writeFileSync(path.join(o.out, `inventory-${shard}.json`), JSON.stringify({ format: INVENTORY_FORMAT, errors: [], tests: mine }) + '\n')
     log(`${listed.length} tests, timings from run ${timings.run}. Estimated time per shard:`)

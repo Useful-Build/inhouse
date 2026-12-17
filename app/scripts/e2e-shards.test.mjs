@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { balance, findSource, guard, keyOf, lineOf, main, selects, testsOf, TIMINGS_FORMAT } from './e2e-shards.mjs'
+import { balance, findSource, guard, keyOf, lineOf, listOf, loaderOf, main, selects, testsOf, TIMINGS_FORMAT } from './e2e-shards.mjs'
 
 const spec = (title, project, ms) => ({ title, file: 'a.spec.ts', tests: [{ projectName: project, results: ms === undefined ? [] : [{ duration: ms }] }] })
 const report = suites => ({ config: {}, suites, errors: [] })
@@ -15,9 +15,9 @@ describe('testsOf: a Playwright report as tests', () => {
       { title: 'group', file: 'a.spec.ts', specs: [spec('inner', 'desktop', 7)], suites: [{ title: '', file: 'a.spec.ts', specs: [spec('deep', 'a11y', 2)] }] },
     ] }])
     expect(testsOf(r)).toEqual([
-      { project: 'desktop', file: 'a.spec.ts', titles: ['top'], ms: 5 },
-      { project: 'desktop', file: 'a.spec.ts', titles: ['group', 'inner'], ms: 7 },
-      { project: 'a11y', file: 'a.spec.ts', titles: ['group', 'deep'], ms: 2 },
+      { project: 'desktop', file: 'a.spec.ts', specFile: 'a.spec.ts', titles: ['top'], ms: 5 },
+      { project: 'desktop', file: 'a.spec.ts', specFile: 'a.spec.ts', titles: ['group', 'inner'], ms: 7 },
+      { project: 'a11y', file: 'a.spec.ts', specFile: 'a.spec.ts', titles: ['group', 'deep'], ms: 2 },
     ])
   })
 })
@@ -27,6 +27,18 @@ describe('lineOf and selects: the --test-list format', () => {
     const tests = [t('desktop', 'a.spec.ts', 'g', 'x'), t('a11y', 'a.spec.ts', 'g', 'x'), t('desktop', 'b.spec.ts', 'g', 'x')]
     expect(lineOf(tests[0])).toBe('[desktop] › a.spec.ts › g › x')
     for (const x of tests) expect(selects(lineOf(x), tests)).toBe(1)
+  })
+  test('a test a shared helper writes gets a loader line for its spec, which selects nothing', () => {
+    const r = report([{ title: 'p.spec.ts', file: 'p.spec.ts', specs: [{ ...spec('own', 'desktop'), file: 'p.spec.ts' }, { ...spec('shared', 'desktop'), file: 'checks.ts' }] }])
+    const tests = testsOf(r)
+    expect(tests.map(x => [x.file, x.specFile])).toEqual([['p.spec.ts', 'p.spec.ts'], ['checks.ts', 'p.spec.ts']])
+    expect(listOf(tests)).toEqual(['[desktop] › p.spec.ts › own', '[desktop] › checks.ts › shared', '[desktop] › p.spec.ts › shared'])
+    expect(selects(loaderOf(tests[1]), tests)).toBe(0)
+    expect(guard(tests, [{ tests }])).toEqual([])
+  })
+  test('the guard fails a loader line that would select a test of the spec', () => {
+    const tests = [{ ...t('desktop', 'checks.ts', 'save'), specFile: 'p.spec.ts' }, { ...t('desktop', 'p.spec.ts', 'save', 'twice'), specFile: 'p.spec.ts' }]
+    expect(guard(tests, [{ tests }])).toEqual([expect.stringContaining('loader line')])
   })
   test('a title Playwright would split or trim has no line', () => {
     expect(lineOf(t('desktop', 'a.spec.ts', 'a › b'))).toBeNull()
