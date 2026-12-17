@@ -1,12 +1,13 @@
 // A `tools/list` page's own byte cap (MCP_LIST_MAX_BYTES), through the SDK wrapper against the open fixture: a vendor's
 // whole catalog past a call's 4 MiB cap reads whole in one page, over JSON and over an event stream; a page past the list
 // cap is too large and its body is not pulled past it; a call's answer keeps the call's cap (the control). An event
-// stream read in small pieces is split into the same events as read whole, searching each piece's text once.
+// stream read in small pieces is split into the same events as read whole, each piece's text searched once and a long
+// event's text put together once.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, MODERN } from '../../testing/fixtures/kit'
-import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, takeEvents } from '../../oauth/http'
+import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, eventSplitter } from '../../oauth/http'
 import { KLAVIYO_LIKE, listAnswer, vendorCatalog } from '../../connections/testing/catalog'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from './sdk'
 
@@ -87,19 +88,35 @@ describe('an event stream read in pieces', () => {
     const text = fc.array(fc.constantFrom('a', 'data: {}', '\r', '\n', '\r\n', '\n\n', '\r\n\r\n'), { maxLength: 40 }).map(p => p.join(''))
     fc.assert(fc.property(text, fc.array(fc.nat(), { maxLength: 10 }), (whole, cuts) => {
       const at = [...new Set(cuts.map(c => c % (whole.length + 1)))].sort((a, b) => a - b)
-      let buffer = ''
+      const split = eventSplitter()
       const events: string[] = []
       let from = 0
       for (const end of [...at, whole.length]) {
-        const searched = buffer.length
-        buffer += whole.slice(from, end)
+        events.push(...split.push(whole.slice(from, end)))
         from = end
-        const got = takeEvents(buffer, searched)
-        events.push(...got.events)
-        buffer = got.rest
       }
       const parts = whole.split(/\r?\n\r?\n/)
-      expect({ events, rest: buffer }).toEqual({ events: parts.slice(0, -1), rest: parts.at(-1) })
+      expect({ events, rest: split.rest() }).toEqual({ events: parts.slice(0, -1), rest: parts.at(-1) })
     }), { numRuns: 500 })
+  })
+
+  it('reads one long event in many small pieces for about its length once: each piece searched once, the event joined once', () => {
+    const piece = 'x'.repeat(64)
+    const pieces = 4_000
+    const length = piece.length * pieces
+    const search = vi.spyOn(RegExp.prototype, 'exec')
+    const join = vi.spyOn(Array.prototype, 'join')
+    const split = eventSplitter()
+    const events: string[] = []
+    for (let n = 0; n < pieces; n++) events.push(...split.push(piece))
+    events.push(...split.push('\n\n'))
+    const searched = search.mock.calls.reduce((n, [text]) => n + String(text).length, 0)
+    const joins = join.mock.contexts.filter(parts => Array.isArray(parts) && parts.length >= pieces / 2).length
+    search.mockRestore()
+    join.mockRestore()
+    expect(events.map(e => e.length)).toEqual([length])
+    // Searching the whole text so far on every piece would be about `length * pieces / 2` here: 2,000 times this bound.
+    expect(searched).toBeLessThan(2 * length)
+    expect(joins).toBe(1)
   })
 })

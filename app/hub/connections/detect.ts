@@ -39,7 +39,7 @@ import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
-import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, takeEvents, withOfflineAccess } from '../oauth/http'
+import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, eventSplitter, withOfflineAccess } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -131,18 +131,14 @@ async function readStream(res: Response, id: number, cap: number, signal: AbortS
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let total = 0
-  let buffer = ''
+  const events = eventSplitter()
   try {
     for (;;) {
       const { done, value } = await abortable(reader.read(), signal)
       if (done) return null
       total += value.byteLength
       if (total > cap) throw new Stop('answer_too_large')
-      const searched = buffer.length
-      buffer += decoder.decode(value, { stream: true })
-      const { events, rest } = takeEvents(buffer, searched)
-      buffer = rest
-      for (const event of events) {
+      for (const event of events.push(decoder.decode(value, { stream: true }))) {
         const data = event.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n')
         const message = parseJson(data)
         if (isObj(message) && message.id === id && ('result' in message || 'error' in message)) return message
