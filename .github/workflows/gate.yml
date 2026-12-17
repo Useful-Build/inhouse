@@ -5,8 +5,9 @@
 #
 # Threat model: the PR being judged must not be able to change the rules that judge it, or run code with this job's
 # token. So `gate` runs on pull_request_target, which takes this file from the base branch, and the job checks out main
-# (never the PR) for the rules; everything about the PR (file list, patches, package.json texts, labels, comments,
-# reviews, timeline) comes from the API as data, passed through env, never into a shell script. The token is read-only.
+# (never the PR) for the rules; everything about the PR (file list, patches, package.json texts, the test files a
+# declared test removal names, labels, comments, reviews, timeline) comes from the API as data, passed through env, never
+# into a shell script. The token is read-only.
 # A plain `pull_request` run would take the workflow and the rules from the PR's own branch. Changing this file,
 # lanes.mjs or run.mjs is itself Lane 4, and the change only takes effect once it is on main.
 #
