@@ -10,7 +10,7 @@ After the Speed 3 release (main `7d9d9e8`, on house since 2026-12-16 23:56 UTC),
 - **On house, in the logs: fixed.** Klaviyo's refresh now costs 0.7 s of CPU at most (was 20.7 s), no list has been skipped for time since the release (24 were in the 2 h 44 min before it), and the slowest tool list a turn waited on took 164 ms (was 3,042 ms). The second release of the night (with #2144) reads the same: 0 skipped, 184 ms at worst.
 - **On house, in the browser: not measured yet.** The house timing bench needs Wasim's sign-in to house in Aside, which had expired. The claim "a new chat's first message is back under 3 s on house" is therefore **inconclusive** until the bench runs. The command is at the end.
 - **One extra gain, measured on the sandbox bench (one run a side).** A new chat that takes the session started ahead of it no longer reads its tool lists a second time: 365-565 ms became 1-5 ms.
-- **One claim of #2144 did not hold on house.** It raised the size up to which the Worker keeps a connect's tool list for the turn's next lists, from 512 KiB to 2 MiB, to fit house's list. After the release house's lists are still read from the hub each time (0 of 4 served from the kept read). House's list weighs more than 2 MiB by the Worker's measure; how much isn't logged anywhere. It costs about 0.1 to 0.2 s on a start that takes no session started ahead. Filed as #2151, with the log field that will size it.
+- **One claim of #2144 did not hold on house.** It raised the size up to which the Worker keeps a connect's tool list for the turn's next lists, from 512 KiB to 2 MiB, to fit house's list. After the release house's lists are still read from the hub each time (0 of 4 served from the kept read). The likeliest cause is the list's weight: over 2 MiB by the Worker's measure, which no log records (the reasoning is in section 5). Each missed list is one more hub read, 91 to 184 ms in the smoke turns, two a start for a start that takes no session started ahead. Filed as #2151, with the log field that will size it.
 
 ## What ran
 
@@ -62,7 +62,7 @@ From the timing records of the slow turns (#2138's comments) and the logs:
 | Lists skipped at the 3 s deadline (`connection_read_skipped_timeout`) | 24 in 2 h 44 min | 0 | 0 |
 | Slowest `tools/list` a turn's runner waited on, smoke turn | 3,042 ms | 164 ms | 184 ms |
 | The hub's list fan-out, same turns | 3,000 ms (Klaviyo cut) | 46 to 307 ms | 47 to 329 ms |
-| `tools/list` served from the connect's kept read | 0 of 62 (6 hours) | 0 of 4 | 0 of 4 |
+| `tools/list` served from the connect's kept read | 0 of 62 (the 6 hours before the fix; this build was live for the last 2 h 44 min of them) | 0 of 4 | 0 of 4 |
 | `house-model-smoke`, whole answer | 13.9 s (one run) | 18.6 s (first turn after the release), 12.4 s | 12.0 s (first turn after the release), 7.2 s |
 
 The smoke's own time is a weak measure: its person gets no session started ahead, and most of its time is the container's start and the model (three older runs on earlier builds, 2026-11-21 and 2026-12-12, took 13.1, 13.6 and 17.3 s). Its use here is that it makes a real turn whose lists show in the logs. The 7.2 s run is the fastest smoke on record, but nothing in #2144 touches the smoke's path (its Worker start steps took 386 ms, the same as after #2143), so read it as a good run, not as a gain.
@@ -84,7 +84,7 @@ On house a healthy session started ahead spent 653 ms in that re-check (#2138's 
 ### 5. Found beside it
 
 - **The sandbox bench's cold-start case is over budget on `main`.** S1 (first send after the containers stopped): worst run 8.9 s and 7.9 s against a 6.65 s budget, on the first start after a deploy, with about 6 s the record doesn't name. Not this change's path. Filed as #2148; the budget was not raised.
-- **The connect read cache never fit house's list, and still doesn't.** 0 of 62 `tools/list` calls in 6 hours were served from it (cap 512 KiB). #2144 raised the cap to 2 MiB without the list's real weight in hand, and that wasn't enough: after its release, 0 of 4. The same isolate did serve the turn's other cached read (the acting member: no `member_ms` on either list of the 04:47 turn), so the miss is the list's weight, not a second isolate. The weight is not logged; #2151 adds it and then sizes the cap.
+- **The connect read cache never fit house's list, and still doesn't.** 0 of 62 `tools/list` calls in 6 hours were served from it (cap 512 KiB). #2144 raised the cap to 2 MiB without the list's real weight in hand, and that wasn't enough: after its release, 0 of 4. The same isolate did serve the turn's other cached read (the acting member: no `member_ms` on either list of the 04:47 turn), which rules out a second isolate. What is left in the code is the weight check (a read over the cap is not kept), so the weight is the likeliest cause, not a measured one: it is not logged. #2151 adds it and then sizes the cap.
 - **The first tool list after a release waits on a 1.3 s write.** The Worker records where each listed tool's text came from before it answers the list, and remembers that for later lists. The first list after the 04:42 release spent 1,341 ms in that write (`egress.capture`, `d1_ms`); every later one took 0 ms. Once per release, on one turn. Noted on #2146.
 
 ## Vetting
@@ -92,8 +92,8 @@ On house a healthy session started ahead spent 653 ms in that re-check (#2138's 
 1. **Limiter.** Before: CPU on one connection object (a single thread), named from the logs' CPU time, not wall time, and reproduced in an isolated loop. After: the refresh is bound by the vendor's answer arriving (wall 1.6 s, CPU 0.7 s).
 2. **Tuned.** Both sides ran as production runs them: house's own deploys, the same connections, the same build pipeline.
 3. **Limits.** I don't know the piece size a Worker hands out. At 256 bytes, 5.7 MB is about 22,000 pieces, and copying a string that grows to 5.7 MB that many times is tens of GB of memory traffic, which fits 15 to 22 s on one core. The fix can't save more than the refresh cost, and it doesn't claim to.
-4. **Errors.** Before, the errors were the finding: 24 skipped lists. After: 0 skipped, both smokes answered "ready", the release's deploy and warm steps passed. Its smoke step failed on one health signal (`routines`, "1 failed 2+ times in 24h"), which is #2135's failed store checks of 2026-12-16, not this build.
-5. **Reproduces.** The cause: 8 slow refreshes seen before, the laptop loop repeats. The after side is two releases, each with two smokes and a few minutes to an hour of logs, and both read the same: still thin. The sandbox comparison is one run a side.
+4. **Errors.** Before, the errors were the finding: 24 skipped lists. After: 0 skipped, all four smokes answered "ready", both releases' deploy and warm steps passed. Each release's smoke step failed on one health signal (`routines`, "1 failed 2+ times in 24h"), which is #2135's failed store checks of 2026-12-16, not this build.
+5. **Reproduces.** The cause: 8 slow refreshes seen before, the laptop loop repeats. The after side is two releases, each with two smokes and about 10 and 6 minutes of logs, and both read the same: still thin. The sandbox comparison is one run a side.
 6. **Matters.** The refresh is nothing a person waits on directly. What they wait on is the new chat's first words, and that end-to-end number on house is the part not yet measured.
 7. **Happened.** After the release the logs show Klaviyo's list read and stored (its object's wall time 1.6 s, lists answering with Klaviyo in), not skipped.
 

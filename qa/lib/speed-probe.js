@@ -87,8 +87,10 @@ async function sendOnce(pg, run, label, text, finishMs = 60000) {
   const box = pg.getByRole("textbox", { name: "Message Inhouse" });
   const stop = pg.getByRole("button", { name: "Stop" });
   try {
-    await qa.fill(box, text, { label: "Message" });
+    // Marked before the message is typed: a send that never got as far as the press still shows in the dump, as a
+    // send with no press, and fails the run (times are taken from the press itself, never from this mark).
     await lat(pg, "click:" + label);
+    await qa.fill(box, text, { label: "Message" });
     await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
     await qa.waitFor(stop, "The answer starts (" + label + ")", { timeout: 25000 });
     await qa.waitFor(stop, "The answer finished (" + label + ")", { state: "hidden", timeout: finishMs });

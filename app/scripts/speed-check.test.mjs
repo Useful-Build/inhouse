@@ -150,6 +150,10 @@ describe('the speed bench judge', () => {
     expect(second({ timing: kept(), outcome: 'failed' }).status).toBe('FAIL')
     expect(second({}).status).toBe('FAIL')
     expect(second({ timing: record(240, { user: 1, skills_write: 9, first_request: 70 }, { reconnects: 2 }) }).status).toBe('FAIL')
+    // So does one whose message never went in: the flow marks a send before typing it, so it is in the dump with no press.
+    const unsent = dump([{ send: 'idle', first: 1800, timing: resumed }, { send: 'warm-after-idle' }])
+    unsent.input.pop()
+    expect(judge(samplesOf(unsent), BUDGETS, ['idle-resume']).status).toBe('FAIL')
   })
 
   test("a run's events: the last dump a flow noted is the flow's, and each task id is kept", () => {

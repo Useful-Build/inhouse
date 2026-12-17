@@ -13,8 +13,8 @@
 // A sample the bench's own surroundings spoiled (the 30 s rate on sessions started ahead, a full or sleeping
 // container, a task still kept when it should be idle) is INCONCLUSIVE: neither a pass nor a fail.
 // Prints a table, writes speed.json and speed.md into the first run folder, and prints no origin.
-// `--cases` judges only the cases named (qa/run.mjs names the idle case for a run of the idle flow alone); the other
-// sends are listed, not judged. `--propose` also prints budgets this run would propose (never written: a budget changes
+// `--cases` judges only the cases named against their budgets (qa/run.mjs names the idle case for a run of the idle
+// flow alone); a send of another case still fails the run when it failed or left its path. `--propose` also prints budgets this run would propose (never written: a budget changes
 // by a reviewed edit).
 // Exit: 0 within budget, 1 a send failed, left its path or broke a budget, 3 inconclusive, 64 usage.
 import fs from "node:fs";
@@ -203,7 +203,7 @@ function main(argv) {
   fs.writeFileSync(path.join(folders[0], "speed.md"), text);
   console.log(text);
   if (proposing) console.log(`Proposed budgets from this run (not written):\n${JSON.stringify(propose(result), null, 2)}`);
-  if (tasks.length > 0 && !samples.some((s) => s.case === "idle-resume")) console.log(`The idle case, 15 minutes or more from now with nothing sent meanwhile: node qa/run.mjs --target <origin> qa/house/speed-idle.js@${tasks[0]}\n(that run is judged on the idle case alone; to judge both together: node qa/speed-check.mjs <this run folder> <its run folder>)`);
+  if (tasks.length > 0 && !samples.some((s) => s.case === "idle-resume")) console.log(`The idle case, 15 minutes or more from now with nothing sent meanwhile: node qa/run.mjs --target <origin> qa/house/speed-idle.js@${tasks[0]}\n(that run is judged on the idle case's budget alone; to judge both together: node qa/speed-check.mjs <this run folder> <its run folder>)`);
   process.exitCode = result.status === "PASS" ? 0 : result.status === "FAIL" ? 1 : 3;
 }
 
