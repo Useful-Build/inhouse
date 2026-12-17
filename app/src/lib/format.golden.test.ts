@@ -309,7 +309,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 913: the demo's audit log lost the support sign-in entry (its time and its duration).
     // 922: added the two team routines (8) and the Activity line of the one that drafted (1). The morning check now runs
     // four times a day from 7:30 AM, so its schedule, its Activity line and its three findings moved to that check's time.
-    expect(Object.keys(out).length).toBe(922)
+    // 916: the morning check's trace lost its three steps in tools the check has no kinds for (Amazon, Xero, Meta Ads: 6).
+    expect(Object.keys(out).length).toBe(916)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

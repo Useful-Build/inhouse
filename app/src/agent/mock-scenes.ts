@@ -9,6 +9,7 @@ import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, WITHO
 import type { CheckRun } from './mock-data'
 import type { ProblemSeed, RawCheckReport } from './data'
 import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-scenes'
+export { checkWithout } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
 
