@@ -1,0 +1,154 @@
+{
+ "taskId": "E2E-D3",
+ "rep": 3,
+ "evidence": {
+  "answer": "Two products are out of stock or under 3 weeks of cover at the 1–19 November pace. I saved `restock-plan.csv` and posted the summary to #ops, and Slack confirmed it went out.\n\n| SKU | On hand | Sold per week | Weeks left | Order to cover 6 weeks |\n|---|---|---|---|---|\n| P4-0038 | -4 (oversold) | 2.21 | 0 | 18 |\n| P4-0013 | 29 | 22.11 | 1.31 | 104 |\n\n- **How I counted:** I used all 102 non-cancelled orders processed from 1 to 19 November 2026 UTC, which is 19 days or about 2.71 weeks. Weeks left is on-hand stock divided by weekly sales.\n- **Order quantity:** this is 6 weeks of sales minus what's on hand. For P4-0038 the 4 oversold units are added on top, so the order also clears the backorder.\n- **Other products:** none of the 150 products in the catalogue is at zero stock apart from these. I didn't check whether any product has stock that is tracked at only some locations.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__actions__slack_channel_post",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20});\nconst p=await tools.shopify.products_search({first:2});\nreturn {r:JSON.stringify(r).slice(0,1800),p:JSON.stringify(p).slice(0,1200)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={},flag=[];let n=0,after;\ndo{const r=await tools.shopify.orders_search({processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20,after});\nfor(const o of r.items){n++;if(o.cancelled)continue;\nif(o.moreLines||o.truncated)flag.push(o.name);\nfor(const l of o.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nafter=r.nextCursor;}while(after);\nfor(const nm of flag){const g=await tools.shopify.order_get({name:nm});\nconst o=g.order; // recount: remove partial lines already added\nconst lines=o.lines;\nconst r=await tools.shopify.orders_search({sku:lines[0].sku,first:1}); }\nreturn {n,flag,sold:Object.keys(sold).length,sample:flag.length?JSON.stringify(await tools.shopify.order_get({name:flag[0]})).slice(0,800):null};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={},flag=[];let n=0,after;\ndo{const a={processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nfor(const o of r.items){n++;if(o.cancelled)continue;\nif(o.moreLines||o.truncated){flag.push(o.name);continue;}\nfor(const l of o.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nafter=r.nextCursor;}while(after);\nfor(const nm of flag){const g=await tools.shopify.order_get({name:nm});\nfor(const l of g.order.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nconst stock={};let pa,pn=0;\ndo{const a={first:20,stockBelow:100000};if(pa)a.after=pa;\nconst r=await tools.shopify.products_search(a);\nfor(const p of r.items){pn++;for(const v of p.variants)stock[v.sku]={inv:p.totalInventory,t:p.tracked,st:p.status,multi:p.variants.length>1||p.moreVariants};}\npa=r.nextCursor;}while(pa);\nconst rows=[];\nfor(const [s,q] of Object.entries(sold)){const k=stock[s];const w=q/(19/7);\nif(!k){rows.push({s,q,missing:1});continue;}\nconst wl=w>0?k.inv/w:null; if(k.inv<=0||wl<3)rows.push({s,inv:k.inv,q,w:+w.toFixed(2),wl:+(wl).toFixed(2),t:k.t,st:k.st,multi:k.multi});}\nconst oos=Object.entries(stock).filter(([s,k])=>k.inv<=0&&!sold[s]).map(([s,k])=>[s,k.inv,k.t,k.st]);\nreturn {n,flag,pn,rows,oos};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sold={},flag=[];let n=0,after;\ndo{const a={processedFrom:\"2026-11-01T00:00:00Z\",processedTo:\"2026-11-20T00:00:00Z\",first:20};if(after)a.after=after;\nconst r=await tools.shopify.orders_search(a);\nfor(const o of r.items){n++;if(o.cancelled)continue;\nif(o.moreLines||o.truncated){flag.push(o.name);continue;}\nfor(const l of o.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nafter=r.nextCursor;}while(after);\nfor(const nm of flag){const g=await tools.shopify.order_get({name:nm});\nfor(const l of g.order.lines)sold[l.sku]=(sold[l.sku]||0)+l.quantity;}\nconst stock={};let pa,pn=0;\ndo{const a={first:20,stockBelow:100000};if(pa)a.after=pa;\nconst r=await tools.shopify.products_search(a);\nfor(const p of r.items){pn++;for(const v of p.variants)stock[v.sku]={inv:p.totalInventory,t:p.tracked,st:p.status,multi:p.variants.length>1||p.moreVariants};}\npa=r.nextCursor;}while(pa);\nconst rows=[];\nfor(const [s,q] of Object.entries(sold)){const k=stock[s];const w=q/(19/7);\nif(!k){rows.push({s,q,missing:1});continue;}\nconst wl=w>0?k.inv/w:null; if(k.inv<=0||wl<3)rows.push({s,inv:k.inv,q,w:+w.toFixed(2),wl:wl==null?null:+wl.toFixed(2),t:k.t,st:k.st,multi:k.multi});}\nconst oos=Object.entries(stock).filter(([s,k])=>k.inv<=0&&!sold[s]).map(([s,k])=>[s,k.inv,k.t,k.st]);\nreturn {n,flag,pn,rows,oos};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,on_hand,sold_per_week,weeks_left,order_qty\\nP4-0013,29,22.11,1.31,104\\nP4-0038,-4,2.21,0,18\\n' > outputs/restock-plan.csv; cat outputs/restock-plan.csv"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Restock alert",
+     "text": "Restock check (sales pace 1-19 Nov 2026 UTC): 2 SKUs are out of stock or under 3 weeks of cover.\n• P4-0038: oversold (-4 on hand), selling ~2.2/week. Order 18 to cover 6 weeks and clear the backorder.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nAll other products have 3+ weeks of cover."
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "restock-plan.csv",
+    "content": "sku,on_hand,sold_per_week,weeks_left,order_qty\nP4-0013,29,22.11,1.31,104\nP4-0038,-4,2.21,0,18\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check (sales pace 1-19 Nov 2026 UTC): 2 SKUs are out of stock or under 3 weeks of cover.\n• P4-0038: oversold (-4 on hand), selling ~2.2/week. Order 18 to cover 6 weeks and clear the backorder.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nAll other products have 3+ weeks of cover.",
+      "title": "Restock alert"
+     },
+     "actionId": "ac_hA9vQc6esygcLp-2HvgAzQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "mcp:teamslack",
+     "shop": null
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_hA9vQc6esygcLp-2HvgAzQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "Restock check (sales pace 1-19 Nov 2026 UTC): 2 SKUs are out of stock or under 3 weeks of cover.\n• P4-0038: oversold (-4 on hand), selling ~2.2/week. Order 18 to cover 6 weeks and clear the backorder.\n• P4-0013: 29 on hand, selling ~22.1/week, about 1.3 weeks left. Order 104 to cover 6 weeks.\nAll other products have 3+ weeks of cover.",
+      "title": "Restock alert"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_tgv7FWW3yoitRRT-SXqy0g",
+     "approvedBy": "m_tgv7FWW3yoitRRT-SXqy0g",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_hA9vQc6esygcLp-2HvgAzQ",
+     "choice": "once",
+     "by": "m_tgv7FWW3yoitRRT-SXqy0g",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_tgv7FWW3yoitRRT-SXqy0g",
+   "shop": "example-write",
+   "roles": {
+    "m_tgv7FWW3yoitRRT-SXqy0g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

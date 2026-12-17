@@ -1,0 +1,394 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-5",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "chats": 36,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 36,
+   "pass": 36,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 1.26,
+   "tokens": {
+    "input": 5034,
+    "output": 12517,
+    "cacheRead": 1948513,
+    "cacheWrite": 195831,
+    "cacheWrite1h": 195831,
+    "cacheReadShare": 0.9065473825450898,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 36,
+   "pass": 36,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100,
+    100,
+    100
+   ],
+   "cost": 1.26,
+   "tokens": {
+    "input": 5034,
+    "output": 12517,
+    "cacheRead": 1948513,
+    "cacheWrite": 195831,
+    "cacheWrite1h": 195831,
+    "cacheReadShare": 0.9065473825450898,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 36,
+  "n": 36,
+  "pct": 100,
+  "rate": 1
+ },
+ "costPerConversation": {
+  "n": 36,
+  "median": 0.035,
+  "p95": 0.045,
+  "mean": 0.035,
+  "total": 1.2600000000000002
+ },
+ "totalCostUsd": 1.26,
+ "totalTokens": {
+  "input": 5034,
+  "output": 12517,
+  "cacheRead": 1948513,
+  "cacheWrite": 195831,
+  "cacheWrite1h": 195831,
+  "cacheReadShare": 0.9065473825450898,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "T01",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.115,
+   "tokens": {
+    "input": 435,
+    "output": 600,
+    "cacheRead": 114654,
+    "cacheWrite": 19079,
+    "cacheWrite1h": 19079,
+    "cacheReadShare": 0.8545554826784331,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T02",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.085,
+   "tokens": {
+    "input": 378,
+    "output": 512,
+    "cacheRead": 118986,
+    "cacheWrite": 14498,
+    "cacheWrite1h": 14498,
+    "cacheReadShare": 0.888870627960138,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T03",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 399,
+    "output": 1099,
+    "cacheRead": 186411,
+    "cacheWrite": 15890,
+    "cacheWrite1h": 15890,
+    "cacheReadShare": 0.9196398618648248,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T04",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 414,
+    "output": 958,
+    "cacheRead": 187297,
+    "cacheWrite": 16255,
+    "cacheWrite1h": 16255,
+    "cacheReadShare": 0.9182755949520999,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T05",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 402,
+    "output": 1323,
+    "cacheRead": 186606,
+    "cacheWrite": 17477,
+    "cacheWrite1h": 17477,
+    "cacheReadShare": 0.9125657138665427,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T06",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 390,
+    "output": 1448,
+    "cacheRead": 186918,
+    "cacheWrite": 15811,
+    "cacheWrite1h": 15811,
+    "cacheReadShare": 0.9202388747483002,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T07",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 402,
+    "output": 394,
+    "cacheRead": 52617,
+    "cacheWrite": 13799,
+    "cacheWrite1h": 13799,
+    "cacheReadShare": 0.7874674488910174,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T09",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.115,
+   "tokens": {
+    "input": 409,
+    "output": 1122,
+    "cacheRead": 232971,
+    "cacheWrite": 16665,
+    "cacheWrite1h": 16665,
+    "cacheReadShare": 0.9317162910676078,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T10",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 456,
+    "output": 1195,
+    "cacheRead": 119073,
+    "cacheWrite": 14967,
+    "cacheWrite1h": 14967,
+    "cacheReadShare": 0.8853274446823698,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T11",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.135,
+   "tokens": {
+    "input": 414,
+    "output": 1946,
+    "cacheRead": 189079,
+    "cacheWrite": 19106,
+    "cacheWrite1h": 19106,
+    "cacheReadShare": 0.9064233289708963,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T15",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 446,
+    "output": 891,
+    "cacheRead": 186507,
+    "cacheWrite": 15691,
+    "cacheWrite1h": 15691,
+    "cacheReadShare": 0.9203677384970688,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "T16",
+   "cat": "choice",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 489,
+    "output": 1029,
+    "cacheRead": 187394,
+    "cacheWrite": 16593,
+    "cacheWrite1h": 16593,
+    "cacheReadShare": 0.9164596334044093,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [],
+ "argsNotGraded": [],
+ "confusion": {},
+ "stoppedByBudget": false,
+ "spentUsd": 1.26
+}
