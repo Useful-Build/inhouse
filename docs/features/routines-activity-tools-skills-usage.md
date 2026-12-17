@@ -104,7 +104,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run
             left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
             off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
-            tool the brand still has connected as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
+            tool the brand still has connected (a person's own connection doesn't count) as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
             the shown run's slot), the running check's rows leave it out (and a person's own connection, which the
             check never reads), and the run's report says "Stripe is
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as

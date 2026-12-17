@@ -106,9 +106,12 @@ const storeNameOf = (ctx: Ctx): string => ctx.data.tools.details[STORE]?.name ??
 /** Whether the store has been checked once: a run of the check, or a finding (a status card isn't a check of the store). */
 export const checkedOnce = (ctx: Ctx): boolean => morningCheck(ctx)?.last !== undefined || ctx.data.problems.some(p => statusOf(p) === null)
 
-/** Whether any tool the Store check has problem kinds for (Shopify or another connected check tool, excluding Slack) is readable now. */
+/**
+ * Whether any tool the Store check has problem kinds for (Shopify or another connected check tool, excluding Slack) is
+ * readable now. The brand's connections only: the check never reads a person's own.
+ */
 const hasCheckTool = (ctx: Ctx): boolean =>
-  vendorTools(ctx).readable.some(t => t.vendor !== 'slack' && (CHECK_TOOLS as readonly string[]).includes(t.vendor))
+  vendorTools(ctx, 'brand').readable.some(t => t.vendor !== 'slack' && (CHECK_TOOLS as readonly string[]).includes(t.vendor))
 
 /**
  * An established brand (checked before) with no readable check tool connected now and no status card saying so.
