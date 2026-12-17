@@ -22,6 +22,15 @@ export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, w
 
 export class WarmError extends Error {}
 
+/**
+ * A 5xx whose body isn't JSON: usually the edge's page, a deploy not reachable yet. A crash outside our handler looks
+ * the same (Cloudflare's own error page), so it is polled too and fails at the deadline with its last answer.
+ */
+const isEdgePage = a => {
+  if (a.status < 500) return false
+  try { JSON.parse(a.body); return false } catch { return true }
+}
+
 const show = a => (a.error ? `no answer (${a.error})` : `${a.status} ${a.body.slice(0, 200)}`)
 
 /**
@@ -75,12 +84,13 @@ export async function warm({ call, wait, now, log, limits = LIMITS }) {
   }
   phase('settle')
 
-  // 3. Warm-up until 200; 503 means the runners aren't ready yet.
+  // 3. Warm-up until 200; 503 means the runners aren't ready yet, and so does an edge page (HTML 500s
+  // the Worker never logged, seconds after the deploy). A JSON answer other than 503 is the Worker's own fault.
   const warmBy = now() + limits.warmMs
   for (;;) {
     const a = await ask('POST', '/api/ops/warmup', warmBy)
     if (a.status === 200) break
-    if (a.status !== 503) throw new WarmError(`the warm-up answered ${show(a)}, not 200 and not the 503 that means the runners aren't ready yet`)
+    if (a.status !== 503 && !isEdgePage(a)) throw new WarmError(`the warm-up answered ${show(a)}, not 200, not the 503 that means the runners aren't ready yet and not an edge page`)
     if (now() + limits.everyMs > warmBy) throw new WarmError(`no warm-up 200 within ${limits.warmMs / 1000} s (the last: ${show(a)})`)
     await wait(limits.everyMs)
   }
