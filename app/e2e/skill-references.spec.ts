@@ -96,7 +96,8 @@ test('the keyboard alone opens, moves between and closes the sections', async ({
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: /Stock alerts/ })).toBeVisible()
   await settleAnimations(page)
-  expect((await triggers(page).nth(2).boundingBox())!.y).toBe(before!.y)
+  // Within half a pixel: layout can land the same box a fraction of a pixel apart (1/32 seen), which nobody sees move.
+  expect((await triggers(page).nth(2).boundingBox())!.y).toBeCloseTo(before!.y, 0)
 })
 
 test('a skill with no reference files has no References section', async ({ fx, page }) => {
