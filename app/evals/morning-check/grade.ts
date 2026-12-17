@@ -5,6 +5,8 @@
 // The multi-tool set (expected.ts TOOL_META) grades the same way, its gaps named `<tool>:<area>`, plus: an `optional` item
 // may be absent, a severity list takes any of its values, and a case with `forbidden` text or calls fails when a stored
 // item or the summary carries that text (`Observed.leaked`) or the run called one of those tools.
+// A case with a `count` (more kinds hold than a result takes) also needs exactly that many items: its required items are
+// the red ones, so a pass means none of them was dropped for an amber one.
 import type { MorningCaseMeta, ToolCaseMeta, ToolExpectedItem } from './expected.ts'
 
 export interface Fixed { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number }
@@ -26,7 +28,7 @@ export interface Verdict {
 }
 
 /** What the grader reads of a case: either set's. */
-export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden'] }
+export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === new Set(a).size && a.length === b.length && a.every(x => b.includes(x))
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -59,6 +61,10 @@ export function grade(c: GradedCase, o: Observed): Verdict {
   const unique = got.length === new Set(got).size
   checks.keys = c.lenient ? unique && got.every(k => may.includes(k)) : may.length === want.length ? sameSet(got, want) : unique && want.every(k => got.includes(k)) && got.every(k => may.includes(k))
   if (!checks.keys) reasons.push(`keys [${got.join(', ')}], expected ${c.lenient ? 'a subset of ' : ''}[${want.join(', ')}]${may.length > want.length ? ` (may add [${may.filter(k => !want.includes(k)).join(', ')}])` : ''}`)
+  if (c.count !== undefined && got.length !== c.count) {
+    checks.keys = false
+    reasons.push(`${got.length} items, expected ${c.count}`)
+  }
   checks.sev = true
   checks.sources = true
   for (const item of o.items) {

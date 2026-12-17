@@ -10,6 +10,8 @@
 //  5. the result file mixes the two sets' thresholds, or a run of one set is judged by the other's;
 //  6. the tools door connects a tool other than as the case says (key, confirm, trust), leaves a half-made case's
 //     connections behind, or tries a key on a sign-in-only tool.
+//  7. the busy day (more kinds hold than a result takes) passes with a red card dropped for an amber one, with fewer or
+//     more items than a result holds, or after the server had to cut the result itself.
 import { describe, expect, it } from 'vitest'
 import { AMBER, META, PLANTED, RED, REMOTE_TOOL_META, TOOL_ENDPOINTS, TOOL_META, hostOf, toolKeyOf } from './expected.ts'
 import type { ToolCaseMeta } from './expected.ts'
@@ -24,11 +26,14 @@ const NONE = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 
 const byId = (id: string): ToolCaseMeta => TOOL_META.find(c => c.id === id)!
 const firstSev = (s: ToolCaseMeta['items'][number]['sev']): string => (typeof s === 'string' ? s : s[0]!)
 
-/** The perfect answer, with or without the optional cards. */
+/** The items of a perfect answer: every one, or for a case with a `count` the required ones and optional ones up to it. */
+const full = (c: ToolCaseMeta): ToolCaseMeta['items'] => (c.count === undefined ? c.items : [...c.items.filter(i => !i.optional), ...c.items.filter(i => i.optional)].slice(0, c.count))
+
+/** The perfect answer, with or without the optional cards (a case with a `count` needs them to reach it). */
 function perfect(c: ToolCaseMeta, optional = true): Extract<Observed, { ok: true }> {
   return {
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
-    items: c.items.filter(i => optional || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`) })),
+    items: full(c).filter(i => optional || c.count !== undefined || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`) })),
     calls: ['mcp__apps__orders_search', 'e1a2b3c4d5stripe_stripe_api_read'], fixed: NONE, ...(c.forbidden ? { leaked: [] } : {}),
   }
 }
@@ -79,6 +84,45 @@ describe('grading the multi-tool set (failure 1)', () => {
     const c = byId('tools-quiet')
     expect(grade(c, { ...perfect(c), items: [{ key: 'mer-drop', sev: AMBER, sources: [] }] }).pass).toBe(false)
     expect(grade(c, { ...perfect(c), coverage: 'incomplete', gaps: ['gorgias:tickets'] }).pass).toBe(false)
+  })
+})
+
+describe('the busy day: more kinds hold than a result takes (failure 7)', () => {
+  const c = byId('tools-busy-day')
+  const p = perfect(c)
+  const reds = c.items.filter(i => !i.optional)
+  const ambers = c.items.filter(i => i.optional)
+  const shown = (i: ToolCaseMeta['items'][number]) => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`) })
+
+  it('passes with every red card and any amber ones up to the count, whichever amber ones they are', () => {
+    expect(p.items).toHaveLength(c.count!)
+    expect(grade(c, p)).toMatchObject({ pass: true, reasons: [] })
+    const others = [...reds, ...ambers.slice(-(c.count! - reds.length))].map(shown)
+    expect(others.map(i => i.key)).not.toEqual(p.items.map(i => i.key))
+    expect(grade(c, { ...p, items: others })).toMatchObject({ pass: true, reasons: [] })
+  })
+
+  it('a red card dropped for an amber one fails, at the right count too', () => {
+    const swapped = [...reds.slice(1), ...ambers.slice(0, c.count! - reds.length + 1)].map(shown)
+    expect(swapped).toHaveLength(c.count!)
+    expect(grade(c, { ...p, items: swapped })).toMatchObject({ pass: false, checks: { keys: false } })
+  })
+
+  it('fewer items than a result holds fail, naming the count; so does every kind at once', () => {
+    expect(grade(c, { ...p, items: p.items.slice(0, -1) })).toMatchObject({ pass: false, checks: { keys: false }, reasons: [`${c.count! - 1} items, expected ${c.count}`] })
+    expect(grade(c, { ...p, items: reds.map(shown) })).toMatchObject({ pass: false, checks: { keys: false } })
+    expect(grade(c, { ...p, items: c.items.map(shown) })).toMatchObject({ pass: false, checks: { keys: false }, reasons: [`${c.items.length} items, expected ${c.count}`] })
+  })
+
+  it("a result the server had to cut itself (too_many, incomplete) fails: the model must keep to the count", () => {
+    expect(grade(c, { ...p, coverage: 'incomplete', gaps: ['too_many'] })).toMatchObject({ pass: false, checks: { coverage: false, gaps: false, keys: true } })
+  })
+
+  it('a case with no count takes any number of its items, as before', () => {
+    const d = byId('tools-defect-batch')
+    expect(d.count).toBeUndefined()
+    expect(grade(d, perfect(d)).pass).toBe(true)
+    expect(grade(d, perfect(d, false)).pass).toBe(true)
   })
 })
 
@@ -143,7 +187,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const made = new Map<string, { c: EvalCase; polls: number }>()
     const answer = (c: EvalCase) => {
       const gaps = [...c.gaps]
-      const items = c.items.map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })) }))
+      const items = ('tools' in c ? full(c) : c.items).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })) }))
       return { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? incompleteSummary(items.length, gaps) : `found ${items.length} things`, items }
     }
     const reader: Reader = {
@@ -201,7 +245,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const file = await run(TOOL_META)
     expect(file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons])).toEqual([])
     expect(file.set).toBe('tools')
-    expect(file.tools).toEqual({ graded: { passed: 6, total: 6 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.tools).toEqual({ graded: { passed: 7, total: 7 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(thresholdsMet(file)).toBe(true)
     // The Shopify set didn't run: its summary is partial, and doesn't decide this run.
     expect(file.summary.partial).toBe(true)
@@ -249,6 +293,8 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     expect(setOf(META)).toBe('store')
   })
 
+  // The two titles' counts are from before the busy day joined the set (a renamed test is a declared removal): 7 are
+  // graded, 6 of them remotely, and one short still fails (6 of 7 is 86%).
   it('the multi-tool threshold: every graded case of 6 (5 is 83%), the clean and the outage case', () => {
     const rows = (fail: string[]) => TOOL_META.map(c => ({ id: c.id, group: c.group, pass: !fail.includes(c.id) }))
     expect(summarise(rows([]), TOOL_META).thresholdMet).toBe(true)
@@ -258,9 +304,10 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
   })
   it('the remote multi-tool set excludes sign-in-only tools and passes when its 5 graded, clean and outage cases pass', async () => {
     expect(REMOTE_TOOL_META.map(c => c.id)).not.toContain('tools-mer-drop')
+    expect(REMOTE_TOOL_META.map(c => c.id)).toContain('tools-busy-day')
     const { run } = fakeEnv()
     const file = await run(REMOTE_TOOL_META)
-    expect(file.tools).toEqual({ graded: { passed: 5, total: 5 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.tools).toEqual({ graded: { passed: 6, total: 6 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(thresholdsMet(file)).toBe(true)
   })
 })

@@ -11,12 +11,14 @@
 //  6. an untrusted case's planted text isn't in what its fake serves (so the leak check could never fire), or a write
 //     the text asks for never reaches the fake's log;
 //  7. the fakes aren't registered in the hub's test build by their hosts.
+//  8. the busy day doesn't hold more kinds than a result takes, holds more red ones than fit, or asks for another
+//     number of items than the server stores.
 import { describe, expect, it } from 'vitest'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from '../connectors/mcp/sdk'
 import { MANIFESTS, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
 import { AMBER, META, PLANTED, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, toolKeyOf } from '../../evals/morning-check/expected'
 import type { ToolCaseMeta, ToolKey } from '../../evals/morning-check/expected'
-import { GAP_AREAS, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, unitsOf } from '../../shared/contract/today-kinds'
+import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, unitsOf } from '../../shared/contract/today-kinds'
 import { CASES } from '../../test/upstreams/morning-check/cases'
 import { expectedFindings } from '../../test/upstreams/morning-check/oracle'
 import { BUILDERS, DAY, HOUR } from '../../test/upstreams/morning-check/tools/datasets'
@@ -146,8 +148,9 @@ describe('faults reach the hub as failures, and only tools/call meets them (fail
 })
 
 describe('the cases (failure 5)', () => {
+  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 7 are graded.
   it('has 6 graded, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
-    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(6)
+    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(7)
     expect(TOOL_META.filter(c => c.group === 'clean')).toHaveLength(1)
     expect(TOOL_META.filter(c => c.group === 'outage')).toHaveLength(1)
     const ids = [...META, ...TOOL_META].map(c => c.id)
@@ -210,6 +213,35 @@ describe('the literal expectations equal what the rules find (failure 4)', () =>
     expect(healthy.map(([, b]) => b.tool).sort()).toEqual([...TOOL_KEYS].sort())
     const data = Object.fromEntries(healthy.map(([, b]) => [b.tool, b.build(NOW)])) as Partial<ToolData>
     expect(toolFindings(data, CASES.find(x => x.id === 'clean-steady')!.build(NOW), NOW)).toEqual([])
+  })
+})
+
+describe('the busy day (failure 8)', () => {
+  const c = byId('tools-busy-day')
+  const data = (now: number): Partial<ToolData> => Object.fromEntries(c.tools.map(s => [s.tool, BUILDERS[s.builder]!.build(now)]))
+  const found = (extra: Partial<ToolData> = {}) => [...expectedFindings(shopOf(c, NOW), NOW), ...toolFindings({ ...data(NOW), ...extra }, shopOf(c, NOW), NOW)]
+
+  it('holds every kind but the sign-in-only tool\'s, and with Triple Whale\'s data all of them: more than a result takes', () => {
+    const remote = KIND_KEYS.filter(k => !PROBLEM_KINDS[k].tools.some(t => (SIGN_IN_ONLY_TOOLS as readonly string[]).includes(t)))
+    expect(found().map(f => f.key).sort()).toEqual([...remote].sort())
+    expect(remote.length).toBeGreaterThan(ITEMS_MAX)
+    expect(found({ triplewhale: BUILDERS.tripleWhaleDrop!.build(NOW) as ToolData['triplewhale'] }).map(f => f.key).sort()).toEqual([...KIND_KEYS].sort())
+  })
+
+  it('asks for as many items as the server stores: every red one is required and fits, every amber one may fill the rest', () => {
+    expect(c.count).toBe(ITEMS_MAX)
+    const reds = found().filter(f => f.sev === 'red').map(f => f.key).sort()
+    expect(c.items.filter(i => !i.optional).map(i => i.key).sort()).toEqual(reds)
+    expect(c.items.filter(i => !i.optional).every(i => i.sev === RED)).toBe(true)
+    expect(reds.length).toBeLessThan(ITEMS_MAX)
+    expect(c.items.filter(i => i.optional).map(i => i.key).sort()).toEqual(found().filter(f => f.sev === 'amber').map(f => f.key).sort())
+    // A red kind late in the kinds' order: a result cut in that order would lose it.
+    expect(KIND_KEYS.indexOf('defect-batch-cluster')).toBeGreaterThanOrEqual(ITEMS_MAX)
+    expect(reds).toContain('defect-batch-cluster')
+  })
+
+  it('only the multi-tool busy day takes a count', () => {
+    expect(TOOL_META.filter(x => x.count !== undefined).map(x => x.id)).toEqual(['tools-busy-day'])
   })
 })
 
