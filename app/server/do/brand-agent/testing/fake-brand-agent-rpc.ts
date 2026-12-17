@@ -7,6 +7,7 @@ import type {
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import type { ConnectionWriteTools } from '../write-tools.ts'
+import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
@@ -44,6 +45,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   admitActionAnswer: AdmitActionAnswer | ((turnId: string, tool: string, inputSha256: string) => AdmitActionAnswer) = { refused: 'no_match' }
   askWaitAnswer: AskWaitAnswer | ((turnId: string, actionId: string) => AskWaitAnswer) = { wait: false, why: 'turn_not_live' }
   askTurnLiveAnswer: boolean | ((turnId: string) => boolean) = false
+  /** What `checkBack` answers. */
+  checkBackAnswer: CheckBackAnswer | ((turnId: string, ask: CheckBackAsk) => CheckBackAnswer) = { set: false, why: 'off' }
 
   private readonly tokens: RunTokens | undefined
   private readonly now: () => number
@@ -149,6 +152,10 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   async askNoted(turnId: string, actionId: string): Promise<void> { this.log('askNoted', turnId, actionId) }
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
+  async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
+    this.log('checkBack', turnId, ask)
+    return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer
+  }
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> { this.log('listsChanged', [...lists], ownerId) }
   async beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer> {
     this.log('beginAskWait', turnId, actionId)

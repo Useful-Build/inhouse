@@ -43,7 +43,7 @@ export const LibraryFileSchema = z.object({
   size: z.string(),
   /** When it was made or uploaded: shown, and what the date sorts follow. */
   at: InstantSchema,
-  /** Images: the picture and its width/height ratio. */
+  /** Images: the picture and its width/height ratio. Audio and video (`media`): the file to play. */
   src: z.string().optional(),
   ratio: z.string().optional(),
   /** Images: the text a screen reader reads for the picture; empty when it only decorates the card. */

@@ -373,22 +373,46 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             whose state is sent but some of whose items failed folds like any sent card
 
 Chat: what the agent made (S-50, S-51)
-  Path:     an answer with a saved image, or a table
-  Selector: `[data-output-figure]`, `[data-output-image]`, the window "Image: <name>" with `[data-image-zoom]`,
-            `[data-md-table] td[data-cell]`
+  Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
+  Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
+            "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
   Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer at the column's full width, in a framed card
             like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name under it), from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
-            preview route (route 172, rebuilt script-free at save); pictures never open in the side panel; a click on
-            the picture ("Enlarge <name>") opens it large in a window ("Image: <name>") with a Zoom choice, Fit (the
-            whole picture in the window) or Actual size (its own pixels, the window scrolling it on both axes; an SVG's
-            size is the one its own tag gives, its viewBox when it has no width and height), Download and Close; Escape
-            or a click outside closes it; its card below keeps Download, and a failed read hides the image; the picture
-            and its card show again after a reload (the history names the turn's files); in a table a text cell wraps at
-            a readable width and a number, amount or date stays on one line
+            preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in the same card as a
+            player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
+            loaded only once the card is near the screen, from the file's download route, which answers byte ranges
+            (206 with `Content-Range`, 416 past the end, `Accept-Ranges`, an `ETag` from the stored hash, `If-Range`), so
+            it starts and seeks without the whole file; pictures and videos never open in the side panel; a click on a
+            picture, or a video's Enlarge button ("Enlarge <name>"), opens the media viewer, a full-screen window
+            ("Image: <name>" or "Video: <name>") over everything but a toast: the whole picture as large as the window
+            allows (an SVG at the shape its own tag gives, its viewBox when it has no width and height), Zoom in and
+            Zoom out (also + and -, a wheel or a pinch; a picture up to twice its own pixels), a video with the
+            browser's controls from the second its card had reached (the card stops), Previous and Next (or the arrow
+            keys, or a swipe) through the answer's other pictures and videos, Download and Close; Escape, Close, a click
+            outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
+            goes back to what opened it; each file's card below keeps Download, and a picture that can't be read or a
+            video the browser can't play is left out; the picture and its card show again after a reload (the history
+            names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
+            stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
-            e2e/file-download.spec.ts (the demo's saved SVG at the column's width, enlarges, Fit and Actual size, Escape
-            and a click outside close it), src/screens/chat/markdown/table-cells.test.ts
+            e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
+            out, Download, Escape, a click outside, Close, focus back; the demo's product shots: the WebM clip plays in
+            place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
+            server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
+            server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
+            routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
+            src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
+            what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
+  Gaps:     the product keeps no video yet (MP4 and WebM are told from their bytes but are not on the saved-types
+            list), so a video card shows in the demo only until a connected tool's video is saved; the demo's sample
+            files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
+            so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
+            by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
+            change); CI plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
+            an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
+            only): H.264 playback in real browsers is live QA's
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
@@ -1453,8 +1477,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
-            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
-            live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
+            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume and a
+            check-back nothing, live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
             on an action's or question's resume); a question that became a job shows no failure or "You stopped" for its
             limit or the server's cut, whatever events land before its job starts, nor does a continuation (or a
             question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
@@ -1487,6 +1511,41 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
+
+Chat: a job a connected tool started comes back on its own (check-back)
+  Path:     product only: a chat -> ask for something a connected tool makes over time (an image or a video in
+            Higgsfield) -> the agent says when it'll look again -> the result arrives with no new message
+  Selector: none of its own: the agent's sentence, then its next answer in the same chat
+  Expected: the agent waits once in its turn (the tool's own wait or status read; the hub ends a tool call at 60 s, so
+            most images land there). If the job isn't done it calls the `check_back` tool with 1 to 10 whole minutes and
+            a note to itself (at most 500 characters: the job, its id, the read to use), tells the person when it'll
+            look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
+            result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
+            again" line), only its answer: the result, a plain failure, or the next check-back. Rules, all in the
+            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat (a second call
+            is told when the first is due, which covers every job started there); at most 3 in a row, after which the
+            agent says plainly the job is still running and that the person can ask again; a person's new message
+            starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
+            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
+            agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
+            and one can't be set while their next message already waits behind the turn. A check-back
+            that can't open yet (the brand paused, a release draining, a full queue, the chat waiting on a question) is
+            tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
+            passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a
+            removed member, or beside a long job that has taken the chat over. The turn runs as the chat's owner on
+            the setting turn's model (the brand's default if that model is off), with the connections they switched off
+            still off, and is never "the person asking" (it can't switch a routine on, and no connect card comes from
+            it). A check-back turn that hits a limit fails and says so; it doesn't become a long job
+  Covered:  server/do/brand-agent/check-back.test.ts (the rules above on the object's real SQLite and scheduler),
+            server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
+            src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
+            server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind)
+  Gaps:     not on yet: the tool isn't in the agent's tool list and the turn's text isn't wired
+            (`checkBackDeps` in `server/do/brand-agent/compose.ts` keeps it null) until the prompt version that
+            teaches it lands with its eval cases, so no spec or live run reaches it; the demo has no sample of it; a
+            check-back turn cancelled by a pause shows the same "this question was not asked" note an action's resume
+            does
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

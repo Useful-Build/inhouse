@@ -5,6 +5,7 @@ import type { z } from 'zod'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
+import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -57,6 +58,8 @@ export interface ToolDeps {
   bucket?: KeyedBucket
   // A routine the agent made or changed: its card in the asking turn (the egress's BrandAgent hop). Absent: no card.
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
+  // check_back's hop to the turn's BrandAgent, which owns the chat's one check-back. Absent: the tool says it isn't available.
+  checkBack?: (scope: ToolScope, ask: CheckBackAsk) => Promise<CheckBackAnswer>
 }
 
 /**
