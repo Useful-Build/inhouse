@@ -8,7 +8,7 @@ After the Speed 3 release (main `7d9d9e8`, on house since 2026-12-16 23:56 UTC),
 
 - **Cause found and fixed.** The hub read a long event-stream answer in time that grew with its length times its piece count. Klaviyo's tool list is one 5.7 MB event, so each background refresh of it held Klaviyo's connection object for 15 to 22 s of CPU. Every list that asked Klaviyo meanwhile hit the hub's 3 s deadline. Both regressions follow from that (below).
 - **On house, in the logs: fixed.** Klaviyo's refresh now costs 0.7 s of CPU at most (was 20.7 s), no list has been skipped for time since the release (24 were in the 2 h 44 min before it), and the slowest tool list a turn waited on took 164 ms (was 3,042 ms). The second release of the night (with #2144) reads the same: 0 skipped, 184 ms at worst.
-- **On house, in the browser: not measured yet.** The house timing bench needs Wasim's sign-in to house in Aside, which had expired. The claim "a new chat's first message is back under 3 s on house" is therefore **inconclusive** until the bench runs. The command is at the end.
+- **On house, in the browser: fixed.** The house timing bench ran on 2026-12-17 at 07:05 and 07:30 UTC (house on main `3ecf3e2`, Sonnet), after Wasim's sign-in to house in Aside. A new chat's first message: medians 2,250 ms and 1,943 ms (worst 2,998 ms), against 15.9-16.9 s before the fix and the 2.84 s best of 12-12. Every new chat took its session started ahead, with 0 reconnects. Section 7 has the numbers and the one budget the runs missed.
 - **One extra gain, measured on the sandbox bench (one run a side).** A new chat that takes the session started ahead of it no longer reads its tool lists a second time: 365-565 ms became 1-5 ms.
 - **One claim of #2144 did not hold on house.** It raised the size up to which the Worker keeps a connect's tool list for the turn's next lists, from 512 KiB to 2 MiB, to fit house's list. After the release house's lists are still read from the hub each time (0 of 4 served from the kept read). The likeliest cause is the list's weight: over 2 MiB by the Worker's measure, which no log records (the reasoning is in section 5). Each missed list is one more hub read, 95 to 184 ms in the smoke turns after the second release (184, 126, 100 and 95), two a start for a start that takes no session started ahead. Filed as #2151, with the log field that will size it.
 
@@ -122,12 +122,22 @@ One run. The budgets were set from the two earlier runs, and this one sits insid
 - The speed guard: `qa/run.mjs speed` on house after every house release, judged by `qa/speed-check.mjs` against `qa/speed-budgets.json` (median and worst run per case, and the path each send took: a fast number on the wrong path fails too). The sandbox bench's budgets were tightened to what these two runs showed and now hold the session-started-ahead re-check at 50 ms. A third run, on the guard's own head, held every one of them (section 6).
 - Not built: #2145 (a list the hub shortened for time should say so), #2146 (six smaller speed leads), #2148 (the cold start above), #2151 (the connect read cache on house).
 
-## Still to do
+## 7. House timing bench (measured)
 
-Sign in to house in Aside, leave house quiet for 15 minutes, then:
+Three runs on house, 2026-12-17, main `3ecf3e2` (Worker `e9e7600e`), model Sonnet, after 15 quiet minutes. Files: `house-bench-0705.json`, `house-bench-0730.json`, `house-bench-0729-idle.json` (the judge's own `speed.json`, one per run) and `house-bench-all-three.json` (the three judged together, which the proposal below comes from).
 
-```bash
-node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" speed
-```
+| Case | Before the fix (house, 00:16-00:46 UTC) | 07:05 run, median (worst) | 07:30 run, median (worst) | Budget, median (worst) |
+|---|---|---|---|---|
+| New chat, first words | 15,897 and 16,884 ms (session started ahead) | 2,250 (2,998) | 1,943 (2,171) | 2,850 (4,000) |
+| Follow-up, first words | median 1,461 ms | 2,121 (2,304) | 1,868 (2,707) | **1,850** (3,200) |
+| Follow-up, to the model | n/a | 281 (326) | 271 (332) | 450 (900) |
+| Tool read as a follow-up | 4,173 ms | 4,040 (4,570) | 3,742 (4,333) | 5,200 (7,400) |
+| Tool read in a new chat | median 5,553 ms | 2,788 (2,823) | 5,143 (5,494) | 6,400 (8,500) |
+| Hub tool call | median 459 ms | 480 (540) | 475 (488) | 600 (1,300) |
+| After 15+ min idle (session started ahead) | 2,450 ms | 2,730 (07:29 run) | n/a | 3,100 (3,700) |
 
-It prints a pass or a fail against the budgets. The budgets in `qa/speed-budgets.json` come from the best numbers recorded so far (2026-12-12 and 2026-12-17's healthy sends), not from a run on the fixed build; `--propose` on that first run prints what it would set.
+Every send took the path its case is about: a new chat's session started ahead was used, with 0 reconnects, and its tools were ready within 33 ms in 12 of 13 starts (one took 956 ms). A follow-up's tools were ready in 10-17 ms.
+
+**The one miss: follow-up first words, both runs** (2,121 and 1,868 ms against 1,850). The part that is ours, the message reaching the server to the model's first request, held well inside its own budget: 271-281 ms median against 450. The rest is the model's time to its first words, which varies from send to send: 1.0-2.4 s across these 17 follow-ups. So the bench reads FAIL on a number the code doesn't set. The judge proposes, from these three runs, 2,450 ms (median) and 4,100 ms (worst) for follow-up first words, with the part that is ours tightened to 350 and 500 ms. Changing a budget is Wasim's call, so `qa/speed-budgets.json` is unchanged.
+
+The tool read in a new chat went from 2,788 to 5,143 ms between the two runs with the same path and the same part that is ours (371 and 387 ms): that is the model's own work around the tool call.
