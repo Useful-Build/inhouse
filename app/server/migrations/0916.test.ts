@@ -17,7 +17,6 @@ type Row = Record<string, unknown>
 const schema = async () => (await db.prepare(
   "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' AND name <> 'questions' ORDER BY type, name",
 ).all()).results
-const ID = 'q_0916AAAAAAAAAAAAAAAAAA'
 let before: Row
 let after: Row
 let schemaBefore: unknown[]
@@ -25,7 +24,7 @@ let schemaBefore: unknown[]
 beforeAll(async () => {
   await applyD1Migrations(db, migrations.filter(m => m.name < '0916_'))
   await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, connect_json)
-    VALUES ('${ID}', 'c_0916', 't_0916', 'tu_0916', 'm_0916', 'owner', 'Connect Helpdesk?', '["Connect","Not now"]', 'open', 1, 2, '{"kind":"catalog","catalogKey":"helpdesk"}')`).run()
+    VALUES ('q_0916AAAAAAAAAAAAAAAAAA', 'c_0916', 't_0916', 'tu_0916', 'm_0916', 'owner', 'Connect Helpdesk?', '["Connect","Not now"]', 'open', 1, 2, '{"kind":"catalog","catalogKey":"helpdesk"}')`).run()
   before = (await db.prepare('SELECT * FROM questions').first<Row>())!
   schemaBefore = await schema()
   await applyD1Migrations(db, migrations.filter(m => m.name.startsWith('0916_')))
@@ -46,9 +45,12 @@ describe('0916_question_library_delete', () => {
   })
 
   it('refuses text that is not JSON (failure 3)', async () => {
-    const set = (v: unknown) => db.prepare('UPDATE questions SET delete_json = ? WHERE id = ?').bind(v, ID).run()
-    await expect(set('{"files":')).rejects.toThrow(/CHECK/)
-    await set('{"files":[]}')
-    await set(null)
+    // New rows, each with its own card text: a question never gains a card's files after it is asked.
+    let n = 0
+    const ask = (v: unknown) => db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, delete_json)
+      VALUES (?, 'c_0916', 't_0916', ?, 'm_0916', 'owner', 'Take this file out of the Library?', '["Yes","No"]', 'open', 1, 2, ?)`).bind(`q_0916BBBBBBBBBBBBBBBBB${++n}`, `tu_0916_${n}`, v).run()
+    await expect(ask('{"files":')).rejects.toThrow(/CHECK/)
+    await ask('{"files":[]}')
+    await ask(null)
   })
 })

@@ -590,6 +590,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         // The person's own Library upload, before the first turn; the session deletes it at its reset.
         if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
+        else if (run.library !== undefined) library = { name: `old price list ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(run.library) }
         await d.insert(facts)
         session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
       } catch (e) {
