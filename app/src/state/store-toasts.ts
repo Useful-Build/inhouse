@@ -3,7 +3,7 @@ import type { SetUi, Toast, ToastTier, UiState, UiActions } from './store-types'
 
 let toastSeq = 0
 const MAX_TOASTS = 4
-/** Each tier's time on screen; a toast that stays has none. Brief is 3 s, not less: top right is away from where the
+/** Each tier's time on screen; a toast that stays has none. Brief is 3 s, not less: bottom right is away from where the
  *  eye is, and hover or focus pauses it to read again. Undo leaves time to reach the corner. */
 export const TOAST_MS: Record<ToastTier, number | null> = { brief: 3000, undo: 6000, error: 8000, stays: null }
 

@@ -194,7 +194,9 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   await expect(viewer).not.toHaveAttribute('aria-label', 'Image: trail-shell-jacket.png')
   await page.screenshot({ path: test.info().outputPath('media-viewer-video.png') })
 
-  // A click outside the video closes the viewer; focus goes back to the Enlarge that opened it.
+  // A click outside the video closes the viewer; focus goes back to the Enlarge that opened it. While a slide still
+  // moves in, the one leaving is inert and the edge takes no click, so the click waits for the slide to be there.
+  await expect.poll(() => page.evaluate(() => document.elementFromPoint(8, 8)?.matches('.yarl__slide, .yarl__slide_wrapper') ?? false)).toBe(true)
   await page.mouse.click(8, 8)
   await expect(viewer).toHaveCount(0)
   await expect(enlarge).toBeFocused()
