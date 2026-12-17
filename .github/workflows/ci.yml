@@ -3,11 +3,12 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 12 jobs at once (changes first, then 4 e2e, unit, the 2 test-build legs, runner, hub, ignore-scripts and
-# inventory, with pr-gates beside them; ci after), under GitHub Free's 20 concurrent jobs.
+# runs at most 15 jobs at once (changes first, then 4 e2e, 4 unit, the 2 test-build legs, runner, hub, ignore-scripts and
+# inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), under GitHub Free's 20
+# concurrent jobs.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
-# what counts), e2e, unit, test-build, runner, hub, fast, ignore-scripts and inventory skip, and ci passes on that skip alone. pr-gates
-# runs as always.
+# what counts), e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory skip, and ci passes on that skip
+# alone. pr-gates runs as always.
 # Phase batching (Wasim, 2026-11-21): a PR into a fleet/** branch runs only the fast checks (the fast job: type check,
 # lint, the builds and their guards, the fresh-install migrations; the unit job; the runner job without its image and
 # container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
@@ -279,19 +280,25 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The unit suite (npm run test:unit) on its own: it ran beside e2e quarter 4 until that job neared its 25-minute limit
-  # (#948). Same image and install as e2e. Every run but a docs-only one, the fast set included: the suite (about 14
-  # minutes in CI) outgrew the fast job's 15-minute limit (CH-10's first draft run). ci needs it, so a failing unit test
-  # still fails ci.
+  # The unit suite (npm run test:unit) in four shards, one job each: as one job it took 13 to 20 minutes at three Vitest
+  # workers, the longest of most runs. Vitest cuts the files of both projects in four by a hash of their path, so every
+  # file runs in exactly one shard. Same image and install as e2e. Every run but a docs-only one, the fast set included.
+  # ci needs all four, so a failing unit test still fails ci. The count is in three places: the matrix, --shard and the
+  # reports the inventory job reads.
   unit:
+    name: unit (${{ matrix.shard }}/4)
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: app
@@ -300,62 +307,64 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-      # Beside the default reporter, the run's test inventory (scripts/test-inventory.mjs), kept as the unit-inventory
-      # artifact for a layout diff; the check after it fails a run in which either project ran nothing. And the run's
-      # metrics (CH-44, scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project
-      # and peak memory, in this job's summary and the unit-metrics artifact.
-      # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the run draws its own; printed first.
+      # Beside the default reporter, the shard's test inventory (scripts/test-inventory.mjs), kept as its unit-inventory-<n>
+      # artifact: the inventory job reads the head's ids from the four, and a layout diff compares them. The check after it
+      # fails a shard in which either project ran nothing. And the shard's metrics
+      # (scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project and peak memory,
+      # in this job's summary and its unit-metrics-<n> artifact.
+      # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the shard draws its own; printed first.
       - env:
-          TEST_INVENTORY_OUT: unit-inventory.json
-          UNIT_METRICS_OUT: unit-metrics.json
+          TEST_INVENTORY_OUT: unit-inventory-${{ matrix.shard }}.json
+          UNIT_METRICS_OUT: unit-metrics-${{ matrix.shard }}.json
           PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
-        run: node --version && npm run test:unit -- --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
-      - name: The unit suite's test inventory
+        run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/4 --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
+      - name: The shard's test inventory
         if: ${{ !cancelled() }}
-        run: node scripts/test-inventory.mjs check unit-inventory.json --require node --require server
+        run: node scripts/test-inventory.mjs check unit-inventory-${{ matrix.shard }}.json --require node --require server
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-inventory
-          path: app/unit-inventory.json
+          name: unit-inventory-${{ matrix.shard }}
+          path: app/unit-inventory-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 7
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-metrics
-          path: app/unit-metrics.json
+          name: unit-metrics-${{ matrix.shard }}
+          path: app/unit-metrics-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 30
 
-  # The test inventory, base against head (codebase health round, PR-7; CH-05's compare, automated): every test id the
-  # base collects must still be collected at the head, unless the change declares its removal in app/test-removals.txt
-  # (its header). A partial drop (a deleted test, file, describe or repeat; a project or spec folder no longer matched)
-  # fails here by name, whatever the suites' own counts say. Ids are collected, not run (app/scripts/test-ids.mjs), the
-  # way a run loads the files: app's Vitest projects, the hub's and the runner's (app/scripts/vitest-collect.mjs: each
-  # file loaded in its project's pool, so `.each`/`.for` rows, tests made in a loop and skipIf/runIf tests each have
-  # their own id; on 2026-12-06 it named the same 12,163 node and server tests the unit job ran), and every Playwright
-  # project ci.yml runs (`playwright test --list`, which loads the spec files too). What it can't see: a test that only
-  # exists under an env no job here sets (PHONE, a real origin), and a title's fast-check seed or UUID (read as one id).
-  # The base, by event: a PR's merge commit's first parent (main as GitHub merged it); a merge-queue group's base_sha (the
-  # entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed merge-queue
-  # run that put the base on main (its test-ids artifact; app/scripts/inventory-base.mjs says when and why not), which
-  # saves the base half of the job. Otherwise, and the log says which path ran and why, the base is listed here with the
-  # head's scripts, and with the head's install of each package (app, hub, runner) whose lockfile matches, else with its
-  # own. Every run but a docs-only one, the fast set included.
-  inventory:
+  # The test inventory, base against head: every test id the base has must still be there at the head, unless the change
+  # declares its removal in app/test-removals.txt (its header). A partial drop (a deleted test, file, describe or repeat;
+  # a project or spec folder no longer matched) fails here by name, whatever the suites' own counts say. Two jobs, so
+  # nothing slow waits for the unit shards:
+  # - inventory-lists, beside them, gets every id they don't report. At the head: every Playwright project ci.yml runs
+  #   (`playwright test --list`, which loads the spec files) and the hub's and the runner's Vitest projects
+  #   (app/scripts/test-ids.mjs). At the base: all of those and the unit suite's.
+  # - inventory, after both, reads the head's node and server ids from the shards' reports and compares.
+  # A run reports each `.each`/`.for` row, each test made in a loop and each skipIf/runIf test as its own id, the same
+  # ids app/scripts/vitest-collect.mjs gives where files are loaded without running a test, so the two kinds of list
+  # compare. What neither sees: a test that only exists under an env no job here sets (PHONE, a real origin), and a
+  # title's fast-check seed or UUID (read as one id).
+  # The base, by event: a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
+  # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
+  # merge-queue run that put the base on main, or the passed push run of that fleet tip (its test-ids artifact;
+  # app/scripts/inventory-base.mjs says when and why not). Otherwise, and the log says which path ran and why, the base is
+  # listed here with the head's scripts (about 8 more minutes), and with the head's install of each package (app, hub,
+  # runner) whose lockfile matches, else with its own. Every run but a docs-only one, the fast set included.
+  inventory-lists:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Finding and downloading the base's test-ids artifact from the merge-queue run that landed it.
+      # Finding and downloading the base's test-ids artifact from the run that tested it.
       actions: read
-    # Measured on this job's first full run (PR #971, 2026-12-06): the test ids step took 15 m 46 s (app's Vitest
-    # collect 6 m 0 s at the head and 7 m 46 s at the base, the rest under a minute each), the job 16 m 58 s, beside the
-    # unit job's 17 min. 40, as the test-build legs, leaves room for a slow runner (main's unit jobs that day ran
-    # 657 to 1,065 s on the same tests).
-    timeout-minutes: 40
+    # About 2.5 minutes when the base's ids are reused and 11 when they're collected here; 25 leaves room for a slow
+    # runner.
+    timeout-minutes: 25
     # The same image as e2e (keep the tag and digest in step with it): the Playwright list loads its config there.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -400,7 +409,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/inventory-base.mjs "$BASE"
       # Relative to the workspace: in a container job, runner.temp names the host's path, not the container's.
-      - name: The base's ids, from the run that landed it
+      - name: The base's ids, from the run that tested it
         if: steps.reuse.outputs.run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -423,12 +432,12 @@ jobs:
               (cd "$RUNNER_TEMP/base/app/$pkg" && npm ci)
             fi
           done
-      - name: Test ids, head and base
+      - name: Test ids, the base's and the head's (the unit suite's apart)
         env:
           REUSED_FROM: ${{ steps.reuse.outputs.run }}
         run: |
           set -euo pipefail
-          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head"
+          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
           if [[ -n "$REUSED_FROM" ]]; then
             for s in vitest playwright hub runner; do
               [[ -s "$GITHUB_WORKSPACE/inventory-base/head/$s.json" ]] || { echo "::error::Run $REUSED_FROM's test-ids artifact has no head/$s.json"; exit 1; }
@@ -440,13 +449,50 @@ jobs:
             node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
             echo "Base ids: collected in this run" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-      - name: No test removed without a declaration
+      # The declarations this change adds (lines added to app/test-removals.txt since the base).
+      - name: Declared removals
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
-          # The declarations this change adds (lines added to app/test-removals.txt since the base).
           git diff --unified=0 "$BASE" HEAD -- test-removals.txt | { grep '^+[^+]' || true; } | cut -c2- > "$RUNNER_TEMP/ids/declared.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: inventory-lists
+          path: ${{ runner.temp }}/ids
+          if-no-files-found: error
+          retention-days: 7
+
+  # The compare (above). No install: the script uses Node alone. It runs when a unit shard failed too, since a shard
+  # reports its ids either way, so one run names a failed test and a removed one. A shard or list that never reported is
+  # a missing file, which fails it.
+  inventory:
+    needs: [changes, unit, inventory-lists]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: inventory-lists
+          path: ${{ runner.temp }}/ids
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-inventory-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/unit
+      - name: The head's unit ids, from the four shards' reports
+        run: node scripts/test-inventory.mjs normalize "$RUNNER_TEMP"/unit/unit-inventory-{1,2,3,4}.json --out "$RUNNER_TEMP/ids/head/vitest.json"
+      - name: No test removed without a declaration
+        run: |
+          set -euo pipefail
           # Every suite in one compare: a declaration names one suite's id, so a per-suite compare would read it as
           # unused in the other three.
           args=()
@@ -455,6 +501,7 @@ jobs:
           node scripts/test-inventory.mjs removed "${args[@]}" --declared "$RUNNER_TEMP/ids/declared.txt" --markdown "$RUNNER_TEMP/ids/removed.md" || rc=$?
           { echo "### Test inventory"; cat "$RUNNER_TEMP/ids/removed.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+      # What a later run reuses as its base's ids (head/), and what a layout diff compares.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -875,11 +922,11 @@ jobs:
           echo "check-product-config.mjs refused wrangler.test.jsonc (exit 1), as it must."
 
   ci:
-    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory]
+    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists, inventory]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
     # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
-    # unit, test-build, runner, hub, fast, ignore-scripts and inventory on a docs-only run or a push a ready PR covers. Each of those must be exactly
-    # skipped, and every other job exactly success. changes must succeed and say exactly true or false: a docs-only pass
+    # unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory on a docs-only run or a push a ready PR covers. Each of those must be exactly
+    # skipped, and every other job exactly success (a sharded job is success only when every shard is). changes must succeed and say exactly true or false: a docs-only pass
     # rests on its answer alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -907,7 +954,7 @@ jobs:
             echo "::error::This run ran the draft fast set, but PR #$PR is no longer a draft. Its ready run (the whole suite) is its proof: see the newest run."
             exit 1
           fi
-      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job, ignore-scripts and inventory)
+      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, every unit shard, runner, hub, ignore-scripts, inventory-lists and inventory; otherwise every e2e and unit shard, both test-build legs, the runner job, the hub job, ignore-scripts, inventory-lists and inventory)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
@@ -921,6 +968,7 @@ jobs:
           HUB: ${{ needs.hub.result }}
           FAST: ${{ needs.fast.result }}
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
+          INVENTORY_LISTS: ${{ needs.inventory-lists.result }}
           INVENTORY: ${{ needs.inventory.result }}
         run: |
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY, a ready PR into main covers this push: $PR_COVERS)"
@@ -932,28 +980,29 @@ jobs:
           echo "hub: $HUB"
           echo "fast: $FAST"
           echo "ignore-scripts: $IGNORE_SCRIPTS"
+          echo "inventory-lists: $INVENTORY_LISTS"
           echo "inventory: $INVENTORY"
-          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ] || [ "$INVENTORY" = cancelled ]; then
+          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ] || [ "$INVENTORY_LISTS" = cancelled ] || [ "$INVENTORY" = cancelled ]; then
             echo "::error::A job was cancelled or superseded by a newer run. This is not a test failure: see the newest run for this branch."
           fi
           test "$CHANGES" = success || { echo "::error::The changes job didn't succeed, so nothing says what this run must cover."; exit 1; }
           if [ "$DOCS_ONLY" = true ]; then
             echo "Docs-only: every changed file is documentation, so the app's jobs skipped by design."
-            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY_LISTS" = skipped && test "$INVENTORY" = skipped
           elif [ "$DOCS_ONLY" != false ]; then
             echo "::error::The changes job's docs_only is '$DOCS_ONLY', not true or false."
             exit 1
           elif [ "$PR_COVERS" = true ]; then
             [ "$EVENT" = push ] || { echo "::error::pr_covers is true on a $EVENT run; only a push to fleet/** may skip for a PR."; exit 1; }
             echo "A ready PR into main has this commit as its head, and its own run is the proof, so the app's jobs skipped by design."
-            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY" = skipped
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY_LISTS" = skipped && test "$INVENTORY" = skipped
           elif [ "$PR_COVERS" != false ]; then
             echo "::error::The changes job's pr_covers is '$PR_COVERS', not true or false."
             exit 1
           elif [ "$FAST_SET" = true ]; then
-            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
+            test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           else
-            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
+            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
 
   pr-gates:
