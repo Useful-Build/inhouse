@@ -2,10 +2,12 @@
 //  1. the wire schema keeps a keyword the API's constrained decoding refuses (maxLength, minItems, pattern, format, ...),
 //     so the first real run is rejected; or drops a limit instead of moving it into the field's description;
 //  2. the wire schema is over the SDK's cap (16 KiB, 64 levels) and is refused at parse;
-//  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
+//  3. the largest result the wire allows (ITEMS_MAX items, every text at its wire limit) is over R3's 64 KiB
+//     `structuredOutput` cap (the test holds it under 60 KiB), or a wire limit is looser than the server's, so a result
+//     the model was allowed to write doesn't parse.
 import { describe, expect, it } from 'vitest'
-import { OutputFormat } from '../protocol/index.ts'
-import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, WIRE_ITEMS_MAX, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
+import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
 import { LEAD_KINDS } from './picks.ts'
 import { LEADS } from '../picks.ts'
 
@@ -85,12 +87,21 @@ describe('the wire schema', () => {
   })
 
   it("moves each maximum into the field's description", () => {
-    const item = (wire.properties as { items: { items: { properties: Record<string, { description?: string }> } } }).items
-    expect(item.items.properties.title.description).toBe('at most 120 characters; at least 1 character')
-    expect(item.items.properties.found.description).toBe('at most 6 items')
-    expect((wire.properties as { items: { description?: string } }).items.description).toBe('at most 10 items')
-    expect(WIRE_ITEMS_MAX).toBeLessThan(ITEMS_MAX)
+    type Described = { description?: string; items: { description?: string; items: { description?: string }; properties: Record<string, Described> }; properties: Record<string, Described> }
+    const item = (wire.properties as { items: Described }).items
+    expect(item.items.properties.title!.description).toBe('at most 120 characters; at least 1 character')
+    expect(item.items.properties.found!.description).toBe('at most 6 items')
     expect(item.items.properties.since).toMatchObject({ description: 'at most 40 characters' })
+  })
+
+  it("tells the model the server's item cap, and the wire's own limits for a found cell and a source's text", () => {
+    type Node = { description?: string; items: Node; properties: Record<string, Node> }
+    const items = (wire.properties as { items: Node }).items
+    expect(items.description).toBe(`at most ${ITEMS_MAX} items`)
+    expect(items.items.properties.found!.items.items.description).toBe(`at most ${WIRE_CELL_MAX} characters`)
+    expect(items.items.properties.sources!.description).toBe('at most 10 items')
+    expect(items.items.properties.sources!.items.properties.n!.description).toBe('at most 40 characters; at least 1 character')
+    expect(items.items.properties.sources!.items.properties.text!.description).toBe(`at most ${WIRE_SOURCE_TEXT_MAX} characters`)
   })
 
   it('passes the SDK caps (16 KiB, 64 levels) as P3 checks them', () => {
@@ -124,17 +135,39 @@ describe('the wire schema', () => {
   })
 })
 
+// The largest result the wire allows: ITEMS_MAX items, every text at its wire limit.
 describe('the largest valid result', () => {
   const s = (n: number) => 'a'.repeat(n)
   const longest = <T extends string>(xs: readonly T[]): T => xs.reduce((a, b) => (b.length > a.length ? b : a))
-  const item = () => ({
+  /** An item with every text at its limit: the wire's for a found cell and a source's text, or the given ones. */
+  const item = (cell: number, sourceText: number) => ({
     key: longest(KIND_KEYS), sev: SEVERITIES[0], area: longest(AREAS), title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
-    costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
+    costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(cell), s(cell)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(sourceText) })), since: s(40),
   })
+  const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
+  const result = (n: number, cell: number, sourceText: number) => ({ coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: n }, () => item(cell, sourceText)), leads })
+  const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
+
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
-    const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
-    const big = { coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: WIRE_ITEMS_MAX }, item), leads }
+    const big = result(ITEMS_MAX, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX)
+    expect(MorningCheckWireResultSchema.safeParse(big).success).toBe(true)
     expect(MorningCheckResultSchema.safeParse(big).success).toBe(true)
-    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(60 * 1024)
+    expect(bytes(big)).toBeLessThan(60 * 1024)
+    expect(60 * 1024).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+
+  it('takes no item, found cell or source text past its limit, each of which the server still reads', () => {
+    const wireTakes = (v: unknown) => MorningCheckWireResultSchema.safeParse(v).success
+    expect(wireTakes(result(ITEMS_MAX + 1, 1, 1))).toBe(false)
+    expect(wireTakes(result(1, WIRE_CELL_MAX + 1, 1))).toBe(false)
+    expect(wireTakes(result(1, 1, WIRE_SOURCE_TEXT_MAX + 1))).toBe(false)
+    // What earlier results stored, and what the normaliser cuts to: the server's own limits are wider.
+    expect(MorningCheckResultSchema.safeParse(result(1, 160, 160)).success).toBe(true)
+  })
+
+  it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
+    const wide = result(ITEMS_MAX, 160, 160)
+    expect(MorningCheckResultSchema.safeParse(wide).success).toBe(true)
+    expect(bytes(wide)).toBeGreaterThan(STRUCTURED_OUTPUT_MAX_BYTES)
   })
 })

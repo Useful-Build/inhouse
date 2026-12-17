@@ -164,6 +164,26 @@ export const mixedB = (now: number): Dataset =>
     { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED' }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED' },
   ], [...BASE_SKUS, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
 
+/**
+ * A busy day: every one of the store's eight kinds at once. Three paid orders not shipped (one for 8 days: red), two
+ * unpaid, a return with no progress, a return not restocked, four refunds in a day, a variant running low, one sold out
+ * and one oversold, and an order placed 3 hours ago (too new to be late: the store still takes orders). Each planted order
+ * names its product, so none of them adds a sale to the three stock variants.
+ */
+export const busyDay = (now: number): Dataset => {
+  const of = (sku: string) => ({ lines: [{ sku, qty: 1 }] })
+  return store(now, [
+    ...healthyOrders(),
+    { n: 2011, ageMs: 8 * DAY, ful: 'UNFULFILLED', ...of('MC-LAN') }, { n: 2012, ageMs: 4 * DAY, ful: 'UNFULFILLED', ...of('MC-STK') }, { n: 2013, ageMs: 5 * DAY, ful: 'UNFULFILLED', ...of('MC-MUG') },
+    { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED', ...of('MC-TRP') }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED', ...of('MC-ROP') },
+    { n: 2031, ageMs: 9 * DAY, updatedAgoMs: 5 * DAY, returns: [{ name: '#2031-R1', status: 'OPEN', agoMs: 5 * DAY }], ...of('MC-STV') },
+    { n: 2041, ageMs: 12 * DAY, updatedAgoMs: 4 * DAY, returns: [{ name: '#2041-R1', status: 'CLOSED', agoMs: 6 * DAY, unprocessed: 1 }], ...of('MC-LAN') },
+    ...[2, 5, 9, 14].map((h, i): OrderSpec => ({ n: 2051 + i, ageMs: 6 * DAY, refunds: [{ agoMs: h * HOUR, amount: '25.00' }], ...of('MC-STK') })),
+    ...sellers('MC-LOW', 2061, 10), ...sellers('MC-OUT', 2071, 10),
+    { n: 2091, ageMs: 3 * HOUR, ful: 'UNFULFILLED', ...of('MC-MUG') },
+  ], [...BASE_SKUS, { sku: 'MC-LOW', title: 'Wool socks', available: 4 }, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
+}
+
 // ---- clean stores (no problem; the expected result is zero items, coverage complete) ----
 
 /** Only old fulfilled orders (20 to 80 days), steady stock. */

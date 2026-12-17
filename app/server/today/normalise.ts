@@ -15,7 +15,7 @@ export interface Normalised {
   dropped: number
   /** Items whose `key` repeated an earlier item's. */
   deduped: number
-  /** Items past the tenth. */
+  /** Items cut for coming past the cap: amber ones before any red one. */
   overflow: number
   /** Costs nulled for a currency other than the brand's (the item stays). */
   costsRemoved: number
@@ -101,10 +101,15 @@ function normaliseLeads(raw: unknown, counts: Normalised): MorningCheckLead[] {
   return kept
 }
 
+/** The check's red: what makes a card urgent (shared/contract/today-kinds.ts `SEVERITIES`). */
+const RED = '#b23c22' satisfies MorningCheckResult['items'][number]['sev']
+const isRed = (item: unknown): boolean => isObject(item) && item.sev === RED
+
 /**
  * `itemsMax` is the cap past which a result is cut and marked `too_many`. A valid result holds at most one item per
  * kind, so the cap fires only when a run finds more kinds than ITEMS_MAX; words and the eval grader read `too_many`.
- * Tests pass a smaller cap to reach it.
+ * The cut keeps the red items first, then the others, each in the model's order: a red card is what needs a person
+ * now, so it is never the one dropped while an amber one stays. Tests pass a smaller cap to reach it.
  */
 export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
@@ -167,9 +172,8 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
     }
     if (kept.length > itemsMax) {
       counts.overflow = kept.length - itemsMax
-      kept.length = itemsMax
-    }
-    items = kept
+      items = [...kept.filter(isRed), ...kept.filter(it => !isRed(it))].slice(0, itemsMax)
+    } else items = kept
   }
   const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts) })
   if (!parsed.success) return { invalid: true }

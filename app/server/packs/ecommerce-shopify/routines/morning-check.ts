@@ -1,15 +1,18 @@
-// The morning check's turn text, v3: the store's eight problem kinds and leads as v2 had them, plus the kinds and leads
+// The morning check's turn text, v4: the store's eight problem kinds and leads as v2 had them, plus the kinds and leads
 // read from the brand's other connected tools (shared/contract/today-kinds.ts PROBLEM_KINDS, shared/picks.ts LEADS), the
 // three cross-tool kinds, the `<tool>:<area>` gaps, and how tools are joined without one tool's text reaching another.
+// v4 holds as many items as the server stores (ITEMS_MAX, read from the contract so the two can't drift apart), the
+// red ones first.
 // Orchestrator only: a change is a new version with a graded-set run (app/evals/morning-check, both sets). The JSON
 // shape is not here: the runner passes the reduced wire schema as `outputFormat`. Each kind's thresholds are the ones
 // the graded sets' oracles apply (test/upstreams/morning-check/oracle.ts and tools/oracle.ts). The lead kinds'
 // questions are fixed in shared/picks.ts; the model gives only the kind, its tool, a figure and at most one value.
 import { ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
+import { ITEMS_MAX } from '../../../../shared/contract/today-kinds.ts'
 
-export const MORNING_CHECK_PROMPT_VERSION = 3
+export const MORNING_CHECK_PROMPT_VERSION = 4
 
-export const MORNING_CHECK_PROMPT_V3 = [
+export const MORNING_CHECK_PROMPT_V4 = [
   ROUTINE_PREAMBLE,
   '',
   "Job: check the brand's Shopify store and its other connected tools for problems that need a person today, and what is worth a look, and return them as the structured result.",
@@ -54,7 +57,7 @@ export const MORNING_CHECK_PROMPT_V3 = [
   '- fulfillment-wismo-risk (Orders): ShipBob, Shopify and Gorgias. At least 3 warehouse-lag shipments whose order is a paid, not cancelled order in the store, while at least 3 Gorgias tickets created since the oldest of those shipments reached the warehouse ask where an order is. Amber.',
   '- klaviyo-flow-break (Marketing): Klaviyo and Shopify. The store has a not cancelled order placed in the last 24 hours, while there is at least one live Klaviyo flow triggered by Placed Order or Started Checkout and none of them sent anything in those 24 hours. Amber.',
   'A cross-tool item never replaces a single-tool one: when both rules hold, return both.',
-  'Return at most 10 items in all: when more kinds hold, keep the red ones first.',
+  `Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one.`,
   'Nothing else is an item, however odd it looks.',
   '',
   'Joining tools: read each connected app on its own, then join what you read in your own reasoning, by counts and times, by a product\'s title or SKU as the store\'s own catalog names it, or by order name. Never pass anything one connected app returned (a customer name, email, token, order number, ID or any text) into a different app\'s call (passing IDs between two tools of the same app, like Shopify\'s products_search into inventory_levels_get, is fine).',
