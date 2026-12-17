@@ -24,9 +24,18 @@ describe('withNewestPage', () => {
     const running: StoredMessage = { ...agentSaid(1, 'This check is still running.'), id: 'rc_x.report' }
     const report: StoredMessage = { ...agentSaid(1, 'I checked Shopify. Nothing needs you today.'), id: 'rc_x.report' }
     const older = agentSaid(0, 'from an older page')
-    const merged = withNewestPage([running, prompt, older], [report, prompt])
-    expect(merged.map(m => m.id)).toEqual(['rc_x.report', 'u0', 'a0'])
-    expect(reportParts(merged).map(p => (p.part.type === 'text' ? p.part.text : ''))).toEqual(['from an older page', 'I checked Shopify. Nothing needs you today.'])
+    const merged = withNewestPage({ messages: [running, prompt, older], next: 'older-cursor' }, { messages: [report, prompt], next: 'first-cursor' })
+    expect(merged.messages.map(m => m.id)).toEqual(['rc_x.report', 'u0', 'a0'])
+    // The older pages stay, so the cursor is still theirs.
+    expect(merged.next).toBe('older-cursor')
+    expect(reportParts(merged.messages).map(p => (p.part.type === 'text' ? p.part.text : ''))).toEqual(['from an older page', 'I checked Shopify. Nothing needs you today.'])
+  })
+  test('a new page that shares nothing with what was read stands alone with its own cursor: no hole "Show earlier" can\'t fill', () => {
+    const read = { messages: [agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }
+    const newest = { messages: [agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
+    expect(withNewestPage(read, newest)).toEqual(newest)
+    // Nothing read yet is the same case.
+    expect(withNewestPage({ messages: [], next: null }, newest)).toEqual(newest)
   })
 })
 

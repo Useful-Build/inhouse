@@ -10,14 +10,20 @@ export function reportParts(messages: readonly StoredMessage[]): { id: string; p
   return [...messages].sort((a, b) => a.pos - b.pos).flatMap(m => (m.role === 'agent' ? [{ id: m.id, part: m.part, trace: m.trace }] : []))
 }
 
+/** The pages of a run's chat read so far, newest first, and the cursor for the next older page (null: none). */
+export interface RunPages { messages: StoredMessage[]; next: string | null }
+
 /**
- * The run's messages after its newest page was read again: that page as it is now, then whatever else was already read
- * (older pages). A message keeps one place by its id, so a report that stood in for a run still going is replaced by the
- * run's own when it ends.
+ * The run's pages after its newest page was read again: that page as it is now, then whatever else was already read
+ * (older pages), with the cursor those pages left. A message keeps one place by its id, so a report that stood in for a
+ * run still going is replaced by the run's own when it ends. When the new page shares no message with what was read,
+ * more than a page was written in between: joining them would leave a hole "Show earlier" can't fill, so the new page
+ * and its cursor stand alone.
  */
-export function withNewestPage(read: readonly StoredMessage[], newest: readonly StoredMessage[]): StoredMessage[] {
-  const ids = new Set(newest.map(m => m.id))
-  return [...newest, ...read.filter(m => !ids.has(m.id))]
+export function withNewestPage(read: RunPages, newest: RunPages): RunPages {
+  const ids = new Set(newest.messages.map(m => m.id))
+  if (!read.messages.some(m => ids.has(m.id))) return { messages: [...newest.messages], next: newest.next }
+  return { messages: [...newest.messages, ...read.messages.filter(m => !ids.has(m.id))], next: read.next }
 }
 
 /** A send's quote is at most this long (the send contract's `quote`). */

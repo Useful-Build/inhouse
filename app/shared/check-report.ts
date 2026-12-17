@@ -49,8 +49,11 @@ export function plainWords(text: string): string {
   return line.replace(/^(#{1,6}(?= |$)|[-+=]|\d+(?=[.)]))/, m => (/^\d/.test(m) ? `${m}\\` : `\\${m}`))
 }
 
-const cardLines = (c: CheckReportCard): string =>
-  [`- **${plainWords(c.title)}**`, ...(c.sub.trim() === '' ? [] : [`  ${plainWords(c.sub)}`]), `  Next: ${plainWords(c.next)}`].join('\n')
+// A title of spaces only leaves its line bare: bold around nothing ("****") would draw a rule in the list.
+const cardLines = (c: CheckReportCard): string => {
+  const title = plainWords(c.title)
+  return [`- ${title === '' ? '' : `**${title}**`}`, ...(c.sub.trim() === '' ? [] : [`  ${plainWords(c.sub)}`]), `  Next: ${plainWords(c.next)}`].join('\n')
+}
 
 export function checkReport(f: CheckReportFacts): string {
   if (f.state === 'running') return 'This check is still running. Its report shows here when it finishes.'
@@ -69,9 +72,11 @@ export function checkReport(f: CheckReportFacts): string {
   const n = f.cards === null ? f.found ?? null : f.cards.length
   const checked = f.checked.length > 0 ? `I checked ${list(f.checked)}` : null
   const and = (words: string): string => (checked === null ? `I ${words}` : `${checked} and ${words}`)
-  const first = f.tooMany === true && n !== null ? `${and(`found more than ${things(n)}`)}. Today shows these ${n}.`
+  // An overtaken run stored nothing: its cards aren't "for Today", and Today doesn't show them.
+  const kept = f.overtaken !== true
+  const first = f.tooMany === true && n !== null ? `${and(`found more than ${things(n)}`)}. ${kept ? `Today shows these ${n}` : `Here are ${n}`}.`
     : n === null ? `${checked ?? 'This check finished'}.`
-    : n > 0 ? `${and(`found ${things(n)} for Today`)}.`
+    : n > 0 ? `${and(`found ${things(n)}${kept ? ' for Today' : ''}`)}.`
     : `${checked === null ? '' : `${checked}. `}${gaps ? 'Nothing I read needs you today.' : 'Nothing needs you today.'}`
   const blocks = [first]
   if (f.cards === null) { if (n !== null && n > 0) blocks.push("This check ran before reports listed each card, so they aren't listed here.") }
