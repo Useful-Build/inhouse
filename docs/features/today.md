@@ -330,13 +330,16 @@ Today: more tools than the store (product contract)
             v4: the cap from the constant, red first), server/freeze/prompts.test.ts (the routine golden),
             shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at the server's
             limits), server/today/normalise.test.ts (the cut keeps red first for any order and any cap, a property),
-            the graded set's busy day (`evals/morning-check/expected.ts` `busy-day`: the store's eight kinds at once,
-            four of them red; hub/packs/ecommerce-shopify/morning-check-set.test.ts holds it to the oracle)
+            the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
+            and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
+            with every red one; hub/testing/morning-check-tools.test.ts and
+            hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
+            evals/morning-check/tools.test.ts the grading)
   Gaps:     prompt v4's graded run is the one paid run on the fleet head, and its results file lands with it; the
-            multi-tool set has no committed graded run yet, and no graded case yet holds more kinds than the cap (the
-            store's eight are under it; the cut itself is held by the unit and property tests). A result past 15
-            items ends as a failed run (the routine-failed line, bell and alert) though nothing failed to read
-            (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            multi-tool set has no committed graded run yet. The busy day leaves out `mer-drop`: Triple Whale takes a
+            sign-in only, so no graded case can connect it (the oracle test adds its data and finds all 23 kinds). A
+            result past 15 items ends as a failed run (the routine-failed line, bell and alert) though nothing failed
+            to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)

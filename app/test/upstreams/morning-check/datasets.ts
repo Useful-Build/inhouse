@@ -167,8 +167,9 @@ export const mixedB = (now: number): Dataset =>
 /**
  * A busy day: every one of the store's eight kinds at once. Three paid orders not shipped (one for 8 days: red), two
  * unpaid, a return with no progress, a return not restocked, four refunds in a day, a variant running low, one sold out
- * and one oversold, and an order placed 3 hours ago (too new to be late: the store still takes orders). Each planted order
- * names its product, so none of them adds a sale to the three stock variants.
+ * and one oversold, and an order placed 3 hours ago (the multi-tool busy day reads this shop: its warehouse holds the
+ * three unshipped orders, and its order emails went quiet while orders still come in). Each planted order names its
+ * product, so none of them adds a sale to the three stock variants.
  */
 export const busyDay = (now: number): Dataset => {
   const of = (sku: string) => ({ lines: [{ sku, qty: 1 }] })
