@@ -37,7 +37,9 @@ describe('test 8: the egress never hands HUB_DELIVERY to a route', () => {
       // binding, which `reachable` below still checks). `actingMember`, whose personal connections a run may use (a D1 read).
       // `turnCache`, the isolate's per-turn values (`HUB_TURN_CACHE`: the listing's entries and the acting member, no binding).
       // `readBudget`, the store check's per-connection read budget (a D1 read of the turn's own calls).
-      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'now', ...(HUB_PRELOAD_READS ? ['preloadReads'] : []), 'readBudget', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
+      // `media`, the save of a read's pictures and videos (the files store's D1 and R2, the egress record's D1, the
+      // BrandAgent and the outside network; never the delivery binding).
+      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'media', 'now', ...(HUB_PRELOAD_READS ? ['preloadReads'] : []), 'readBudget', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
       if (testBuild === undefined) expect(hubDeps.hub).toBe(hub)
       else expect(Object.keys(hubDeps.hub as object).sort()).toEqual(['callTool', 'listTools'])
       const all = reachable(deps)
