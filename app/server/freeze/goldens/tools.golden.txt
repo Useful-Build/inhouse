@@ -142,8 +142,8 @@ The card has no answer yet, so nothing was deleted. Don't call library_delete ag
 === routine_update: store check tools, alone ===
 Switch the store check's tools in a call of its own: give only "routine_id" with "tools_off", "tools_on" or both.
 
-=== routine_update: store check tools, both ===
-A tool can't be in both "tools_off" and "tools_on". Give each tool once.
+=== routine_update: store check tools, once ===
+Give each tool once: never twice in a list, and never in both "tools_off" and "tools_on".
 
 === routine_update: store check tools, notCheck ===
 Only the built-in store check has tools to switch on or off. Use routine_list to find it, then try again with its routine_id.

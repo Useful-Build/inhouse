@@ -119,17 +119,19 @@ Routines: the agent switches a tool off or on for the store check, when an Admin
   Selector: none of its own (the answer is the agent's words; Today's receipt and the Routines row show the result)
   Expected: `routine_update` takes `tools_off` and `tools_on` (each a list of `stripe`, `klaviyo`, `gorgias`,
             `shipbob`, `loopreturns`, `triplewhale`; never Shopify) for the built-in store check only, in a call of
-            its own (with a schedule, instruction or on/off field it is refused and neither lands); the named tools
-            are taken into or out of `t:check_off` and every other tool stays as it was; the write goes through the
-            settings store route 10 uses, so the same statement refuses a writer who isn't an active Admin and the
-            same `setting.changed` line is written; a Member's ask changes nothing and the agent tells them an admin
+            its own (with a schedule, instruction or on/off field it is refused and neither lands; so is a tool named
+            twice); the named tools are taken into or out of `t:check_off` and every other tool stays as it was; the
+            write goes through the settings store route 10 uses, so the same statement refuses a writer who isn't an
+            active Admin and the same `setting.changed` line is written, and the tools are handed a door to this one
+            setting only, never the settings store; a Member's ask changes nothing and the agent tells them an admin
             is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
             turn or a routine's run, and never for another routine; a switch another Admin made between the read and
             the write is a conflict and theirs stands; the check goes by the new set from its next slot
   Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
-            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, the
-            input's names, the conflict, the server handing the store on), server/freeze/tools.test.ts (the
-            description, the input and the refusals' words), evals/cases.ts T17
+            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, a
+            repeated name, the input's names, the conflict, the server handing the door on, the door's two calls),
+            server/outbox/boundary.test.ts (the real egress deps reach the setting), server/freeze/tools.test.ts
+            (the description, the input and the refusals' words), evals/cases.ts T17
   Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
             no effect until it connects); `routine_list` doesn't say which tools are off; no demo script for it
 

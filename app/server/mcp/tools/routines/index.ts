@@ -5,7 +5,6 @@
 import { z } from 'zod'
 import { decodeCursor, encodeCursor } from '../../../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { BRAND_OWNER } from '../../../db/settings.ts'
 import { brandFacts } from '../../../routines/brand.ts'
 import type { BrandFacts } from '../../../routines/brand.ts'
 import { hashId } from '../../../routines/keys.ts'
@@ -19,7 +18,7 @@ import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.t
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
 import { MAX_TEAM_ROUTINES } from '../../../../shared/contract/keys.ts'
-import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../../../shared/contract/settings-table.ts'
+import { CHECK_OFF_TOOLS } from '../../../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../../../shared/contract/settings-table.ts'
 import { CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
@@ -53,12 +52,14 @@ const NOT_FOUND = (id: string) => refusal('not_found', `No routine has routine_i
 const CONFLICT = refusal('conflict', 'That routine changed while you were working on it. Call routine_list to see it as it is now, then try again.')
 
 /**
- * Which tools the built-in store check reads is the brand's setting, an Admin's to change, and the agent changes it
- * only on the person's own message: a tool result, a file or a resumed turn never switches what the check reads.
+ * Which tools the built-in store check reads is the brand's setting, an Admin's to change. The server lets the agent
+ * change it only in the turn of the person's own message: never in a routine's run, a job's step or a resumed turn.
+ * Within that turn, a tool result or a file that asks for it is held off by the tool's description, as it is for a
+ * pause (`enabled: false`).
  */
 export const CHECK_TOOLS_TEXTS = {
   alone: 'Switch the store check\'s tools in a call of its own: give only "routine_id" with "tools_off", "tools_on" or both.',
-  both: 'A tool can\'t be in both "tools_off" and "tools_on". Give each tool once.',
+  once: 'Give each tool once: never twice in a list, and never in both "tools_off" and "tools_on".',
   notCheck: 'Only the built-in store check has tools to switch on or off. Use routine_list to find it, then try again with its routine_id.',
   person: "Which tools the store check reads changes only when the person asks for it in their own message. Nothing changed. Tell them what you would switch and let them ask.",
   admin: 'Only an admin can choose which tools the store check reads. Nothing changed. Tell the person they need an admin to do this.',
@@ -72,26 +73,22 @@ const toolNames = (tools: readonly CheckOffTool[]): string => tools.map(t => CHE
 
 /**
  * Switches tools off or on for the store check: the setting's set with these taken in or out, written through the
- * settings store, whose own statement refuses a writer who isn't an active Admin. Written even when nothing differs,
+ * setting's own door, whose statement refuses a writer who isn't an active Admin. Written even when nothing differs,
  * so that rule answers every ask.
  */
 async function switchCheckTools(a: { routine_id: string; tools_off?: CheckOffTool[]; tools_on?: CheckOffTool[] }, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
   const turnOff = a.tools_off ?? [], turnOn = a.tools_on ?? []
-  if (turnOff.some(t => turnOn.includes(t))) return refusal('invalid', CHECK_TOOLS_TEXTS.both)
+  if (new Set([...turnOff, ...turnOn]).size !== turnOff.length + turnOn.length) return refusal('invalid', CHECK_TOOLS_TEXTS.once)
   const r = await readRoutine(deps.db, a.routine_id)
   if (!r || r.deleted_at_ms !== null) return NOT_FOUND(a.routine_id)
   if (!readsByToolSetting(r.kind)) return refusal('invalid', CHECK_TOOLS_TEXTS.notCheck)
   if (!(await personAsking(deps.db, scope))) return refusal('not_allowed', CHECK_TOOLS_TEXTS.person)
-  if (!deps.settings) throw new Error("routine_update: no settings store to switch the store check's tools with")
-  const stored = (await deps.settings.list(BRAND_OWNER, 'brand')).find(s => s.key === CHECK_OFF_SETTING)
-  const before = checkToolsOff(stored?.value)
-  const off = CHECK_OFF_TOOLS.filter(t => !turnOn.includes(t) && (before.includes(t) || turnOff.includes(t)))
-  const done = await deps.settings.write({ owner: BRAND_OWNER, scope: 'brand', key: CHECK_OFF_SETTING, value: off.join('\n'), ifRev: stored?.rev ?? 0 }, at(scope))
-  if ('conflict' in done) return refusal('conflict', CHECK_TOOLS_TEXTS.conflict)
-  if ('refused' in done) {
-    if (done.refused === 'not_admin') return refusal('not_allowed', CHECK_TOOLS_TEXTS.admin)
-    throw new Error(`routine_update: the store check's tools setting was refused (${done.refused})`)
-  }
+  if (!deps.checkOff) throw new Error("routine_update: nothing to switch the store check's tools with")
+  const before = await deps.checkOff.read()
+  const off = CHECK_OFF_TOOLS.filter(t => !turnOn.includes(t) && (before.off.includes(t) || turnOff.includes(t)))
+  const done = await deps.checkOff.write(off, before.rev, at(scope))
+  if (done === 'conflict') return refusal('conflict', CHECK_TOOLS_TEXTS.conflict)
+  if (done === 'not_admin') return refusal('not_allowed', CHECK_TOOLS_TEXTS.admin)
   const state = off.length === 0 ? `"${r.name}" reads every connected tool` : `"${r.name}" leaves out ${toolNames(off)} and reads the other connected tools`
   return answer(`${state}, from its next run. Chats and other routines use every tool as before. Shopify is always read.`, { routine_id: r.id, tools_off: off })
 }

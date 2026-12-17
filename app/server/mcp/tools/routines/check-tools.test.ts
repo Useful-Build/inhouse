@@ -2,14 +2,16 @@
 // switches a tool; a turn that isn't the person's own message does (a job's step, a resume, a routine's run); it writes
 // past the settings store, so no audit line or no Admin rule; a switch drops or adds a tool nobody named; it rides with
 // a schedule edit and one of the two lands alone; it works on a routine that has no such list; a stale read overwrites
-// another Admin's switch.
+// another Admin's switch; a tool is handed the whole settings store and can name another setting; a repeated name is
+// stored.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_HANDLERS } from '../index.ts'
 import { handleMcp } from '../../server/index.ts'
+import { checkOffDoor } from './check-off.ts'
 import { CHECK_TOOLS_TEXTS } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { memberStore } from '../../../db/members.ts'
-import { BRAND_OWNER, settingStore } from '../../../db/settings.ts'
+import { settingStore } from '../../../db/settings.ts'
 import { readRoutine } from '../../../routines/store.ts'
 import { addPerson, at, db, fresh, insertRoutine, routine, setZone } from '../../../routines/test-kit.ts'
 import { checkToolsOffNow } from '../../../today/check.ts'
@@ -28,7 +30,8 @@ let n = 0
 const scope = (memberId: string, over: Partial<ToolScope> = {}): ToolScope => ({
   memberId, chatId: `c_check_tools_${memberId}`, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: `t_${String(++n).padStart(22, 'A')}`, nowMs: NOW, requestId: `req-check-tools-${n}`, personAsking: true, ...over,
 })
-async function update(args: Record<string, unknown>, s: ToolScope, deps: Partial<ToolDeps> = { settings }): Promise<ToolResult> {
+const checkOff = checkOffDoor(settings)
+async function update(args: Record<string, unknown>, s: ToolScope, deps: Partial<ToolDeps> = { checkOff }): Promise<ToolResult> {
   const h = TOOL_HANDLERS.get('routine_update')!
   return h.call(h.input.parse(args), s, { db, ...deps })
 }
@@ -94,12 +97,12 @@ describe("an Admin's ask in their own message", () => {
     }
   })
 
-  it('the server hands its settings store on to the tool: a call over the wire switches the tool', async () => {
+  it('the server hands the setting\'s door on to the tool: a call over the wire switches the tool', async () => {
     const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'routine_update', arguments: { routine_id: check, tools_off: ['shipbob'] } } })
     const res = await handleMcp(
       new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } }),
       { memberId: ADMIN, chatId: 'c_check_tools_wire', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAB', personAsking: true },
-      { db, now: () => NOW, settings },
+      { db, now: () => NOW, checkOff },
     )
     const { result } = await res.json<{ result: ToolResult }>()
     expect(result.isError, text(result)).toBeUndefined()
@@ -108,15 +111,15 @@ describe("an Admin's ask in their own message", () => {
   })
 
   it("another Admin's switch between the read and the write is a conflict, and their switch stands", async () => {
-    const racing: ToolDeps['settings'] = {
-      list: async (owner, s) => {
-        const rows = await settings.list(owner, s)
-        await settings.write({ owner: BRAND_OWNER, scope: 'brand', key: CHECK_OFF_SETTING, value: 'gorgias', ifRev: 0 }, { actorId: OTHER_ADMIN, requestId: 'req-race', nowMs: NOW })
-        return rows
+    const racing: ToolDeps['checkOff'] = {
+      read: async () => {
+        const before = await checkOff.read()
+        expect(await checkOff.write(['gorgias'], before.rev, { actorId: OTHER_ADMIN, requestId: 'req-race', nowMs: NOW })).toBe('ok')
+        return before
       },
-      write: settings.write,
+      write: checkOff.write,
     }
-    const r = await update({ routine_id: check, tools_off: ['stripe'] }, scope(ADMIN), { settings: racing })
+    const r = await update({ routine_id: check, tools_off: ['stripe'] }, scope(ADMIN), { checkOff: racing })
     expect(refused(r)).toEqual([true, 'conflict', CHECK_TOOLS_TEXTS.conflict])
     expect(await checkToolsOffNow(db)).toEqual(['gorgias'])
   })
@@ -153,11 +156,21 @@ describe('who may not switch a tool, and what is not a switch', () => {
     for (const more of [{ time: '07:00' }, { enabled: false }, { missed: 'catch_up' }, { days: 'weekdays' }]) {
       expect(refused(await update({ routine_id: check, tools_off: ['stripe'], ...more }, scope(ADMIN))), JSON.stringify(more)).toEqual([true, 'invalid', CHECK_TOOLS_TEXTS.alone])
     }
-    expect(refused(await update({ routine_id: check, tools_off: ['stripe'], tools_on: ['stripe'] }, scope(ADMIN)))).toEqual([true, 'invalid', CHECK_TOOLS_TEXTS.both])
-    expect((await update({ routine_id: 'rt_none', tools_off: ['stripe'] }, scope(ADMIN))).isError).toBe(true)
     await unchanged()
     const row = (await readRoutine(db, check))!
     expect([row.rev, row.hour, row.enabled, row.missed]).toEqual([1, 6, 1, 'skip'])
+  })
+
+  it('a tool named twice, in one list or across the two, is refused: nothing is stored and no audit line is written', async () => {
+    for (const args of [{ tools_off: ['stripe', 'stripe'] }, { tools_on: ['klaviyo', 'stripe', 'klaviyo'] }, { tools_off: ['stripe'], tools_on: ['stripe'] }]) {
+      expect(refused(await update({ routine_id: check, ...args }, scope(ADMIN))), JSON.stringify(args)).toEqual([true, 'invalid', 'Give each tool once: never twice in a list, and never in both "tools_off" and "tools_on".'])
+    }
+    await unchanged()
+  })
+
+  it('a routine that is not there is not found, and nothing is stored', async () => {
+    expect(refused(await update({ routine_id: 'rt_none', tools_off: ['stripe'] }, scope(ADMIN))).slice(0, 2)).toEqual([true, 'not_found'])
+    await unchanged()
   })
 
   it('the input takes only the tools the check can leave out: never Shopify, an unknown name or an empty list', () => {
@@ -169,8 +182,25 @@ describe('who may not switch a tool, and what is not a switch', () => {
     expect(input.safeParse({ routine_id: check, tools_off: [...CHECK_OFF_TOOLS] }).success).toBe(true)
   })
 
-  it('a server wired without the settings store fails loud instead of answering as if it switched', async () => {
-    await expect(update({ routine_id: check, tools_off: ['stripe'] }, scope(ADMIN), {})).rejects.toThrow('no settings store')
+  it('a server wired without the door fails loud instead of answering as if it switched', async () => {
+    await expect(update({ routine_id: check, tools_off: ['stripe'] }, scope(ADMIN), {})).rejects.toThrow("nothing to switch the store check's tools with")
     await unchanged()
+  })
+})
+
+describe("the door a tool is handed in place of the settings store", () => {
+  it('is a read and a write of this one setting: the write takes the tools, a revision and who writes, never a key, an owner or a scope', async () => {
+    expect(Object.keys(checkOff).sort()).toEqual(['read', 'write'])
+    expect([checkOff.read.length, checkOff.write.length]).toEqual([0, 3])
+    // Another brand setting beside it is neither read nor written through the door.
+    await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:mode', '\"list\"', 4, 0, 'm_system', 'test') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = 4").run()
+    expect(await checkOff.read()).toEqual({ off: [], rev: 0 })
+    expect(await checkOff.write(['klaviyo', 'stripe', 'klaviyo'], 0, { actorId: ADMIN, requestId: 'req-door', nowMs: NOW })).toBe('ok')
+    // Stored as the setting takes it: each tool once, in the check's order.
+    expect(await checkOff.read()).toEqual({ off: ['stripe', 'klaviyo'], rev: 1 })
+    expect(await db.prepare("SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = 'g:mode'").first()).toEqual({ value_json: '"list"', rev: 4 })
+    expect(await checkOff.write(['stripe'], 0, { actorId: ADMIN, requestId: 'req-door-2', nowMs: NOW })).toBe('conflict')
+    expect(await checkOff.write([], 1, { actorId: MEMBER, requestId: 'req-door-3', nowMs: NOW })).toBe('not_admin')
+    expect(await checkOff.read()).toEqual({ off: ['stripe', 'klaviyo'], rev: 1 })
   })
 })
