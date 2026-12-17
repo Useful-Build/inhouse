@@ -1,8 +1,9 @@
 // Known-server manifests. A manifest names one exact MCP endpoint (scheme, host, port, path), never an origin, and
 // carries its review's word on that server: settings, tool classes, the tools it hides, the arguments the hub sets on
 // every call, the rules an argument must keep, the scopes a sign-in asks and the policies that widen them. It never
-// adds a credential or a tool, nor a destination but one: a revocation address the server's metadata leaves out
-// (`bearerRevoke`), which only ever receives the connection's own token to end it. Everything else it says only narrows: a class only narrows a tool's mode
+// adds a credential or a tool, nor a destination but two: a revocation address the server's metadata leaves out
+// (`bearerRevoke`), which only ever receives the connection's own token to end it, and the hosts a tool's pictures and
+// videos are fetched from (`mediaHosts`), which never receive a token at all. Everything else it says only narrows: a class only narrows a tool's mode
 // (one it doesn't class `read` can't be confirmed a read, connections/snapshot.ts `confirmed`), a hidden tool is never
 // stored, listed, confirmed or called, a fixed argument replaces whatever a caller sent, and a rule refuses a call
 // before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
@@ -89,6 +90,19 @@ export type McpManifest = {
    * connection's own tokens, to end them: a refused sign-in's, a disconnect's, a remove's (oauth/flow.ts).
    */
   bearerRevoke?: string
+  /**
+   * The exact hosts this server's results name its pictures and videos on (a vendor's own storage bucket, never a
+   * wildcard), each read from a real result and dated in the manifest. The product fetches a file a read named there,
+   * with no credential, and saves it to the chat (connections/media.ts, server/egress/media.ts): a presigned address
+   * stops working within hours, so the file is kept, never linked. A host not listed is never fetched.
+   */
+  mediaHosts?: readonly string[]
+  /**
+   * By the server's tool name: the result keys whose whole value is the address of a full file. A server gives one
+   * picture several ways (a thumbnail, a preview, the full file), and the review names the full one, so only it is
+   * saved. A read the review doesn't name saves nothing, as does a key it doesn't.
+   */
+  mediaFields?: Readonly<Record<string, readonly string[]>>
 }
 
 /**

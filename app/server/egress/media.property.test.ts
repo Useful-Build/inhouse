@@ -1,0 +1,393 @@
+// The save of a connected tool's media (egress/media.ts) on the real D1 and R2, the network faked. Ways it could go
+// wrong, written first:
+//  1. host: a request goes to a host the review doesn't list (a subdomain, a look-alike, an address literal, another
+//     port, a user in front, plain http), to one of Inhouse's own hosts, or to a listed name that resolves to a private address;
+//  2. redirect: a listed host hands the request to another host; a loop is followed without end; a hop goes unchecked
+//     or unrecorded;
+//  3. size: a body with no declared length, a wrong one or one over the cap is kept, or leaves a row or an object behind;
+//     the answer's room is passed;
+//  4. type: markup, a document or text is kept because of its name or the type the server claims, or a refused body
+//     leaves something behind;
+//  5. a poll that names the same files again saves copies, or a read with many files saves without bound;
+//  6. one bad file stops the rest; a turn that is over still gets a file shown.
+import { fc, test } from '@fast-check/vitest'
+import { env } from 'cloudflare:workers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { sniffType } from '../../shared/files/sniff.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
+import { chatFileKey } from '../db/r2-keys.ts'
+import { newFileId } from '../files-io/bytes.ts'
+import { FILE_CAPS, TOOL_MEDIA_TYPES } from '../files-io/caps.ts'
+import { fileStore } from '../files-io/store.ts'
+import { concat, gif, JPEG, noise, png, webp, bytes as utf8 } from '../files-io/testing/images.ts'
+import { MEDIA_HEADERS, MEDIA_MAX_REDIRECTS, MEDIA_SAVES_PER_READ, mediaFileName, saveToolMedia, type MediaDeps } from './media.ts'
+import { DOH_URL } from './webfetch.ts'
+
+const numRuns = runs('default')
+const db = env.DB
+const files = fileStore({ db, bucket: env.FILES })
+const HOST = 'media-bucket.storage.example'
+const OTHER = 'cdn.studio.example'
+const OWN = 'brand.inhouse.example'
+const PUBLIC_IP = '93.184.216.34'
+let n = 0
+const uniq = () => `${++n}-${Math.random().toString(36).slice(2, 8)}`
+const hexBytes = (h: string) => Uint8Array.from(h.match(/../g)!.map(b => parseInt(b, 16)))
+/** The opening of a real MP4 (an `ftyp` box, then `moov`) and of a WebM (EBML with the `webm` DocType). */
+const MP4 = hexBytes('0000002066747970' + '69736f6d00000200' + '69736f6d69736f32' + '617663316d703431' + '000007f66d6f6f76')
+const WEBM = concat(hexBytes('1a45dfa39f42868101' + '42f78101' + '42f28104' + '42f38108' + '428284'), utf8('webm'), hexBytes('4287810242858102'))
+
+beforeAll(async () => {
+  await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES ('m_egress_media', 'person', 'member', 'active', 'Ada', 'egress-media@example.com', 1)").run()
+})
+
+type Served = (url: URL, init: RequestInit | undefined) => Response
+/** A body with its true length declared, as a storage host answers. */
+const file = (body: Uint8Array, headers: Record<string, string> = {}) => () => new Response(body as Uint8Array<ArrayBuffer>, { headers: { 'content-length': String(body.length), ...headers } })
+const redirect = (to: string, status = 302) => () => new Response(null, { status, headers: { location: to } })
+
+/** The network: DNS over HTTPS answers `dns[name]` (a public address unless said), and each media address answers its route. */
+function net(routes: Record<string, Served>, dns: Record<string, string> = {}) {
+  const asked: { url: URL; init: RequestInit | undefined }[] = []
+  const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (`${url.origin}${url.pathname}` === DOH_URL) {
+      return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: dns[url.searchParams.get('name')!] ?? PUBLIC_IP }] : [] })
+    }
+    asked.push({ url, init })
+    return (routes[`${url.origin}${url.pathname}`] ?? (() => new Response('gone', { status: 404 })))(url, init)
+  }) as typeof fetch
+  return { f, asked }
+}
+
+async function setup(over: Partial<MediaDeps> = {}) {
+  const chatId = `chat-${uniq()}`
+  await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_egress_media', 'Media', 1, 1)").bind(chatId).run()
+  const grant = { chatId, turnId: `t_${uniq()}` }
+  const recorded: string[] = []
+  const shown: string[] = []
+  const logs: Record<string, unknown>[] = []
+  // Each reading is a millisecond on, so the rows a read saves keep the order it named them in.
+  let clock = 1_000
+  const deps = (f: typeof fetch): MediaDeps => ({
+    files, fetch: f, ownHosts: () => [OWN], record: async r => void recorded.push(r.host),
+    // The BrandAgent's part: the store's own confirm, then the `file` event.
+    emit: async (turnId, path, sha256) => {
+      const kept = await files.confirm(chatId, turnId, path, sha256, 2)
+      if (kept) shown.push(path)
+      return kept !== null
+    },
+    newFileId, now: () => ++clock, log: e => void logs.push(e), ...over,
+  })
+  const rows = async () => (await db.prepare("SELECT path, state, content_type, bytes, r2_key FROM chat_files WHERE chat_id = ? AND kind = 'output' ORDER BY created_at_ms, id").bind(chatId).all<{ path: string; state: string; content_type: string; bytes: number; r2_key: string }>()).results
+  const objects = async () => (await env.FILES.list({ prefix: chatFileKey(chatId, '') })).objects.length
+  /** Nothing of a refused file is left: no row, no object. */
+  const clean = async () => {
+    expect(await rows()).toEqual([])
+    expect(await objects()).toBe(0)
+  }
+  return { grant, deps, recorded, shown, logs, rows, objects, clean }
+}
+const save = (s: Awaited<ReturnType<typeof setup>>, f: typeof fetch, urls: string[], hosts: string[] = [HOST]) => saveToolMedia(s.grant, 'mcp:studio', { hosts, urls }, s.deps(f))
+const at = (path: string, sig = 'a1') => `https://${HOST}/${path}?X-Sig=${sig}&X-Expires=7200`
+const nameOf = (url: string) => mediaFileName('mcp:studio', new URL(url))
+
+describe('a named file is fetched once and kept as the chat\'s own', () => {
+  it('a picture and a video are saved by their bytes, shown, and recorded by host; the request carries only our headers', async () => {
+    const s = await setup()
+    const image = concat(await png(), noise(300))
+    const clip = concat(MP4, noise(900))
+    const w = net({ [`https://${HOST}/runs/7/1.png`]: file(image, { 'content-type': 'binary/octet-stream' }), [`https://${HOST}/runs/7/clip.mp4`]: file(clip) })
+    const out = await save(s, w.f, [at('runs/7/1.png'), at('runs/7/clip.mp4')])
+    const names = [await nameOf(at('runs/7/1.png')), await nameOf(at('runs/7/clip.mp4'))]
+    expect(out).toEqual({ saved: names, already: [], failed: 0, left: 0 })
+    expect(names[0]).toMatch(/^studio-[0-9a-f]{10}\.png$/)
+    expect(names[1]).toMatch(/^studio-[0-9a-f]{10}\.mp4$/)
+    expect((await s.rows()).map(r => [r.path, r.state, r.content_type, r.bytes])).toEqual([
+      [`outputs/${names[0]}`, 'saved', 'image/png', image.length], [`outputs/${names[1]}`, 'saved', 'video/mp4', clip.length],
+    ])
+    for (const [i, body] of [image, clip].entries()) {
+      const kept = await env.FILES.get((await s.rows())[i]!.r2_key)
+      expect(new Uint8Array(await kept!.arrayBuffer())).toEqual(body)
+    }
+    expect(s.shown).toEqual(names.map(x => `outputs/${x}`))
+    expect(s.recorded).toEqual([HOST, HOST])
+    expect(w.asked.map(a => [a.url.href, a.init?.method, a.init?.redirect, a.init?.headers])).toEqual([[at('runs/7/1.png'), 'GET', 'manual', MEDIA_HEADERS], [at('runs/7/clip.mp4'), 'GET', 'manual', MEDIA_HEADERS]])
+  })
+
+  it('the name is the file\'s, not the signature\'s: a poll that signs the same files anew fetches nothing and names them as held', async () => {
+    const s = await setup()
+    const w = net({ [`https://${HOST}/runs/7/1.png`]: file(await png()), [`https://${HOST}/runs/7/2.webm`]: file(concat(WEBM, noise(64))) })
+    const first = await save(s, w.f, [at('runs/7/1.png', 'a1'), at('runs/7/2.webm', 'a1')])
+    expect(first.saved).toHaveLength(2)
+    const again = net({})
+    expect(await save(s, again.f, [at('runs/7/1.png', 'b2'), at('runs/7/2.webm', 'b2')])).toEqual({ saved: [], already: first.saved, failed: 0, left: 0 })
+    expect(again.asked).toEqual([])
+    expect(await s.rows()).toHaveLength(2)
+    expect(await s.objects()).toBe(2)
+    // Two files never share a name; an ending that isn't a media one is left off (the type is read from the bytes).
+    expect(await nameOf(at('runs/7/1.png'))).not.toBe(await nameOf(at('runs/8/1.png')))
+    expect(await nameOf(`https://${HOST}/files/abc.svg`)).toMatch(/^studio-[0-9a-f]{10}$/)
+    expect(await nameOf(`https://${HOST}/files/abc`)).toMatch(/^studio-[0-9a-f]{10}$/)
+  })
+
+  it('a read with many files saves the first few and counts the rest as left; the next read saves them', async () => {
+    const s = await setup()
+    const body = await png()
+    const urls = Array.from({ length: MEDIA_SAVES_PER_READ + 3 }, (_, i) => at(`runs/9/${i}.png`))
+    const w = net(Object.fromEntries(urls.map(u => [u.split('?')[0]!, file(body)])))
+    const first = await save(s, w.f, urls)
+    expect([first.saved.length, first.already.length, first.failed, first.left]).toEqual([MEDIA_SAVES_PER_READ, 0, 0, 3])
+    expect(w.asked).toHaveLength(MEDIA_SAVES_PER_READ)
+    const second = await save(s, w.f, urls)
+    expect([second.saved.length, second.already.length, second.failed, second.left]).toEqual([3, MEDIA_SAVES_PER_READ, 0, 0])
+    expect(await s.rows()).toHaveLength(urls.length)
+  })
+
+  it('one file that fails leaves the others saved: a link that has run out, a network that throws, a body that breaks part-way', async () => {
+    const s = await setup()
+    const good = await png()
+    const broken = () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(good.subarray(0, 20)); c.error(new Error('reset')) } }), { headers: { 'content-length': String(good.length) } })
+    const w = net({
+      [`https://${HOST}/a.png`]: () => new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 }),
+      [`https://${HOST}/b.png`]: () => { throw new Error('connection reset') },
+      [`https://${HOST}/c.png`]: broken,
+      [`https://${HOST}/d.png`]: file(good),
+    })
+    const out = await save(s, w.f, [at('a.png'), at('b.png'), at('c.png'), at('d.png'), 'not an address'])
+    expect(out).toEqual({ saved: [await nameOf(at('d.png'))], already: [], failed: 4, left: 0 })
+    expect((await s.rows()).map(r => r.state)).toEqual(['saved'])
+    expect(await s.objects()).toBe(1)
+    expect(s.logs.filter(l => l.event === 'egress_media_refused').map(l => l.why)).toEqual(['status', 'body', 'body'])
+    expect(s.logs.at(-1)).toMatchObject({ event: 'egress_media', connection: 'mcp:studio', saved: 1, already: 0, failed: 4, left: 0 })
+    // No log line carries an address.
+    expect(JSON.stringify(s.logs)).not.toContain(HOST)
+  })
+
+  it('a request whose record can\'t be written never goes out; a turn that is over shows nothing and counts as not saved', async () => {
+    const unrecorded = await setup({ record: async () => { throw new Error('d1 down') } })
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    expect(await save(unrecorded, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(w.asked).toEqual([])
+    await unrecorded.clean()
+    const over = await setup({ emit: async () => false })
+    expect(await save(over, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(over.shown).toEqual([])
+    // Its row stays pending, whole, for the sweep: nothing lists or serves a pending file.
+    expect((await over.rows()).map(r => r.state)).toEqual(['pending'])
+    expect(await files.listCurrent(over.grant.chatId)).toEqual([])
+  })
+})
+
+describe('host (failure 1)', () => {
+  const variants = (path: string) => [
+    `https://x.${HOST}/${path}`, `https://${HOST}.evil.example/${path}`, `https://evil.example/${path}`, `https://evil.example/${HOST}/${path}`,
+    `https://${HOST}:8443/${path}`, `https://user@${HOST}/${path}`, `https://user:pw@${HOST}/${path}`, `http://${HOST}/${path}`,
+    `https://10.0.0.8/${path}`, `https://93.184.216.34/${path}`, `https://[::1]/${path}`, `https://${OWN}/${path}`, `https://${OTHER}/${path}`,
+  ]
+
+  // Half the picks are the listed host itself, so a save and a refusal meet in most reads.
+  test.prop([fc.array(fc.tuple(fc.nat(25), fc.stringMatching(/^[a-z0-9]{1,8}\.(png|mp4)$/)), { minLength: 1, maxLength: MEDIA_SAVES_PER_READ })], { numRuns })(
+    'whatever addresses a read hands on, a request only ever goes to an exact listed host over https, and only those are saved', async picks => {
+      const s = await setup()
+      const body = await png()
+      // Every host answers a real picture: only the check stands between an address and a save.
+      const urls = [...new Set(picks.map(([i, path]) => variants(path)[i] ?? `https://${HOST}/${path}`))]
+      const w = net(Object.fromEntries(urls.map(u => { const x = new URL(u); return [`${x.origin}${x.pathname}`, file(body)] })))
+      // Inhouse's own host stays refused even when a list names it.
+      const out = await save(s, w.f, urls, [HOST, OWN])
+      const good = urls.filter(u => u.startsWith(`https://${HOST}/`))
+      for (const a of w.asked) expect([a.url.protocol, a.url.host]).toEqual(['https:', HOST])
+      expect(w.asked.map(a => a.url.href)).toEqual(good)
+      expect(out).toEqual({ saved: await Promise.all(good.map(nameOf)), already: [], failed: urls.length - good.length, left: 0 })
+      expect(await s.rows()).toHaveLength(good.length)
+      expect(s.recorded).toEqual(good.map(() => HOST))
+    })
+
+  it('a listed name that resolves to a private address, or doesn\'t resolve, is never asked', async () => {
+    const body = await png()
+    for (const dns of [{ [HOST]: '10.0.0.8' }, { [HOST]: '169.254.169.254' }, { [HOST]: '127.0.0.1' }]) {
+      const s = await setup()
+      const w = net({ [`https://${HOST}/a.png`]: file(body) }, dns)
+      expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 1, left: 0 })
+      expect(w.asked).toEqual([])
+      expect(s.recorded).toEqual([])
+      await s.clean()
+    }
+    const s = await setup()
+    let asked = 0
+    const nx = (async (input: RequestInfo | URL) => {
+      if (String(input).startsWith(DOH_URL)) return Response.json({ Status: 3 })
+      asked++
+      return file(body)()
+    }) as typeof fetch
+    expect(await save(s, nx, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(asked).toBe(0)
+    await s.clean()
+  })
+
+  it('own hosts that can\'t be read stop every fetch', async () => {
+    const s = await setup({ ownHosts: () => { throw new Error('INHOUSE_ACCESS is missing or invalid') } })
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    expect(await save(s, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(w.asked).toEqual([])
+  })
+})
+
+describe('redirect (failure 2)', () => {
+  /** One hop: to the same host (absolute or relative), to another listed host, to an unlisted one, or with no address. */
+  const hop = fc.constantFrom('same', 'relative', 'same', 'relative', 'listed', 'unlisted', 'none')
+  test.prop([fc.array(hop, { maxLength: MEDIA_MAX_REDIRECTS + 2 }), fc.constantFrom(301, 302, 303, 307, 308)], { numRuns })(
+    'a chain is followed only while every hop stays on the host that sent it, at most a few hops; each request is checked and recorded', async (hops, status) => {
+      const s = await setup()
+      const body = await png()
+      const routes: Record<string, Served> = { [`https://${OTHER}/stolen.png`]: file(body), 'https://evil.example/stolen.png': file(body) }
+      hops.forEach((kind, i) => {
+        const next = `/hop/${i + 1}.png`
+        const to = kind === 'same' ? `https://${HOST}${next}?X-Sig=n` : kind === 'relative' ? `${next}?X-Sig=n` : kind === 'listed' ? `https://${OTHER}/stolen.png` : kind === 'unlisted' ? 'https://evil.example/stolen.png' : null
+        routes[`https://${HOST}/hop/${i}.png`] = to === null ? () => new Response(null, { status }) : redirect(to, status)
+      })
+      routes[`https://${HOST}/hop/${hops.length}.png`] = file(body)
+      const w = net(routes)
+      // Both hosts are listed: a redirect still can't move the request from one to the other.
+      const out = await save(s, w.f, [`https://${HOST}/hop/0.png?X-Sig=a`], [HOST, OTHER])
+      const leaves = hops.findIndex(k => k !== 'same' && k !== 'relative')
+      const followed = leaves === -1 ? hops.length : leaves
+      const ok = leaves === -1 && hops.length <= MEDIA_MAX_REDIRECTS
+      expect(out.saved).toHaveLength(ok ? 1 : 0)
+      expect(out.failed).toBe(ok ? 0 : 1)
+      for (const a of w.asked) expect(a.url.host).toBe(HOST)
+      expect(w.asked.length).toBe(Math.min(followed, MEDIA_MAX_REDIRECTS) + 1)
+      expect(s.recorded).toEqual(w.asked.map(() => HOST))
+      if (ok) expect((await s.rows()).map(r => [r.path, r.state])).toEqual([[`outputs/${await nameOf(`https://${HOST}/hop/0.png`)}`, 'saved']])
+      else await s.clean()
+    })
+
+  it('a loop ends at the hop limit', async () => {
+    const s = await setup()
+    const loop = net({ [`https://${HOST}/a.png`]: redirect(`https://${HOST}/a.png`) })
+    expect(await save(s, loop.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(loop.asked).toHaveLength(MEDIA_MAX_REDIRECTS + 1)
+    await s.clean()
+    expect(s.logs.find(l => l.event === 'egress_media_refused')).toEqual({ event: 'egress_media_refused', why: 'redirect' })
+  })
+
+  it('a hop to the same name is checked again: one that now resolves to a private address is refused', async () => {
+    const s = await setup()
+    const dns: Record<string, string> = {}
+    const w = net({
+      // The name's answer changes between the first request and the hop.
+      [`https://${HOST}/a.png`]: () => { dns[HOST] = '10.0.0.8'; return redirect(`https://${HOST}/b.png`)() },
+      [`https://${HOST}/b.png`]: file(await png()),
+    }, dns)
+    expect(await save(s, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(w.asked.map(a => a.url.pathname)).toEqual(['/a.png'])
+    await s.clean()
+  })
+})
+
+describe('size (failure 3)', () => {
+  /** What the body declares, against the bytes it really sends. */
+  const declares = fc.constantFrom('true', 'true', 'short', 'long', 'none', 'zero', 'over', 'junk')
+  test.prop([fc.integer({ min: 1, max: 2000 }), declares, fc.boolean()], { numRuns })(
+    'a file is kept only when its body is exactly the length it declared, within the cap; anything else leaves no row and no object', async (extra, declared, chunked) => {
+      const s = await setup()
+      const body = concat(await png(), noise(extra))
+      const length = { true: String(body.length), short: String(body.length - 1), long: String(body.length + 7), none: null, zero: '0', over: String(FILE_CAPS.maxFileBytes + 1), junk: `${body.length}.0` }[declared]
+      let pulled = 0
+      const stream = () => new ReadableStream<Uint8Array>({
+        pull(c) {
+          const step = chunked ? 97 : body.length
+          if (pulled >= body.length) return c.close()
+          c.enqueue(body.subarray(pulled, pulled + step))
+          pulled += step
+        },
+      }, { highWaterMark: 0 })
+      const w = net({ [`https://${HOST}/a.png`]: () => new Response(stream(), { headers: length === null ? {} : { 'content-length': length } }) })
+      const out = await save(s, w.f, [at('a.png')])
+      if (declared === 'true') {
+        expect(out).toMatchObject({ saved: [await nameOf(at('a.png'))], failed: 0 })
+        expect((await s.rows()).map(r => [r.state, r.content_type, r.bytes])).toEqual([['saved', 'image/png', body.length]])
+        expect(await s.objects()).toBe(1)
+      } else {
+        expect(out).toMatchObject({ saved: [], failed: 1 })
+        await s.clean()
+        // A body that can't be counted first, or is over the cap, is refused before a byte of it is read.
+        if (['none', 'zero', 'over', 'junk'].includes(declared)) expect(pulled).toBe(0)
+      }
+    })
+
+  it('a file the answer has no room for is refused before its body is read, and the next one that fits is saved', async () => {
+    const s = await setup()
+    // Another output of this turn already holds nearly all of the answer's bytes.
+    const held = newFileId()
+    expect(await files.reserveOutput({ id: held, chatId: s.grant.chatId, turnId: s.grant.turnId, path: 'outputs/big.bin', name: 'big.bin', r2Key: chatFileKey(s.grant.chatId, held), nowMs: 1, bytes: FILE_CAPS.maxAnswerBytes - 500 }, FILE_CAPS.maxFilesPerTurn, { max: FILE_CAPS.maxAnswerBytes })).toBe(true)
+    const large = concat(await png(), noise(600))
+    const small = await png()
+    expect(small.length).toBeLessThan(500)
+    let read = false
+    const w = net({ [`https://${HOST}/large.png`]: () => new Response(new ReadableStream<Uint8Array>({ pull(c) { read = true; c.enqueue(large); c.close() } }, { highWaterMark: 0 }), { headers: { 'content-length': String(large.length) } }), [`https://${HOST}/small.png`]: file(small) })
+    expect(await save(s, w.f, [at('large.png'), at('small.png')])).toEqual({ saved: [await nameOf(at('small.png'))], already: [], failed: 1, left: 0 })
+    expect(read).toBe(false)
+    expect(s.logs.find(l => l.event === 'egress_media_refused')).toEqual({ event: 'egress_media_refused', why: 'no_room' })
+  })
+
+  it('a turn with no output slot left saves nothing', async () => {
+    const s = await setup()
+    for (let i = 0; i < FILE_CAPS.maxFilesPerTurn; i++) {
+      const id = newFileId()
+      expect(await files.reserveOutput({ id, chatId: s.grant.chatId, turnId: s.grant.turnId, path: `outputs/${i}.csv`, name: `${i}.csv`, r2Key: chatFileKey(s.grant.chatId, id), nowMs: 1 }, FILE_CAPS.maxFilesPerTurn)).toBe(true)
+    }
+    const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
+    expect(await save(s, w.f, [at('a.png')])).toMatchObject({ saved: [], failed: 1 })
+    expect(await s.rows()).toHaveLength(FILE_CAPS.maxFilesPerTurn)
+    expect(await s.objects()).toBe(0)
+  })
+})
+
+describe('type (failure 4)', () => {
+  const SVG = utf8('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><script>alert(1)</script><rect width="8" height="8"/></svg>')
+  const head = fc.constantFrom<Uint8Array>(
+    hexBytes('89504e470d0a1a0a'), JPEG.subarray(0, 4), MP4, WEBM, SVG, utf8('<!doctype html><html><body><script>1</script></body></html>'),
+    utf8('%PDF-1.7\n'), hexBytes('504b0304'), utf8('order,total\n1042,18.50\n'), utf8('{"a":1}'), new Uint8Array(0),
+  )
+  const ending = fc.constantFrom('png', 'jpg', 'gif', 'webp', 'mp4', 'webm', 'svg', 'html', 'bin', '')
+  const claimed = fc.constantFrom('image/png', 'video/mp4', 'image/svg+xml', 'text/html', 'application/octet-stream', '')
+
+  test.prop([head, fc.uint8Array({ maxLength: 200 }), ending, claimed], { numRuns })(
+    'a body is kept only when its own bytes are a picture or a video, as the type they sniff to, whatever its name or its claimed type; a refused one leaves nothing', async (start, tail, end, type) => {
+      const body = concat(start, tail)
+      fc.pre(body.length > 0)
+      const s = await setup()
+      const address = `https://${HOST}/made/file${end === '' ? '' : `.${end}`}`
+      const w = net({ [address]: file(body, type === '' ? {} : { 'content-type': type }) })
+      const out = await save(s, w.f, [`${address}?X-Sig=a`])
+      const name = await nameOf(address)
+      // The oracle is the shared sniffer over the whole body, with the name the file is saved under.
+      const sniffed = sniffType(body, name)
+      if (TOOL_MEDIA_TYPES.includes(sniffed)) {
+        expect(out).toMatchObject({ saved: [name], failed: 0 })
+        expect((await s.rows()).map(r => [r.state, r.content_type, r.bytes])).toEqual([['saved', sniffed, body.length]])
+      } else {
+        expect(out).toMatchObject({ saved: [], failed: 1 })
+        await s.clean()
+      }
+      expect(['image/svg+xml', 'text/html']).not.toContain((await s.rows())[0]?.content_type)
+    })
+
+  it('each kind of picture and video is kept under its own type; an SVG, a page and a document are not, even named as pictures', async () => {
+    const s = await setup()
+    const bodies: [string, Uint8Array, string | null][] = [
+      ['a.png', await png(), 'image/png'], ['b.jpg', JPEG, 'image/jpeg'], ['c.webp', webp(), 'image/webp'], ['d.gif', gif(), 'image/gif'], ['e.mp4', concat(MP4, noise(64)), 'video/mp4'], ['f.webm', concat(WEBM, noise(64)), 'video/webm'],
+      ['g.png', SVG, null], ['h.mp4', utf8('<!doctype html><html></html>'), null], ['i.jpg', utf8('%PDF-1.7\n%âãÏÓ\n'), null], ['j.gif', utf8('order,total\n1042,18.50\n'), null],
+    ]
+    const w = net(Object.fromEntries(bodies.map(([name, body]) => [`https://${HOST}/${name}`, file(body)])))
+    const out = await save(s, w.f, bodies.slice(0, 6).map(([name]) => at(name)))
+    expect(out.saved).toHaveLength(6)
+    expect((await s.rows()).map(r => r.content_type)).toEqual(bodies.slice(0, 6).map(([, , type]) => type))
+    const refused = await save(s, w.f, bodies.slice(6).map(([name]) => at(name)))
+    expect(refused).toEqual({ saved: [], already: [], failed: 4, left: 0 })
+    expect(await s.rows()).toHaveLength(6)
+    expect(await s.objects()).toBe(6)
+  })
+})

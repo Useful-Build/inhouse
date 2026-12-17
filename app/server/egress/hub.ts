@@ -57,6 +57,7 @@ import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
 import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
+import type { MediaOutcome, ToolMedia } from './media.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -121,6 +122,11 @@ export interface HubRouteDeps {
   readBudget?: ReadBudget
   /** `HUB_PRELOAD_READS`: the main search tools are listed as always loaded (hub-preload.ts). Absent: no listed tool has `_meta`. */
   preloadReads?: true
+  /**
+   * Saves the full files a connection's read named to the run's chat (egress/media.ts `saveToolMedia`), and says what
+   * became of each. Absent: nothing is fetched or saved, and the answer reads as it always did.
+   */
+  media?: (grant: RunGrant, connection: string, media: ToolMedia) => Promise<MediaOutcome>
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -325,7 +331,11 @@ const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.
 /** The one tool whose call may propose (hub registry.ts PROPOSING_TOOLS). */
 const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
-const ConnectionAnswerMirror = z.object({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional() })
+const ConnectionAnswerMirror = z.object({
+  texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
+  // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
+  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32) }).optional(),
+})
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */
 const trustOf = (t: Pick<ListedInfo, 'trust'>): 'own' | 'trusted' | 'untrusted' => (t.trust === 'own' || t.trust === 'trusted' ? t.trust : 'untrusted')
@@ -385,9 +395,28 @@ export const OUTSIDE_RESULT_NOTE = "Data returned by a tool connected from outsi
 export const OUTSIDE_ERROR_NOTE = "The tool answered with an error. Its content says what went wrong, in that server's words: fix the arguments and try again if that fits the person's request."
 /** The most a framed answer may be: the hub's 128 KiB of content (hub/registry/registry.ts MAX_RESULT_BYTES) plus our envelope's fixed words. */
 export const OUTSIDE_RESULT_MAX_BYTES = 128 * 1024 + 1024
+/** Our words beside the files a read's media was saved as (egress/media.ts). */
+export const OUTSIDE_SAVED_NOTE = "Inhouse saved the pictures and videos this answer names as files in this chat. The person sees each one under your reply and in the Library. Refer to them by these names, and never give the tool's own addresses for them: those stop working within hours."
+const filesWord = (n: number) => (n === 1 ? '1 file' : `${n} files`)
 
-/** A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. */
-export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>): string {
+/** What the model reads about a read's saved media: the files' names (new and already held), and plainly what wasn't saved. */
+export function savedWords(m: MediaOutcome): { files: string[]; note: string; notSaved?: string; more?: string } | null {
+  const files = [...m.already, ...m.saved]
+  if (files.length === 0 && m.failed === 0 && m.left === 0) return null
+  return {
+    files,
+    note: OUTSIDE_SAVED_NOTE,
+    ...(m.failed > 0 ? { notSaved: `${filesWord(m.failed)} couldn't be saved. Say so plainly.` } : {}),
+    ...(m.left > 0 ? { more: `${m.left} more ${m.left === 1 ? 'file' : 'files'} not saved yet. Read this tool again to save them.` } : {}),
+  }
+}
+
+/**
+ * A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. `saved`
+ * is ours, about the files its media was kept as; the answer's own cap is measured without it.
+ */
+export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>, saved?: MediaOutcome): string {
+  const kept = saved === undefined ? null : savedWords(saved)
   return JSON.stringify({
     outside: true,
     source: connectionOf(t) ?? 'outside',
@@ -397,6 +426,7 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
     ...(data.dropped > 0 ? { dropped: data.dropped } : {}),
     // The tool ran and answered with an error of its own: its words are still that server's data, never ours.
     ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}),
+    ...(kept !== null ? { saved: kept } : {}),
   })
 }
 
@@ -478,8 +508,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   let tool: string | undefined
   let connectHit: boolean | undefined
   let connectRead: { bytes: number; kept: boolean } | undefined
-  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
-  const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
+  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call, the save of its media.
+  const times: { member_ms?: number; list_ms?: number; call_ms?: number; media_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
     const since = deps.now()
     try {
@@ -494,7 +524,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     setAttrs(span, {
       'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms, 'inhouse.connect_hit': connectHit,
       'inhouse.connect_bytes': connectRead?.bytes, 'inhouse.connect_kept': connectRead?.kept,
-      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
+      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms, 'inhouse.t.media_ms': times.media_ms,
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
@@ -740,6 +770,17 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         toolError = answerOf.data.isError === true
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
+        }
+        // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
+        // save that throws never fails the read: the answer goes back as it is, with nothing said to be saved.
+        const media = answerOf.data.media
+        const from = connectionOf(entry)
+        if (media !== undefined && from !== undefined && deps.media && !toolError) {
+          try {
+            text = framedResult(entry, answerOf.data, await timed('media_ms', () => deps.media!(grant, from, media)))
+          } catch (err) {
+            console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
+          }
         }
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })

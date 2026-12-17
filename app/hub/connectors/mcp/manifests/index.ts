@@ -7,6 +7,7 @@ import { AIRTABLE_MANIFEST } from './airtable'
 import { CANVA_MANIFEST } from './canva'
 import { CUSTOMERIO_MANIFEST } from './customerio'
 import { GORGIAS_MANIFEST } from './gorgias'
+import { HIGGSFIELD_MANIFEST } from './higgsfield'
 import { INTERCOM_MANIFEST } from './intercom'
 import { KLAVIYO_MANIFEST } from './klaviyo'
 import { LINEAR_MANIFEST } from './linear'
@@ -22,12 +23,16 @@ import { TRIPLEWHALE_MANIFEST } from './triplewhale'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
-/** The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order. */
+/**
+ * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order,
+ * then Higgsfield, which is connected by its address and reviewed for where its files are.
+ */
 export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,
   KLAVIYO_MANIFEST, NOTION_MANIFEST, LINEAR_MANIFEST, AIRTABLE_MANIFEST, XERO_MANIFEST, CANVA_MANIFEST, MAILCHIMP_MANIFEST,
   GORGIAS_MANIFEST, STRIPE_MANIFEST, PAYPAL_MANIFEST, INTERCOM_MANIFEST, CUSTOMERIO_MANIFEST, SQUARE_MANIFEST,
   SHIPBOB_MANIFEST, LOOPRETURNS_MANIFEST, TRIPLEWHALE_MANIFEST,
+  HIGGSFIELD_MANIFEST,
 ]
 
 /**

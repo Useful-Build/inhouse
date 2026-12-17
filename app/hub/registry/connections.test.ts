@@ -119,6 +119,16 @@ describe('a connection call through the ready gateway', () => {
     expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'result_too_large', message: `result too large: notes_search; ${CONNECTION_TOO_LARGE}` } })
   })
 
+  it("an answer at the cap that names its files still answers: the media list rides beside it and isn't counted", async () => {
+    const texts = ['x'.repeat(MAX_RESULT_BYTES - 64)]
+    const media = { hosts: ['media-bucket.storage.example'], urls: Array.from({ length: 32 }, (_, i) => `https://media-bucket.storage.example/runs/7/${i}.png?X-Sig=${'s'.repeat(900)}`) }
+    const { reads } = fakeConnections([], () => ({ ok: true, value: { texts, dropped: 0, media } }))
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: true, value: { data: { texts, dropped: 0, media } } })
+    // The answer's own size is still held: the same list beside one over the cap is refused.
+    const over = fakeConnections([], () => ({ ok: true, value: { texts: ['x'.repeat(MAX_RESULT_BYTES)], dropped: 0, media } }))
+    expect(await callReadyTool(deps(over.reads), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'result_too_large' } })
+  })
+
   it('without a connections half, any other name is unknown_tool, as before', async () => {
     expect(await callReadyTool(deps(), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })

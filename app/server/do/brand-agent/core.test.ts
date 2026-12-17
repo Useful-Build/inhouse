@@ -581,6 +581,49 @@ describe('ingest and the session (4.5, 4.7)', () => {
     expect(typesOf(h.events(a.runId)).slice(-3)).toEqual(['turn.finished', 'file', 'run.finished'])
   }))
 
+  // Ways it can fail, written first: a file the server saved for a live turn (a connected tool's picture) is shown
+  // without its confirm, takes a runner event's place in the order, comes out of order when several wait, or is shown
+  // for a turn that is over.
+  it("a file the server saved for a live turn is confirmed and shown at once, beside the runner's own events; never for a turn that is over", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-med01'))
+    await settle()
+    const file = (n: number) => ({ id: `f_MEDIA${n}AAAAAAAAAAAAAAAA`, chatId: 'c1', kind: 'output' as const, path: `outputs/studio-${n}.png`, name: `studio-${n}.png`, contentType: 'image/png', bytes: 10, sha256: String(n).repeat(64), turnId: a.turnId })
+    for (const n of [1, 2, 3]) h.files.pending.set(`c1 ${a.turnId} ${file(n).path} ${file(n).sha256}`, file(n))
+    h.push(a.turnId, ev.started(), ev.text('reading'))
+    expect(h.core.emitTurnFile(a.turnId, file(1).path, file(1).sha256)).toBe(true)
+    await settle()
+    expect(typesOf(h.events(a.runId)).at(-1)).toBe('file')
+    expect(h.events(a.runId).at(-1)).toMatchObject({ type: 'file', turnId: a.turnId, fileId: file(1).id, name: 'studio-1.png', bytes: 10, contentType: 'image/png' })
+    // Two more while the ledger is down: both wait, and come in the order they were saved once it answers.
+    const confirm = h.files.confirm.bind(h.files)
+    let down = true
+    h.files.confirm = async (...args) => { if (down) throw new Error('D1 down'); return confirm(...args) }
+    expect(h.core.emitTurnFile(a.turnId, file(2).path, file(2).sha256)).toBe(true)
+    expect(h.core.emitTurnFile(a.turnId, file(3).path, file(3).sha256)).toBe(true)
+    await settle()
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects WHERE seq < 0').one().n).toBe(2)
+    // The runner's own events keep their seqs: the next batch applies as if no file had been queued. The run doesn't
+    // end while a file still waits.
+    h.push(a.turnId, ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    expect(typesOf(h.events(a.runId))).not.toContain('run.finished')
+    down = false
+    await h.tick(30 * SEC)
+    await settle()
+    const events = h.events(a.runId)
+    expect(events.filter(e => e.type === 'file').map(e => (e as { name: string }).name)).toEqual(['studio-1.png', 'studio-2.png', 'studio-3.png'])
+    expect(typesOf(events).at(-1)).toBe('run.finished')
+    expect(h.files.calls.filter(c => c.method === 'confirm').map(c => c.args.slice(0, 4))).toContainEqual(['c1', a.turnId, file(1).path, file(1).sha256])
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects').one().n).toBe(0)
+    // The turn is over: nothing is queued and nothing is shown.
+    const before = h.events(a.runId).length
+    expect(h.core.emitTurnFile(a.turnId, 'outputs/late.png', '9'.repeat(64))).toBe(false)
+    expect(h.core.emitTurnFile('t_never', 'outputs/late.png', '9'.repeat(64))).toBe(false)
+    await settle()
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects').one().n).toBe(0)
+    expect(h.events(a.runId)).toHaveLength(before)
+  }))
+
   // Ways it can fail, written first: a deck's preview is recorded before its file is confirmed, said twice, or its
   // pages lost on the way to the chat (a preview the runner made none of must still end the card's wait).
   it.each([

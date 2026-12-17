@@ -488,6 +488,11 @@ export interface BrandAgentRpc {
   /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
   routineNoted(turnId: string, card: RoutineCard): Promise<void>
   /**
+   * A file the server saved for this turn (a connected tool's picture or video): confirmed and shown as the runner's
+   * own saves are (its `file` event, the Library's change). False when the turn is no longer open.
+   */
+  emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean>
+  /**
    * Lists a route or a tool changed (after its 2xx or its success): the sockets' `changed` notice, the person lists to
    * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped.
    */

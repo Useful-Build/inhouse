@@ -26,7 +26,14 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool
  * ran and answered with an error of its own, and `texts` is that error's text (outside data like any answer).
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; bytes?: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; bytes?: number; media?: ConnectionMedia }
+
+/**
+ * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
+ * connection's reviewed manifest lists. The product fetches and saves them (server/egress/media.ts), holding every hop
+ * to `hosts`. Beside the answer, never in it: the cut and the model's copy of the answer don't change.
+ */
+export type ConnectionMedia = { hosts: string[]; urls: string[] }
 
 /**
  * A read's result. `bytes` (a script's read only): the answer bytes the call read off the wire, retries
@@ -400,7 +407,9 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
     const detail = code === 'result_too_large' ? `${name}; ${CONNECTION_TOO_LARGE}` : code === 'invalid_args' ? refusedArgDetail(name, r.error?.message) : name
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
-  if (new TextEncoder().encode(JSON.stringify(r.value)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
+  // The cap is on the answer the model reads. Its media list rides beside it under its own bounds (connections/read.ts
+  // `MediaSchema`) and is never shown, so an answer cut to the cap doesn't fail for naming its files.
+  if (new TextEncoder().encode(JSON.stringify({ ...r.value, media: undefined })).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
   return ok({ data: r.value })
 }
 

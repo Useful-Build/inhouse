@@ -495,6 +495,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
     return this.core.resumeDeferred(chatId, 'allow', questionId)
   }
+  /** A file the server saved for an open turn (core-ingest.ts `emitTurnFile`): its confirm and its `file` event, as a runner's save. */
+  async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
+    return this.core.emitTurnFile(turnId, path, sha256)
+  }
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })

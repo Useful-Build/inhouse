@@ -315,6 +315,8 @@ describe('route 41: the download name (round 1, the high)', () => {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
     'text/html': ['html', 'htm'], 'image/svg+xml': ['svg'],
+    // A connected tool's saved video: kept and served, not on the list a person or the agent is held to.
+    'video/mp4': ['mp4'], 'video/webm': ['webm'],
   }
   it("caps.ts's extension table is exactly this one", () => {
     expect(TYPE_EXTENSIONS).toEqual(EXT)

@@ -41,6 +41,8 @@ import type { ObjectOpContext } from './hooks'
 import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
+import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS, mediaOf } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
@@ -187,7 +189,11 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
   // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
-  return cut === null ? err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`) : ok(cut)
+  if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
+  // The files a reviewed tool's answer names, read from the whole answer (a cut could drop the key that names one) and
+  // handed on beside it. A tool's own error names none, and a script's read (above) saves nothing.
+  const media = res.value.isError ? null : mediaOf(manifestFor(r.binding.destinations?.mcp ?? '', await loadManifests()), tool.name, answer)
+  return ok(media === null ? cut : { ...cut, media })
 }
 
 const ReadSetSchema = z.strictObject({
@@ -195,7 +201,8 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional() })
+const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS) })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional(), media: MediaSchema.optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
 

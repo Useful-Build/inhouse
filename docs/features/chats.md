@@ -372,6 +372,40 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
             whose state is sent but some of whose items failed folds like any sent card
 
+Chat: a connected tool's pictures and videos are kept
+  Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its
+            address: `ads_studio_run_progress`, `ads_studio_get_run`); the demo shows the outcome with "Make product
+            shots of the Trail Shell Jacket"
+  Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]` (the cards of "what the agent made")
+  Expected: a tool that makes pictures or videos answers with addresses that stop working within hours, so Inhouse keeps
+            the files instead of linking them: when a read of a reviewed tool names full files on a host its review
+            lists (the hub's manifest: `mediaHosts`, and per tool the result keys that hold the full file,
+            `mediaFields`; a thumbnail or preview address, prose, another host or an unreviewed tool saves nothing),
+            the product fetches each once with no credential (https, the exact listed host, a public DNS answer, no
+            port or user, a redirect only on the same host and at most 3, each request recorded in `egress_fetches`),
+            reads its type from its bytes (PNG, JPEG, WEBP, GIF, MP4 or WebM; never an SVG, a page or a document) and
+            saves it as one of the turn's output files within the turn's caps (50 MiB a file, 50 files and 200 MiB an
+            answer; a body with no declared length, the wrong one or no room is refused with nothing kept); it shows
+            under the answer and in the Library like a file the agent made, while the turn still runs; the agent is
+            told the saved names (`<tool>-<10 hex>.<ext>`) and to refer to them, never to the tool's own addresses, and
+            how many couldn't be saved or are left; a poll that names the same files again under new signatures
+            fetches nothing (one file has one name in a chat); one read saves at most 8 new files within 40 seconds,
+            and the next read saves the rest; a failed save never fails the tool's answer; a run restores videos last,
+            so they are what its restore budget leaves out
+  Covered:  server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
+            repeat poll, 8 a read, one failure among several, a turn that is over), server/egress/hub-media.test.ts
+            (the saved names beside the answer, a failed save leaves the answer as it was),
+            server/do/brand-agent/core.test.ts (the file is confirmed and shown during the turn, in save order, never
+            after it), server/egress/files.test.ts (videos last in the restore listing), server/files-io/caps.test.ts,
+            hub/connections/media.test.ts and read-media.test.ts (only the reviewed full-file key on a listed host, also
+            from an answer cut to its size), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts and
+            keys), shared/protocol/url-leaves.property.test.ts (the walk over a result's whole-value addresses)
+  Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
+            property tests and by live QA on house; Higgsfield has no card in the connect list yet (it is added by its
+            address); `ads_studio_get_run` is reviewed from the same run's shape but was not seen carrying a picture;
+            a tool that makes media on a write (not a later read) saves nothing; a routine's run page shows a saved
+            video as a file card, not a player
+
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
   Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
@@ -405,8 +439,8 @@ Chat: what the agent made (S-50, S-51)
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
             what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
-  Gaps:     the product keeps no video yet (MP4 and WebM are told from their bytes but are not on the saved-types
-            list), so a video card shows in the demo only until a connected tool's video is saved; the demo's sample
+  Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
+            agent can't save one itself (MP4 and WebM are not on that list); the demo's sample
             files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
             so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
             by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4

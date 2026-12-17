@@ -19,7 +19,7 @@ import { chatFileKey } from '../db/r2-keys.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
-import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
+import { FILE_CAPS, TEXT_READ_MAX_BYTES, TOOL_VIDEO_TYPES } from '../files-io/caps.ts'
 import { imageText, ImageUnreadable, isImageTextType } from '../files-io/image-text.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer } from './http.ts'
@@ -51,7 +51,11 @@ export async function filesRoute(
   if (urlPath === '/files/') {
     if (request.method !== 'GET') return jsonAnswer({ error: 'method' }, 405)
     const files = await d.files.listCurrent(chatId)
-    return jsonAnswer({ files: files.map(f => ({ path: f.path, bytes: f.bytes })) })
+    // The runner brings files in in this order until its restore budget is spent. A video is the largest file a chat
+    // holds and the one a run can use least, so videos go last: they are what's left out, not a sheet or a picture.
+    const video = (f: { contentType: string }) => TOOL_VIDEO_TYPES.includes(f.contentType)
+    const ordered = [...files.filter(f => !video(f)), ...files.filter(video)]
+    return jsonAnswer({ files: ordered.map(f => ({ path: f.path, bytes: f.bytes })) })
   }
   const path = filePath(urlPath.slice('/files/'.length))
   if (path === null) return jsonAnswer({ error: 'bad_name' }, 400)
