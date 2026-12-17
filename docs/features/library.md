@@ -28,7 +28,7 @@ Library: gallery cards
             `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
             a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
             with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
-            time across the page and kept for the visit, the drawn page handed to the card as a data:image/png picture
+            time across the page, read once per card (the list read again doesn't cut a read on its way and start it over) and kept for the visit, the drawn page handed to the card as a data:image/png picture
             (the app's img-src 'self' data: CSP shows it and nothing is left to revoke); a file that hasn't drawn in 30 s (a read that hangs, a PDF
             that never finishes) gives its place to the next card and shows its icon, and is tried again the next time
             its card shows; Word, ZIP and any other type, and a PDF, deck or workbook
@@ -38,7 +38,8 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
-            src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL),
+            src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
+            again keeps the card's one fetch),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)
