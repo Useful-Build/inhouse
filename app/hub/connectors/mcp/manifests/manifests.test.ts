@@ -72,7 +72,7 @@ describe('where a server\'s pictures and videos are', () => {
       expect(Object.keys(m.mediaFields).length, m.endpoint).toBeGreaterThan(0)
       for (const keys of Object.values(m.mediaFields)) {
         expect(keys.length, m.endpoint).toBeGreaterThan(0)
-        for (const k of keys) expect(k, m.endpoint).toMatch(/^[A-Za-z0-9_]{1,64}$/)
+        for (const k of keys) expect(k, m.endpoint).toMatch(/^[A-Za-z0-9_]{1,64}(?:\.[A-Za-z0-9_]{1,64}){0,3}$/)
       }
       // A finished status is only for a read whose file keys are named, and is a plain word.
       for (const [tool, done] of Object.entries(m.mediaDone ?? {})) {
@@ -82,14 +82,14 @@ describe('where a server\'s pictures and videos are', () => {
     }
   })
 
-  it("only Higgsfield's review names any: its two storage hosts, the full file's key on the five reads that answer for a run or a job, and the finished status on the three job reads", () => {
+  it("only Higgsfield's review names any: its two storage hosts, the full file's path on the four reads that answer for a run or a job, and the finished status on the two job reads", () => {
     expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
     // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
     expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
       endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
       mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
-      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], show_generations: ['rawUrl'], job_status: ['rawUrl'], jobs_wait: ['result_url'] },
-      mediaDone: { show_generations: 'completed', job_status: 'completed', jobs_wait: 'completed' },
+      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], job_status: ['results.rawUrl'], jobs_wait: ['result_url'] },
+      mediaDone: { job_status: 'completed', jobs_wait: 'completed' },
     })
   })
 })

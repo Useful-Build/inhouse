@@ -10,12 +10,15 @@
 // them; `ads_studio_get_run` had no picture that time and is named for the same key, as it answers for the same run.
 // Only the full file is saved.
 //
-// Plain Generate Image and Generate Video (writes that start a job) answer on three other reads, read from a real image
-// and video run on house on 2026-12-17: `show_generations` lists the account's latest generations
-// (`structuredContent.items[]`), `job_status` answers for one job (`structuredContent.generation`), each item with
-// `results.rawUrl`, and `jobs_wait` answers `jobs[]`, each with `result_url`. Every item has its own `status`, and only
-// a `completed` one is a file: a queued, running or failed job saves nothing and its address is never fetched. These
-// files are on a CDN host, one address per generation with no query and no expiry, so there's no thumbnail to skip.
+// Plain Generate Image and Generate Video (writes that start a job, whose answer the waiting turn reads) answer on
+// reads, seen in a real image and video run on house on 2026-12-17. Two answer for the job ids the agent names:
+// `job_status` (`structuredContent.generation`, its file at `results.rawUrl`) and `jobs_wait` (`jobs[]`, each with its
+// file at `result_url`). An address counts only on that path and only when the item holding the path (the generation,
+// the job) has its own `status` of `completed`: a queued, running or failed job, or a `rawUrl` outside `results` (an
+// input echoed back), saves nothing and is never fetched. These files are on a CDN host, one address per generation
+// with no query and no expiry, so there's no thumbnail to skip. `show_generations` names the same files but lists the
+// account's latest generations, a teammate's too on a connection the brand shares, so it saves nothing: a person's
+// private chat keeps only the jobs it asked about.
 // A tool or a host not named here saves nothing.
 import type { McpManifest } from './types'
 
@@ -32,12 +35,10 @@ export const HIGGSFIELD_MANIFEST: McpManifest = {
   mediaFields: {
     ads_studio_run_progress: ['full_url'],
     ads_studio_get_run: ['full_url'],
-    show_generations: ['rawUrl'],
-    job_status: ['rawUrl'],
+    job_status: ['results.rawUrl'],
     jobs_wait: ['result_url'],
   },
   mediaDone: {
-    show_generations: 'completed',
     job_status: 'completed',
     jobs_wait: 'completed',
   },

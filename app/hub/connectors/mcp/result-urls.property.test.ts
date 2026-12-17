@@ -7,7 +7,7 @@
 //  5. an odd answer makes it throw, or gives something that isn't a whole https address.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { RESULT_URLS_MAX, resultUrls } from './result-urls'
+import { PATH_KEYS, RESULT_URLS_MAX, resultUrls, type UrlKey } from './result-urls'
 
 const ROOT = 'root'
 // Words that hold no address and no JSON of their own.
@@ -35,7 +35,7 @@ const planted = fc.letrec<{ tree: { v: unknown; found: Plant[] } }>(tie => ({
 
 /** Each (field, address) once, without order: a JS object moves integer-like keys ahead of the rest. */
 const pairs = (found: Plant[]) => [...new Set(found.map(p => JSON.stringify(p)))].sort()
-const read = (raw: unknown) => pairs(resultUrls(raw).flatMap(u => u.places.flatMap((p): Plant[] => (p.field === null ? [] : [[p.field, u.url]]))))
+const read = (raw: unknown) => pairs(resultUrls(raw).flatMap(u => u.paths.flatMap((p): Plant[] => (p.length === 0 ? [] : [[p.at(-1)!.key, u.url]]))))
 
 describe('resultUrls: properties', () => {
   it.prop([planted])('finds exactly the whole-value addresses, each under the fields that hold it (failures 1 to 3)', ({ v, found }) => {
@@ -48,7 +48,9 @@ describe('resultUrls: properties', () => {
     const direct = resultUrls({ structuredContent: doc })
     expect(resultUrls({ content: [text] })).toEqual(direct)
     expect(resultUrls({ content: [text], structuredContent: doc })).toEqual(direct)
-    expect(resultUrls({ structuredContent: { outer: JSON.stringify(doc) } })).toEqual(direct)
+    // Wrapped, each path goes on from the string's own key (the last keys kept, so two may become one).
+    const under = (paths: UrlKey[][]) => [...new Map(paths.map(p => [{ key: 'outer', status: null }, ...p].slice(-PATH_KEYS)).map(p => [JSON.stringify(p), p])).values()]
+    expect(resultUrls({ structuredContent: { outer: JSON.stringify(doc) } })).toEqual(direct.map(u => ({ url: u.url, paths: under(u.paths) })))
   })
 
   it.prop([fc.array(fc.string(), { maxLength: 4 }), fc.jsonValue()])('never throws, and gives only whole https addresses (failure 5)', (texts, structuredContent) => {
