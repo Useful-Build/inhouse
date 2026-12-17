@@ -10,7 +10,7 @@ import type { CallerScope, CallToolOptions, ToolInfo } from '../../hub/index/con
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
 import { HubTurnCache, handleHub, listedTool, NOT_LISTED_TEXT, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
-import { listedDescription } from './actions.ts'
+import { listedDescription } from './listed-writes.ts'
 
 beforeEach(() => resetKnownToolsForTests())
 
