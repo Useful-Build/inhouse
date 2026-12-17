@@ -187,7 +187,8 @@ test('Toasts: in a chat the stack sits bottom right, 12px above the composer', a
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   const deleted = toast(page, 'Message deleted')
   await expect(deleted).toBeVisible()
-  const t = (await deleted.boundingBox())!
+  // The stack, not the toast: a toast rises 8px into place as it arrives, the stack itself never moves.
+  const t = (await page.locator('[data-toast-stack]').boundingBox())!
   const dock = (await page.locator('[data-bottom-dock]').first().boundingBox())!
   // 12px above the dock (--app-toast-dock-gap), right edge 18px in from the window's.
   expect(Math.round(dock.y - (t.y + t.height))).toBe(12)
