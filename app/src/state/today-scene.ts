@@ -101,7 +101,8 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
 export interface StoppedAt { failed: { tool: string; text: string } | null; read: string[]; notRead: string[] }
 /**
  * From the failed step and the areas read (`stoppedMeta`); null when the run recorded neither. The tools it never read
- * are the check's readable ones it didn't get to, the failed one included.
+ * are the check's readable ones it didn't get to, the failed one included. One an Admin switched off for the check was
+ * never going to be read, so it isn't one of them.
  */
 export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const meta = ctx.data.todayScene.stoppedMeta
@@ -115,7 +116,8 @@ export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const step = meta.failedStep === null ? null : stepOf(meta.failedStep)
   const read = [...new Set(meta.readAreas.flatMap(a => stepOf(a)?.tool ?? []))]
   if (step === null && read.length === 0) return null
-  const readable = vendorTools(ctx).readable.map(t => t.vendor)
+  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  const readable = vendorTools(ctx).readable.map(t => t.vendor).filter(v => !off.includes(v))
   const notRead = CHECK_TOOLS.filter(t => !read.includes(t) && (t === step?.tool || readable.includes(t)))
   return { failed: step && { tool: step.tool, text: step.area === null ? toolName(ctx, step.tool) : `${toolName(ctx, step.tool)}, while reading ${step.area}` }, read, notRead }
 }

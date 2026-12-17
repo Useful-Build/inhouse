@@ -4,7 +4,7 @@ import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, Res
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
-import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -209,13 +209,37 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
     return off[k] === true && id !== undefined ? [id] : []
   })
 /**
- * The tools the latest check read: every connected tool but one whose login had failed and those an Admin switched off
- * for the check (the routine sheet's "Reads" list, by vendor). Pausing one later doesn't change what was read.
+ * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Built-in
+ * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
+ * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
+ * kinds for, and it has worked. One that isn't answering now is neither read nor lost. A tool an Admin switched off for
+ * the check is in neither list (the routine sheet's "Reads" list, by vendor). A vendor counts once, read if any of its
+ * connections reads. Pausing a tool later doesn't change what was read.
  */
-export const morningReadTools = (ctx: Ctx): string[] => {
+function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
+  const { connected, details } = ctx.data.tools
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
-  return ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected' && !off.includes(ctx.data.tools.details[k]?.connection?.logo ?? k))
+  const read: { key: string; vendor: string }[] = []
+  const lost: { key: string; vendor: string }[] = []
+  for (const key of connected) {
+    const vendor = details[key]?.connection?.logo ?? key
+    if (!off.includes(vendor)) (toolState(ctx, key) === 'disconnected' ? lost : read).push({ key, vendor })
+  }
+  for (const [key, d] of Object.entries(details)) {
+    const c = d.connection
+    if (connected.includes(key) || c === undefined || c.personal === true || !connectionWorked(c.state)) continue
+    const vendor = c.logo
+    if (vendor === undefined || !(CHECK_OFF_TOOLS as readonly string[]).includes(vendor) || off.includes(vendor)) continue
+    const how = lostOf(c.state)
+    if (how === null) read.push({ key, vendor })
+    else if (how !== 'down') lost.push({ key, vendor })
+  }
+  const once = (list: { key: string; vendor: string }[]) => list.filter((t, i) => list.findIndex(x => x.vendor === t.vendor) === i)
+  const reads = once(read)
+  return { read: reads.map(t => t.key), lost: once(lost).filter(t => !reads.some(r => r.vendor === t.vendor)).map(t => t.key) }
 }
+/** The tools the latest check read (`checkTools`). */
+export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx).read
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
   const states = ctx.data.tools.connected.map(k => toolState(ctx, k))
@@ -511,9 +535,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   const aside = ctx.data.problems.length - shown
   const approvedN = ctx.data.problems.filter(p => ctx.agent.approved[p.id]).length
   const total = ctx.data.problems.length
-  const read = morningReadTools(ctx)
-  const connected = ctx.data.tools.connected
-  const missed = connected.filter(k => !read.includes(k)).map(k => toolDetail(ctx.data, k).name)
+  const { read, lost } = checkTools(ctx)
+  const missed = lost.map(k => toolDetail(ctx.data, k).name)
   // With nothing waiting in Act: say what happened to the drafts, so zero problems isn't labelled "all approved".
   const doneLabel = total === 0 ? '' : aside === 0 ? 'all approved' : approvedN ? `${approvedN} approved, ${aside} set aside` : `${aside} set aside`
   const runHeadline = h > 0 && n > 0
@@ -528,7 +551,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     {
       headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
       headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
+        ? `Your Inhouse agent read ${read.length} of your ${read.length + lost.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
           ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
           // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure.

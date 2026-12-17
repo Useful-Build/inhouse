@@ -100,7 +100,12 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             the shown run's slot), the running check's rows leave it out, and the run's report says "Stripe is
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
             before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
-            switched off now
+            switched off now, and count what the check reads: the built-in store plus each brand-wide connection by
+            address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
+            connection, one with no check kinds and one that isn't answering are never listed); a tool switched
+            off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
+            read" row and its ring's total leave out the tools switched off now (the tool it failed on, and one
+            it had read, still show)
   Covered:  shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
             the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
             server/routines/tools-off.test.ts (the slot's list, the same list across a re-submit, a hub that can't
@@ -108,8 +113,10 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
             server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
             skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
-            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, the running check's rows, the
-            receipt's rows), src/screens/today/scenes/Clear.test.ts
+            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, built from the Tools data
+            the server's own builder makes; the "needs reconnecting" line and its count; the running check's
+            rows; a stopped check's "Not read" row and ring; the receipt's rows),
+            src/screens/today/scenes/Clear.test.ts
   Gaps:     no screen sets it yet (the routine sheet's "Reads" list and the agent's switch follow); no browser spec
             and no demo scene shows the receipt row
 
