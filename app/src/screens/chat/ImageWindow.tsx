@@ -3,7 +3,7 @@
 // swipe, paging) inside one of the app's own windows, which keeps the app's focus, layer and toast rules. Its own
 // chunk with the library and its styles, loaded with the first enlarge. The file keeps this name because the product
 // build's viewer check finds the chunk by it (scripts/check-product-build.mjs).
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Lightbox from 'yet-another-react-lightbox'
 import type { Slide } from 'yet-another-react-lightbox'
 import Video from 'yet-another-react-lightbox/plugins/video'
@@ -94,13 +94,16 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
   const current = items[at] ?? items[0]
   // A picture is laid out once, at its real shape: the lightbox waits for every SVG's size.
   const ready = items.every(m => m.kind !== 'svg' || m.src in sizes)
+  // The lightbox goes back to the `index` it is given whenever its slides or that index change, so it gets the slide
+  // it shows now and one list for as long as the files and their sizes stay the same: paging then stays where it went.
+  const slides = useMemo(() => items.map(m => slideOf(m, sizes[m.src])), [items, sizes])
   return (
     <Window onClose={onClose} label={`${current.kind === 'video' ? 'Video' : 'Image'}: ${current.name}`} size="fill" layer="confirm">
       {/* The lightbox mounts into this box, and as its child: Arrow keys page and pan in it, and stop here, so the screen
           under the window (the Library steps its files on them) never hears them. */}
       <div ref={setRoot} data-media-viewer onKeyDown={e => { if (e.key.startsWith('Arrow')) e.stopPropagation() }}>
         {root && ready && (
-          <Lightbox open close={onClose} index={index} slides={items.map(m => slideOf(m, sizes[m.src]))} plugins={[Video, Zoom]} className="media-viewer"
+          <Lightbox open close={onClose} index={at} slides={slides} plugins={[Video, Zoom]} className="media-viewer"
             // Inside the window: it is the dialog, with the app's focus trap and scroll lock, so the lightbox is neither.
             portal={{ root, container: { role: undefined, 'aria-modal': undefined, 'aria-label': undefined } }} noScroll={{ disabled: true }}
             controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnEscape: false }}
