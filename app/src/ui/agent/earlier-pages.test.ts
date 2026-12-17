@@ -11,12 +11,14 @@
 //    scrolled);
 //  - a retry pressed from the keyboard drops the focus to the page as its button goes, or leaves it there when the read
 //    fails again;
+//  - a retry that fails again takes the focus from where the reader has moved it since, so their next Space or Enter
+//    presses the button by accident;
 //  - the row changes height between waiting, reading and failing, which moves the thread under the reader.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 const { EarlierPages } = await import('./thread')
 
@@ -122,6 +124,20 @@ test('a retry pressed from the keyboard moves the focus to the thread, and back 
   draw('loading')
   draw('error')
   expect(document.activeElement).not.toBe(retry())
+})
+
+test('a keyboard retry that fails again leaves the focus where the reader has moved it since', () => {
+  const composer = document.createElement('input')
+  document.body.append(composer)
+  onTestFinished(() => composer.remove())
+  draw('error')
+  const retry = host.querySelector('button')!
+  retry.focus()
+  act(() => { retry.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })) })
+  draw('loading')
+  composer.focus()
+  draw('error')
+  expect(document.activeElement).toBe(composer)
 })
 
 test('the row is one height whether it waits, reads or offers a retry', () => {
