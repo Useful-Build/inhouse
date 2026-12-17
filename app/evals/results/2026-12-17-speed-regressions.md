@@ -1,0 +1,112 @@
+# The house speed regressions after Speed 3: cause, fix and guard (2026-12-17)
+
+## Question
+
+After the Speed 3 release (main `7d9d9e8`, on house since 2026-12-16 23:56 UTC), most sends got faster, but two got much slower (#2138): a new chat's first message went from 2.84 s to 15.9-16.9 s, and the second message in that chat from about 3 s to 5.5-6.8 s. Why, what fixes it, and what stops it coming back unseen?
+
+## Verdict
+
+- **Cause found and fixed.** The hub read a long event-stream answer in time that grew with its length times its piece count. Klaviyo's tool list is one 5.7 MB event, so each background refresh of it held Klaviyo's connection object for 15 to 22 s of CPU. Every list that asked Klaviyo meanwhile hit the hub's 3 s deadline. Both regressions follow from that (below).
+- **On house, in the logs: fixed.** Klaviyo's refresh now costs 0.7 s of CPU at most (was 20.7 s), no list has been skipped for time since the release (24 were in the 2 h 44 min before it), and the slowest tool list a turn waited on took 164 ms (was 3,042 ms).
+- **On house, in the browser: not measured yet.** The house timing bench needs Wasim's sign-in to house in Aside, which had expired. The claim "a new chat's first message is back under 3 s on house" is therefore **inconclusive** until the bench runs. The command is at the end.
+- **One extra gain, proven on the sandbox bench.** A new chat that takes the session started ahead of it no longer reads its tool lists a second time: 365-565 ms became 1-5 ms.
+
+## What ran
+
+| What | Where | When (UTC) | Build |
+|---|---|---|---|
+| Workers Logs, hub and product Worker | house | 2026-12-17 00:03 to 02:50 | `7d9d9e8` before, `5d108be` after (released 02:40, ops run 49958809669) |
+| `house-model-smoke` (one Sonnet question in a new chat, no session started ahead) | house | 01:51 (before), 02:44 and 02:46 (after) | same |
+| Reader timing, old against new | laptop, isolated loop and through `sdkListTools` on the `KLAVIYO_LIKE` catalog | 2026-12-17 | #2143 |
+| Sandbox speed bench (`real/speed-bench.spec.ts`, scripted model, 14 house-shaped connections) | PR sandbox | 01:59 to 02:25 | #2143's head (run 49955354574) and #2144's head (run 49955350773) |
+
+Raw files: `2026-12-17-speed-regressions/sandbox-bench-pr2143.jsonl` and `sandbox-bench-pr2144.jsonl` (the bench's own lines). The house logs hold account ids and stay in Workers Logs; the numbers below are read from them.
+
+## Cost
+
+Three model smokes at $0.077 each: $0.23. Everything else ran on the scripted model or in logs. With the $3 the Speed 3 evals spent, about $3.25 of Wasim's $15 cap.
+
+## Numbers
+
+### 1. The cause: the hub's event-stream reader
+
+One 5.7 MB event, read in pieces, old reader against new (laptop, median of repeated runs):
+
+| Piece size | Old | New |
+|---|---|---|
+| 4 KiB | 259 ms | 2 ms |
+| 1 KiB | 1,031 ms | 2 ms |
+| 1 KiB, one character past U+00FF | 2,163 ms | 3 ms |
+| 256 B | 4,097 ms | 2 ms |
+| 256 B, one character past U+00FF | 8,045 ms | 2 ms |
+
+The old time doubles when the piece size halves; the new one is flat. The old reader appended each piece to one string and searched it, and the engine copies an appended string before a search can read it, so each piece paid for the whole event so far.
+
+On house before the fix: 7 refreshes of Klaviyo's list between 00:03 and 00:56 UTC took 14.6 to 21.8 s of CPU each on its connection object, and one more at 01:53 took 20.7 s.
+
+### 2. How that made a new chat take 16 s
+
+From the timing records of the slow turns (#2138's comments) and the logs:
+
+1. A connection object runs one thing at a time. While Klaviyo's refresh held it, every list that included Klaviyo waited, and the hub cut each at its 3 s deadline and left Klaviyo out.
+2. A new chat's first turn asks the hub for lists 3 to 4 times (the session started ahead, the runner's second read, the connect). Each paid up to 3 s: `spawn` 3,567-4,498 ms against 653 ms on a healthy night.
+3. The lists now differed between reads (Klaviyo in one, out of the next), so the runner connected two tool servers again, one after another, before the message went in.
+4. On the second message the lists differed again (`tools_removed: tool_removed`), so the session was ended and started fresh: 5.5-6.8 s instead of about 3 s.
+
+### 3. House, before and after the fix (logs)
+
+| | Before (`7d9d9e8`) | After (`5d108be`) |
+|---|---|---|
+| Klaviyo's connection object, CPU on a list refresh | 14.6 to 21.8 s (8 seen) | 708 ms (the one refresh since) |
+| Lists skipped at the 3 s deadline (`connection_read_skipped_timeout`) | 24 in 2 h 44 min | 0 |
+| Slowest `tools/list` a turn's runner waited on, smoke turn | 3,042 ms | 164 ms |
+| The hub's list fan-out, same turns | 3,000 ms (Klaviyo cut) | 46 to 307 ms |
+| `house-model-smoke`, whole answer | 13.1, 13.6, 17.3, 13.9 s | 18.6 s (first turn after the release), 12.4 s |
+
+The smoke's own time is a weak measure: its person gets no session started ahead, and most of its time is the container's start and the model. Its use here is that it makes a real turn whose lists show in the logs.
+
+### 4. The extra gain: a session started ahead takes its start-up's lists (sandbox bench)
+
+New chat, short answer, the 6 of 8 runs in each bench that took the session started ahead:
+
+| | #2143's head | #2144's head |
+|---|---|---|
+| Tool re-check before the message goes in (`spawn`) | 365 to 565 ms, median 397 | 1 to 5 ms, median 2 |
+| First request to the model (`first_request`) | 455 to 645 ms | 79 to 124 ms |
+| First words on the page | 1,324 to 1,525 ms | 650 to 704 ms |
+
+The two runs landed in different data centres (edge reads 210 ms against 66 ms), so the first-words row mixes the change with the network. The first two rows are timed inside the container and don't. A fresh start's `spawn` was the same in both runs (295 and 307 ms median), which says the two runs' containers were alike.
+
+On house a healthy session started ahead spent 653 ms in that re-check (#2138's 2.45 s record), so the same change should take about 0.6 s off a new chat's first answer there. That is a forecast until the house bench runs.
+
+### 5. Found beside it
+
+- **The sandbox bench's cold-start case is over budget on `main`.** S1 (first send after the containers stopped): worst run 8.9 s and 7.9 s against a 6.65 s budget, on the first start after a deploy, with about 6 s the record doesn't name. Not this change's path. Filed as #2148; the budget was not raised.
+- **The connect read cache never fit house's list.** 0 of 62 `tools/list` calls in 6 hours were served from it (cap 512 KiB, house's list is larger). #2144 raises the cap to 2 MiB.
+
+## Vetting
+
+1. **Limiter.** Before: CPU on one connection object (a single thread), named from the logs' CPU time, not wall time, and reproduced in an isolated loop. After: the refresh is bound by the vendor's answer arriving (wall 1.6 s, CPU 0.7 s).
+2. **Tuned.** Both sides ran as production runs them: house's own deploys, the same connections, the same build pipeline.
+3. **Limits.** I don't know the piece size a Worker hands out. At 256 bytes, 5.7 MB is about 22,000 pieces, and copying a string that grows to 5.7 MB that many times is tens of GB of memory traffic, which fits 15 to 22 s on one core. The fix can't save more than the refresh cost, and it doesn't claim to.
+4. **Errors.** Before, the errors were the finding: 24 skipped lists. After: 0 skipped, both smokes answered "ready", the release's deploy and warm steps passed. Its smoke step failed on one health signal (`routines`, "1 failed 2+ times in 24h"), which is #2135's failed store checks of 2026-12-16, not this build.
+5. **Reproduces.** The cause: 8 slow refreshes seen before, the laptop loop repeats. The after side has one refresh and two smokes, an hour of logs: thin. The sandbox comparison is one run a side.
+6. **Matters.** The refresh is nothing a person waits on directly. What they wait on is the new chat's first words, and that end-to-end number on house is the part not yet measured.
+7. **Happened.** After the release the logs show Klaviyo's list read and stored (its object's wall time 1.6 s, lists answering with Klaviyo in), not skipped.
+
+## What changed because of it
+
+- #2143: the hub reads an event stream in linear time. Test: a count of the text searched and the joins made for one long event in 4,000 pieces (fails on the old reader with 512 million characters searched for a 256,000 character event).
+- #2144: a session started ahead takes the tool lists read at its start-up when the Worker's tool stamp hasn't changed, and the connect read cache fits a large brand's list. Tests: each server is listed once from the session's start-up to the end of its first turn; a 1.5 MiB list is read from the hub once for a connect and its two lists.
+- The speed guard: `qa/run.mjs speed` on house after every house release, judged by `qa/speed-check.mjs` against `qa/speed-budgets.json` (median and worst run per case, and the path each send took: a fast number on the wrong path fails too). The sandbox bench's budgets were tightened to what these two runs showed and now hold the session-started-ahead re-check at 50 ms.
+- Not built: #2145 (a list the hub shortened for time should say so), #2146 (six smaller speed leads), #2148 (the cold start above).
+
+## Still to do
+
+Sign in to house in Aside, leave house quiet for 15 minutes, then:
+
+```bash
+node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" speed
+```
+
+It prints a pass or a fail against the budgets. The budgets in `qa/speed-budgets.json` come from the best numbers recorded so far (2026-12-12 and 2026-12-17's healthy sends), not from a run on the fixed build; `--propose` on that first run prints what it would set.
