@@ -425,7 +425,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
   Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,
             Undo and Redo, Run the check now, Open Tools, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
             Setup hidden), e2e/visual.spec.ts (act-today-checking, act-today-handled, act-today-paused,
-            act-today-error, act-quiet-day, act-check-failed, act-first-day, act-setup-hidden, act-loading) and
+            act-today-error, act-quiet-day, act-quiet-day-off (a tool switched off for the check), act-check-failed, act-first-day, act-setup-hidden, act-loading) and
             e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-day.test.ts (the tools of a running, a stopped and a clear check, the sales line, a lead's gauge),
             src/state/today-scene.test.ts (every kind and cause, the handled list, Worth a look, what still works, the meter and a day with no recent run),
             src/state/vendor-tools.test.ts (what still works in the product's tool shape)

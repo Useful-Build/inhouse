@@ -82,8 +82,9 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   const region = await fold.getAttribute('aria-controls')
   expect(region).toBeTruthy()
   await expect(sheet.locator(`[id="${region}"]`).getByRole('list', { name: 'Tools this check reads' })).toBeVisible()
-  // The store is always read and has no switch; the tools the check can leave out each have one, on.
-  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'Gorgias', 'ShipBob'])
+  // One row for each logo on the routine's row: the tools it always reads have no switch; the ones the check can leave out each have one, on.
+  await expect(reads.getByRole('listitem')).toHaveCount(6)
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'AmazonAlways read', 'XeroAlways read', 'Meta AdsAlways read', 'Gorgias', 'ShipBob'])
   await expect(reads.getByRole('switch')).toHaveCount(2)
   await expect(reads.locator('[data-check-read="shopify"]').getByRole('switch')).toHaveCount(0)
   const gorgias = reads.getByRole('switch', { name: 'Read Gorgias in this check' })
@@ -127,7 +128,7 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
   await fold.click()
-  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'GorgiasOff', 'ShipBobRead'])
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'AmazonAlways read', 'XeroAlways read', 'Meta AdsAlways read', 'GorgiasOff', 'ShipBobRead'])
   await expect(reads.getByRole('switch')).toHaveCount(0)
   await expect(sheet.locator('[data-check-reads]')).toContainText('Only admins can change what this check reads.')
 })
