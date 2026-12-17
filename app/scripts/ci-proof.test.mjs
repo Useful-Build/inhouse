@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, test } from 'vitest'
@@ -168,4 +168,10 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     const d = await decide('merge_group', want(), { ...fake([], []), read: async () => { throw new Error('GET x: 502') } })
     expect(d).toEqual({ run: null, why: 'the lookup failed (GET x: 502)', warn: true })
   })
+})
+
+// A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one).
+test('every FULL_JOBS name is a job in ci.yml', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  for (const name of FULL_JOBS) expect(yml, name).toMatch(new RegExp(`\\n  ${name}:\\n`))
 })
