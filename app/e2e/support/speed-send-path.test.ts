@@ -1,5 +1,5 @@
 // The speed bench's send path (speed-send-path.ts). Ways it could fail, written first:
-// - a fresh or spare turn's `spawn` mark counts as a kept re-check, or a kept turn's doesn't;
+// - a fresh or spare turn's `spawn` mark counts as a kept re-check, or a kept turn's doesn't; a spare turn's isn't its own;
 // - `ready_after_restore_ms` is read from one mark alone, or is made up when either is missing;
 // - a median or a worst run over its budget passes, or one at it fails;
 // - a budgeted number no run had passes its budget (a build that stopped recording it would never fail again).
@@ -16,6 +16,9 @@ describe("the speed bench's send path", () => {
     expect(sendPathOf({ ...kept, kept_turn: undefined })).not.toHaveProperty('kept_recheck_ms')
     expect(sendPathOf({ kept_turn: 1, ...marks({ restore: 1000 }) })).toEqual({})
     expect(sendPathOf({ kept_turn: 0, ...marks({ mcp_ready: 1200 }) })).toEqual({})
+    // A turn on a session started ahead: the same mark is its own number, never the kept one.
+    expect(sendPathOf({ kept_turn: 0, spare_taken: 1, ...marks({ spawn: 650 }) })).toEqual({ spare_recheck_ms: 650 })
+    expect(sendPathOf({ kept_turn: 0, spare_taken: 0, ...marks({ spawn: 650 }) })).toEqual({})
   })
 
   it('prints every number with its count, median and worst run, a missing one as a count of 0', () => {

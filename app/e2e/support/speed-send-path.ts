@@ -4,6 +4,8 @@
 //  - `prompt_ms`: the start's prompt build (`record.start.prompt_ms`), the hub's account list and write tools;
 //  - `kept_recheck_ms`: a kept turn's `spawn` mark, from its admit to the kept process taking the message, which is
 //    mostly its tool lists read again (absent on any other turn);
+//  - `spare_recheck_ms`: the same mark on a turn that took a session started ahead: its tool lists read again, which a
+//    first turn whose tool stamp is the spare's doesn't do (absent on any other turn);
 //  - `ready_after_restore_ms`: `mcp_ready` minus `restore`, a spare's or a kept process's tool servers connecting again;
 //  - `start_ms`: from the claim until the turn went live; `first_words_ms`: the click to the first word painted.
 
@@ -12,24 +14,28 @@ export const round = (n: number): number => Math.round(n * 10) / 10
 /** Nearest rank: the smallest value with at least `p` percent of the runs at or below it. */
 export const percentile = (sorted: number[], p: number): number => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]!
 
-export const SEND_PATH = ['prompt_ms', 'kept_recheck_ms', 'ready_after_restore_ms', 'start_ms', 'first_words_ms'] as const
+export const SEND_PATH = ['prompt_ms', 'kept_recheck_ms', 'spare_recheck_ms', 'ready_after_restore_ms', 'start_ms', 'first_words_ms'] as const
 export type SendPathName = (typeof SEND_PATH)[number]
-type Budgeted = 'prompt_ms' | 'kept_recheck_ms' | 'start_ms'
+type Budgeted = 'prompt_ms' | 'kept_recheck_ms' | 'spare_recheck_ms' | 'ready_after_restore_ms' | 'start_ms'
 /** The most a scenario's median and its worst run may take, in ms. */
 export interface Budget { p50: number; worst: number }
 
 /**
- * The budgets, per scenario: the first run on house-shaped connections (2026-12-11, the fleet base `dfbed3ac3`, CAL
- * `do_d1_ms` 75, `edge_ms.all` 129.7, DFW) with room for a sandbox's run-to-run noise: its median times 1.2 and its
- * worst run times 1.3, each rounded up to 50 ms. They hold today's cost (the hub's account walk, the kept session's list
- * re-read) and catch it growing; each change that removes some of it tightens the budgets it moved, from its own run.
+ * The budgets, per scenario, in ms. S2 to S4 are from two runs on 2026-12-17 after the hub's objects moved beside the
+ * database and a session started ahead began taking the tool lists read at its start-up (edge reads 210 ms in one run's
+ * data centre and 66 ms in the other's): the worse of the two, its median and its worst run each times 1.5 and rounded
+ * up to 50 ms, since two runs is a thin base. The re-checks cost 1 to 5 ms there, so they get 50 ms for the median and
+ * 100 for the worst run: far under the 400 ms a list read costs. `ready_after_restore_ms` is budgeted only where no
+ * server connects (S3); a fresh start's connects swung from 1.0 to 2.7 s between the two runs. S1's `start_ms` is from
+ * the first run on house-shaped connections (2026-12-11); its worst run broke that budget in both runs of 2026-12-17.
+ * A change that makes a number faster tightens its budget, from its own run; raising one is a reviewed edit that says why.
  */
 export const SEND_BUDGETS: Readonly<Record<string, Partial<Record<Budgeted, Budget>>>> = {
-  'S1': { prompt_ms: { p50: 2450, worst: 2650 }, start_ms: { p50: 5800, worst: 6650 } },
-  'S2-spare': { prompt_ms: { p50: 2400, worst: 2900 }, start_ms: { p50: 2750, worst: 3150 } },
-  'S2-fresh': { prompt_ms: { p50: 2400, worst: 3200 }, start_ms: { p50: 2750, worst: 3600 } },
-  'S3': { prompt_ms: { p50: 2400, worst: 2800 }, kept_recheck_ms: { p50: 1000, worst: 1400 }, start_ms: { p50: 2600, worst: 3050 } },
-  'S4': { prompt_ms: { p50: 2400, worst: 2800 }, start_ms: { p50: 2750, worst: 3200 } },
+  'S1': { prompt_ms: { p50: 150, worst: 150 }, start_ms: { p50: 5800, worst: 6650 } },
+  'S2-spare': { prompt_ms: { p50: 150, worst: 150 }, spare_recheck_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 350 } },
+  'S2-fresh': { prompt_ms: { p50: 150, worst: 250 }, start_ms: { p50: 400, worst: 500 } },
+  'S3': { prompt_ms: { p50: 150, worst: 300 }, kept_recheck_ms: { p50: 50, worst: 100 }, ready_after_restore_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 400 } },
+  'S4': { prompt_ms: { p50: 150, worst: 250 }, start_ms: { p50: 400, worst: 550 } },
 }
 
 /** One run's send path from the bench's metrics of it (`sendMetrics`); a number the run lacks is left out. */
@@ -40,6 +46,7 @@ export function sendPathOf(r: Record<string, number | undefined>): Partial<Recor
   const path: Partial<Record<SendPathName, number | undefined>> = {
     prompt_ms: r['record.start.prompt_ms'],
     kept_recheck_ms: r.kept_turn === 1 ? mark('spawn') : undefined,
+    spare_recheck_ms: r.spare_taken === 1 ? mark('spawn') : undefined,
     ready_after_restore_ms: restore === undefined || ready === undefined ? undefined : ready - restore,
     start_ms: r['record.start_ms'],
     first_words_ms: r.first_words_ms,
