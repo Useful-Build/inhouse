@@ -31,8 +31,9 @@ function runTime(day, h, m, ap) {
 let names = [];
 await qa.step("Open Routines", async () => {
   await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Routines" }), "Routines", { timeout: 10000 });
-  const labels = await main.getByRole("switch").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") || ""));
-  names = labels.map((l) => l.replace(/ on or off$/, "")).filter((n) => n && !/^QA /.test(n)).slice(0, MAX);
+  // Each routine row opens with a button named for the routine (the page shows on or off as a dot, with no switch).
+  const labels = await main.locator("[data-routine-open]").allInnerTexts();
+  names = labels.map((l) => l.replace(/\s+/g, " ").trim()).filter((n) => n && !/^QA /.test(n)).slice(0, MAX);
   qa.note(`routines read: ${names.join(", ")}`);
   await qa.check("There are routines to read", async () => names.length > 0);
 });
@@ -42,10 +43,10 @@ for (const name of names) {
     await qa.click(main.getByRole("button", { name, exact: true }), name);
     const dialog = pg.getByRole("dialog", { name });
     await qa.waitFor(dialog.getByRole("list", { name: "Last runs" }), "Its run history", { timeout: 10000 });
-    // Each run row is an icon (a Material Symbols word), a time line and a result line; since UI polish the row is a
-    // button that opens the run.
+    // Each run row is an icon (a Material Symbols word), then a block of a time line and a result line; the row may be a
+    // button that opens the run or folds quiet runs, with a chevron and a Steps button beside it.
     const runs = await dialog.locator("[data-run-line]").evaluateAll((lis) => lis.map((li) => {
-      const [when, text] = [...((li.querySelector(":scope > button > div") ?? li.querySelector(":scope > div"))?.children ?? [])].map((d) => d.textContent.replace(/\s+/g, " ").trim());
+      const [when, text] = [...(li.querySelector("div.min-w-0")?.children ?? [])].map((d) => d.textContent.replace(/\s+/g, " ").trim());
       return { icon: li.querySelector(".ms")?.textContent.trim() ?? "", when: when ?? "", text: text ?? "" };
     }));
     const parsed = runs.map((r) => RUN.exec(r.when));
