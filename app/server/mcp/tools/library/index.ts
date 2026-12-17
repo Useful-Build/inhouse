@@ -95,11 +95,14 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** What a delete card's call returns once the person chose Delete: the card's files deleted, all or none. */
 async function deleteConfirmed(card: StoredDelete, questionId: string, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
-  const out = await stores(deps).library.delete(card.files.map(f => ({ id: f.id, ifRev: f.rev })), { actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
+  const library = stores(deps).library
+  const out = await library.delete(card.files.map(f => ({ id: f.id, ifRev: f.rev })), { actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
   // The same call run again after its delete landed (a resume that was retried) finds every file deleted at the next
-  // revision: that is this delete, done. Any other difference is a file someone changed, and nothing was deleted.
+  // revision, by this person: that is this delete, done. Any other difference is a file someone changed (a teammate who
+  // deleted them all first included: this person's yes deleted nothing), and nothing was deleted here.
   const done = 'ok' in out
-    || ('conflict' in out && card.files.every(f => out.conflict.some(r => r.id === f.id && r.deleted_at_ms !== null && r.rev === f.rev + 1)))
+    || ('conflict' in out && card.files.every(f => out.conflict.some(r => r.id === f.id && r.deleted_at_ms !== null && r.rev === f.rev + 1))
+      && (await library.deletedBy(card.files.map(f => f.id), scope.memberId)).size === card.files.length)
   if (!done) return refusal('changed', DELETE_TEXTS.changed)
   const n = card.files.length
   return answer(

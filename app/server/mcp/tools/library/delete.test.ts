@@ -171,13 +171,15 @@ describe("library_delete: only the person's Delete on the card deletes, and only
   it('all or none: a file that changed after the card was shown stops the whole delete', async () => {
     const chat = await newChat(MEMBER)
     const outChat = await newChat(OTHER)
-    // Deleted by a teammate on the page; replaced by a newer save of the same output; deleted then restored.
-    for (const change of ['deleted', 'replaced', 'restored'] as const) {
+    // Deleted by a teammate on the page (one file, or every file: the person's yes then deleted nothing, and the answer
+    // must not say it did); replaced by a newer save of the same output; deleted then restored.
+    for (const change of ['deleted', 'all-deleted', 'replaced', 'restored'] as const) {
       const tag = `stale${uniq()}`
       const ids = [await upload(MEMBER, `${tag} a.csv`, 'a,1\n'), await output(outChat, `${tag} b.csv`, 'v1\n', 'text/csv', { atMs: 50 }), await upload(OTHER, `${tag} c.csv`, 'c,1\n')]
       const c = await card(MEMBER, chat, ids)
       expect(await questions.answer(c.id, [DELETE], at(MEMBER))).toBe(true)
       if (change === 'deleted') await remove(ids[2]!, OTHER)
+      if (change === 'all-deleted') for (const id of ids) await remove(id, OTHER)
       if (change === 'replaced') await output(outChat, `${tag} b.csv`, 'v2\n', 'text/csv', { atMs: 51 })
       if (change === 'restored') {
         await remove(ids[0]!, OTHER)
@@ -186,10 +188,24 @@ describe("library_delete: only the person's Delete on the card deletes, and only
       const r = await remove3(c.scope, ids)
       expect(errorOf(r), change).toBe('changed')
       expect(r.content[0]!.text, change).toBe(DELETE_TEXTS.changed)
-      const untouched = change === 'deleted' ? [ids[0], ids[1]] : change === 'replaced' ? [ids[0], ids[2]] : ids
+      const untouched = change === 'deleted' ? [ids[0], ids[1]] : change === 'all-deleted' ? [] : change === 'replaced' ? [ids[0], ids[2]] : ids
       expect(await live(ids), change).toEqual(untouched)
       expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'library.deleted' AND req_id = ?").bind(c.scope.requestId).first('n'), change).toBe(0)
     }
+  })
+
+  it("a card's one file deleted by a teammate first: the person's Delete deleted nothing, and the answer never says it did", async () => {
+    const chat = await newChat(MEMBER)
+    const id = await upload(MEMBER, `mate${uniq()} only.csv`, 'a,1\n')
+    const c = await card(MEMBER, chat, [id])
+    expect(await questions.answer(c.id, [DELETE], at(MEMBER))).toBe(true)
+    await remove(id, OTHER)
+    const r = await remove3(c.scope, [id])
+    expect(errorOf(r)).toBe('changed')
+    expect(r.content[0]!.text).toBe(DELETE_TEXTS.changed)
+    // The delete stays the teammate's, in the mark and the audit line.
+    expect(await db.prepare('SELECT deleted_by FROM library_marks WHERE file_id = ?').bind(id).first('deleted_by')).toBe(OTHER)
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'library.deleted' AND actor_id = ? AND args_json = ?").bind(MEMBER, JSON.stringify({ fileIds: [id] })).first('n')).toBe(0)
   })
 
   it("the yes is for the card's files: a call that comes back naming others deletes nothing", async () => {

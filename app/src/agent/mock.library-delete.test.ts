@@ -40,7 +40,7 @@ const questionIds = (ms: Awaited<ReturnType<typeof send>>) => ms.flatMap(m => (m
 const textsOf = (ms: Awaited<ReturnType<typeof send>>) => ms.flatMap(m => (m.role === 'agent' && m.part.type === 'text' ? [m.part.text] : []))
 
 describe('the demo agent asks before it deletes a Library file', () => {
-  it('a delete ask shows one card listing the sample price list as the Library has it, and deletes nothing yet (failures 1 and 2)', async () => {
+  it('a delete ask shows one card listing the sample price list as the Library has it, and deletes nothing yet', async () => {
     const a = fresh()
     const file = a.listFiles().find(f => f.id === SAMPLE_PRICE_LIST)!
     const [id, ...more] = questionIds(await send(a, ASK))
@@ -54,7 +54,7 @@ describe('the demo agent asks before it deletes a Library file', () => {
     expect(inLibrary(a, SAMPLE_PRICE_LIST)).toBe(true)
   })
 
-  it('Keep, or words of their own, deletes nothing (failure 2)', async () => {
+  it('Keep, or words of their own, deletes nothing', async () => {
     const a = fresh()
     const [id] = questionIds(await send(a, ASK))
     expect(await errorOf(a.answerQuestion(id!, { text: 'yes delete it' }))).toMatchObject({ code: 'invalid' })
@@ -71,7 +71,7 @@ describe('the demo agent asks before it deletes a Library file', () => {
     expect(textsOf(after)).toEqual([`Nothing was deleted. ${a.listFiles().find(f => f.id === SAMPLE_PRICE_LIST)!.name} is still in the Library.`])
   })
 
-  it('Delete removes exactly that file, and the agent says so; asked again, it finds nothing to delete (failures 3 and 4)', async () => {
+  it('Delete removes exactly that file, and the agent says so; asked again, it finds nothing to delete', async () => {
     const a = fresh()
     const all = a.listFiles().map(f => f.id)
     const name = a.listFiles().find(f => f.id === SAMPLE_PRICE_LIST)!.name
@@ -95,7 +95,7 @@ describe('the demo agent asks before it deletes a Library file', () => {
   })
 })
 
-describe('which asks take the delete script (failure 4)', () => {
+describe('which asks take the delete script', () => {
   it.each(['Delete the price list from the Library.', 'please remove that old file from my library', 'Can you delete the price list in the Library?'])('takes %j', q => expect(isLibraryDeleteAsk(q)).toBe(true))
   it.each(['how do I delete things from the library?', 'use the price list I uploaded', 'delete order 1042', 'what is in the Library?'])('leaves %j to the other scripts', q => expect(isLibraryDeleteAsk(q)).toBe(false))
 

@@ -15,3 +15,6 @@ export const libraryDeleteQuestion = (files: number): string => (files === 1 ? '
  * thread or on Approvals with one of them, never in the composer and never in the person's own words.
  */
 export const isChoiceCard = (q: Pick<Question, 'connect' | 'libraryDelete'>): boolean => q.connect !== undefined || q.libraryDelete !== undefined
+
+/** The ids of the files the person's Delete on a delete card deletes; none for Keep, or for any other question. */
+export const deletedByAnswer = (q: Pick<Question, 'answer' | 'libraryDelete'>): string[] => (q.libraryDelete !== undefined && q.answer === LIBRARY_DELETE ? q.libraryDelete.files.map(f => f.id) : [])

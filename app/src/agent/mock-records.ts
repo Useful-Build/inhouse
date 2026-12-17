@@ -18,7 +18,7 @@ import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/c
 import type { ToolList } from '../../shared/contract/tools'
 import { packOfConnector } from '../../shared/packs/installed'
 import type { LibraryDeleteCard, Question } from '../../shared/contract/questions'
-import { deletedBy } from './mock-chat-question'
+import { deletedByAnswer } from '../../shared/library-delete-card'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
@@ -174,7 +174,7 @@ export class MockAgentRecords extends MockAgentCore {
   answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
     return this.acted(a => a.answerQuestion(id, answer)).then(async q => {
       // Only the person's Delete on a delete card deletes its files (the server's tool, run again on the resume), as the page's own delete does.
-      const gone = deletedBy(q)
+      const gone = deletedByAnswer(q)
       if (gone.length > 0) await this.deleteFiles(gone)
       return this.asksChanged(q)
     })

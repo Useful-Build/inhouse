@@ -83,19 +83,22 @@ export const questionOnDeferred: OnDeferredHook = async (q, ctx) => {
   // can read). The chat never waits on a question nobody can see.
   const db = ctx.env.DB
   const store = questionStore({ db })
-  const ask = await askOf(q, ctx, store)
-  if (ask === null) {
-    await ctx.resumeDeferred(q.chatId, 'deny', q.questionId)
-    return { ok: true }
-  }
   const before = await store.byToolUse(q.chatId, q.toolUseId)
   if (before !== null && before.id !== q.questionId) {
     // The same call deferred again on its resume: its question is already there; the call runs and reads it.
     await ctx.resumeDeferred(q.chatId, 'deny', q.questionId)
     return { ok: true }
   }
-  const expiresAtMs = (before?.expires_at_ms ?? ctx.nowMs + QUESTION_TTL_MS)
-  if (before === null) {
+  let expiresAtMs = before?.expires_at_ms
+  // A hook run again after its question was stored (a retry, a revive) asks nothing anew: what the card may show was
+  // settled when it was made, and a file deleted since must not turn a card the person can see into a call let run.
+  if (expiresAtMs === undefined) {
+    const ask = await askOf(q, ctx, store)
+    if (ask === null) {
+      await ctx.resumeDeferred(q.chatId, 'deny', q.questionId)
+      return { ok: true }
+    }
+    expiresAtMs = ctx.nowMs + QUESTION_TTL_MS
     const who = await whoToAsk(db, q.ownerId, q.chatId)
     await store.create({
       id: q.questionId, chatId: q.chatId, turnId: q.turnId, toolUseId: q.toolUseId, ...who,

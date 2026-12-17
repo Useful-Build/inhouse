@@ -191,6 +191,11 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
 
     /** The listed files with these ids (deleted or not), by id: an id the Library doesn't list is absent. */
     byIds: resolve,
+    /** The ids among these whose delete this member made: deleted now, by them (not one a teammate deleted). */
+    async deletedBy(ids: readonly string[], memberId: string): Promise<Set<string>> {
+      const rows = await all<{ file_id: string }>(db, stmt('SELECT file_id FROM library_marks WHERE deleted_at_ms IS NOT NULL AND deleted_by = ? AND file_id IN (SELECT value FROM json_each(?))', memberId, JSON.stringify(ids)))
+      return new Set(rows.map(r => r.file_id))
+    },
 
     /** One listed file (deleted or not), or null. */
     async byId(id: string): Promise<LibraryRow | null> {

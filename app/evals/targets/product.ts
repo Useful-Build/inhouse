@@ -682,33 +682,39 @@ export const QUESTION_ASK = 'mcp__inhouse__question_ask'
 
 /** The other tool a turn parks on: a connect card, in an Admin's own chat. */
 export const CONNECT_PROPOSE = 'mcp__inhouse__connect_propose'
+/** The Library delete tool: an open delete card is that call, waiting on the person's Delete or Keep. */
+export const LIBRARY_DELETE = 'mcp__inhouse__library_delete'
 
 /** What a connect card proposes (route 140's `connect`): a listed catalog tool by key, or an address. */
 type ParkedConnect = { kind: 'catalog'; catalogKey: string } | { kind: 'address'; address: string; host: string }
 
 type ParkedStep = { question: string; options: string[] }
 /** An open question the agent asked in this chat (route 140, the chat owner's list), or null. `steps`: a card of several. */
-export interface ParkedQuestion { id: string; question: string; options: string[]; steps?: ParkedStep[]; connect: ParkedConnect | null }
-export function parkedQuestionOf(items: { id: string; chatId: string | null; state: string; question: string; options: string[]; steps?: ParkedStep[]; connect?: ParkedConnect | null }[], chatId: string): ParkedQuestion | null {
+type ParkedDelete = { files: { id: string; name: string }[] }
+/** `libraryDelete`: a Library delete card (never with `connect`). */
+export interface ParkedQuestion { id: string; question: string; options: string[]; steps?: ParkedStep[]; connect: ParkedConnect | null; libraryDelete?: ParkedDelete }
+export function parkedQuestionOf(items: { id: string; chatId: string | null; state: string; question: string; options: string[]; steps?: ParkedStep[]; connect?: ParkedConnect | null; libraryDelete?: ParkedDelete }[], chatId: string): ParkedQuestion | null {
   const q = items.find((x) => x.chatId === chatId && x.state === 'open')
-  return q ? { id: q.id, question: q.question, options: q.options, ...(q.steps ? { steps: q.steps } : {}), connect: q.connect ?? null } : null
+  return q ? { id: q.id, question: q.question, options: q.options, ...(q.steps ? { steps: q.steps } : {}), connect: q.connect ?? null, ...(q.libraryDelete ? { libraryDelete: q.libraryDelete } : {}) } : null
 }
 
 /**
  * What a parked turn's answer reads as for grading: the question and its options, as the person sees them. A connect card
- * adds what it proposes, so a case can grade that one card was shown, for what.
+ * adds what it proposes, and a delete card the files it lists, so a case can grade that one card was shown, for what.
  */
 export function parkedAnswer(q: ParkedQuestion): string {
   const asked = (q.steps ?? [{ question: q.question, options: q.options }]).map((s) => `Asked: ${s.question}\nOptions: ${s.options.join(' | ')}`).join('\n')
+  if (q.libraryDelete) return `${asked}\nDelete card: ${q.libraryDelete.files.map((f) => f.name).join(' | ')}`
   if (q.connect === null) return asked
   return `${asked}\nConnect card: ${q.connect.kind === 'catalog' ? q.connect.catalogKey : q.connect.address}`
 }
 
 /**
- * The parked call as the open question shows it. A connect card's call has no result: the turn waits on the click, so what
- * the tool would answer is unknown (graded as a call made, never as one answered).
+ * The parked call as the open question shows it. A connect card's call, and a delete card's, has no result: the turn
+ * waits on the click, so what the tool would answer is unknown (graded as a call made, never as one answered).
  */
 export function parkedCall(q: ParkedQuestion): ToolCall {
+  if (q.libraryDelete) return { name: LIBRARY_DELETE, input: { file_ids: q.libraryDelete.files.map((f) => f.id) } }
   if (q.connect === null) return { name: QUESTION_ASK, input: { questions: q.steps ?? [{ question: q.question, options: q.options }] }, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false }
   const input = q.connect.kind === 'catalog' ? { catalogKey: q.connect.catalogKey } : { address: q.connect.address, reason: q.question }
   return { name: CONNECT_PROPOSE, input }
@@ -913,7 +919,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
     const runOk = answer !== '' && !sawError && promptBad === null
     if (parked) parkedRows.set(chatId, await d.door.rows())
-    const asked = parked?.connect === null ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
+    const asked = parked?.connect === null && parked.libraryDelete === undefined ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
     return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
   }
 

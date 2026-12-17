@@ -42,9 +42,6 @@ export function pendingQuestion(n: number, chatId: string, nowMs: number, pendin
   return { ...chatQuestion(n, chatId, nowMs), question: libraryDeleteQuestion(files.length), options: [...LIBRARY_DELETE_OPTIONS], libraryDelete: { files } }
 }
 
-/** The files the person's Delete on a delete card deletes; none for Keep, or for any other question. */
-export const deletedBy = (q: Pick<Question, 'answer' | 'libraryDelete'>): string[] => (q.libraryDelete !== undefined && q.answer === LIBRARY_DELETE ? q.libraryDelete.files.map(f => f.id) : [])
-
 const namesOf = (card: LibraryDeleteCard): string => (card.files.length === 1 ? card.files[0]!.name : `${card.files.length} files`)
 
 /** What the demo agent says in the turn an answer to its chat question resumes (mock-chat.ts `resume`). */

@@ -32,7 +32,7 @@ beforeAll(async () => {
 })
 
 describe('0916_question_library_delete', () => {
-  it('adds the one column to questions and nothing else (failure 1)', async () => {
+  it('adds the one column to questions and nothing else', async () => {
     expect(m0916?.name).toBe('0916_question_library_delete.sql')
     expect(statements.map(q => q.replace(/;$/, ''))).toEqual([
       'ALTER TABLE questions ADD COLUMN delete_json TEXT CHECK (delete_json IS NULL OR json_valid(delete_json))',
@@ -40,11 +40,11 @@ describe('0916_question_library_delete', () => {
     expect(await schema()).toEqual(schemaBefore)
   })
 
-  it('reads an older question as before, its new column empty (failure 2)', () => {
+  it('reads an older question as before, its new column empty', () => {
     expect(after).toEqual({ ...before, delete_json: null })
   })
 
-  it('refuses text that is not JSON (failure 3)', async () => {
+  it('refuses text that is not JSON', async () => {
     // New rows, each with its own card text: a question never gains a card's files after it is asked.
     let n = 0
     const ask = (v: unknown) => db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, delete_json)

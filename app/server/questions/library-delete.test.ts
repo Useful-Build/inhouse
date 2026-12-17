@@ -1,6 +1,6 @@
 // Delete from chat (`library_delete`), on the real turn engine, D1 and R2: the deferral makes the card, the person
 // answers it through the questions flow, and the call that runs again on the resume deletes. (The tool's own cases are
-// in mcp/tools/library/tools.test.ts.) Ways it could fail, written first:
+// in mcp/tools/library/delete.test.ts.) Ways it could fail, written first:
 //  1. the card doesn't hold the files as the Library lists them (a name, type, size or revision is off), shows the
 //     revisions to the browser, or isn't asked of the chat's own person;
 //  2. a card is made for a file that isn't a live Library file (deleted, a chat's attachment, unknown), for an input the
@@ -80,7 +80,7 @@ function rerun(h: Harness, chatId: string, owner: string, fileIds: string[], too
 }
 const live = async (ids: string[]) => (await Promise.all(ids.map(id => library.live(id)))).flatMap(r => (r ? [r.id] : []))
 
-describe('the card (failure 1)', () => {
+describe('the card', () => {
   it("a Member's own chat: one card listing the files as the Library has them, Delete and Keep, nothing deleted by asking", () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-del-card', 'm_dmember')
@@ -105,7 +105,29 @@ describe('the card (failure 1)', () => {
   }))
 })
 
-describe('no card (failure 2)', () => {
+describe('the hook run again', () => {
+  it('after its card was stored, with a listed file deleted since: the card still waits, nothing is let run', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-del-retry', 'm_dmember')
+    const f = await upload('m_dmember', 'retry keeps the card.csv', 'k,1\n')
+    const a = await askDelete(h, 'c-del-retry', 'm_dmember', { file_ids: [f] }, 'tu_retry')
+    const id = qid(a.turnId)
+    // A teammate deletes the file on the Library page while the card waits; then the hook is retried.
+    expect(await library.delete([{ id: f, ifRev: 1 }], at(h, 'm_dother'))).toHaveProperty('ok')
+    await questionOnDeferred({ questionId: id, chatId: 'c-del-retry', turnId: a.turnId, runId: a.runId, ownerId: 'm_dmember', toolUseId: 'tu_retry', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: [f] } },
+      { env, nowMs: h.clock.now, sql: h.sql, scheduler: h.sched, agent: h.core, resumeDeferred: () => { throw new Error('the waiting card was let run') } } as never)
+    expect(await store.get(id)).toMatchObject({ state: 'open' })
+    expect(waitingQuestionOf(h.sql, 'c-del-retry')).toBe(id)
+    expect(resumes(h, id)).toBe(0)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM questions WHERE chat_id = ?').bind('c-del-retry').first<number>('n')).toBe(1)
+    // Their Delete then deletes nothing more: the file changed since the card was made, and the agent is told.
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer: { memberId: 'm_dmember', role: 'member' }, at: at(h, 'm_dmember') })).toHaveProperty('ok')
+    const r = await rerun(h, 'c-del-retry', 'm_dmember', [f], 'tu_retry')
+    expect(r.structuredContent?.error).toBe('changed')
+  }))
+})
+
+describe('no card', () => {
   it('a file that is not a live Library file, or an input the tool would refuse: no card, and the call runs again at once to say why', () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-del-none', 'm_dmember2')
@@ -146,7 +168,7 @@ describe('no card (failure 2)', () => {
   }))
 })
 
-describe("the person's answer (failures 3 and 4)", () => {
+describe("the person's answer", () => {
   it('own words are refused and the card stays open; Delete resumes the turn once, and the call run again deletes the listed files', () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-del-yes', 'm_dmember4')
