@@ -3,8 +3,8 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 12 jobs at once (changes first, then 4 e2e, unit, the 2 test-build legs, runner, hub, ignore-scripts and
-# inventory, with pr-gates beside them; ci after), under GitHub Free's 20 concurrent jobs.
+# runs at most 15 jobs at once (changes and e2e timings first, then 4 e2e, unit, the 4 test-build legs, runner, hub,
+# ignore-scripts and inventory, with pr-gates beside them; ci after), under GitHub Free's 20 concurrent jobs.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
 # what counts), e2e, unit, test-build, runner, hub, fast, ignore-scripts and inventory skip, and ci passes on that skip alone. pr-gates
 # runs as always.
@@ -165,9 +165,52 @@ jobs:
           echo "AGENTS.md: $size of $budget bytes"
           [ "$size" -le "$budget" ] || { echo "::error::AGENTS.md is $size bytes, over its $budget-byte budget. Move mechanics to docs/ (AGENTS.md §2), or raise the budget in a rules PR."; exit 1; }
 
+  # The e2e shards' timings, once per run so every shard plans from the same numbers (app/scripts/e2e-shards.mjs): the
+  # per-test durations in the newest passed merge-queue run's playwright-shard-* reports, as one small artifact. No
+  # such run, or an API error: a ::warning:: and a timings file that says so, and every shard splits by count instead.
+  # It doesn't wait on changes (it reads nothing of this commit's but the script), so it costs the shards no time; it
+  # skips only where e2e always skips, the fast set.
+  e2e-timings:
+    name: e2e timings
+    if: ${{ !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Finding the passed queue run and downloading its shard reports.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: app/scripts
+      - name: The newest passed merge-queue run with e2e reports
+        id: source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node app/scripts/e2e-shards.mjs source --out e2e-timings/timings.json
+      - if: steps.source.outputs.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: playwright-shard-*
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          path: reports
+      - name: Per-test durations
+        if: steps.source.outputs.run != ''
+        env:
+          RUN: ${{ steps.source.outputs.run }}
+        run: node app/scripts/e2e-shards.mjs durations reports --run "$RUN" --out e2e-timings/timings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-timings
+          path: e2e-timings/timings.json
+          if-no-files-found: error
+          retention-days: 7
+
   e2e:
     name: e2e (${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, e2e-timings]
     # Not on a docs-only run, and not in the fast set (a fleet or draft PR: the fast job stands in; the push or the ready PR runs e2e).
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
@@ -177,15 +220,17 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001 --ipc=host
-    # Playwright balances shards by test count, not time, so the suite is cut in four by test (--fully-parallel) and
-    # each job runs one quarter, one test at a time. Phone is frozen (docs/decisions/0031-desktop-first-phone-frozen.md):
-    # the phone, visual-phone and real-phone projects don't run (PHONE=1 brings them back); the phone-smoke project does.
-    # Quarter times on 2026-11-27 (#451's run), BEFORE the freeze: 1/4 8.6 min, 2/4 10.0, 3/4 8.6, 4/4 3.2. After it they
-    # are estimates pending the next run (about 40 percent fewer tests, so roughly 5 to 6 min for the test part of 1 to 3).
-    # The other work goes where it keeps the longest job shortest: the unit suite has its own job (unit, below; beside
-    # quarter 4 it took that job to 19 to 22 of its 25 minutes and it hit the limit in the merge queue), the
-    # product builds and project on 3, type check, lint, the bundle check and the preview build on 1, and 2 runs its
-    # quarter alone. Each job builds the demo once and its quarter serves that build.
+    # The suite is cut in four by measured time, not by count: Playwright's --shard balances test counts, and the
+    # demo's tests run from under a second to a minute, so count-split quarters ran 6 to 15 minutes (the test steps
+    # 881, 345, 667 and 451 s in a queue run on 2026-12-17). Each job plans all four lists from e2e-timings' numbers and
+    # this commit's own --list (app/scripts/e2e-shards.mjs; the plan fails unless the lists hold every listed test
+    # exactly once), runs its own list with --test-list, one test at a time, and then checks its report ran exactly
+    # that list. With no timings it runs --shard, by count, after a ::warning::. Phone is frozen
+    # (docs/decisions/0031-desktop-first-phone-frozen.md): the phone, visual-phone and real-phone projects don't run
+    # (PHONE=1 brings them back); the phone-smoke project does. The other work stays where it was: the unit suite has
+    # its own job (unit, below), the product builds and project on 3 (about 30 s), type check, lint, the bundle check
+    # and the preview build on 1 (about 15 s). Both are small beside a quarter, so the lists don't weigh them. Each job
+    # builds the demo once and its quarter serves that build.
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +243,21 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+      # Relative to the workspace: in a container job, runner.temp names the host's path, not the container's.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-timings
+          path: app/e2e-artifacts/plan
+      # Before the builds, so a plan that can't cover the suite fails in seconds. The env is the quarter's below, so
+      # the list is the projects that run there.
+      - name: This quarter's tests
+        id: plan
+        env:
+          E2E_ENGINES: "1"
+          SHARD: ${{ matrix.shard }}
+        run: |
+          npx playwright test --list --reporter=json > e2e-artifacts/plan/listed.json
+          node scripts/e2e-shards.mjs plan --shard "$SHARD" --of 4 --timings e2e-artifacts/plan/timings.json --listed e2e-artifacts/plan/listed.json --out e2e-artifacts/plan
       - if: matrix.shard == 1
         run: npm run typecheck
       - if: matrix.shard == 1
@@ -246,7 +306,20 @@ jobs:
           INHOUSE_QUARANTINE: "1"
           VERIFY_DIR: e2e-artifacts/quarter-${{ matrix.shard }}
           SHARD: ${{ matrix.shard }}/4
-        run: npx playwright test --forbid-only --fully-parallel --shard="$SHARD"
+          LIST: ${{ steps.plan.outputs.list }}
+        run: |
+          if [ -n "$LIST" ]; then
+            npx playwright test --forbid-only --fully-parallel --test-list "$LIST"
+          else
+            npx playwright test --forbid-only --fully-parallel --shard="$SHARD"
+          fi
+      # Playwright skips a --test-list line that matches nothing without a word, so the report must hold exactly this
+      # quarter's list: none missing, none extra. Runs when the quarter failed too (its report still lists every test).
+      - name: This quarter ran its list
+        if: ${{ !cancelled() && steps.plan.outputs.list != '' }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/test-inventory.mjs check "e2e-artifacts/quarter-$SHARD/report.json" --collected "e2e-artifacts/plan/inventory-$SHARD.json"
       # The product build (P1, C8) must ship no sample data, mock code, demo controls, demo clock or demo files, and the
       # check must catch each of those in the demo build. Runs after the demo quarter and whether or not it passed, and
       # a failure here doesn't skip it (it comes first): the job still fails. The product build puts the demo's deploy
@@ -581,11 +654,13 @@ jobs:
   # P4 wave 4: the connector hub runs beside it in the same multi-config `wrangler dev` (the product's config first, then
   # wrangler.hub.test.jsonc, one --persist-to; e2e/support/test-build/issuer.ts), answering from the recorded Shopify
   # fixture with its test-only keys. No store credential.
-  # Two legs on separate runners (codebase health round, CH-09; one job ran both halves one after the other in 25 to
-  # 30 min): `api` runs the fresh-install migrations, the two config refusals, the api project and the release smoke;
-  # `real` runs the real-desktop project and the contract suite on the real client. Each leg boots its own test build
-  # (Worker, hub, D1, Durable Objects, R2, fake upstream log, issuer key) on its own VM, so the legs share no file, port
-  # or process. Every Playwright and contract step checks its own inventory (scripts/test-inventory.mjs): a step that
+  # Four legs on separate runners: one test build serves one database, so a leg runs its tests one at a time, and more
+  # legs are the way to go faster (a build takes under 30 s). `api` runs the fresh-install migrations, the two config
+  # refusals, the api project and the release smoke; `real-1` and `real-2` each run half the real-desktop project
+  # (--shard, whole files, so a file's tests keep their order on one database); `contract` runs the contract suite on
+  # the real client. As two legs, real-desktop then the contract suite took 514 s in one job (2026-12-17). Each leg boots
+  # its own test build (Worker, hub, D1, Durable Objects, R2, fake upstream log, issuer key) on its own VM, so the legs
+  # share no file, port or process. Every Playwright and contract step checks its own inventory (scripts/test-inventory.mjs): a step that
   # ran none of its tests fails, and the inventories ride in the leg's artifact (inventory/) for a layout diff.
   test-build:
     name: test-build (${{ matrix.leg }})
@@ -600,7 +675,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [api, real]
+        leg: [api, real-1, real-2, contract]
     # The same image as e2e (keep the tag and digest in step with it).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -675,17 +750,19 @@ jobs:
           # failure artifacts before the upload below (its path, app/e2e-artifacts, covers both folders).
           VERIFY_DIR: e2e-artifacts/test-build-smoke
         run: npx playwright test --project=smoke --forbid-only
-      # The real project in a browser, on its own fresh D1 (prepare.mjs): no api spec ran before it on this database.
+      # Half the real project in a browser, on its own fresh D1 (prepare.mjs): no api spec ran before it on this
+      # database. real-1 runs --shard=1/2, real-2 --shard=2/2.
       - name: Playwright, real-desktop
-        if: ${{ matrix.leg == 'real' && !cancelled() }}
+        if: ${{ startsWith(matrix.leg, 'real-') && !cancelled() }}
         env:
           E2E_TEST_BUILD: "1"
           VERIFY_DIR: e2e-artifacts/test-build
-        run: npx playwright test --project=real-desktop --forbid-only
+          LEG: ${{ matrix.leg }}
+        run: npx playwright test --project=real-desktop --forbid-only --shard="${LEG#real-}/2"
       # The contract suite with the real client's target added (CONTRACT_REAL_ORIGIN), against a fresh test build. Its
       # inventory reporter names the suite, so its ids stay apart from the unit job's run of the same files (mock only).
       - name: Contract suite on the real client
-        if: ${{ matrix.leg == 'real' && !cancelled() }}
+        if: ${{ matrix.leg == 'contract' && !cancelled() }}
         env:
           TEST_INVENTORY_OUT: e2e-artifacts/inventory/contract-real.json
           TEST_INVENTORY_SUITE: contract-real
@@ -706,17 +783,19 @@ jobs:
             inv normalize e2e-artifacts/test-build-smoke/report.json --out e2e-artifacts/inventory/smoke.json
             inv check e2e-artifacts/inventory/api.json --require api
             inv check e2e-artifacts/inventory/smoke.json --require smoke
-          else
-            inv normalize e2e-artifacts/test-build/report.json --out e2e-artifacts/inventory/real-desktop.json
-            inv check e2e-artifacts/inventory/real-desktop.json --require real-desktop
+          elif [ "$LEG" = contract ]; then
             inv check e2e-artifacts/inventory/contract-real.json \
               --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: mock' \
               --require 'contract-real/node|src/agent/contract/agent.contract.test.ts|contract: real' \
               --require 'contract-real/node|src/agent/contract/targets/real/watch.live.test.ts'
+          else
+            # Each half's own ids; the two halves together are the project's (the layout compare in docs/ci.md).
+            inv normalize e2e-artifacts/test-build/report.json --out "e2e-artifacts/inventory/$LEG.json"
+            inv check "e2e-artifacts/inventory/$LEG.json" --require real-desktop
           fi
-      # One artifact per leg, playwright-test-build-api and playwright-test-build-real. targeted.yml's failed_run reads
-      # both, and the single playwright-test-build of runs from before the split. include-hidden-files: the
-      # .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
+      # One artifact per leg: playwright-test-build-api, -real-1, -real-2 and -contract. targeted.yml's failed_run reads
+      # them, the two-leg runs' playwright-test-build-real, and the single playwright-test-build of runs before that.
+      # include-hidden-files: the .last-run.json files for targeted.yml's failed_run, as in e2e's upload.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -906,7 +985,7 @@ jobs:
             echo "::error::This run ran the draft fast set, but PR #$PR is no longer a draft. Its ready run (the whole suite) is its proof: see the newest run."
             exit 1
           fi
-      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, both test-build legs, the runner job, the hub job, ignore-scripts and inventory)
+      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, the unit suite, runner, hub, ignore-scripts and inventory; otherwise every shard, the unit suite, every test-build leg, the runner job, the hub job, ignore-scripts and inventory)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
