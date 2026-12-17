@@ -148,13 +148,13 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     project: (row, c) => (row.creator_id === c.memberId ? row : without(row, ['source_chat_id'])),
   },
   // Route 86: brand data. A run's chat, run and turn ids go only to whoever route 33 lets read the run (one door), and so
-  // do its summary and whether it was quiet: they say what the run did, and routes 52 and 86 show a summary only beside
-  // the chat id.
+  // do its summary, its report and whether it was quiet: they say what the run did, and routes 52 and 86 show a
+  // summary only beside the chat id.
   routine_slots: {
     kind: 'rows',
-    why: "route 86: brand data; a run's chat, run and turn ids, summary and quiet mark only for whoever route 33 lets read it",
+    why: "route 86: brand data; a run's chat, run and turn ids, summary, report and quiet mark only for whoever route 33 lets read it",
     where: everyRow,
-    project: (row, c) => (mayReadRun(row.creator_id, c) ? row : without(row, ['chat_id', 'run_id', 'turn_id', 'summary_text', 'quiet'])),
+    project: (row, c) => (mayReadRun(row.creator_id, c) ? row : without(row, ['chat_id', 'run_id', 'turn_id', 'summary_text', 'report_text', 'quiet'])),
   },
   library_uploads: { kind: 'whole', why: 'route 62: brand data' },
   library_marks: { kind: 'whole', why: 'route 62: brand data' },
