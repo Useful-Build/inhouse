@@ -214,13 +214,13 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
  * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
  * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
  * kinds for, and it has worked. One that isn't answering now, or that is paused with its login intact (the server's
- * check skips a paused connection), is neither read nor lost. A tool an Admin switched off for the check is in neither
- * list (the routine sheet's "Reads" list, by vendor). A vendor counts once, read if any of its connections reads.
+ * check skips a paused connection), is neither read nor lost. A tool in `off` (vendors switched off for the check) is in
+ * neither list: what the shown run left out (`shownOff`) for words about that run, the setting as it is now for what the
+ * check reads from here on. A vendor counts once, read if any of its connections reads.
  * Pausing a built-in tool later doesn't change what was read.
  */
-function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
+function checkTools(ctx: Ctx, off: readonly string[]): { read: string[]; lost: string[] } {
   const { connected, details } = ctx.data.tools
-  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
   const read: { key: string; vendor: string }[] = []
   const lost: { key: string; vendor: string }[] = []
   for (const key of connected) {
@@ -240,8 +240,10 @@ function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
   const reads = once(read)
   return { read: reads.map(t => t.key), lost: once(lost).filter(t => !reads.some(r => r.vendor === t.vendor)).map(t => t.key) }
 }
-/** The tools the latest check read (`checkTools`). */
-export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx).read
+/** The tools the shown run was made to leave out, as the run recorded them: the setting may have changed since. */
+const shownOff = (ctx: Ctx): string[] => (ctx.data.todayScene.offTools ?? []).map(t => t.tool)
+/** The tools the check reads, by the setting as it is now (`checkTools`): the routine row's logos. */
+export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx, checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])).read
 /** The store's tool: the check can't run without it, so it can't be switched off for the check. */
 const CHECK_STORE = 'shopify'
 /** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
@@ -565,7 +567,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   const aside = ctx.data.problems.length - shown
   const approvedN = ctx.data.problems.filter(p => ctx.agent.approved[p.id]).length
   const total = ctx.data.problems.length
-  const { read, lost } = checkTools(ctx)
+  const { read, lost } = checkTools(ctx, shownOff(ctx))
   const missed = lost.map(k => toolDetail(ctx.data, k).name)
   // With nothing waiting in Act: say what happened to the drafts, so zero problems isn't labelled "all approved".
   const doneLabel = total === 0 ? '' : aside === 0 ? 'all approved' : approvedN ? `${approvedN} approved, ${aside} set aside` : `${aside} set aside`
@@ -868,7 +870,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
         by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Tools. It reads it again at the next check.` })
     }
     // The morning line's counts and tool names come from what the check read and found.
-    const read = morningReadTools(ctx)
+    const { read } = checkTools(ctx, shownOff(ctx))
     // With no tool connected yet (day one), the morning check read nothing, so it has no line.
     if (read.length) {
       const fill = fillActivity(ctx)
@@ -1020,7 +1022,7 @@ export const activeMode = (data: AgentData, saved: Record<string, string>, picke
 
 /** Fills the {read}, {found} and {readNames} placeholders in the sample morning-check text. */
 export function fillActivity(ctx: Ctx) {
-  const read = morningReadTools(ctx)
+  const { read } = checkTools(ctx, shownOff(ctx))
   return (t: string) => t.replace('{read}', String(read.length)).replace('{found}', String(ctx.data.problems.length))
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }

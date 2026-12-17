@@ -483,7 +483,7 @@ describe("the scenes' data on route 57", () => {
     await db.batch([read(1, 'mcp__apps__orders_search'), read(2, 'mcp__apps__products_search'), read(3, 'mcp__apps__code_describe')])
     const r = await store().read(NOW)
     expect(r.progress).toEqual({
-      startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null,
+      startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null, offTools: [],
       sources: [
         { tool: 'shopify', label: 'Orders', reads: null, state: 'done' }, { tool: 'shopify', label: 'Stock', reads: null, state: 'reading' },
         { tool: 'shopify', label: 'Returns', reads: null, state: 'waiting' }, { tool: 'shopify', label: 'Refunds', reads: null, state: 'waiting' },

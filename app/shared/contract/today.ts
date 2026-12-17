@@ -139,6 +139,9 @@ export const TodayProgressSourceSchema = z.strictObject({
 })
 export type TodayProgressSource = z.infer<typeof TodayProgressSourceSchema>
 
+/** Tools an Admin had switched off for one run of the check (the routine sheet's "Reads" list), by key and name, in `CHECK_TOOLS` order. */
+const OffToolsSchema = z.array(z.strictObject({ tool: z.string(), name: z.string() }))
+
 /**
  * The check that is running now: when it started, its sources in reading order, and how many problems it found so far
  * (null when the check can't say until it ends: the store check returns its finds all at once).
@@ -147,6 +150,8 @@ export const TodayProgressSchema = z.strictObject({
   startedAt: InstantSchema,
   sources: z.array(TodayProgressSourceSchema),
   found: z.number().int().nonnegative().nullable(),
+  /** The tools the running check was made to leave out; absent from an older server. */
+  offTools: OffToolsSchema.optional(),
 })
 export type TodayProgress = z.infer<typeof TodayProgressSchema>
 
@@ -201,14 +206,17 @@ export const TodaySceneSchema = z.strictObject({
   /** Every tool the run couldn't read at all, in `CHECK_TOOLS` order; `skippedTool` is the first, for older tabs. */
   skippedTools: z.array(TodaySkippedToolSchema).optional(),
   /**
-   * The tools an Admin had switched off for the shown run (the routine sheet's "Reads" list), by key and name, in
-   * `CHECK_TOOLS` order: it never tried to read them, so they are no gap and no skipped tool.
+   * The tools an Admin had switched off for the shown run: it never tried to read them, so they are no gap and no
+   * skipped tool. A running or stopped check carries its own (`progress`, `stoppedMeta`).
    */
-  offTools: z.array(z.strictObject({ tool: z.string(), name: z.string() })).optional(),
+  offTools: OffToolsSchema.optional(),
   /** How long the shown run took, from its claim to its end; null with no shown run. */
   durationMs: z.number().int().nonnegative().nullable().optional(),
-  /** With a `failed` status card: the step that failed and the areas read before it, once the run records them. */
-  stoppedMeta: z.strictObject({ failedStep: z.string().nullable(), readAreas: z.array(z.string()) }).nullable().optional(),
+  /**
+   * With a `failed` status card: the step that failed and the areas read before it, once the run records them, and the
+   * tools that run was made to leave out (absent from an older server).
+   */
+  stoppedMeta: z.strictObject({ failedStep: z.string().nullable(), readAreas: z.array(z.string()), offTools: OffToolsSchema.optional() }).nullable().optional(),
   /** The day's picked questions (New Task, the clear day's "Worth a look"), built after the check; null until built. */
   picks: PicksSchema.nullable(),
 })

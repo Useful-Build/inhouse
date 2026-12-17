@@ -323,7 +323,7 @@ describe('a stopped run and the run behind each card (failure 5)', () => {
     expect(await slotRow(s.key)).toMatchObject({ failure: 'session_crashed', failed_step: 'stripe', read_areas_json: '["orders"]' })
     const today = await read()
     expect(today.items.map(p => p.title)).toEqual(["The 8:03 AM check didn't finish"])
-    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe', readAreas: ['orders'] })
+    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe', readAreas: ['orders'], offTools: [] })
   })
 
   it('a run that finished but gave no valid result read everything it read, and stopped at no step', async () => {

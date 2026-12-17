@@ -167,21 +167,25 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     const newestToday = [...slots].filter(sl => sl.local_date === today).sort(byNewest)[0]
     const runningTurn = newestToday && (newestToday.state === 'claimed' || newestToday.state === 'started') ? newestToday.turn_id ?? null : null
     const calls = runningTurn === null ? [] : await all<CallFacts>(db, stmt('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n', runningTurn))
-    const plan = runningTurn === null ? undefined : await progressPlan(runningTurn, offToolsOf(newestToday ?? null).map(t => t.tool))
+    const runningOff = offToolsOf(newestToday ?? null)
+    const plan = runningTurn === null ? undefined : await progressPlan(runningTurn, runningOff.map(t => t.tool))
+    const progress = progressOf(slots, today, calls, plan)
     // The tools the shown run recorded it couldn't read, from the hub's word and its calls; a run from before it
     // recorded them names those its gaps cover.
     const skipped = (view.shown === null ? null : storedSkippedTools(view.shown.skipped_tools_json, endedAt(view.shown))) ?? skippedToolsOf(view.cards)
     // A failed card's run: the step it stopped on and what it read before, when it recorded them.
     const failedCard = view.cards.find(c => c.cause === 'failed')
     const stoppedSlot = failedCard === undefined ? undefined : slots.find(sl => sl.slot_key === failedCard.hashed)
+    const stopped = stoppedSlot === undefined ? null : storedStoppedMeta(stoppedSlot)
     const scene = {
-      progress: progressOf(slots, today, calls, plan),
+      // A running or stopped check names what it left out itself: `offTools` below is the last finished run's.
+      progress: progress && { ...progress, offTools: runningOff },
       receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key)), skipped),
       skippedTool: skipped[0]?.tool ?? null,
       skippedTools: skipped,
       offTools: offToolsOf(view.shown),
       durationMs: durationOf(view.shown),
-      stoppedMeta: stoppedSlot === undefined ? null : storedStoppedMeta(stoppedSlot),
+      stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.

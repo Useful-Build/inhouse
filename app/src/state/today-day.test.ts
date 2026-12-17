@@ -23,7 +23,7 @@ import type { Display } from '../lib/format'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, parseCheckToolSet } from '../../shared/contract/settings-table'
 import { ToolsDataSchema } from '../../shared/contract/tools'
 import type { Ctx } from './derive'
-import { checkOffValue, checkReads, morningReadTools, todayCopy } from './derive'
+import { checkOffValue, checkReads, fillActivity, morningReadTools, todayCopy } from './derive'
 import { setNow } from './display'
 import { ideasInput } from './new-task-ideas'
 import { MORNING_CHECK, storeDisconnected } from './today'
@@ -196,6 +196,8 @@ describe('the scenes across tools', () => {
 
 describe("a tool switched off for the check (the routine sheet's Reads list)", () => {
   const withOff = (ctx: Ctx, value: string): Ctx => ({ ...ctx, agent: { ...ctx.agent, settings: { ...ctx.agent.settings, [CHECK_OFF_SETTING]: value } } })
+  /** The shown run was made with these tools switched off (its own record), whatever the setting says now. */
+  const ranWithout = (ctx: Ctx, ...tools: string[]): Ctx => ({ ...ctx, data: { ...ctx.data, todayScene: { ...ctx.data.todayScene, offTools: tools.map(tool => ({ tool, name: tool })) } } })
   const lost = { klaviyo: { status: 'disconnected' as const, since: on('06:00') } }
   // Today's copy greets by the time of day.
   beforeAll(() => setNow(() => NOW))
@@ -214,7 +216,9 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
   test('is never a skipped row of a running check, even when it can\'t be read now', () => {
     const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress: { startedAt: on('14:00'), found: null, sources: [{ tool: 'shopify', label: 'Orders', state: 'reading', reads: null }] } }, tools: { ...ctxOf().data.tools, connection: lost } })
     expect(checkingTools(ctx, true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading'], ['Klaviyo', 'skipped']])
-    expect(checkingTools(withOff(ctx, 'klaviyo'), true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading']])
+    expect(checkingTools(ranWithout(ctx, 'klaviyo'), true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading']])
+    // Switched off while the check runs: this run was still to read it.
+    expect(checkingTools(withOff(ctx, 'klaviyo'), true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading'], ['Klaviyo', 'skipped']])
   })
   test("is not a tool a stopped check never got to: not in its Not read row, not in the ring's total (failure 7)", () => {
     const two = { shopify: tool('Shopify'), stripe: tool('Stripe') }
@@ -222,11 +226,25 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     const ring = (c: Ctx) => { const s = stoppedAt(c)!; return sceneMeter({ scene: 'failed', lastFull: null, read: s.read.length, tools: s.read.length + s.notRead.length })?.big }
     expect(stoppedAt(ctx)).toMatchObject({ read: [], notRead: ['shopify', 'stripe'] })
     expect(ring(ctx)).toBe('0 of 2')
-    expect(stoppedAt(withOff(ctx, 'stripe'))).toMatchObject({ failed: { tool: 'shopify' }, read: [], notRead: ['shopify'] })
-    expect(ring(withOff(ctx, 'stripe'))).toBe('0 of 1')
-    // A switched-off tool the run did read before the switch, or failed on, still says so.
+    expect(stoppedAt(ranWithout(ctx, 'stripe'))).toMatchObject({ failed: { tool: 'shopify' }, read: [], notRead: ['shopify'] })
+    expect(ring(ranWithout(ctx, 'stripe'))).toBe('0 of 1')
+    // Switched off since the run stopped: it was still to read it.
+    expect(ring(withOff(ctx, 'stripe'))).toBe('0 of 2')
+    // A switched-off tool the run did read, or failed on, still says so.
     const readIt = { ...ctx, data: { ...ctx.data, todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'shopify:orders', readAreas: ['stripe:disputes'] } } } }
-    expect(stoppedAt(withOff(readIt, 'stripe'))).toMatchObject({ read: ['stripe'], notRead: ['shopify'] })
+    expect(stoppedAt(ranWithout(readIt, 'stripe'))).toMatchObject({ read: ['stripe'], notRead: ['shopify'] })
+  })
+  test("a running and a stopped check go by what each run left out, not by the last finished run the rest of Today shows", () => {
+    const off = [{ tool: 'klaviyo', name: 'Klaviyo' }]
+    const scened = (over: Partial<AgentData['todayScene']>) => ctxOf({ todayScene: { ...NO_TODAY_SCENE, ...over }, tools: { ...ctxOf().data.tools, connection: lost } })
+    const progress = { startedAt: on('14:00'), found: null, sources: [{ tool: 'shopify', label: 'Orders', state: 'reading' as const, reads: null }] }
+    const rows = (c: Ctx) => checkingTools(c, true).map(r => r.name)
+    expect(rows(scened({ offTools: [], progress: { ...progress, offTools: off } }))).toEqual(['Shopify'])
+    expect(rows(scened({ offTools: off, progress: { ...progress, offTools: [] } }))).toEqual(['Shopify', 'Klaviyo'])
+    const meta = { failedStep: 'shopify:orders', readAreas: [] }
+    const stripe = [{ tool: 'stripe', name: 'Stripe' }]
+    expect(stoppedAt(scened({ offTools: [], stoppedMeta: { ...meta, offTools: stripe } }))?.notRead).toEqual(['shopify', 'gorgias'])
+    expect(stoppedAt(scened({ offTools: stripe, stoppedMeta: { ...meta, offTools: [] } }))?.notRead).toEqual(['shopify', 'stripe', 'gorgias'])
   })
 
   // Tools data as route C serves it (`buildToolsData`, whose own test holds this shape): the store is the one built-in
@@ -256,19 +274,31 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(morningReadTools(withOff(ctx, 'stripe'))).toEqual(['shopify', 'mcp:mail'])
     expect(morningReadTools(withOff(ctx, 'stripe\nklaviyo'))).toEqual(['shopify'])
     expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify, Payments and Mail.')
-    expect(todayCopy(withOff(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+    expect(todayCopy(ranWithout(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+  })
+
+  test("Today's line about the shown run goes by what that run left out, never by the setting as it is now", () => {
+    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
+    // Left out of the run, switched back on since.
+    expect(todayCopy(ranWithout(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
+    expect(fillActivity(ranWithout(ctx, 'stripe'))('Read {read} tools: {readNames}')).toBe('Read 2 tools: Shopify and Mail')
+    // Read by the run, switched off since.
+    expect(todayCopy(withOff(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify, Payments and Mail.')
+    expect(fillActivity(withOff(ctx, 'stripe'))('Read {read} tools: {readNames}')).toBe('Read 3 tools: Shopify, Payments and Mail')
+    // The routine row's logos say what the check reads from now on.
+    expect(morningReadTools(ranWithout(ctx, 'stripe'))).toEqual(['shopify', 'mcp:payments', 'mcp:mail'])
   })
 
   test('Today never says a switched-off tool needs reconnecting, and leaves it out of "of your N tools" (failure 8)', () => {
     const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
     expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Payments needs reconnecting.')
-    expect(todayCopy(withOff(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
-    expect(todayCopy(withOff(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
+    expect(todayCopy(ranWithout(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
+    expect(todayCopy(ranWithout(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
     // The same for built-in tools (the demo's shape): one that reads fine and is switched off was never "missed".
     const demo = reading(ctxOf({ tools: { ...ctxOf().data.tools, connection: lost } }))
     expect(todayCopy(demo).headSub).toBe('Your Inhouse agent read 3 of your 4 tools. Klaviyo needs reconnecting.')
-    expect(todayCopy(withOff(demo, 'stripe')).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Klaviyo needs reconnecting.')
-    expect(todayCopy(withOff(demo, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify, Stripe and Gorgias.')
+    expect(todayCopy(ranWithout(demo, 'stripe')).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Klaviyo needs reconnecting.')
+    expect(todayCopy(ranWithout(demo, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify, Stripe and Gorgias.')
   })
 
   test("a connection the check doesn't read is never listed: a person's own, one with no check kinds, one that never worked; a vendor once (failure 8)", () => {

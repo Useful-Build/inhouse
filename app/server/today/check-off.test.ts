@@ -77,8 +77,8 @@ async function addSlot(claimed: number, calls: readonly string[], off: readonly 
 }
 
 const scheduler = new FakeScheduler()
-const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections) => {
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
+const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections, end: Pick<TurnEndPayload, 'outcome' | 'failure'> = { outcome: 'done', failure: null }) => {
+  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', ...end, structuredOutput: structured }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
   return routineEnd(task, { nowMs, env: { DB: db, HUB: hub, HUB_CONNECT: connections } as unknown as Env, scheduler, agent: { changed: () => {} } })
 }
@@ -163,6 +163,18 @@ describe('a run made with Stripe switched off (failures 1 to 4)', () => {
     await deliver(on, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, toolOf('stripe')]), listing([connection('stripe')]))
     expect(JSON.parse((await slotRow(on.key))!.skipped_tools_json!)).toEqual([{ tool: 'stripe', reason: 'not_read' }])
     expect((await read()).offTools).toEqual([])
+  })
+
+  it("a running and a stopped check say what they left out themselves, beside the last finished run's", async () => {
+    const STRIPE = [{ tool: 'stripe', name: 'Stripe' }]
+    const full = await addSlot(at('2026-06-01T11:00:00Z'), ['orders_search'], [])
+    await deliver(full, result([]), at('2026-06-01T11:03:00Z'), hubWith([ORDERS]), listing([]))
+    const next = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'], ['stripe'])
+    const running = await read()
+    expect([running.offTools, running.progress?.offTools, running.stoppedMeta]).toEqual([[], STRIPE, null])
+    await deliver(next, null, at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+    const stopped = await read()
+    expect([stopped.offTools, stopped.progress, stopped.stoppedMeta?.offTools]).toEqual([[], null, STRIPE])
   })
 
   it('with no store and Stripe the only tool, there is nothing to check, and Stripe is not called unread (failure 5)', async () => {
