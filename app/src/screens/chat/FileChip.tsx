@@ -1,11 +1,12 @@
 // A file in the conversation with its Download button: an attachment a person sent (a chip) or a file the agent saved (a
 // card). Fetches route 41 through the agent client (the sign-in goes with it) and saves what comes back; a refusal is a toast.
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { PPTX_TYPE } from '../../../shared/files/preview'
 import { saveBlob } from '@/lib/save-file'
+import { scrollParent, useNear } from '@/lib/use-near'
 import { useUi } from '../../state/store'
 import { panelKindOf } from '../../state/side-panel'
 import { cn } from '@/lib/utils'
@@ -13,6 +14,7 @@ import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { AttachmentChip, Icon, IconButton } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
+import type { LargeMedia } from './ImageWindow'
 
 const downloadFailedText = (name: string, e: unknown) =>
   e instanceof AgentError && e.code === NOT_FOUND ? `${name} isn't there any more.` : `Couldn't download ${name}. Try again.`
@@ -104,37 +106,97 @@ export function FileCard({ fileId, name, contentType, bytes, deck, open, tap, on
  */
 const RASTER_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 export const INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set([...RASTER_TYPES, 'image/svg+xml'])
+/** The types a saved output plays inline as: the two videos the sniffer tells (shared/files/sniff.ts), from the download route. */
+export const INLINE_VIDEO_TYPES: ReadonlySet<string> = new Set(['video/mp4', 'video/webm'])
 
-const imageSrc = (fileId: string, contentType: string): string | null =>
-  contentType === 'image/svg+xml' ? agent.filePreviewUrl(fileId) : RASTER_TYPES.has(contentType) ? agent.fileDownloadUrl(fileId) : null
+type SavedFile = { fileId: string; name: string; contentType: string }
+type Inline = SavedFile & { src: string; kind: LargeMedia['kind'] }
 
-/**
- * An image the agent saved, shown under its answer at the column's full width in a framed card (as a diagram is), from
- * the same signed-in file routes the Library shows it from: same origin, so no CSP change and no outside host. A click
- * shows it large in a window. A read that fails hides the image; its card below still offers Download.
- */
-// The large view loads with the first enlarge, so it and its SVG size reader stay out of the chat's first load.
+/** How a saved file shows under its answer, with the signed-in address of its bytes; null for a type that doesn't. */
+function inlineOf(f: SavedFile): Inline | null {
+  const kind = f.contentType === 'image/svg+xml' ? 'svg' : RASTER_TYPES.has(f.contentType) ? 'image' : INLINE_VIDEO_TYPES.has(f.contentType) ? 'video' : null
+  const src = kind === null ? null : kind === 'svg' ? agent.filePreviewUrl(f.fileId) : agent.fileDownloadUrl(f.fileId)
+  return kind === null || src === null ? null : { ...f, src, kind }
+}
+
+// The viewer loads with the first enlarge, so it, the lightbox library and the SVG size reader stay out of the chat's first load.
 const ImageWindow = lazy(() => import('./ImageWindow'))
 
-export function OutputImage({ fileId, name, contentType }: { fileId: string; name: string; contentType: string }) {
-  const [failed, setFailed] = useState(false)
-  const [large, setLarge] = useState(false)
-  const src = imageSrc(fileId, contentType)
-  if (src === null || failed) return null
+const FRAME = 'm-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card'
+/** A box of set shape from the first paint: the answer doesn't move when the picture or the video's first frame arrives. */
+const SHAPE = 'block aspect-video w-full rounded-md object-contain'
+
+function ImageFigure({ file, onEnlarge, onFail }: { file: Inline; onEnlarge: () => void; onFail: () => void }) {
   return (
-    <figure data-output-figure className="m-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <button type="button" aria-label={`Enlarge ${name}`} onClick={() => setLarge(true)} className="block w-full cursor-zoom-in bg-muted p-3 focus-visible:-outline-offset-2">
-        {/* A box of set shape from the first paint: the answer doesn't move when the image arrives. */}
-        <img data-output-image src={src} alt={name} loading="lazy" onError={() => setFailed(true)}
-          className="block aspect-video w-full rounded-md object-contain" />
+    <figure data-output-figure className={FRAME}>
+      <button type="button" aria-label={`Enlarge ${file.name}`} onClick={onEnlarge} className="block w-full cursor-zoom-in bg-muted p-3 focus-visible:-outline-offset-2">
+        <img data-output-image src={file.src} alt={file.name} loading="lazy" onError={onFail} className={SHAPE} />
       </button>
-      <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{name}</figcaption>
-      {large && (
-        <Suspense fallback={null}>
-          <ImageWindow fileId={fileId} name={name} src={src} svg={contentType === 'image/svg+xml'} onClose={() => setLarge(false)} />
-        </Suspense>
-      )}
+      <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{file.name}</figcaption>
     </figure>
   )
 }
 
+/**
+ * A saved video, playing in place with the browser's own controls. It reads only its opening bytes, and only once the
+ * card is near the screen (the file routes answer byte ranges); the `#t` in its address makes that a real first frame,
+ * where some browsers would show an empty box. Enlarge opens it in the viewer at the second it has reached.
+ */
+function VideoFigure({ file, onEnlarge, onFail }: { file: Inline; onEnlarge: (from: { width: number; height: number; at: number }) => void; onFail: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const near = useNear(box, scrollParent)
+  const enlarge = () => {
+    const v = video.current
+    v?.pause()
+    onEnlarge({ width: v?.videoWidth ?? 0, height: v?.videoHeight ?? 0, at: v?.currentTime ?? 0 })
+  }
+  return (
+    <figure data-output-figure className={FRAME}>
+      <div ref={box} className="bg-muted p-3">
+        {near
+          ? <video data-output-video ref={video} src={`${file.src}#t=0.001`} aria-label={file.name} controls playsInline preload="metadata" onError={onFail} className={SHAPE} />
+          : <div className={SHAPE} />}
+      </div>
+      <figcaption className="flex items-center gap-2 border-t border-divider py-1 pr-1.5 pl-4 text-xs text-foreground-3">
+        <span className="min-w-0 flex-1 truncate">{file.name}</span>
+        <IconButton icon="open_in_full" label={`Enlarge ${file.name}`} tip="Enlarge" size={16} box="icon-sm" onClick={enlarge} />
+      </figcaption>
+    </figure>
+  )
+}
+
+/**
+ * The pictures and videos among the files an answer saved, each under the answer at the column's full width in a framed
+ * card (as a diagram is), from the same signed-in file routes the Library shows them from: same origin, so no CSP
+ * change and no outside host. A click on a picture, or a video's Enlarge, opens the viewer on it, and the viewer pages
+ * through the rest. One that can't be read or played is left out; its file card below still offers Download.
+ */
+export function OutputMedia({ files }: { files: readonly SavedFile[] }) {
+  const [failed, setFailed] = useState<readonly string[]>([])
+  const [large, setLarge] = useState<{ fileId: string; from?: { width: number; height: number; at: number } } | null>(null)
+  const shown = files.flatMap(f => { const m = inlineOf(f); return m && !failed.includes(f.fileId) ? [m] : [] })
+  const fail = (fileId: string) => setFailed(ids => [...ids, fileId])
+  const items: LargeMedia[] = shown.map(m => {
+    const base = { name: m.name, src: m.src, download: () => downloadSaved(m.fileId, m.name) }
+    return m.kind === 'video' ? { ...base, kind: 'video', contentType: m.contentType, ...(large?.fileId === m.fileId ? large.from : {}) } : { ...base, kind: m.kind }
+  })
+  const index = large === null ? -1 : shown.findIndex(m => m.fileId === large.fileId)
+  return (
+    <>
+      {shown.map(m => m.kind === 'video'
+        ? <VideoFigure key={m.fileId} file={m} onEnlarge={from => setLarge({ fileId: m.fileId, from })} onFail={() => fail(m.fileId)} />
+        : <ImageFigure key={m.fileId} file={m} onEnlarge={() => setLarge({ fileId: m.fileId })} onFail={() => fail(m.fileId)} />)}
+      {index >= 0 && (
+        <Suspense fallback={null}>
+          <ImageWindow items={items} index={index} onClose={() => setLarge(null)} />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
+/** One saved picture on its own (a routine run's file row): `OutputMedia` for the one file. */
+export function OutputImage({ fileId, name, contentType }: SavedFile) {
+  return <OutputMedia files={[{ fileId, name, contentType }]} />
+}

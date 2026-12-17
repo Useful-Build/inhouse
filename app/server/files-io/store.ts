@@ -107,9 +107,9 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       await bucket.delete(key)
     },
 
-    /** A saved file's bytes, or null when R2 has none. */
-    async readBytes(f: Pick<StoredFile, 'r2Key'>): Promise<ReadableStream | null> {
-      return (await bucket.get(f.r2Key))?.body ?? null
+    /** A saved file's bytes (only `range` of them, when given), or null when R2 has none. */
+    async readBytes(f: Pick<StoredFile, 'r2Key'>, range?: { offset: number; length: number }): Promise<ReadableStream | null> {
+      return (await bucket.get(f.r2Key, range ? { range } : undefined))?.body ?? null
     },
 
     /** The owner of a live (not deleted) chat, or null. */

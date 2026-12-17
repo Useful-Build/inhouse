@@ -940,10 +940,11 @@
    "from": "Uploaded by Leo Park",
    "by": "Leo Park",
    "madeByAgent": false,
-   "size": "48.2 MB",
+   "size": "82 KB",
    "at": "-5d 11:30",
+   "src": "/library/packing-bench-walkthrough.mp4",
    "media": "video",
-   "durationSeconds": 96,
+   "durationSeconds": 6,
    "poster": "/library/packing-poster.svg"
   },
   {
@@ -1116,10 +1117,11 @@
    "from": "Uploaded by Dana Kim",
    "by": "Dana Kim",
    "madeByAgent": false,
-   "size": "7.9 MB",
+   "size": "16 KB",
    "at": "-13d 15:02",
+   "src": "/library/kestrel-call-nov-3.m4a",
    "media": "audio",
-   "durationSeconds": 494
+   "durationSeconds": 8
   },
   {
    "id": "u-price",

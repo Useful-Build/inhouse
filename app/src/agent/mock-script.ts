@@ -343,6 +343,11 @@ const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
 
+/** Asked for product shots, the agent saves a picture and a short clip (demo-files.ts): the answer shows the picture and plays the clip in place. */
+const MEDIA_ASK = /\bproduct shots?\b/i
+const MEDIA_FILES: ReadonlySet<string> = new Set(['trail-shell-jacket.png', 'trail-shell-jacket-colours.mp4', 'trail-shell-jacket-colours.webm'])
+const MEDIA_ANSWER = 'I made a product shot of the Trail Shell Jacket and a six-second clip of its three colours, saved as an MP4 and a WebM.'
+
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */
 const DIAGRAM_ASK = /\b(diagram|flowchart)\b/i
 export const DIAGRAM_ANSWER = [
@@ -817,7 +822,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+  }
+  if (MEDIA_ASK.test(q)) {
+    return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(MEDIA_ANSWER)], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
   }
   if (SLIDES_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SLIDES_ANSWER)], files: DEMO_FILES.filter(f => f.name === SLIDES_FILE) }

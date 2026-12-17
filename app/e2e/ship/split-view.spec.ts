@@ -241,8 +241,9 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   // The window is modal, so the page behind it is out of the accessibility tree: the panel is found by its attribute.
   await expect(page.locator('[data-side-panel]'), 'the panel keeps the file it had').toHaveAttribute('aria-label', 'File: reorder.py')
   await shot(page, 'S6-picture-window')
-  await large.getByRole('radiogroup', { name: 'Zoom' }).getByRole('radio', { name: 'Actual size' }).click()
-  await expect(large.locator('[data-image-zoom]')).toHaveAttribute('data-image-zoom', 'actual')
+  await expect(large.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
+  await large.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(large.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
 })
