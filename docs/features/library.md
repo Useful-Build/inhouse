@@ -217,10 +217,13 @@ Library: the agent deletes Library files, on the person's Delete
             what, the resume), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
-            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, unanswered)
-  Gaps:     the Library page has no view of deleted files: Undo is offered only on the page's own delete toast, so a
-            file the agent deleted comes back only through the restore route (no button for it yet); no update or
-            rename tool; no real-browser (sandbox) spec of the card on a deferred product turn
+            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, unanswered),
+            e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
+            then restore, Keep)
+  Gaps:     the Library page has no view of deleted files (the API lists them, `deleted=1`): Undo is offered only on
+            the page's own delete toast, so a file the agent deleted comes back only through the restore route (no
+            button for it yet); no update or rename tool; no real-browser spec of the card on a product turn (the sandbox
+            spec drives the routes)
 
 Chat: the agent's question and the routine it made (product build)
   Path:     a chat -> the agent asks a question (`question_ask`), or creates or changes a routine (`routine_create`,

@@ -1,4 +1,4 @@
-// Scripted scenario for the Library tools, for e2e/api/library-tools.spec.ts. The person uploaded a price
+// Scripted scenarios for the Library tools. The first is for e2e/api/library-tools.spec.ts. The person uploaded a price
 // list to the Library (no attachment on the turn). Turn 0 searches the Library for it; turn 1 brings the `file_id` the
 // search returned into the chat with library_get; turn 2 reads the copy in `inputs/` with Bash, so the file must be in
 // the work folder when the tool's answer comes back; turn 3 fetches a control page on the listed host (it must go
@@ -28,14 +28,43 @@ const GET = 'mcp__inhouse__library_get'
  * The first `file_id` the search's result names: the newest match (the spec deletes its upload when it ends, but a
  * repeat on the same deployment may still have one of the same bytes live).
  */
-function fileIdIn(r: MessagesRequest): string {
-  const b = resultBlock(r, ID.search)
+function fileIdIn(r: MessagesRequest, search: string = ID.search): string {
+  const b = resultBlock(r, search)
   const id = resultText(b ?? {}).match(/f_[A-Za-z0-9_-]{22}/)?.[0]
   if (id === undefined) throw new Error(`the search named no file: "${resultText(b ?? {}).slice(0, 300)}"`)
   return id
 }
 
+/**
+ * The Library delete scenario, for e2e/api/library-delete.spec.ts. The person uploaded a file and asks for it to be
+ * deleted. Turn 0 searches for it; turn 1 calls library_delete with the `file_id` found, as the only call in its reply,
+ * so the runner defers it and the run ends waiting on the card; once the person answers, the SDK runs the call again
+ * and turn 2 says what it returned (deleted on Delete, nothing on Keep).
+ */
+export const LIBRARY_DELETE_SCENARIO = 'library-delete'
+// No word of the other scenario's file name: its search must never find this file, nor this one's that.
+export const LIBRARY_DELETE_FILE_NAME = 'retired-supplier-sheet.csv'
+/** What the turn after the resume says: this, then the call's result text. */
+export const LIBRARY_DELETE_REPLY = 'The delete tool said:'
+const DELETE = 'mcp__inhouse__library_delete'
+const DEL = { search: 'toolu_scripted_libdel_search', delete: 'toolu_scripted_libdel_delete' } as const
+
 export const LIBRARY_SCENARIOS: Record<string, Scenario> = {
+  [LIBRARY_DELETE_SCENARIO]: {
+    turns: [
+      { content: [{ type: 'tool_use', id: DEL.search, name: SEARCH, input: { query: 'retired supplier sheet', type: 'CSV' } }], expect: isMainLoop },
+      {
+        content: [],
+        contentFor: (r) => [{ type: 'tool_use', id: DEL.delete, name: DELETE, input: { file_ids: [fileIdIn(r, DEL.search)] } }],
+        expect: resultIs(DEL.search, false, LIBRARY_DELETE_FILE_NAME),
+      },
+      {
+        content: [{ type: 'text', text: LIBRARY_DELETE_REPLY }],
+        contentFor: (r) => [{ type: 'text', text: `${LIBRARY_DELETE_REPLY} ${resultText(resultBlock(r, DEL.delete) ?? {}).slice(0, 300)}` }],
+        expect: resultIs(DEL.delete, false),
+      },
+    ],
+  },
   [LIBRARY_GET_SCENARIO]: {
     turns: [
       { content: [{ type: 'tool_use', id: ID.search, name: SEARCH, input: { query: 'price list', type: 'CSV' } }], expect: isMainLoop },
