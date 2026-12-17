@@ -48,6 +48,8 @@ export const SCRIPT_WORDS = {
   unknownTool: 'There is no such write tool, so nothing was asked or sent.',
   untrusted: "That tool isn't one Inhouse trusts with other tools' data, so a script can't propose a write to it. Nothing was asked or sent.",
   invalidArgs: 'The details of that write aren\'t valid, so nothing was asked or sent.',
+  /** A proposal that only asks a tool for its input schema: a script proposes writes, and the tool itself answers that. */
+  schemaAsk: "A script can't ask a tool for its input schema. Call the tool itself, outside a script, to read it, then propose the write with its real arguments. Nothing was asked or sent.",
   tooManyRecords: `The script proposed changes to more than ${SCRIPT_PROPOSALS_MAX.records} records in all, so none of them was asked or sent. Propose fewer at once.`,
   note: 'Writes the script proposed. None ran inside the script: each went to Inhouse\'s approvals like a write tool call, and its status says where it stands.',
 } as const
@@ -167,6 +169,7 @@ export async function requestProposals(
     const c = await connectedCall(once, run, p.tool, p.args)
     if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
     if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
+    if ('described' in c) { refuse('refused', SCRIPT_WORDS.schemaAsk); continue }
     if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
     connections = c.connections
     asked.push({ i, proposed: c.proposed })
