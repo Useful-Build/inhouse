@@ -304,7 +304,10 @@ export const STATES: UiState[] = [
     name: 'act-quiet-day-off', scenario: 'Quiet day', hash: '#/today', ready: 'None need you.', a11y: true,
     settings: { 't:check_off': 'gorgias' },
     act: async page => {
-      await expect(page.locator('[data-receipt-off=gorgias]')).toContainText('Off for this check')
+      const off = page.locator('[data-receipt-off=gorgias]')
+      await expect(off).toContainText('Off for this check')
+      // The row is at the foot of the receipt, below the first screen: bring it into the shot.
+      await off.scrollIntoViewIfNeeded()
       await pointerAway(page)
     },
   },
