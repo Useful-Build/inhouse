@@ -26,6 +26,8 @@ export type CheckReportFacts =
     unread: readonly string[]
     /** The tools it couldn't read at all, each with why when the hub said why ("Paused in Tools"). */
     skipped?: readonly { name: string; note: string | null }[]
+    /** The connected tools an Admin switched off for the check, by name: it never tried to read them. */
+    off?: readonly string[]
     leads?: readonly CheckReportLead[]
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
@@ -82,6 +84,8 @@ export function checkReport(f: CheckReportFacts): string {
     ].join('\n'))
     blocks.push('Cards an earlier check found there stay on Today.')
   }
+  const off = f.off ?? []
+  if (off.length > 0) blocks.push(`${list(off)} ${off.length === 1 ? 'is' : 'are'} switched off for this check.`)
   if (leads.length > 0) blocks.push(['Worth a look:', ...leads.map(l => `- ${l.question} ${plainWords(l.fact)}`)].join('\n'))
   if (f.overtaken === true) blocks.push("A newer check finished before this one, so Today shows that check's cards.")
   return blocks.join('\n\n')

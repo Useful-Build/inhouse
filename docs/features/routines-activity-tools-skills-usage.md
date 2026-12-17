@@ -77,6 +77,42 @@ Routines: details and actions
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
+Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17)
+  Path:     `PUT /api/settings/brand/t:check_off` (route 10); the store check's next slot; Today's receipt; the Routines row
+  Selector: Today's clear-day receipt: `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for
+            this check"); the store check's Routines row logos
+  Expected: an Admin can leave connected tools out of the built-in store check without pausing them for tasks: the
+            brand setting `t:check_off` holds the tools' names joined by a newline (`stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; unset, empty or a reset means the check reads everything), only
+            an Admin can change it (a Member's write is 403), and Shopify can't be named (400): the check is the
+            store's, and a check without it would clear the store's figures; each slot keeps the tools switched off
+            when it was made (`submit_json.toolsOff`, a scheduled slot and a Run now alike), and before its first
+            submit the tick reads the hub's connections once and adds every connection of those tools, anyone's, as
+            `connectionsOff` (sorted, kept on the slot), so the turn can't list or call them and a re-submit sends
+            the same payload whatever the setting or the hub says by then; a hub that can't list the connections
+            holds the slot back (three tries, then refused) and never starts the turn with the tools readable; the
+            run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
+            cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
+            skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run
+            left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
+            off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
+            tool the brand still has connected as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
+            the shown run's slot), the running check's rows leave it out, and the run's report says "Stripe is
+            switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
+            before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
+            switched off now
+  Covered:  shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
+            the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
+            server/routines/tools-off.test.ts (the slot's list, the same list across a re-submit, a hub that can't
+            answer, a Run now, a team routine, and the BrandAgent's turn and grant carrying it),
+            hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
+            server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
+            skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
+            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, the running check's rows, the
+            receipt's rows), src/screens/today/scenes/Clear.test.ts
+  Gaps:     no screen sets it yet (the routine sheet's "Reads" list and the agent's switch follow); no browser spec
+            and no demo scene shows the receipt row
+
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the

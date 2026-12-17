@@ -6,22 +6,35 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { SubmitSettings } from './brand.ts'
 import { endTaskId, slotChatId, slotClientKey } from './keys.ts'
 import { outputFormatOf, routinePrompt } from './prompts.ts'
+import { RESULT_HANDLERS } from './results.ts'
 import type { NewSlot, RoutineRow } from './rows.ts'
 
 /** `submit_json`: every field the submit sends besides the text, the chat and the key. */
 export interface StoredSubmit extends SubmitSettings {
   priority: 'next'
   outputFormat?: OutputFormat
+  /** The tools the routine's kind left out when the slot was made (results.ts `toolsOff`), by name; absent for none. */
+  toolsOff?: string[]
+  /**
+   * Their connections' hub accounts, sorted: the one field added after the slot is made, once, before its first submit
+   * (tick.ts `pinConnectionsOff`, which alone can ask the hub), so every re-submit still sends the same payload.
+   */
+  connectionsOff?: string[]
 }
+
+/** The tools a routine's kind leaves out now (its result handler's word); none for a kind that leaves out nothing. */
+export const toolsOffNow = async (db: D1Database, kind: string): Promise<readonly string[]> =>
+  (Object.hasOwn(RESULT_HANDLERS, kind) ? await RESULT_HANDLERS[kind].toolsOff?.(db) : undefined) ?? []
 
 export const END_KIND = 'routine-end'
 
 export async function renderSlot(
   r: RoutineRow, settings: SubmitSettings,
   s: Pick<NewSlot, 'slot_key' | 'kind' | 'local_date' | 'local_time' | 'tz' | 'due_at_ms' | 'deadline_ms' | 'state' | 'reason' | 'requested_by' | 'claimed_at_ms'>,
+  toolsOff: readonly string[],
 ): Promise<NewSlot> {
   const outputFormat = outputFormatOf(r.kind)
-  const stored: StoredSubmit = { ...settings, priority: 'next', ...(outputFormat ? { outputFormat } : {}) }
+  const stored: StoredSubmit = { ...settings, priority: 'next', ...(outputFormat ? { outputFormat } : {}), ...(toolsOff.length > 0 ? { toolsOff: [...toolsOff] } : {}) }
   return {
     ...s,
     routine_id: r.id,
@@ -35,12 +48,17 @@ export async function renderSlot(
   }
 }
 
-/** The submit a stored slot sends: as `m_system`, with its end task (seam B). */
+/**
+ * The submit a stored slot sends: as `m_system`, with its end task (seam B). A slot that leaves tools out is never sent
+ * before their connections are on it: a turn started without them could read a tool an Admin switched off.
+ */
 export function submitOf(slot: { slot_key: string; chat_id: string; client_key: string; prompt_text: string; submit_json: string }): InternalSubmit {
   const s = JSON.parse(slot.submit_json) as StoredSubmit
+  if (s.toolsOff !== undefined && s.toolsOff.length > 0 && s.connectionsOff === undefined) throw new Error('submitOf: the slot leaves tools out but holds no connections for them yet')
+  const off = s.connectionsOff ?? []
   return {
     chatId: slot.chat_id,
-    input: { clientTurnKey: slot.client_key, text: slot.prompt_text, priority: s.priority, model: s.pickerId, attachments: [] },
+    input: { clientTurnKey: slot.client_key, text: slot.prompt_text, priority: s.priority, model: s.pickerId, attachments: [], ...(off.length > 0 ? { connectionsOff: off } : {}) },
     by: { kind: 'service', memberId: SYSTEM_MEMBER_ID },
     model: s.model, pickerId: s.pickerId, effort: s.effort, sideModel: s.sideModel, maxTurns: s.maxTurns, webFetchDomains: s.webFetchDomains,
     webSearch: s.webSearch === true,

@@ -10,6 +10,7 @@ import type { ConnectGateway } from '../../hub/index/contract.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { hashId, slotKeyOfEndTask } from './keys.ts'
+import { toolsOffOf } from './tools-off.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import type { EndSlot, ResultOutput } from './results.ts'
 import { slotLine } from './rows.ts'
@@ -43,9 +44,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   const now = ctx.nowMs
   const slot = await db.prepare(
     `SELECT s.slot_key, s.routine_id, s.run_id, s.chat_id, s.kind, s.local_date, s.local_time, s.claimed_at_ms, s.state, s.creator_id, s.requested_by,
-        r.kind AS routine_kind
+        s.submit_json, r.kind AS routine_kind
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.slot_key = ?`,
-  ).bind(slotKey).first<EndSlot & { run_id: string | null; chat_id: string; routine_kind: string }>()
+  ).bind(slotKey).first<EndSlot & { run_id: string | null; chat_id: string; routine_kind: string; submit_json: string }>()
   if (!slot) {
     // Gone to retention, or never made: nothing to land on. Logged loud; the task ends.
     console.error({ event: 'routine_end_no_slot' })
@@ -53,7 +54,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run(slot, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
+    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
   const failure = end.failure ?? out.failure ?? null

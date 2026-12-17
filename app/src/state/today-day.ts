@@ -104,6 +104,16 @@ export function toolName(ctx: Ctx, key: string): string {
   return own?.name ?? NAMES[key] ?? key.charAt(0).toUpperCase() + key.slice(1)
 }
 
+/**
+ * The tools an Admin had switched off for the shown check, for its receipt ("Stripe: off for this check"): those the
+ * brand still has connected, since one removed since has nothing left to say.
+ */
+export function offTools(ctx: Ctx): { tool: string; name: string }[] {
+  const { readable, stopped } = vendorTools(ctx)
+  const connected = new Set([...readable, ...stopped].map(t => t.vendor))
+  return (ctx.data.todayScene.offTools ?? []).filter(t => connected.has(t.tool)).map(t => ({ tool: t.tool, name: toolName(ctx, t.tool) }))
+}
+
 /** Every tool the shown check couldn't read at all; from an older server, the one it names with its status card. */
 export function skippedTools(ctx: Ctx): TodaySkippedTool[] {
   const { skippedTools: list, skippedTool: one } = ctx.data.todayScene

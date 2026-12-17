@@ -4,6 +4,7 @@ import type { PickCard } from '../../shared/contract/picks'
 import { STARTERS, STARTER_TOOLS } from '../../shared/picks'
 import type { TodayReceiptRow } from '../../shared/contract/today'
 import { CHECK_TOOLS, PROBLEM_KINDS, unitOf, unitParts, type UnitKey } from '../../shared/contract/today-kinds'
+import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table'
 import { daysBefore, fmtNearDay, type Display } from '../lib/format'
 import type { Instant } from '../agent/types'
 import type { Ctx } from './derive'
@@ -87,7 +88,9 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
     const what = mine.map(s => lower(s.label)).join(', ')
     return { tool, name: toolName(ctx, tool), note: state === 'reading' ? `reading ${what}` : what, state }
   })
-  const skipped = vendorTools(ctx).stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor)).map((t): CheckingTool => ({
+  // A tool switched off for the check isn't skipped: the check never meant to read it.
+  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  const skipped = vendorTools(ctx).stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor) && !off.includes(t.vendor)).map((t): CheckingTool => ({
     tool: t.vendor, name: t.name, state: 'skipped',
     note: t.paused ? 'Paused, skipped' : t.lost === 'down' ? "Isn't answering, skipped" : admin ? 'Sign-in expired, skipped' : 'Skipped, an admin needs to reconnect it',
   }))

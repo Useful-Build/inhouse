@@ -76,6 +76,14 @@ describe('a run with a result (failure 2)', () => {
     expect(text.endsWith("A newer check finished before this one, so Today shows that check's cards.")).toBe(true)
   })
 
+  test('names the tools switched off for the check, as off and never as unread', () => {
+    const one = result({ cards: [], off: ['Stripe'] })
+    expect(one).toBe('I checked Shopify. Nothing needs you today.\n\nStripe is switched off for this check.')
+    expect(result({ cards: [card('One')], off: ['Stripe', 'Klaviyo'], unread: ['refunds'] }).split('\n\n').slice(2)).toEqual([
+      "I couldn't read:\n- Refunds", 'Cards an earlier check found there stay on Today.', 'Stripe and Klaviyo are switched off for this check.',
+    ])
+  })
+
   test("an older run, whose cards weren't kept with it, says how many it found and why they aren't listed", () => {
     expect(result({ cards: null, found: 3 })).toBe("I checked Shopify and found 3 things for Today.\n\nThis check ran before reports listed each card, so they aren't listed here.")
     expect(result({ cards: null, found: 0 })).toBe('I checked Shopify. Nothing needs you today.')

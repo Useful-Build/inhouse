@@ -28,7 +28,9 @@ Today: the page frame and header (Today and New Task redesign)
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
             2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
             Tools"). The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
-            serves it on `GET /api/today`. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
+            serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
+            clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
+            `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
             live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
@@ -315,7 +317,9 @@ Today: more tools than the store (product contract)
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
-            the cards it didn't find again. A stopped run stores the source it was reading and the ones it read
+            the cards it didn't find again. A tool switched off for the run (the slot's `toolsOff`, served as
+            `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
+            leave (docs/features/routines-activity-tools-skills-usage.md, "the tools the store check reads"). A stopped run stores the source it was reading and the ones it read
             before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
             it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
             the Sales figure): none until that date's figures are read, none under a 10% move, the model's dropped.
