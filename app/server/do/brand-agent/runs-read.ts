@@ -24,6 +24,7 @@ import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
+import { HIDDEN_TURN_SOURCES } from '../../../shared/server-turn-text.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
 import { capUtf8, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
@@ -76,6 +77,8 @@ export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
   return openRuns(sql, chatIds).map(asActive)
 }
 
+const HIDDEN_SOURCES: ReadonlySet<string> = new Set(HIDDEN_TURN_SOURCES)
+
 /**
  * Route 24's steps summaries, read in the same call as its runs: the runs must be read before the page (a turn flushed in
  * between is then in one or both), so the page's ids aren't known yet. Instead: each turn of the chat in the scope whose
@@ -98,9 +101,9 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
   let held = 0
   for (const t of turns) {
     if (held >= rows) break
-    // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn starts with the
-    // resume row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
-    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (t.source === 'question' ? 1 : 0)
+    // Only its rows below the cursor are on this page (a turn can run past it). A question's resume turn or a check-back
+    // starts with its own row, which no page shows (db/chats.ts `SHOWN`): it holds one less.
+    held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (HIDDEN_SOURCES.has(t.source ?? '') ? 1 : 0)
     try {
       const trace = traceOf(sql, t.turn_id, scope, nowMs)
       if (trace) out[t.turn_id] = stepsSummaryOf(trace)

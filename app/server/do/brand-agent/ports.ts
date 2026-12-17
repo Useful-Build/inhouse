@@ -6,6 +6,7 @@
 import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { ConnectionWriteTools } from './write-tools.ts'
+import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
@@ -492,6 +493,12 @@ export interface BrandAgentRpc {
    * own saves are (its `file` event, the Library's change). False when the turn is no longer open.
    */
   emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean>
+  /**
+   * `check_back`: this turn asks for its chat to be opened again in `minutes`, to read a job's status (check-back.ts).
+   * One waits per chat, three in a row at most, never from a routine's run or a long job's step. Throws on a time or
+   * note outside the tool's own bounds.
+   */
+  checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer>
   /**
    * Lists a route or a tool changed (after its 2xx or its success): the sockets' `changed` notice, the person lists to
    * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped.

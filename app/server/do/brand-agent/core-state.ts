@@ -24,7 +24,7 @@ import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
 import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
-import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
+import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
 import { takeReserved } from './prestart-hold.ts'
@@ -34,7 +34,7 @@ import { SPEED_SWITCHES } from '../../speed-switches.ts'
 export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve']>>
 
 export abstract class AgentCoreState extends AgentCoreStatics {
-  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
+  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source'] }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
   protected readonly d: CoreDeps
   protected readonly sql: SqlStorage
@@ -399,6 +399,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   /** Hooks run in `storeFinal`'s synchronous step, after `onFinal` (asks.ts schedules its turn-end task). */
   protected readonly finalHooks: ((t: TurnRow) => void)[] = []
+  /** Hooks run in the admission's synchronous step, for a person's own new message only (never a retried send). */
+  protected readonly personMessageHooks: ((chatId: string) => void)[] = []
 
   /**
    * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a

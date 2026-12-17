@@ -1218,10 +1218,15 @@ Tools: connected by address (Stage 1 M4; the server side)
             name; S-24: a tool's `outputSchema` is never judged, so a rich one doesn't reject it; a parameter's own
             description has no length cap); a name listed twice keeps its first tool, a list past 500 tools or 2 MiB is
             stored up to that (confirmed tools first, then the other held tools, then by name; the rest counted in
-            `notStored`) instead of refused; the agent's list of connected write tools names at most 200 tools and 512
-            KiB at a time (one tool a connection a round, each connection's switched-On tools first and by name, so no
-            connection crowds out another; what is left out is logged `actions_write_tools_cut` and still resolves when
-            called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
+            `notStored`) instead of refused; the agent's list of connected write tools gives at most 200 tools and 512
+            KiB their whole entries (one tool a connection a round, each connection's switched-On tools first and by
+            name, so no connection crowds out another), and lists every tool past that short, in 1 MiB more: its name,
+            its connection, whether it is On or needs approval, the first 200 bytes of its own description and an open
+            schema, so the agent still finds it (a small entry stays whole); calling any connected write tool with
+            only `{"input_schema": true}` answers its full description and input schema and sends, asks and admits
+            nothing, which is how the agent reads a short entry's arguments before the real call (a script's proposal
+            of that is refused); the counts are logged `actions_write_tools_cut` (`short`, and `leftOut` for a tool
+            past both rooms, which still resolves when called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
             together, half the Workers RPC limit (connections in account id order, each whole while it fits; one past
             it is still listed, each tool by its name and ids, with the hub's words "Only this tool's name is listed..."
             and an open schema, logged `connection_list_cut`; a list for one name is never cut), so a brand's 20

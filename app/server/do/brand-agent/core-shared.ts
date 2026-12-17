@@ -234,8 +234,8 @@ export interface Extra {
   onEnd?: OnEnd
   resume?: Resume & { parkedTurnId: string }
   job?: JobSubmit
-  /** An action's result told to the agent (asks.ts, key `act_<id>`). */
-  source?: 'action'
+  /** An action's result told to the agent (asks.ts, key `act_<id>`), or a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`). */
+  source?: 'action' | 'check_back'
 }
 
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */

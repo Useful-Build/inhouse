@@ -280,7 +280,8 @@ export interface AsksParts {
   now: () => number
 }
 
-const RETRY_REFUSALS = new Set(['paused', 'draining', 'queue_full', 'budget_busy', 'waiting_answer'])
+/** The refusals of a submit that pass by themselves: the turn is sent again later (a check-back's too, check-back.ts). */
+export const RETRY_REFUSALS: ReadonlySet<string> = new Set(['paused', 'draining', 'queue_full', 'budget_busy', 'waiting_answer'])
 
 /** BrandAgent's side of N14. Stateless: everything lives in the object's SQLite and in D1, so one is built per call. */
 export class Asks {
