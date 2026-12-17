@@ -14,6 +14,11 @@ import type { McpManifest } from './types'
 export const HIGGSFIELD_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.higgsfield.ai/mcp',
   settings: {},
+  // Link hosts (https://higgsfield.ai/creator-hub/help-center/getting-started/official-higgsfield-platforms and
+  // https://higgsfield.ai/enterprise-help-center/platform/integrations, read 2026-12-17): the web app, "the only place to
+  // sign in, generate", where a connected agent's media shows in Assets; `open.higgsfield.ai` (API keys),
+  // `docs.higgsfield.ai` and the endpoint's host are not the app, so not listed.
+  linkHosts: ['higgsfield.ai'],
   tools: {},
   mediaHosts: ['prod-ai-cmo.s3.amazonaws.com'],
   mediaFields: {

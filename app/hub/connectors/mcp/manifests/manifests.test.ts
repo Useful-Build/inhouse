@@ -80,7 +80,7 @@ describe('where a server\'s pictures and videos are', () => {
     expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
     // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
     expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
-      endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {},
+      endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
       mediaHosts: ['prod-ai-cmo.s3.amazonaws.com'],
       mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'] },
     })
@@ -162,6 +162,7 @@ describe('the catalog\'s manifests', () => {
     expect(MANIFESTS.filter(m => m.linkHosts !== undefined).map(m => [new URL(m.endpoint).hostname, m.linkHosts])).toEqual([
       ['mcp.klaviyo.com', ['www.klaviyo.com']], ['mcp.notion.com', ['app.notion.com']], ['mcp.linear.app', ['linear.app']], ['mcp.airtable.com', ['airtable.com']],
       ['mcp.canva.com', ['www.canva.com']], ['mcp.mailchimp.com', ['*.admin.mailchimp.com']], ['mcp.gorgias.com', ['*.gorgias.com']], ['mcp.stripe.com', ['dashboard.stripe.com']],
+      ['mcp.higgsfield.ai', ['higgsfield.ai']],
     ])
   })
 
@@ -179,6 +180,18 @@ describe('the catalog\'s manifests', () => {
     expect(toolLinksOf(null, [issue])).toEqual([])
     expect(toolLinksOf({ endpoint: 'https://mcp.example.com/mcp', settings: {}, tools: {} }, [issue])).toEqual([])
     expect(toolLinksOf(linear, [])).toEqual([])
+  })
+
+  it('a media address is never a tool link: no reviewed link host covers any media host, and one listed by a slip is still refused', () => {
+    const media = MANIFESTS.flatMap(m => m.mediaHosts ?? [])
+    expect(media.length).toBeGreaterThan(0)
+    for (const m of MANIFESTS) for (const h of media) expect(isLinkHost(h, m.linkHosts ?? []), `${m.endpoint} ${h}`).toBe(false)
+    const signed = 'https://files.studio.example.com/runs/7/1.png?X-Amz-Expires=7200&X-Amz-Signature=ab12'
+    const page = 'https://app.studio.example.com/runs/7'
+    // The wildcard covers both, so only the media rule stands between the signed address and a link.
+    const slip: McpManifest = { endpoint: 'https://mcp.example.com/mcp', settings: {}, tools: {}, linkHosts: ['*.studio.example.com'], mediaHosts: ['files.studio.example.com'] }
+    expect(toolLinksOf({ ...slip, mediaHosts: undefined }, [signed, page])).toEqual([signed, page])
+    expect(toolLinksOf(slip, [signed, page])).toEqual([page])
   })
 
   it('every manifest that pins workspace or OAuth scopes is listed as sign-in-only for the connect screen', () => {

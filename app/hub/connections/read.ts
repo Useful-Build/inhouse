@@ -42,8 +42,7 @@ import type { ObjectOpContext } from './hooks'
 import { callable, callFresh, refreshIfStale, shouldRefreshForRead } from './snapshot'
 import { shownNow } from './defaults'
 import { cutConnectionAnswer } from '../registry/cut'
-import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
-import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS, mediaOf } from './media'
+import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
@@ -193,9 +192,8 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
   // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
   // the server sent), and a script's read (above) carries none (a script's output is not a tool's answer).
-  const { links } = res.value
-  const media = res.value.isError ? null : mediaOf(manifestFor(r.binding.destinations?.mcp ?? '', await loadManifests()), tool.name, answer)
-  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== null ? { media } : {}) })
+  const { links, media } = res.value
+  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== undefined ? { media } : {}) })
 }
 
 const ReadSetSchema = z.strictObject({
