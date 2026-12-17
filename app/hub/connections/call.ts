@@ -33,7 +33,7 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
 import { keepServerIcon } from './icon'
@@ -72,8 +72,9 @@ export type CallOutcome =
   /** `structured`: the answer's `structuredContent`, a JSON object, when it carried one. */
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
+  /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -550,7 +551,8 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+      const links = toolLinksOf(manifest, out.urls)
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

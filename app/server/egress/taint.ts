@@ -177,10 +177,13 @@ async function hmac(hashKey: string, input: string): Promise<Uint8Array> {
 }
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
 
-/** First 16 bytes of HMAC-SHA-256(hashKey, `egress-taint/v1\0` + token) as 32-char lowercase hex. */
-export async function digestToken(hashKey: string, token: string): Promise<string> {
-  return hex((await hmac(hashKey, `${DIGEST_DOMAIN}${token}`)).subarray(0, 16))
+/** First 16 bytes of HMAC-SHA-256(hashKey, `domain` + value) as 32-char lowercase hex: the form every digest column here holds. */
+export async function keyedDigest(hashKey: string, domain: string, value: string): Promise<string> {
+  return hex((await hmac(hashKey, `${domain}${value}`)).subarray(0, 16))
 }
+
+/** `keyedDigest` under `egress-taint/v1\0`: a token's digest in `egress_taint` and `connection_tokens`. */
+export const digestToken = (hashKey: string, token: string): Promise<string> => keyedDigest(hashKey, DIGEST_DOMAIN, token)
 
 /**
  * A filter's key: HMAC-SHA-256(hashKey, `egress-taint-file/v2\0` + its sorted digests joined by `,`) as 64-char hex. It

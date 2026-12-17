@@ -9,6 +9,8 @@ import { classes, type McpManifest } from './types'
 export const NOTION_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.notion.com/mcp',
   settings: {},
+  // Link hosts (https://developers.notion.com/reference/page, read 2026-12-17): a page's `url` is `https://app.notion.com/p/...`; its `public_url` on `*.notion.site` is a published site, so not listed.
+  linkHosts: ['app.notion.com'],
   tools: classes({
     read: [
       'notion-search', 'notion-connector-search', 'notion-fetch', 'notion-list-pages', 'notion-list-page-backlinks',

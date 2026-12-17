@@ -5,5 +5,7 @@ import type { McpManifest } from './types'
 export const CANVA_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.canva.com/mcp',
   settings: {},
+  // Link hosts (https://www.canva.dev/docs/connect/api-reference/designs/get-design/, read 2026-12-17): a design's `edit_url` and `view_url`; `*.my.canva.site` is a published site, so not listed.
+  linkHosts: ['www.canva.com'],
   tools: {},
 }

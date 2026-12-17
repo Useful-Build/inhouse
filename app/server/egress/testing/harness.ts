@@ -85,6 +85,8 @@ export async function harness(over: Partial<EgressDeps> = {}, grant: RunGrant = 
     // No address carries a tracked token: a test of the answer-side link check passes its own (answer-links.test.ts).
     answerUrlLeaks: async () => false,
     typedLinks: async () => [],
+    // No tool link is recorded: a test of them passes its own store (tool-links.test.ts).
+    toolLinks: { record: async () => ({ recorded: 0, refused: 0 }), recorded: async () => new Set<string>() },
     files: undefined as unknown as EgressDeps['files'],
     newFileId: () => `f_${String(++n).padStart(22, '0')}`,
     mcp,

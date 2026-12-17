@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_CAPS } from './contract.ts'
 
 const id = z.string().min(1).max(200)
@@ -178,7 +179,7 @@ export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])

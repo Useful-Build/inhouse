@@ -89,6 +89,7 @@ export const NOTES: Readonly<Record<string, Note>> = {
   tool_connections: { holds: 'The brand\'s tools connected by address: their state, the name and description an Admin gave them, and whose a personal one is (a row not yet told is named to no one)', personal: 'The owner\'s member id, on a personal connection (left out of Export everything)', retention: 'Kept while the deployment lives; a removed one is kept as a marker', deletion: 'Kept: the owner id is pseudonymous once the member row is' },
   tool_connection_tools: { holds: 'The tool names and review state of each tool connected by address', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
   connection_tokens: { holds: 'Keyed digests of values a connected tool returned, for the leak check', personal: 'None', retention: '7 days', deletion: 'Kept: no member id; removed after 7 days' },
+  chat_tool_links: { holds: 'Keyed digests of the links a connected tool returned in a chat, so an answer can keep them clickable', personal: 'None', retention: '7 days', deletion: 'Kept: no member id; removed after 7 days, or with the connection' },
   privacy_requests: { holds: 'Shopify privacy requests and their status', personal: 'Shopify customer and order IDs while open', retention: 'Request record kept while the deployment lives; customer and order IDs cleared on close', deletion: 'Kept: no team member ID' },
 }
 

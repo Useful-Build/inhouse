@@ -119,6 +119,17 @@ describe('a connection call through the ready gateway', () => {
     expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: false, error: { code: 'result_too_large', message: `result too large: notes_search; ${CONNECTION_TOO_LARGE}` } })
   })
 
+  it('the cap is on the answer alone: one cut to the cap keeps its tool links and passes; over the cap it is refused with them too', async () => {
+    const links = Array.from({ length: 64 }, (_, i) => `https://app.example.com/notes/${String(i).padStart(4, '0')}?sig=${'a'.repeat(1900)}`)
+    const answer = (text: string): ConnectionReadAnswer => ({ texts: [text], dropped: 0 })
+    const fits = 'x'.repeat(MAX_RESULT_BYTES - new TextEncoder().encode(JSON.stringify(answer(''))).byteLength)
+    expect(new TextEncoder().encode(JSON.stringify(answer(fits))).byteLength).toBe(MAX_RESULT_BYTES)
+    const { reads } = fakeConnections([], () => ({ ok: true, value: { ...answer(fits), links } }))
+    expect(await callReadyTool(deps(reads), scope, 'notes_search', {})).toEqual({ ok: true, value: { data: { ...answer(fits), links } } })
+    const over = fakeConnections([], () => ({ ok: true, value: { ...answer(`${fits}x`), links } }))
+    expect(await callReadyTool(deps(over.reads), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'result_too_large' } })
+  })
+
   it('without a connections half, any other name is unknown_tool, as before', async () => {
     expect(await callReadyTool(deps(), scope, 'notes_search', {})).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })

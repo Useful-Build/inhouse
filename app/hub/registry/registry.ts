@@ -25,8 +25,10 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. The
  * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool
  * ran and answered with an error of its own, and `texts` is that error's text (outside data like any answer).
+ * `links`: the answer's tool links (shared/protocol/tool-links.ts), each a whole value the server sent, on a host its
+ * reviewed manifest names; the product may show one as a link when the assistant writes it exactly.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; bytes?: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number }
 
 /**
  * A read's result. `bytes` (a script's read only): the answer bytes the call read off the wire, retries
@@ -400,7 +402,9 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
     const detail = code === 'result_too_large' ? `${name}; ${CONNECTION_TOO_LARGE}` : code === 'invalid_args' ? refusedArgDetail(name, r.error?.message) : name
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
-  if (new TextEncoder().encode(JSON.stringify(r.value)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
+  // The cap is on what the model reads: the links ride beside the answer (bounded by their own count and length).
+  const { links: _links, ...read } = r.value
+  if (new TextEncoder().encode(JSON.stringify(read)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
   return ok({ data: r.value })
 }
 

@@ -1,7 +1,7 @@
 // The small remark and rehype steps around Streamdown's own: what the old renderer did that GFM does not.
 // Structural types only (the trees are mdast and hast): no unified or unist import, none is a direct dependency.
 
-import { DIAGRAM_LANGUAGE, linkTarget } from './policy'
+import { asRead, DIAGRAM_LANGUAGE, linkTarget, toolLinkTarget } from './policy'
 
 interface Node { type: string; value?: string; children?: Node[]; tagName?: string; properties?: Record<string, unknown>; align?: (string | null)[] }
 
@@ -53,9 +53,6 @@ export function rehypeLowercaseSchemes() {
 
 /** The text of a node and everything inside it. */
 const textOf = (node: Node): string => node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(textOf).join('')
-/** An address as a person reads it: no scheme, no trailing slash, any case. */
-const asRead = (address: string) => address.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
-
 /** Whether an address carries a user name or password: never printed beside a label (a credential, or a host hidden behind one). */
 const hasCredentials = (href: string) => {
   try {
@@ -73,8 +70,9 @@ const hasCredentials = (href: string) => {
  * this step only then), and never one with a user name or password (a bare address is the agent's own text and shows as
  * written). Runs before the sanitizer step, which would
  * drop the address; any other blocked destination (`mailto:`, `#note`, a relative path) is left to it, as before.
+ * A tool link (`toolLinks`, policy.ts `toolLinkTarget`) is a link the chat opens, so it is left as it is.
  */
-export function rehypeBlockedLinkAddress({ linkHosts }: { linkHosts: readonly string[] }) {
+export function rehypeBlockedLinkAddress({ linkHosts, toolLinks = [] }: { linkHosts: readonly string[]; toolLinks?: readonly string[] }) {
   return (tree: Node) => {
     const walk = (node: Node) => {
       if (!node.children) return
@@ -84,7 +82,7 @@ export function rehypeBlockedLinkAddress({ linkHosts }: { linkHosts: readonly st
         const href = child.properties?.href
         if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return [child]
         const label = textOf(child)
-        if (linkTarget(href, 'chat', linkHosts, label)) return [child]
+        if (linkTarget(href, 'chat', linkHosts, label) || toolLinkTarget(href, 'chat', toolLinks, label)) return [child]
         const kept = child.children ?? []
         return asRead(label) === asRead(href) || hasCredentials(href) ? kept : [...kept, { type: 'text', value: ` (${href})` }]
       })

@@ -2,7 +2,8 @@
 // `assistant` message's text blocks become `part`s, its `tool_use` blocks `step`s (labels below); a subagent's own
 // messages (`parent_tool_use_id` set) give steps only, never parts of the answer; `result` and every other SDK message
 // type are ignored. The outcome map turns a `finished` or `failed` event into the turn's outcome.
-import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
+import { LINKS_CHECKED, TOOL_LINKS } from '../../../shared/answer-links.ts'
+import { TOOL_LINKS_MAX, toolLinkShape } from '../../../shared/protocol/tool-links.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type HelperWork, type TurnFailure } from '../../../shared/contract/runs.ts'
 import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
@@ -17,7 +18,7 @@ import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
  * `startsHelper`: the main agent's `Agent` call that started a helper the chat can show, with its name and work.
  */
 export type MappedBlock =
-  | { kind: 'text'; text: string; linksChecked?: true }
+  | { kind: 'text'; text: string; linksChecked?: true; toolLinks?: string[] }
   | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string; parentToolUseId?: string; helperId?: string; startsHelper?: StartedHelper }
 
 /** A helper as the chat shows it: the main agent's own words for it (cleaned and cut) and what it does (its kind word). */
@@ -295,6 +296,15 @@ function startedHelper(block: Record<string, unknown>): StartedHelper | undefine
   return work === undefined || name === null ? undefined : { helperId: block.id, name, work }
 }
 
+/**
+ * The egress's stamp of a checked text's tool links (egress/answer-links.ts), held to its own shape again: a list of
+ * addresses that each keep the link rule as written, at most `TOOL_LINKS_MAX`. Anything else is no stamp.
+ */
+function stampedToolLinks(stamp: unknown): string[] {
+  if (!Array.isArray(stamp) || stamp.length > TOOL_LINKS_MAX) return []
+  return stamp.every((l): l is string => typeof l === 'string' && toolLinkShape(l) === l) ? stamp : []
+}
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -308,7 +318,9 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     if (!isRecord(block)) continue
     // The egress's mark on a text it checked for leaking addresses (egress/answer-links.ts); only exactly `true` counts.
     if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
-      out.push({ kind: 'text', text: block.text, ...(block[LINKS_CHECKED] === true ? { linksChecked: true as const } : {}) })
+      const checked = block[LINKS_CHECKED] === true
+      const toolLinks = checked ? stampedToolLinks(block[TOOL_LINKS]) : []
+      out.push({ kind: 'text', text: block.text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
     }
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.

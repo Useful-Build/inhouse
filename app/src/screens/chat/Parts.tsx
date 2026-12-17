@@ -89,7 +89,7 @@ export type LiveBlock = { turnId: string; block: number }
  * on the log itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
  * While live the thread sets that itself (its status line says `words`), so a batch of words never redraws the thread.
  */
-function TextPart({ id, chat, text, live, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
+function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; toolLinks?: readonly string[]; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const liveText = useLiveBlock(live === undefined ? undefined : chat, live?.turnId, live?.block)
   const words = live === undefined ? text : liveText ?? ''
   const { shown, done } = useRevealed(words, animate, chat === undefined ? undefined : { chat, id })
@@ -113,7 +113,7 @@ function TextPart({ id, chat, text, live, linksChecked, animate, streaming, webF
   // never shorter than one line of its text, so the thread never gets shorter for a frame and a view held at the very end
   // (a question pinned) is never pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} toolLinks={coming ? undefined : toolLinks} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
 }
 
@@ -132,7 +132,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
 
   switch (part.type) {
     case 'text':
-      return <TextPart id={id} chat={chat} text={part.text} live={live} linksChecked={part.linksChecked === true} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
+      return <TextPart id={id} chat={chat} text={part.text} live={live} linksChecked={part.linksChecked === true} toolLinks={part.toolLinks} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
 
     case 'table': {
       const t = part.table
