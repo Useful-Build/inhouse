@@ -32,6 +32,7 @@ import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
+import { toolLinkStore } from './tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
@@ -103,7 +104,7 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
 /** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
 const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
 
-function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture): Promise<Response> {
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
@@ -134,8 +135,27 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       d.log({ event: 'egress_taint_capture_failed', route: source.route, error: safeError(err), runner: d.runner })
       return jsonAnswer({ error: 'internal' }, 500)
     }
+    // Only an answer the capture let through to the agent: one refused above never gave the chat its links.
+    if (links !== undefined) await recordToolLinks(d, links)
     return new Response(text, { status: res.status, headers: res.headers })
   })
+}
+
+/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. */
+type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[] }
+
+/**
+ * Records an answer's tool links for the run's chat (tool-links.ts), before the answer goes back: the agent may write
+ * one in its very next text. Never the call's failure: unrecorded, the links just aren't shown as links. Counted, never
+ * the addresses; a failure by its error's name only.
+ */
+async function recordToolLinks(d: EgressDeps, seen: AnswerToolLinks): Promise<void> {
+  try {
+    const got = await d.toolLinks.record(seen.chatId, seen.accountId, seen.links)
+    d.log({ event: 'egress_tool_link', path: 'read', accountId: seen.accountId, recorded: got.recorded, refused: got.refused, runner: d.runner })
+  } catch (err) {
+    d.log({ event: 'egress_tool_link_failed', path: 'read', accountId: seen.accountId, error: safeError(err), runner: d.runner })
+  }
 }
 
 /**
@@ -264,7 +284,8 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
     // connection's part at a time.
     const source = hubCaptureSource(res)
-    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res))
+    const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
+    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
   }
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
@@ -351,6 +372,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // The answer-side link check reads the same taint store the captures write.
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
+    toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.

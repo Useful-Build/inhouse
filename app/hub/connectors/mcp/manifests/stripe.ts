@@ -16,6 +16,8 @@ import { classes, type McpManifest } from './types'
 export const STRIPE_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.stripe.com/',
   settings: {},
+  // Link hosts (https://docs.stripe.com/dashboard/basics, read 2026-12-17): the Dashboard; `buy.stripe.com` and the hosted invoice pages are payment links, so not listed.
+  linkHosts: ['dashboard.stripe.com'],
   tools: classes({
     read: [
       'stripe_api_search', 'stripe_api_details', 'stripe_api_read', 'get_stripe_account_info', 'search_stripe_documentation',

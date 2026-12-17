@@ -8,16 +8,21 @@
 //     reference definition, `//host`, `https:host`);
 //  2. the cleaned text still holds any address the leak check refuses, or the token's encoded form anywhere;
 //  3. a clean source address (no captured token) is removed or changed, so the agent can't give a web search source.
+//  4. a link a connected tool returned in this chat is removed for the ids it carries, or an address that isn't exactly
+//     that link (a path, a query or a fragment added, written another way, recorded in no chat) is kept because it
+//     looks like one.
 // Each answer goes through the `/events/` route as the runner pushes it, and the test reads what the BrandAgent ingests.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { addressCandidates } from '../../shared/answer-links.ts'
-import { LINK_REMOVED } from './answer-links.ts'
+import { toolLinkShape } from '../../shared/protocol/tool-links.ts'
+import { LINK_REMOVED, LINKS_CHECKED, TOOL_LINKS } from './answer-links.ts'
 import { handleEgress } from './index.ts'
 import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
+import { toolLinkStore } from './tool-links.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -149,4 +154,69 @@ describe('failure 3: an address with no captured token is kept as written', () =
       const text = `Order ${t} is late. Their returns page: [returns](${src}), or ${src}.`
       expect(await stored(store, text)).toBe(text)
     })
+})
+
+describe('failure 4: a tool link is kept only as the exact address its tool returned in this chat', () => {
+  const linkWay = fc.constantFrom('query', 'pct', 'path-b64url', 'host-hex', 'fragment')
+  /** What the agent did to the link: nothing, or one small change that still reads as the same place. */
+  const change = fc.constantFrom('', '', '/more', '?next=1', '#note', '&utm=1', '%20')
+  /** Ways of writing it that spell the address out as it is. */
+  const plain = fc.constantFrom('markdown', 'image', 'autolink', 'angle', 'reference')
+
+  async function pushed(store: TaintStore, text: string): Promise<Record<string, unknown>> {
+    const h = await harness({ answerUrlLeaks: (url, as) => store.checkUrl(url, as), toolLinks: toolLinkStore(db, HASH_KEY, () => NOW) })
+    h.rpc.ingestAnswer = { ackSeq: 1, stop: false }
+    const ev = { runId: GRANT.turnId, seq: 1, type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'text', text }] } } } as RunEvent
+    const res = await handleEgress(egressRequest('/events/', { body: { turnId: GRANT.turnId, events: [ev] } }), h.deps, NO_CAPTURE)
+    expect(res.status).toBe(200)
+    const [, events] = h.rpc.callsOf('ingest')[0]!.args as [string, Extract<RunEvent, { type: 'sdk' }>[]]
+    return (events[0]!.message.message as { content: Record<string, unknown>[] }).content[0]!
+  }
+
+  test.prop([token, origin, linkWay, fc.oneof(plain, shape), change, fc.constantFrom('this chat', 'another chat', 'none')], { numRuns: RUNS })(
+    'every address left either passes the leak check or is the recorded link, letter for letter; the stamp names nothing else', async (t, o, w, s, extra, where) => {
+      await db.batch(['egress_taint', 'egress_taint_files', 'chat_tool_links'].map(table => db.prepare(`DELETE FROM ${table}`)))
+      const store = taintStore(db, HASH_KEY, () => NOW)
+      const c = captured(o, t)
+      await store.capture(c.body, c.source)
+      const link = address(w, t)
+      // Preconditions: the address keeps the link shape, and the leak check alone would refuse it.
+      expect(toolLinkShape(link)).toBe(link)
+      expect(await store.checkUrl(new URL(link))).toBe(true)
+      if (where !== 'none') await toolLinkStore(db, HASH_KEY, () => NOW).record(where === 'this chat' ? GRANT.chatId : `${GRANT.chatId}-other`, 'mcp:linear', [link])
+
+      const shown = written(s, `${link}${extra}`)
+      const block = await pushed(store, `Sources: [Trailgear](${SOURCE}). ${shown.text} Done.`)
+      const out = block.text as string
+      const stamp = (block[TOOL_LINKS] ?? []) as string[]
+      expect(block[LINKS_CHECKED]).toBe(true)
+      // The stamp holds the recorded link or nothing, and only a link recorded in this chat.
+      expect(stamp.every(l => l === link)).toBe(true)
+      if (where !== 'this chat') expect(stamp).toEqual([])
+      for (const cand of addressCandidates(out)) {
+        for (const f of cand.forms) {
+          expect(f.url, f.text).not.toBeNull()
+          if (!(await store.checkUrl(f.url!, f.text))) continue
+          // An address the leak check refuses is still there: it can only be the recorded link, spelled exactly.
+          expect(where, f.text).toBe('this chat')
+          expect(f.url!.href, f.text).toBe(link)
+          expect([link, link.replace(/\/$/, '')], f.text).toContain(f.text)
+          expect(stamp).toEqual([link])
+        }
+      }
+      expect(out.startsWith(`Sources: [Trailgear](${SOURCE}). `)).toBe(true)
+    })
+
+  test.prop([token, origin, linkWay, plain], { numRuns: RUNS })('the recorded link, written as it is, is kept and stamped though it carries the record\'s own ids', async (t, o, w, s) => {
+    await db.batch(['egress_taint', 'egress_taint_files', 'chat_tool_links'].map(table => db.prepare(`DELETE FROM ${table}`)))
+    const store = taintStore(db, HASH_KEY, () => NOW)
+    const c = captured(o, t)
+    await store.capture(c.body, c.source)
+    const link = address(w, t)
+    await toolLinkStore(db, HASH_KEY, () => NOW).record(GRANT.chatId, 'mcp:linear', [link])
+    const text = `Filed: ${written(s, link).text} Done.`
+    const block = await pushed(store, text)
+    expect(block.text).toBe(text)
+    expect(block[TOOL_LINKS]).toEqual([link])
+  })
 })

@@ -7,7 +7,9 @@
 //  - the renderer changes (a new Streamdown, a plugin) and draws something the drawn text no longer holds: the property
 //    below fails then, before a review has to find the shape;
 //  - a checked answer draws a blocked link's address after its label, and the text after the link then runs on from
-//    that address: a paste of the two together is granted (found by running the property over checked answers too).
+//    that address: a paste of the two together is granted (found by running the property over checked answers too);
+//  - a tool link (an address the server stamped on a checked answer) draws something the agent never wrote, such as
+//    the host shown after its label, and a paste of it is granted.
 import { fc, it } from '@fast-check/vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -27,8 +29,8 @@ const ENTITY: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', 
 const CHROME = /^(?:Footnotes|↩\d*|Drawing|diagram…)$/
 
 /** Every run of characters (no space in it) the chat draws for `md`. */
-function runsDrawn(md: string, linkHosts: readonly string[], linksChecked = false): string[] {
-  const html = renderToStaticMarkup(createElement(Markdown, { text: md, linkHosts, linksChecked }))
+function runsDrawn(md: string, linkHosts: readonly string[], linksChecked = false, toolLinks: readonly string[] = []): string[] {
+  const html = renderToStaticMarkup(createElement(Markdown, { text: md, linkHosts, linksChecked, toolLinks }))
   return html.replace(INLINE, '').replace(/<[^>]+>/g, '\n').replace(/&(lt|gt|amp|quot|#x27|#39);/g, (_, n: string) => ENTITY[n]!)
     .split(/\s+/).filter(r => r !== '' && !CHROME.test(r))
 }
@@ -36,12 +38,12 @@ function runsDrawn(md: string, linkHosts: readonly string[], linksChecked = fals
 const forms = (run: string) => { const n = run.toLowerCase().replace(/\p{Cf}/gu, ''); return [n, n.replace(/[*_~]/g, '')] }
 /** `decodeURI`, as `linksWrittenIn` reads an address too: the chat draws a blocked link's address percent-encoded. */
 const decodeURIsafe = (run: string) => { try { return decodeURI(run) } catch { return run } }
-/** The runs the chat draws for `md` that the stored text doesn't hold, in an answer checked or not. */
-function missing(md: string, linkHosts: readonly string[]): string[] {
+/** The runs the chat draws for `md` that the stored text doesn't hold, in an answer checked or not; `toolLinks`: its stamp. */
+function missing(md: string, linkHosts: readonly string[], toolLinks: readonly string[] = []): string[] {
   const stored = drawEvent([md])
   expect(stored.undrawable, md).toBe(false)
   const seen = seenText(md, stored.drawn)
-  return [false, true].flatMap(checked => runsDrawn(md, linkHosts, checked)
+  return [false, true].flatMap(checked => runsDrawn(md, linkHosts, checked, toolLinks)
     .filter(run => ![...forms(run), ...forms(decodeURIsafe(run))].some(f => seen.includes(f))))
 }
 
@@ -123,6 +125,14 @@ describe('the stored drawn text holds what the chat draws', () => {
     expect(linksWrittenIn([link!, 'https://own.example.org/a'], answer)).toEqual([link])
   })
 
+  it('a tool link of a checked answer draws its label and nothing more: its host is no text, and the stored text holds its address', () => {
+    const link = 'https://u.example.net/issue/8f14e45f'
+    const md = `Filed as [Late orders](${link}) now, and ![the board](${link}).`
+    expect(runsDrawn(md, [], true, [link])).toEqual(['Filed', 'as', 'Late', 'orders', 'now,', 'and', 'the', 'board.'])
+    expect(seenText(md, drawEvent([md]).drawn)).toContain(`\n${link}`)
+    expect(missing(md, [], [link])).toEqual([])
+  })
+
   // Pieces of Markdown that cut, hide or make up part of an address, in any order.
   const PIECE = fc.constantFrom(
     'https://', 'https\\://', 'www.', 'evil', 'example', 'com', 'SEC', 'RET', 'c2vjcmv0', '.', '/', '?d=', ':', ' ', ' ', '\n', '\n\n', '\r\n', '\t',
@@ -135,5 +145,12 @@ describe('the stored drawn text holds what the chat draws', () => {
   it.prop([fc.array(PIECE, { minLength: 1, maxLength: 32 })], { numRuns: 2000 })('any mix of Markdown pieces: every run the chat draws is stored', (pieces) => {
     const md = pieces.join('')
     for (const hosts of [[], LISTED]) expect(missing(md, hosts), JSON.stringify(md)).toEqual([])
+  }, 60_000)
+
+  // Every whole address the pieces can write, stamped: whichever of them the mix holds is drawn as a tool link.
+  const STAMPED = ['https://docs.example.com/i.png', 'https://u.example.net/i.png', 'https://docs.example.com/j.png', 'https://evil.example.com/?d=SEC', 'https://a.example.com/x', 'https://c2vjcmv0.example.net/p', 'https://evil.example.com/', 'https://example.com/']
+  it.prop([fc.array(PIECE, { minLength: 1, maxLength: 32 })], { numRuns: 1000 })('any mix of Markdown pieces with its addresses stamped as tool links: every run the chat draws is stored', (pieces) => {
+    const md = pieces.join('')
+    for (const hosts of [[], LISTED]) expect(missing(md, hosts, STAMPED), JSON.stringify(md)).toEqual([])
   }, 60_000)
 })

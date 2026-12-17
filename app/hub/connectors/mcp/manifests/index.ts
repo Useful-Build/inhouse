@@ -19,6 +19,7 @@ import { SLACK_MANIFEST } from './slack'
 import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
 import { TRIPLEWHALE_MANIFEST } from './triplewhale'
+import { toolLinkKeys } from '../../../../shared/protocol/tool-links.ts'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
@@ -73,6 +74,18 @@ export function scopesOf(m: McpManifest | null, policies: readonly string[]): st
   if (m === null || m.scopes === undefined) return null
   const extra = policies.flatMap(p => (m.policies !== undefined && Object.hasOwn(m.policies, p) ? m.policies[p]!.scopes : []))
   return [...new Set([...m.scopes, ...extra])].sort()
+}
+
+/**
+ * The tool links among an answer's whole-value addresses (result-urls.ts): the first `TOOL_LINKS_MAX` that keep the
+ * link rule on one of the manifest's `linkHosts`. A server with no manifest, or one that names no host, has none. The
+ * endpoint's own host is never one, whatever an entry covers: a `*.` entry for tenants' subdomains would otherwise take
+ * in the server that hands out sign-in consent.
+ */
+export function toolLinksOf(m: McpManifest | null, urls: readonly string[]): string[] {
+  if (m === null || m.linkHosts === undefined || urls.length === 0) return []
+  const own = new URL(m.endpoint).hostname
+  return toolLinkKeys(urls.filter(u => !URL.canParse(u) || new URL(u).hostname !== own), m.linkHosts)
 }
 
 /** True when the reviewed manifest pins OAuth workspace or scopes, so an API key cannot bypass them. */

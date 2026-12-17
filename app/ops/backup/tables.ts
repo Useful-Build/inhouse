@@ -130,6 +130,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot' },
   { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', after: ['tool_connections'] },
   { name: 'connection_tokens', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
+  // The tool-link digests grow with every answer that holds a link, and `seen_at_ms` moves on a repeat: paged, as above.
+  { name: 'chat_tool_links', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
 ]
 
 /** A name that goes into SQL as a quoted identifier: letters, digits and `_` only. */

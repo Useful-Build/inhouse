@@ -12,6 +12,8 @@ import { classes, type McpManifest } from './types'
 export const GORGIAS_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.gorgias.com/mcp',
   settings: {},
+  // Link hosts (https://docs.gorgias.com/en-US/rest-api-208286, read 2026-12-17): each helpdesk is its own subdomain, `https://<account>.gorgias.com`.
+  linkHosts: ['*.gorgias.com'],
   tools: classes({
     read: [
       'get_knowledge_version_history', 'get_help_center_article_version', 'list_gaia_connectors', 'list_gaia_goals',

@@ -971,6 +971,22 @@ Chat: answer actions
             HTML block that may be open, and no line before it that looks like a fence the check doesn't read as one, so
             a long code answer with `#` comments and `d[k]:` is kept) is stored as "[answer removed: it held more links
             than Inhouse could check]". A typed link is kept only when it's spelled exactly as the URL parser writes it.
+            Tool links: an address a connected tool (one connected by address) returned in this chat as a whole value
+            of its answer (a `resource_link`, or a string that is nothing but the address in its JSON), on a host the
+            tool's manifest lists (`linkHosts`), https only, spelled as the URL parser writes it, with no user name,
+            port, onward address or sign-in consent path (shared/protocol/tool-links.ts), is recorded for the chat as a
+            keyed digest (`chat_tool_links`, never the address; 7 days from its last sighting, at most 500 a chat, at
+            most 64 an answer, gone with the connection). The answer check keeps that address, though it carries the
+            tool's own ids, only where the agent's chat text spells it exactly, and stamps it on the text part
+            (`toolLinks`, beside `linksChecked`); one the agent changed in any way (a path, a query, a fragment, another
+            case) is checked like any other address and becomes "[link removed]". The chat draws a stamped link as a
+            link (`[data-tool-link]`: a new tab, `rel="noopener noreferrer nofollow"`, no referrer) with its host in
+            grey parentheses after the label (`[data-tool-link-host]`, drawn by CSS, so a copy holds only the agent's
+            words), not shown when the label already starts with the host; a label that reads as another site's address
+            leaves the link as text with its real address after it; written where a picture goes it is its words as
+            the link (nothing loads). A stamp counts only in a checked chat answer: not in words still arriving, a
+            page, a file, a run's structured output or an older answer. A link an approved write returned is recorded
+            for the chat that asked for the write.
             Prompt v11 lets the agent give the address of a page web search returned or web fetch opened in the chat,
             and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
             and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
@@ -989,7 +1005,8 @@ Chat: answer actions
             and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
-            answer, and a clean source is kept; typed links, the batch cap, transient and lasting failures, the checked
+            answer, and a clean source is kept; a tool link is kept only as the exact address recorded in this chat,
+            and the stamp names nothing else; typed links, the batch cap, transient and lasting failures, the checked
             mark; round 4: CRLF and continuation-line destinations, a token encoded twice in a dropped segment, an email
             as user name and host, one parse budget per batch; P1b: 50 and 64 back-to-back citations kept, one leaking
             citation removed alone, a routine result holding a record's link cleaned on the real taint store, a batch
@@ -1108,8 +1125,26 @@ Chat: answer actions
             and a figure the frame was made to send to cover the page leaves the controls next to and under it
             clickable; the chart's bars, line and pie slices compute the chart tokens, light and dark, with element
             screenshots).
+            Tool links: shared/protocol/tool-links.test.ts and tool-links.property.test.ts (the link shape and the
+            host rule), hub/connectors/mcp/result-urls.test.ts (only whole values of an answer are read),
+            hub/connectors/mcp/manifests/manifests.test.ts (each vendor's link hosts; a tool's own endpoint is never
+            one), hub/connections/read-links.test.ts and write.test.ts (a read and a write carry their links past the
+            answer cut), server/egress/tool-links.test.ts (the record on real D1: digests only, per chat, 7 days, the
+            500 cap; `/hub/` to `/events/` end to end; a failed record never fails the call),
+            server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0915.test.ts,
+            server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
+            server/db/tool-connections.test.ts (a removed connection's links go with it),
+            src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
+            exact stamped address stays text) and drawn-text.differential.test.ts (a tool link draws nothing the
+            stored drawn text doesn't hold)
   Gaps:     the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
-            turn, so the link check runs on the demo's saved setting only; a link waiting for the finished answer is not
+            turn, so the link check runs on the demo's saved setting only; a tool link isn't driven in a browser (it
+            needs a product answer after a connected tool's call, a container turn, and the demo has no such turn): the
+            route, render and differential tests cover it; the prompt doesn't yet tell the agent it may give a tool's
+            link (the exception waits for the prompt's next version), so today one shows only when the agent gives it
+            unasked; a link an approved write returned is clickable only in the chat that asked for the write; a
+            vendor that links to a host its manifest doesn't list (a custom domain, a short-link host) gets no tool
+            link; a link waiting for the finished answer is not
             browser-tested (the demo answer shows its link and last words in one step), only the streaming half by
             parts.test.ts; the product-side hide of per-message Delete and the thumbs isn't checked in a browser (it
             needs a product answer, a container turn); (S-26) "[link removed]" isn't driven in a browser (it needs a
