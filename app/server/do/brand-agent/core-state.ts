@@ -399,6 +399,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   /** Hooks run in `storeFinal`'s synchronous step, after `onFinal` (asks.ts schedules its turn-end task). */
   protected readonly finalHooks: ((t: TurnRow) => void)[] = []
+  /** Hooks run in the admission's synchronous step, for a person's own new message only (never a retried send). */
+  protected readonly personMessageHooks: ((chatId: string) => void)[] = []
 
   /**
    * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a

@@ -9,8 +9,10 @@
 //    and the last one can't set another. Only a turn a person is behind starts a chain (their message, or the resume
 //    after their answer or their approval), so a chain can't feed itself.
 //  - Never from a routine's run or a long job's step: no one is in a routine's chat, and a job carries on by itself.
-//  - The person's Stop on the turn that set one cancels it. A deleted chat, a removed member, or a job that took the
-//    chat over drops it when it comes due.
+//  - The person's Stop on the turn that set one cancels it. So does any new message of theirs in the chat: the agent
+//    answers that message with the job in mind and sets a new one if it still isn't done, so no answer is given
+//    twice. For the same reason one can't be set while their next message already waits behind the turn.
+//  - A deleted chat, a removed member, or a job that took the chat over drops it when it comes due.
 //  - A check-back that can't open its turn yet (the brand paused, a drain, a full queue, the chat waiting on a
 //    question) is tried again every minute for an hour, then dropped: by then the person has been back, or will ask.
 //  - The chat shows nothing for the turn itself (shared/server-turn-text.ts): the agent's own sentence said when it
@@ -89,12 +91,13 @@ export interface CheckBackAsk { minutes: number; note: string }
 /**
  * `set`: the chat opens again at `dueAtMs`; this is check-back `n`, and the turn it opens may set `left` more.
  * `pending`: one already waits for this chat, due at `dueAtMs`. `cap`: this turn was the last of its chain.
- * `routine`, `job`: not from a routine's run or a long job's step. `off`: the texts port is null.
+ * `routine`, `job`: not from a routine's run or a long job's step. `message`: the person's next message already waits
+ * behind this turn, and its reply is where one is set. `off`: the texts port is null.
  */
 export type CheckBackAnswer =
   | { set: true; dueAtMs: number; n: number; left: number }
   | { set: false; why: 'pending'; dueAtMs: number }
-  | { set: false; why: 'cap' | 'routine' | 'job' | 'turn_not_live' | 'off' }
+  | { set: false; why: 'cap' | 'routine' | 'job' | 'message' | 'turn_not_live' | 'off' }
 
 // ---------- the due task's payload ----------
 
@@ -152,6 +155,9 @@ export class CheckBacks {
     if (t.owner_id === SYSTEM_MEMBER_ID || !CHAT_SOURCES.has(t.source ?? '')) return { set: false, why: 'routine' }
     const waits = this.pending(t.chat_id)
     if (waits !== null) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
+    // Their next message was admitted before this call, so it can't cancel what is set now (`onPersonMessage`).
+    const queued = this.p.sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND source = 'person' AND state IN ('queued', 'starting') LIMIT 1", t.chat_id).toArray().length > 0
+    if (queued) return { set: false, why: 'message' }
     // A check-back turn's own key says where it stands; one that can't be read is taken for the last (never a longer chain).
     const chain = t.source === 'check_back' ? checkBackKeyParts(t.client_key) ?? { rootTurnId: turnId, n: CHECK_BACK_CHAIN_MAX } : { rootTurnId: turnId, n: 0 }
     const n = chain.n + 1
@@ -162,6 +168,17 @@ export class CheckBacks {
     this.p.scheduler.schedule({ id: checkBackTaskId(t.chat_id), kind: CHECK_BACK_KIND, dueAtMs, payload })
     console.log({ event: 'check_back_set', chatId: t.chat_id, turnId, n, minutes: ask.minutes })
     return { set: true, dueAtMs, n, left: CHECK_BACK_CHAIN_MAX - n }
+  }
+
+  /**
+   * The admission's hook (core.ts `addPersonMessageHook`): the person wrote in the chat again, so what waits for it goes.
+   * Their message is answered with the job in mind, and that reply sets a new check-back if the job still isn't done.
+   * A retried send of a message already admitted never comes here, so it can't take the check-back its own turn set.
+   */
+  onPersonMessage(chatId: string): void {
+    if (this.pending(chatId) === null) return
+    this.p.scheduler.cancel(checkBackTaskId(chatId))
+    console.log({ event: 'check_back_dropped', chatId, why: 'message' })
   }
 
   /**

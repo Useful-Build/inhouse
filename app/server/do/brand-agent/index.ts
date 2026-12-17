@@ -157,6 +157,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))
       // The person's Stop takes the turn's check-back with it; a check-back turn cancelled before it started is sent again.
       this.core.addFinalHook(t => this.checkBacks().onTurnFinal(t))
+      // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
+      this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
       this.core.ensureSeeds()
       await sched.syncAlarm()
     })

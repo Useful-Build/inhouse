@@ -25,6 +25,8 @@ export const ROUTINE_TEXT =
   "No check-back was set: a routine's run can't come back later. Say in your summary what was started and that it was still running when the run ended."
 export const JOB_TEXT =
   "No check-back was set: this long task carries on by itself. Read the job's status again in a later step."
+export const MESSAGE_TEXT =
+  "No check-back was set: the person has sent a new message, and it's answered next. End this reply now. In that reply, read the job's status once and set the check-back there if it still isn't done."
 export const NOT_LIVE_TEXT = `No check-back was set: this reply has already ended. ${STILL_RUNNING}`
 export const OFF_TEXT = `No check-back was set: check-backs aren't available right now. ${STILL_RUNNING}`
 
@@ -50,6 +52,7 @@ export function checkBackResult(a: CheckBackAnswer, nowMs: number): ToolResult {
     case 'cap': return refusal('cap_reached', CAP_TEXT)
     case 'routine': return refusal('not_in_routine', ROUTINE_TEXT)
     case 'job': return refusal('not_in_job', JOB_TEXT)
+    case 'message': return refusal('message_first', MESSAGE_TEXT)
     case 'turn_not_live': return refusal('turn_ended', NOT_LIVE_TEXT)
     case 'off': return refusal('unavailable', OFF_TEXT)
   }

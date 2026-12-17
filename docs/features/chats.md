@@ -1465,7 +1465,10 @@ Chat: a job a connected tool started comes back on its own (check-back)
             is told when the first is due, which covers every job started there); at most 3 in a row, after which the
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
-            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. A check-back
+            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
+            agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
+            and one can't be set while their next message already waits behind the turn. A check-back
             that can't open yet (the brand paused, a release draining, a full queue, the chat waiting on a question) is
             tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
             passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a
@@ -1480,9 +1483,8 @@ Chat: a job a connected tool started comes back on its own (check-back)
   Gaps:     not on yet: the tool isn't in the agent's tool list and the turn's text isn't wired
             (`checkBackDeps` in `server/do/brand-agent/compose.ts` keeps it null) until the prompt version that
             teaches it lands with its eval cases, so no spec or live run reaches it; the demo has no sample of it; a
-            person who asks "is it done?" and gets the result before the check-back is due still gets the check-back's
-            turn (the agent can't cancel one); a check-back turn cancelled by a pause shows the same "this question was
-            not asked" note an action's resume does
+            check-back turn cancelled by a pause shows the same "this question was not asked" note an action's resume
+            does
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

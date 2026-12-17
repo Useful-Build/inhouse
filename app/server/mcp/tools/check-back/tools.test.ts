@@ -34,6 +34,7 @@ describe('the answer in words', () => {
       [{ set: false, why: 'cap' }, 'cap_reached', /last of 3 in a row\. Tell the person plainly that the job is still running/],
       [{ set: false, why: 'routine' }, 'not_in_routine', /Say in your summary what was started and that it was still running/],
       [{ set: false, why: 'job' }, 'not_in_job', /Read the job's status again in a later step/],
+      [{ set: false, why: 'message' }, 'message_first', /the person has sent a new message.*set the check-back there if it still isn't done/],
       [{ set: false, why: 'turn_not_live' }, 'turn_ended', /Tell the person plainly that the job is still running/],
       [{ set: false, why: 'off' }, 'unavailable', /Tell the person plainly that the job is still running/],
     ]

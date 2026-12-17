@@ -154,6 +154,7 @@ export class AgentCoreStart extends AgentCoreState {
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
     if (extra === undefined) this.jobs.personMessage(t.chatId)
+    if (extra === undefined) for (const h of this.personMessageHooks) h(t.chatId)
     if (extra?.resume !== undefined) {
       // The resume takes the question over, in this same step (A8: the end fires exactly once): the chat leaves
       // `waiting` (its checkpoint stays, so the resume starts from it) and the parked turn's end task moves to this turn.

@@ -6,6 +6,8 @@
 //  4. the turn it opens reads as the person's own message (its source, its grant), goes in under another key, twice
 //     for one check-back, or loses the setting turn's request id and switched-off connections;
 //  5. the person's Stop leaves the check-back of the turn they stopped, or takes one another turn set;
+//  5b. the person writes again and the check-back still opens later (one answer given twice), a retried send takes the
+//     check-back its own turn set, or one is set after their next message was already admitted;
 //  6. a pause, a full queue or a question's wait loses it, counts toward quarantine, or is tried for ever;
 //  7. it opens in a deleted chat, for a removed member, or beside a long job that already carries the task on;
 //  8. a check-back turn cancelled before it started is never sent again, is sent again for ever, or with other text;
@@ -240,6 +242,61 @@ describe("the person's Stop (failure 5)", () => {
     await settle()
     expect(h.turn(turnId)).toMatchObject({ state: 'ended', outcome: 'failed' })
     expect(waiting(h, chat)).not.toBeNull()
+  }, on))
+})
+
+describe("the person's new message (failure 5b)", () => {
+  it('takes the waiting check-back, so nothing opens at its time, and its own reply can set the next from the start', () => inAgent(async h => {
+    h.core.addPersonMessageHook(chatId => cbs(h).onPersonMessage(chatId))
+    const first = await liveTurn(h)
+    cbs(h).set(first.turnId, { minutes: 5, note: NOTE })
+    await finish(h, first.turnId)
+    // Another chat's message is not this chat's.
+    await liveTurn(h)
+    expect(waiting(h, first.chat)).not.toBeNull()
+
+    const asked = await liveTurn(h, first.chat)
+    expect(waiting(h, first.chat)).toBeNull()
+    expect(cbs(h).set(asked.turnId, { minutes: 2, note: NOTE })).toMatchObject({ set: true, n: 1, left: 2 })
+    expect(waiting(h, first.chat)!.payload).toMatchObject({ setByTurnId: asked.turnId, rootTurnId: asked.turnId })
+    await finish(h, asked.turnId)
+    await h.tick(5 * MIN)
+    // One turn opened: the one the later message's reply set, never the first.
+    expect(opened(h, first.chat).map(t => t.client_key)).toEqual([checkBackKey(asked.turnId, 1)])
+  }, on))
+
+  it('a retried send of the message whose turn set it changes nothing, and a refused message takes nothing', () => inAgent(async h => {
+    h.core.addPersonMessageHook(chatId => cbs(h).onPersonMessage(chatId))
+    const chat = fresh('c_cb')
+    await d1Chat(chat, MEMBER)
+    const key = fresh('key')
+    const sent = await h.submit(chat, key)
+    if ('refused' in sent) throw new Error('submit refused')
+    await settle()
+    cbs(h).set(sent.turnId, { minutes: 5, note: NOTE })
+    const before = waiting(h, chat)
+    expect(await h.submit(chat, key)).toMatchObject({ turnId: sent.turnId })
+    expect(waiting(h, chat)).toEqual(before)
+    // A message the paused brand refuses never reached the chat.
+    await finish(h, sent.turnId)
+    await h.core.pause({ kind: 'person', memberId: MEMBER })
+    expect(await h.submit(chat, fresh('key'))).toMatchObject({ refused: { code: 'forbidden', reason: 'paused' } })
+    expect(waiting(h, chat)).toEqual(before)
+  }, on))
+
+  it('already waiting behind the turn: no check-back is set, so the reply to that message sets it', () => inAgent(async h => {
+    h.core.addPersonMessageHook(chatId => cbs(h).onPersonMessage(chatId))
+    const { turnId, chat } = await liveTurn(h)
+    const next = await h.submit(chat, fresh('key'))
+    if ('refused' in next) throw new Error('submit refused')
+    await settle()
+    expect(h.turn(next.turnId)).toMatchObject({ state: 'queued', source: 'person' })
+    expect(cbs(h).set(turnId, { minutes: 2, note: NOTE })).toEqual({ set: false, why: 'message' })
+    expect(waiting(h, chat)).toBeNull()
+    await finish(h, turnId)
+    await settle()
+    expect(h.turn(next.turnId).state).toBe('live')
+    expect(cbs(h).set(next.turnId, { minutes: 2, note: NOTE })).toMatchObject({ set: true, n: 1 })
   }, on))
 })
 
