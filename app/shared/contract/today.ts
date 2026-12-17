@@ -200,6 +200,11 @@ export const TodaySceneSchema = z.strictObject({
   skippedTool: z.string().nullable(),
   /** Every tool the run couldn't read at all, in `CHECK_TOOLS` order; `skippedTool` is the first, for older tabs. */
   skippedTools: z.array(TodaySkippedToolSchema).optional(),
+  /**
+   * The tools an Admin had switched off for the shown run (the routine sheet's "Reads" list), by key and name, in
+   * `CHECK_TOOLS` order: it never tried to read them, so they are no gap and no skipped tool.
+   */
+  offTools: z.array(z.strictObject({ tool: z.string(), name: z.string() })).optional(),
   /** How long the shown run took, from its claim to its end; null with no shown run. */
   durationMs: z.number().int().nonnegative().nullable().optional(),
   /** With a `failed` status card: the step that failed and the areas read before it, once the run records them. */

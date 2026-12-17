@@ -26,6 +26,8 @@ export type CheckReportFacts =
     unread: readonly string[]
     /** The tools it couldn't read at all, each with why when the hub said why ("Paused in Tools"). */
     skipped?: readonly { name: string; note: string | null }[]
+    /** The connected tools an Admin switched off for the check, by name: it never tried to read them. */
+    off?: readonly string[]
     leads?: readonly CheckReportLead[]
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
@@ -47,8 +49,11 @@ export function plainWords(text: string): string {
   return line.replace(/^(#{1,6}(?= |$)|[-+=]|\d+(?=[.)]))/, m => (/^\d/.test(m) ? `${m}\\` : `\\${m}`))
 }
 
-const cardLines = (c: CheckReportCard): string =>
-  [`- **${plainWords(c.title)}**`, ...(c.sub.trim() === '' ? [] : [`  ${plainWords(c.sub)}`]), `  Next: ${plainWords(c.next)}`].join('\n')
+// A title of spaces only leaves its line bare: bold around nothing ("****") would draw a rule in the list.
+const cardLines = (c: CheckReportCard): string => {
+  const title = plainWords(c.title)
+  return [`- ${title === '' ? '' : `**${title}**`}`, ...(c.sub.trim() === '' ? [] : [`  ${plainWords(c.sub)}`]), `  Next: ${plainWords(c.next)}`].join('\n')
+}
 
 export function checkReport(f: CheckReportFacts): string {
   if (f.state === 'running') return 'This check is still running. Its report shows here when it finishes.'
@@ -67,9 +72,11 @@ export function checkReport(f: CheckReportFacts): string {
   const n = f.cards === null ? f.found ?? null : f.cards.length
   const checked = f.checked.length > 0 ? `I checked ${list(f.checked)}` : null
   const and = (words: string): string => (checked === null ? `I ${words}` : `${checked} and ${words}`)
-  const first = f.tooMany === true && n !== null ? `${and(`found more than ${things(n)}`)}. Today shows these ${n}.`
+  // An overtaken run stored nothing: its cards aren't "for Today", and Today doesn't show them.
+  const kept = f.overtaken !== true
+  const first = f.tooMany === true && n !== null ? `${and(`found more than ${things(n)}`)}. ${kept ? `Today shows these ${n}` : `Here are ${n}`}.`
     : n === null ? `${checked ?? 'This check finished'}.`
-    : n > 0 ? `${and(`found ${things(n)} for Today`)}.`
+    : n > 0 ? `${and(`found ${things(n)}${kept ? ' for Today' : ''}`)}.`
     : `${checked === null ? '' : `${checked}. `}${gaps ? 'Nothing I read needs you today.' : 'Nothing needs you today.'}`
   const blocks = [first]
   if (f.cards === null) { if (n !== null && n > 0) blocks.push("This check ran before reports listed each card, so they aren't listed here.") }
@@ -82,6 +89,8 @@ export function checkReport(f: CheckReportFacts): string {
     ].join('\n'))
     blocks.push('Cards an earlier check found there stay on Today.')
   }
+  const off = f.off ?? []
+  if (off.length > 0) blocks.push(`${list(off)} ${off.length === 1 ? 'is' : 'are'} switched off for this check.`)
   if (leads.length > 0) blocks.push(['Worth a look:', ...leads.map(l => `- ${l.question} ${plainWords(l.fact)}`)].join('\n'))
   if (f.overtaken === true) blocks.push("A newer check finished before this one, so Today shows that check's cards.")
   return blocks.join('\n\n')

@@ -2,6 +2,7 @@
 // the literal timelines in the tests are the whole oracle. "Newer" is `(local_date, claimed_at_ms)` as a pair, never the
 // slot key's text; Today shows the shown run's items only, so a late older result can't bring a resolved problem back.
 import { ON_TIME_MS } from '../routines/limits.ts'
+import { toolsOffOf } from '../routines/tools-off.ts'
 import { NEXT_WITHIN_MS, instantOf, intlZone, nextSlot, prevDate, runsOn, timesOn } from '../routines/slots.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
 import type { CardCause } from './ids.ts'
@@ -29,6 +30,8 @@ export interface SlotFacts {
   failed_step?: string | null
   read_areas_json?: string | null
   skipped_tools_json?: string | null
+  /** The slot's stored submit: it names the tools the run was made to leave out (routines/render.ts `toolsOffOf`). */
+  submit_json?: string | null
 }
 
 export interface RoutineFacts {
@@ -324,6 +327,16 @@ export function storedSkippedTools(json: string | null | undefined, atMs: number
     const reason = e.reason as TodaySkippedTool['reason']
     return [{ tool, name: CHECK_TOOL_NAMES[tool], reason, areaNote: skippedNote(tool, reason), at }]
   })
+}
+
+/**
+ * The tools a run was made to leave out, as Today serves them: each check tool its stored submit names, in
+ * `CHECK_TOOLS` order. A name a newer build stored that this one can't show is left out, for a rollback.
+ */
+export function offToolsOf(shown: Pick<SlotFacts, 'submit_json'> | null): { tool: string; name: string }[] {
+  if (shown === null || shown.submit_json === null || shown.submit_json === undefined) return []
+  const off = toolsOffOf(shown.submit_json)
+  return CHECK_TOOLS.filter(t => off.includes(t)).map(tool => ({ tool, name: CHECK_TOOL_NAMES[tool] }))
 }
 
 /**

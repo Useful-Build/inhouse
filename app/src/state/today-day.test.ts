@@ -3,16 +3,19 @@
 //  2. the line names the minute a check ended (2:03 PM) instead of its time, or a Run now borrows another check's;
 //  3. a notice asks a member to reconnect a tool, or names one tool when two were skipped;
 //  4. a card brought back shows in both lists or in neither, or a handled card loses its task;
-//  5. a clear day claims the store was read when it wasn't.
+//  5. a clear day claims the store was read when it wasn't;
+//  6. a tool switched off for the check is still counted as read, shown as skipped, or missing from the receipt.
 import { describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
+import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import type { Ctx } from './derive'
+import { morningReadTools } from './derive'
 import { MORNING_CHECK } from './today'
-import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, toolNotices, type HandledCard } from './today-day'
+import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
 import { checkingTools, leadLine, receiptGroups, salesChange, stoppedAt } from './today-scene'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -176,5 +179,30 @@ describe('the scenes across tools', () => {
     expect(salesChange(5, 0)).toBeNull()
     expect(leadLine({ id: 'lead:sell-out-soon', fact: 'Canvas Day Pack has 9 days of stock left.', question: 'q' })).toEqual({ line: 'I flag it at 7 days.', gauge: { share: 7 / 9, text: '9 days, at 7' } })
     expect(leadLine({ id: 'lead:orders-waiting', fact: '3 orders waiting.', question: 'q', thresholdNote: 'Not yet 3 days' })).toEqual({ line: 'Not yet 3 days.', gauge: null })
+  })
+})
+
+describe("a tool switched off for the check (the routine sheet's Reads list)", () => {
+  const withOff = (ctx: Ctx, value: string): Ctx => ({ ...ctx, agent: { ...ctx.agent, settings: { ...ctx.agent.settings, [CHECK_OFF_SETTING]: value } } })
+  const lost = { klaviyo: { status: 'disconnected' as const, since: on('06:00') } }
+
+  test('is not one of the tools the check read: the built-in ones by key, a connection by its vendor', () => {
+    const notes: ToolDetail = { ...tool('Payments'), connection: { id: 'mcp:payments', state: 'live', logo: 'stripe' } as NonNullable<ToolDetail['connection']> }
+    const ctx = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['shopify', 'klaviyo', 'mcp:payments'], details: { ...details, 'mcp:payments': notes } } })
+    expect(morningReadTools(ctx)).toEqual(['shopify', 'klaviyo', 'mcp:payments'])
+    expect(morningReadTools(withOff(ctx, 'stripe'))).toEqual(['shopify', 'klaviyo'])
+    expect(morningReadTools(withOff(ctx, 'stripe\nklaviyo'))).toEqual(['shopify'])
+    // The store is never switched off, whatever a stored value says.
+    expect(morningReadTools(withOff(ctx, 'shopify'))).toEqual(['shopify', 'klaviyo', 'mcp:payments'])
+  })
+  test('is never a skipped row of a running check, even when it can\'t be read now', () => {
+    const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress: { startedAt: on('14:00'), found: null, sources: [{ tool: 'shopify', label: 'Orders', state: 'reading', reads: null }] } }, tools: { ...ctxOf().data.tools, connection: lost } })
+    expect(checkingTools(ctx, true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading'], ['Klaviyo', 'skipped']])
+    expect(checkingTools(withOff(ctx, 'klaviyo'), true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading']])
+  })
+  test("the shown check's receipt names it as off while the brand still has it connected, readable or not", () => {
+    const scene = { ...NO_TODAY_SCENE, offTools: [{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }, { tool: 'shipbob', name: 'ShipBob' }] }
+    expect(offTools(ctxOf({ todayScene: scene, tools: { ...ctxOf().data.tools, connection: lost } }))).toEqual([{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }])
+    expect(offTools(ctxOf())).toEqual([])
   })
 })

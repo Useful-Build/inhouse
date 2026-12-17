@@ -10,7 +10,8 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts, SubmitSettings } from './brand.ts'
-import { renderSlot, submitOf } from './render.ts'
+import { renderSlot, submitOf, toolsOffNow } from './render.ts'
+import type { StoredSubmit } from './render.ts'
 import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
 import type { NewSlot, RoutineRow, SlotRow } from './rows.ts'
 import { nextSlot, slotsDue } from './slots.ts'
@@ -19,6 +20,11 @@ import type { Slot } from './slots.ts'
 import { afterTickBatch } from '@test-controls'
 import { safeError } from '../safe-error.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { HubConnectionSchema } from '../db/tool-connections.ts'
+import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
+import { plainAnswer } from '../../shared/rpc-answer.ts'
+import type { ConnectGateway } from '../../hub/index/contract.ts'
+import { hashId } from './keys.ts'
 
 export const TICK_KIND = 'routine-tick'
 export const TICK_ID = 'routine-tick'
@@ -166,10 +172,11 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
   if (dropped.size > 0) console.warn({ event: 'routine_slots_unrecorded', routineId: r.id, count: dropped.size })
   const kept = all.filter(d => !dropped.has(d))
 
+  const toolsOff = kept.length > 0 ? await toolsOffNow(db, r.kind) : []
   const rows = await Promise.all(kept.map(d => renderSlot(r, settings, {
     slot_key: d.slot.key, kind: 'scheduled', local_date: d.slot.localDate, local_time: d.slot.localTime, tz,
     due_at_ms: d.slot.dueAtMs, deadline_ms: d.deadline, state: d.state, reason: d.reason, requested_by: null, claimed_at_ms: now,
-  })))
+  }, toolsOff)))
   // Cursor first, inserts gated on it: a write that bumped `rev` or a pass that moved the cursor
   // since the read makes this batch insert nothing; the next pass decides again.
   const cursor = db.prepare(
@@ -246,12 +253,43 @@ interface ClaimedRead extends SlotRow {
   chat_deleted_at_ms: number | null
 }
 
-type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string }
+/** `unpinned`: the slot leaves tools out and doesn't hold their connections yet. */
+type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string; unpinned: number }
+
+/**
+ * The hub accounts of every connection whose address earns one of `tools` (a vendor's logo, as the store check names
+ * its tools), sorted: what a turn is told to leave out so it can't list or call them. Anyone's connection counts, and
+ * one the hub lists in a shape this build can't read has no logo to match. A failed list throws.
+ */
+export async function connectionsOfTools(connect: Pick<ConnectGateway, 'listConnections'>, tools: readonly string[], requestId: string): Promise<string[]> {
+  const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
+  if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
+  const ids = answer.value.flatMap(entry => {
+    const c = HubConnectionSchema.safeParse(entry)
+    return c.success && c.data.logo !== undefined && tools.includes(c.data.logo) ? [c.data.accountId] : []
+  })
+  return [...new Set(ids)].sort().slice(0, TOOLS_OFF_MAX)
+}
+
+/**
+ * Before a slot's first submit: the connections of the tools it leaves out go onto its stored submit, once. The row is
+ * matched on the text read, so a second pass can't write another list over the one a submit already sent.
+ */
+async function pinConnectionsOff(db: D1Database, connect: Pick<ConnectGateway, 'listConnections'>, slotKey: string): Promise<void> {
+  const json = await db.prepare("SELECT submit_json FROM routine_slots WHERE slot_key = ? AND state = 'claimed'").bind(slotKey).first<string>('submit_json')
+  if (json === null) return
+  const stored = JSON.parse(json) as StoredSubmit
+  if (stored.toolsOff === undefined || stored.toolsOff.length === 0 || stored.connectionsOff !== undefined) return
+  const pinned: StoredSubmit = { ...stored, connectionsOff: await connectionsOfTools(connect, stored.toolsOff, await hashId('rto_', slotKey)) }
+  await db.prepare("UPDATE routine_slots SET submit_json = ? WHERE slot_key = ? AND state = 'claimed' AND submit_json = ?").bind(JSON.stringify(pinned), slotKey, json).run()
+}
 
 async function workClaimed(db: D1Database, ctx: TickContext, now: number): Promise<{ moved: number; stoppedEarly: boolean }> {
   const keys = (await db.prepare(
     // Closest to expiry first; among equals, the one waiting longest, so a bound can't starve the same rows every pass.
-    `SELECT s.slot_key, s.chat_id, s.local_date, r.name AS r_name FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+    `SELECT s.slot_key, s.chat_id, s.local_date, r.name AS r_name,
+        (json_extract(s.submit_json, '$.toolsOff') IS NOT NULL AND json_extract(s.submit_json, '$.connectionsOff') IS NULL) AS unpinned
+      FROM routine_slots s JOIN routines r ON r.id = s.routine_id
       WHERE s.state = 'claimed' AND s.next_attempt_ms <= ?
       ORDER BY s.deadline_ms ASC, s.next_attempt_ms ASC, s.claimed_at_ms ASC, s.slot_key ASC LIMIT ?`,
   ).bind(now, SUBMIT_LIMIT + 1).all<ClaimedKey>()).results
@@ -285,6 +323,7 @@ async function failedOnce(db: D1Database, slotKey: string, now: number, err: unk
 async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: number): Promise<number> {
   try {
     await ensureChat(db, { id: k.chat_id, ownerId: SYSTEM_MEMBER_ID, title: `${k.r_name}, ${k.local_date}` }, now)
+    if (k.unpinned === 1) await pinConnectionsOff(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key)
   } catch (err) {
     return failedOnce(db, k.slot_key, now, err)
   }

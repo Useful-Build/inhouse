@@ -71,9 +71,26 @@ describe('a run with a result (failure 2)', () => {
 
   test('says when it found more than Today shows, what is worth a look, and when a newer check took its place', () => {
     const text = result({ cards: [card('One'), card('Two')], tooMany: true, leads: [{ question: 'Which products will sell out in the next 14 days?', fact: 'Canvas Day Pack has 9 days of stock left.' }], overtaken: true })
-    expect(text.split('\n')[0]).toBe('I checked Shopify and found more than 2 things. Today shows these 2.')
+    // Nothing of an overtaken run reached Today, so its first line never says Today shows or holds its cards.
+    expect(text.split('\n')[0]).toBe('I checked Shopify and found more than 2 things. Here are 2.')
+    expect(result({ cards: [card('One'), card('Two')], tooMany: true }).split('\n')[0]).toBe('I checked Shopify and found more than 2 things. Today shows these 2.')
+    expect(result({ cards: [card('One')], overtaken: true }).split('\n')[0]).toBe('I checked Shopify and found 1 thing.')
     expect(text).toContain('\n\nWorth a look:\n- Which products will sell out in the next 14 days? Canvas Day Pack has 9 days of stock left.')
     expect(text.endsWith("A newer check finished before this one, so Today shows that check's cards.")).toBe(true)
+  })
+
+  test('a card whose title is only spaces keeps its place and its other lines, and never writes bold around nothing', () => {
+    const text = result({ cards: [card('   ', 'A detail.'), card(' \t', '')] })
+    expect(text).not.toContain('****')
+    expect(text.split('\n').slice(2)).toEqual(['- ', '  A detail.', '  Next: Do the next thing', '- ', '  Next: Do the next thing'])
+  })
+
+  test('names the tools switched off for the check, as off and never as unread', () => {
+    const one = result({ cards: [], off: ['Stripe'] })
+    expect(one).toBe('I checked Shopify. Nothing needs you today.\n\nStripe is switched off for this check.')
+    expect(result({ cards: [card('One')], off: ['Stripe', 'Klaviyo'], unread: ['refunds'] }).split('\n\n').slice(2)).toEqual([
+      "I couldn't read:\n- Refunds", 'Cards an earlier check found there stay on Today.', 'Stripe and Klaviyo are switched off for this check.',
+    ])
   })
 
   test("an older run, whose cards weren't kept with it, says how many it found and why they aren't listed", () => {

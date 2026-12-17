@@ -209,7 +209,7 @@ describe("an overtaken run's report", () => {
     expect(await count('today_items')).toBe(0)
     expect(await reportText(later.key)).toBe('I checked Shopify. Nothing needs you today.')
     expect(await reportText(morning.key)).toBe([
-      'I checked Shopify and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      'I checked Shopify and found 1 thing.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
       "A newer check finished before this one, so Today shows that check's cards.",
     ].join('\n'))
   })

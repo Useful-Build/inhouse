@@ -68,6 +68,7 @@ const TodaySceneRead = {
   skippedTool: SCENE.skippedTool.default(null),
   // A reason a newer server adds reads as the plain one: the tool wasn't read.
   skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
+  offTools: z.array(z.object(SCENE.offTools.unwrap().element.shape)).optional(),
   stoppedMeta: z.object(SCENE.stoppedMeta.unwrap().unwrap().shape).nullable().optional(),
   picks: PicksReadSchema.nullable().default(null),
 }

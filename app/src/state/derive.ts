@@ -4,6 +4,7 @@ import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, Res
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
+import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -207,8 +208,14 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
     const id = d?.connection?.id ?? d?.accountId
     return off[k] === true && id !== undefined ? [id] : []
   })
-/** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
-export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
+/**
+ * The tools the latest check read: every connected tool but one whose login had failed and those an Admin switched off
+ * for the check (the routine sheet's "Reads" list, by vendor). Pausing one later doesn't change what was read.
+ */
+export const morningReadTools = (ctx: Ctx): string[] => {
+  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  return ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected' && !off.includes(ctx.data.tools.details[k]?.connection?.logo ?? k))
+}
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
   const states = ctx.data.tools.connected.map(k => toolState(ctx, k))

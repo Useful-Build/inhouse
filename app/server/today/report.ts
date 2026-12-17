@@ -25,6 +25,8 @@ export function resultReport(r: {
   /** The gaps the run named (stored form) and the tools it couldn't read at all. */
   gaps: readonly string[]
   skipped: readonly SkippedTool[]
+  /** The connected tools switched off for the check. */
+  off?: readonly CheckTool[]
   leads: readonly { kind: LeadKind; fact: string; value: string | null }[]
   overtaken: boolean
 }): string {
@@ -34,7 +36,7 @@ export function resultReport(r: {
   return checkReport({
     state: 'result', cards: r.cards, tooMany: r.gaps.includes(TOO_MANY), checked: toolNames(r.checked.filter(t => !skippedTools.has(t))), unread: partial,
     skipped: r.skipped.map(s => ({ name: CHECK_TOOL_NAMES[s.tool], note: SKIP_NOTES[s.reason] })),
-    leads: r.leads.map(l => ({ question: leadQuestion(l.kind, l.value), fact: l.fact })), overtaken: r.overtaken,
+    off: toolNames(r.off ?? []), leads: r.leads.map(l => ({ question: leadQuestion(l.kind, l.value), fact: l.fact })), overtaken: r.overtaken,
   })
 }
 

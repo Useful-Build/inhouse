@@ -21,6 +21,8 @@ export interface EndSlot {
   state: string
   creator_id: string
   requested_by: string | null
+  /** The tools the slot was made to leave out (render.ts `toolsOffOf`), by name: none when absent. */
+  toolsOff?: readonly string[]
 }
 
 /** Seam B's payload as delivered: how the turn ended, its failure code or null, the structured result or null. */
@@ -58,6 +60,12 @@ export interface ResultHandler {
    * or fixed words for a run without one (older, still going or lost). Null: nothing to show.
    */
   report?(slot: Pick<SlotRow, 'state' | 'report_text' | 'result_text' | 'failure' | 'failed_step'>): string | null
+  /**
+   * The tools this kind's runs leave out now, by the vendor name a connection's address earns (its logo). A slot keeps
+   * the list from when it is made (render.ts), so its turn can't list or call their connections and its end leaves
+   * them out, whatever the brand's setting says by then.
+   */
+  toolsOff?(db: D1Database): Promise<readonly string[]>
 }
 
 /** What a handler reads with: the clock, the hub's read side (`HUB`) the turn's id (its tool calls) and the run's id. */
