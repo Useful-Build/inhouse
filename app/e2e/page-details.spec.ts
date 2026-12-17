@@ -69,6 +69,9 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   // Folded as the sheet opens: one line, nothing off to say, no list, and Last runs in view.
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(fold).toHaveAccessibleName('Reads')
+  // The folded line shows the logos the routine's row shows: all six tools the check reads.
+  const stack = sheet.locator('[data-check-reads-logos] > *')
+  await expect(stack).toHaveCount(6)
   await expect(reads).toHaveCount(0)
   await expect(sheet.getByRole('switch', { name: /in this check$/ })).toHaveCount(0)
   await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeInViewport()
@@ -95,10 +98,13 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(reads).toHaveCount(0)
   await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
+  await expect(stack).toHaveCount(5)
   // The routine's row stops counting it.
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero and Meta Ads' })).toBeVisible()
+  const rowLogos = row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero and Meta Ads' })
+  await expect(rowLogos).toBeVisible()
+  await expect(rowLogos.locator('> *')).toHaveCount(5)
   await expect(row).toContainText('5 tools')
 
   await page.reload()

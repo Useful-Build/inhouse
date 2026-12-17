@@ -106,8 +106,9 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
             before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
             switched off now; the built-in check's sheet has a "Reads" section between its buttons and Last runs,
-            folded to one line each time the sheet opens (never remembered), so Last runs stays in view however
-            many tools a brand has: a button with "Reads", the logos of the tools it reads now as a small stack,
+            folded to one line each time the routine's view shows (never remembered; coming back from a run folds
+            it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
+            logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
             "1 off" or "2 off" only when a switch is off (it counts the switches alone, so it can't disagree with
             the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
             (opened, the logos step out since the rows say the same); the list: the store first, saying "Always
@@ -119,7 +120,8 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
             at once (the demo has no next run to wait for)
   Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
-            names its region, an Admin switches Gorgias off and the folded line says "1 off", the row behind stops
+            names its region, its logos are the row's, an Admin switches Gorgias off and the folded line says "1 off"
+            and drops that logo, the row behind stops
             counting it, it stays off and opens folded after a reload, a Member opens the same line and only reads
             the list), e2e/states.ts `act-routine-reads` (folded) and `act-routine-reads-open` (visual baselines in
             light and dark, and the a11y scan, for each), src/state/today-day.test.ts (the rows and their order; a property:

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, lastRunLine, morningReadTools, STAGE_TAGS, stageLocked, userName } from '../state/derive'
+import { flags, lastRunLine, STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import type { Instant } from '../agent/types'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -22,7 +22,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
+import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -139,23 +139,6 @@ const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Ro
   const own = runs.find(x => x.routine === r.id)
   if (own) return lastRunLine(own, now)
   return r.last ? lastRowWords(r.last, now) : undefined
-}
-
-/** The tools a routine uses, for its row's logos and count: a built-in check's connected ones, else its last run's. */
-const toolsOf = (ctx: Ctx, r: RoutineDef): { keys: string[]; names: string[]; logos: string[] } => {
-  const keys: string[] = []
-  const names: string[] = []
-  const logos: string[] = []
-  for (const key of r.builtIn ? morningReadTools(ctx) : r.last?.tools ?? []) {
-    const d = ctx.data.tools.details[key]
-    const name = key === 'slack' ? 'Slack' : d?.name
-    if (name === undefined) continue
-    const logo = key === 'slack' ? 'slack' : d === undefined ? null : d.connection === undefined ? key : d.connection.logo ?? null
-    keys.push(key)
-    names.push(name)
-    if (logo !== null) logos.push(logo)
-  }
-  return { keys, names, logos }
 }
 
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {
