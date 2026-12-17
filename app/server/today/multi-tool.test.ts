@@ -81,6 +81,7 @@ const deliver = (s: { key: string; turnId: string; runId: string }, structured: 
 }
 const read = async (store = todayStore({ db })) => TodayAnswerSchema.parse(await store.read(NOW))
 const slotRow = (key: string) => db.prepare('SELECT failure, result_text, failed_step, read_areas_json, skipped_tools_json FROM routine_slots WHERE slot_key = ?').bind(key).first()
+const reportText = (key: string) => db.prepare('SELECT report_text FROM routine_slots WHERE slot_key = ?').bind(key).first<string>('report_text')
 const count = async (table: string) => (await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n'))!
 const figuresTasks = () => scheduler.scheduled.filter(t => t.kind === 'today-figures')
 /** The day's figures as the figures task stores them: this week's and last week's sales. */
@@ -116,6 +117,8 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
       failure: 'incomplete', result_text: "found 0 things; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Stripe",
       skipped_tools_json: '[{"tool":"stripe","reason":"paused"}]',
     })
+    // Its report names the tool and the hub's reason, and no card the model claimed.
+    expect(await reportText(s.key)).toBe("Nothing I read needs you today.\n\nI couldn't read:\n- Stripe: paused in Tools\n\nCards an earlier check found there stay on Today.")
     expect(await count('today_items')).toBe(0)
   })
 
@@ -139,6 +142,7 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['notes_list_things'])
     await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([hubTool('notes_list_things', 'mcp:notes')]), listing([slack, custom]))
     expect(await slotRow(s.key)).toMatchObject({ failure: 'not_connected', result_text: "Shopify isn't connected", skipped_tools_json: null })
+    expect(await reportText(s.key)).toBe("Shopify isn't connected, so there was nothing to check.")
     expect(await count('today_items')).toBe(0)
   })
 
@@ -175,6 +179,12 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
       { tool: 'shipbob', name: 'ShipBob', reason: 'not_read', areaNote: "Couldn't read ShipBob shipments", at: end },
     ])
     expect(today.skippedTool).toBe('stripe')
+    // The run's report: the card it stored, then each skipped tool once, by name, with the hub's reason where it gave one.
+    expect(await reportText(s.key)).toBe([
+      'I checked Shopify and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "I couldn't read:", '- Stripe: needs someone to sign in again', '- Klaviyo: paused in Tools', "- Gorgias: wasn't answering", '- ShipBob', '',
+      'Cards an earlier check found there stay on Today.',
+    ].join('\n'))
     // The run's own receipt is the store's: it checked nothing else.
     expect(today.receipt!.map(r => r.key)).toHaveLength(8)
   })
@@ -183,6 +193,25 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'payments_list_disputes', 'email_get_flows'])
     await deliver(s, result([], { coverage: 'incomplete', gaps: ['klaviyo:flows', 'klaviyo:campaigns'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, DISPUTES, FLOWS]), listing([STRIPE, KLAVIYO]))
     expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'klaviyo', reason: 'not_read' }])
+    // A tool whose every unit was a gap is named once, by its tool, never unit by unit and never as checked.
+    expect(await reportText(s.key)).toBe("I checked Shopify and Stripe. Nothing I read needs you today.\n\nI couldn't read:\n- Klaviyo\n\nCards an earlier check found there stay on Today.")
+  })
+})
+
+describe("an overtaken run's report", () => {
+  it("lists what the run found and says Today shows the newer check's cards", async () => {
+    const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search'])
+    // The morning's scheduled check, still going when a Run now starts (one Run now may be open at a time).
+    await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+    const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+    await deliver(morning, result([LATE]), at('2026-06-01T12:04:00Z'), hubWith([ORDERS]), listing([]))
+    expect(await count('today_items')).toBe(0)
+    expect(await reportText(later.key)).toBe('I checked Shopify. Nothing needs you today.')
+    expect(await reportText(morning.key)).toBe([
+      'I checked Shopify and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "A newer check finished before this one, so Today shows that check's cards.",
+    ].join('\n'))
   })
 })
 
@@ -280,6 +309,8 @@ describe('the sales change from the stored figures (failure 6)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
     await deliver(s, result([], { leads: [lead('50.0%')] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
     expect(await storedLeads()).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$9,000 in the last 7 days, down from $12,000 the 7 days before', value: '25.0%' }])
+    // The report's lead is the stored one: the fixed question with the code's own figure, never the model's.
+    expect(await reportText(s.key)).toBe('I checked Shopify. Nothing needs you today.\n\nWorth a look:\n- What drove the 25.0% change in sales this week? $9,000 in the last 7 days, down from $12,000 the 7 days before')
   })
 
   it('adds the lead when the model gave none; drops the model\'s when the move is under 10% or the day has no figures yet', async () => {

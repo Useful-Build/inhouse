@@ -23,6 +23,7 @@ import { checkedTools, everyGap, isKindTool, keepRead, skippedGaps, skippedTools
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead } from './result.ts'
+import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
 import { checkedWords, fixedWords, incompleteSummary, thingsWords } from './words.ts'
@@ -53,7 +54,7 @@ const storeGone = (db: D1Database): D1PreparedStatement[] => [db.prepare('DELETE
  */
 const storeCleared = (db: D1Database): D1PreparedStatement[] => [...storeGone(db), db.prepare('DELETE FROM today_picks')]
 const notConnected = (db: D1Database): ResultOutput => ({
-  statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true,
+  statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true, report: stoppedReport('not_connected'),
 })
 
 /** The hub's tools, by name and connector: none when it says nothing is set up; any other hub error throws, so the end is retried. */
@@ -99,6 +100,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       failure: 'incomplete',
       noFigures: true,
       meta: { failedStep: null, readAreas: null, skippedTools: skipped },
+      report: resultReport({ cards: [], checked: [], gaps, skipped, leads: [], overtaken: false }),
     }
   }
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
@@ -117,9 +119,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })
   /** A run that saved nothing: what it was reading when it stopped, and the store's figures gone if the store is. */
-  const failed = async (summary: string, failure: string, finished: boolean): Promise<ResultOutput> => {
+  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean): Promise<ResultOutput> => {
     const a = account(connections ??= await listConnections(), [])
-    return { ...storeOff, summary, failure, meta: metaOf(a.skipped, stoppedStepsOf(calls, a.plan, finished)) }
+    const stopped = stoppedStepsOf(calls, a.plan, finished)
+    return { ...storeOff, summary, failure, meta: metaOf(a.skipped, stopped), report: stoppedReport(failure === 'invalid_result' ? 'invalid' : 'didnt_finish', stopped.failedStep) }
   }
   // 1. A turn that didn't finish (stopped, interrupted, cancelled, failed), or ended with no structured output.
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
@@ -202,9 +205,11 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
   const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread })
+  // The run's report, from the cards it stored (an overtaken run's stay off Today, and its report says so).
+  const report = resultReport({ cards: items, checked: named, gaps, skipped, leads, overtaken })
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
-  if (coverage === 'incomplete') return { ...base, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
-  return { ...base, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
+  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
+  return { ...base, report, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
 }
 
 /**
@@ -223,4 +228,5 @@ async function withSalesChange(db: D1Database, slot: EndSlot, leads: readonly Mo
 export const morningCheckHandler: ResultHandler = {
   outputFormat: { type: 'json_schema', schema: morningCheckWireSchema() },
   run: morningCheck,
+  report: checkRunReport,
 }

@@ -5,6 +5,7 @@ import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
 import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
+import type { StoredMessage } from '../../shared/contract/chats.ts'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys.ts'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
@@ -17,10 +18,11 @@ import { apiError, apiJson } from '../http.ts'
 import type { HandlerContext } from '../routes.ts'
 import { freqAndDay, parseTime } from '../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../routines/slots.ts'
-import type { ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
+import type { ChatRun, ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
 import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
+import { RESULT_HANDLERS } from '../routines/results.ts'
 import { mayReadRunChat } from '../routines/run-access.ts'
 import { runCallSummary } from '../routines/run-tools.ts'
 import { FORMER } from '../activity/render.ts'
@@ -257,10 +259,11 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
 /**
  * Route 175, `GET /api/routines/:id/runs/:chatId?cursor`: one run's chat, read-only, for anyone who may read the
  * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's), except a run whose creator holds a
- * personal connection, which only the creator reads (`isRunChat`). Only a chat a run of this routine started, and only
+ * personal connection, which only the creator reads (`runOfChat`). Only a chat a run of this routine started, and only
  * one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
  * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it. Beside it, the
- * approval cards the run asked for that the reader may see on Approvals.
+ * approval cards the run asked for that the reader may see on Approvals. A run whose report is kept on the run (the
+ * store check) reads with that report as its text (`withRunReport`).
  */
 export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const viewer = viewerOf(c)
@@ -271,12 +274,31 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const before = historyCursor(c)
   if (typeof before === 'object' && before !== null) return before.error
   const stores = storesOf(c)
-  if (!await stores.routines.isRunChat(id, chatId.data, viewer.memberId)) return apiError('not_found')
+  const run = await stores.routines.runOfChat(id, chatId.data, viewer.memberId)
+  if (!run) return apiError('not_found')
   // A routine run's chat is the routine principal's: any other chat reads as none.
   const page = await historyPage(stores, chatId.data, SYSTEM_MEMBER_ID, before)
   if (!page) return apiError('not_found')
   // The cards the run asked for, as Approvals shows them to this reader: only those they may see there.
   const cardViewer = { memberId: viewer.memberId, role: viewer.manageAll ? 'admin' as const : 'member' as const }
   const approvals = await stores.outbox.cards(cardViewer, await stores.outbox.ofRun(cardViewer, chatId.data), c.nowMs)
-  return apiJson(RoutineRunChatSchema.parse({ messages: page.messages, files: page.files, nextCursor: page.nextCursor, approvals }))
+  const reportOf = Object.hasOwn(RESULT_HANDLERS, run.routine_kind) ? RESULT_HANDLERS[run.routine_kind].report : undefined
+  const messages = reportOf === undefined ? page.messages : withRunReport(page.messages, chatId.data, run, before === null ? reportOf(run) : null)
+  return apiJson(RoutineRunChatSchema.parse({ messages, files: page.files, nextCursor: page.nextCursor, approvals }))
+}
+
+/**
+ * A page of the chat of a run whose report is kept on the run. Its turn answered with a structured result, so any words
+ * it wrote on the way are working notes, never its report: they are left out of every page, and the report (given for the
+ * newest page only) stands as the run's one agent text, after everything else on the page. It is served from the run's
+ * row and is never a chat message: no search finds it, and nothing is written to the chat.
+ */
+export function withRunReport(page: readonly StoredMessage[], chatId: string, run: ChatRun, report: string | null): StoredMessage[] {
+  const kept = page.filter(m => !(m.role === 'agent' && m.part.type === 'text'))
+  if (report === null) return kept
+  if (run.turn_id === null || run.run_id === null) throw new Error('route 175: a run that started has no turn or run id')
+  return [{
+    id: `${chatId}.report`, role: 'agent', part: { type: 'text', text: report }, trace: run.turn_id, turnId: run.turn_id, runId: run.run_id,
+    at: instant(run.ended_at_ms ?? run.started_at_ms ?? run.claimed_at_ms), pos: Math.max(-1, ...page.map(m => m.pos)) + 1,
+  }, ...kept]
 }
