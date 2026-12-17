@@ -4,8 +4,8 @@ import { it as fcIt } from '@fast-check/vitest'
 import fc from 'fast-check'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, inject, it } from 'vitest'
-import { deriveSeed } from './derive-seed.ts'
+import { describe, expect, inject, it, test } from 'vitest'
+import { budgetEnv, deriveSeed } from './derive-seed.ts'
 
 /** The first `n` integers one property draws, read through fc.assert as a test runs it. */
 function drawnBy(n: number): number[] {
@@ -47,6 +47,31 @@ it.skipIf(process.env.PROP_SEED_NESTED === '1')('in a deep share too (a nested r
   expect(out).toMatch(/Tests {2}2 passed/)
   expect(r.status, out).toBe(0)
 }, NESTED_MS + 30_000)
+
+// A planted counterexample, run only inside the nested run below: its failure must end with the run's replay.
+const PLANTED = 'a planted counterexample, run only by the nested run that checks its replay line'
+it.runIf(process.env.PROP_SEED_PLANT === '1')(PLANTED, () => {
+  fc.assert(fc.property(fc.integer(), v => v < 1_000), { numRuns: 1_000 })
+})
+
+it.skipIf(process.env.PROP_SEED_NESTED === '1')('a property\'s failure ends with the command that replays it', () => {
+  const env: Record<string, string | undefined> = { ...process.env, PROP_SEED: '-1488903755', PROP_SEED_PLANT: '1', PROP_SEED_NESTED: '1', NO_COLOR: '1', FORCE_COLOR: '0' }
+  for (const k of ['VITE_PROP_RUNS', 'PROP_TIER', 'PROP_SHARE', 'TEST_INVENTORY_OUT', 'PLANTED_FAULT', 'PROP_BUDGET_PRINTED']) delete env[k]
+  const r = spawnSync(process.execPath, [VITEST, 'run', '--project', 'node', 'build-support/prop-seed.test.ts', '-t', PLANTED], {
+    cwd: APP, encoding: 'utf8', timeout: NESTED_MS, killSignal: 'SIGKILL', env,
+  })
+  const out = `${r.stdout}\n${r.stderr}`
+  if (r.error || r.signal) throw new Error(`the nested run didn't finish inside ${NESTED_MS} ms (${r.signal ?? r.error?.message}):\n${out}`)
+  expect(r.status, out).toBe(1)
+  expect(out).toContain('Property failed after')
+  expect(out).toContain('Replay: PROP_SEED=-1488903755 npx vitest run --project node build-support/prop-seed.test.ts')
+}, NESTED_MS + 30_000)
+
+test('the replay names the budget a run had', () => {
+  expect(budgetEnv({ tier: 'pr', share: { k: 1, n: 1 }, envRuns: null })).toBe('')
+  expect(budgetEnv({ tier: 'deep', share: { k: 3, n: 10 }, envRuns: null })).toBe('PROP_TIER=deep PROP_SHARE=3/10 ')
+  expect(budgetEnv({ tier: 'pr', share: { k: 1, n: 1 }, envRuns: 1000 })).toBe('VITE_PROP_RUNS=1000 ')
+})
 
 describe('each property\'s seed (build-support/prop-seed.ts)', () => {
   it('two properties back to back in one test draw different inputs, each from a seed the run\'s seed derives', () => {

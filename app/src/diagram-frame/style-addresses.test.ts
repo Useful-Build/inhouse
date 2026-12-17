@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { quietStyleAddresses } from '../../shared/style-addresses.ts'
 import { FETCH_ATTACK_SAMPLES } from '../../shared/diagram-types'
+import { DEEP, doublingRatio } from '../../shared/testing/wall-clock.ts'
 
 /**
  * Whether a line still names a loading function, read loosely: spaces, `;`, CSS comments and Mermaid directives out and
@@ -94,18 +95,21 @@ describe('quietStyleAddresses', () => {
   })
 
   // CodeQL: the statement search was a regular expression that could backtrack without end on repeated
-  // directives or comments. Now one pass: long hostile lines come back at once.
-  it.each([
-    ['repeated directives', `classDef x background:url(/x) ${'%%{}}%%'.repeat(20_000)}`],
-    ['repeated comments', `/*${'*//*'.repeat(20_000)}`],
-    ['statement starts in unclosed comments', `A${';/*'.repeat(30_000)}`],
-    ['statement starts in unclosed directives', `A${';%%{'.repeat(30_000)}`],
-    ['unclosed directives in a statement', `classDef x background:url(/x) ${'%%{'.repeat(60_000)}`],
-    ['unclosed comments in a statement', `classDef x background:url(/x) ${'/*'.repeat(90_000)}`],
-  ])('reads a line of %s in linear time', (_, line) => {
-    const started = performance.now()
-    quietStyleAddresses(line)
-    expect(performance.now() - started).toBeLessThan(1_000)
+  // directives or comments. Now one pass: long hostile lines come back at once. Every run reads each line (one that
+  // backtracks runs past the test's timeout); the deep tier times them.
+  const HOSTILE: [string, (n: number) => string, number][] = [
+    ['repeated directives', n => `classDef x background:url(/x) ${'%%{}}%%'.repeat(n)}`, 20_000],
+    ['repeated comments', n => `/*${'*//*'.repeat(n)}`, 20_000],
+    ['statement starts in unclosed comments', n => `A${';/*'.repeat(n)}`, 30_000],
+    ['statement starts in unclosed directives', n => `A${';%%{'.repeat(n)}`, 30_000],
+    ['unclosed directives in a statement', n => `classDef x background:url(/x) ${'%%{'.repeat(n)}`, 60_000],
+    ['unclosed comments in a statement', n => `classDef x background:url(/x) ${'/*'.repeat(n)}`, 90_000],
+  ]
+  it.each(HOSTILE)('reads a line of %s in linear time', (_, line, n) => {
+    expect(loads(quietStyleAddresses(line(n)))).toBe(false)
+  })
+  it.runIf(DEEP)('twice a hostile style line takes about twice as long to read', () => {
+    for (const [name, line, n] of HOSTILE) expect(doublingRatio(k => { quietStyleAddresses(line(k)) }, n), name).toBeLessThan(3)
   })
 
   it('finds a statement after an unclosed comment or directive in an earlier statement', () => {

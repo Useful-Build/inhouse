@@ -25,9 +25,10 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
  * DEEP: the 11 timed link-parse checks ("rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: the
  * answer-links rerun at the seed that failed on main, and the trace scrubber's two sweeps against its baseline (the fixed seeds and the nightly window). DEEP also counts the
  * tool-text check that a long line of any mark is read in linear time, the trace scrubber's CPU budget against its
- * baseline, and the helper finding's markdown strip finishing adversarial 256 KiB results in linear time.
+ * baseline, the helper finding's markdown strip finishing adversarial 256 KiB results in linear time, the diagram frame's
+ * style lines, the eval graders' two text patterns and long canary runs, and the leak check tokenizer's two.
  */
-export const EXPECTED = { DEEP: 15, DEEP_SHARE_ONE: 3 }
+export const EXPECTED = { DEEP: 20, DEEP_SHARE_ONE: 3 }
 export const GATES = Object.keys(EXPECTED)
 
 /** The link files: each must hold at least one DEEP test (PR-2 moved their timed checks to the deep tier). */

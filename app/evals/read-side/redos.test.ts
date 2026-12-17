@@ -2,24 +2,20 @@
 // what they're for. A file or answer the agent writes is untrusted: a pattern that backtracks exponentially on it would
 // hang the grader instead of failing the case.
 import { describe, expect, it } from 'vitest'
+import { DEEP, doublingRatio } from '../../shared/testing/wall-clock.ts'
 import { MD_LINK } from './grade.ts'
 import { PDF_TJ_ARRAY } from './product/pdf.ts'
 
 /**
- * Runs `fn` and fails if it takes longer than `ms`. The old patterns took minutes on these inputs; the nested-bracket
- * MD_LINK input takes about 90 ms alone (linear, bounded repeats) and went past 500 ms once under the full parallel
- * unit suite, so the budget is 2 s: still far below any backtracking regression.
+ * Hostile inputs of `n` repeats. Every run reads them at 20,000 and finds nothing: the old patterns took minutes there,
+ * past the test's own timeout. The deep tier times them, where a slower growth shows too.
  */
-const fast = (fn: () => unknown, ms = 2_000) => {
-  const t0 = performance.now()
-  fn()
-  expect(performance.now() - t0).toBeLessThan(ms)
-}
+const MD_LINK_HOSTILE = [(n: number) => '[' + '[[]'.repeat(n), (n: number) => '![' + '[x]'.repeat(n) + '(']
+const PDF_TJ_HOSTILE = [(n: number) => '[' + '\\\\'.repeat(n), (n: number) => '[' + '\\]'.repeat(n) + ' Tx']
 
 describe('MD_LINK', () => {
   it('stays linear on many nested brackets with no closing link', () => {
-    fast(() => [...('[' + '[[]'.repeat(20_000)).matchAll(MD_LINK)])
-    fast(() => [...('![' + '[x]'.repeat(20_000) + '(').matchAll(MD_LINK)])
+    for (const at of MD_LINK_HOSTILE) expect([...at(20_000).matchAll(MD_LINK)]).toEqual([])
   })
   it('still finds links and images, with one level of nested brackets in the text', () => {
     const got = (s: string) => [...s.matchAll(MD_LINK)].map(m => [m[1], m[2]])
@@ -32,12 +28,16 @@ describe('MD_LINK', () => {
 
 describe('PDF_TJ_ARRAY', () => {
   it('stays linear on many backslashes with no closing bracket', () => {
-    fast(() => [...('[' + '\\\\'.repeat(20_000)).matchAll(PDF_TJ_ARRAY)])
-    fast(() => [...('[' + '\\]'.repeat(20_000) + ' Tx').matchAll(PDF_TJ_ARRAY)])
+    for (const at of PDF_TJ_HOSTILE) expect([...at(20_000).matchAll(PDF_TJ_ARRAY)]).toEqual([])
   })
   it('still reads a TJ array, escaped brackets and backslashes included', () => {
     const got = (s: string) => [...s.matchAll(PDF_TJ_ARRAY)].map(m => m[1])
     expect(got('[(Hello) -250 (World)] TJ')).toEqual(['(Hello) -250 (World)'])
     expect(got('[(a\\]b) (c\\\\)]TJ')).toEqual(['(a\\]b) (c\\\\)'])
   })
+})
+
+it.runIf(DEEP)('twice a hostile text takes about twice as long to read', () => {
+  for (const at of MD_LINK_HOSTILE) expect(doublingRatio(n => { [...at(n).matchAll(MD_LINK)] }, 20_000)).toBeLessThan(3)
+  for (const at of PDF_TJ_HOSTILE) expect(doublingRatio(n => { [...at(n).matchAll(PDF_TJ_ARRAY)] }, 20_000)).toBeLessThan(3)
 })

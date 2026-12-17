@@ -39,10 +39,11 @@ permissions:
 # (app/vitest.config.ts): a PR run draws its own, at random. In the merge queue the unit job and the contract suite run
 # QUEUE_PROP_SEED when it's set, so a rare counterexample from someone else's change can't eject an unrelated group:
 # every group runs the pin, so main has passed it at every merge, and deep.yml (a fresh seed per share, each night) finds
-# what the pin can't. Empty (off) until deep.yml has been green 3 nights running (D4). To switch it on or move it, set it
-# by PR to the seed a green deep.yml share on main printed: its draws at the deep counts start with the PR counts' draws.
+# what the pin can't. On since deep.yml was green 3 nights running on main (D4: 2026-12-11 to 12-13): the seed is share
+# 1's of the green deep run 50014527371 (2026-12-17), whose draws at the deep counts start with the PR counts' draws. To
+# move it, set it by PR to the seed of another green deep.yml share on main. PR runs and deep.yml keep drawing their own.
 env:
-  QUEUE_PROP_SEED: ""
+  QUEUE_PROP_SEED: "-1488903755"
 
 concurrency:
   # A push to fleet/** has its own group per branch, and the newest merge cancels the run in progress. A PR's group

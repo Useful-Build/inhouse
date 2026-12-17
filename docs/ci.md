@@ -45,6 +45,9 @@ To change a count on purpose: change the number in the file the message names, i
 
 ## Deep tier and scorecard
 
+- The merge queue's property seed: `ci.yml`'s `QUEUE_PROP_SEED`, a green `deep.yml` share's seed, so a rare counterexample from another change can't eject an unrelated group. PR runs and `deep.yml` draw their own seed every run. A property's failure ends with its replay (`Replay: [budget] PROP_SEED=<run seed> npx vitest run --project <p> <file>`, from `build-support/prop-seed.ts`).
+- Timed checks: a unit test that asserts elapsed time runs only in the deep tier (`it.runIf(DEEP)` and the helpers in `shared/testing/wall-clock.ts`, which throw outside it); the PR run holds the same work as a result or a count. `npm run lint` (`scripts/check-app-rules.mjs` rule 5) refuses a clock read in any suite's test code.
+- One-shot layout reads in specs: `npm run lint` (`scripts/check-layout-reads.mjs`) refuses `expect(await <a layout read>)` (`boundingBox()`, `scrollTop`, `offsetHeight` and the like, directly or through a helper in the same spec) and names `expect.poll` as the fix. The sites from before the rule are counted by file in `scripts/check-layout-reads.allow.json`, and a count can only go down.
 - The deep tier (`deep.yml`, nightly on main): the unit suite in 10 seed shares, each budgeted property and each with no count of its own at 1,000 draws or more across them, a property with a fixed count of its own at 10 times it (the ones under 100 are pinned in `scripts/prop-fixed-runs.test.mjs`), the deep-only tests, and the planted-fault check `scripts/planted-faults.mjs` on 2 fixed seeds.
 - `scorecard.yml`'s Monday `scorecard` job reports push to green, runner wait, job-minutes, cancelled runs and failed queue groups for the last 7 days (`node scripts/ci-scorecard.mjs`, the method in its header).
 

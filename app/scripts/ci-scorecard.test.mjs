@@ -1,6 +1,6 @@
 // The CI scorecard's and flake ledger's pure parts, on runs, jobs and logs in GitHub's own shapes.
 import { describe, expect, test } from 'vitest'
-import { areaOf, issueText, jobLogArgs, ledgerMarkdown, nextForPr, parseFailures, parseRemovals, percentile, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, staleHit, summarizeRun } from './ci-scorecard.mjs'
+import { areaOf, issueText, jobLogArgs, kindOf, ledgerMarkdown, nextForPr, onMainNow, parseFailures, percentile, replayText, repoPath, scorecard, scorecardMarkdown, shadowMarkdown, shadowMisses, shadowRelevant, staleHit, summarizeRun } from './ci-scorecard.mjs'
 
 const T0 = Date.parse('2026-12-04T10:00:00Z')
 const at = min => new Date(T0 + min * 60_000).toISOString()
@@ -210,27 +210,59 @@ describe('staleHit: what the ledger no longer files', () => {
   const t = { id: '[desktop] e2e/live-scroll.spec.ts › at rest, a row grows', project: 'desktop', file: 'e2e/live-scroll.spec.ts', title: 'at rest, a row grows' }
   const mark = `<!-- flake-id: ${Buffer.from(t.id).toString('base64url')} -->`
   const closed = [{ body: `${mark}\nFlaky test`, closedAt: '2026-12-12T06:14:00Z' }]
-  const removals = parseRemovals([
-    '# a comment line',
-    'node|src/gone.test.ts -- the file went',
-    'server|server/a.test.ts|a group > an exact title -- renamed',
-    'api|e2e/api/b.spec.ts|a title with a seed* -- the seed left the title',
-  ].join('\n'))
+  const found = { project: 'desktop', file: 'live-scroll.spec.ts', title: t.title, status: 'listed' }
+  const fresh = { found, closed: [], commits: [] }
 
   test('a hit older than its issue\'s close is skipped; one after it is filed', () => {
-    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, closed, [])).toBe('closed after this hit')
-    expect(staleHit(t, { created: '2026-12-12T08:00:00Z' }, closed, [])).toBeNull()
+    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, { ...fresh, closed })).toBe('its issue was closed after this hit')
+    expect(staleHit(t, { created: '2026-12-12T08:00:00Z' }, { ...fresh, closed })).toBeNull()
   })
   test('a hit for another test, or with no closed issue, is filed', () => {
-    expect(staleHit({ ...t, id: '[desktop] e2e/other.spec.ts › x' }, { created: '2026-12-05T10:00:00Z' }, closed, [])).toBeNull()
-    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, [], removals)).toBeNull()
+    expect(staleHit({ ...t, id: '[desktop] e2e/other.spec.ts › x' }, { created: '2026-12-05T10:00:00Z' }, { ...fresh, closed })).toBeNull()
+    expect(staleHit(t, { created: '2026-12-05T10:00:00Z' }, fresh)).toBeNull()
   })
-  test('a test declared removed, by file, exact title or title stem, is skipped; its project must match', () => {
-    const g = { created: '2026-12-12T08:00:00Z' }
-    expect(staleHit({ id: 'x', project: 'node', file: 'src/gone.test.ts', title: 'anything' }, g, [], removals)).toBe('declared removed')
-    expect(staleHit({ id: 'x', project: 'server', file: 'server/a.test.ts', title: 'a group > an exact title' }, g, [], removals)).toBe('declared removed')
-    expect(staleHit({ id: 'x', project: 'server', file: 'server/a.test.ts', title: 'a group > another title' }, g, [], removals)).toBeNull()
-    expect(staleHit({ id: 'x', project: 'api', file: 'e2e/api/b.spec.ts', title: 'a title with a seed 42' }, g, [], removals)).toBe('declared removed')
-    expect(staleHit({ id: 'x', project: 'desktop', file: 'src/gone.test.ts', title: 'anything' }, g, [], removals)).toBeNull()
+  test('a test no longer on main is skipped', () => {
+    expect(staleHit(t, { created: '2026-12-12T08:00:00Z' }, { ...fresh, found: undefined })).toBe('no such test on main now (deleted or renamed)')
   })
+  // The 2026-12-15 and 12-16 hits: skill-references failed two groups, and a commit fixed the test on 12-17.
+  test('a hit before a later commit to the test\'s file is skipped; the hit\'s own PR merging it is no fix', () => {
+    const g = { created: '2026-12-16T00:26:20Z', pr: 2059 }
+    const fix = { sha: '0fe22db53a9c', subject: 'test(e2e): wait for a skill\'s formatted instructions before the references tests measure (#2147)' }
+    expect(staleHit(t, g, { ...fresh, commits: [fix] })).toBe(`its file changed on main after this hit (0fe22db53 ${fix.subject})`)
+    expect(staleHit(t, g, { ...fresh, commits: [{ sha: 'abc', subject: 'test: a new flaky test (#2059)' }] })).toBeNull()
+  })
+})
+
+describe('onMainNow: the failed test among the ids on main', () => {
+  const onMain = [
+    { project: 'desktop', file: 'skill-references.spec.ts', title: 'the keyboard alone opens, moves between and closes the sections', status: 'listed' },
+    { project: 'runner/(default)', file: 'runner/test/run/lifecycle.test.ts', title: 'timeouts > a timeout landing mid-run', status: 'listed' },
+    { project: 'node', file: 'src/ui/agent/follow-end.test.ts', title: 'follow-end > ends', status: 'listed' },
+    { project: 'node', file: 'server/a.property.test.ts', title: 'holds for <uuid>', status: 'listed' },
+  ]
+  const fail = (project, file, title) => ({ id: `[${project}] ${file} › ${title}`, project, file, title })
+  test('a Playwright path under e2e/, a runner path under runner/, a tag after the title, an unhandled error by its file', () => {
+    expect(onMainNow(fail('desktop', 'e2e/skill-references.spec.ts', 'the keyboard alone opens, moves between and closes the sections'), onMain)).toBe(onMain[0])
+    expect(onMainNow(fail('desktop', 'e2e/skill-references.spec.ts', 'the keyboard alone opens, moves between and closes the sections @remote'), onMain)).toBe(onMain[0])
+    expect(onMainNow(fail('', 'test/run/lifecycle.test.ts', 'timeouts > a timeout landing mid-run'), onMain)).toBe(onMain[1])
+    expect(onMainNow(fail('', 'src/ui/agent/follow-end.test.ts', '(an unhandled error)'), onMain)).toBe(onMain[2])
+    expect(onMainNow(fail('server', 'server/a.property.test.ts', 'holds for 1b4e28ba-2fa1-11d2-883f-0016d3cca427'), onMain)).toBe(onMain[3])
+  })
+  test('a renamed title or a deleted file is not on main', () => {
+    expect(onMainNow(fail('desktop', 'e2e/skill-references.spec.ts', 'the keyboard opens the sections'), onMain)).toBeUndefined()
+    expect(onMainNow(fail('desktop', 'e2e/jobs-demo.spec.ts', 'competitor prices'), onMain)).toBeUndefined()
+  })
+  test('the file\'s repository path is the longer of the two', () => {
+    expect(repoPath(fail('desktop', 'e2e/skill-references.spec.ts', 'x'), onMain[0])).toBe('app/e2e/skill-references.spec.ts')
+    expect(repoPath(fail('', 'test/run/lifecycle.test.ts', 'x'), onMain[1])).toBe('app/runner/test/run/lifecycle.test.ts')
+  })
+})
+
+// Seed 1988808077 found a real leak in the answer-links render, and the ledger filed it as a flake.
+test('a failure with a property\'s seed files as a bug, with the run seed\'s replay; any other as a flake', () => {
+  const leak = { id: 'x', project: 'node', file: 'src/screens/chat/answer-links.render.test.ts', title: 'across nodes', runSeed: 1988808077, seed: -12, path: '3:1' }
+  expect(kindOf(leak)).toBe('bug')
+  expect(replayText(leak)).toBe('Replay it: `cd app && PROP_SEED=1988808077 npx vitest run --project node src/screens/chat/answer-links.render.test.ts` (or targeted.yml with `kind=unit`, `prop_seed=1988808077`).')
+  expect(replayText({ ...leak, project: '', runSeed: undefined })).toBe('Replay it: run the property with `{ seed: -12, path: "3:1" }` (fast-check\'s own seed and path: this suite prints no run seed).')
+  expect(kindOf({ ...leak, seed: undefined, path: undefined })).toBe('flake')
 })

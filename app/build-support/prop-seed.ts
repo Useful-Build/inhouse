@@ -10,8 +10,8 @@
 // The seed arrives through vitest.config.ts's `provide`, not import.meta.env: Vitest's file-system module cache keeps a
 // transformed module, and an import.meta.env value read in it, from one run to the next (a seed set once stayed set).
 import fc from 'fast-check'
-import { expect, inject } from 'vitest'
-import { deriveSeed } from './derive-seed.ts'
+import { beforeEach, expect, inject } from 'vitest'
+import { budgetEnv, deriveSeed } from './derive-seed.ts'
 
 // This run's seed (vitest.config.ts reads PROP_SEED from the environment or draws one). Read by name, not through a ProvidedContext
 // declaration: this file is in tsconfig.node.json beside vitest.config.ts, where such a declaration would hide the
@@ -59,3 +59,14 @@ Object.defineProperty(params, 'seed', {
   },
 })
 fc.configureGlobal(params)
+
+// A property's failure ends with the command that replays it: this run's seed and budget, and the file (each property's
+// seed derives from the run's seed, the file and the test, so the file alone draws the same inputs). The property's own
+// seed, which fast-check prints above it, replays nothing given as PROP_SEED.
+const mode = JSON.parse(String((inject as (key: string) => unknown)('propMode'))) as Parameters<typeof budgetEnv>[0]
+beforeEach(({ onTestFailed }) => {
+  onTestFailed(({ task }) => {
+    const error = task.result?.errors?.find(e => /Property failed after \d+ tests/.test(e.message ?? ''))
+    if (error) error.message += `\nReplay: ${budgetEnv(mode)}PROP_SEED=${seed} npx vitest run --project ${task.file.projectName} ${task.file.name}`
+  })
+})

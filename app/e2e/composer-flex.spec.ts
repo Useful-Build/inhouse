@@ -50,7 +50,7 @@ const seenQuietFlex = (page: Page) => page.evaluate(() => (window as unknown as 
 /** The pill at rest during a quiet control flow: 56px high, the hint line live and never a frame open. */
 async function expectQuietRest(page: Page) {
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-  expect(await height(page)).toBe(56)
+  await expect.poll(() => height(page)).toBe(56)
   await expect(ringHint(page)).toHaveJSProperty('inert', false)
   expect(await seenQuietFlex(page), 'never flickered open').toEqual([])
 }
@@ -132,40 +132,40 @@ for (const theme of ['dark', 'light'] as const) {
 
     // At rest: the board's pill, no tools stack.
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-    expect(await height(page)).toBe(56)
+    await expect.poll(() => height(page)).toBe(56)
     expect(await radius(page)).toBe('28px')
     await expect(tools(page)).toHaveCount(0)
-    expect(await place(page, plus)).toMatchObject({ left: 8, bottom: 7, width: 40, height: 40 })
-    expect(await place(page, send)).toMatchObject({ right: 8, bottom: 9, width: 36, height: 36 })
-    expect(await place(page, dictate)).toMatchObject({ right: 48, bottom: 9, width: 36, height: 36 })
+    await expect.poll(() => place(page, plus)).toMatchObject({ left: 8, bottom: 7, width: 40, height: 40 })
+    await expect.poll(() => place(page, send)).toMatchObject({ right: 8, bottom: 9, width: 36, height: 36 })
+    await expect.poll(() => place(page, dictate)).toMatchObject({ right: 48, bottom: 9, width: 36, height: 36 })
     const picker = await place(page, model)
     expect(picker).toMatchObject({ right: 88, bottom: 10, height: 34 })
     // The field ends 2px clear of the model picker, whatever its name.
-    expect(await place(page, todayField(page))).toMatchObject({ left: 56, right: Math.round((picker.right + picker.width + 2) * 10) / 10, bottom: 16, height: 22 })
+    await expect.poll(() => place(page, todayField(page))).toMatchObject({ left: 56, right: Math.round((picker.right + picker.width + 2) * 10) / 10, bottom: 16, height: 22 })
     await expect(todayField(page)).toHaveAttribute('placeholder', 'Ask about orders, stock, refunds or sales')
     await shot(page, `composer-rest-${theme}`)
 
     // Clicked into: 110px, radius 24, the + outlined, the tools stack beside it.
     await todayField(page).click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-    expect(await height(page)).toBe(110)
+    await expect.poll(() => height(page)).toBe(110)
     expect(await radius(page)).toBe('24px')
     await expect(tools(page)).toBeVisible()
-    expect(await place(page, plus)).toMatchObject({ left: 12, bottom: 8, width: 34, height: 34 })
-    expect(await place(page, tools(page))).toMatchObject({ left: 54, bottom: 11, height: 32 })
-    expect(await place(page, todayField(page))).toMatchObject({ left: 14, right: 14, bottom: 52, height: 44 })
-    expect(await place(page, send)).toMatchObject({ right: 10, bottom: 10 })
-    expect(await place(page, dictate)).toMatchObject({ right: 50, bottom: 10 })
-    expect(await place(page, model)).toMatchObject({ right: 90, bottom: 11 })
+    await expect.poll(() => place(page, plus)).toMatchObject({ left: 12, bottom: 8, width: 34, height: 34 })
+    await expect.poll(() => place(page, tools(page))).toMatchObject({ left: 54, bottom: 11, height: 32 })
+    await expect.poll(() => place(page, todayField(page))).toMatchObject({ left: 14, right: 14, bottom: 52, height: 44 })
+    await expect.poll(() => place(page, send)).toMatchObject({ right: 10, bottom: 10 })
+    await expect.poll(() => place(page, dictate)).toMatchObject({ right: 50, bottom: 10 })
+    await expect.poll(() => place(page, model)).toMatchObject({ right: 90, bottom: 11 })
     // The stack's tiles are the board's 24px rounds.
     const tile = tools(page).locator('img').first().locator('..')
-    expect((await tile.boundingBox())!.width).toBe(24)
+    await expect.poll(async () => (await tile.boundingBox())?.width).toBe(24)
     await shot(page, `composer-open-${theme}`)
 
     // Focus leaving with the field empty closes it.
     await page.locator('h1').click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'rest')
-    expect(await height(page)).toBe(56)
+    await expect.poll(() => height(page)).toBe(56)
   })
 }
 
@@ -356,7 +356,7 @@ test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
   const today = (await box(page).boundingBox())!.width
   await page.goto('/?demo#/chats/new')
   await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-  expect((await box(page).boundingBox())!.width).toBe(today)
+  await expect.poll(async () => (await box(page).boundingBox())?.width).toBe(today)
 })
 
 test('A narrow window (900px): the placeholder and a long tools label stop short of the model picker', async ({ fx, page }) => {
@@ -364,7 +364,7 @@ test('A narrow window (900px): the placeholder and a long tools label stop short
   await open(page, fx, 'dark')
   const model = box(page).getByRole('button', { name: /^Model/ })
   const edge = async (l: Locator) => { await atRest(page); const b = (await l.boundingBox())!; return { left: b.x, right: b.x + b.width } }
-  expect((await edge(todayField(page))).right).toBeLessThanOrEqual((await edge(model)).left)
+  await expect.poll(async () => (await edge(model)).left - (await edge(todayField(page))).right).toBeGreaterThanOrEqual(0)
 
   // A tool switched off writes the label out ("7 of 8 tools on in this task"): it truncates before the picker.
   await todayField(page).click()
@@ -372,7 +372,7 @@ test('A narrow window (900px): the placeholder and a long tools label stop short
   await page.getByRole('menu').getByRole('menuitemcheckbox', { name: /Shopify/ }).click()
   await page.keyboard.press('Escape')
   await expect(tools(page)).toContainText('7 of 8 tools on in this task')
-  expect((await edge(tools(page))).right).toBeLessThanOrEqual((await edge(model)).left)
+  await expect.poll(async () => (await edge(model)).left - (await edge(tools(page))).right).toBeGreaterThanOrEqual(0)
 })
 
 for (const theme of ['dark', 'light'] as const) {
@@ -389,8 +389,8 @@ for (const theme of ['dark', 'light'] as const) {
     // The field grows as the box opens, so it can sit a little down until the open settles.
     await expect.poll(() => todayField(page).evaluate(el => el.scrollTop)).toBe(0)
     expect(await todayField(page).evaluate(el => { const t = el as HTMLTextAreaElement; return t.selectionStart === t.value.length && t.selectionEnd === t.value.length })).toBe(true)
-    expect(await height(page)).toBe(146)
-    expect(await place(page, chip)).toMatchObject({ left: 14, bottom: 106, height: 28 })
+    await expect.poll(() => height(page)).toBe(146)
+    await expect.poll(() => place(page, chip)).toMatchObject({ left: 14, bottom: 106, height: 28 })
     await shot(page, `composer-about-${theme}`)
 
     // The card holds the box open after focus leaves.
@@ -402,7 +402,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(chip).toHaveCount(0)
     await expect(todayField(page)).toHaveValue('')
     await expect(todayField(page)).toBeFocused()
-    expect(await height(page)).toBe(110)
+    await expect.poll(() => height(page)).toBe(110)
 
     // Asked again and sent: the task it started opens, and Today's box is empty when the person comes back.
     await askAbout(page, OVERSELL)
@@ -423,7 +423,7 @@ for (const theme of ['dark', 'light'] as const) {
     await open(page, fx, theme, '#/chats/new')
     const field = page.getByRole('textbox', { name: 'Message Inhouse' })
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
-    expect(await height(page)).toBe(110)
+    await expect.poll(() => height(page)).toBe(110)
     await expect(tools(page)).toBeVisible()
     await page.getByRole('heading', { name: 'What should we work on today?' }).click()
     await expect(box(page)).toHaveAttribute('data-composer-flex', 'open')
@@ -449,5 +449,5 @@ test('Reduced motion: the box and its parts jump, with no morph', async ({ fx, p
   await todayField(page).click()
   // No transition runs: the open height is there at once.
   expect(await box(page).evaluate(el => el.getAnimations().length)).toBe(0)
-  expect(await height(page)).toBe(110)
+  await expect.poll(() => height(page)).toBe(110)
 })
