@@ -231,6 +231,7 @@
   --app-success: #1e6b45;                              /* healthy deltas and live status accents */
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
+  --app-toast-error: #db6e5a;                          /* the error glyph on the ink toast: the dark theme's terracotta, so it reads on the near-black */
   /* The helper crew (src/screens/chat/HelperFace.tsx): a head colour per job, the same in light and dark, then the face and
    * what it draws around itself. */
   --app-crew-store: #ff879c;
@@ -268,6 +269,8 @@
 
   /* one-off placements */
   --app-toast-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  --app-toast-right: 18px;            /* a computer's toast stack: the top bar's own right padding, so it lines up with the bar's controls */
+  --app-toast-max-w: 360px;           /* a toast hugs its words up to this, then wraps */
   --app-safe-bottom: env(safe-area-inset-bottom, 0px); /* the phone's home bar: the chat composer sits above it */
   --app-composer-input-pad-y: 6px; /* the composer field's padding above and below its text */
   /* the composer's field grows to 8 lines (15px text at the body's 1.45 line height) plus its padding, then scrolls */
@@ -366,6 +369,7 @@
   --app-success: #55b886;
   --app-success-tint: #15281f;
   --app-success-text: #9ad9b8;
+  --app-toast-error: #a83a26;         /* on the light toast: the light theme's terracotta */
   --app-crew-shadow: rgba(0, 0, 0, .55);
   --app-crew-bubble: #2a2a2f;
   --app-crew-bubble-edge: rgba(255, 255, 255, .1);
@@ -441,6 +445,7 @@
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);
   --container-screen-gutter-sm: var(--app-screen-gutter-sm);
+  --container-toast: var(--app-toast-max-w);
   --container-menu-message: var(--app-menu-message);
   --container-menu-attach: var(--app-menu-attach);
   --container-menu-tools: var(--app-menu-tools);
@@ -500,6 +505,7 @@
   --color-success: var(--app-success);
   --color-success-tint: var(--app-success-tint);
   --color-success-text: var(--app-success-text);
+  --color-toast-error: var(--app-toast-error);
   --color-tag-edge-strong: var(--app-tag-edge-strong);
   --spacing-select-height: min(288px, var(--radix-select-content-available-height));
   --spacing-notifications-height: min(560px, var(--radix-popover-content-available-height));
@@ -515,6 +521,7 @@
   --spacing-composer-input: var(--app-composer-input-max);
   --spacing-list-cap: var(--app-list-cap);
   --inset-toast: var(--app-toast-bottom);
+  --inset-toast-right: var(--app-toast-right);
   --inset-trace-label: var(--app-trace-label);
   --grid-template-columns-cards-sm: var(--app-grid-cards-sm);
   --grid-template-columns-cards: var(--app-grid-cards);
@@ -842,6 +849,11 @@
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
+/* A toast arrives on a computer: 8px up into its place while it fades in; with reduced motion it only fades. */
+@utility toast-in {
+  animation: ih-toast-in 180ms var(--app-side-ease) both;
+  @media (prefers-reduced-motion: reduce) { animation-name: ih-toast-fade; }
+}
 /* An avatar's initials drawn by CSS, not as text (src/ui/index.tsx `Avatar` `cssInitials`). */
 @utility initials-css { &::before { content: attr(data-initials); } }
 @utility ms {
@@ -1208,6 +1220,8 @@
 @keyframes ih-words-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes ih-words-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-14px); } }
 @keyframes ih-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ih-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ih-toast-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ih-spark { 0%, 100% { transform: scale(.72) rotate(0); opacity: .55; } 50% { transform: scale(1.05) rotate(90deg); opacity: 1; } }
 @keyframes m1{0%{transform:translate(8px,0) scale(1.067)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(2.2px,0) scale(1)}16.88%{transform:translate(4.6px,.5px) scale(1.022)}17.53%{transform:translate(2.4px,-.2px) scale(.733)}21%{transform:translate(.1px,.1px) scale(.822)}23.16%{transform:translate(-.2px,1.2px) scale(.956)}29.22%{transform:translate(6.9px,5.6px) scale(1.111)}35.06%{transform:translate(16px,1.1px) scale(1.022)}37.45%{transform:translate(16.4px,.2px) scale(.867)}42.64%{transform:translate(13px,.1px) scale(.756)}46.1%{transform:translate(13px,.1px) scale(.756)}49.78%{transform:translate(8.7px,.1px) scale(.644)}52.16%{transform:translate(8.7px,.1px) scale(.644)}56.06%{transform:translate(7.1px,-.6px) scale(.978)}56.71%{transform:translate(8.2px,-.1px) scale(1.489)}60.17%{transform:translate(8px,0) scale(0)}61.26%{transform:translate(8px,0) scale(0)}62.77%{transform:translate(8px,0) scale(.578)}66.23%{transform:translate(8px,0) scale(1.178)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(4.1px,0) scale(1.022)}80.09%{transform:translate(8.1px,0) scale(1.422)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(3.6px,0) scale(.889)}94.59%{transform:translate(8.1px,0) scale(1.044)}98.27%{transform:translate(8px,0) scale(.267)}100%{transform:translate(8px,0) scale(1.067)}}
 @keyframes m2{0%{transform:translate(0,0) scale(1.6)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(-4.8px,0) scale(1.5)}16.88%{transform:translate(-2.4px,.6px) scale(1.533)}17.53%{transform:translate(-1.1px,1px) scale(1.733)}21%{transform:translate(4.5px,1.3px) scale(1.733)}23.16%{transform:translate(7.6px,2.4px) scale(1.567)}29.22%{transform:translate(7.2px,-1.6px) scale(1.133)}35.06%{transform:translate(.4px,-1.1px) scale(.967)}37.45%{transform:translate(-2.2px,-.6px) scale(.967)}42.64%{transform:translate(-7.4px,.1px) scale(1.167)}46.1%{transform:translate(-7.4px,.1px) scale(1.167)}49.78%{transform:translate(-8.2px,0) scale(1.467)}52.16%{transform:translate(-8.2px,0) scale(1.467)}56.06%{transform:translate(-1.3px,-.6px) scale(1.467)}56.71%{transform:translate(.2px,-.1px) scale(2.233)}60.17%{transform:translate(0,0) scale(0)}61.26%{transform:translate(0,0) scale(0)}62.77%{transform:translate(0,0) scale(.867)}66.23%{transform:translate(0,0) scale(1.767)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-3.2px,0) scale(1.533)}80.09%{transform:translate(.1px,0) scale(2.133)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(.1px,0) scale(1)}94.59%{transform:translate(.1px,0) scale(1.567)}98.27%{transform:translate(0,0) scale(.4)}100%{transform:translate(0,0) scale(1.6)}}

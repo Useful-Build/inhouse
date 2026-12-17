@@ -25,7 +25,7 @@ export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: rea
     const d = detail(t.key)
     if (d.connection === undefined) {
       const { connectTool } = await import('../screens/tools/reconnect')
-      await connectTool(t.key, 'Reconnect', text => showToast(text, { icon: 'info', ms: 4000 }))
+      await connectTool(t.key, 'Reconnect', (text, tier) => showToast(text, { icon: 'info', tier }))
       return
     }
     const { reconnectConnection } = await import('../screens/tools/reconnect')
@@ -34,7 +34,7 @@ export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: rea
       const { rememberNeedsApp } = await import('../screens/tools/connect/pending')
       rememberNeedsApp(r.slug)
       go('connect', { connectKey: r.slug })
-    } else if (r.kind === 'refused' || r.kind === 'failed') showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+    } else if (r.kind === 'refused' || r.kind === 'failed') showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
   }
 
   const fix = (t: AttentionTool) => {

@@ -6,7 +6,7 @@ import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
 import type { WaitingState } from './waiting-list'
 import { EFFORTS, defaultModeId, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
-import type { Pop } from '../../state/store'
+import type { Pop, ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
@@ -132,7 +132,7 @@ export interface Env {
   /** The theme saved on this device, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
-  toast: (text: string, ms: number, icon?: string) => void
+  toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
   forget: (key: string) => void
   /** Hands the browser a file to save. */
   download: (file: string, text: string, type: string) => void
@@ -295,11 +295,13 @@ export const memorySource = (l: MemoryLine, now: number): string => {
   return l.source + (l.at ? `, ${fmtNearDay(l.at, now, d0)}` : '') + (l.used ? ` · ${l.used}` : '') + (l.lastUsed ? `, last ${fmtDayWord(l.lastUsed, now, d0)}` : '')
 }
 
+/** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
+const exportTooLarge = (e: unknown): boolean => e instanceof AgentError && e.code === CONFLICT && e.reason === REASON.tooLarge
+
 /** What the person reads when Export everything's check (route 96) refuses: the download never started. */
 export function exportRefused(e: unknown): string {
   const code = e instanceof AgentError ? e.code : null
-  const reason = e instanceof AgentError ? e.reason : undefined
-  if (code === CONFLICT && reason === REASON.tooLarge) return `Your workspace has too much data for a single download. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request an export.`
+  if (exportTooLarge(e)) return `Your workspace has too much data for a single download. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request an export.`
   if (code === FORBIDDEN) return "You can't export this brand's data."
   return "The export didn't start. Try again in a minute."
 }
@@ -341,13 +343,13 @@ export function settingsPage(tab: string, env: Env): Page {
   const exportEverything = () => {
     if (env.exportDataFromServer) {
       env.exportDataFromServer().then(
-        () => { env.toast('Your export is downloading. Big brands can take a few minutes.', 6000) },
-        (e: unknown) => { env.toast(exportRefused(e), 8000, 'info') },
+        () => { env.toast('Your export is downloading. Big brands can take a few minutes.') },
+        (e: unknown) => { env.toast(exportRefused(e), { icon: 'info', tier: exportTooLarge(e) ? 'stays' : 'error' }) },
       )
       return
     }
     env.download(dataExportFileName(now), demoExport(people.members, agent.settings, now), 'application/x-ndjson')
-    env.toast('Sample export downloaded. The demo uses invented data.', 4000, 'info')
+    env.toast('Sample export downloaded. The demo uses invented data.', { icon: 'info' })
   }
 
   // Dropdowns and text fields show what was saved, else the default given here.
@@ -457,7 +459,7 @@ export function settingsPage(tab: string, env: Env): Page {
         // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.
         const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${auditDay(e)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
         env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
-        env.toast('Audit log downloaded', 4000)
+        env.toast('Audit log downloaded')
       }) }] },
     ] },
   }

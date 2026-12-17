@@ -378,7 +378,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
 
   // Stubs say what they are (M36).
   const demoStubs = showComposerDemoStubs(demo !== null)
-  const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info', ms: 4000 })
+  const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info' })
   const canSend = !!draft.trim() && !noModel && !modelsLoading && about !== ''
   const send = () => {
     if (!canSend || dictation.phase === 'transcribing') return

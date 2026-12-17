@@ -68,14 +68,14 @@ export function Ceiling() {
     try {
       const saved = await agent.setCeiling(row.operation, { ...next, ifRev: row.rev })
       put(saved)
-      showToast(said, { icon: 'check', ms: 4000 })
+      showToast(said, { icon: 'check' })
       return true
     } catch (e) {
       const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
       // A stale save without the row as it is now: read the list again, so the page never keeps the old values.
       if (current) put(current)
       else if (e instanceof AgentError && e.code === CONFLICT) read()
-      showToast(changeRefusal(e), { icon: 'info', ms: 5000 })
+      showToast(changeRefusal(e), { icon: 'info', tier: 'error' })
       return false
     } finally { setBusy(false) }
   }

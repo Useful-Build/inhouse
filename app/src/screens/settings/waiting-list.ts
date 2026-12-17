@@ -6,6 +6,7 @@
 // - Each read has a number: an answer from a read that a later one replaced is dropped, so a decided fact never comes back.
 import { AgentError } from '../../agent/types'
 import type { WaitingMemory } from '../../agent/types'
+import type { ToastTier } from '../../state/store'
 
 export type WaitingStatus = 'unread' | 'ready' | 'failed' | 'refused'
 export interface WaitingState {
@@ -20,7 +21,7 @@ export interface WaitingDeps {
   waitingMemory(): Promise<WaitingMemory[]>
   reviewMemory(key: string, approved: boolean): Promise<void>
   refreshMemory(): Promise<void>
-  toast(text: string, opts?: { icon?: string; key?: string }): void
+  toast(text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }): void
 }
 
 export function waitingList(d: WaitingDeps) {
@@ -71,11 +72,11 @@ export function waitingList(d: WaitingDeps) {
         }
         settled()
         if (current.waiting === true) {
-          d.toast(typeof current.text === 'string' ? `Someone changed this. It's now "${current.text}".` : 'Someone changed this. It has been updated.', { icon: 'info', key: 'conflict' })
+          d.toast(typeof current.text === 'string' ? `Someone changed this. It's now "${current.text}".` : 'Someone changed this. It has been updated.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else if (current.forgotten === true) {
-          d.toast('Someone rejected this already.', { icon: 'info', key: 'conflict' })
+          d.toast('Someone rejected this already.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else {
-          d.toast('Someone approved this already. Your Inhouse agent uses it.', { icon: 'info', key: 'conflict' })
+          d.toast('Someone approved this already. Your Inhouse agent uses it.', { icon: 'info', tier: 'error', key: 'conflict' })
           readMemory()
         }
       },

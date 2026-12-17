@@ -40,7 +40,7 @@ export function TrustData({ connectionId, name, trusted, rev, onSaved, className
       if (alive.current) {
         showToast(e instanceof AgentError && e.code === 'conflict'
           ? 'Someone changed this tool meanwhile. The page shows how it is now.'
-          : `That change to ${name} didn't save. Try again.`, { icon: 'info', ms: 8000 })
+          : `That change to ${name} didn't save. Try again.`, { icon: 'info', tier: 'error' })
       }
     } finally {
       if (alive.current) {

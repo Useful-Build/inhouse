@@ -13,7 +13,7 @@ export const viewRoutine = (): void => useUi.getState().go('routines', { routine
 export function runCheck(): Promise<void> {
   return agent.runRoutine(MORNING_CHECK).then(() => {
     void agent.refresh('problems')
-    useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow', ms: 4000 })
+    useUi.getState().showToast('The morning check is running now', { icon: 'play_arrow' })
   })
 }
 

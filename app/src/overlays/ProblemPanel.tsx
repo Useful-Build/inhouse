@@ -226,7 +226,7 @@ export function ProblemPanel() {
           <DropdownMenuSeparator />
         </>}
         {askApprover && (
-          <MenuItem onSelect={() => showToast(`${askApprover.replace(/^Ask\b/, 'Asking')} isn't connected in this demo.`, { icon: 'info', ms: 4000 })}>
+          <MenuItem onSelect={() => showToast(`${askApprover.replace(/^Ask\b/, 'Asking')} isn't connected in this demo.`, { icon: 'info' })}>
             <Icon name="person" size={18} /><span className="flex-1">{askApprover}</span>
           </MenuItem>
         )}

@@ -4,6 +4,7 @@ import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
+import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -86,7 +87,7 @@ export function Tools() {
   })
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
-  const say = (text: string) => { showToast(text, { icon: 'info', ms: 4000 }) }
+  const say = (text: string, tier: ToastTier) => { showToast(text, { icon: 'info', tier }) }
   const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
   const [retrying, setRetrying] = useState(false)
   const retryTools = () => { setRetrying(true); void agent.retry('tools').finally(() => setRetrying(false)) }
@@ -101,7 +102,7 @@ export function Tools() {
     setBusy(r.key)
     try {
       const { revoked } = await agent.connections.remove(r.key)
-      showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', ms: 8000 })
+      showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', tier: 'stays' })
     } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
   }
   const act = (r: NotConnected) => {
@@ -304,7 +305,7 @@ function ToolDetailPage() {
   const connectLabel = bad ? 'Reconnect' : 'Connect'
   const reconnect = async () => {
     setSigningIn(true)
-    if (!(await connectTool(key, connectLabel, text => showToast(text, { icon: 'info', ms: 4000 })))) setSigningIn(false)
+    if (!(await connectTool(key, connectLabel, (text, tier) => showToast(text, { icon: 'info', tier })))) setSigningIn(false)
   }
   // The pause or disconnect on its way: its button says so and neither can be pressed again until it settles.
   const [working, setWorking] = useState<'pause' | 'disconnect' | null>(null)
@@ -314,7 +315,7 @@ function ToolDetailPage() {
     setWorking('disconnect')
     try {
       const { revoked } = await agent.disconnectTool(key)
-      showToast(revoked ? `${A.name} is disconnected.` : `${A.name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
+      showToast(revoked ? `${A.name} is disconnected.` : `${A.name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', tier: 'stays' })
     } catch { /* told by the agent's notice: every code tells one */ } finally { setWorking(null) }
   }
   const onPause = () => {

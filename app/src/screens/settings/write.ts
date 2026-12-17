@@ -11,6 +11,6 @@ export function tell(write: Promise<unknown>, words?: Words): void {
     if (!(e instanceof AgentError) || e.code !== 'conflict' || !e.current) return
     const now = nowIs(e.current, words)
     // Same key as the agent's own "Someone changed this" notice, so this replaces it.
-    useUi.getState().showToast(now ? `Someone changed this. It's now ${now}.` : 'Someone changed this. It has been updated.', { icon: 'info', key: 'conflict' })
+    useUi.getState().showToast(now ? `Someone changed this. It's now ${now}.` : 'Someone changed this. It has been updated.', { icon: 'info', tier: 'error', key: 'conflict' })
   })
 }
