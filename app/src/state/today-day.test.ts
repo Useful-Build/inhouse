@@ -9,7 +9,11 @@
 //  8. a tool connected by address is missing from what the check read, since Tools data lists it only in `details`
 //     (never in `connected`); switching it off changes nothing; Today says a switched-off tool "needs reconnecting" or
 //     counts it in "of your N tools"; or a connection the check never reads is listed as read (a person's own, one
-//     with no check kinds, one that never worked), or a vendor connected twice is listed twice.
+//     with no check kinds, one that never worked), or a vendor connected twice is listed twice;
+//  9. a person's own connection stands in for the brand's on Today: its lost login turns a paused brand tool's notice
+//     into "needs reconnecting", it keeps a switched-off tool on the receipt with no row to switch it back on, its name
+//     is the one a check's row shows, or it counts as a tool the check can read when the store is gone; or the brand
+//     filter spreads to what a person's own task reads (the day's picks and the new task's ideas).
 import { beforeAll, describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
@@ -21,9 +25,10 @@ import { ToolsDataSchema } from '../../shared/contract/tools'
 import type { Ctx } from './derive'
 import { checkOffValue, checkReads, morningReadTools, todayCopy } from './derive'
 import { setNow } from './display'
-import { MORNING_CHECK } from './today'
+import { ideasInput } from './new-task-ideas'
+import { MORNING_CHECK, storeDisconnected } from './today'
 import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
-import { checkingTools, leadLine, receiptGroups, salesChange, sceneMeter, stoppedAt } from './today-scene'
+import { checkingTools, leadLine, receiptGroups, salesChange, sceneMeter, stillAsk, stoppedAt } from './today-scene'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
 /** `~`: the no-break space before AM and PM. */
@@ -324,6 +329,45 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     const both = stopped(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, paused: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })]))
     expect(stoppedAt(both)).toMatchObject({ read: [], notRead: ['shopify', 'stripe'] })
     expect(ring(both)).toBe('0 of 2')
+  })
+
+  const MINE = byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true })
+  const scened = (c: Ctx, todayScene: Partial<AgentData['todayScene']>): Ctx => ({ ...c, data: { ...c.data, todayScene: { ...NO_TODAY_SCENE, ...todayScene } } })
+
+  test("a paused brand tool's notice says paused, whatever a person's own connection of that vendor lost (failure 9)", () => {
+    const ctx = scened(routeC([{ ...MINE, state: 'sign_in_again' }, byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true })]), { skippedTools: [skip('stripe', 'Payments', 'paused')] })
+    expect(toolNotices(ctx, D, true)).toEqual([{ tools: ['stripe'], text: t('Payments is paused, so payment checks were skipped at 2:00~PM.'), fix: { kind: 'tool', key: 'mcp:payments', label: 'Open Payments' } }])
+    // The brand's own lost login still reads as one to reconnect, and opens the brand's connection.
+    const lostToo = scened(routeC([MINE, byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' })]), { skippedTools: [skip('stripe', 'Payments')] })
+    expect(toolNotices(lostToo, D, true)[0]).toMatchObject({ text: t('Payments needs reconnecting, so payment checks were skipped at 2:00~PM.'), fix: { kind: 'tool', key: 'mcp:payments', label: 'Reconnect Payments' } })
+  })
+
+  test("the receipt drops a switched-off tool only a person's own connection is left of, and names the brand's (failure 9)", () => {
+    const off = { offTools: [{ tool: 'stripe', name: 'Stripe' }] }
+    expect(offTools(scened(routeC([MINE]), off))).toEqual([])
+    expect(offTools(scened(routeC([MINE, byAddress('mcp:payments', 'Payments', { logo: 'stripe' })]), off))).toEqual([{ tool: 'stripe', name: 'Payments' }])
+  })
+
+  test("a check's rows name the brand's connection, not a person's own listed before it (failure 9)", () => {
+    const both = routeC([MINE, byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
+    const running = scened(both, { progress: { startedAt: on('14:00'), found: null, sources: [{ tool: 'stripe', label: 'Disputes', state: 'reading', reads: null }] } })
+    expect(checkingTools(running, true).map(r => [r.tool, r.name])).toEqual([['stripe', 'Payments']])
+    expect(stoppedAt(scened(both, { stoppedMeta: { failedStep: 'stripe', readAreas: [] } }))?.failed).toEqual({ tool: 'stripe', text: 'Payments' })
+    // Only a person's own left: its name still beats the bare key.
+    expect(checkingTools(scened(routeC([MINE]), { progress: running.data.todayScene.progress }), true).map(r => r.name)).toEqual(['My Stripe'])
+  })
+
+  test("a person's own connection is no tool the check can read once the store is gone (failure 9)", () => {
+    const gone = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, tools: { ...c.data.tools, connected: [] }, routines: [check({ last: { at: on('14:03'), result: 'all clear' } })] } })
+    expect(storeDisconnected(gone(routeC([MINE])))).toBe(true)
+    expect(storeDisconnected(gone(routeC([MINE, byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])))).toBe(false)
+    expect(storeDisconnected(gone(routeC([])))).toBe(true)
+  })
+
+  test("a person's own task still reads their own connection: the still-working questions and the new task's ideas keep it (failure 9)", () => {
+    const ctx = routeC([MINE])
+    expect(stillAsk(ctx, { withStore: false }).map(q => q.tool)).toEqual(['stripe'])
+    expect(ideasInput(ctx).readable).toEqual([{ key: 'shopify', name: 'Shopify' }, { key: 'stripe', name: 'My Stripe' }])
   })
 
   test("the shown check's receipt names it as off while the brand still has it connected, readable or not", () => {

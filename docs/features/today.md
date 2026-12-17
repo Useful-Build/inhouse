@@ -27,7 +27,8 @@ Today: the page frame and header (Today and New Task redesign)
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
             2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
-            Tools"). The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
+            Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
+            its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
             clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
