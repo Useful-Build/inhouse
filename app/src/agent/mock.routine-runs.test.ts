@@ -12,6 +12,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines'
 import { plainWords } from '../../shared/check-report'
+import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import { SCENARIOS } from './types'
 
 const store = new Map<string, string>()
@@ -169,6 +170,21 @@ describe('the demo: a routine\'s runs', () => {
     expect(quiet).toContain('Worth a look:\n- What drove the 12.4% change in sales this week? $18,420 this week against $16,390 last week.')
     expect((await reports('Partly checked'))[0]).toContain("I couldn't read:\n- Stripe\n\n")
     expect((await reports('Normal'))[0]!.split('\n')[0]).toBe('I checked Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.')
+  })
+
+  test("a tool an Admin switches off for the check: Today's receipt says so at once, the routine's row stops counting it, and a Member can't switch it", async () => {
+    const agent = fresh()
+    await agent.preload()
+    agent.setDemo({ scenario: 'Quiet day' })
+    expect(agent.read().todayScene.offTools).toBeUndefined()
+    await agent.setSetting(CHECK_OFF_SETTING, 'gorgias')
+    expect(agent.read().todayScene.offTools).toEqual([{ tool: 'gorgias', name: 'Gorgias' }])
+    expect(agent.getSnapshot().settings[CHECK_OFF_SETTING]).toBe('gorgias')
+    // The store can't be left out, in the demo as in the product.
+    await expect(agent.setSetting(CHECK_OFF_SETTING, 'shopify')).rejects.toMatchObject({ code: 'invalid' })
+    agent.setDemo({ scenario: 'Quiet day', viewAs: 'member' })
+    await expect(agent.setSetting(CHECK_OFF_SETTING, null)).rejects.toMatchObject({ code: 'forbidden' })
+    expect(agent.read().todayScene.offTools).toEqual([{ tool: 'gorgias', name: 'Gorgias' }])
   })
 
   test('the built-in check runs four times a day on weekdays; a scenario with its own check lists that day\'s runs', async () => {

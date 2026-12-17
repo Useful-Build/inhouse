@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, lastRunLine, morningReadTools, STAGE_TAGS, stageLocked, userName } from '../state/derive'
+import { flags, lastRunLine, STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import type { Instant } from '../agent/types'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -22,7 +22,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord } from './routine-lines'
+import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -141,23 +141,6 @@ const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Ro
   return r.last ? lastRowWords(r.last, now) : undefined
 }
 
-/** The tools a routine uses, for its row's logos and count: a built-in check's connected ones, else its last run's. */
-const toolsOf = (ctx: Ctx, r: RoutineDef): { keys: string[]; names: string[]; logos: string[] } => {
-  const keys: string[] = []
-  const names: string[] = []
-  const logos: string[] = []
-  for (const key of r.builtIn ? morningReadTools(ctx) : r.last?.tools ?? []) {
-    const d = ctx.data.tools.details[key]
-    const name = key === 'slack' ? 'Slack' : d?.name
-    if (name === undefined) continue
-    const logo = key === 'slack' ? 'slack' : d === undefined ? null : d.connection === undefined ? key : d.connection.logo ?? null
-    keys.push(key)
-    names.push(name)
-    if (logo !== null) logos.push(logo)
-  }
-  return { keys, names, logos }
-}
-
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {
   const { r, locked } = it
   const status = statusWord(it.on, paused)
@@ -168,7 +151,8 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   const last = keepUnitsTogether(lastOf(ctx.agent.routineRuns, r, nowOf()) || 'Not run yet')
   const words = [reads.length > 0 ? `${reads.length} ${reads.length === 1 ? 'tool' : 'tools'}` : '', doesWord(r)].filter(Boolean).join(' · ')
   return (
-    <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
+    // The row whose sheet is open keeps its fill; its muted lines step up so they keep 4.5:1 on it in dark.
+    <li className={cn('relative flex items-start gap-3.5 rounded-xl transition-colors hover:bg-accent', current && 'picked-muted bg-fill-hover hover:bg-fill-hover', phone ? 'flex-wrap px-3.5 py-4' : 'px-4.5 py-4')}>
       <span aria-hidden="true" className={cn('flex size-9.5 flex-none items-center justify-center rounded-xl', r.builtIn ? 'bg-foreground text-background' : 'bg-fill text-foreground-3')}>
         {r.builtIn ? <InhouseMark size={18} className="text-current" /> : <Icon name="event_repeat" size={18} />}
       </span>

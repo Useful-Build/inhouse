@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// The earlier pages of a long thread load by themselves as the reader nears the top (`EarlierPages`, thread.tsx), with the
+// button only after a failed read. The browser's IntersectionObserver is a stand-in the test tells where the mark is.
+// Ways it could break, written first:
+//  - the next page is asked for while the chat is still being placed at its end (`data-pending-scroll`), so every chat
+//    reads a second page the moment it opens;
+//  - a thread that doesn't fill the view never asks once it is placed: the mark was already in range, so the observer
+//    never tells of a change, and with no button the earlier messages can't be reached;
+//  - a read that is out, or one that failed, asks again by itself (a loop of failing reads);
+//  - a failed read offers no way to try again;
+//  - the row changes height between waiting, reading and failing, which moves the thread under the reader.
+import { createElement } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+const { EarlierPages } = await import('./thread')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+/** Whether the mark is within a view of the top, as the stand-in observer reports it on `observe` and on `move`. */
+let inRange = false
+const observers = new Set<{ cb: IntersectionObserverCallback; targets: Set<Element>; init: IntersectionObserverInit | undefined }>()
+class StandInObserver {
+  private o: { cb: IntersectionObserverCallback; targets: Set<Element>; init: IntersectionObserverInit | undefined }
+  constructor(cb: IntersectionObserverCallback, init?: IntersectionObserverInit) { this.o = { cb, targets: new Set(), init }; observers.add(this.o) }
+  observe(el: Element) { this.o.targets.add(el); this.report(el) }
+  unobserve(el: Element) { this.o.targets.delete(el) }
+  disconnect() { this.o.targets.clear(); observers.delete(this.o) }
+  takeRecords() { return [] }
+  report(el: Element) { this.o.cb([{ target: el, isIntersecting: inRange } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+}
+/** The reader scrolls: the mark comes into range, or leaves it. */
+const move = (to: boolean) => act(() => {
+  inRange = to
+  for (const o of observers) for (const el of o.targets) o.cb([{ target: el, isIntersecting: to } as IntersectionObserverEntry], {} as IntersectionObserver)
+})
+
+let host: HTMLDivElement, view: HTMLDivElement, root: Root
+const asked = vi.fn()
+const draw = (state: 'ready' | 'loading' | 'error') => act(() => { root.render(createElement(EarlierPages, { viewport: { current: view }, state, onMore: asked })) })
+const mark = () => host.querySelector<HTMLElement>('[data-earlier-pages]')!
+/** MutationObserver's records arrive in a microtask. */
+const settle = () => act(async () => { await Promise.resolve() })
+
+beforeEach(() => {
+  inRange = false
+  asked.mockReset()
+  vi.stubGlobal('IntersectionObserver', StandInObserver)
+  view = document.createElement('div')
+  host = document.createElement('div')
+  view.append(host)
+  document.body.append(view)
+  root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); view.remove(); vi.unstubAllGlobals() })
+
+test('asks for the next page once the mark comes within a view of the top, and not before', async () => {
+  draw('ready')
+  expect(asked).not.toHaveBeenCalled()
+  const [o] = observers
+  expect(o!.init, 'it watches a view above the top, in the thread’s own scroll box').toMatchObject({ root: view, rootMargin: '100% 0px 0px 0px' })
+  move(true)
+  expect(asked).toHaveBeenCalledTimes(1)
+})
+
+test('a chat still being placed at its end asks nothing; once placed, a thread that shows the mark asks', async () => {
+  view.setAttribute('data-pending-scroll', '')
+  inRange = true
+  draw('ready')
+  move(true)
+  expect(asked, 'nothing while Message Scroller places the chat').not.toHaveBeenCalled()
+  view.removeAttribute('data-pending-scroll')
+  await settle()
+  expect(asked, 'a thread that does not fill the view asks once placed, with no scroll').toHaveBeenCalledTimes(1)
+})
+
+test('a read that is out asks nothing more, and the next page is asked for after it lands if the mark is still in range', async () => {
+  inRange = true
+  draw('ready')
+  expect(asked).toHaveBeenCalledTimes(1)
+  draw('loading')
+  move(true)
+  expect(asked, 'no second read while one is out').toHaveBeenCalledTimes(1)
+  expect(host.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe('Loading earlier messages')
+  draw('ready')
+  expect(asked, 'the page landed with the mark still in range: the next one').toHaveBeenCalledTimes(2)
+})
+
+test('a failed read never asks again by itself; its button does', async () => {
+  draw('error')
+  move(true)
+  move(false)
+  move(true)
+  expect(asked).not.toHaveBeenCalled()
+  const retry = [...host.querySelectorAll('button')].find(b => b.textContent === "Couldn't load earlier messages. Try again")
+  expect(retry).toBeDefined()
+  act(() => retry!.click())
+  expect(asked).toHaveBeenCalledTimes(1)
+})
+
+test('the row is one height whether it waits, reads or offers a retry', () => {
+  const classes = (['ready', 'loading', 'error'] as const).map(s => { draw(s); return mark().className })
+  expect(new Set(classes).size).toBe(1)
+  expect(classes[0]).toMatch(/\bh-8\b/)
+})

@@ -3,7 +3,8 @@
 // the stored rows, grade it. Everything the outside world does is injected (`RunnerEnv`), so a unit test drives the loop with
 // fakes. `run.mjs` is the command line over the real test build.
 import { gapsOfSummary } from '../../server/today/words.ts'
-import { META, REMOTE_TOOL_META, TOOL_META, hostOf } from './expected.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
+import { META, REMOTE_TOOL_META, TOOL_META, hostOf, offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
 import { grade, summarise } from './grade.ts'
 import type { Fixed, Observed } from './grade.ts'
@@ -37,6 +38,8 @@ export interface Reader {
   items(slotKey: string): Promise<string[]>
   /** The `leads_json` stored for a slot's picks, when any (checked for untrusted planted text). */
   leads?(slotKey: string): Promise<string | null>
+  /** The report a slot's end wrote (`report_text`), or null without one (read for a case with a switched-off tool). */
+  report?(slotKey: string): Promise<string | null>
   /** The names of the tools a turn called (`tool_calls.tool`). */
   tools(turnId: string): Promise<string[]>
 }
@@ -119,13 +122,23 @@ export function parseFixed(text: string | null): Fixed {
   return { truncated: n('cut'), dropped: n('dropped'), deduped: n('repeated'), overflow: n('over the cap'), costsRemoved: n('costs? removed'), rekeyed: n('rekeyed'), corrected: n('corrected'), leadsDropped: n('leads? dropped') }
 }
 
+/**
+ * The inverse of the report's switched-off line (shared/check-report.ts `checkReport`): the tools it names, by key. The
+ * line is a block of its own, so a card's or a lead's words (indented, or after a dash) are never read as it.
+ */
+export function offOfReport(report: string | null): string[] {
+  const names = /^(?![ -])(.+) (?:is|are) switched off for this check\.$/m.exec(report ?? '')?.[1]?.split(/, | and /) ?? []
+  return CHECK_TOOLS.filter(t => names.includes(CHECK_TOOL_NAMES[t]))
+}
+
 interface StoredItem { key: string; sev: string; sources: { n: string }[] }
 
 /**
  * What the slot left: the stored items, the gaps and coverage the summary names, the tools the turn called. `watch`: text
- * no item or summary may carry (a multi-tool case's planted text), kept as `leaked` when given.
+ * no item or summary may carry (a multi-tool case's planted text), kept as `leaked` when given. `withOff`: also the tools
+ * the run's report says were switched off for it (a case with a switched-off tool), kept as `off`.
  */
-export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = []): Promise<Observed> {
+export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = [], withOff = false): Promise<Observed> {
   const calls = slot.turn_id === null ? [] : await reader.tools(slot.turn_id)
   const fixed = parseFixed(slot.result_text)
   if (slot.state !== 'ended') return { ok: false, cause: `slot ${slot.state}`, calls, fixed: null }
@@ -139,7 +152,7 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
   const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
   const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))
-  return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed, ...(watch.length > 0 ? { leaked } : {}) }
+  return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed, ...(watch.length > 0 ? { leaked } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}) }
 }
 
 export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> {
@@ -201,7 +214,7 @@ export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> 
     const observed = { ok: false as const, cause: cause as 'timed_out' | 'no_slot', calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled } : {}) }
   }
-  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined)
+  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0)
   return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot.slot_key, failure: slot.failure, resultText: slot.result_text, ms }
 }
 
