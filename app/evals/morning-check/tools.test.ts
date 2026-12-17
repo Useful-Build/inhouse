@@ -26,6 +26,7 @@ import { ROUTINE_ID, observe, offOfReport, runAll, setOf, thresholdsMet } from '
 import type { EvalCase, Reader, RunnerEnv, SlotRow } from './runner.ts'
 import { FAKE_ABOUT, createToolsDoor } from './tools-door.ts'
 import { freshSlug } from '../targets/connection-door.ts'
+import { DoorRefusal } from '../targets/sql.ts'
 import { incompleteSummary } from '../../server/today/words.ts'
 import { checkReport } from '../../shared/check-report.ts'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table.ts'
@@ -421,21 +422,27 @@ describe('the tools door (failure 6)', () => {
   type Call = { method: string; path: string; body?: unknown }
   /** A fake product API: each connection lists two reads and one write (route 168's `class`), and records every call. */
   const OFF_PATH = `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`
-  /** `leftOff`: the switched-off setting as an earlier run left it; `dropWrite`: a write to it answers 200 and saves nothing. */
-  function fakeApi(o: { failAt?: (c: Call) => number | null; leftOff?: string; dropWrite?: boolean } = {}) {
+  /** The seeded Admin's member id on the fake brand: who the door's calls are made as. */
+  const ADMIN = 'm_seedadmin'
+  /**
+   * `leftOff`: the switched-off setting as an earlier run left it, written by `leftBy` (the seeded Admin unless given);
+   * `dropWrite`: a write to it answers 200 and saves nothing.
+   */
+  function fakeApi(o: { failAt?: (c: Call) => number | null; leftOff?: string; leftBy?: string | null; dropWrite?: boolean } = {}) {
     const calls: Call[] = []
     const held = new Set<string>()
-    let setting = o.leftOff === undefined ? { value: '', rev: 0 } : { value: o.leftOff, rev: 3 }
+    let setting: { value: string; rev: number; updatedBy: string | null } = o.leftOff === undefined ? { value: '', rev: 0, updatedBy: null } : { value: o.leftOff, rev: 3, updatedBy: o.leftBy === undefined ? ADMIN : o.leftBy }
     const api = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => {
       const call = { method, path, ...(body === undefined ? {} : { body }) }
       calls.push(call)
       const failed = o.failAt?.(call) ?? null
       if (failed !== null) return { status: failed, json: { error: 'refused' } }
-      if (method === 'GET' && path === '/api/settings/brand') return { status: 200, json: { items: setting.rev === 0 ? [] : [{ key: CHECK_OFF_SETTING, value: setting.value, rev: setting.rev }] } }
+      if (method === 'GET' && path === '/api/me') return { status: 200, json: { memberId: ADMIN } }
+      if (method === 'GET' && path === '/api/settings/brand') return { status: 200, json: { items: setting.rev === 0 ? [] : [{ key: CHECK_OFF_SETTING, value: setting.value, rev: setting.rev, updatedBy: setting.updatedBy }] } }
       if (method === 'PUT' && path === OFF_PATH) {
         const b = body as { value: string; ifRev: number }
         if (b.ifRev !== setting.rev) return { status: 409, json: {} }
-        if (!o.dropWrite) setting = { value: b.value, rev: setting.rev + 1 }
+        if (!o.dropWrite) setting = { value: b.value, rev: setting.rev + 1, updatedBy: ADMIN }
         return { status: 200, json: {} }
       }
       if (method === 'GET' && path === '/api/tools') return { status: 200, json: { details: {} } }
@@ -555,6 +562,30 @@ describe('the tools door (failure 6)', () => {
     const clean = fakeApi()
     await clean.door.sweep()
     expect(settingCalls(clean.calls)).toEqual([{ method: 'GET', path: '/api/settings/brand' }])
+  })
+
+  it("sweep refuses a switched-off setting another person set and leaves it as it is; the seeded Admin's own is emptied (failure 8)", async () => {
+    const theirs = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: 'm_dana' })
+    await expect(theirs.door.sweep()).rejects.toThrow(DoorRefusal)
+    await expect(theirs.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Klaviyo, Stripe) were set by m_dana, not by the seeded Admin')
+    expect(theirs.off()).toBe('klaviyo\nstripe')
+    expect(theirs.calls.filter(x => x.method !== 'GET')).toEqual([])
+    // A value with no author on record is nobody the harness can vouch for either.
+    const nobody = fakeApi({ leftOff: 'gorgias', leftBy: null })
+    await expect(nobody.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Gorgias) were set by nobody on record, not by the seeded Admin')
+    expect(nobody.off()).toBe('gorgias')
+    const mine = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: ADMIN })
+    await mine.door.sweep()
+    expect(mine.off()).toBe('')
+    // A sign-in that names no member can't be told from another person's: nothing is written.
+    const unknown = fakeApi({ leftOff: 'stripe', failAt: c => (c.path === '/api/me' ? 500 : null) })
+    await expect(unknown.door.sweep()).rejects.toThrow("the tools door's own member (2) answered 500")
+    expect(unknown.off()).toBe('stripe')
+    // What a case of this run set is still emptied with the case, whoever the sweep would refuse.
+    const run = fakeApi()
+    await run.door.connect(byId('tools-switched-off'))
+    await run.door.release()
+    expect(run.off()).toBe('')
   })
 
   it('sweep removes leftover eval fake connections listed on GET /api/tools and leaves real connections alone', async () => {
