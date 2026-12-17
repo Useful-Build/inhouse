@@ -4,6 +4,7 @@ import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
+import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
@@ -367,7 +368,25 @@ export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
 let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
 /** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
 export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
+let checkWithoutOff: typeof import('./sample-scenes').checkWithout | undefined
+/**
+ * The tools Today and the Reads list count as the brand's: the sample Tools page's built-in tools and the vendors of its
+ * connections by address.
+ */
+export const connectedVendors = (t: ToolsData): string[] => [...t.connected, ...Object.values(t.details).flatMap(d => (d.connection?.logo === undefined ? [] : [d.connection.logo]))]
+/**
+ * Today's data with the tools switched off for the check left out (sample-scenes.ts `checkWithout`). A scene with a
+ * receipt or skipped tools is built only once the scenes have loaded, so only one with neither can come before.
+ */
+export function todayWithout<T extends { todayScene: TodayScene; problems: Problem[] }>(data: T, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): { todayScene: TodayScene; problems: Problem[] } {
+  if (checkWithoutOff) return checkWithoutOff(data, off, connected, nameOf)
+  const { todayScene: scene } = data
+  if (scene.receipt !== null || scene.skippedTools !== undefined) throw new Error('Sample data: a scene with a receipt was served before the scenes loaded.')
+  const named = off.filter(t => connected.includes(t))
+  return { todayScene: named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }, problems: data.problems }
+}
 export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
+  checkWithoutOff = m.checkWithout
   const built = m.buildScenes()
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems
