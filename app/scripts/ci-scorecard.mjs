@@ -54,7 +54,7 @@ export function percentile(values, p) {
 // The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run. A fleet or draft
 // PR's fast run skips e2e and test-build and runs unit beside the fast job, so a run with the fast job is a fast run
 // whatever the suite jobs did (summarizeRun checks it first). hub, runner and ignore-scripts run on both.
-const SUITE = [/^e2e \(\d\/\d\)$/, /^unit$/, /^test-build( \(.+\))?$/]
+const SUITE = [/^e2e \(\d\/\d\)$/, /^unit( \(.+\))?$/, /^test-build( \(.+\))?$/]
 const isSuite = name => SUITE.some(re => re.test(name))
 const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
 
@@ -71,8 +71,9 @@ export function summarizeRun(run, jobs) {
   const ci = byName.get('ci')
   const durations = ranJobs.map(j => ({ name: j.name, min: minutes(j.started_at, j.completed_at) }))
   const slowest = durations.filter(d => d.name !== 'ci').sort((a, b) => b.min - a.min)[0]
-  // The unit suite's step, wherever it ran (its own job since #951, inside e2e (4/4) before).
-  const unitStep = ranJobs.flatMap(j => j.name === 'fast' ? [] : (j.steps ?? []).filter(s => /npm run test:unit/.test(s.name) && s.conclusion !== 'skipped' && s.started_at && s.completed_at))[0]
+  // The unit suite's step, wherever it ran: inside e2e (4/4), in its own job or in shards (the longest one's, which the
+  // run waits for).
+  const unitSteps = ranJobs.flatMap(j => j.name === 'fast' ? [] : (j.steps ?? []).filter(s => /npm run test:unit/.test(s.name) && s.conclusion !== 'skipped' && s.started_at && s.completed_at))
   return {
     id: run.id,
     event: run.event,
@@ -84,7 +85,7 @@ export function summarizeRun(run, jobs) {
     jobMinutes: durations.reduce((s, d) => s + d.min, 0),
     wait: ranJobs.length ? Math.max(...ranJobs.map(j => minutes(j.created_at, j.started_at))) : undefined,
     slowest,
-    unitStep: unitStep ? minutes(unitStep.started_at, unitStep.completed_at) : undefined,
+    unitStep: unitSteps.length ? Math.max(...unitSteps.map(s => minutes(s.started_at, s.completed_at))) : undefined,
     failedJob: firstFailed(jobs),
   }
 }
@@ -209,8 +210,10 @@ export function nextForPr(failed, queueRuns, prRuns) {
 
 // The runner job's steps the image switch (runner_image) would skip (ci.yml's runner job).
 const IMAGE_STEP = /^(Run docker build|The image starts|Probe setup|The guards in the container)/
+// The unit suite's one job, or a shard of it (`unit (1/4)`).
+const isUnit = name => /^unit( \(\d\/\d\))?$/.test(name)
 /** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e quarters. */
-export const shadowRelevant = failedJob => failedJob.name === 'unit' || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
+export const shadowRelevant = failedJob => isUnit(failedJob.name) || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
 
 /**
  * One failed run's misses: each failure (parseFailures' shape) or failed job step in a target the selection would have
@@ -229,7 +232,7 @@ export function shadowMisses(selection, failedJobs, failures) {
   for (const j of failedJobs) {
     if (j.name === 'runner' && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
   }
-  const unitFailed = failedJobs.some(j => j.name === 'unit')
+  const unitFailed = failedJobs.some(j => isUnit(j.name))
   const unitNamed = failures.some(f => f.project === 'node' || f.project === 'server' || /\.test\.[cm]?[jt]sx?$/.test(f.file))
   const unclassified = unitFailed && !unitNamed && !(selection.unit_node && selection.unit_server)
   return { misses, unclassified }

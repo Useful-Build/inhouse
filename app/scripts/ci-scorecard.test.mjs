@@ -31,6 +31,14 @@ describe('summarizeRun', () => {
     expect(summarizeRun(run(3, 'pull_request', 'success'), docs).kind).toBe('docs')
     expect(summarizeRun(run(4, 'pull_request', 'failure'), [job('changes', 0, 0, 0.3, 'failure')]).kind).toBe('other')
   })
+  test('the unit suite in shards: still a full or a fast run, and the unit step is the longest shard\'s', () => {
+    const shards = [5, 7, 4, 6].map((end, i) => job(`unit (${i + 1}/4)`, 0.3, 0.5, end, 'success', [{ name: `Run node --version && npm run test:unit -- --shard=${i + 1}/4`, conclusion: 'success', started_at: at(1), completed_at: at(end) }]))
+    const full = [...fullJobs().filter(j => j.name !== 'unit'), ...shards]
+    expect(summarizeRun(run(7, 'merge_group', 'success'), full)).toMatchObject({ kind: 'full', unitStep: 6 })
+    expect(summarizeRun(run(8, 'merge_group', 'failure'), [...full, skipped('unit (1/4)')]).kind).toBe('other')
+    const fast = [job('changes', 0, 0, 0.3), ...['e2e (1/4)', 'test-build (api)'].map(skipped), ...shards, job('fast', 0.3, 0.5, 6), job('ci', 7, 7.2, 7.3)]
+    expect(summarizeRun(run(9, 'pull_request', 'success'), fast).kind).toBe('fast')
+  })
   test('the unit step inside e2e (4/4), before the unit job, and never a skipped one', () => {
     const steps = n => [{ name: 'Run node --version && npm run test:unit', conclusion: n === 4 ? 'success' : 'skipped', started_at: at(n === 4 ? 1 : 0), completed_at: at(n === 4 ? 13 : 0) }]
     const jobs = [job('changes', 0, 0, 0.3), ...[1, 2, 3, 4].map(n => job(`e2e (${n}/4)`, 0.3, 0.5, 19, 'success', steps(n))), job('test-build', 0.3, 0.5, 25), skipped('fast'), job('ci', 25, 25.1, 25.2)]
@@ -180,11 +188,12 @@ describe('shadow selection misses (CH-42)', () => {
 
   test('a unit failure that names no test is unclassified when a unit project was skipped', () => {
     expect(shadowMisses({ ...all, unit_server: false }, [{ name: 'unit' }], [])).toEqual({ misses: [], unclassified: true })
+    expect(shadowMisses({ ...all, unit_server: false }, [{ name: 'unit (3/4)' }], []).unclassified).toBe(true)
     expect(shadowMisses(all, [{ name: 'unit' }], []).unclassified).toBe(false)
   })
 
   test('only unit, runner and the e2e quarters are read', () => {
-    expect(['unit', 'runner', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
+    expect(['unit', 'unit (2/4)', 'runner', 'e2e (3/4)'].every(name => shadowRelevant({ name }))).toBe(true)
     expect(['hub', 'test-build (api)', 'fast', 'inventory'].some(name => shadowRelevant({ name }))).toBe(false)
   })
 
