@@ -305,6 +305,27 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(checkReads(stopped).map(r => r.tool)).toEqual(['shopify', 'stripe', 'klaviyo'])
   })
 
+  test("a running check has no skipped row for a person's own connection: the check never reads it (failure 8)", () => {
+    const running = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, todayScene: { ...NO_TODAY_SCENE, progress: { startedAt: on('14:00'), found: null, sources: [{ tool: 'shopify', label: 'Orders', state: 'reading', reads: null }] } } } })
+    const rows = (c: Ctx) => checkingTools(running(c), true).map(r => [r.name, r.state])
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, state: 'sign_in_again' })]))).toEqual([['Shopify', 'reading']])
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, paused: true })]))).toEqual([['Shopify', 'reading']])
+    // The brand's own signed-out connection is still a skipped row, under its own name, with a personal one listed first.
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' })]))).toEqual([['Shopify', 'reading'], ['Payments', 'skipped']])
+  })
+
+  test("a stopped check's Not read row and ring leave out a person's own connection (failure 8)", () => {
+    const stopped = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'shopify:orders', readAreas: [] } } } })
+    const ring = (c: Ctx) => { const at = stoppedAt(c)!; return sceneMeter({ scene: 'failed', lastFull: null, read: at.read.length, tools: at.read.length + at.notRead.length })?.big }
+    const mine = stopped(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true })]))
+    expect(stoppedAt(mine)).toMatchObject({ read: [], notRead: ['shopify'] })
+    expect(ring(mine)).toBe('0 of 1')
+    // The brand's own connection is one it never got to, with a personal one of the same vendor listed first.
+    const both = stopped(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, paused: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })]))
+    expect(stoppedAt(both)).toMatchObject({ read: [], notRead: ['shopify', 'stripe'] })
+    expect(ring(both)).toBe('0 of 2')
+  })
+
   test("the shown check's receipt names it as off while the brand still has it connected, readable or not", () => {
     const scene = { ...NO_TODAY_SCENE, offTools: [{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }, { tool: 'shipbob', name: 'ShipBob' }] }
     expect(offTools(ctxOf({ todayScene: scene, tools: { ...ctxOf().data.tools, connection: lost } }))).toEqual([{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }])

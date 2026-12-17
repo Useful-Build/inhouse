@@ -174,7 +174,8 @@ export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login'
  * built-in tool by its own key, and a tool connected by address by the logo its address earns (`mcp:<slug>` with logo
  * `stripe` is Stripe). Readable: a built-in tool connected and read now, or a connection that has worked, is live and
  * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One
- * entry per vendor, the first in the data's order (the store first).
+ * entry per vendor, the first in the data's order (the store first). `'brand'` leaves out a person's own connections:
+ * the store check reads the brand's only, while a person's task reads theirs too.
  */
 export function vendorTools(ctx: Ctx, only?: 'brand'): { readable: VendorTool[]; stopped: StoppedTool[] } {
   const { connected, details } = ctx.data.tools

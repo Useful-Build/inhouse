@@ -88,9 +88,10 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
     const what = mine.map(s => lower(s.label)).join(', ')
     return { tool, name: toolName(ctx, tool), note: state === 'reading' ? `reading ${what}` : what, state }
   })
-  // A tool switched off for the check isn't skipped: the check never meant to read it.
+  // A tool switched off for the check isn't skipped: the check never meant to read it. Nor is a person's own connection:
+  // the check reads the brand's only.
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
-  const skipped = vendorTools(ctx).stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor) && !off.includes(t.vendor)).map((t): CheckingTool => ({
+  const skipped = vendorTools(ctx, 'brand').stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor) && !off.includes(t.vendor)).map((t): CheckingTool => ({
     tool: t.vendor, name: t.name, state: 'skipped',
     note: t.paused ? 'Paused, skipped' : t.lost === 'down' ? "Isn't answering, skipped" : admin ? 'Sign-in expired, skipped' : 'Skipped, an admin needs to reconnect it',
   }))
@@ -101,8 +102,8 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
 export interface StoppedAt { failed: { tool: string; text: string } | null; read: string[]; notRead: string[] }
 /**
  * From the failed step and the areas read (`stoppedMeta`); null when the run recorded neither. The tools it never read
- * are the check's readable ones it didn't get to, the failed one included. One an Admin switched off for the check was
- * never going to be read, so it isn't one of them.
+ * are the check's readable ones it didn't get to, the failed one included. One an Admin switched off for the check, or
+ * a person's own connection, was never going to be read, so it isn't one of them.
  */
 export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const meta = ctx.data.todayScene.stoppedMeta
@@ -117,7 +118,7 @@ export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const read = [...new Set(meta.readAreas.flatMap(a => stepOf(a)?.tool ?? []))]
   if (step === null && read.length === 0) return null
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
-  const readable = vendorTools(ctx).readable.map(t => t.vendor).filter(v => !off.includes(v))
+  const readable = vendorTools(ctx, 'brand').readable.map(t => t.vendor).filter(v => !off.includes(v))
   const notRead = CHECK_TOOLS.filter(t => !read.includes(t) && (t === step?.tool || readable.includes(t)))
   return { failed: step && { tool: step.tool, text: step.area === null ? toolName(ctx, step.tool) : `${toolName(ctx, step.tool)}, while reading ${step.area}` }, read, notRead }
 }
