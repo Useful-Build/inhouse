@@ -17,8 +17,8 @@ afterEach(() => {
   while (dirs.length) rmSync(dirs.pop(), { recursive: true, force: true })
 })
 
-function run(cwd, cmd, args, input) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', input })
+function run(cwd, cmd, args, input, env = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', input, env: { ...process.env, ...env } })
   if (r.error) throw r.error
   return r
 }
@@ -220,5 +220,31 @@ test('added', () => {})
     const r = removed(root, base, head)
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('in 0 changed test file(s)')
+  })
+})
+
+describe('a checkout without app/node_modules', () => {
+  // The spec is removed whole, so a run that could list it would refuse; without packages only CI may refuse.
+  function specRemoved() {
+    const root = tempRepo()
+    write(root, 'app/e2e/gone.spec.ts', "import { test } from '@playwright/test'\ntest('gone', async () => {})\n")
+    const base = commit(root, 'base')
+    rmSync(path.join(root, 'app/e2e/gone.spec.ts'))
+    const head = commit(root, 'drop the spec')
+    return { root, base, head }
+  }
+
+  test('outside CI, skips the changed Playwright specs with a warning and passes', () => {
+    const { root, base, head } = specRemoved()
+    const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: '' })
+    expect(r.status).toBe(0)
+    expect(r.stderr + r.stdout).toContain('skipped 1 changed Playwright spec(s): app/node_modules is missing here')
+  })
+
+  test('in CI, a missing install still fails', () => {
+    const { root, base, head } = specRemoved()
+    const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: 'true' })
+    expect(r.status).not.toBe(0)
+    expect(r.stderr).toContain('app/node_modules is missing')
   })
 })

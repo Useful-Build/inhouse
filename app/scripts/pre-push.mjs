@@ -417,6 +417,15 @@ export function changedRemovals({ root, base, head, log = console.error }) {
       if (atHead) headTests.push(...vitestEntries(root, headSha, info, repoPath))
     }
   }
+  // A local push from a checkout without app/node_modules (a fresh worktree) can't list Playwright specs. Only the
+  // hook may skip them, with a warning: CI installs the packages and runs this same check at minute 2, so nothing is
+  // lost, and the rules forbid --no-verify, so refusing here would block the push. In CI a missing install still fails.
+  const canList = process.env.CI || existsSync(path.join(root, 'app', 'node_modules'))
+  if (!canList && (playwrightBaseSpecs.length || playwrightHeadSpecs.length)) {
+    log(`Test removal check: skipped ${new Set([...playwrightBaseSpecs, ...playwrightHeadSpecs]).size} changed Playwright spec(s): app/node_modules is missing here (npm install in app/ to check them before push); CI checks them at minute 2.`)
+    playwrightBaseSpecs.length = 0
+    playwrightHeadSpecs.length = 0
+  }
   const listedBase = listPlaywright(root, baseSha, playwrightBaseSpecs)
   const listedHead = listPlaywright(root, headSha, playwrightHeadSpecs)
   const changedPlaywright = new Set(changed.filter(x => x.info.kind === 'playwright').map(x => x.repoPath))
