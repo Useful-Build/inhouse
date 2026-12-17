@@ -9,7 +9,10 @@
 // "Gate check: off ledger" line. When a rule can't be sure, it flags, and says why.
 //
 // Inputs are GitHub's PR file objects ({ filename, status, previous_filename, patch, changes }); a changed package.json
-// also carries `before` and `after` (its text at the merge base and at the head, null when absent).
+// also carries `before` and `after` (its text at the merge base and at the head, null when absent). `sources` holds the
+// same two texts for each test file a declared removal names (renameSourcePaths), so a pure rename isn't Lane 4.
+
+import { declaredTest, renameVerdicts } from './renames.mjs'
 
 export const APPROVAL_LABEL = 'wasim-approved'
 /** Comment authors whose "Gate check:" and "wasim-approved:" lines count (the repo is public: anyone else's are ignored). */
@@ -577,10 +580,25 @@ const UNSCANNED_OK = /\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz
 /** The inventory job's declared removals (app/scripts/test-inventory.mjs `removed`). */
 export const TEST_REMOVALS = 'app/test-removals.txt'
 
-/** One file's items: { lane4: [reason], lane3: bool, ledger: [reason], tests: { removed, added } }. */
-function scanFile(f) {
+/** The added lines of a patch that declare a removal (not a comment or a blank line), as { line, text }. */
+const declarationLines = hunks => hunks.flatMap(h => h.added).filter(({ text }) => text.trim() && !text.trim().startsWith('#'))
+
+/**
+ * The test files that the lines a PR adds to app/test-removals.txt name and that the PR changes in place: run.mjs reads
+ * each at the merge base and at the head (as `sources`), and renames.mjs pairs a removed test with a renamed one there.
+ */
+export function renameSourcePaths(files) {
+  const removals = files.find(f => f.filename === TEST_REMOVALS)
+  if (typeof removals?.patch !== 'string') return []
+  const modified = new Set(files.filter(f => f.status === 'modified').map(f => f.filename))
+  return [...new Set(declarationLines(parsePatch(removals.patch)).map(l => declaredTest(l.text).path).filter(p => p && modified.has(p)))]
+}
+
+/** One file's items: { lane4: [reason], lane3: bool, ledger: [reason], renamed: [note], tests: { removed, added } }. */
+function scanFile(f, sources) {
   const lane4 = []
   const ledger = []
+  const renamed = []
   const paths = [f.filename, f.previous_filename].filter(Boolean)
   for (const path of paths) {
     for (const [re, reason] of LANE4_PATHS) if (re.test(path)) { lane4.push(reason); break }
@@ -634,10 +652,12 @@ function scanFile(f) {
       if (fresh.length) ledger.push(`adds an egress host: ${fresh.join(', ')}`)
       if (hunks.some(h => [...h.added.map(a => a.text), ...h.removed].some(t => HOST_LIST.test(t)))) ledger.push('changes a host list line (allowedHosts, hosts or HOSTS)')
     }
-    // A declared test removal (ci.yml's inventory job lets each added line excuse removed test ids).
+    // A declared test removal (ci.yml's inventory job lets each added line excuse removed test ids), unless the test
+    // was only renamed in its own file: the same body under a new title (renames.mjs).
     if (f.filename === TEST_REMOVALS) {
-      for (const { line, text } of hunks.flatMap(h => h.added)) {
-        if (text.trim() && !text.trim().startsWith('#')) lane4.push(`check-weakening: declares a test removal in ${TEST_REMOVALS} (line ${line})`)
+      for (const v of renameVerdicts(declarationLines(hunks), sources)) {
+        if (v.why) lane4.push(`check-weakening: declares a test removal in ${TEST_REMOVALS} (line ${v.line}): ${v.why}`)
+        else renamed.push(`line ${v.line}: renamed to ${v.renamed}`)
       }
     }
     if (DOCKERFILE.test(f.filename) && hunks.some(h => dockerInstallChange(h.lines, 'added') || dockerInstallChange(h.old, 'removed'))) {
@@ -647,18 +667,22 @@ function scanFile(f) {
     // app/test-removals.txt is a .txt, but its added lines excuse removed tests: never let it through unread.
     lane4.push('no diff from the API to scan (too large): read it by hand')
   }
-  return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], tests }
+  return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], renamed, tests }
 }
 
 export const NET_LOSS_PATH = '(the PR\'s test files)'
 
-/** Every file's items, as { lane4: [{ path, reason }], lane3: [path], ledger: [{ path, reason }] }. */
-export function scan(files) {
-  const out = { lane4: [], lane3: [], ledger: [] }
+/**
+ * Every file's items, as { lane4: [{ path, reason }], lane3: [path], ledger: [{ path, reason }], renamed: [{ path, reason }] }.
+ * `sources`: see renameSourcePaths.
+ */
+export function scan(files, sources = {}) {
+  const out = { lane4: [], lane3: [], ledger: [], renamed: [] }
   const tests = { removed: 0, added: 0 }
   for (const f of files) {
-    const s = scanFile(f)
+    const s = scanFile(f, sources)
     for (const reason of s.lane4) out.lane4.push({ path: f.filename, reason })
+    for (const reason of s.renamed) out.renamed.push({ path: f.filename, reason })
     for (const reason of s.ledger) out.ledger.push({ path: f.filename, reason })
     if (s.lane3) out.lane3.push(f.filename)
     tests.removed += s.tests.removed
@@ -764,9 +788,11 @@ const item = i => `${i.path}: ${i.reason}`
  * - approvalNeedsLine: the label is on but no `wasim-approved: <sha>` line names the approved head.
  * - approvalProblem: why the approval can't stand (the base changed, the SHA isn't in the PR), or null.
  * - incomplete: why the file list is incomplete (too many files), or null.
+ * - sources: the texts of the test files the PR's declared removals name, at the merge base and the head
+ *   (renameSourcePaths); a line whose file isn't here stays Lane 4.
  */
-export function classify({ files, labels = [], comments = [], approvedDeltaFiles = null, approvalNeedsLine = false, approvalProblem = null, incomplete = null }) {
-  const found = scan(files)
+export function classify({ files, labels = [], comments = [], approvedDeltaFiles = null, approvalNeedsLine = false, approvalProblem = null, incomplete = null, sources = {} }) {
+  const found = scan(files, sources)
   const checks = gateChecks(comments)
   const lane4 = [...found.lane4]
   if (incomplete) lane4.push({ path: '(the PR)', reason: `file list incomplete: ${incomplete}` })
@@ -793,14 +819,14 @@ export function classify({ files, labels = [], comments = [], approvedDeltaFiles
     failures.push(`add the line \`${APPROVAL_LABEL}: <sha>\` naming the approved head (in a PR comment made at or after the label)`)
   } else {
     const prPaths = new Set(files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean)))
-    const delta = scan(approvedDeltaFiles.filter(f => prPaths.has(f.filename) || (f.previous_filename && prPaths.has(f.previous_filename))))
+    const delta = scan(approvedDeltaFiles.filter(f => prPaths.has(f.filename) || (f.previous_filename && prPaths.has(f.previous_filename))), sources)
     const deltaLane4 = [...delta.lane4, ...(checks.off ? delta.ledger.map(l => ({ path: l.path, reason: `off the ledger: ${l.reason}` })) : [])]
     if (deltaLane4.length) {
       approval = 'stale'
       failures.push(`approval is stale: ${deltaLane4.map(item).join('; ')}; ask Wasim again and re-add the label`)
     } else approval = approvedDeltaFiles.length ? 'approved (carried over: no Lane 4 item since)' : 'approved'
   }
-  return { lane, lane4, lane3: found.lane3, ledger, gateChecks: checks, approval, pass: failures.length === 0, failures }
+  return { lane, lane4, lane3: found.lane3, ledger, renamed: found.renamed, gateChecks: checks, approval, pass: failures.length === 0, failures }
 }
 
 /** The verdict as Markdown: for the job summary and the log. */
@@ -819,6 +845,10 @@ export function report(result, { pr, head, approvedSha } = {}) {
   out.push(`- Gate check lines: ${result.gateChecks.on} on ledger${result.gateChecks.off ? ', and an "off ledger" line (ledger items are Lane 4)' : ''}`)
   const lane4Paths = new Set(result.lane4.map(i => i.path))
   const lane3Only = result.lane3.filter(p => !lane4Paths.has(p))
+  if (result.renamed?.length) {
+    out.push('', '### Declared removals that are only renames (the same body under a new title: not Lane 4)')
+    out.push(...result.renamed.map(i => `- \`${i.path}\` ${i.reason}`))
+  }
   out.push('', '### Lane 3 paths (not listed above)')
   out.push(...(lane3Only.length ? lane3Only.map(p => `- \`${p}\``) : ['- none']))
   out.push('', `### Approval (the ${APPROVAL_LABEL} label plus a \`${APPROVAL_LABEL}: <sha>\` line)`, `- ${result.approval}`)

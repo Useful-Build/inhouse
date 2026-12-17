@@ -486,12 +486,11 @@ describe('checkSource (S-02b: narrowed to what the sandbox does not cover)', () 
   })
 
   // Kept: Mermaid's own style-line pattern backtracks for minutes on such a line, and a hang in the frame can still hold
-  // the app's thread (a browser may run the frame in the page's own process).
+  // the app's thread (a browser may run the frame in the page's own process). A refusal that came after that pattern
+  // would run past this test's timeout.
   it('still refuses a very long style line, at once, with a typed reason', () => {
-    const started = performance.now()
     let err: unknown
     try { checkSource(`flowchart LR\n${'style:#'.repeat(715)}`) } catch (e) { err = e }
-    expect(performance.now() - started).toBeLessThan(1000)
     expect(err).toBeInstanceOf(DiagramError)
     expect((err as DiagramError).why).toBe('long')
     expect((err as DiagramError).message).toBe('A style line is over 1,000 characters, which is too long to draw')

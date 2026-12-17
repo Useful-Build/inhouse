@@ -25,6 +25,7 @@ import {
   MAX_ENUM_VALUES,
   MAX_LITERAL_STRING_CHARS,
   MAX_NAME_CHARS,
+  MAX_NODE_VISITS,
   MAX_NESTED_DESCRIPTION_CHARS,
   MAX_SCHEMA_BYTES,
   MAX_SCHEMA_DEPTH,
@@ -718,20 +719,21 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(jsonSchemaToType({ $ref: '#/constructor/prototype' })).toBe('unknown')
 
     // Billion-laughs exponential DAG (10 branches per level, 8 levels -> 10^8 without caps)
+    let refReads = 0
     const defs: Record<string, unknown> = {}
     for (let lvl = 0; lvl < 8; lvl++) {
       const props: Record<string, unknown> = {}
       for (let k = 0; k < 10; k++) {
-        props[`k${k}`] = lvl === 7 ? { type: 'string' } : { $ref: `#/$defs/L${lvl + 1}` }
+        props[`k${k}`] = lvl === 7 ? { type: 'string' } : { get $ref() { refReads++; return `#/$defs/L${lvl + 1}` } }
       }
       defs[`L${lvl}`] = { type: 'object', properties: props }
     }
-    const start = performance.now()
     const dag = jsonSchemaToType({ $ref: '#/$defs/L0', $defs: defs })
-    const elapsedMs = performance.now() - start
     expect(dag).toContain('unknown')
     expect(dag.length).toBeLessThanOrEqual(MAX_SCHEMA_OUTPUT_CHARS)
-    expect(elapsedMs).toBeLessThan(200)
+    // The work, counted: each node visited reads its `$ref` a fixed number of times, and the visits are capped.
+    expect(refReads).toBeGreaterThan(0)
+    expect(refReads).toBeLessThanOrEqual(5 * MAX_NODE_VISITS)
   })
 
   it('never throws on hostile JS values (cycles, throwing Proxies/arrays/getters, NaN/Infinity, caps)', () => {

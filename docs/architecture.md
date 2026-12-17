@@ -71,7 +71,7 @@ security headers as the pages.
 Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 ([0013](decisions/0013-rulesets-as-committed-json.md)), with no bypass. `main` requires a PR and three checks, `ci`, `pr-gates` and `gate`, and merges through a merge queue that tests each PR on top of `main` and the PRs ahead of it ([0028](decisions/0028-merge-lanes-and-merge-queue.md)); `fleet/**` requires `ci` and `pr-gates`:
 
-- **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), the `unit` job
+- **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), four `unit` jobs
   (Vitest and fast-check property tests), four `e2e` jobs that build the app and run every default Playwright project
   (desktop, phone-smoke, visual, accessibility; `e2e (3/4)` also the product builds and the `product` project; the
   phone projects are frozen, see decision 0031) in a
