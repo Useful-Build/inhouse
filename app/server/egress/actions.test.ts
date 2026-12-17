@@ -17,7 +17,7 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
 import { LISTED_WRITES, listedWrites } from './listed-writes.ts'
 import { HubTurnCache, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
@@ -687,6 +687,8 @@ describe('a connection with 144 large write tools beside other connections', () 
         const res = await handleActions(new Request('http://egress.internal/actions/', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: tool.hubName, arguments: { input_schema: true } } }),
         }), grantOf(w.turnId), w.deps)
+        // The connection's own words: captured as its own, so a value its schema names can go back to it.
+        expect(actionsCaptureSource(res)).toBe('mcp:media')
         const answer = ((await res.json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent: Record<string, unknown> } }).result
         expect(answer.isError).toBeUndefined()
         expect(answer.structuredContent.input_schema).toEqual(tool.inputSchema)

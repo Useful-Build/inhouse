@@ -381,17 +381,17 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * description and input schema (`described`), which is how the agent reads what a short entry left out. It tells no
  * more than a whole entry would, so it needs no admission, and it holds for every connected write tool, however this
  * turn's list showed it: the list may have changed since. A tool can't be sent those exact arguments, which no write
- * needs.
+ * needs. The answer is captured for the leak rule as that connection's own text (`callAction`).
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
-  | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer> }
+  | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
   | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
   const connections = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
-  if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }) }
+  if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
@@ -519,7 +519,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const off = operation ? await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff) : null
   if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
-  if (connected && 'described' in connected) return connected.described
+  if (connected && 'described' in connected) {
+    // The connection's own words: captured as its own, so a value its schema names can go back to it in the real call.
+    captureSources.set(connected.described, connected.target.accountId)
+    return connected.described
+  }
   const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
   if ('refused' in admitted) {
