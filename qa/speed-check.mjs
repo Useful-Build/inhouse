@@ -117,7 +117,8 @@ const median = (xs) => {
 /**
  * The run's verdict: every sample with its word, and per case the judged numbers against the budget. A case with
  * fewer good samples than its budget asks for can't be judged (INCONCLUSIVE), unless it is `optional` and has none.
- * With `only`, just those cases are judged: the other cases' sends stay in the list, each with its word, and count for nothing.
+ * With `only`, just those cases are judged against their budgets and sample counts; a send of another case still fails
+ * the run when it failed or left its path (the idle flow's second send proves the resumed session is then kept).
  */
 export function judge(samples, budgets, only) {
   const rows = samples.map((s) => ({ ...s, verdict: verdictOf(s) }));
@@ -136,13 +137,15 @@ export function judge(samples, budgets, only) {
       row.metrics.push(got);
       for (const k of ["median", "worst"]) if (got[k] > limit[k]) row.breaches.push(`${metric} ${k} ${got[k]} ms is over its budget of ${limit[k]} ms`);
     }
-    row.status = mine.length === 0 && budget.optional === true ? "SKIPPED"
+    // A case asked for by name is never skipped: with no sample it can't be judged.
+    row.status = mine.length === 0 && budget.optional === true && only === undefined ? "SKIPPED"
       : row.breaches.length > 0 || mine.some((r) => r.verdict?.fail) ? "FAIL"
       : good.length < budget.samples || mine.some((r) => r.verdict?.inconclusive) ? "INCONCLUSIVE" : "PASS";
     cases.push(row);
   }
   const stray = rows.filter((r) => !Object.hasOwn(budgets.cases, r.case ?? ""));
-  const status = cases.some((c) => c.status === "FAIL") || stray.length > 0 ? "FAIL" : cases.some((c) => c.status === "INCONCLUSIVE") ? "INCONCLUSIVE" : "PASS";
+  const failed = cases.some((c) => c.status === "FAIL") || stray.length > 0 || rows.some((r) => r.verdict?.fail);
+  const status = failed ? "FAIL" : cases.some((c) => c.status === "INCONCLUSIVE") ? "INCONCLUSIVE" : "PASS";
   return { status, cases, samples: rows };
 }
 

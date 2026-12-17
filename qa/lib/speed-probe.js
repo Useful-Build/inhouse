@@ -56,7 +56,13 @@ async function inject(pg) {
   throw new Error("probe not injected");
 }
 async function lat(pg, label) { await pg.evaluate((l) => window.__latMark && window.__latMark(l), label); }
-async function dump(pg, label) { const j = await pg.evaluate(() => window.__latDump && window.__latDump()); qa.note("LAT " + label + " " + j); return j; }
+// Notes the probe's dump. A page that closed or went elsewhere (a sign-in redirect) has none: nothing is noted, so an
+// earlier dump stays the flow's and the error that brought us here isn't covered by a second one.
+async function dump(pg, label) {
+  let j;
+  try { j = await pg.evaluate(() => window.__latDump && window.__latDump()); } catch (e) { qa.note("no probe dump: the page is gone"); return; }
+  if (typeof j === "string") qa.note("LAT " + label + " " + j); else qa.note("no probe dump: the page has no probe");
+}
 // The boot's own requests have settled: no /api/ request started in the last `quiet` ms.
 async function settled(pg, quiet = 2500, max = 25000) {
   const t0 = Date.now();
@@ -65,6 +71,14 @@ async function settled(pg, quiet = 2500, max = 25000) {
     if (idle > quiet || Date.now() - t0 > max) return Math.round(idle);
     await qa.hold(500);
   }
+}
+// Whether the probe has seen a turn end since this send's click.
+async function ended(pg, label) {
+  return pg.evaluate((l) => {
+    const L = window.__lat; let at = -1;
+    for (const x of L.labels) if (x.label === "click:" + l) at = x.t;
+    return at >= 0 && L.ws.some((w) => w.t >= at && w.k === "frame" && w.type === "turn.finished");
+  }, label);
 }
 // One send: fill, click Send, wait for the answer to start and to finish. Whatever happens, the probe's dump so far is
 // noted under `run` (the flow's label): a send that hangs, or a flow cut short after it, still leaves what was measured
@@ -79,8 +93,8 @@ async function sendOnce(pg, run, label, text, finishMs = 60000) {
     await qa.waitFor(stop, "The answer starts (" + label + ")", { timeout: 25000 });
     await qa.waitFor(stop, "The answer finished (" + label + ")", { state: "hidden", timeout: finishMs });
     await lat(pg, "done:" + label);
-    // The turn's end event (with its timing record) lands with the Stop button going, or just after.
-    await qa.hold(1000);
+    // The turn's end event (with its timing record) lands with the Stop button going, or just after: wait for it.
+    for (let i = 0; i < 10 && !(await ended(pg, label)); i++) await qa.hold(300);
   } finally {
     await dump(pg, run);
   }

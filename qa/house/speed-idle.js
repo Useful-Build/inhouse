@@ -15,10 +15,10 @@ await qa.step("The idle task opens, boot settles, probe on", async () => {
   qa.note("settled, idle ms " + await settled(pg));
 });
 await qa.step("Send: a follow-up after 15 minutes idle", async () => {
-  await sendOnce(pg, "idle", "idle", "QA latency: reply with only the word back.", 30000);
+  await sendOnce(pg, "idle-__ARG__", "idle", "QA latency: reply with only the word back.", 30000);
 });
 await qa.step("Send: a follow-up right after it", async () => {
   await qa.hold(500);
-  await sendOnce(pg, "idle", "warm-after-idle", "QA latency: reply with only the word fourth.", 20000);
+  await sendOnce(pg, "idle-__ARG__", "warm-after-idle", "QA latency: reply with only the word fourth.", 20000);
   await qa.check("The probe saw the chat socket", async () => (await pg.evaluate(() => window.__lat.hooked)) > 0);
 });

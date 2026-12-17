@@ -133,7 +133,7 @@ describe('the speed bench judge', () => {
     expect(r.status).toBe('FAIL')
   })
 
-  test("the idle flow's own run is judged on the idle case alone: it passes or fails there, and its second send is listed, not judged", () => {
+  test("the idle flow's own run is judged on the idle case's budget alone, and a second send that failed or left its path still fails it", () => {
     const resumed = record(282, { user: 1, spawn: 3, mcp_ready: 20, first_request: 150 }, { spare: true, reconnects: 0 })
     const run = (first) => samplesOf(dump([{ send: 'idle', first, timing: resumed }, { send: 'warm-after-idle', first: 1400, timing: kept() }]))
     // Judged as the whole batch, a run with these two sends alone can never be more than inconclusive.
@@ -143,6 +143,13 @@ describe('the speed bench judge', () => {
     expect(r.cases.map(c => [c.case, c.status, c.samples])).toEqual([['idle-resume', 'PASS', 1]])
     expect(r.samples.map(s => s.send)).toEqual(['idle', 'warm-after-idle'])
     expect(judge(run(3800), BUDGETS, ['idle-resume']).status).toBe('FAIL')
+    // Asked for by name and with no sample (a speed batch's folder judged on the idle case), it can't pass by being skipped.
+    expect(judge(samplesOf(good(), good()), BUDGETS, ['idle-resume']).status).toBe('INCONCLUSIVE')
+    // The second send proves the resumed session is then kept: one that failed or started fresh fails the run.
+    const second = (send) => judge(samplesOf(dump([{ send: 'idle', first: 1800, timing: resumed }, { send: 'warm-after-idle', first: 1400, ...send }])), BUDGETS, ['idle-resume'])
+    expect(second({ timing: kept(), outcome: 'failed' }).status).toBe('FAIL')
+    expect(second({}).status).toBe('FAIL')
+    expect(second({ timing: record(240, { user: 1, skills_write: 9, first_request: 70 }, { reconnects: 2 }) }).status).toBe('FAIL')
   })
 
   test("a run's events: the last dump a flow noted is the flow's, and each task id is kept", () => {
