@@ -279,6 +279,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const tipSeen = useRef(first?.batch?.itemCount ?? 0)
   const [leftOver, setLeftOver] = useState(0)
   const showToast = useUi(s => s.showToast)
+  const dismissToast = useUi(s => s.dismissToast)
   const titleId = useId()
   const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
@@ -354,19 +355,22 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
 
   const card = read?.card ?? null
   // "Always allow this tool" was pressed: the tool's level, set once this use has settled (`now`, the card's state).
-  const pendingLevel = useRef<{ accountId: string; tool: LevelTool } | null>(null)
+  // `key` is its toast's: that toast stays until the level is set (the set toast takes its place) or can't be.
+  const pendingLevel = useRef<{ accountId: string; tool: LevelTool; key: string } | null>(null)
   const levelOnceSettled = useCallback((now: ActionCard['state'] | null) => {
     const pending = pendingLevel.current
     if (pending === null || now === null || !settledForLevel(now)) return
     pendingLevel.current = null
-    const { accountId, tool } = pending
+    const { accountId, tool, key } = pending
     // Taken back in another tab still open from before approvals stopped holding: the level still goes on.
     const undone = now === 'undone'
     setLevelAfter(accountId, tool).then(
-      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else setRefusal(levelChangedText(tool.name)) },
-      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); setRefusal(levelFailedText(tool.name)) },
+      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', key }); else { dismissToast(key); setRefusal(levelChangedText(tool.name)) } },
+      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); dismissToast(key); setRefusal(levelFailedText(tool.name)) },
     )
-  }, [showToast])
+  }, [showToast, dismissToast])
+  // Leaving the card before its use settled: the level won't be set, so "Keep this page open" no longer holds.
+  useEffect(() => () => { if (pendingLevel.current) dismissToast(pendingLevel.current.key) }, [dismissToast])
   useEffect(() => { levelOnceSettled(card?.state ?? null) }, [card, levelOnceSettled])
   // An approved card goes out at once: while it does, it is read again until it settles, with backoff (ask-card.ts
   // `settleDelayMs`), never giving up, and on through a read that failed. Not while a press is out: the card on screen
@@ -439,8 +443,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       if (state.current === before) void readAsks()
       // "Always allow this tool": the level waits for this use to settle (allow-tool.ts says why).
       if (b.kind === 'level') {
-        pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool! }
-        showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', ms: 6000 })
+        pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool!, key: `level:${shown.id}` }
+        showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', tier: 'stays', key: pendingLevel.current.key })
         // A read may have shown this use settled before its answer came (the answer, older, was dropped): no newer card
         // would come to set the level, so it is set now.
         levelOnceSettled(state.current)
@@ -448,7 +452,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       }
       const words = b.kind === 'answer' && b.choice === 'approve' && covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
         : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
-      showToast(words, { icon: 'check', ms: 4000 })
+      showToast(words, { icon: 'check' })
     }, (e: unknown) => {
       const r = refusalOf(e)
       guessing.current = false

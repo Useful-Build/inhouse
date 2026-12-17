@@ -7,13 +7,13 @@ import { startSignInAgain } from './connect/signin'
 export const CONNECT_FAILED = "We couldn't connect the tool. Try again."
 
 /** A built-in tool's Connect or Reconnect, as its page starts it. True when the browser is on its way; false when nothing to wait for. */
-export async function connectTool(key: string, label: string, say: (text: string) => void): Promise<boolean> {
+export async function connectTool(key: string, label: string, say: (text: string, tier: 'brief' | 'error') => void): Promise<boolean> {
   try {
     const { authorizeUrl } = await agent.connectTool(key)
-    if (authorizeUrl.startsWith('/')) { say(`${label} isn't connected in this demo.`); return false }
+    if (authorizeUrl.startsWith('/')) { say(`${label} isn't connected in this demo.`, 'brief'); return false }
     let https = false
     try { https = new URL(authorizeUrl).protocol === 'https:' } catch { /* not an address */ }
-    if (!https) { say(CONNECT_FAILED); return false }
+    if (!https) { say(CONNECT_FAILED, 'error'); return false }
     leaveFor(authorizeUrl)
     return true
   } catch { return false /* told by the agent's notice */ }

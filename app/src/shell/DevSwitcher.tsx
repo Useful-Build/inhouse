@@ -37,7 +37,7 @@ export function DevSwitcher() {
         <Switch small on={animateMark} label="Animate the agent's mark" onChange={() => setDemo({ animateMark: !animateMark })} />
       </div>
       <Button variant="secondary" className="mt-3 w-full"
-        onClick={() => { resetDemo(); showToast('Demo reset. Every change is cleared.', { ms: 4000 }) }}>
+        onClick={() => { resetDemo(); showToast('Demo reset. Every change is cleared.') }}>
         <Icon name="restart_alt" size={16} />Reset demo
       </Button>
     </div>

@@ -309,10 +309,10 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     setBusy(false)
     // No fresh read: the rows show the saved levels (or, refused, the old ones), so the toast says whether the save went
     // through, and Retry above the rows reads them.
-    if (now === null) { setUnread({ on: snap, reading: false }); showToast(unreadToast(changes, saved), { icon: 'info', ms: 8000 }); return }
+    if (now === null) { setUnread({ on: snap, reading: false }); showToast(unreadToast(changes, saved), { icon: 'info', tier: 'error' }); return }
     const missed = unchanged(changes, now.tools)
     if (missed.length === 0) showToast(savedToast(changes))
-    else showToast(unchangedToast(missed), { icon: 'info', ms: 8000 })
+    else showToast(unchangedToast(missed), { icon: 'info', tier: 'error' })
   }, [connectionId, snap, onRead, showToast])
   /** Retry: reads the levels as stored, after a save whose own read failed. */
   const readAgain = async (): Promise<void> => {

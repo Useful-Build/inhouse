@@ -7,7 +7,7 @@ import type { NotifyView } from './content'
 import { createNotifyStore } from './notify-store'
 
 export function useNotifyChannels(active: boolean, canEdit: boolean): NotifyView {
-  const [st] = useState(() => createNotifyStore({ agent: appAgent, toast: text => useUi.getState().showToast(text, { icon: 'info', key: 'notify-channels' }) }))
+  const [st] = useState(() => createNotifyStore({ agent: appAgent, toast: text => useUi.getState().showToast(text, { icon: 'info', tier: 'error', key: 'notify-channels' }) }))
   useEffect(() => (active ? st.open(canEdit) : undefined), [st, active, canEdit])
   useEffect(() => (active ? appAgent.onChanged(['channels', 'tools'], () => void st.changed()) : undefined), [st, active])
   const snap = useSyncExternalStore(st.subscribe, st.getSnapshot)

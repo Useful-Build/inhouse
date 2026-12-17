@@ -134,7 +134,7 @@ export function Library() {
   // Each file from its own download URL (an attachment, so the page stays); the demo has none.
   const download = (ids: string[]) => {
     const urls = ids.map(id => agent.fileDownloadUrl(id))
-    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info', ms: 4000 }); return }
+    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info' }); return }
     downloadAll(urls as string[])
   }
   // OC 5: the team's way into "Uploaded by the team". The demo keeps nothing, so it shows no Upload button.
@@ -146,7 +146,7 @@ export function Library() {
     for (const file of picked) {
       try { await agent.uploadFiles([file]); kept++ } catch { break }
     }
-    if (kept) showToast(`Uploaded ${plural(kept)}`, { icon: 'upload_file', ms: 4000 })
+    if (kept) showToast(`Uploaded ${plural(kept)}`, { icon: 'upload_file' })
   }
   const remove = (gone: string[]) => {
     // A second delete while the first toast is still up joins it, so one Undo brings back both.

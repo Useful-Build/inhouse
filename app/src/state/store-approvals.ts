@@ -25,7 +25,7 @@ export function approvals(set: SetUi, { showToast }: ReturnType<typeof toastHelp
     },
     togglePause: () => {
       // U-17: each toast once the agent took the change; a refusal has its own notice.
-      if (agent.getSnapshot().paused) { agent.resume().then(() => showToast('Your Inhouse agent is running again', { ms: 4000 }), logFailure('could not resume')); return }
+      if (agent.getSnapshot().paused) { agent.resume().then(() => showToast('Your Inhouse agent is running again'), logFailure('could not resume')); return }
       agent.pause().then(() => showToast('Your Inhouse agent is paused. Tasks, routines and jobs are stopped.', { undo: () => { agent.resume().catch(logFailure('could not resume')) } }), logFailure('could not pause'))
     },
   }
