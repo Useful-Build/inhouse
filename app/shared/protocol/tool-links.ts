@@ -33,8 +33,13 @@ const decoded = (s: string): string => s.replace(/%([0-9a-f]{2})|\+/gi, (_, h: s
  * it dropped, then every tab and line break anywhere in it, and `\` the same as `/` (an https base makes the value
  * special). Nothing else: a non-ASCII space before it is part of a path.
  */
-// eslint-disable-next-line no-control-regex -- the parser's own strip list is control characters
-const asBrowser = (s: string): string => s.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '').replace(/[\t\n\r]/g, '').replaceAll('\\', '/')
+const asBrowser = (s: string): string => {
+  let from = 0
+  let to = s.length
+  while (from < to && s.charCodeAt(from) <= 0x20) from++
+  while (to > from && s.charCodeAt(to - 1) <= 0x20) to--
+  return s.slice(from, to).replace(/[\t\n\r]/g, '').replaceAll('\\', '/')
+}
 /** `s` as written and after one and two rounds of decoding (the leak check's depth), each as a browser reads it. */
 const forms = (s: string): string[] => [s, decoded(s), decoded(decoded(s))].map(asBrowser)
 /** A value a redirect would follow off the site: `//host`, or a web scheme with or without its slashes (`https:host`). */
