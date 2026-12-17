@@ -1,16 +1,17 @@
 // A Library delete card's body (the agent asks to delete files, library_delete): each file's name, type and size as
 // the server found them when it made the card, then Delete or Keep. QuestionCard.tsx draws it in place of a question's
-// options, in the chat and on Approvals alike. Nothing is deleted before the person's Delete: the agent's turn waits on
+// options, in the chat and on Approvals alike, and CardSteps.tsx under its folded step once settled. Nothing is deleted before the person's Delete: the agent's turn waits on
 // it, and Keep (or no answer) leaves every file where it is. A name is the file's own text, drawn as text and whole
 // (wrapped, never cut): it is what the person is saying yes to.
 import type { LibraryDeleteCard } from '../../../shared/contract/questions'
 import { LIBRARY_DELETE, LIBRARY_KEEP } from '../../../shared/library-delete-card'
+import { cn } from '@/lib/utils'
 import { Button } from '../../ui'
 
-export function LibraryDeleteBody({ card, open, busy, onAnswer }: { card: LibraryDeleteCard; open: boolean; busy: boolean; onAnswer: (choice: string) => void }) {
+export function LibraryDeleteBody({ card, open, busy, onAnswer, className }: { card: LibraryDeleteCard; open: boolean; busy: boolean; onAnswer: (choice: string) => void; className?: string }) {
   const one = card.files.length === 1
   return (
-    <div data-library-delete className="mt-3 flex flex-col gap-1.5 text-sm">
+    <div data-library-delete className={cn('mt-3 flex flex-col gap-1.5 text-sm', className)}>
       <ul aria-label={one ? 'File to delete' : 'Files to delete'} className="m-0 flex list-none flex-col gap-1 p-0">
         {card.files.map(f => (
           <li key={f.id} data-delete-file={f.id} className="flex min-w-0 items-baseline gap-3">

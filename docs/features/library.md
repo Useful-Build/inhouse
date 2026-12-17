@@ -195,7 +195,8 @@ Library: the agent deletes Library files, on the person's Delete
             `library_delete` (1 to 25 `file_ids`) -> a card in the chat -> Delete or Keep
   Selector: the card's body `[data-library-delete]`, its list "File to delete" or "Files to delete" (each row
             `[data-delete-file=<id>]`: name, type and size), the buttons "Delete file" / "Delete N files" and "Keep it" /
-            "Keep them"; the same card on Approvals while it waits
+            "Keep them"; the same card on Approvals while it waits; answered, its step in the turn's opened steps row
+            (`[data-fold-card]`, the same file list, `[data-fold-outcome]`)
   Expected: the tool never deletes by itself. The call must be the agent's only tool call in its step: the turn then
             waits, and the person the chat belongs to gets one card naming every file (its whole name as plain text,
             type and size, as the Library lists them when the card is made). Every id must be a live Library file then
@@ -204,7 +205,9 @@ Library: the agent deletes Library files, on the person's Delete
             Delete removes exactly the card's files, all or none, as that person, through the Library's own soft delete
             (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
             deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
-            again. Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
+            again. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
+            chose to delete these files. Your Inhouse agent says in this task if it worked." (the answer alone doesn't
+            prove the delete) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
             call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
             to the agent, no card). A copy `library_get` was making of a file when it is deleted publishes nothing.
             Prompt v19 says to use it when the person asks. Demo: "delete the price list from the Library" shows the
@@ -215,9 +218,10 @@ Library: the agent deletes Library files, on the person's Delete
             and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
             server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
             what, the resume), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
-            only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card),
+            only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
+            and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
-            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, unanswered),
+            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
   Gaps:     the Library page has no view of deleted files (the API lists them, `deleted=1`): Undo is offered only on

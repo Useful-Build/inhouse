@@ -18,6 +18,26 @@ async function askToDelete(page: Page) {
   return card
 }
 
+/**
+ * Answered, the card leaves the thread, and with it the Delete and Keep the test saw on it, for its turn's closed steps
+ * row: opened, its step names the file and the choice, and offers nothing to press.
+ */
+async function foldedStep(page: Page, outcome: string) {
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log.locator('[data-question]')).toHaveCount(0)
+  await expect(log.getByRole('button', { name: /^(Delete file|Keep it)$/ })).toHaveCount(0)
+  const row = log.locator('[data-answer]').filter({ hasText: 'I found the price list in the Library.' }).locator('[data-steps]')
+  await expect(row).toHaveAttribute('data-folded', 'true')
+  const trigger = row.getByRole('button', { name: /^Worked for/ })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  const step = row.locator('[data-fold-card]').filter({ hasText: 'Asked you: Delete this file from the Library?' })
+  await expect(step.locator('[data-delete-file]')).toHaveText([/^kestrel-price-list-nov\.pdf\s*PDF · /])
+  await expect(step.locator('[data-fold-outcome]')).toHaveText(outcome)
+  await expect(step.locator('[data-delete-file]')).toBeVisible()
+  await expect(step.getByRole('button')).toHaveCount(0)
+  return step
+}
+
 /** The Library's cards for the sample price list, searched for by name. */
 async function inLibrary(page: Page) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
@@ -34,18 +54,18 @@ test('Chat: asked to delete a Library file, the agent lists it on a card and Del
   await card.getByRole('button', { name: 'Delete file' }).click()
   await page.clock.runFor(30_000)
   await expect(page.getByText(`Done. I deleted ${FILE} from the Library.`)).toBeVisible()
-  // The settled card still says which file it was, and offers nothing more to press.
-  await expect(card.getByRole('listitem')).toHaveCount(1)
-  await expect(card.getByRole('button')).toHaveCount(0)
+  const step = await foldedStep(page, 'You chose to delete this file. Your Inhouse agent says in this task if it worked.')
+  await step.screenshot({ path: test.info().outputPath('library-delete-folded.png') })
   await expect(await inLibrary(page)).toHaveCount(0)
 })
 
 test('Chat: Keep on the delete card deletes nothing', async ({ page }) => {
   const card = await askToDelete(page)
+  await expect(card.getByRole('button', { name: 'Delete file' })).toBeVisible()
   await card.getByRole('button', { name: 'Keep it' }).click()
   await page.clock.runFor(30_000)
   await expect(page.getByText(`Nothing was deleted. ${FILE} is still in the Library.`)).toBeVisible()
-  await expect(card.getByRole('button')).toHaveCount(0)
+  await foldedStep(page, 'You kept this file.')
   await expect(await inLibrary(page)).toHaveCount(1)
 })
 
