@@ -4,7 +4,9 @@
 //  2. the wire schema is over the SDK's cap (16 KiB, 64 levels) and is refused at parse;
 //  3. the largest result the wire allows (ITEMS_MAX items, every text at its wire limit) is over R3's 64 KiB
 //     `structuredOutput` cap (the test holds it under 60 KiB), or a wire limit is looser than the server's, so a result
-//     the model was allowed to write doesn't parse.
+//     the model was allowed to write doesn't parse;
+//  4. a full result at the lengths real checks write is under the cap in English and over it in another script, where a
+//     character takes two or three bytes.
 import { describe, expect, it } from 'vitest'
 import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
 import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
@@ -169,5 +171,52 @@ describe('the largest valid result', () => {
     const wide = result(ITEMS_MAX, 160, 160)
     expect(MorningCheckResultSchema.safeParse(wide).success).toBe(true)
     expect(bytes(wide)).toBeGreaterThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+})
+
+// A full result at the lengths real checks write (about 0.8 KB an item in English, as the graded busy day's cards are),
+// in scripts whose characters take more bytes. Every text at its limit in three-byte characters can't fit the cap at
+// any useful length, so this holds what brands write, not the limits.
+describe('a full result at realistic lengths, in other scripts', () => {
+  const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
+  const ACCENTED: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', n: 'ñ', c: 'ç', A: 'Á', E: 'É', O: 'Ó' }
+  /** Every vowel accented (two bytes each): more accents than any Latin-script language writes. */
+  const accented = (t: string) => t.replace(/[aeiouncAEO]/g, ch => ACCENTED[ch])
+  /** Every letter a three-byte character, at the English length: CJK text says the same in fewer characters, so this is over what it takes. */
+  const cjk = (t: string) => t.replace(/[A-Za-z]/g, '検')
+  const item = (text: (t: string) => string) => ({
+    key: 'dispute-deadline', sev: SEVERITIES[0], area: 'Money',
+    title: text('3 disputes need evidence before Thursday'),
+    sub: text('Stripe has 3 open disputes worth $412.50 with evidence due in the next 4 days. One of them closes tomorrow at 5 PM.'),
+    cost: { minor: 41250, currency: 'USD' }, costNote: text('The disputed amount if all three are lost'),
+    next: text('Open each dispute in Stripe and upload the delivery proof and the order emails'),
+    found: [['Open disputes', '3'], ['Earliest deadline', 'June 2, 5:00 PM'], ['Total disputed', '$412.50'], ['Reason given most', 'Product not received']].map(row => row.map(text)),
+    sources: [
+      { n: 'dp_1PqR8x2eZvKY', text: text('Dispute for order #1042, $189.00, due June 2') },
+      { n: 'dp_1PqT3m7aWcLN', text: text('Dispute for order #1067, $134.50, due June 4') },
+      { n: 'dp_1PqV9k4bXdMP', text: text('Dispute for order #1071, $89.00, due June 5') },
+    ],
+    since: '2026-05-28T14:10:00Z',
+  })
+  const full = (text: (t: string) => string) => ({
+    coverage: 'incomplete', gaps: [...GAPS].slice(0, 3), items: Array.from({ length: ITEMS_MAX }, () => item(text)),
+    leads: [...LEAD_KINDS].slice(0, LEADS_MAX).map(kind => ({ kind, tool: CHECK_TOOLS[0], fact: text('Sales are up on last week, mostly from the two new mugs'), value: kind === 'sales-change' ? '12.4%' : null })),
+  })
+
+  it('an item in English is the size real cards are, about 0.8 KB', () => {
+    const one = bytes(item(t => t))
+    expect(one).toBeGreaterThan(700)
+    expect(one).toBeLessThan(1000)
+  })
+
+  it.each([['English', (t: string) => t], ['accented Latin', accented], ['CJK', cjk]] as const)('%s: valid, and under the structured-output cap', (_name, text) => {
+    const result = full(text)
+    expect(MorningCheckWireResultSchema.safeParse(result).success).toBe(true)
+    expect(bytes(result)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+
+  it('the other scripts do take more bytes: the test measures bytes, not characters', () => {
+    expect(bytes(full(accented))).toBeGreaterThan(bytes(full(t => t)) * 1.15)
+    expect(bytes(full(cjk))).toBeGreaterThan(bytes(full(t => t)) * 1.5)
   })
 })

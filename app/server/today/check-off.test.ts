@@ -173,6 +173,17 @@ describe('a run made with Stripe switched off (failures 1 to 4)', () => {
   })
 })
 
+describe('a brand whose store is disconnected', () => {
+  it("with nothing readable left, the report still says which tool is switched off, beside the one it couldn't read", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [], ['stripe'])
+    await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([toolOf('stripe')]), listing([connection('klaviyo', 'paused'), connection('stripe')]))
+    const row = (await slotRow(s.key))!
+    expect(row).toMatchObject({ failure: 'incomplete', skipped_tools_json: JSON.stringify([{ tool: 'klaviyo', reason: 'paused' }]) })
+    expect(row.report_text).toContain('- Klaviyo: paused in Tools')
+    expect(row.report_text).toContain('Stripe is switched off for this check.')
+  })
+})
+
 describe('any brand, any run (failures 1 and 2)', () => {
   const states = fc.record(Object.fromEntries(CHECK_OFF_TOOLS.map(t => [t, fc.constantFrom<State | 'none'>('none', 'live', 'live', 'paused', 'login', 'down')])) as Record<CheckOffTool, fc.Arbitrary<State | 'none'>>)
   const gaps = fc.subarray([...READ_UNITS.map(gapOf)], { maxLength: 6 })

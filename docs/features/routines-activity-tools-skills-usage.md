@@ -64,7 +64,7 @@ Routines: details and actions
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids, summary and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary, report and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
@@ -92,10 +92,13 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             an Admin can change it (a Member's write is 403), and Shopify can't be named (400): the check is the
             store's, and a check without it would clear the store's figures; each slot keeps the tools switched off
             when it was made (`submit_json.toolsOff`, a scheduled slot and a Run now alike), and before its first
-            submit the tick reads the hub's connections once and adds every connection of those tools, anyone's, as
-            `connectionsOff` (sorted, kept on the slot), so the turn can't list or call them and a re-submit sends
-            the same payload whatever the setting or the hub says by then; a hub that can't list the connections
-            holds the slot back (three tries, then refused) and never starts the turn with the tools readable; the
+            submit the tick reads the hub's connections once and adds every brand connection of those tools (never
+            a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
+            turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
+            says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
+            out, holds the slot back (three tries, then refused) and never starts the turn with the tools
+            readable; the hub is asked only for a slot that may still run, so one already late, switched off or
+            deleted closes as missed or skipped even while the hub is down; the
             run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
             cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
             skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run
@@ -145,8 +148,29 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
   Gaps:     the demo's sample check also reads Amazon, Xero and Meta Ads, which the product's check has no kinds
             for, so the demo's list shows only Shopify, Gorgias and ShipBob; no browser spec shows Today's receipt
-            row; the phone layout has no baseline (frozen); the agent can't switch a tool from a task yet (it rides
-            with #2158's prompt work)
+            row; the phone layout has no baseline (frozen)
+
+Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)
+  Path:     a chat -> "stop reading Stripe in the store check" -> `routine_list`, then `routine_update` with
+            `tools_off` or `tools_on` on the built-in check
+  Selector: none of its own (the answer is the agent's words; Today's receipt and the Routines row show the result)
+  Expected: `routine_update` takes `tools_off` and `tools_on` (each a list of `stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; never Shopify) for the built-in store check only, in a call of
+            its own (with a schedule, instruction or on/off field it is refused and neither lands; so is a tool named
+            twice); the named tools are taken into or out of `t:check_off` and every other tool stays as it was; the
+            write goes through the settings store route 10 uses, so the same statement refuses a writer who isn't an
+            active Admin and the same `setting.changed` line is written, and the tools are handed a door to this one
+            setting only, never the settings store; a Member's ask changes nothing and the agent tells them an admin
+            is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
+            turn or a routine's run, and never for another routine; a switch another Admin made between the read and
+            the write is a conflict and theirs stands; the check goes by the new set from its next slot
+  Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
+            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, a
+            repeated name, the input's names, the conflict, the server handing the door on, the door's two calls),
+            server/outbox/boundary.test.ts (the real egress deps reach the setting), server/freeze/tools.test.ts
+            (the description, the input and the refusals' words), evals/cases.ts T17
+  Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
+            no effect until it connects); `routine_list` doesn't say which tools are off; no demo script for it
 
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this

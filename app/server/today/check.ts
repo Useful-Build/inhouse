@@ -30,6 +30,7 @@ import { checkedWords, fixedWords, incompleteSummary, thingsWords } from './word
 import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
 import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
+import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 
@@ -80,6 +81,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // The day's picks still ask about them: a person's own task reads them as before.
   const off = new Set(slot.toolsOff ?? [])
   const inCheck = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  /** The switched-off tools the brand has connected: the ones a report says were left out. */
+  const offNamed = (all: readonly BrandConnection[]) => KIND_TOOLS.filter(t => off.has(t) && all.some(c => c.logo === t))
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
   // When Shopify isn't listed as readable, distinguish paused (keep its figures and open cards, report it skipped) from
   // disconnected (clear its figures). Fail loud if the hub can't answer, so the end retries.
@@ -89,8 +92,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     if (!answer.ok) throw new Error(`morning check: the hub's account list failed (${answer.error.code})`)
     return answer.value.some(a => a.connector === SHOPIFY && a.configured && a.status.paused)
   }
-  // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
-  // the connections; without it, they decide whether there is anything to read at all.
+  // With the store connected the check runs whatever else is, so the connections are asked for only once the turn's
+  // result is in; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
   // A paused store keeps its figures and open cards and is reported skipped, so it takes the check's paused path even
   // when nothing else is readable; only a disconnected store or a brand with no readable check tool has nothing to run.
@@ -107,7 +110,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       failure: 'incomplete',
       noFigures: true,
       meta: { failedStep: null, readAreas: null, skippedTools: skipped },
-      report: resultReport({ cards: [], checked: [], gaps, skipped, leads: [], overtaken: false }),
+      report: resultReport({ cards: [], checked: [], gaps, skipped, off: offNamed(connections!), leads: [], overtaken: false }),
     }
   }
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
@@ -135,6 +138,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
     return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null)
   }
+  // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
+  console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
   // 2. Normalise cosmetic overruns, then check. A structural error saves nothing.
   const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
   if ('invalid' in checked) return failed("didn't give a valid result", 'invalid_result', true)
@@ -142,8 +147,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 3a. Dedupe rule 7's reads first: which of the result's ids the date already holds, whether this is a later check,
   // and whether a newer-claimed valid run of the day has already ended (this run is overtaken).
   const { stored, laterCheck, overtaken } = await earlierFinds(ctx.db, slot, await Promise.all(result.items.map(i => itemId(i.key, slot.local_date))))
-  // An overtaken run stores nothing, so with the store connected it doesn't ask for the connections: only the store's own tools are named.
-  const everyConnection = connections ?? (overtaken ? [] : await listConnections())
+  // An overtaken run stores nothing on Today, but its report is kept on its slot and names every tool it read, so it
+  // asks for the connections as any run does.
+  const everyConnection = connections ?? await listConnections()
   const conns = inCheck(everyConnection)
   // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
   // read a gap, and its leads go whatever it claimed (a figure from no read is no figure).
@@ -208,14 +214,14 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
-  // An overtaken run records no account of its read: it read the connections only in part (or not at all), and Today never shows it.
+  // An overtaken run records no account of its read on its slot: Today never shows it.
   const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures ? { noFigures: true as const } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
   const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread })
   // The run's report, from the cards it stored (an overtaken run's stay off Today, and its report says so).
-  const report = resultReport({ cards: items, checked: named, gaps, skipped, off: KIND_TOOLS.filter(t => off.has(t) && everyConnection.some(c => c.logo === t)), leads, overtaken })
+  const report = resultReport({ cards: items, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, overtaken })
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
   if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
   return { ...base, report, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
