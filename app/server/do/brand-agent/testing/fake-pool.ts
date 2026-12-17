@@ -28,8 +28,8 @@ export class FakeRunnerPool implements RunnerPoolPort {
   }
   /** An Error is thrown, as a failed ask. */
   prestartAnswer: PrestartAnswer | Error = { started: true }
-  async prestart(spare: SpareStart, token: string): Promise<PrestartAnswer> {
-    this.calls.push({ method: 'prestart', args: [spare, token] })
+  async prestart(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer> {
+    this.calls.push({ method: 'prestart', args: stamp === undefined ? [spare, token] : [spare, token, stamp] })
     if (this.prestartAnswer instanceof Error) throw this.prestartAnswer
     return this.prestartAnswer
   }

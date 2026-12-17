@@ -1176,16 +1176,17 @@ describe('prestart', () => {
   })()
   function sparePool(sql: SqlStorage, clock = { now: T0 }) {
     const asked: string[] = []
+    const args: unknown[][] = []
     const pool = new RunnerPool({
       sql, scheduler: new FakeScheduler(), now: () => clock.now, size: 2, hooks: { retryPlacement: async () => {}, placementExpired: async () => {} },
       runner: name => ({
         admit: async () => ({ accepted: true, gen: 1, protocol: 10 }),
         status: async () => ({ state: 'live', containerGone: false }),
         interrupt: async () => {}, stop: async () => {}, warm: async () => ({ ok: true, gen: 1, protocol: 10 }),
-        prestart: async () => { asked.push(name); return { started: true } },
+        prestart: async (...sent: unknown[]) => { asked.push(name); args.push(sent); return { started: true } },
       }),
     })
-    return { pool, asked }
+    return { pool, asked, args }
   }
 
   it('with every runner asleep or starting asks none (no container is woken for it)', async () => {
@@ -1202,10 +1203,13 @@ describe('prestart', () => {
   it('asks the runner a placement would pick, when it is up', async () => {
     await inObject(async sql => {
       w1Tables(sql)
-      const { pool, asked } = sparePool(sql)
+      const { pool, asked, args } = sparePool(sql)
       sql.exec("UPDATE pool_runners SET state = 'up' WHERE runner = 'runner-1'")
       expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ started: true })
       expect(asked).toEqual(['runner-1'])
+      // The spare's tool stamp goes on with its token.
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64))).toEqual({ started: true })
+      expect(args).toEqual([[SPARE, 'prestart-token-for-tests-0123456789', undefined], [SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64)]])
     })
   })
 

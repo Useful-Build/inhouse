@@ -198,8 +198,18 @@ export class RunLists {
     return keptTurnLists(before, reads, this.#servers)
   }
 
-  /** A spare's first turn: the lists now, against the ones read when its CLI connected them (`spareTurnLists`). */
-  async spare(token: string, before: KeptLists): Promise<KeptTurn> {
+  /**
+   * A spare's first turn: the lists now, against the ones read when its CLI connected them (`spareTurnLists`). A start
+   * whose `toolStamp` is the spare's (`stamp`: the Worker's when it asked for the spare) lists what the prestart token
+   * listed, so nothing is read: the lists now are the ones read then. Read as before when either stamp is missing, they
+   * differ, or a server's list wasn't read then.
+   */
+  async spare(token: string, before: KeptLists, stamp: { was?: string; now?: string } = {}): Promise<KeptTurn> {
+    if (stamp.now !== undefined && stamp.now === stamp.was && this.#servers.every((s) => before[s] !== undefined)) {
+      const same: ListReads = Object.fromEntries(Object.entries(before).map(([s, l]) => [s, { tools: l.tools }]))
+      this.#reads = Promise.resolve(same)
+      return spareTurnLists(before, same, this.#servers)
+    }
     const reads = await this.#read(token)
     this.#reads = Promise.resolve(reads)
     return spareTurnLists(before, reads, this.#servers)

@@ -21,9 +21,10 @@
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
-import { PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 
 const roots: TestRoot[] = []
 afterEach(async () => {
@@ -43,17 +44,17 @@ function launchOf(start: RunStart) {
   return launch
 }
 
-async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string) {
-  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }) }
+async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string) {
+  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }) }
   const res = await fetch(`${root.url}/spares`, { method: 'POST', headers, body: JSON.stringify(body) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
 
 /** A spare for a new chat, up and waiting in the table. */
-async function spare(root: TestRoot, over: Partial<RunStart> = {}, token?: string) {
+async function spare(root: TestRoot, over: Partial<RunStart> = {}, token?: string, stamp?: string) {
   const start = runStart({ prompt: 'one', ...over })
   const before = root.logs.filter((l) => l.type === 'spare_started').length
-  expect(await postSpare(root, launchOf(start), PROTOCOL_VERSION, token)).toEqual({ status: 202, body: { started: true } })
+  expect(await postSpare(root, launchOf(start), PROTOCOL_VERSION, token, stamp)).toEqual({ status: 202, body: { started: true } })
   await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length > before, 'the spare to be up')
   return start
 }
@@ -320,6 +321,26 @@ describe("a spare with its prestart token (its tool servers connect at its start
     expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
     // Taken: the spare's token is gone with it.
     expect(root.tokenForUid(uid, 'mcp', 'mcp')).toBeNull()
+  })
+
+  it("a first message whose tool stamp is the spare's takes the lists read at its start-up: each server listed once, none said to differ; another stamp reads them again", async () => {
+    const STAMP = 'a'.repeat(64)
+    const root = await toolsRoot()
+    expect(await postSpare(root, launchOf(runStart()), PROTOCOL_VERSION, PRESTART, 'not-a-stamp')).toEqual({ status: 400, body: { error: 'a prestart stamp that cannot be one' } })
+    const start = await spare(root, {}, PRESTART, STAMP)
+    await waitFor(() => root.egress.listReads.length === 2, 'the lists read under the prestart token')
+    const before = spawned
+    const events = await postRun(root, { ...start, toolStamp: STAMP })
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before)
+    expect(timingOf(events)?.spare).toBe(true)
+    expect(root.egress.listReads, countGuard("from a new chat's page opening to the end of its first turn, the Worker's tool stamp unchanged", "list reads (one per server, at the spare's start-up: the first turn reads none)", 'runner/test/run/spare.test.ts')).toEqual([{ route: '/mcp/', token: PRESTART }, { route: '/hub/', token: PRESTART }])
+    expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
+    // The stamp changed since the spare was asked for (a connection made, a tool switched off): read again, as with none.
+    const other = await spare(root, {}, PRESTART, STAMP)
+    await waitFor(() => root.egress.listReads.length === 4, "the second spare's lists read")
+    expect((await postRun(root, { ...other, toolStamp: 'b'.repeat(64) })).at(-1)).toMatchObject({ type: 'finished' })
+    expect(root.egress.listReads.slice(4)).toEqual([{ route: '/mcp/', token: other.runToken }, { route: '/hub/', token: other.runToken }])
   })
 
   it("an `actions` launch's spare reaches that server under it too", async () => {

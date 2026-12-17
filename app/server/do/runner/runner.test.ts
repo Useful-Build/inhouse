@@ -22,7 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
-import { PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
+import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -1105,6 +1105,13 @@ describe('prestart', () => {
     // The spare's prestart token rides its own header, never the launch.
     expect(new Headers(sent.init!.headers).get(PRESTART_TOKEN_HEADER)).toBe(PRESTART_TOKEN)
     expect(JSON.parse(String(sent.init!.body))).toEqual(SPARE)
+    // Its tool stamp too, when the Worker has one: with none, no header.
+    expect(new Headers(sent.init!.headers).has(PRESTART_STAMP_HEADER)).toBe(false)
+    c.route = spareRoute(json(202, { started: true }))
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN, 'a'.repeat(64))).toEqual({ started: true })
+    const stamped = c.requests.filter(r => r.path === '/spares').at(-1)!
+    expect(new Headers(stamped.init!.headers).get(PRESTART_STAMP_HEADER)).toBe('a'.repeat(64))
+    expect(JSON.parse(String(stamped.init!.body))).toEqual(SPARE)
     c.route = spareRoute(json(409, { refused: 'full' }))
     expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ refused: 'full' })
     expect(c.starts).toHaveLength(starts)

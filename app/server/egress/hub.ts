@@ -126,8 +126,13 @@ export const HUB_TURN_CACHE_MAX = 4096
  * list does.
  */
 export const CONNECT_READS_KEEP_MAX = 64
-/** The largest connect read kept, by its JSON's weight (`listWeight`); a larger list is read from the hub each time. */
-export const CONNECT_READ_MAX_BYTES = 512 * 1024
+/**
+ * The largest connect read kept, by its JSON's weight (`listWeight`); a larger list is read from the hub each time.
+ * Room for a brand whose list runs to several hundred tools with long descriptions, counted double when one holds a
+ * character past Latin-1: under it, each connect read the hub's whole list three times. The heap's bound is
+ * `CONNECT_READS_MAX_BYTES`, whatever one read may weigh.
+ */
+export const CONNECT_READ_MAX_BYTES = 2 * 1024 * 1024
 /** What all kept connect reads weigh together at most; past it the oldest go, so the isolate's heap stays bounded. */
 export const CONNECT_READS_MAX_BYTES = 8 * 1024 * 1024
 
