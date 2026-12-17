@@ -4,7 +4,7 @@
 // Hook mode (.githooks/pre-push feeds it git's pre-push ref updates on stdin):
 //   reads each pushed branch update, finds its base (the remote's old sha, or the merge base with the
 //   upstream/origin/main for a new branch), and runs the pr-gates checks from .github/workflows/ci.yml against
-//   that range: PR size (reusing scripts/size/pr-size.mjs), the Verified: trailer (every pushed commit that isn't on
+//   that range: PR size (reusing scripts/size/pr-size.mjs; a warning here, since only CI sees the large-pr label), the Verified: trailer (every pushed commit that isn't on
 //   origin/main), check-comment-ids.mjs and check-scratch-files.mjs. It then runs the changed-test-file removal
 //   check below. Exits 1 on any failure; `git push --no-verify` is the only way to skip it.
 //
@@ -513,7 +513,10 @@ function checkRange(root, base, head, label, scripts) {
     console.log('Verified trailer: every pushed commit has one')
   }
 
-  if (runNode(root, scripts.prSize, [], { BASE: base, HEAD: head, PR_LABELS: '[]' }) !== 0) failed.push('PR size')
+  // A warning only: the hook can't see a PR's large-pr label, and the rules forbid skipping the hook, so a refusal here
+  // would block every allowed large PR. pr-gates enforces the size with the labels in CI.
+  if (runNode(root, scripts.prSize, [], { BASE: base, HEAD: head, PR_LABELS: '[]' }) !== 0)
+    console.warn('PR size: over the limit without the large-pr label; pr-gates will refuse it unless the PR carries that label')
   if (runNode(root, scripts.commentIds, [base, head]) !== 0) failed.push('comment ids')
   if (runNode(root, scripts.scratchFiles, [base, head]) !== 0) failed.push('scratch files')
 
