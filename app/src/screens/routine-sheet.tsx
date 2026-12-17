@@ -1,7 +1,7 @@
 // A routine's side sheet, opened from its row or a link to it (#/routines/<id>): its schedule and switch, Run now, its
 // last runs (quiet ones folded, private ones locked, a question named by who it waits on), and a run's report in its
 // place (#/routines/<id>/runs/<chatId>). A file the report saved opens a preview column beside it, the sheet widening.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
@@ -15,6 +15,7 @@ import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { useChanged } from '../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -226,40 +227,55 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
 }
 
 /**
- * The built-in check's "Reads" list: the store, always read, then each connected tool the check can leave out (the
- * brand's `t:check_off` setting). An Admin switches one; a Member reads where each stands, with no control to try. A
- * change counts from the check's next run, which is what the toast says.
+ * The built-in check's "Reads" section: the store, always read, then each connected tool the check can leave out (the
+ * brand's `t:check_off` setting). It opens folded to one line, so a brand with many tools still sees Last runs without
+ * scrolling, and it folds again each time the sheet opens. An Admin switches a tool; a Member reads where each stands,
+ * with no control to try. A change counts from the check's next run, which is what the toast says.
  */
 function CheckReads() {
   const ctx = useCtx()
   const showToast = useUi(s => s.showToast)
   const mayChange = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editBrandSettings === true)
-  const heading = useId()
   const rows = checkReads(ctx)
   if (rows.length === 0) return null
+  const read = rows.filter(t => t.on)
+  const off = rows.length - read.length
   const flip = (t: CheckRead) => {
     tell(agent.setSetting(CHECK_OFF_SETTING, checkOffValue(ctx.agent.settings[CHECK_OFF_SETTING], t.tool, !t.on)).then(() => {
       showToast(t.on ? `This check stops reading ${t.name} at its next run.` : `This check reads ${t.name} again at its next run.`)
     }))
   }
   return (
-    <div data-check-reads>
-      <h3 id={heading} className="mt-7.5 mb-1 text-sm font-semibold">Reads</h3>
-      <p className="mb-1.5 text-sm text-pretty text-muted-foreground">
-        {mayChange ? 'Switch a tool off and this check stops reading it. Tasks can still use it.' : 'Only admins can change what this check reads.'}
-      </p>
-      <ul aria-labelledby={heading} className="m-0 list-none p-0">
-        {rows.map((t, i) => (
-          <li key={t.tool} data-check-read={t.tool} data-read={t.on ? 'on' : 'off'} className={cn('flex min-h-11 items-center gap-3 py-2.25', i > 0 && 'border-t border-divider')}>
-            <LogoTile k={t.tool} size="row" />
-            <span className={cn('min-w-0 flex-1 text-base font-medium', !t.on && 'text-foreground-3')}>{t.name}</span>
-            {t.always ? <span className="text-sm text-muted-foreground">Always read</span>
-              : mayChange ? <Switch on={t.on} label={`Read ${t.name} in this check`} onChange={() => flip(t)} />
-                : <span className="text-sm text-muted-foreground">{t.on ? 'Read' : 'Off'}</span>}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Collapsible data-check-reads className="mt-5">
+      <h3 className="m-0">
+        <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg text-left">
+          <span className="text-sm font-semibold">Reads</span>
+          {/* The logos stand in for the list while it's folded; open, the rows below say the same, so they step out. */}
+          <span aria-hidden="true" className="flex min-w-0 flex-1 items-center group-aria-expanded:invisible">
+            {read.slice(0, 7).map((t, i) => <LogoTile key={t.tool} k={t.tool} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-window-surface')} />)}
+          </span>
+          {/* Only the switches count here, so a folded section still says a tool is left out and never argues with the routine's row. */}
+          {off > 0 && <span data-check-reads-off className="text-sm font-normal text-muted-foreground tabular-nums">{off} off</span>}
+          <Icon name="expand_more" size={18} className="flex-none text-muted-foreground transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent>
+        <p className="mb-1.5 text-sm text-pretty text-muted-foreground">
+          {mayChange ? 'Switch a tool off and this check stops reading it. Tasks can still use it.' : 'Only admins can change what this check reads.'}
+        </p>
+        <ul aria-label="Tools this check reads" className="m-0 list-none p-0">
+          {rows.map((t, i) => (
+            <li key={t.tool} data-check-read={t.tool} data-read={t.on ? 'on' : 'off'} className={cn('flex min-h-11 items-center gap-3 py-2.25', i > 0 && 'border-t border-divider')}>
+              <LogoTile k={t.tool} size="row" />
+              <span className={cn('min-w-0 flex-1 text-base font-medium', !t.on && 'text-foreground-3')}>{t.name}</span>
+              {t.always ? <span className="text-sm text-muted-foreground">Always read</span>
+                : mayChange ? <Switch on={t.on} label={`Read ${t.name} in this check`} onChange={() => flip(t)} />
+                  : <span className="text-sm text-muted-foreground">{t.on ? 'Read' : 'Off'}</span>}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
