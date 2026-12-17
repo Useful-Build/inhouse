@@ -4,14 +4,15 @@
 // own (the pool is asked once, and never ends a kept process for it), the brand's skills, the process, and on its `ready`
 // the launch instead of a run (src/server/session-host.ts `spare`). The Worker's prestart token (`PRESTART_TOKEN_HEADER`,
 // absent from an older Worker) goes with the spare into the table, so its CLI's tool servers connect at start-up under
-// it, and the root reads their lists under it too, for the first turn to compare. As soon as the launch is sent (no
+// it, and the root reads their lists under it too, for the first turn to compare (or, on the Worker's equal stamp,
+// `PRESTART_STAMP_HEADER`, to take as they are). As soon as the launch is sent (no
 // answer is waited for), the process waits in the kept table (src/server/kept.ts) for the chat's first start, which takes it only on the
 // identical launch; a session that says anything before that start is ended. Every way a setup fails ends the process and releases its user; nothing a failed setup leaves is retried.
 import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
-import { PRESTART_TOKEN_HEADER, SpareStart } from '../../../shared/protocol/spare.ts'
+import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareStart } from '../../../shared/protocol/spare.ts'
 import { monotonicMs } from '../protocol/local.ts'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { launchKey } from '../session/keep.ts'
@@ -27,6 +28,8 @@ import { hostSession } from './session-host.ts'
 export const SPARE_READY_MS = 3_000
 /** A prestart token as the Worker mints a run token: printable ASCII, as `RunStart.runToken` takes it. */
 const PRESTART_TOKEN = /^[\x21-\x7e]{16,512}$/
+/** A tool stamp as `RunStart.toolStamp` takes it. */
+const PRESTART_STAMP = /^[0-9a-f]{64}$/
 
 /** Chats remembered as having a failed spare setup, for their first run's record. */
 const FAILED_MAX = 32
@@ -70,7 +73,7 @@ export function createSpares(deps: {
   const keepOf = (launch: SpareStart) => deps.sessionKeep && launch.keepSession === true && launch.webFetchTyped === undefined
 
   /** Sets the spare up; true once it is in the kept table. */
-  async function setUp(id: string, launch: SpareStart, protocol: number, token: string | null): Promise<boolean> {
+  async function setUp(id: string, launch: SpareStart, protocol: number, token: string | null, stamp: string | null): Promise<boolean> {
     const { chatId } = launch
     let user: SessionUser
     try {
@@ -135,7 +138,7 @@ export function createSpares(deps: {
     // takes it or ends it through the table, and allocates only once its user is released (the pool gives a chat the
     // same user, so this setup must never release one a run holds).
     // The lists are read as its CLI connects them: the first turn's baseline, so it connects again only what differs.
-    const prestart = (t: string): SparePrestart => ({ token: t, actions: launch.actions === true, store: launch.expect !== undefined, lists: deps.readLists(t, launch.actions === true) })
+    const prestart = (t: string): SparePrestart => ({ token: t, actions: launch.actions === true, store: launch.expect !== undefined, lists: deps.readLists(t, launch.actions === true), ...(stamp === null ? {} : { stamp }) })
     const spare = { launch: launchKey(launch, protocol), keep, bornAt, ...(launch.expect === undefined ? {} : { expect: launch.expect }) }
     if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, runId: id, user, handle, spare, ...(token === null ? {} : { prestart: prestart(token) }) })) {
       deps.log({ type: 'spare_started', runId: id })
@@ -154,6 +157,8 @@ export function createSpares(deps: {
       if (deps.stopping()) return json(res, 409, { refused: 'stopping' })
       const token = req.headers[PRESTART_TOKEN_HEADER] ?? null
       if (token !== null && (typeof token !== 'string' || !PRESTART_TOKEN.test(token))) return json(res, 400, { error: 'a prestart token that cannot be one' })
+      const stamp = req.headers[PRESTART_STAMP_HEADER] ?? null
+      if (stamp !== null && (typeof stamp !== 'string' || !PRESTART_STAMP.test(stamp))) return json(res, 400, { error: 'a prestart stamp that cannot be one' })
       const body = await readJson(req)
       if (!body.ok) return json(res, 400, { error: body.error })
       const parsed = SpareStart.safeParse(body.value)
@@ -176,7 +181,7 @@ export function createSpares(deps: {
       if (room !== null) return json(res, 409, { refused: room })
       const id = `s_${randomBytes(9).toString('base64url')}`
       failed.delete(chatId)
-      const setup = setUp(id, launch, protocol, token)
+      const setup = setUp(id, launch, protocol, token, stamp)
         .catch((e: unknown) => {
           deps.log({ type: 'spare_failed', runId: id, why: 'setup', error: safeError(e) })
           return false

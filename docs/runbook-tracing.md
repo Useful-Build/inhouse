@@ -134,7 +134,8 @@ before the run and isn't timed), `sdk_init` is when the spare's warm CLI took th
 and `mcp_ready` comes after it: the tool servers connected at the spare's start-up under its prestart token, and only
 one whose list changed since (every one, for a spare that got no token) is reconnected under the turn's token first
 (`container.reconnects` counts them), and the root reads their lists for the next
-turn once the run's CLI is up. `sdk_init` less `restore` is the run's wait for the spare's own CLI start when the run came before it was done
+turn once the run's CLI is up. A run whose tool stamp is the spare's (the Worker sent it with the spare) reads no list
+before its message: the lists read at the spare's start-up are the turn's and the next turn's. `sdk_init` less `restore` is the run's wait for the spare's own CLI start when the run came before it was done
 (the spare says it's ready when its process starts, not when its CLI is up). The speed bench prints it per run as
 `spare_taken` (1 or 0). A run that came while its chat's spare
 was still being set up waited for that setup first: its `spare_wait` mark is when the wait ended (its `user` comes after),

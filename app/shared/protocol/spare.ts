@@ -26,6 +26,14 @@ export type SpareStart = z.infer<typeof SpareStart>
  */
 export const PRESTART_TOKEN_HEADER = 'x-inhouse-prestart-token'
 
+/**
+ * The header `POST /spares` carries the spare's tool stamp in: what the chat's first turn would carry as
+ * `RunStart.toolStamp` were it started now with every connection on, as the prestart token lists them. A first turn
+ * whose own stamp equals it takes the lists the root read under the prestart token, and reads none. A header, like the
+ * token: never part of the launch, and a root that predates it ignores it (its first turn reads the lists, as before).
+ */
+export const PRESTART_STAMP_HEADER = 'x-inhouse-prestart-stamp'
+
 /** How long an unused new chat's spare waits for its chat's first turn before it is ended (a resumed spare: a kept process's idle wait). */
 export const SPARE_LIFE_MS = 60_000
 /** The most spares one container holds at once; past it a new one is refused (it never ends a kept process). */

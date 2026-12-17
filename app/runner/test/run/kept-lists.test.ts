@@ -13,6 +13,7 @@ import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { keptLists, keptTurnLists, readLists, RunLists, type ListReads } from '../../src/server/kept-tools.ts'
 import type { PushFetch } from '../../src/server/pusher.ts'
 import { serverCheck } from '../../src/session/tool-lists.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 
 const tool = (name: string, description = 'A tool.', inputSchema: object = { type: 'object' }) => ({ name, description, inputSchema })
 type Tool = ReturnType<typeof tool>
@@ -191,6 +192,44 @@ describe('RunLists', () => {
       const { before, live, lists } = await kept(BEFORE)
       const held = { ...before, apps: { ...before.apps!, held: ['desk_search', 'desk_old'] } }
       await expect(lists.kept('tok', held, { was: STAMP, now: STAMP })).resolves.toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+  })
+
+  describe("the start's tool stamp against the spare's (the Worker's when it asked for the spare)", () => {
+    const THEN = { '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')] }
+    const STAMP = 'a'.repeat(64)
+    const SAME = { lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } } }
+    /** A spare's lists as read under its prestart token, and its first run reading from `now` (its reads counted). */
+    async function spare(now: Partial<Record<keyof typeof ROUTE, Tool[]>>, then: Partial<Record<keyof typeof ROUTE, Tool[]>> = THEN) {
+      const before = keptLists(await egress(then).read(['inhouse', 'apps']))
+      const live = egress(now)
+      return { before, live, lists: new RunLists(io(live.fetch), false) }
+    }
+
+    it('an equal stamp reads nothing: the first turn takes the lists read at the start-up, none differing, and its process keeps them', async () => {
+      const { before, live, lists } = await spare(THEN)
+      await expect(lists.spare('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual(SAME)
+      lists.baseline('tok')
+      expect(await lists.settled()).toEqual(before)
+      expect(live.seen.tokens, countGuard("on a spare's first turn whose tool stamp is the spare's", 'list reads (the start-up read each server once already)', 'runner/test/run/kept-lists.test.ts')).toEqual([])
+    })
+
+    it.each<[string, { was?: string; now?: string }]>([
+      ['no stamp on the start', { was: STAMP }],
+      ['no stamp on the spare (an older Worker)', { now: STAMP }],
+      ['neither', {}],
+      ['a different stamp', { was: STAMP, now: 'b'.repeat(64) }],
+    ])('%s reads every list, as before, and says which differs', async (_what, stamp) => {
+      const { before, live, lists } = await spare({ ...THEN, '/hub/': [tool('desk_search'), tool('desk_orders')] })
+      await expect(lists.spare('tok', before, stamp)).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'desk_orders'], gained: true } } })
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
+    })
+
+    it("an equal stamp still reads when a server's list wasn't read at the start-up: that one has nothing to take", async () => {
+      const { before, live, lists } = await spare(THEN, { '/mcp/': THEN['/mcp/'] })
+      expect(Object.keys(before)).toEqual(['inhouse'])
+      await expect(lists.spare('tok', before, { was: STAMP, now: STAMP })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: true } } })
       expect(live.seen.tokens).toEqual(['tok', 'tok'])
     })
   })

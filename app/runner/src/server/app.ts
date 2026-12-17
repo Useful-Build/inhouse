@@ -558,10 +558,10 @@ export function createRoot(deps: RootDeps): Root {
     // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
     // (src/server/kept-tools.ts). A spare's that connected under its prestart token, against the lists read then: one that
-    // differs is only connected again (`spareTurnLists`). A stop meanwhile cuts the reads and is the run's end.
+    // differs is only connected again (`spareTurnLists`). On an equal tool stamp either takes the lists it holds, unread. A stop meanwhile cuts the reads and is the run's end.
     const taken = live.taken
     if (taken !== null && live.token !== null && ('state' in taken || taken.prestart !== undefined)) {
-      const now = 'state' in taken ? await live.lists.kept(live.token, taken.state.lists, { was: taken.state.stamp, now: config.toolStamp }) : await live.lists.spare(live.token, await taken.prestart!.lists)
+      const now = 'state' in taken ? await live.lists.kept(live.token, taken.state.lists, { was: taken.state.stamp, now: config.toolStamp }) : await live.lists.spare(live.token, await taken.prestart!.lists, { was: taken.prestart!.stamp, now: config.toolStamp })
       if (live.stopRequested) {
         stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
         return end()

@@ -49,6 +49,8 @@ async function prepare(h: Harness, chatId: unknown, o: { p?: SocketPrincipal; v?
 const spares = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[0] as SpareStart)
 /** The prestart token each `prestart` was sent with. */
 const prestartTokens = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[1] as string)
+/** The tool stamp each `prestart` was sent with (none: undefined). */
+const prestartStamps = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[2] as string | undefined)
 const listOnlyRows = (h: Harness) => h.sql.exec<{ token_hash: string; chat_id: string; member_id: string; session_id: string; routes_open: string; issued_at_ms: number; expires_at_ms: number }>(
   'SELECT token_hash, chat_id, member_id, session_id, routes_open, issued_at_ms, expires_at_ms FROM run_tokens WHERE list_only = 1').toArray().map(r => ({ ...r }))
 const held = (h: Harness) => h.sql.exec<{ chat_id: string; owner_id: string }>('SELECT chat_id, owner_id FROM prestart_chats').toArray().map(r => ({ ...r }))
@@ -302,6 +304,24 @@ describe("a started chat's session, resumed ahead", () => {
     const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, live: _l, toolStamp: _s, noFiles: _n, ...launch } = start
     const { expect: _se, ...spareLaunch } = spare
     expect(launch).toEqual(spareLaunch)
+  }))
+
+  const STAMP = 'a'.repeat(64)
+  it("the page's ask sends what the spare's tool servers list under its token (the builder's stamp for this person, no connection off), the first turn's own; a released turn's ask sends none", () => inAgent(async h => {
+    expect(await prepare(h, 'c-stamp')).toBe('started')
+    expect(prestartStamps(h)).toEqual([STAMP])
+    const a = await answered(h, 'c-stamp')
+    expect(h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(r => r.runId === a.turnId)!.toolStamp).toBe(STAMP)
+    // The released turn's spare: its turn's stamp may hold connections that turn switched off, which a prestart token never does.
+    expect(prestartStamps(h)).toEqual([STAMP, undefined])
+    h.clock.now += PREPARE_EVERY_MS
+    expect(await prepare(h, 'c-stamp')).toBe('started')
+    expect(prestartStamps(h)).toEqual([STAMP, undefined, STAMP])
+  }, { systemPrompt: async (_turnId, _web, run) => ({ text: 'built', version: 3, ...(run === undefined ? {} : { toolStamp: (run.connectionsOff ?? []).length === 0 ? STAMP : 'b'.repeat(64) }) }) }))
+
+  it('a prompt with no stamp (the copy has no lists yet) sends none: the first turn reads its lists', () => inAgent(async h => {
+    expect(await prepare(h, 'c-nostamp')).toBe('started')
+    expect(prestartStamps(h)).toEqual([undefined])
   }))
 
   it("a started chat's page asks for it too, as a resume on the chat's checkpoint", () => inAgent(async h => {
