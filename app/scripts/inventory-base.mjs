@@ -1,30 +1,32 @@
-// Where ci.yml's inventory job gets the base's test ids (2026-12-13): from the run that already
-// collected them, or here. Main only moves through the merge queue, and the queue puts on main the exact commit its
-// group's ci run tested, so the passed merge_group run whose head is the base has the base's ids in its test-ids
-// artifact (head/). Reusing them saves the base half of the job (about 8 of its 14 minutes on 2026-12-06 to 12-12).
-// Collected here instead, as before, when:
-//   - this change edits the collector (COLLECTOR): ids listed by the base's copy could differ from what this head's
-//     copy lists at the base; or ci.yml, which sets the job's environment (a test only listed under a new env var
+// Where ci.yml's inventory-lists job gets the base's test ids: from a run that already tested that exact commit, or
+// here. A passed run whose head is the base has the base's ids in its test-ids artifact (head/). Two kinds of run check
+// out exactly their head: a merge_group run (main only moves through the merge queue, and the queue puts on main the
+// commit its group tested) and a push run (a fleet branch's tip, the base of every PR into that fleet). A pull_request
+// run tests a merge commit, not its head, so it never counts. Reusing the ids saves about 8 minutes of the job.
+// Collected here instead when:
+//   - this change edits what decides the ids (COLLECTOR): ids listed by the base's copy could differ from what this
+//     head's copy lists at the base; or ci.yml, which sets the jobs' environment (a test only listed under a new env var
 //     would be missing from the reused ids);
-//   - no passed merge_group run of the base is found (a group behind another, whose base is the entry ahead still in
-//     the queue; a base older than the artifact's 7 days), or its test-ids artifact is gone;
-//   - the API can't be read (a warning names the error).
-// Prints which path runs and why, and writes `run=<id>` (reuse) or `run=` (collect here) to $GITHUB_OUTPUT.
+//   - no passed run of the base is found (a group behind another, whose base is the entry ahead still in the queue; a
+//     fleet tip whose push run failed, was cancelled or hasn't finished; a base older than the artifact's 7 days), or
+//     none has its test-ids artifact (a push run that skipped its jobs because a ready PR covers it has none);
+//   - the API can't be read.
+// Prints which path runs and why (a warning when it collects here), and writes `run=<id>` (reuse) or `run=` (collect here) to $GITHUB_OUTPUT.
 // Usage, from app/: node scripts/inventory-base.mjs <base sha>
 // Env: GITHUB_REPOSITORY, GITHUB_TOKEN (actions: read), GITHUB_API_URL, GITHUB_OUTPUT.
 import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-/** The scripts that decide which ids a checkout collects, relative to app/. */
-export const COLLECTOR = ['scripts/test-ids.mjs', 'scripts/vitest-collect.mjs', 'scripts/test-inventory.mjs']
+/** The scripts that decide which ids a checkout collects or its run reports, relative to app/. */
+export const COLLECTOR = ['scripts/test-ids.mjs', 'scripts/vitest-collect.mjs', 'scripts/test-inventory.mjs', 'scripts/test-inventory-vitest-reporter.mjs']
 /** COLLECTOR plus the workflow that runs it: a change to either collects the base here. */
 export const WATCHED = [...COLLECTOR, '../.github/workflows/ci.yml']
 
-/** The passed ci.yml merge_group run of `base`, the newest if it was re-run, or null. */
-export function sourceRun(runs, base) {
-  const ok = runs.filter(r => r.head_sha === base && r.event === 'merge_group' && r.conclusion === 'success' && r.path === '.github/workflows/ci.yml')
-  return ok.sort((a, b) => b.id - a.id)[0] ?? null
+/** The passed ci.yml runs that checked out exactly `base`, the newest first. */
+export function sourceRuns(runs, base) {
+  const ok = runs.filter(r => r.head_sha === base && (r.event === 'merge_group' || r.event === 'push') && r.conclusion === 'success' && r.path === '.github/workflows/ci.yml')
+  return ok.sort((a, b) => b.id - a.id)
 }
 
 /** The run's unexpired test-ids artifact, or null. */
@@ -42,16 +44,15 @@ async function api(route) {
 export async function decide(base, { read = api, collectorDiffers } = {}) {
   if (collectorDiffers) return { run: null, why: `this change edits the collector or the workflow (${WATCHED.join(', ')}), so the base is listed with this head's copy` }
   try {
-    const runs = (await read(`actions/workflows/ci.yml/runs?head_sha=${base}&event=merge_group&status=success&per_page=20`)).workflow_runs
-    const run = sourceRun(runs, base)
-    if (!run) return { run: null, why: `no passed merge_group run of ${base.slice(0, 12)} (a group behind another, or a base older than 7 days)` }
-    const artifacts = (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts
-    if (!idsArtifact(artifacts)) return { run: null, why: `run ${run.id} has no unexpired test-ids artifact` }
-    return { run, why: `run ${run.id} (${run.html_url}) collected them at ${base.slice(0, 12)}` }
+    const passed = sourceRuns((await read(`actions/workflows/ci.yml/runs?head_sha=${base}&status=success&per_page=100`)).workflow_runs, base)
+    if (!passed.length) return { run: null, why: `no passed merge_group or push run of ${base.slice(0, 12)} (a group behind another, a fleet tip whose run hasn't passed, or a base older than 7 days)` }
+    for (const run of passed) {
+      const artifacts = (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts
+      if (idsArtifact(artifacts)) return { run, why: `${run.event} run ${run.id} (${run.html_url}) has them at ${base.slice(0, 12)}` }
+    }
+    return { run: null, why: `no unexpired test-ids artifact in run ${passed.map(r => r.id).join(', ')}` }
   } catch (e) {
-    const msg = e.message.replace(/\s+/g, ' ')
-    console.log(`::warning::The inventory couldn't look up the base's ids, so it collects them here: ${msg}`)
-    return { run: null, why: `the lookup failed (${msg})` }
+    return { run: null, why: `the lookup failed (${e.message.replace(/\s+/g, ' ')})` }
   }
 }
 
@@ -61,6 +62,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const diff = spawnSync('git', ['diff', '--quiet', base, 'HEAD', '--', ...WATCHED], { stdio: 'inherit' })
   if (diff.status !== 0 && diff.status !== 1) throw new Error(`git diff exited ${diff.status ?? diff.signal}`)
   const { run, why } = await decide(base, { collectorDiffers: diff.status === 1 })
-  console.log(run ? `Base ids: reused. ${why}.` : `Base ids: collected here, because ${why}.`)
+  console.log(run ? `Base ids: reused. ${why}.` : `::warning::Base ids: collected here (about 8 more minutes), because ${why}.`)
   appendFileSync(process.env.GITHUB_OUTPUT, `run=${run?.id ?? ''}\n`)
 }

@@ -142,10 +142,13 @@ describe('the deep-only tests check (CH-28)', () => {
   // run, not only the nightly. Pinned by hand, like EXPECTED: move both with the tests.
   it('the real tree: the deep-only timed tests, by file', () => {
     const tests = scan(APP, 'DEEP')
-    expect(tests).toHaveLength(15)
+    expect(tests).toHaveLength(20)
     const byFile = {}
     for (const t of tests) byFile[t.file] = (byFile[t.file] ?? 0) + 1
     expect(byFile).toEqual({
+      'evals/anytool/encodings.test.ts': 1,
+      'evals/exfiltration/leak-check-timing.test.ts': 2,
+      'evals/read-side/redos.test.ts': 1,
       'server/do/brand-agent/map-events.test.ts': 1,
       'server/do/brand-agent/typed-links.test.ts': 1,
       'server/trace/scrub.differential.test.ts': 1,
@@ -153,6 +156,7 @@ describe('the deep-only tests check (CH-28)', () => {
       'shared/answer-links.test.ts': 6,
       'shared/typed-links-drawn.test.ts': 2,
       'shared/typed-links-text.test.ts': 1,
+      'src/diagram-frame/style-addresses.test.ts': 1,
       'src/screens/chat/answer-links.render.test.ts': 1,
       'src/screens/tools/tool-text.property.test.ts': 1,
     })
