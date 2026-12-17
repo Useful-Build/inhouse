@@ -7,11 +7,17 @@
 // never a file in this repo: each flow says `__TARGET__` where the origin goes, and this fills it
 // into a temp copy; `flow.js@Klaviyo` also fills `__ARG__` with "Klaviyo". The origin is scrubbed
 // from what this prints (report.md keeps it; it stays local). A flow can ask for a slower frame
-// interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow.
+// interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow. A flow can
+// put a shared file in front of itself with a `// qa-include: <path under qa/>` line, and ask for
+// a wait before it is filmed with a `// qa-gap: <ms>` line (the wait is ours, outside the time
+// Aside gives a flow's script).
+// A run with a speed bench flow (house/speed-*.js) ends with qa/speed-check.mjs on its run folder:
+// the sends' times against qa/speed-budgets.json.
 // live-qa needs Aside on Wasim's Mac: this never runs on a fleet or cloud runner.
-// Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render
-// (raw.mp4, steps and report are intact), 64 usage, 75 another QA run holds the Aside lock,
-// 130 stopped by Ctrl-C or SIGTERM.
+// Exit: 0 PASS, 1 a flow failed or crashed or the speed bench failed, 2 nothing filmed, 3 the
+// captioned reel didn't render (raw.mp4, steps and report are intact), 5 the speed bench was
+// inconclusive (its surroundings spoiled a sample: film again), 64 usage, 75 another QA run holds
+// the Aside lock, 130 stopped by Ctrl-C or SIGTERM.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,7 +35,8 @@ const BATCHES = {
     "house/new-task-refresh.js", "house/today-composer.js"],
   files: ["house/side-panel-html.js", "house/side-panel-md-csv.js", "house/chat-file-no-nudge.js", "house/chat-pdf-report.js"],
   vendors: ["house/connect-deferred-xero.js", "house/connect-detect-google.js", "house/connect.js@Klaviyo", "house/connect.js@Customer.io", "house/routine-runs.js"],
-  speed: [1, 2, 3, 4, 5].map((n) => `house/chat-klaviyo-speed.js@${n}`),
+  speed: [...[1, 2, 3, 4].map((n) => `house/speed-chat.js@${n}`), ...[1, 2].map((n) => `house/speed-tool.js@${n}`)],
+  "klaviyo-speed": [1, 2, 3, 4, 5].map((n) => `house/chat-klaviyo-speed.js@${n}`),
 };
 
 function usage(msg) {
@@ -63,7 +70,10 @@ const flows = picks.flatMap((p) => Object.hasOwn(BATCHES, p) ? BATCHES[p].map((f
   if (!src.includes("__TARGET__")) usage(`${path.basename(file)} never says __TARGET__`);
   if ((arg !== null) !== src.includes("__ARG__")) usage(`${path.basename(file)} ${arg === null ? "needs an @arg" : "takes no @arg"}`);
   if (arg !== null && !/^[\w. -]+$/.test(arg)) usage(`@arg "${arg}" may hold letters, digits, spaces, dots and dashes only`);
-  return { file, arg, src, name: path.basename(file, ".js") + (arg ? "-" + arg.replace(/[^\w.-]+/g, "-") : "") };
+  const include = /^\/\/ qa-include: ([\w./-]+)$/m.exec(src)?.[1];
+  const shared = include === undefined ? "" : path.join(HERE, include);
+  if (shared && (path.relative(HERE, shared).startsWith("..") || !fs.existsSync(shared))) usage(`${path.basename(file)} includes ${include}, which isn't a file under qa/`);
+  return { file, arg, src: (shared ? fs.readFileSync(shared, "utf8") : "") + src, own: /^\/\/ qa-interval: (\d+)$/m.exec(src)?.[1], gap: Number(/^\/\/ qa-gap: (\d+)$/m.exec(src)?.[1] ?? 0), name: path.basename(file, ".js") + (arg ? "-" + arg.replace(/[^\w.-]+/g, "-") : "") };
 });
 for (const s of ["qa-film.mjs", "qa-reel.mjs"]) if (!fs.existsSync(path.join(SKILL, s))) usage(`live-qa's ${s} not found in ${SKILL}`);
 
@@ -126,10 +136,10 @@ try {
     if (f.arg !== null) body = body.split("__ARG__").join(f.arg);
     const copy = path.join(tmp, `${f.name}.js`);
     fs.writeFileSync(copy, body);
-    const own = /^\/\/ qa-interval: (\d+)$/m.exec(f.src)?.[1];
     console.log(`\n== ${f.name}`);
+    if (f.gap > 0) { console.log(`waiting ${Math.round(f.gap / 1000)} s before filming`); await new Promise((r) => setTimeout(r, f.gap)); }
     const status = await run("node", [path.join(SKILL, "qa-film.mjs"), "--run", runDir, "--name", f.name,
-      ...(interval || own ? ["--interval", interval || own] : []), copy]);
+      ...(interval || f.own ? ["--interval", interval || f.own] : []), copy]);
     if (status === 64) { worst = 64; break; }
     worst = Math.max(worst, status === 0 ? 0 : 1);
   }
@@ -140,3 +150,12 @@ try {
 }
 // qa-reel: 0 PASS, 1 FAIL/CRASHED/NO STEPS, 2 no frames, 3 render failed with the evidence intact.
 process.exitCode = worst === 64 ? 64 : reelStatus === 2 ? 2 : worst || (reelStatus !== 0 && reelStatus !== 3) ? 1 : reelStatus;
+// The speed bench's verdict on what was filmed: a failed bench fails the run, and an inconclusive one never passes it.
+const speedFlows = flows.map((f) => path.basename(f.file)).filter((name) => /^speed-/.test(name));
+if (worst !== 64 && reelStatus !== 2 && speedFlows.length > 0) {
+  // The idle flow alone is judged on its own case: the batch's other cases have no sample in its run.
+  const idleOnly = speedFlows.every((name) => name === "speed-idle.js");
+  const bench = await run("node", [path.join(HERE, "speed-check.mjs"), ...(idleOnly ? ["--cases", "idle-resume"] : []), runDir]);
+  if (bench === 3 && (process.exitCode === 0 || process.exitCode === 3)) process.exitCode = 5;
+  else if (bench !== 0 && bench !== 3) process.exitCode = 1;
+}

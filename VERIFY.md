@@ -92,8 +92,10 @@ A full run before merging a fleet PR (or a sandbox `full=true`) is right only wh
     | Real answers, vendor reads, approval card, question card, routine from chat | House (`chat`) |
     | Files made in chat, in the side panel at 1440 and 1100 px | House (`files`) |
     | Deferred vendor notice, vendor connects, routine runs on real store data | House (`vendors`) |
+    | How fast a send feels: a new task, a follow-up, a tool read, against budgets | House (`speed`, after every release) |
     | Langfuse traces of house chats | House (manual) |
 
+  - The speed bench runs after every house release: `node qa/run.mjs --target ... speed`, started after 15 quiet minutes on house. It times each send from the Send press to the first words and checks the path it took (the session started ahead, the kept session, no tool server connecting again) against the budgets in `qa/speed-budgets.json` (a median and a worst run per case). Over budget or off its path is a FAIL and a finding: name the cause (the release, or a vendor whose tools changed in the middle of the run), then fix it or roll the release back; never re-run until it passes. INCONCLUSIVE (exit 5) means the run measured nothing: film it again. Budgets change only by a reviewed edit ([README](qa/README.md) "Speed bench").
   - A bug fix films the bug and then the fix at the stage that shows it: on the preview when the demo build shows it; a bug only house shows is filmed on house, and its fix is filmed on house after the release that ships it.
   - House is the production test on Wasim's test stores, so house QA may do anything a real user can: send chats, approve or deny cards, create and switch routines, connect and remove tools, change settings. The skill's limits still hold: no typing passwords, codes or card numbers; no real-money payments or plan changes; what a flow creates in Inhouse (chats, routines, files) carries a `QA` name, and the setup is left as it was found.
   - QA runs in a fresh context, never the PR's builder. A failure is re-run once: fails again, it's a finding; passes on the re-run, it's reported as flaky with both reels, never as a pass.
