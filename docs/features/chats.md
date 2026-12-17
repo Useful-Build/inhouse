@@ -397,17 +397,22 @@ Chat: what the agent made (S-50, S-51)
             stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
-            out, Download, Escape, a click outside, Close, focus back; the demo's product shots: the WebM clip plays and
-            seeks in place, Enlarge carries its second over and stops the card, paging, the file cards),
-            e2e/routine-run-files.spec.ts (the viewer above the routine sheet), e2e/ship/split-view.spec.ts,
+            out, Download, Escape, a click outside, Close, focus back; the demo's product shots: the WebM clip plays in
+            place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
             server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
-            src/screens/chat/markdown/table-cells.test.ts
+            src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
+            what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     the product keeps no video yet (MP4 and WebM are told from their bytes but are not on the saved-types
-            list), so a video card shows in the demo only until a connected tool's video is saved; the MP4 sample
-            isn't played in CI (Playwright's Chromium has no H.264, and the Firefox and WebKit projects run the diagram
-            specs only): playback there is proven on the WebM sample, and in real browsers by live QA
+            list), so a video card shows in the demo only until a connected tool's video is saved; the demo's sample
+            files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
+            so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
+            by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
+            change); the MP4 sample isn't played in CI (Playwright's Chromium has no H.264, and the Firefox and WebKit
+            projects run the diagram specs only): playback there is proven on the WebM sample, and in real browsers by
+            live QA
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
