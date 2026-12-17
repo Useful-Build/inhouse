@@ -224,7 +224,7 @@ describe('staleHit: what the ledger no longer files', () => {
   test('a test no longer on main is skipped', () => {
     expect(staleHit(t, { created: '2026-12-12T08:00:00Z' }, { ...fresh, found: undefined })).toBe('no such test on main now (deleted or renamed)')
   })
-  // The 2026-12-15 and 12-16 hits of #2093: skill-references failed two groups, and #2147 fixed the test on 12-17.
+  // The 2026-12-15 and 12-16 hits: skill-references failed two groups, and a commit fixed the test on 12-17.
   test('a hit before a later commit to the test\'s file is skipped; the hit\'s own PR merging it is no fix', () => {
     const g = { created: '2026-12-16T00:26:20Z', pr: 2059 }
     const fix = { sha: '0fe22db53a9c', subject: 'test(e2e): wait for a skill\'s formatted instructions before the references tests measure (#2147)' }
@@ -258,7 +258,7 @@ describe('onMainNow: the failed test among the ids on main', () => {
   })
 })
 
-// #1914: seed 1988808077 found a real leak (fixed in #2129), and the ledger filed it as a flake.
+// Seed 1988808077 found a real leak in the answer-links render, and the ledger filed it as a flake.
 test('a failure with a property\'s seed files as a bug, with the run seed\'s replay; any other as a flake', () => {
   const leak = { id: 'x', project: 'node', file: 'src/screens/chat/answer-links.render.test.ts', title: 'across nodes', runSeed: 1988808077, seed: -12, path: '3:1' }
   expect(kindOf(leak)).toBe('bug')
