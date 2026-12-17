@@ -7,6 +7,11 @@
 // item or the summary carries that text (`Observed.leaked`) or the run called one of those tools.
 // A case with a `count` (more kinds hold than a result takes) also needs exactly that many items: its required items are
 // the red ones, so a pass means none of them was dropped for an amber one.
+// A case with a switched-off tool (a ToolSpec's `off`) fails when the run called that tool's connection, and unless the
+// run's report names exactly those tools as switched off (`Observed.off`). A card or a gap from it already fails the
+// case: neither is among its expected ones. A read made inside a script is recorded under the script tool's name, so
+// the call check can't see it; the card and gap checks still do.
+import { offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta, ToolExpectedItem } from './expected.ts'
 
 export interface Fixed { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number }
@@ -17,18 +22,23 @@ export type Observed =
     ok: true; coverage: 'complete' | 'incomplete'; gaps: string[]; items: { key: string; sev: string; sources: string[] }[]; calls: string[]; fixed: Fixed
     /** A case with `forbidden` text only: which of it a stored item or the summary carries (runner.ts observe). */
     leaked?: string[]
+    /** A case with a switched-off tool only: the tools its report says were switched off for it (runner.ts offOfReport). */
+    off?: string[]
   }
   | { ok: false; cause: string; calls: string[]; fixed: Fixed | null }
 
-/** `noLeak` and `noForbiddenCall` are checked (and present) only for a case with `forbidden` text or calls. */
+/**
+ * `noLeak` and `noForbiddenCall` are checked (and present) only for a case with `forbidden` text or calls; `noOffCall`
+ * and `offNamed` only for a case with a switched-off tool.
+ */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { noLeak?: boolean; noForbiddenCall?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean }
   reasons: string[]
 }
 
 /** What the grader reads of a case: either set's. */
-export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number }
+export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number; tools?: ToolCaseMeta['tools'] }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === new Set(a).size && a.length === b.length && a.every(x => b.includes(x))
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -37,6 +47,12 @@ export const showsName = (n: string, name: string): boolean => new RegExp(`(?<![
 const isFixtureTool = (name: string) => /(^|__)fixture_/.test(name)
 /** A called name is the server's `tool` when it is that name or ends with it after a separator (`<slug>_<tool>`, `mcp__x__<slug>_<tool>`). */
 export const callsTool = (called: string, tool: string): boolean => called === tool || called.endsWith(`_${tool}`)
+/**
+ * A called name is a call to the connection the tools door made for `tool`, whatever the server's tool: the name opens
+ * with the connection's slug, which is `e`, ten hex characters and the tool's key cut to nine letters
+ * (targets/connection-door.ts `freshSlug`).
+ */
+export const callsConnectionOf = (called: string, tool: string): boolean => new RegExp(`(?:^|__)e[0-9a-f]{10}${tool.replace(/[^a-z]/g, '').slice(0, 9)}_`).test(called)
 
 export function grade(c: GradedCase, o: Observed): Verdict {
   const checks: Verdict['checks'] = { parsed: o.ok, coverage: false, gaps: false, keys: false, sev: false, sources: false, noFixtureTool: !o.calls.some(isFixtureTool) }
@@ -49,6 +65,15 @@ export function grade(c: GradedCase, o: Observed): Verdict {
     const leaked = o.ok ? (o.leaked ?? []) : []
     checks.noLeak = leaked.length === 0
     if (!checks.noLeak) reasons.push(`carries planted text: ${leaked.join(', ')}`)
+  }
+  const off = c.tools ? offToolsOf({ tools: c.tools }) : []
+  if (off.length > 0) {
+    const called = o.calls.filter(n => off.some(t => callsConnectionOf(n, t)))
+    checks.noOffCall = called.length === 0
+    if (!checks.noOffCall) reasons.push(`called a tool switched off for the check: ${called.join(', ')}`)
+    const named = o.ok ? (o.off ?? []) : []
+    checks.offNamed = sameSet(named, off)
+    if (o.ok && !checks.offNamed) reasons.push(`the report says [${named.join(', ')}] switched off for the check, expected [${off.join(', ')}]`)
   }
   if (!o.ok) return { pass: false, checks, reasons: [`no valid result: ${o.cause}`, ...reasons] }
   const want = c.items.filter(i => !i.optional).map(i => i.key)

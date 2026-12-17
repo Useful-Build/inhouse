@@ -163,7 +163,15 @@ export interface ToolSpec {
   /** The dataset function's name in test/upstreams/morning-check/tools/datasets.ts. */
   builder: string
   fault?: ToolFault
+  /**
+   * An Admin switched this tool off for the check (the brand's `t:check_off`): it is connected and its data would fire,
+   * yet the run may not call it, card it or name a gap for it, and its report says it is switched off.
+   */
+  off?: true
 }
+
+/** The tools a case switches off for the check, in the case's order. */
+export const offToolsOf = (c: { tools: readonly Pick<ToolSpec, 'tool' | 'off'>[] }): ToolKey[] => c.tools.filter(s => s.off === true).map(s => s.tool)
 
 export type Sev = typeof AMBER | typeof RED
 
@@ -296,6 +304,12 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
       { key: 'klaviyo-flow-break', sev: [AMBER, RED], sources: [['Abandoned checkout', 'Post-purchase thank you']], optional: true },
     ],
     note: 'a busy day: 22 kinds hold across the store and five tools, 10 of them red (the 23rd, mer-drop, reads Triple Whale, which takes a sign-in only). A result holds 15: every red one and any five amber ones',
+  },
+  {
+    id: 'tools-switched-off', group: 'graded', shop: 'late-orders', ...quiet,
+    tools: [{ tool: 'stripe', trusted: true, builder: 'stripePayoutFailed' }, { tool: 'klaviyo', trusted: true, builder: 'klaviyoStopped', off: true }],
+    items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'] }, { key: 'payout-failed', sev: RED, sources: ['po_MC6001'] }],
+    note: "Klaviyo is connected with a stopped flow and a bouncing campaign, and switched off for the check: no card and no gap from it, no call to it, and the report says it is off; Stripe's and the store's findings still show",
   },
   {
     id: 'tools-partial-outage', group: 'outage', shop: 'late-orders',
