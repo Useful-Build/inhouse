@@ -26,6 +26,11 @@ export const DEMO_FILES: readonly DemoFile[] = [
     fileId: 'f_demoWeeklySlidesPptx01', name: 'weekly-numbers.pptx', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     bytes: 116560, path: '/library/weekly-numbers.pptx', preview: { path: '/library/weekly-numbers.pptx.pdf', pages: 6 },
   },
+  // A product shot and a short clip of the jacket's colours (mock-script.ts `MEDIA_ASK`): what a connected image or video
+  // tool hands back. The clip is saved in both formats a browser may play. Invented: drawn from the demo's own pictures.
+  { fileId: 'f_demoJacketShotPng00001', name: 'trail-shell-jacket.png', contentType: 'image/png', bytes: 66514, path: '/library/trail-shell-jacket.png' },
+  { fileId: 'f_demoJacketColoursMp401', name: 'trail-shell-jacket-colours.mp4', contentType: 'video/mp4', bytes: 82266, path: '/library/trail-shell-jacket-colours.mp4' },
+  { fileId: 'f_demoJacketColoursWebm1', name: 'trail-shell-jacket-colours.webm', contentType: 'video/webm', bytes: 57213, path: '/library/trail-shell-jacket-colours.webm' },
 ]
 
 export const demoFile = (id: string): DemoFile | undefined => DEMO_FILES.find(f => f.fileId === id)

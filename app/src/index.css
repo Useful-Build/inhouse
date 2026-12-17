@@ -278,7 +278,6 @@
   --app-today-top: clamp(14px, 4vh, 40px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
-  --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
   --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
@@ -390,6 +389,26 @@
 /* The desktop sidebar's room (the Sidebar sets data-side on <html>): its width, since it sits flush in the window. */
 :root[data-side="full"] { --app-side-offset: var(--app-sidebar); }
 :root[data-side="rail"] { --app-side-offset: var(--app-sidebar-rail); }
+
+/* The media viewer (screens/chat/ImageWindow.tsx): the lightbox library's own variables, set from the app's tokens so it
+ * follows the theme. It sits inside a window that is already on the confirm layer, so its own layer only orders within
+ * that window. Its buttons read as the app's ghost icon buttons, with the app's focus ring (the library draws none). */
+.media-viewer {
+  --yarl__portal_zindex: 0;
+  --yarl__color_backdrop: var(--background);
+  --yarl__color_button: var(--foreground-2);
+  --yarl__color_button_active: var(--foreground);
+  --yarl__color_button_disabled: var(--border-strong);
+  --yarl__button_filter: none;
+  --yarl__button_padding: 5px;
+  --yarl__icon_size: 22px;
+  --yarl__toolbar_padding: 10px;
+  --yarl__slide_icon_error_color: var(--destructive);
+}
+.media-viewer .yarl__toolbar { align-items: center; gap: 4px; }
+.media-viewer .yarl__button { border-radius: var(--radius-lg); }
+.media-viewer .yarl__button:hover:not(:disabled) { background-color: var(--fill-hover); }
+.media-viewer .yarl__button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* A window's and a side panel's ground (data-surface="window", with bg-window-surface): a hovered or picked row and an
  * inset well (bg-muted) each take a clear step off it. Menus portal out of it, so theirs are unchanged. */
@@ -510,7 +529,6 @@
   --spacing-today-top: var(--app-today-top);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
-  --spacing-image-window: var(--app-image-window);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
   --spacing-list-cap: var(--app-list-cap);

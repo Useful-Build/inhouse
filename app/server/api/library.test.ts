@@ -199,6 +199,8 @@ describe('headers on every download (test 2)', () => {
         'content-type': served,
         'content-length': '4',
         'content-disposition': `attachment; filename="${as}"; filename*=UTF-8''${as}`,
+        'accept-ranges': 'bytes',
+        etag: `"${await sha(enc.encode('body'))}"`,
         'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; sandbox",
         'cache-control': 'private, no-store',
@@ -209,6 +211,24 @@ describe('headers on every download (test 2)', () => {
       expect(out.headers.get('x-content-type-options'), name).toBe('nosniff')
       expect(out.headers.get('content-disposition'), name).not.toMatch(/inline/)
     }
+  })
+  it('a byte range is 206 with those bytes from the store, a range past the end 416, and both keep the download headers through the wrap', async () => {
+    const id = await output(await newChat(A), 'clip.png', '0123456789', 'image/png')
+    const ranged = (range: string) => downloadLibraryFile(ctx(stores, personPrincipal(B, 'member'), { path: `/api/library/${id}/download`, params: { id }, headers: { Range: range } }).c)
+    const part = wrapped(await ranged('bytes=2-5'))
+    expect(part.status).toBe(206)
+    expect(part.headers.get('content-range')).toBe('bytes 2-5/10')
+    expect(part.headers.get('content-length')).toBe('4')
+    expect(part.headers.get('content-disposition')).toBe(`attachment; filename="clip.png"; filename*=UTF-8''clip.png`)
+    expect(part.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox")
+    expect(part.headers.get('cache-control')).toBe('private, no-store')
+    expect(await part.text()).toBe('2345')
+    expect(await (await ranged('bytes=-3')).text()).toBe('789')
+    const none = wrapped(await ranged('bytes=10-'))
+    expect(none.status).toBe(416)
+    expect(none.headers.get('content-range')).toBe('bytes */10')
+    expect(none.headers.get('cache-control')).toBe('private, no-store')
+    expect(await none.text()).toBe('')
   })
   it('the filename fallback is ASCII without quotes, backslashes or controls; filename* keeps the name', async () => {
     const up = await upload(personPrincipal(A, 'member'), 'Q1 "stock" \\ €.csv', enc.encode('a,1\n'))

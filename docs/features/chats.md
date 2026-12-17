@@ -373,22 +373,41 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             whose state is sent but some of whose items failed folds like any sent card
 
 Chat: what the agent made (S-50, S-51)
-  Path:     an answer with a saved image, or a table
-  Selector: `[data-output-figure]`, `[data-output-image]`, the window "Image: <name>" with `[data-image-zoom]`,
-            `[data-md-table] td[data-cell]`
+  Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
+  Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
+            "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
   Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer at the column's full width, in a framed card
             like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name under it), from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
-            preview route (route 172, rebuilt script-free at save); pictures never open in the side panel; a click on
-            the picture ("Enlarge <name>") opens it large in a window ("Image: <name>") with a Zoom choice, Fit (the
-            whole picture in the window) or Actual size (its own pixels, the window scrolling it on both axes; an SVG's
-            size is the one its own tag gives, its viewBox when it has no width and height), Download and Close; Escape
-            or a click outside closes it; its card below keeps Download, and a failed read hides the image; the picture
-            and its card show again after a reload (the history names the turn's files); in a table a text cell wraps at
-            a readable width and a number, amount or date stays on one line
+            preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in the same card as a
+            player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
+            loaded only once the card is near the screen, from the file's download route, which answers byte ranges
+            (206 with `Content-Range`, 416 past the end, `Accept-Ranges`, an `ETag` from the stored hash, `If-Range`), so
+            it starts and seeks without the whole file; pictures and videos never open in the side panel; a click on a
+            picture, or a video's Enlarge button ("Enlarge <name>"), opens the media viewer, a full-screen window
+            ("Image: <name>" or "Video: <name>") over everything but a toast: the whole picture as large as the window
+            allows (an SVG at the shape its own tag gives, its viewBox when it has no width and height), Zoom in and
+            Zoom out (also + and -, a wheel or a pinch; a picture up to twice its own pixels), a video with the
+            browser's controls from the second its card had reached (the card stops), Previous and Next (or the arrow
+            keys, or a swipe) through the answer's other pictures and videos, Download and Close; Escape, Close, a click
+            outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
+            goes back to what opened it; each file's card below keeps Download, and a picture that can't be read or a
+            video the browser can't play is left out; the picture and its card show again after a reload (the history
+            names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
+            stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
-            e2e/file-download.spec.ts (the demo's saved SVG at the column's width, enlarges, Fit and Actual size, Escape
-            and a click outside close it), src/screens/chat/markdown/table-cells.test.ts
+            e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
+            out, Download, Escape, a click outside, Close, focus back; the demo's product shots: the WebM clip plays and
+            seeks in place, Enlarge carries its second over and stops the card, paging, the file cards),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet), e2e/ship/split-view.spec.ts,
+            server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
+            server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
+            routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
+            src/screens/chat/markdown/table-cells.test.ts
+  Gaps:     the product keeps no video yet (MP4 and WebM are told from their bytes but are not on the saved-types
+            list), so a video card shows in the demo only until a connected tool's video is saved; the MP4 sample
+            isn't played in CI (Playwright's Chromium has no H.264, and the Firefox and WebKit projects run the diagram
+            specs only): playback there is proven on the WebM sample, and in real browsers by live QA
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

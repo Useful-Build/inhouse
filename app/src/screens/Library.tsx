@@ -23,7 +23,7 @@ import { OPEN, openSource } from './library/source'
 import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
-import { sizeBytes } from '../lib/file-meta'
+import { pictureOf, sizeBytes } from '../lib/file-meta'
 import { display, nowOf } from '../state/display'
 
 type Tab = 'all' | LibraryKind
@@ -354,9 +354,9 @@ const LIST_COLS_AT = '@2xl:grid-cols-library-list'
 
 function Row({ file: f, phone, selecting, on, onClick, menu }: { file: LibraryFile; phone: boolean; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
   // No previews in a phone's rows: the type badge only.
-  const picture = !!f.src && !phone
+  const picture = phone ? undefined : pictureOf(f)
   const thumb = picture
-    ? <img src={f.src} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
+    ? <img src={picture} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
     : <TypeBadge type={f.type} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>

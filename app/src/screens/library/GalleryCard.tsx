@@ -2,12 +2,14 @@
 // in the corner, then its name on one line and when and where it came from. Hover lifts the sheet and shows the file's
 // menu in the tile's corner; Select mode rings the tile and shows a check. A name or line cut short shows whole in a
 // tooltip, the way a chat title does.
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { LibraryFile } from '../../agent'
 import { agent } from '../../agent'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useNear } from '@/lib/use-near'
+import { pictureOf } from '@/lib/file-meta'
 import { Icon } from '../../ui'
 import { daysBefore, fmtDay } from '../../lib/format'
 import type { At } from '../../lib/format'
@@ -26,25 +28,16 @@ function cardDay(at: At): string {
   return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtDay(at, display())
 }
 
-/** Whether `ref` has come within a screen's height of the files' scroller (`data-files-scroll`, or the window). Once near, it stays near. */
-function useNear(ref: RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (near || !el) return
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setNear(true) }, { root: el.closest('[data-files-scroll]'), rootMargin: '100% 0px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [ref, near])
-  return near
-}
+/** The files' scroller (`data-files-scroll`), or the window where the page itself scrolls. */
+const filesScroller = (el: HTMLElement) => el.closest('[data-files-scroll]')
 
 /** A picture that sits whole on a white card rather than filling the tile: a drawing, or a chart saved as a picture. */
 const sitsWhole = (f: LibraryFile) => f.type === 'SVG' || f.ratio === '8/5'
 
 /** The tile's preview. A preview drawn from the file itself (an iframe, PDF.js, the workbook reader) waits until the card is near. */
 function Face({ file: f, near }: { file: LibraryFile; near: boolean }) {
-  if (f.src) return <PictureFace src={f.src} contain={sitsWhole(f)} />
+  const picture = pictureOf(f)
+  if (picture) return <PictureFace src={picture} contain={sitsWhole(f)} />
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} ratio="16 / 11" /></div>
   if (f.doc) return <PageFace><DocPage doc={f.doc} /></PageFace>
   if (f.table) return <TableFace head={f.table.head} rows={f.table.rows} />
@@ -75,7 +68,7 @@ function Check({ on }: { on: boolean }) {
 
 export function GalleryCard({ file: f, selecting, on, onClick, menu }: { file: LibraryFile; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
   const tile = useRef<HTMLDivElement>(null)
-  const near = useNear(tile)
+  const near = useNear(tile, filesScroller)
   const nameEl = useRef<HTMLSpanElement>(null)
   const lineEl = useRef<HTMLSpanElement>(null)
   // The tooltip opens only over a name or line cut short, and says the line too when it's the one cut.
@@ -97,7 +90,7 @@ export function GalleryCard({ file: f, selecting, on, onClick, menu }: { file: L
             {/* The tile draws the focus ring and the Select ring: the rounded clip would cut the button's own. */}
             <div ref={tile} data-tile className={cn('relative aspect-16/11 overflow-hidden rounded-2xl bg-tile outline-offset-2 transition-colors group-hover:bg-tile-hover motion-reduce:transition-none',
               on && 'outline-2 outline-foreground', 'group-focus-visible/card:outline-2 group-focus-visible/card:outline-ring')}>
-              <span className="absolute top-2.5 left-2.5 z-10 flex"><TypeChip type={f.type} plain={!!f.src && !sitsWhole(f)} /></span>
+              <span className="absolute top-2.5 left-2.5 z-10 flex"><TypeChip type={f.type} plain={!!pictureOf(f) && !sitsWhole(f)} /></span>
               <Face file={f} near={near} />
               {selecting && <Check on={on} />}
             </div>

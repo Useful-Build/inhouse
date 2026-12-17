@@ -2,7 +2,7 @@
 // loses "image"; a file with no extension reads as nothing; a deck says it has slides before its preview is ready, says it's
 // getting one ready after its answer ended, or loses its size.
 import { describe, expect, it } from 'vitest'
-import { fileKind, fileLine } from './file-meta'
+import { fileIcon, fileKind, fileLine, pictureOf } from './file-meta'
 
 describe('fileKind', () => {
   it.each([
@@ -16,6 +16,8 @@ describe('fileKind', () => {
     ['brief.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word document'],
     ['deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'Slides'],
     ['chart.svg', 'image/svg+xml', 'SVG image'],
+    ['clip.mp4', 'video/mp4', 'MP4 video'],
+    ['clip.webm', 'video/webm', 'WebM video'],
     ['photo', 'image/png', 'Image'],
     ['bundle.zip', 'application/zip', 'ZIP file'],
     ['blob', 'application/octet-stream', 'File'],
@@ -37,4 +39,14 @@ describe('fileLine', () => {
     [{ previewPages: 0, live: true }, 'Slides · 2.4 MB · No preview for this one. Download it to open in PowerPoint.'],
     [{ previewPages: 0, live: false }, 'Slides · 2.4 MB · No preview for this one. Download it to open in PowerPoint.'],
   ])('a deck with %o reads "%s"', (deck, line) => expect(fileLine('q3.pptx', PPTX, 2_400_000, deck)).toBe(line))
+})
+
+describe('a video or a recording', () => {
+  it.each(['clip.mp4', 'CLIP.WEBM'])('%s has the play icon', name => expect(fileIcon(name)).toBe('play_circle'))
+  it('its `src` is the file to play, never a picture for a card or a row', () => {
+    expect(pictureOf({ src: '/library/clip.mp4', media: 'video' })).toBeUndefined()
+    expect(pictureOf({ src: '/library/call.m4a', media: 'audio' })).toBeUndefined()
+    expect(pictureOf({ src: '/library/photo.jpg' })).toBe('/library/photo.jpg')
+    expect(pictureOf({})).toBeUndefined()
+  })
 })

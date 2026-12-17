@@ -12,7 +12,8 @@ import { attachmentDisposition, libraryDownloadName, uploadName } from '../files
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
 import { previewHtml } from '../../shared/files/safe-markup.ts'
-import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
+import { HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
+import { fileResponse } from '../files-io/range.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
 const SHA256 = /^[0-9a-f]{64}$/
@@ -55,7 +56,8 @@ export async function uploadLibraryFile(c: ApiCtx): Promise<Response> {
 /**
  * Row 64, `GET /api/library/:id/download`: the bytes, always as an attachment, `nosniff` (also the site headers),
  * `default-src 'none'; sandbox` and `private, no-store` (`FILE_RESPONSE_HEADERS`, as route 41; `keepPhotoHeaders` keeps
- * them through the API's wrap), the stored type or `application/octet-stream`. A deleted file is 404.
+ * them through the API's wrap), the stored type or `application/octet-stream`. One byte range of it when asked
+ * (`fileResponse`), which is how the viewer's video plays and seeks. A deleted file is 404.
  */
 export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
   const id = FileIdSchema.safeParse(c.params.id)
@@ -63,18 +65,8 @@ export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
   const library = storesOf(c).library
   const row = await library.live(id.data)
   if (!row) return apiError('not_found')
-  const o = await library.readObject(row)
-  if (!o) return apiError('not_found')
-  return new Response(o.body, {
-    status: 200,
-    headers: {
-      'Content-Type': servedType(row.content_type),
-      'Content-Length': String(o.size),
-      'Content-Disposition': attachmentDisposition(libraryDownloadName(row.name, row.content_type)),
-      'X-Content-Type-Options': 'nosniff',
-      ...FILE_RESPONSE_HEADERS,
-    },
-  })
+  const file = { size: row.bytes, sha256: row.sha256, contentType: servedType(row.content_type), disposition: attachmentDisposition(libraryDownloadName(row.name, row.content_type)) }
+  return (await fileResponse(c.request, file, async range => (await library.readObject(row, range))?.body ?? null)) ?? apiError('not_found')
 }
 
 /**
