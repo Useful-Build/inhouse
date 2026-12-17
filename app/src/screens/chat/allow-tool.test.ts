@@ -17,7 +17,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), toasts: [] as string[] }))
+// `toasts` is every toast shown, in order; `stack` what is on screen, by key as the store keeps it.
+const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), toasts: [] as string[], stack: [] as { text: string; key?: string }[] }))
 vi.mock('../../agent', () => ({
   agent: {
     action: fake.action, answerAction: fake.answerAction, connections: { tools: fake.tools, confirmTools: fake.confirmTools },
@@ -25,7 +26,14 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
+vi.mock('../../state/store', () => {
+  const showToast = (text: string, o: { key?: string } = {}) => {
+    fake.toasts.push(text)
+    fake.stack = [...fake.stack.filter(t => o.key === undefined || t.key !== o.key), { text, key: o.key }]
+  }
+  const dismissToast = (key: string) => { fake.stack = fake.stack.filter(t => t.key !== key) }
+  return { useUi: (pick: (s: { showToast: typeof showToast; dismissToast: typeof dismissToast }) => unknown) => pick({ showToast, dismissToast }) }
+})
 
 const { AskCard } = await import('./AskCard')
 
@@ -50,6 +58,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW)
   for (const f of [fake.action, fake.answerAction, fake.tools, fake.confirmTools]) f.mockReset()
   fake.toasts = []
+  fake.stack = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
@@ -119,7 +128,15 @@ describe('"Always allow this tool"', () => {
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 4, ifRev: 6, tools: [{ name: 'close_ticket', defHash: HASH, mode: 'write' }] })
     expect(fake.action.mock.invocationCallOrder.at(-1)!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
     expect(fake.toasts.at(-1)).toBe("close_ticket is always allowed now, so your Inhouse agent won't ask next time.")
+    // The set toast took the waiting one's place: one toast for one press.
+    expect(fake.stack.map(t => t.text)).toEqual(["close_ticket is always allowed now, so your Inhouse agent won't ask next time."])
     expect(alert()).toBeNull()
+  })
+  test('leaving the card before its use settled takes away "Keep this page open", which no longer holds', async () => {
+    await approve()
+    expect(fake.stack.map(t => t.text)).toEqual(['Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.'])
+    act(() => root.unmount()); root = createRoot(host)
+    expect(fake.stack).toEqual([])
   })
   test('a read-only tool on Needs approval goes back to reading on its own', async () => {
     await approve(toolOf({ class: 'read', readOnlyHint: true }))
@@ -173,6 +190,8 @@ describe('"Always allow this tool"', () => {
     warn.mockRestore()
     expect(alert()).toBe("close_ticket still needs approval: it couldn't be set to Always allow. Set it on the tool's page.")
     expect(fake.toasts.at(-1)).toBe('Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.')
+    // The waiting toast stays until dismissed, so a level that can't be set takes it away: the card says why.
+    expect(fake.stack).toEqual([])
   })
   test('a use taken back in a tab from before the release: the level still goes on, and the toast says both', async () => {
     await approve()

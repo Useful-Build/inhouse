@@ -38,13 +38,13 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
   const showToast = useUi(s => s.showToast)
   const pick = async (file: File | undefined) => {
     if (!file) return
-    if (!PHOTO_TYPES.includes(file.type)) return showToast('Use a PNG, JPG or WebP image.', { icon: 'info' })
-    if (file.size > PHOTO_MAX_BYTES) return showToast('That image is over 5 MB. Choose a smaller one.', { icon: 'info' })
+    if (!PHOTO_TYPES.includes(file.type)) return showToast('Use a PNG, JPG or WebP image.', { icon: 'info', tier: 'error' })
+    if (file.size > PHOTO_MAX_BYTES) return showToast('That image is over 5 MB. Choose a smaller one.', { icon: 'info', tier: 'error' })
     try { tell(agent.setPhoto(personId, await squarePhoto(file))) }
     catch (e) {
-      if (e instanceof PhotoDecodeError) return showToast("That file isn't a readable image.", { icon: 'info' })
+      if (e instanceof PhotoDecodeError) return showToast("That file isn't a readable image.", { icon: 'info', tier: 'error' })
       console.error('Inhouse: could not add the photo.', e)
-      showToast("Couldn't add the photo.", { icon: 'info' })
+      showToast("Couldn't add the photo.", { icon: 'info', tier: 'error' })
     }
   }
   return (
@@ -68,7 +68,7 @@ let savedTimer: ReturnType<typeof setTimeout> | undefined
 /** A small "Saved" toast once typing stops, not one per keystroke. */
 const toastSaved = () => {
   clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', ms: 2000, key: 'saved' }), 600)
+  savedTimer = setTimeout(() => useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' }), 600)
 }
 
 /**
@@ -244,7 +244,7 @@ export function Settings() {
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,
-    toast: (text, ms, icon) => ui.showToast(text, { ms, icon }),
+    toast: (text, opts) => ui.showToast(text, opts),
     forget: key => {
       agent.forgetMemory(key, true)
       ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })

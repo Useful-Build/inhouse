@@ -63,11 +63,17 @@ export const chatEntries = (data: AgentData, started: ChatEntry[], st: AgentStat
 export const newestChat = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry | undefined => liveChats(data, started, st)[0]
 
 /**
- * One toast in the stack. `ms` is how long it shows (Toasts.tsx counts it down, pausing on hover and focus). `key` names
- * it, so a toast with the same key replaces it in place.
+ * How long a toast shows, by what it says: `brief` a confirmation or plain notice, `undo` one with Undo, `error` a
+ * failure or refusal, `stays` until dismissed (only a step the person must take outside the app). Times in store-toasts.ts.
  */
-export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number; key?: string }
-interface ToastOpts { undo?: () => void; ms?: number; icon?: string; key?: string }
+export type ToastTier = 'brief' | 'undo' | 'error' | 'stays'
+/**
+ * One toast in the stack. `ms` is how long it shows, null for a toast that stays (Toasts.tsx counts it down, pausing on
+ * hover and focus). `key` names it, so a toast with the same key replaces it in place.
+ */
+export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number | null; key?: string }
+/** `tier` defaults to `undo` with an Undo, `error` with the error glyph, else `brief`. */
+interface ToastOpts { undo?: () => void; tier?: ToastTier; icon?: string; key?: string }
 
 /** A chat that is answering: the agent's run id once it started, the thinking line, the ask that owns it, and the
  *  messages sent into it that wait for their turn (`turn.started` shows each with its quote and files). */

@@ -15,8 +15,8 @@ const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' }
 const main = (page: Page) => page.locator('main')
 const header = (page: Page) => page.getByRole('banner')
 const hash = (page: Page) => page.evaluate(() => location.hash)
-// The newest toast: the stack keeps earlier ones (a pin, a copied link) until they time out.
-const toast = (page: Page) => page.locator('[data-toast]').last()
+// The newest toast, on top of the stack: it keeps earlier ones (a pin, a copied link) until they time out.
+const toast = (page: Page) => page.locator('[data-toast]').first()
 /** The row (button plus its menu) of a chat in the sidebar or See all, by its title (See all rows also hold the time). */
 const row = (scope: ReturnType<typeof side>, title: string) =>
   scope.locator('[data-chat-row]').filter({ has: scope.page().getByRole('button', { name: title }) })

@@ -258,7 +258,7 @@ test.describe('desktop', () => {
     await page.keyboard.press('Enter')
     await expect(msg(page, MD_Q)).toHaveCount(1)
     await expect(stop(page)).toBeVisible()
-    await page.locator('[data-toast]').filter({ hasText: 'Asking again' }).last().getByRole('button', { name: 'Undo', exact: true }).click()
+    await page.locator('[data-toast]').filter({ hasText: 'Asking again' }).first().getByRole('button', { name: 'Undo', exact: true }).click()
     await expect(msg(page, MD_Q)).toHaveCount(0)
     await expect(stop(page)).toHaveCount(0)
     await expect(log(page).locator('[data-chat-msg]').getByText(STUCK_Q, { exact: true })).toHaveCount(1)

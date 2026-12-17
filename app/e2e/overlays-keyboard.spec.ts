@@ -241,7 +241,8 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
   try {
     const toasts = page.locator('[data-toast-stack] [data-toast]')
-    const newestUndo = () => toasts.last().getByRole('button', { name: 'Undo', exact: true })
+    // The newest toast is on top of the stack.
+    const newestUndo = () => toasts.first().getByRole('button', { name: 'Undo', exact: true })
     /** A toast with Undo, from deleting a routine; then back to Today, whose composer is the focused control below.
      * Today's ring sets cards aside with an inline Undo, not a toast. */
     async function undoToast(name: string) {
@@ -255,8 +256,8 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
 
     // F6 from a focused control on the page, then Escape: focus is back on it, and Escape closed nothing.
     await undoToast('Monday reorder list')
-    // 4 of its 7 seconds go by first, so a toast that F6 remounted (its countdown started again) would outlast the check below.
-    await page.clock.runFor(4000)
+    // 3 of its 6 seconds go by first, so a toast that F6 remounted (its countdown started again) would outlast the check below.
+    await page.clock.runFor(3000)
     const composer = page.getByRole('textbox', { name: 'Ask Inhouse' })
     await composer.focus()
     await page.keyboard.press('F6')
@@ -283,7 +284,7 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
     await expect(composer).toBeFocused()
     await page.keyboard.type('still typing')
     await expect(composer).toHaveValue('still typing')
-    await page.clock.runFor(7500)
+    await page.clock.runFor(6500)
     await expect(toasts).toHaveCount(0)
 
     // Over a modal (a window, a sheet) F6 does nothing: focus stays in it, and the toast is still there with its Undo.

@@ -49,12 +49,12 @@ export function ShopifyAbilities({ readTag }: { readTag: string }) {
     setBusy(true)
     try {
       put(await agent.setCeiling(row.operation, { ...valuesOf(row), enabled, ifRev: row.rev }))
-      showToast(`${row.title} is ${enabled ? 'on' : 'off'}.`, { icon: 'check', ms: 4000 })
+      showToast(`${row.title} is ${enabled ? 'on' : 'off'}.`, { icon: 'check' })
     } catch (e) {
       const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
       if (current) put(current)
       else if (e instanceof AgentError && e.code === CONFLICT) read()
-      showToast(changeRefusal(e), { icon: 'info', ms: 5000 })
+      showToast(changeRefusal(e), { icon: 'info', tier: 'error' })
     } finally { setBusy(false) }
   }
 
