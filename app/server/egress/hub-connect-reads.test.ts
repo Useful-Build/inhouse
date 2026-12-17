@@ -49,7 +49,7 @@ describe('a reconnect that reads no list', () => {
 })
 
 describe('the connect reads\' byte bound', () => {
-  it(`keeps no connect read over ${CONNECT_READ_MAX_BYTES} bytes, and a too-large reconnect forgets the earlier read`, () => {
+  it('keeps no connect read over the per-read byte cap, and a too-large reconnect forgets the earlier read', () => {
     const c = new HubTurnCache()
     c.keepConnect('a', ['small'], 0)
     // A string's JSON adds its two quotes: this one weighs the cap exactly, one more character is over it.
