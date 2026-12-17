@@ -65,7 +65,7 @@ for (const theme of THEMES) {
 // live shot is taken on the paused page clock (the demo's timers stop, so the turn holds); the view, not the full page, so
 // nothing has to measure while the clock is paused.
 for (const theme of THEMES) {
-  test(`${theme} · chat-bubbles-plant`, async ({ page }) => {
+  test(`${theme} · chat-bubbles`, async ({ page }) => {
     await page.clock.install()
     await page.emulateMedia({ colorScheme: theme })
     const client = mockClient(page)
