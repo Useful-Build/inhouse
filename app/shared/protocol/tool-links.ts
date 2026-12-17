@@ -22,10 +22,19 @@ export const TOOL_LINK_HOSTS_MAX = 8
 const CONSENT_SEGMENTS: ReadonlySet<string> = new Set(['oauth', 'oauth2', 'authorize', 'consent', 'login', 'saml'])
 const CONSENT_PARAMS: ReadonlySet<string> = new Set(['client_id', 'redirect_uri', 'response_type'])
 
-/** Percent-decoding that never throws: each `%XX` as its byte. Enough to show an ASCII `://` or `//` however it was hidden. */
-const decoded = (s: string): string => s.replace(/%([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16)))
-/** As a browser reads an address: tabs and line breaks dropped, spaces before it skipped, `\` the same as `/`. */
-const asBrowser = (s: string): string => s.replace(/[\t\r\n]/g, '').trimStart().replaceAll('\\', '/')
+/**
+ * Percent-decoding that never throws: each `%XX` as its byte, and `+` as a space, as a form decoder (the query's own
+ * rule) reads it. Enough to show an ASCII `://` or `//` however it was hidden.
+ */
+const decoded = (s: string): string => s.replace(/%([0-9a-f]{2})|\+/gi, (_, h: string | undefined) => (h === undefined ? ' ' : String.fromCharCode(Number.parseInt(h, 16))))
+/**
+ * As a browser reads an address, in the order the URL Standard's basic URL parser reads it
+ * (https://url.spec.whatwg.org/#concept-basic-url-parser): every C0 control or space (U+0000 to U+0020) before and after
+ * it dropped, then every tab and line break anywhere in it, and `\` the same as `/` (an https base makes the value
+ * special). Nothing else: a non-ASCII space before it is part of a path.
+ */
+// eslint-disable-next-line no-control-regex -- the parser's own strip list is control characters
+const asBrowser = (s: string): string => s.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '').replace(/[\t\n\r]/g, '').replaceAll('\\', '/')
 /** `s` as written and after one and two rounds of decoding (the leak check's depth), each as a browser reads it. */
 const forms = (s: string): string[] => [s, decoded(s), decoded(decoded(s))].map(asBrowser)
 /** A value a redirect would follow off the site: `//host`, or a web scheme with or without its slashes (`https:host`). */
