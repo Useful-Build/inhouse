@@ -773,7 +773,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
             outcome = await timed('media_ms', () => deps.media!(grant, from, media))
           } catch (err) {
             console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
-            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0 }
+            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0, deleted: 0 }
           }
           text = framedResult(entry, answerOf.data, outcome)
         }
