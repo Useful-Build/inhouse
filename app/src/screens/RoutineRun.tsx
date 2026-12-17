@@ -50,7 +50,7 @@ function useRunChat(routineId: string, chatId: string, attempt: number) {
     if (changed === 0) return
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }), files: p.files, approvals: p.approvals ?? [] } } : g))
+      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [] } } : g))
     }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
     return () => { live = false }
   }, [changed, routineId, chatId, key])

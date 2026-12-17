@@ -33,7 +33,8 @@ async function foldedStep(page: Page, said: string, outcome: string) {
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
   const step = row.locator('[data-fold-card]').filter({ hasText: 'Asked you: Delete this file from the Library?' })
   await expect(step.locator('[data-delete-file]')).toHaveText([/^kestrel-price-list-nov\.pdf\s*PDF · /])
-  await expect(step.locator('[data-fold-outcome]')).toHaveText(outcome)
+  // The outcome line also holds its icon's name as text (the icon font's ligature).
+  await expect(step.locator('[data-fold-outcome]')).toContainText(outcome)
   await expect(step.locator('[data-delete-file]')).toBeVisible()
   await expect(step.getByRole('button')).toHaveCount(0)
   return step

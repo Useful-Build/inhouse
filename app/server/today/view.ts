@@ -334,6 +334,7 @@ export function storedSkippedTools(json: string | null | undefined, atMs: number
  * `CHECK_TOOLS` order. A name a newer build stored that this one can't show is left out, for a rollback.
  */
 export function offToolsOf(shown: Pick<SlotFacts, 'submit_json'> | null): { tool: string; name: string }[] {
+  // A row stored before slots recorded their left-out tools (no submit, or one with no `toolsOff`) reads as nothing off, on purpose.
   if (shown === null || shown.submit_json === null || shown.submit_json === undefined) return []
   const off = toolsOffOf(shown.submit_json)
   return CHECK_TOOLS.filter(t => off.includes(t)).map(tool => ({ tool, name: CHECK_TOOL_NAMES[tool] }))

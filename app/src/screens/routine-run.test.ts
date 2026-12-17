@@ -24,7 +24,7 @@ describe('withNewestPage', () => {
     const running: StoredMessage = { ...agentSaid(1, 'This check is still running.'), id: 'rc_x.report' }
     const report: StoredMessage = { ...agentSaid(1, 'I checked Shopify. Nothing needs you today.'), id: 'rc_x.report' }
     const older = agentSaid(0, 'from an older page')
-    const merged = withNewestPage({ messages: [running, prompt, older], next: 'older-cursor' }, { messages: [report, prompt], next: 'first-cursor' })
+    const merged = withNewestPage({ messages: [running, prompt, older], next: 'older-cursor' }, { messages: [report, prompt], next: 'first-cursor' }, 'rc_x')
     expect(merged.messages.map(m => m.id)).toEqual(['rc_x.report', 'u0', 'a0'])
     // The older pages stay, so the cursor is still theirs.
     expect(merged.next).toBe('older-cursor')
@@ -33,14 +33,17 @@ describe('withNewestPage', () => {
   test('a new page that shares nothing with what was read stands alone with its own cursor: no hole "Show earlier" can\'t fill', () => {
     const read = { messages: [agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }
     const newest = { messages: [agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
-    expect(withNewestPage(read, newest)).toEqual(newest)
+    expect(withNewestPage(read, newest, 'rc_x')).toEqual(newest)
     // A store check's report rides on every newest page under the same id: it is no sign the pages meet. A run opened
     // while it ran, then read again once it wrote past a page, still stands alone.
     const running = { ...agentSaid(3, 'This check is still running.'), id: 'rc_x.report' }
     const ended = { messages: [{ ...agentSaid(61, 'I checked Shopify.'), id: 'rc_x.report' }, agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
-    expect(withNewestPage({ messages: [running, agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }, ended)).toEqual(ended)
+    expect(withNewestPage({ messages: [running, agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }, ended, 'rc_x')).toEqual(ended)
+    // Only this run's own report: any other message, whatever its id, still says the pages meet.
+    const lookalike = { ...agentSaid(60, 'sixty'), id: 'rc_other.report' }
+    expect(withNewestPage({ messages: [lookalike, prompt], next: null }, { messages: [lookalike], next: 'below-60' }, 'rc_x').next).toBeNull()
     // Nothing read yet is the same case.
-    expect(withNewestPage({ messages: [], next: null }, newest)).toEqual(newest)
+    expect(withNewestPage({ messages: [], next: null }, newest, 'rc_x')).toEqual(newest)
   })
 })
 

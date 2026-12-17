@@ -19,11 +19,11 @@ export interface RunPages { messages: StoredMessage[]; next: string | null }
  * (older pages), with the cursor those pages left. A message keeps one place by its id, so a report that stood in for a
  * run still going is replaced by the run's own when it ends. When the new page shares no message with what was read,
  * more than a page was written in between: joining them would leave a hole "Show earlier" can't fill, so the new page
- * and its cursor stand alone. A run's report is on every newest page (`isRunReportId`), so it never counts as shared.
+ * and its cursor stand alone. The run's report (`chatId`'s) is on every newest page (`isRunReportId`), so it never counts as shared.
  */
-export function withNewestPage(read: RunPages, newest: RunPages): RunPages {
+export function withNewestPage(read: RunPages, newest: RunPages, chatId: string): RunPages {
   const ids = new Set(newest.messages.map(m => m.id))
-  if (!read.messages.some(m => ids.has(m.id) && !isRunReportId(m.id))) return { messages: [...newest.messages], next: newest.next }
+  if (!read.messages.some(m => ids.has(m.id) && !isRunReportId(m.id, chatId))) return { messages: [...newest.messages], next: newest.next }
   return { messages: [...newest.messages, ...read.messages.filter(m => !ids.has(m.id))], next: read.next }
 }
 
