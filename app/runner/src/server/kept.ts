@@ -36,9 +36,10 @@ export type KeptProcess = {
 /**
  * A spare's prestart token (the Worker's, with `POST /spares`): its tool servers' connects at start-up use it, `actions`
  * only for a launch with that server, and `store` only for a resumed spare (its session's load at start-up; the egress
- * lets the token read, never write); `lists` is the root's read of their lists under it, the first turn's baseline.
+ * lets the token read, never write); `lists` is the root's read of their lists under it, the first turn's baseline;
+ * `stamp` is the Worker's word on what those lists hold (`PRESTART_STAMP_HEADER`), absent from an older Worker.
  */
-export type SparePrestart = { token: string; actions: boolean; store: boolean; lists: Promise<KeptLists> }
+export type SparePrestart = { token: string; actions: boolean; store: boolean; lists: Promise<KeptLists>; stamp?: string }
 
 /** A spare process: `runId` is its own id (`s_...`) in the logs until a run takes it. */
 export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState; prestart?: SparePrestart }

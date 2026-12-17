@@ -1629,7 +1629,10 @@ Chat: a chat's session starts before its next message
             full container ends its oldest resumed spare for a new one; a spare never ends a kept process.
             The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
             methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
-            changed since. A started chat's page says its own id the same way (on open and on the first key), and every
+            changed since. The page's ask carries what those servers list, hashed (the first turn's own tool stamp, with
+            every connection on): a first question with the same stamp takes the lists read at the start-up and reads
+            none; any other (a connection made or switched off since, an older Worker, a released answer's ask) reads
+            each list once and reconnects what differs. A started chat's page says its own id the same way (on open and on the first key), and every
             released answer of a person's own message (with the session kept) asks too: the Worker sends a resumed spare
             (the chat's session and checkpoint) for the caller's own chat with no turn in flight and a checkpoint, and
             the runner starts it only when it holds no kept process for the chat (`chat_busy` otherwise, the usual case),
@@ -1644,7 +1647,7 @@ Chat: a chat's session starts before its next message
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
             its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
             start's, v1 and smoke sockets, a bad id, once per 30 s, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
-            the hold refusing another's send, no chat row left, the switch off), server/do/runner/pool.test.ts and
+            the hold refusing another's send, no chat row left, the switch off; the tool stamp sent with the page's ask, none with a released answer's), runner/test/run/kept-lists.test.ts and spare.test.ts (an equal stamp reads no list at the first turn: each server listed once; any other reads them), server/do/runner/pool.test.ts and
             runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped), src/state/prestart.test.ts
             (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped

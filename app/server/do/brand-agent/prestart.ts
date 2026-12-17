@@ -21,7 +21,10 @@
 // - At most one signal per `PREPARE_EVERY_MS` (30 s) per person counts (`prestart_people`); the rest are dropped unread.
 // - The spare's tool servers connect at its start-up with a prestart token (tokens.ts `mintPrestart`): this person, this
 //   chat, the list methods only, for a spare's life; a resumed spare's also reads the chat's transcript, never writes it.
-//   The chat's next turn replaces it with its own.
+//   The chat's next turn replaces it with its own. With it goes what those servers list, hashed (prompt-copy.ts
+//   `toolStamp`, with every connection on, as the token lists them): a first turn whose own stamp is the same takes the
+//   lists the spare read, and reads none. A released turn's spare (`rolloverChat`) sends none: its turn's stamp may hold
+//   connections that turn switched off, which the token doesn't.
 // - Never wakes a container: the pool asks only a runner already up (pool.ts `prestart`), and the runner only a container
 //   already running at `SPEED_VERSION` or later (runner.ts). A start on another launch never takes the spare (the
 //   runner's own check): a guess wrong here costs the spare, never the turn.
@@ -173,6 +176,8 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     d.brandSkills(memberId),
   ])
   const actions = prompt.actions ?? (await d.actionsOn?.()) === true
+  // What the spare's tool servers list under its prestart token (every connection on), as a turn's start would say it.
+  const stamp = 'toolStamp' in prompt ? prompt.toolStamp : undefined
   // The fence after the reads: a turn admitted, a delete, a pause or another hold meanwhile ends it here (a started chat:
   // a turn or anything else that moved its session).
   const at = d.now()
@@ -198,7 +203,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     return 'unbuildable'
   }
   // A resumed spare holds nothing here: the runner takes it only for this very checkpoint.
-  if (resumed !== null) return outcomeOf(await d.mintPrestart(memberId, chatId, sessionId, true).then(token => send(spare, token)))
+  if (resumed !== null) return outcomeOf(await d.mintPrestart(memberId, chatId, sessionId, true).then(token => send(spare, token, stamp)))
   // Held before the send (a first send of another person's meanwhile is refused), and only kept for a spare the runner
   // started: anything else puts the hold back as it was (a first send that took it meanwhile leaves nothing to undo).
   d.sql.exec('INSERT OR REPLACE INTO prestart_chats (chat_id, owner_id, session_id, until_ms) VALUES (?, ?, ?, ?)', chatId, memberId, sessionId, at + PRESTART_HOLD_MS)
@@ -206,7 +211,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     ? d.sql.exec('DELETE FROM prestart_chats WHERE chat_id = ? AND owner_id = ? AND session_id = ?', chatId, memberId, sessionId)
     : d.sql.exec('UPDATE prestart_chats SET until_ms = ? WHERE chat_id = ? AND owner_id = ? AND session_id = ?', held.until_ms, chatId, memberId, sessionId)
   // Minted only now, for a spare about to be asked for: the runner's own refusals leave it unused, to expire.
-  const answer = await d.mintPrestart(memberId, chatId, sessionId, false).then(token => send(spare, token)).catch((err: unknown) => {
+  const answer = await d.mintPrestart(memberId, chatId, sessionId, false).then(token => send(spare, token, stamp)).catch((err: unknown) => {
     undo()
     throw err
   })
