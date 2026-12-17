@@ -288,7 +288,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // The same sheet with "Reads" opened: the store always read, one tool switched off, one on.
+    // The same sheet with "Reads" opened: the tools always read, then one switched off and one on.
     name: 'act-routine-reads-open', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
     settings: { 't:check_off': 'gorgias' },
     act: async page => {
@@ -297,6 +297,15 @@ export const STATES: UiState[] = [
       await sheet.getByRole('button', { name: /^Reads\s*1 off$/ }).click()
       await expect(sheet.getByRole('list', { name: 'Tools this check reads' }).getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
       await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
+    // Today's clear day with a tool switched off for the check: its row at the foot of the receipt, its checks not counted.
+    name: 'act-quiet-day-off', scenario: 'Quiet day', hash: '#/today', ready: 'None need you.', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await expect(page.locator('[data-receipt-off=gorgias]')).toContainText('Off for this check')
+      await pointerAway(page)
     },
   },
   {

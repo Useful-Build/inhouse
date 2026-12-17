@@ -247,18 +247,21 @@ const CHECK_STORE = 'shopify'
 /** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
 export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
 /**
- * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
- * Admin can switch off for the check, in the check's own order. A tool that is paused or lost its login still has its
- * row: the switch says what the check is asked to read, not whether the tool answers. A person's own connection has
- * none: the check reads the brand's connections only.
+ * The built-in check's "Reads" list on its sheet, by vendor: the tools it always reads (the store first, then any other
+ * built-in tool it has no switch for), then each connected tool an Admin can switch off for the check, in the check's
+ * own order. So the list names every tool the routine's row counts (`checkTools`): a built-in tool is read whatever its
+ * vendor, and one with no switch can only say so. A tool that is paused or lost its login still has its row: the switch
+ * says what the check is asked to read, not whether the tool answers. A person's own connection has none: the check
+ * reads the brand's connections only.
  */
 export function checkReads(ctx: Ctx): CheckRead[] {
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
   const { readable, stopped } = vendorTools(ctx, 'brand')
   const connected = [...readable, ...stopped]
-  const store = connected.find(t => t.vendor === CHECK_STORE)
+  const switchable = (vendor: string): boolean => (CHECK_OFF_TOOLS as readonly string[]).includes(vendor)
+  const builtIn = connected.filter(t => t.vendor !== CHECK_STORE && ctx.data.tools.connected.includes(t.key) && !switchable(t.vendor))
   return [
-    ...(store ? [{ tool: store.vendor, name: store.name, always: true, on: true }] : []),
+    ...[...connected.filter(t => t.vendor === CHECK_STORE), ...builtIn].map(t => ({ tool: t.vendor, name: t.name, always: true, on: true })),
     ...CHECK_OFF_TOOLS.flatMap(tool => {
       const t = connected.find(c => c.vendor === tool)
       return t ? [{ tool, name: t.name, always: false, on: !off.includes(tool) }] : []

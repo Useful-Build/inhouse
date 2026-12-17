@@ -348,6 +348,20 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(checkReads(ctxOf({ tools: { ...EMPTY.tools, connected: [], details: {} } }))).toEqual([])
     expect(checkReads(ctxOf({ tools: { ...ctxOf().data.tools, connected: ['gorgias'] } })).map(r => r.tool)).toEqual(['gorgias'])
   })
+  test("the Reads list names every tool the routine's row counts: a built-in tool with no switch says it's always read", () => {
+    // The demo's sample brand: built-in tools the check reads but has no kinds, so no switch, for.
+    const more = { ...details, amazon: tool('Amazon'), xero: tool('Xero') }
+    const ctx = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['shopify', 'amazon', 'gorgias', 'xero'], details: more } })
+    expect(checkReads(ctx)).toEqual([
+      { tool: 'shopify', name: 'Shopify', always: true, on: true },
+      { tool: 'amazon', name: 'Amazon', always: true, on: true },
+      { tool: 'xero', name: 'Xero', always: true, on: true },
+      { tool: 'gorgias', name: 'Gorgias', always: false, on: true },
+    ])
+    const read = (c: Ctx) => checkReads(c).filter(r => r.on).map(r => r.tool).sort()
+    expect(read(ctx)).toEqual([...morningReadTools(ctx)].sort())
+    expect(read(withOff(ctx, 'gorgias'))).toEqual([...morningReadTools(withOff(ctx, 'gorgias'))].sort())
+  })
   prop.prop([fc.uniqueArray(fc.constantFrom(...CHECK_OFF_TOOLS)), fc.constantFrom(...CHECK_OFF_TOOLS), fc.boolean()])(
     'a switch changes its own tool only, keeps the rest of the set (connected or not) and always saves a value the setting takes',
     (stored, tool, on) => {
