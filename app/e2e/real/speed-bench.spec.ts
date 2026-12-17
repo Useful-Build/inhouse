@@ -51,7 +51,7 @@
 // minute.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
@@ -580,18 +580,17 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
 // ---------- S5 to S7: opening chats ----------
 
 const READ_NOTE = 'open_read_ms and earlier_reads_ms are the page reads in the browser\'s resource timing, request to last byte (the network and the Worker, not the drawing)'
-const EARLIER_NOTE = 'earlier_pages_ms sums each page\'s click to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
+const EARLIER_NOTE = 'earlier_pages_ms sums each page\'s scroll to the top (a click of the button before 2026-12-17, when pages began to load on scroll) to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
 
 /**
- * One earlier page, timed in the page: from the button's click to the first frame painted after the thread holds more
- * rows than `had` (a frame, then a task, as the app's `painted` marks are). Both ends on the page's own clock, so neither
- * Playwright's round trips nor a poll's interval is in it.
+ * One earlier page, timed in the page: from the scroll to the thread's top (the page loads by itself as the top comes
+ * near) to the first frame painted after the thread holds more rows than `had` (a frame, then a task, as the app's
+ * `painted` marks are). Both ends on the page's own clock, so neither Playwright's round trips nor a poll's interval is in it.
  */
-async function earlierPage(page: Page, more: Locator, had: number): Promise<number> {
-  await more.evaluate((button, h) => {
+async function earlierPage(page: Page, had: number): Promise<number> {
+  await page.evaluate(h => {
     const t = { clicked: -1, painted: -1 }
     ;(window as unknown as Win).__speed.earlier = t
-    button.addEventListener('click', () => { t.clicked = performance.now() }, { capture: true, once: true })
     const grew = new MutationObserver(() => {
       if (document.querySelectorAll('[data-chat-msg]').length <= h) return
       grew.disconnect()
@@ -601,8 +600,9 @@ async function earlierPage(page: Page, more: Locator, had: number): Promise<numb
       requestAnimationFrame(() => after.port2.postMessage(null))
     })
     grew.observe(document.body, { childList: true, subtree: true })
+    t.clicked = performance.now()
+    ;(document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement).scrollTop = 0
   }, had)
-  await more.click()
   const took = await page.waitForFunction(() => {
     const t = (window as unknown as Win).__speed.earlier
     return t !== undefined && t.clicked >= 0 && t.painted >= 0 ? t.painted - t.clicked : null
@@ -663,13 +663,13 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
       await hasMark(page, 'app-ready', MINUTE)
       await openFromSidebar(page, chat.title)
       const opened = { ...await openMetrics(page), ...defined({ open_read_ms: await readMs(page, chat.id, false) }) }
-      // Every earlier page: the button that asks for the next one, until there is none.
-      const more = page.getByRole('button', { name: 'Show earlier messages' })
+      // Every earlier page: a scroll to the top reads the next one, until there is none.
+      const more = page.locator('[data-earlier-pages]')
       const rows = page.locator('[data-chat-msg]')
       const each: number[] = []
       let readsMs = 0
-      while (await more.isVisible()) {
-        each.push(await earlierPage(page, more, await rows.count()))
+      while (await more.count() > 0) {
+        each.push(await earlierPage(page, await rows.count()))
         const read = await readMs(page, chat.id, true)
         if (read === undefined) throw new Error('an earlier page painted with no read of it in the page\'s resource timing')
         readsMs += read
@@ -683,7 +683,7 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
     })
   }
   report('S7', 'open a chat of 500 messages, then load every earlier page', runs, [
-    'earlier pages are asked for with the "Show earlier messages" button, one click per page',
+    'earlier pages load as the thread is scrolled to its top, one scroll per page',
     EARLIER_NOTE,
     READ_NOTE,
     'the chat is 25 questions each answered in 19 text blocks (500 stored messages), not 250 one-line pairs: a 250-turn chat could not be built on this code',
