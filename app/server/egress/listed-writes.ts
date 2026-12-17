@@ -2,7 +2,6 @@
 // entry, the room the entries share, and the short form a tool takes past it, with the way the agent reads what a short
 // entry left out.
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
-import { capUtf8 } from '../do/brand-agent/map-events.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
 
 /**
@@ -29,6 +28,23 @@ export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024, shortBytes: 1024 *
 export const SCHEMA_ASK = { input_schema: true } as const
 /** The most of a tool's own description a short entry carries, in UTF-8 bytes: enough to find it by what it does. */
 const SHORT_DESCRIPTION_BYTES = 200
+
+const utf8 = new TextEncoder()
+/**
+ * `text` cut to at most `maxBytes` of UTF-8, whole characters only. Kept here, not imported from the chat's event map:
+ * that module pulls the markdown parser, which the runner's tests (they load this listing) don't install.
+ */
+function capUtf8(text: string, maxBytes: number): string {
+  let out = ''
+  let bytes = 0
+  for (const ch of text) {
+    const n = utf8.encode(ch).byteLength
+    if (bytes + n > maxBytes) break
+    out += ch
+    bytes += n
+  }
+  return out
+}
 /** A whole entry this small is never listed short: a short one would save little, and reading the rest costs a call. */
 const WHOLE_ANYWAY_BYTES = 1024
 
