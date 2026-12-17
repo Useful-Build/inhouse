@@ -227,7 +227,7 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
   // Tools data as route C serves it (`buildToolsData`, whose own test holds this shape): the store is the one built-in
   // tool, in `connected`; a tool connected by address is only in `details`, under its connection's id, with the logo
   // its address earns and `personal` when it is one person's. The contract's schema reads it as the client does.
-  interface ByAddress { id: string; name: string; state: NonNullable<ToolDetail['connection']>['state']; logo?: string; personal?: true }
+  interface ByAddress { id: string; name: string; state: NonNullable<ToolDetail['connection']>['state']; logo?: string; personal?: true; paused?: true }
   const byAddress = (id: string, name: string, over: Partial<ByAddress> = {}): ByAddress => ({ id, name, state: 'live', ...over })
   const routeC = (connections: ByAddress[]): Ctx => reading(ctxOf({
     tools: ToolsDataSchema.parse({
@@ -235,7 +235,7 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
       details: {
         shopify: { ...tool('Shopify'), accountId: 'shopify:store' },
         ...Object.fromEntries(connections.map(c => [c.id, {
-          accountId: c.id, name: c.name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
+          accountId: c.id, name: c.name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused === true,
           connection: { id: c.id, state: c.state, path: 'key', trusted: true, changed: 0, ...(c.personal ? { personal: true } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }) },
         }])),
       },
@@ -279,6 +279,30 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     const mixed = routeC([byAddress('mcp:old', 'Old Stripe', { logo: 'stripe', state: 'needs_key' }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
     expect(morningReadTools(mixed)).toEqual(['shopify', 'mcp:payments'])
     expect(todayCopy(mixed).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+  })
+
+  test("a paused connection by address is not one the check read: the server's check skips it (failure 8)", () => {
+    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true })])
+    expect(ctx.data.tools.details['mcp:payments']).toMatchObject({ paused: true, connection: { state: 'live' } })
+    expect(morningReadTools(ctx)).toEqual(['shopify'])
+    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify.')
+    // Paused with its login lost too: still one to reconnect. Another connection of the vendor that reads still counts.
+    const lostToo = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true, state: 'sign_in_again' })])
+    expect(todayCopy(lostToo).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
+    const second = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true }), byAddress('mcp:pay2', 'Payments EU', { logo: 'stripe' })])
+    expect(morningReadTools(second)).toEqual(['shopify', 'mcp:pay2'])
+  })
+
+  test("the Reads list leaves out a person's own connection, as the folded line and the routine's row do (failure 8)", () => {
+    const mine = routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true })])
+    expect(checkReads(mine).map(r => r.tool)).toEqual(['shopify'])
+    expect(morningReadTools(mine)).toEqual(['shopify'])
+    // The brand's own connection of the same vendor keeps its row, under its own name, whichever is listed first.
+    const both = routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
+    expect(checkReads(both)).toEqual([{ tool: 'shopify', name: 'Shopify', always: true, on: true }, { tool: 'stripe', name: 'Payments', always: false, on: true }])
+    // A paused or signed-out brand connection still has its row: the switch says what the check is asked to read.
+    const stopped = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo', state: 'sign_in_again' })])
+    expect(checkReads(stopped).map(r => r.tool)).toEqual(['shopify', 'stripe', 'klaviyo'])
   })
 
   test("the shown check's receipt names it as off while the brand still has it connected, readable or not", () => {

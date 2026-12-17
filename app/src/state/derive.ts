@@ -176,7 +176,7 @@ export interface StoppedTool extends VendorTool { paused: boolean; lost: 'login'
  * isn't paused. Stopped: a vendor that is connected but has no readable entry (paused, its login ended or down). One
  * entry per vendor, the first in the data's order (the store first).
  */
-export function vendorTools(ctx: Ctx): { readable: VendorTool[]; stopped: StoppedTool[] } {
+export function vendorTools(ctx: Ctx, only?: 'brand'): { readable: VendorTool[]; stopped: StoppedTool[] } {
   const { connected, details } = ctx.data.tools
   const readable: VendorTool[] = []
   const stopped: StoppedTool[] = []
@@ -190,7 +190,7 @@ export function vendorTools(ctx: Ctx): { readable: VendorTool[]; stopped: Stoppe
   for (const key of Object.keys(details)) {
     const d = details[key]!
     const c = d.connection
-    if (connected.includes(key) || c === undefined || !connectionWorked(c.state)) continue
+    if (connected.includes(key) || c === undefined || !connectionWorked(c.state) || (only === 'brand' && c.personal === true)) continue
     const t = { vendor: c.logo ?? key, key, name: d.name }
     if (c.state === 'live' && d.paused !== true) add(readable, t)
     else add(stopped, { ...t, paused: d.paused === true, lost: lostOf(c.state) })
@@ -212,9 +212,10 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
  * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Built-in
  * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
  * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
- * kinds for, and it has worked. One that isn't answering now is neither read nor lost. A tool an Admin switched off for
- * the check is in neither list (the routine sheet's "Reads" list, by vendor). A vendor counts once, read if any of its
- * connections reads. Pausing a tool later doesn't change what was read.
+ * kinds for, and it has worked. One that isn't answering now, or that is paused with its login intact (the server's
+ * check skips a paused connection), is neither read nor lost. A tool an Admin switched off for the check is in neither
+ * list (the routine sheet's "Reads" list, by vendor). A vendor counts once, read if any of its connections reads.
+ * Pausing a built-in tool later doesn't change what was read.
  */
 function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
   const { connected, details } = ctx.data.tools
@@ -231,7 +232,7 @@ function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
     const vendor = c.logo
     if (vendor === undefined || !(CHECK_OFF_TOOLS as readonly string[]).includes(vendor) || off.includes(vendor)) continue
     const how = lostOf(c.state)
-    if (how === null) read.push({ key, vendor })
+    if (how === null) { if (d.paused !== true) read.push({ key, vendor }) }
     else if (how !== 'down') lost.push({ key, vendor })
   }
   const once = (list: { key: string; vendor: string }[]) => list.filter((t, i) => list.findIndex(x => x.vendor === t.vendor) === i)
@@ -247,11 +248,12 @@ export interface CheckRead { tool: string; name: string; always: boolean; on: bo
 /**
  * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
  * Admin can switch off for the check, in the check's own order. A tool that is paused or lost its login still has its
- * row: the switch says what the check is asked to read, not whether the tool answers.
+ * row: the switch says what the check is asked to read, not whether the tool answers. A person's own connection has
+ * none: the check reads the brand's connections only.
  */
 export function checkReads(ctx: Ctx): CheckRead[] {
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
-  const { readable, stopped } = vendorTools(ctx)
+  const { readable, stopped } = vendorTools(ctx, 'brand')
   const connected = [...readable, ...stopped]
   const store = connected.find(t => t.vendor === CHECK_STORE)
   return [

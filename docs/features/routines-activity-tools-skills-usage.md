@@ -107,7 +107,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
             switched off now, and count what the check reads: the built-in store plus each brand-wide connection by
             address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
-            connection, one with no check kinds and one that isn't answering are never listed); a tool switched
+            connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
             off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
             read" row and its ring's total leave out the tools switched off now (the tool it failed on, and one
             it had read, still show); the built-in check's sheet has a "Reads" section between its buttons and Last runs,
@@ -118,7 +118,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
             (opened, the logos step out since the rows say the same); the list: the store first, saying "Always
             read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
-            order, one row per vendor, a paused or signed-out one included) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
+            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
             left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
             check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
             rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
