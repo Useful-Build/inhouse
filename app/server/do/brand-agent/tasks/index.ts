@@ -23,6 +23,7 @@ import { retentionTask } from '../../../ops/retention-handlers.ts'
 import { outboxSend } from '../../../outbox/dispatch.ts'
 import { outboxSweep } from '../../../outbox/sweep.ts'
 import { actionDeliver, askTurnEnd, asksSweep, withDelivery } from '../asks.ts'
+import { checkBackDue } from '../check-back.ts'
 import { EVAL_TASKS } from '@eval-trace'
 import { questionExpiry } from '../../../questions/expiry.ts'
 import { langfuseRetentionTask } from '../../../trace/retention.ts'
@@ -73,6 +74,8 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'action-deliver': actionDeliver,
     'ask-turn-end': askTurnEnd,
     'asks-sweep': asksSweep,
+    // A chat's check-back (`check-back:<chatId>`): the turn the agent asked to be opened later, to read a job's status.
+    'check-back': checkBackDue,
     // A question's 7-day expiry, and the backstop for an answer whose resume never landed.
     'question-expiry': questionExpiry,
     // Deletes this brand's Langfuse traces older than 90 days, once a day (seeded; no key, no work).

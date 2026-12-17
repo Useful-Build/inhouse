@@ -12,7 +12,7 @@ import { all, first, runBatch, stmt } from './sql.ts'
 import { savedOfTurnsStmt, turnFileOf } from '../files-io/store.ts'
 import type { TurnFileRow } from '../files-io/store.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
-import { JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
+import { HIDDEN_TURN_SOURCES, JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
 
 /** A chat's owner and whether it's deleted, or null when there's no such chat. */
 export interface ChatOwner { ownerId: string; deleted: boolean }
@@ -117,10 +117,12 @@ const record = (r: ChatRow): ChatRecord => ({
 export { JOB_CARRIED_ON_TEXT }
 
 /**
- * A question's resume row shows nothing (its answer is on the question's card): left out in SQL, so a page still holds
- * `limit` rows and the cursor stays right. A row written before the source existed has none and shows as it did.
+ * A question's resume row shows nothing (its answer is on the question's card), nor does a check-back's: left out in
+ * SQL, so a page still holds `limit` rows and the cursor stays right. A row written before the source existed has none
+ * and shows as it did (hence the COALESCE: a NULL source must compare false, never NULL). The names are the shared
+ * list's own constants, never input.
  */
-const SHOWN = "NOT (role = 'user' AND extra_json IS NOT NULL AND json_extract(extra_json, '$.source') IS 'question')"
+const SHOWN = `NOT (role = 'user' AND extra_json IS NOT NULL AND COALESCE(json_extract(extra_json, '$.source'), '') IN (${HIDDEN_TURN_SOURCES.map(s => `'${s}'`).join(', ')}))`
 
 /**
  * A stored row as the contract's message (`extra_json`: a user message's quote and attachments, an agent part's

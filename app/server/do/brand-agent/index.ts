@@ -12,7 +12,9 @@ import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
-import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
+import { asksDeps, checkBackDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
+import { CheckBacks } from './check-back.ts'
+import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
 import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
@@ -153,6 +155,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.setJobs(jobDeps(env))
       // A turn that proposed a write gets its turn-end task in `storeFinal`'s own step.
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))
+      // The person's Stop takes the turn's check-back with it; a check-back turn cancelled before it started is sent again.
+      this.core.addFinalHook(t => this.checkBacks().onTurnFinal(t))
       this.core.ensureSeeds()
       await sched.syncAlarm()
     })
@@ -498,6 +502,15 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
+  }
+
+  // ---------- check-backs (check-back.ts) ----------
+  private checkBacks(): CheckBacks {
+    return new CheckBacks({ sql: this.ctx.storage.sql, scheduler: this.sched, core: this.core, deps: checkBackDeps(this.env), now: () => Date.now() })
+  }
+  /** `check_back`: the turn's chat opens again in `ask.minutes` (one synchronous step). */
+  async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
+    return this.checkBacks().set(turnId, ask)
   }
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {

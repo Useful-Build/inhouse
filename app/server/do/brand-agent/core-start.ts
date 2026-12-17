@@ -34,7 +34,7 @@ export class AgentCoreStart extends AgentCoreState {
    * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
    * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
    */
-  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal> {
+  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source'] }): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
     if (who) return who
     // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
@@ -166,7 +166,7 @@ export class AgentCoreStart extends AgentCoreState {
       type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: t.input.text,
       ...(t.input.quote === undefined ? {} : { quote: t.input.quote }),
       attachments: atts.map(a => ({ fileId: a.fileId, name: a.name })), priority: t.input.priority, by: member,
-      ...(extra?.job !== undefined ? { source: 'job' as const } : extra?.source === 'action' ? { source: 'action' as const } : {}),
+      ...(extra?.job !== undefined ? { source: 'job' as const } : extra?.source !== undefined ? { source: extra.source } : {}),
     })
     // `now` interrupts the live turn (not one already ending or interrupted) and goes next (4.3).
     if (t.input.priority === 'now') {
