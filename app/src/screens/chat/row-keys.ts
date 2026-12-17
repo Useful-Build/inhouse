@@ -5,7 +5,7 @@
 // several parts), with no question above it yet, and when the earlier page lands with its question and first parts, a
 // new key would draw the row again. Message Scroller holds the reader's place on its first row, so a row drawn again there
 // throws the view up into the new page (and, near the top again, reads the next page with no scroll). `kept` holds each
-// turn's key by its messages' ids, for one chat.
+// turn's key by its messages' ids, for one chat, and outlives the thread on screen (ui/agent/view-memory.ts).
 import { turnKey } from './bubbles'
 
 /** A thread block as the keys see it: a question, a turn's agent messages (oldest first), or an event row. */

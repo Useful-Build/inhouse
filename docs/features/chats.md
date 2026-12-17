@@ -1238,9 +1238,11 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             followed by a snap back counts as a move down; the first message of a new chat, a diagram drawn after its
             words, at desktop and phone width: nothing moves the view after the turn ends),
             e2e/chat-return.spec.ts (scrolled up with an answer's steps open, away to another chat and back: the
-            reader's row within 2 px and the steps open; a chat left where it opened opens there again),
-            src/ui/agent/view-memory.test.ts (a place and open controls per chat, cleared at the end, as many chats as
-            are kept, forgotten together), src/state/history-ahead.test.ts (the place goes with the kept chats),
+            reader's row within 2 px and the steps open; the same on an answer a page had cut, whole by then; a chat
+            left where it opened opens there again),
+            src/ui/agent/view-memory.test.ts (a place, open controls and row keys per chat, the place cleared at the
+            end, as many chats as are kept, forgotten together), src/state/history-ahead.test.ts (the place and the row
+            keys go with the kept chats),
             src/ui/agent/follow-end.test.ts (at rest it follows as before; the pin's peek is passed to Message Scroller;
             after a wheel the room under the question shrinks by what the answer fills and the end turns following back
             on; a script's move off the pin is told to Message Scroller as the reader's and gives back the room it left;
@@ -1274,8 +1276,10 @@ Chat: a long thread (more than 100 rows)
             button; a retry from the keyboard keeps the focus in the thread while it reads and puts it back on the
             button if the read fails again. A page that starts part way into a turn shows the turn's tail as its own
             top row, and that row keeps its key once the earlier page brings the rest of the turn, so it is never
-            drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`). A failed first
-            read keeps "Couldn't load this task. Try again". Once it holds more than 100 rows
+            drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`).
+            It keeps the key when the reader leaves the chat and comes back in the same tab (`src/ui/agent/view-memory.ts`),
+            so they land on that row with its steps as they left them. A failed first read keeps "Couldn't load this
+            task. Try again". Once it holds more than 100 rows
             (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
             it had (a row of its own id, same place in the log), and it is drawn again when it comes within about three views
             (`src/ui/agent/row-window.ts`). The newest 8 rows, a row holding the focus and a row the text selection
