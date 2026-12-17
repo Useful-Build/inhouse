@@ -120,25 +120,32 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
             "1 off" or "2 off" only when a switch is off (it counts the switches alone, so it can't disagree with
             the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
-            (opened, the logos step out since the rows say the same); the list, one row for each logo on the
-            routine's row: the store first, saying "Always read" with no switch (so does any other built-in tool with
-            no kinds, which only the demo has: the product's one built-in tool is the store), then each connected tool the check can leave out (by vendor, in the check's
-            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
+            (opened, the logos step out since the rows say the same); the list:
+            the store first, saying "Always read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
+            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch (a row for each tool the check reads, so the logos on the routine's row, plus the connected ones
+            switched off, which the row no longer counts); switching one saves the whole set at once (tools already off stay off, connected or not; none
             left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
             check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
             rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
             tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
-            at once and drops every check that needs the tool (the demo has no next run to wait for)
+            at once and drops every check that needs the tool, with a skipped row of it, and its newest run's report
+            leaves it out of "I checked" and says "<Tool> is switched off for this check." (the demo has no next run
+            to wait for); a tool counts as read only when the check has kinds for it (`KIND_TOOLS`, the list the
+            server's check goes by; `settings-table.ts` pins the switchable ones to it), so a connected built-in tool
+            with none, like the demo's Amazon, Xero and Meta Ads, is on the Tools page for tasks and never in the
+            row, the folded line, the list, Today's lines or a run's report
   Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
-            names its region, its logos are the row's, an Admin switches Gorgias off and the folded line says "1 off"
+            names its region, its logos are the row's, the opened list has a row for each of them and none for Amazon, Xero
+            or Meta Ads, an Admin switches Gorgias off and the folded line says "1 off"
             and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a
-            Member opens the same line and only reads the list; the opened list has one row for each logo on the
-            routine's row, six in the demo), e2e/today-scenes.spec.ts (a clear day with Gorgias off: the "Off for
+            Member opens the same line and only reads the list), e2e/today-scenes.spec.ts (a clear day with Gorgias off: the "Off for
             this check" row after the tools read, 16 checks across 5 tools), e2e/states.ts `act-routine-reads`
             (folded), `act-routine-reads-open` and `act-quiet-day-off` (visual baselines in light and dark, and the
             a11y scan, for each),
-            src/state/today-day.test.ts (the rows and their order; a property: a switch changes its own tool only
-            and always saves a value the setting takes),
+            src/state/today-day.test.ts (the rows and their order; a built-in tool with no kinds is never read nor listed,
+            a property over any set of connected built-ins; a property: a switch changes its own tool only and always
+            saves a value the setting takes), src/agent/mock.routine-runs.test.ts (the demo's reports never name a
+            tool the check has no kinds for; a tool off leaves the newest report, the receipt and the skipped row),
             src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
             refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
             the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
@@ -150,10 +157,10 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, on Tools data in the shape
             route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
             check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
-  Gaps:     the demo's sample brand has built-in Amazon, Xero and Meta Ads, which the product's check has no kinds
-            for (the product has no such tools), so the demo lists them as "Always read" with no switch, and its
-            Quiet day receipt names other tools (Stripe, Loop, Triple Whale) than the sample Tools page; the phone
-            layout has no baseline (frozen)
+  Gaps:     the demo's Today still counts the Amazon payout card (the Amazon payout check's find, which cites Amazon
+            and Xero) among the six things the morning check "found", and its description says it "reads every
+            tool"; the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
+            connect; the phone layout has no baseline (frozen)
 
 Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)
   Path:     a chat -> "stop reading Stripe in the store check" -> `routine_list`, then `routine_update` with

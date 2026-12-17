@@ -4,6 +4,7 @@ import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
+import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
@@ -364,7 +365,19 @@ export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
 let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
 /** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
 export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
+let sceneWithoutOff: typeof import('./sample-scenes').sceneWithout | undefined
+/**
+ * Today's scene with the tools switched off for the check left out (sample-scenes.ts `sceneWithout`). A scene with a
+ * receipt or skipped tools is built only once the scenes have loaded, so only a scene with neither can come before.
+ */
+export function todaySceneWithout(scene: TodayScene, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): TodayScene {
+  if (sceneWithoutOff) return sceneWithoutOff(scene, off, connected, nameOf)
+  if (scene.receipt !== null || scene.skippedTools !== undefined) throw new Error('Sample data: a scene with a receipt was served before the scenes loaded.')
+  const named = off.filter(t => connected.includes(t))
+  return named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }
+}
 export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
+  sceneWithoutOff = m.sceneWithout
   const built = m.buildScenes()
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems

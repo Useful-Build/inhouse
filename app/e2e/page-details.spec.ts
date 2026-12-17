@@ -47,7 +47,7 @@ test("Routines: the built-in check's run opens with a report that names each car
   const sheet = page.getByRole('dialog', { name: 'Morning check' })
   await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Found 6 things/ }).click()
   const report = sheet.locator('[data-run-report]')
-  await expect(report).toContainText('I checked Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.')
+  await expect(report).toContainText('I checked Shopify, Gorgias and ShipBob and found 6 things for Today.')
   await expect(report.getByRole('listitem')).toHaveCount(6)
   await expect(report.getByRole('listitem').first()).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
   await expect(report.getByRole('listitem').first()).toContainText('Next: pause the Olive M variant on Shopify')
@@ -61,7 +61,7 @@ test("Routines: the built-in check's run opens with a report that names each car
 test("Routines: the built-in check's Reads opens folded, an Admin switches a tool off, it stays off after a reload, and a Member only reads the list", async ({ fx, page }) => {
   await start(page, fx, '#/routines')
   const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Morning check', exact: true }) })
-  await expect(row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads' })).toBeVisible()
+  await expect(row.getByRole('img', { name: 'Reads Shopify, ShipBob and Gorgias' })).toBeVisible()
   await page.getByRole('button', { name: 'Morning check', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Morning check' })
   const fold = sheet.getByRole('button', { name: /^Reads(\s*\d+ off)?$/ })
@@ -69,9 +69,11 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   // Folded as the sheet opens: one line, nothing off to say, no list, and Last runs in view.
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(fold).toHaveAccessibleName('Reads')
-  // The folded line shows the logos the routine's row shows: all six tools the check reads.
+  // The folded line shows the logos the routine's row shows: the store and the two tools the check has kinds for. The
+  // sample brand's Amazon, Xero and Meta Ads are connected for tasks, and the check never reads them.
   const stack = sheet.locator('[data-check-reads-logos] > *')
-  await expect(stack).toHaveCount(6)
+  await expect(stack).toHaveCount(3)
+  const logoCount = await stack.count()
   await expect(reads).toHaveCount(0)
   await expect(sheet.getByRole('switch', { name: /in this check$/ })).toHaveCount(0)
   await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeInViewport()
@@ -82,10 +84,11 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   const region = await fold.getAttribute('aria-controls')
   expect(region).toBeTruthy()
   await expect(sheet.locator(`[id="${region}"]`).getByRole('list', { name: 'Tools this check reads' })).toBeVisible()
-  // One row for each logo on the routine's row: the tools it always reads have no switch; the ones the check can leave out each have one, on.
-  await expect(reads.getByRole('listitem')).toHaveCount(6)
-  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'AmazonAlways read', 'XeroAlways read', 'Meta AdsAlways read', 'Gorgias', 'ShipBob'])
+  // With every tool on, one row for each logo on the routine's row. The store is always read and has no switch; the tools the check can leave out each have one, on.
+  await expect(reads.getByRole('listitem')).toHaveCount(logoCount)
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'Gorgias', 'ShipBob'])
   await expect(reads.getByRole('switch')).toHaveCount(2)
+  await expect(reads.getByRole('listitem').filter({ hasText: /Amazon|Xero|Meta Ads/ })).toHaveCount(0)
   await expect(reads.locator('[data-check-read="shopify"]').getByRole('switch')).toHaveCount(0)
   const gorgias = reads.getByRole('switch', { name: 'Read Gorgias in this check' })
   await expect(gorgias).toBeChecked()
@@ -99,14 +102,14 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(reads).toHaveCount(0)
   await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
-  await expect(stack).toHaveCount(5)
+  await expect(stack).toHaveCount(2)
   // The routine's row stops counting it.
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  const rowLogos = row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero and Meta Ads' })
+  const rowLogos = row.getByRole('img', { name: 'Reads Shopify and ShipBob' })
   await expect(rowLogos).toBeVisible()
-  await expect(rowLogos.locator('> *')).toHaveCount(5)
-  await expect(row).toContainText('5 tools')
+  await expect(rowLogos.locator('> *')).toHaveCount(2)
+  await expect(row).toContainText('2 tools')
 
   await page.reload()
   await page.getByRole('button', { name: 'Morning check', exact: true }).click()
@@ -128,7 +131,7 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   await expect(fold).toHaveAccessibleName(/^Reads\s*1 off$/)
   await fold.click()
-  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'AmazonAlways read', 'XeroAlways read', 'Meta AdsAlways read', 'GorgiasOff', 'ShipBobRead'])
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'GorgiasOff', 'ShipBobRead'])
   await expect(reads.getByRole('switch')).toHaveCount(0)
   await expect(sheet.locator('[data-check-reads]')).toContainText('Only admins can change what this check reads.')
 })

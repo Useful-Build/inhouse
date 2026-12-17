@@ -209,8 +209,18 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
     const id = d?.connection?.id ?? d?.accountId
     return off[k] === true && id !== undefined ? [id] : []
   })
+/** The store: the check can't run without it, so it can't be switched off for the check. */
+const CHECK_STORE = 'shopify'
 /**
- * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Built-in
+ * Whether the check has problem kinds for this vendor: the store and the tools it can leave out, which settings-table.ts
+ * pins to the tools the server's check has kinds for (`KIND_TOOLS`, server/today/coverage.ts). A tool without kinds is
+ * never read, so no list of what the check reads names it.
+ */
+const hasKinds = (vendor: string | undefined): vendor is string => vendor === CHECK_STORE || (CHECK_OFF_TOOLS as readonly string[]).includes(vendor ?? '')
+/**
+ * The check's tools, by Tools key: those it read, and those it couldn't because their login or key was lost. Only a tool
+ * the check has kinds for counts (`KIND_TOOLS`, the list the server's check goes by): a built-in tool outside it, such as
+ * the demo's Amazon, Xero or Meta Ads, is connected for tasks and never read by the check. Built-in
  * tools are the `connected` keys. A tool connected by address is never in `connected`: it is a `details` entry with a
  * connection, and the check reads it when it is the brand's own (not one person's), its vendor is one the check has
  * kinds for, and it has worked. One that isn't answering now, or that is paused with its login intact (the server's
@@ -225,13 +235,13 @@ function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
   const lost: { key: string; vendor: string }[] = []
   for (const key of connected) {
     const vendor = details[key]?.connection?.logo ?? key
-    if (!off.includes(vendor)) (toolState(ctx, key) === 'disconnected' ? lost : read).push({ key, vendor })
+    if (hasKinds(vendor) && !off.includes(vendor)) (toolState(ctx, key) === 'disconnected' ? lost : read).push({ key, vendor })
   }
   for (const [key, d] of Object.entries(details)) {
     const c = d.connection
     if (connected.includes(key) || c === undefined || c.personal === true || !connectionWorked(c.state)) continue
     const vendor = c.logo
-    if (vendor === undefined || !(CHECK_OFF_TOOLS as readonly string[]).includes(vendor) || off.includes(vendor)) continue
+    if (!hasKinds(vendor) || vendor === CHECK_STORE || off.includes(vendor)) continue
     const how = lostOf(c.state)
     if (how === null) { if (d.paused !== true) read.push({ key, vendor }) }
     else if (how !== 'down') lost.push({ key, vendor })
@@ -242,26 +252,22 @@ function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
 }
 /** The tools the latest check read (`checkTools`). */
 export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx).read
-/** The store's tool: the check can't run without it, so it can't be switched off for the check. */
-const CHECK_STORE = 'shopify'
 /** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
 export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
 /**
- * The built-in check's "Reads" list on its sheet, by vendor: the tools it always reads (the store first, then any other
- * built-in tool it has no switch for), then each connected tool an Admin can switch off for the check, in the check's
- * own order. So the list names every tool the routine's row counts (`checkTools`): a built-in tool is read whatever its
- * vendor, and one with no switch can only say so. A tool that is paused or lost its login still has its row: the switch
- * says what the check is asked to read, not whether the tool answers. A person's own connection has none: the check
- * reads the brand's connections only.
+ * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
+ * Admin can switch off for the check, in the check's own order. Those are the tools the check has kinds for
+ * (`KIND_TOOLS`), the same ones the routine's row counts (`checkTools`), so a connected tool the check never reads has
+ * no row. A tool that is paused or lost its login still has its row: the switch says what the check is asked to read,
+ * not whether the tool answers. A person's own connection has none: the check reads the brand's connections only.
  */
 export function checkReads(ctx: Ctx): CheckRead[] {
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
   const { readable, stopped } = vendorTools(ctx, 'brand')
   const connected = [...readable, ...stopped]
-  const switchable = (vendor: string): boolean => (CHECK_OFF_TOOLS as readonly string[]).includes(vendor)
-  const builtIn = connected.filter(t => t.vendor !== CHECK_STORE && ctx.data.tools.connected.includes(t.key) && !switchable(t.vendor))
+  const store = connected.find(t => t.vendor === CHECK_STORE)
   return [
-    ...[...connected.filter(t => t.vendor === CHECK_STORE), ...builtIn].map(t => ({ tool: t.vendor, name: t.name, always: true, on: true })),
+    ...(store ? [{ tool: store.vendor, name: store.name, always: true, on: true }] : []),
     ...CHECK_OFF_TOOLS.flatMap(tool => {
       const t = connected.find(c => c.vendor === tool)
       return t ? [{ tool, name: t.name, always: false, on: !off.includes(tool) }] : []

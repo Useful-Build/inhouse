@@ -288,7 +288,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // The same sheet with "Reads" opened: the tools always read, then one switched off and one on.
+    // The same sheet with "Reads" opened: the store always read, then one tool switched off and one on.
     name: 'act-routine-reads-open', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
     settings: { 't:check_off': 'gorgias' },
     act: async page => {
