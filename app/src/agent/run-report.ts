@@ -1,0 +1,27 @@
+// A sample run's report as route 175 would serve it: its own words, or, for a morning check, the report the product
+// writes for a real check from the same facts (shared/check-report.ts), so the demo's reads as the product's does.
+import { checkReport } from '../../shared/check-report'
+import type { CheckReportCard } from '../../shared/check-report'
+import type { LeadKind } from '../../shared/contract/picks'
+import { LEADS, leadQuestion } from '../../shared/picks'
+import type { RunReport } from './data'
+
+/** `cardOf`: a sample problem's card by its id (a check's report names the cards Today shows for it). Bad sample data throws. */
+export function runReportText(what: string, r: RunReport, cardOf: (id: string) => CheckReportCard): string {
+  const c = r.check
+  if (c === undefined) {
+    if (r.text === undefined) throw new Error(`Sample data: ${what} has no report.`)
+    return r.text
+  }
+  if (c.running === true) return checkReport({ state: 'running' })
+  if (c.stopped !== undefined) return checkReport({ state: 'stopped', why: c.stopped, reading: c.reading ?? null })
+  return checkReport({
+    state: 'result',
+    cards: (c.cards ?? []).map(x => { const { title, sub, next } = typeof x === 'string' ? cardOf(x) : x; return { title, sub, next } }),
+    checked: c.checked ?? [], unread: c.unread ?? [], skipped: c.skipped ?? [],
+    leads: (c.leads ?? []).map(l => {
+      if (!Object.hasOwn(LEADS, l.kind)) throw new Error(`Sample data: ${what} has a lead of the kind "${l.kind}", which isn't one.`)
+      return { question: leadQuestion(l.kind as LeadKind, l.value), fact: l.fact }
+    }),
+  })
+}

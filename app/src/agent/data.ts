@@ -23,6 +23,7 @@ import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
 import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
+import type { CheckReportFacts } from '../../shared/check-report'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
@@ -214,8 +215,22 @@ export const runsOf = (name: string, runs: readonly RawRun[]): RoutineHistoryRun
 }))
 /** Each sample routine's recent runs by its name. */
 export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [r.name, runsOf(r.name, r.runs ?? [])]))
-/** What a sample run wrote (route 175's answer is this one message) and the files it saved, by their ids in demo-files.ts. */
-export interface RunReport { text: string; files?: string[] }
+/**
+ * A morning check run's report as the sample data writes it: the facts its words are built from (run-report.ts), its
+ * cards by a sample problem's id or in full. `running`: a check still going; `stopped`: one that saved nothing.
+ */
+export interface RawCheckReport {
+  running?: true
+  stopped?: Extract<CheckReportFacts, { state: 'stopped' }>['why']
+  reading?: string
+  checked?: string[]
+  cards?: (string | { title: string; sub: string; next: string })[]
+  unread?: string[]
+  skipped?: { name: string; note: string | null }[]
+  leads?: { kind: string; fact: string; value: string | null }[]
+}
+/** What a sample run wrote (route 175's answer is this one message), in its own words or as a check's facts, and the files it saved, by their ids in demo-files.ts. */
+export interface RunReport { text?: string; check?: RawCheckReport; files?: string[] }
 /** Every sample run's report by its chat id, in a chunk of their own: read when a run is opened, outside Today's first load. */
 export const loadRunReports = async (): Promise<Record<string, RunReport>> => keepTimesTogether((await import('@sample/routine-reports.json')).default).reports
 

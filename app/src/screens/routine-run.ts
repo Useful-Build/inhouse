@@ -10,6 +10,16 @@ export function reportParts(messages: readonly StoredMessage[]): { id: string; p
   return [...messages].sort((a, b) => a.pos - b.pos).flatMap(m => (m.role === 'agent' ? [{ id: m.id, part: m.part, trace: m.trace }] : []))
 }
 
+/**
+ * The run's messages after its newest page was read again: that page as it is now, then whatever else was already read
+ * (older pages). A message keeps one place by its id, so a report that stood in for a run still going is replaced by the
+ * run's own when it ends.
+ */
+export function withNewestPage(read: readonly StoredMessage[], newest: readonly StoredMessage[]): StoredMessage[] {
+  const ids = new Set(newest.map(m => m.id))
+  return [...newest, ...read.filter(m => !ids.has(m.id))]
+}
+
 /** A send's quote is at most this long (the send contract's `quote`). */
 export const QUOTE_MAX = 4000
 

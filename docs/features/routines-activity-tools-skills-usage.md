@@ -107,7 +107,23 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a
             viewer who may read that run; every run's end keeps its duration; the store check and other pack routines
             keep their own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
-            the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
+            the built-in check's run always opens with a report: its turn answers with Today's cards (a structured
+            result), so its chat holds no report of its own, and the run's end writes one in fixed words from what it
+            stored (`routine_slots.report_text`, shared/check-report.ts): "I checked Shopify and Stripe and found 3
+            things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
+            tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
+            figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
+            "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
+            finished, so nothing from it was saved.", with the source it was reading; a result that couldn't be used; no
+            store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
+            words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
+            search finds it); a check that ended before reports were kept gets the same words at read time from its
+            summary, failure and step ("This check ran before reports listed each card, so they aren't listed here."),
+            a check still going reads "This check is still running. Its report shows here when it finishes." and the
+            open run reads its newest page again when Routines change, so the report shows once it ends; a card's own
+            words print as plain text in the report, never as markdown;
+            the demo's sample runs each carry the report they wrote (a morning check's is worded by the same function
+            from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
             can read neither the open question nor how it ended); a run's saved picture has no Open and enlarges inline
@@ -117,7 +133,12 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
-  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/api/routine-run-report.test.ts (the
+            check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
+            a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
+            shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
+            server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
+            server/migrations/0915.test.ts, server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
@@ -126,7 +147,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
-            by run); a run older than the 20 Last runs opens without its meta line
+            by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
+            were kept says how many cards it found, not which
 
 Routines: links to a routine and a run (Wave 4)
   Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",

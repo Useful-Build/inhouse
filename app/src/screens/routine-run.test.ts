@@ -5,7 +5,8 @@ import { describe, expect, test } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../shared/testing/prop-runs'
 import type { MessagePart, StoredMessage } from '../agent/types'
-import { QUOTE_MAX, reportParts, reportQuote } from './routine-run'
+import { checkReport } from '../../shared/check-report'
+import { QUOTE_MAX, reportParts, reportQuote, withNewestPage } from './routine-run'
 
 const at = { iso: new Date(0).toISOString(), ms: 0 }
 const where = (pos: number) => ({ turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos, at })
@@ -18,7 +19,28 @@ describe('reportParts', () => {
   })
 })
 
+describe('withNewestPage', () => {
+  test("the newest page as it is now, a message replaced by its id, and the older pages read so far kept", () => {
+    const running: StoredMessage = { ...agentSaid(1, 'This check is still running.'), id: 'rc_x.report' }
+    const report: StoredMessage = { ...agentSaid(1, 'I checked Shopify. Nothing needs you today.'), id: 'rc_x.report' }
+    const older = agentSaid(0, 'from an older page')
+    const merged = withNewestPage([running, prompt, older], [report, prompt])
+    expect(merged.map(m => m.id)).toEqual(['rc_x.report', 'u0', 'a0'])
+    expect(reportParts(merged).map(p => (p.part.type === 'text' ? p.part.text : ''))).toEqual(['from an older page', 'I checked Shopify. Nothing needs you today.'])
+  })
+})
+
 describe('reportQuote', () => {
+  test("a store check's fullest report still fits a quote, cut at a word", () => {
+    const cards = Array.from({ length: 15 }, (_, i) => ({ title: `${i} ${'t'.repeat(117)}`, sub: 'sub words '.repeat(20).trim(), next: 'next words '.repeat(12).trim() }))
+    const text = checkReport({ state: 'result', cards, checked: ['Shopify', 'Stripe'], unread: ['refunds'] })
+    expect(text.length).toBeGreaterThan(QUOTE_MAX)
+    const q = reportQuote([{ part: { type: 'text', text } }])
+    expect(q.length).toBeLessThanOrEqual(QUOTE_MAX)
+    expect(q.endsWith('…')).toBe(true)
+    expect(text.startsWith(q.slice(0, -1))).toBe(true)
+  })
+
   test('the text parts joined, a table left out, and nothing when the run wrote no words', () => {
     const table = { part: { type: 'table', table: { title: 'Stock', summary: '1 low', rows: [] } } as unknown as MessagePart }
     expect(reportQuote([...reportParts([agentSaid(1, ' Two items are low. '), agentSaid(2, 'Reorder the pack.')]), table])).toBe('Two items are low.\n\nReorder the pack.')

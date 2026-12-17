@@ -465,8 +465,9 @@ export class MockAgentRecords extends MockAgentCore {
     return { runs }
   }
   /**
-   * Route 175's answer from the sample data: the report the run wrote as its chat's one message, the files it saved and
-   * the approvals it asked for as they stand now. Only a run route 86 lists.
+   * Route 175's answer from the sample data: the report the run wrote as its chat's one message (a morning check's in the
+   * product's own fixed words, run-report.ts), the files it saved and the approvals it asked for as they stand now. Only
+   * a run route 86 lists.
    */
   async routineRunChat(id: string, chatId: string): Promise<RoutineRunChat> {
     const run = (await this.routineRunHistory(id)).runs.find(x => x.chatId === chatId)
@@ -475,8 +476,9 @@ export class MockAgentRecords extends MockAgentCore {
     if (!run || report === undefined) return this.rejected(NOT_FOUND, "This run isn't here any more.", false)
     const key = chatId.slice(3).replace(/[^A-Za-z0-9]/g, '').padEnd(22, '0').slice(0, 22)
     const turnId = `t_${key}`
+    const { runReportText } = await import('./run-report')
     return {
-      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: report.text }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
+      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: runReportText(`the run "${chatId}"`, report, problemOf) }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
       files: (report.files ?? []).map(fileId => {
         const f = demoFile(fileId)
         if (!f) throw new Error(`Sample data: the run "${chatId}" saved "${fileId}", which isn't one of the demo's files.`)

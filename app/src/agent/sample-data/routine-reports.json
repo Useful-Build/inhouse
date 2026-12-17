@@ -1,14 +1,88 @@
 {
-  "note": "What each sample run in routines.json wrote, by its chat id (the routine's name and the run's place in the list), with the files it saved (demo-files.ts ids). In its own chunk, read when a run is opened. Every run has one, except a run only its maker reads.",
+  "note": "What each sample run in routines.json wrote, by its chat id (the routine's name and the run's place in the list), with the files it saved (demo-files.ts ids). In its own chunk, read when a run is opened. Every run has one, except a run only its maker reads. A morning check's is `check`: the facts its report is worded from (shared/check-report.ts, as the product words a real run's), its cards by a sample problem's id or in full.",
   "reports": {
     "rc_morning-check-0": {
-      "text": "I read Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both."
+      "check": {
+        "checked": [
+          "Shopify",
+          "Amazon",
+          "ShipBob",
+          "Xero",
+          "Gorgias",
+          "Meta Ads"
+        ],
+        "cards": [
+          "oversell",
+          "stock",
+          "payout",
+          "po",
+          "returns",
+          "stuck"
+        ]
+      }
     },
     "rc_morning-check-1": {
-      "text": "I read every tool and found 3 things for Today.\n\n- **Ridge 30L Pack** runs out in 12 days.\n- **PO-1187** from Kestrel is 3 days late.\n- **6 returns** are back at ShipBob but not restocked.\n\nNothing is urgent yet. The pack is the one to watch.\n\nFrom Monday this check runs at 7:30 AM every day, and three more times on weekdays."
+      "check": {
+        "checked": [
+          "Shopify",
+          "Amazon",
+          "ShipBob",
+          "Xero",
+          "Gorgias",
+          "Meta Ads"
+        ],
+        "cards": [
+          {
+            "title": "Ridge 30L Pack runs out in 12 days",
+            "sub": "250 left, selling 21 a day. Kestrel needs 14 days to deliver.",
+            "next": "plan a reorder from Kestrel Supply this week"
+          },
+          {
+            "title": "PO-1187 from Kestrel is 3 days late",
+            "sub": "420 Summit Fleece, promised for Nov 10.",
+            "next": "ask Kestrel for a new ship date"
+          },
+          {
+            "title": "6 returns are not restocked",
+            "sub": "Back at ShipBob 3+ days, still unavailable on Shopify.",
+            "next": "restock the 6 units on Shopify"
+          }
+        ]
+      }
     },
     "rc_morning-check-2": {
-      "text": "I read every tool and found 4 things for Today.\n\n- **Ridge 30L Pack** runs out in 13 days.\n- **PO-1187** from Kestrel is 2 days late.\n- **4 returns** are back at ShipBob but not restocked.\n- **Order #4790** has no tracking after 2 days."
+      "check": {
+        "checked": [
+          "Shopify",
+          "Amazon",
+          "ShipBob",
+          "Xero",
+          "Gorgias",
+          "Meta Ads"
+        ],
+        "cards": [
+          {
+            "title": "Ridge 30L Pack runs out in 13 days",
+            "sub": "270 left, selling 21 a day. Kestrel needs 14 days to deliver.",
+            "next": "plan a reorder from Kestrel Supply this week"
+          },
+          {
+            "title": "PO-1187 from Kestrel is 2 days late",
+            "sub": "420 Summit Fleece, promised for Nov 10.",
+            "next": "ask Kestrel for a new ship date"
+          },
+          {
+            "title": "4 returns are not restocked",
+            "sub": "Back at ShipBob 3+ days, still unavailable on Shopify.",
+            "next": "restock the 4 units on Shopify"
+          },
+          {
+            "title": "Order #4790 has no tracking after 2 days",
+            "sub": "Paid Tuesday, no label yet at ShipBob.",
+            "next": "ask the team to check the order at ShipBob"
+          }
+        ]
+      }
     },
     "rc_monday-reorder-list-0": {
       "text": "Only one product is under 21 days of stock this week.\n\n| Product | In stock | Sells a day | Days left |\n|---|---|---|---|\n| Ridge 30L Pack | 180 | 20 | 9 |\n\nI'd reorder 600 from Kestrel, about 30 days of cover. Everything else has more than 21 days left."

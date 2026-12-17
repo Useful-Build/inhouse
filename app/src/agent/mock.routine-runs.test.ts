@@ -11,6 +11,7 @@
 //  8. a run that saved files or drafted an approval opens without them, or its approval's status isn't Approvals' own.
 import { describe, expect, test, vi } from 'vitest'
 import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines'
+import { plainWords } from '../../shared/check-report'
 import { SCENARIOS } from './types'
 
 const store = new Map<string, string>()
@@ -139,15 +140,35 @@ describe('the demo: a routine\'s runs', () => {
       for (const p of cards) {
         const { messages } = RoutineRunChatSchema.parse(await agent.routineRunChat(MORNING, p.runChatId!))
         const part = messages[0]!.role === 'agent' ? messages[0]!.part : undefined
-        // The report is about that card: it names its order, product or supplier order, or the count it is about.
+        // The report names that card as Today does: its title, then its next step, in the product's fixed words.
         const said = part?.type === 'text' ? part.text : ''
-        const named = ({ oversell: 'Trail Shell Jacket', stock: 'Ridge 30L', po: 'PO-1187', dispute: 'chargeback on #1042', unshipped: '8 paid orders', negative: 'Trail Rain Jacket', runout: 'Canvas Day Pack', openreturns: '11 returns', refunds: 'Summit Fleece' } as Record<string, string>)[p.id]
-        expect(named, p.id).toBeDefined()
-        expect(said, `${scenario} ${p.id}`).toContain(named)
+        expect(said, `${scenario} ${p.id}`).toContain(`- **${plainWords(p.title)}**`)
+        expect(said, `${scenario} ${p.id}`).toContain(`  Next: ${plainWords(p.next)}`)
         opened++
       }
     }
     expect(opened).toBeGreaterThan(15)
+  })
+
+  test("a check's report is the product's fixed words for the same facts: a running check, a stopped one, a clear day with a tool unread", async () => {
+    const agent = fresh()
+    await agent.preload()
+    const reports = async (scenario: (typeof SCENARIOS)[number]) => {
+      agent.setDemo({ scenario })
+      const out: string[] = []
+      for (const run of (await agent.routineRunHistory(MORNING)).runs) {
+        const m = (await agent.routineRunChat(MORNING, run.chatId!)).messages[0]!
+        out.push(m.role === 'agent' && m.part.type === 'text' ? m.part.text : '')
+      }
+      return out
+    }
+    expect((await reports('Checking now'))[0]).toBe('This check is still running. Its report shows here when it finishes.')
+    expect((await reports('Check failed'))[0]).toBe('This check stopped before it finished, so nothing from it was saved.\n\nIt stopped while reading ShipBob shipments.\n\nCards from earlier checks stay on Today.')
+    const quiet = (await reports('Quiet day'))[0]!
+    expect(quiet.startsWith("I checked Shopify, Stripe, Gorgias, ShipBob, Loop and Triple Whale. Nothing I read needs you today.\n\nI couldn't read:\n- Klaviyo: needs someone to sign in again\n\n")).toBe(true)
+    expect(quiet).toContain('Worth a look:\n- What drove the 12.4% change in sales this week? $18,420 this week against $16,390 last week.')
+    expect((await reports('Partly checked'))[0]).toContain("I couldn't read:\n- Stripe\n\n")
+    expect((await reports('Normal'))[0]!.split('\n')[0]).toBe('I checked Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.')
   })
 
   test('the built-in check runs four times a day on weekdays; a scenario with its own check lists that day\'s runs', async () => {

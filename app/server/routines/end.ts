@@ -72,11 +72,11 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       `UPDATE routine_slots SET state = 'ended', run_id = COALESCE(run_id, ?), turn_id = COALESCE(turn_id, ?), outcome = ?,
           failure = ?, result_text = ?, ended_at_ms = COALESCE(ended_at_ms, ?),
           duration_ms = COALESCE(duration_ms, MAX(0, ? - COALESCE(started_at_ms, claimed_at_ms))), summary_text = ?, quiet = ?,
-          failed_step = ?, read_areas_json = ?, skipped_tools_json = ?
+          failed_step = ?, read_areas_json = ?, skipped_tools_json = ?, report_text = ?
         WHERE slot_key = ? AND state <> 'ended'`,
     ).bind(
       end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0,
-      out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, slotKey,
+      out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, out.report ?? null, slotKey,
     ),
     // 2. The result handler's own statements.
     ...out.statements,
