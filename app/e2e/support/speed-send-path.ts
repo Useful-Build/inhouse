@@ -24,18 +24,20 @@ export interface Budget { p50: number; worst: number }
  * The budgets, per scenario, in ms. S2 to S4 are from two runs on 2026-12-17 after the hub's objects moved beside the
  * database and a session started ahead began taking the tool lists read at its start-up (edge reads 210 ms in one run's
  * data centre and 66 ms in the other's): the worse of the two, its median and its worst run each times 1.5 and rounded
- * up to 50 ms, since two runs is a thin base. The re-checks cost 1 to 5 ms there, so they get 50 ms for the median and
+ * up to 50 ms, since two runs is a thin base. `prompt_ms` is the same work in every scenario (63 to 89 ms medians, one
+ * run of 171 among them), so it has one budget for all five. The re-checks cost 1 to 5 ms there, so they get 50 ms for the median and
  * 100 for the worst run: far under the 400 ms a list read costs. `ready_after_restore_ms` is budgeted only where no
  * server connects (S3); a fresh start's connects swung from 1.0 to 2.7 s between the two runs. S1's `start_ms` is from
  * the first run on house-shaped connections (2026-12-11); its worst run broke that budget in both runs of 2026-12-17.
  * A change that makes a number faster tightens its budget, from its own run; raising one is a reviewed edit that says why.
  */
+const PROMPT: Budget = { p50: 150, worst: 300 }
 export const SEND_BUDGETS: Readonly<Record<string, Partial<Record<Budgeted, Budget>>>> = {
-  'S1': { prompt_ms: { p50: 150, worst: 150 }, start_ms: { p50: 5800, worst: 6650 } },
-  'S2-spare': { prompt_ms: { p50: 150, worst: 150 }, spare_recheck_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 350 } },
-  'S2-fresh': { prompt_ms: { p50: 150, worst: 250 }, start_ms: { p50: 400, worst: 500 } },
-  'S3': { prompt_ms: { p50: 150, worst: 300 }, kept_recheck_ms: { p50: 50, worst: 100 }, ready_after_restore_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 400 } },
-  'S4': { prompt_ms: { p50: 150, worst: 250 }, start_ms: { p50: 400, worst: 550 } },
+  'S1': { prompt_ms: PROMPT, start_ms: { p50: 5800, worst: 6650 } },
+  'S2-spare': { prompt_ms: PROMPT, spare_recheck_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 350 } },
+  'S2-fresh': { prompt_ms: PROMPT, start_ms: { p50: 400, worst: 500 } },
+  'S3': { prompt_ms: PROMPT, kept_recheck_ms: { p50: 50, worst: 100 }, ready_after_restore_ms: { p50: 50, worst: 100 }, start_ms: { p50: 250, worst: 400 } },
+  'S4': { prompt_ms: PROMPT, start_ms: { p50: 400, worst: 550 } },
 }
 
 /** One run's send path from the bench's metrics of it (`sendMetrics`); a number the run lacks is left out. */

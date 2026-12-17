@@ -2,8 +2,8 @@
 // no approval card; any card is answered No at the end. One new task per run (speed-tool.js@1, @2).
 // qa-interval: 1000
 // qa-include: lib/speed-probe.js
-// A 35 s gap first: the session started ahead of a new task counts one task opened per person every 30 s.
-await new Promise((r) => setTimeout(r, 35000));
+// A 35 s wait first: the session started ahead of a new task counts one task opened per person every 30 s.
+// qa-gap: 35000
 let pg = null;
 try {
   pg = await qa.open("__TARGET__/#/chats/new");
@@ -16,10 +16,8 @@ try {
     qa.note("settled, idle ms " + await settled(pg));
   });
   await qa.step("Send: a Shopify read in a new task", async () => {
-    await sendOnce(pg, "tool", "QA latency tool __ARG__: using Shopify, what is the order number of the latest order? Read only, change nothing. Answer in one short line.", 60000);
+    await sendOnce(pg, "tool-__ARG__", "tool", "QA latency tool __ARG__: using Shopify, what is the order number of the latest order? Read only, change nothing. Answer in one short line.", 60000);
     await qa.check("No approval card for a read", async () => !(await card.count()));
-    await qa.hold(2500);
-    await dump(pg, "tool-__ARG__");
     await qa.check("The probe saw the chat socket", async () => (await pg.evaluate(() => window.__lat.hooked)) > 0);
   });
 } finally {

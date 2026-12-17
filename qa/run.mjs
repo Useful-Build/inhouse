@@ -8,7 +8,9 @@
 // into a temp copy; `flow.js@Klaviyo` also fills `__ARG__` with "Klaviyo". The origin is scrubbed
 // from what this prints (report.md keeps it; it stays local). A flow can ask for a slower frame
 // interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow. A flow can
-// put a shared file in front of itself with a `// qa-include: <path under qa/>` line.
+// put a shared file in front of itself with a `// qa-include: <path under qa/>` line, and ask for
+// a wait before it is filmed with a `// qa-gap: <ms>` line (the wait is ours, outside the time
+// Aside gives a flow's script).
 // A run with a speed bench flow (house/speed-*.js) ends with qa/speed-check.mjs on its run folder:
 // the sends' times against qa/speed-budgets.json.
 // live-qa needs Aside on Wasim's Mac: this never runs on a fleet or cloud runner.
@@ -71,7 +73,7 @@ const flows = picks.flatMap((p) => Object.hasOwn(BATCHES, p) ? BATCHES[p].map((f
   const include = /^\/\/ qa-include: ([\w./-]+)$/m.exec(src)?.[1];
   const shared = include === undefined ? "" : path.join(HERE, include);
   if (shared && (path.relative(HERE, shared).startsWith("..") || !fs.existsSync(shared))) usage(`${path.basename(file)} includes ${include}, which isn't a file under qa/`);
-  return { file, arg, src: (shared ? fs.readFileSync(shared, "utf8") : "") + src, own: /^\/\/ qa-interval: (\d+)$/m.exec(src)?.[1], name: path.basename(file, ".js") + (arg ? "-" + arg.replace(/[^\w.-]+/g, "-") : "") };
+  return { file, arg, src: (shared ? fs.readFileSync(shared, "utf8") : "") + src, own: /^\/\/ qa-interval: (\d+)$/m.exec(src)?.[1], gap: Number(/^\/\/ qa-gap: (\d+)$/m.exec(src)?.[1] ?? 0), name: path.basename(file, ".js") + (arg ? "-" + arg.replace(/[^\w.-]+/g, "-") : "") };
 });
 for (const s of ["qa-film.mjs", "qa-reel.mjs"]) if (!fs.existsSync(path.join(SKILL, s))) usage(`live-qa's ${s} not found in ${SKILL}`);
 
@@ -135,6 +137,7 @@ try {
     const copy = path.join(tmp, `${f.name}.js`);
     fs.writeFileSync(copy, body);
     console.log(`\n== ${f.name}`);
+    if (f.gap > 0) { console.log(`waiting ${Math.round(f.gap / 1000)} s before filming`); await new Promise((r) => setTimeout(r, f.gap)); }
     const status = await run("node", [path.join(SKILL, "qa-film.mjs"), "--run", runDir, "--name", f.name,
       ...(interval || f.own ? ["--interval", interval || f.own] : []), copy]);
     if (status === 64) { worst = 64; break; }
@@ -148,8 +151,11 @@ try {
 // qa-reel: 0 PASS, 1 FAIL/CRASHED/NO STEPS, 2 no frames, 3 render failed with the evidence intact.
 process.exitCode = worst === 64 ? 64 : reelStatus === 2 ? 2 : worst || (reelStatus !== 0 && reelStatus !== 3) ? 1 : reelStatus;
 // The speed bench's verdict on what was filmed: a failed bench fails the run, and an inconclusive one never passes it.
-if (worst !== 64 && reelStatus !== 2 && flows.some((f) => /^speed-/.test(path.basename(f.file)))) {
-  const bench = await run("node", [path.join(HERE, "speed-check.mjs"), runDir]);
+const speedFlows = flows.map((f) => path.basename(f.file)).filter((name) => /^speed-/.test(name));
+if (worst !== 64 && reelStatus !== 2 && speedFlows.length > 0) {
+  // The idle flow alone is judged on its own case: the batch's other cases have no sample in its run.
+  const idleOnly = speedFlows.every((name) => name === "speed-idle.js");
+  const bench = await run("node", [path.join(HERE, "speed-check.mjs"), ...(idleOnly ? ["--cases", "idle-resume"] : []), runDir]);
   if (bench === 3 && (process.exitCode === 0 || process.exitCode === 3)) process.exitCode = 5;
   else if (bench !== 0 && bench !== 3) process.exitCode = 1;
 }

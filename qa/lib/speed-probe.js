@@ -66,14 +66,22 @@ async function settled(pg, quiet = 2500, max = 25000) {
     await qa.hold(500);
   }
 }
-// One send: fill, click Send, wait for the answer to start and to finish.
-async function sendOnce(pg, label, text, finishMs = 60000) {
+// One send: fill, click Send, wait for the answer to start and to finish. Whatever happens, the probe's dump so far is
+// noted under `run` (the flow's label): a send that hangs, or a flow cut short after it, still leaves what was measured
+// for the judge, which takes the last dump of a label.
+async function sendOnce(pg, run, label, text, finishMs = 60000) {
   const box = pg.getByRole("textbox", { name: "Message Inhouse" });
   const stop = pg.getByRole("button", { name: "Stop" });
-  await qa.fill(box, text, { label: "Message" });
-  await lat(pg, "click:" + label);
-  await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-  await qa.waitFor(stop, "The answer starts (" + label + ")", { timeout: 25000 });
-  await qa.waitFor(stop, "The answer finished (" + label + ")", { state: "hidden", timeout: finishMs });
-  await lat(pg, "done:" + label);
+  try {
+    await qa.fill(box, text, { label: "Message" });
+    await lat(pg, "click:" + label);
+    await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
+    await qa.waitFor(stop, "The answer starts (" + label + ")", { timeout: 25000 });
+    await qa.waitFor(stop, "The answer finished (" + label + ")", { state: "hidden", timeout: finishMs });
+    await lat(pg, "done:" + label);
+    // The turn's end event (with its timing record) lands with the Stop button going, or just after.
+    await qa.hold(1000);
+  } finally {
+    await dump(pg, run);
+  }
 }

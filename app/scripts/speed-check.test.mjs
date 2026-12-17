@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { CASES, judge, propose, report, sendsOf, verdictOf } from '../../qa/speed-check.mjs'
+import { CASES, judge, propose, readEvents, report, sendsOf, verdictOf } from '../../qa/speed-check.mjs'
 
 /** A probe dump of one flow: each send pressed `gap` ms apart, its first words and its end as given. */
 function dump(sends, gap = 20_000) {
@@ -57,7 +57,7 @@ describe('the speed bench judge', () => {
     expect(r.status).toBe('FAIL')
     expect(r.samples.map(s => s.verdict)).toEqual([
       { fail: '2 tool servers connected again before the message went in' },
-      { fail: 'the session was ended and started again (tool_removed)' },
+      { fail: "the session was ended and started again (tool_removed): a tool list changed or couldn't be read since the task's last send" },
       null,
     ])
     // And on the numbers alone, had the path been the right one.
@@ -96,6 +96,11 @@ describe('the speed bench judge', () => {
     ['a session started ahead and not used', { send: 'new', first: 1900, timing: record(270, { user: 1, skills_write: 9, first_request: 420 }, { launch_differs: 'model' }, { prestart: 'started' }) }, "the session started ahead wasn't used (model)"],
     ['a follow-up on a fresh session', { send: 'warm1', first: 1400, timing: record(240, { user: 1, skills_write: 9, first_request: 70 }) }, "the task's session wasn't kept for its follow-up"],
     ['a tool read that called no tool', { send: 'tool-warm', first: 1400, timing: kept() }, 'the answer made no tool call'],
+    // A call with no result has no time: read as 0 ms it would be the fastest call of the night.
+    ['a tool call with no result', { send: 'tool-warm', first: 1400, timing: record(240, { user: 1, spawn: 2, first_request: 70 }, { reconnects: 0, tools: [{ at: 900, ms: 450 }, { at: 1500, ms: null }] }) }, 'a tool call had no result by the end of the turn'],
+    ['a timing record with no runner part', { send: 'warm1', first: 1400, timing: { start_ms: 240 } }, "the turn's timing record has no runner part"],
+    ['a turn that ended with no timing record', { send: 'warm1', first: 1400, timing: {} }, "the turn's timing record has no runner part"],
+    ['a timing record whose runner never asked the model', { send: 'warm1', first: 1400, timing: record(240, { user: 1, spawn: 2 }) }, "the turn's timing record has no runner part"],
     ['a turn that failed', { send: 'warm1', first: 1400, timing: kept(), outcome: 'failed' }, 'the turn ended failed'],
     ['a turn that never finished', { send: 'warm1', first: 1400 }, 'the turn never finished'],
     ['an answer with no words', { send: 'warm1', timing: kept() }, 'no words reached the page'],
@@ -112,6 +117,45 @@ describe('the speed bench judge', () => {
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 1400, timing: kept() }]))[0])).toEqual({ inconclusive: "the task's session was still kept: let it sit idle for 15 minutes" })
     const fresh = record(282, { user: 1, skills_write: 9, first_request: 2400 }, { spare_why: 'none' })
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: fresh }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (none)' })
+    // A resumed turn's record carries no word on the page's signal, so a missing session is never read as the bench's
+    // surroundings; a launch that differed is named.
+    const other = record(282, { user: 1, skills_write: 9, first_request: 2400 }, { spare_why: 'another_launch', launch_differs: 'model' })
+    expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: other }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (model)' })
+    const silent = record(282, { user: 1, skills_write: 9, first_request: 2400 })
+    expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: silent }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (no reason recorded)' })
+  })
+
+  test('a budgeted number that good samples lack breaks its budget: a build that stopped recording it never passes unseen', () => {
+    // A tool read whose calls carry no time is caught as a sample; here the judge is handed samples that lost a number.
+    const samples = samplesOf(good(), good()).map(s => (s.case === 'tool-follow-up' ? { ...s, tool_ms: null } : s))
+    const r = judge(samples, BUDGETS)
+    expect(r.cases.find(c => c.case === 'tool-follow-up').breaches).toEqual(['tool_ms is missing on 2 of 2 good samples'])
+    expect(r.status).toBe('FAIL')
+  })
+
+  test("the idle flow's own run is judged on the idle case alone: it passes or fails there, and its second send is listed, not judged", () => {
+    const resumed = record(282, { user: 1, spawn: 3, mcp_ready: 20, first_request: 150 }, { spare: true, reconnects: 0 })
+    const run = (first) => samplesOf(dump([{ send: 'idle', first, timing: resumed }, { send: 'warm-after-idle', first: 1400, timing: kept() }]))
+    // Judged as the whole batch, a run with these two sends alone can never be more than inconclusive.
+    expect(judge(run(1800), BUDGETS).status).toBe('INCONCLUSIVE')
+    const r = judge(run(1800), BUDGETS, ['idle-resume'])
+    expect(r.status).toBe('PASS')
+    expect(r.cases.map(c => [c.case, c.status, c.samples])).toEqual([['idle-resume', 'PASS', 1]])
+    expect(r.samples.map(s => s.send)).toEqual(['idle', 'warm-after-idle'])
+    expect(judge(run(3800), BUDGETS, ['idle-resume']).status).toBe('FAIL')
+  })
+
+  test("a run's events: the last dump a flow noted is the flow's, and each task id is kept", () => {
+    const note = text => JSON.stringify({ type: 'note', text })
+    const first = dump([{ send: 'new', first: 1900, timing: ahead() }])
+    const whole = dump([{ send: 'new', first: 1900, timing: ahead() }, { send: 'warm1', first: 1400, timing: kept() }])
+    const events = [
+      note('probe ok'), note(`LAT chat-1 ${JSON.stringify(first)}`), JSON.stringify({ type: 'step', text: 'LAT chat-9 {}' }), note(`LAT chat-1 ${JSON.stringify(whole)}`),
+      note('TASK abc123'), note(`LAT tool-1 ${JSON.stringify(first)}`), '',
+    ].join('\n')
+    const run = readEvents(events)
+    expect(run.tasks).toEqual(['abc123'])
+    expect(run.dumps.map(d => [d.label, sendsOf(d.dump).map(s => s.send)])).toEqual([['chat-1', ['new', 'warm1']], ['tool-1', ['new']]])
   })
 
   test('a run proposes budgets a quarter over its medians and half over its worst runs, to the next 50 ms', () => {

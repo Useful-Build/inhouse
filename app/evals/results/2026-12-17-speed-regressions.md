@@ -9,7 +9,7 @@ After the Speed 3 release (main `7d9d9e8`, on house since 2026-12-16 23:56 UTC),
 - **Cause found and fixed.** The hub read a long event-stream answer in time that grew with its length times its piece count. Klaviyo's tool list is one 5.7 MB event, so each background refresh of it held Klaviyo's connection object for 15 to 22 s of CPU. Every list that asked Klaviyo meanwhile hit the hub's 3 s deadline. Both regressions follow from that (below).
 - **On house, in the logs: fixed.** Klaviyo's refresh now costs 0.7 s of CPU at most (was 20.7 s), no list has been skipped for time since the release (24 were in the 2 h 44 min before it), and the slowest tool list a turn waited on took 164 ms (was 3,042 ms).
 - **On house, in the browser: not measured yet.** The house timing bench needs Wasim's sign-in to house in Aside, which had expired. The claim "a new chat's first message is back under 3 s on house" is therefore **inconclusive** until the bench runs. The command is at the end.
-- **One extra gain, proven on the sandbox bench.** A new chat that takes the session started ahead of it no longer reads its tool lists a second time: 365-565 ms became 1-5 ms.
+- **One extra gain, measured on the sandbox bench (one run a side).** A new chat that takes the session started ahead of it no longer reads its tool lists a second time: 365-565 ms became 1-5 ms.
 
 ## What ran
 
@@ -61,9 +61,9 @@ From the timing records of the slow turns (#2138's comments) and the logs:
 | Lists skipped at the 3 s deadline (`connection_read_skipped_timeout`) | 24 in 2 h 44 min | 0 |
 | Slowest `tools/list` a turn's runner waited on, smoke turn | 3,042 ms | 164 ms |
 | The hub's list fan-out, same turns | 3,000 ms (Klaviyo cut) | 46 to 307 ms |
-| `house-model-smoke`, whole answer | 13.1, 13.6, 17.3, 13.9 s | 18.6 s (first turn after the release), 12.4 s |
+| `house-model-smoke`, whole answer | 13.9 s (one run) | 18.6 s (first turn after the release), 12.4 s |
 
-The smoke's own time is a weak measure: its person gets no session started ahead, and most of its time is the container's start and the model. Its use here is that it makes a real turn whose lists show in the logs.
+The smoke's own time is a weak measure: its person gets no session started ahead, and most of its time is the container's start and the model (three older runs on earlier builds, 2026-11-21 and 2026-12-12, took 13.1, 13.6 and 17.3 s). Its use here is that it makes a real turn whose lists show in the logs.
 
 ### 4. The extra gain: a session started ahead takes its start-up's lists (sandbox bench)
 
@@ -71,7 +71,7 @@ New chat, short answer, the 6 of 8 runs in each bench that took the session star
 
 | | #2143's head | #2144's head |
 |---|---|---|
-| Tool re-check before the message goes in (`spawn`) | 365 to 565 ms, median 397 | 1 to 5 ms, median 2 |
+| Tool re-check before the message goes in (`spawn`) | 365 to 565 ms, median 410 | 1 to 5 ms, median 1.5 |
 | First request to the model (`first_request`) | 455 to 645 ms | 79 to 124 ms |
 | First words on the page | 1,324 to 1,525 ms | 650 to 704 ms |
 
