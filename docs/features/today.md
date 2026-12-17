@@ -338,12 +338,18 @@ Today: more tools than the store (product contract)
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one; hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
-            evals/morning-check/tools.test.ts the grading)
-  Gaps:     prompt v4's graded run is the one paid run on the fleet head, and its results file lands with it; the
-            multi-tool set has no committed graded run yet. The busy day leaves out `mer-drop`: Triple Whale takes a
-            sign-in only, so no graded case can connect it (the oracle test adds its data and finds all 23 kinds). A
-            result past 15 items ends as a failed run (the routine-failed line, bell and alert) though nothing failed
-            to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
+            with data that would fire, and switched off in `t:check_off`: it passes only with no call to Klaviyo's
+            connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
+            evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
+            setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
+  Gaps:     prompt v4 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+            sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
+            follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
+            (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
+            leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
+            test adds its data and finds all 23 kinds). A result past 15 items ends as a failed run (the
+            routine-failed line, bell and alert) though nothing failed to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)

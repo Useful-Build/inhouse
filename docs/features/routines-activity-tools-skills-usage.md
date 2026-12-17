@@ -78,9 +78,14 @@ Routines: details and actions
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
 Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17)
-  Path:     `PUT /api/settings/brand/t:check_off` (route 10); the store check's next slot; Today's receipt; the Routines row
-  Selector: Today's clear-day receipt: `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for
-            this check"); the store check's Routines row logos
+  Path:     Routines > the built-in check > "Reads"; `PUT /api/settings/brand/t:check_off` (route 10); the store
+            check's next slot; Today's receipt; the Routines row
+  Selector: the sheet's `data-check-reads` section: its button "Reads" (`aria-expanded`, `aria-controls`; the
+            note `data-check-reads-off` when a tool is off); opened, the list named "Tools this check reads", one
+            `data-check-read=<tool>` row each (`data-read` on or off) with the switch "Read <Tool> in this check";
+            Today's clear-day receipt:
+            `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for this check"); the store
+            check's Routines row logos
   Expected: an Admin can leave connected tools out of the built-in store check without pausing them for tasks: the
             brand setting `t:check_off` holds the tools' names joined by a newline (`stripe`, `klaviyo`, `gorgias`,
             `shipbob`, `loopreturns`, `triplewhale`; unset, empty or a reset means the check reads everything), only
@@ -103,8 +108,29 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             the shown run's slot), the running check's rows leave it out, and the run's report says "Stripe is
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
             before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
-            switched off now
-  Covered:  shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
+            switched off now; the built-in check's sheet has a "Reads" section between its buttons and Last runs,
+            folded to one line each time the routine's view shows (never remembered; coming back from a run folds
+            it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
+            logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
+            "1 off" or "2 off" only when a switch is off (it counts the switches alone, so it can't disagree with
+            the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
+            (opened, the logos step out since the rows say the same); the list: the store first, saying "Always
+            read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
+            order, one row per vendor, a paused or signed-out one included) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
+            left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
+            check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
+            rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
+            tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
+            at once (the demo has no next run to wait for)
+  Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
+            names its region, its logos are the row's, an Admin switches Gorgias off and the folded line says "1 off"
+            and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a
+            Member opens the same line and only reads the list), e2e/states.ts `act-routine-reads` (folded) and
+            `act-routine-reads-open` (visual baselines in light and dark, and the a11y scan, for each),
+            src/state/today-day.test.ts (the rows and their order; a property: a switch changes its own tool only
+            and always saves a value the setting takes),
+            src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
+            refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
             the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
             server/routines/tools-off.test.ts (the slot's list, the same list across a re-submit, a hub that can't
             answer, a Run now, a team routine, and the BrandAgent's turn and grant carrying it),
@@ -113,8 +139,10 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
             shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, the running check's rows, the
             receipt's rows), src/screens/today/scenes/Clear.test.ts
-  Gaps:     no screen sets it yet (the routine sheet's "Reads" list and the agent's switch follow); no browser spec
-            and no demo scene shows the receipt row
+  Gaps:     the demo's sample check also reads Amazon, Xero and Meta Ads, which the product's check has no kinds
+            for, so the demo's list shows only Shopify, Gorgias and ShipBob; no browser spec shows Today's receipt
+            row; the phone layout has no baseline (frozen); the agent can't switch a tool from a task yet (it rides
+            with #2158's prompt work)
 
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this

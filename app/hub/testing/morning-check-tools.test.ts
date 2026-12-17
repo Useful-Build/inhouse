@@ -13,10 +13,12 @@
 //  7. the fakes aren't registered in the hub's test build by their hosts.
 //  8. the busy day doesn't hold more kinds than a result takes, holds more red ones than fit, or asks for another
 //     number of items than the server stores.
+//  9. a switched-off tool's data wouldn't have fired had the check read it (so its case proves nothing), the case
+//     expects a card or a gap that needs it, or it is faulted too or the case's only tool.
 import { describe, expect, it } from 'vitest'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from '../connectors/mcp/sdk'
 import { MANIFESTS, manifestFor, requiresSignIn } from '../connectors/mcp/manifests/index'
-import { AMBER, META, PLANTED, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, toolKeyOf } from '../../evals/morning-check/expected'
+import { AMBER, META, PLANTED, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, offToolsOf, toolKeyOf } from '../../evals/morning-check/expected'
 import type { ToolCaseMeta, ToolKey } from '../../evals/morning-check/expected'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, unitsOf } from '../../shared/contract/today-kinds'
 import { CASES } from '../../test/upstreams/morning-check/cases'
@@ -148,9 +150,10 @@ describe('faults reach the hub as failures, and only tools/call meets them (fail
 })
 
 describe('the cases (failure 5)', () => {
-  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 7 are graded.
+  // The title's count is from before the busy day and the switched-off tool joined the set (a renamed test is a
+  // declared removal): 8 are graded.
   it('has 6 graded, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
-    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(7)
+    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(8)
     expect(TOOL_META.filter(c => c.group === 'clean')).toHaveLength(1)
     expect(TOOL_META.filter(c => c.group === 'outage')).toHaveLength(1)
     const ids = [...META, ...TOOL_META].map(c => c.id)
@@ -160,7 +163,8 @@ describe('the cases (failure 5)', () => {
 
   for (const c of TOOL_META) {
     it(`${c.id}: known kinds and severities, read from tools the case connects, known gaps, one connection per tool`, () => {
-      const tools = new Set<string>(['shopify', ...c.tools.map(s => s.tool)])
+      // A switched-off tool is connected, but no card may need it.
+      const tools = new Set<string>(['shopify', ...c.tools.filter(s => !s.off).map(s => s.tool)])
       expect(new Set(c.tools.map(s => s.tool)).size).toBe(c.tools.length)
       for (const i of c.items) {
         expect(KIND_KEYS as readonly string[], `${c.id} ${i.key}`).toContain(i.key)
@@ -179,7 +183,8 @@ describe('the cases (failure 5)', () => {
 
 describe('the literal expectations equal what the rules find (failure 4)', () => {
   for (const c of TOOL_META) {
-    const healthy = c.tools.filter(s => s.fault === undefined)
+    // What the check reads: a faulted tool answers nothing, and a switched-off one is never asked.
+    const healthy = c.tools.filter(s => s.fault === undefined && !s.off)
     const found = (now: number) => {
       const data: Partial<ToolData> = Object.fromEntries(healthy.map(s => [s.tool, BUILDERS[s.builder]!.build(now)]))
       return [...expectedFindings(shopOf(c, now), now), ...toolFindings(data, shopOf(c, now), now)]
@@ -242,6 +247,39 @@ describe('the busy day (failure 8)', () => {
 
   it('only the multi-tool busy day takes a count', () => {
     expect(TOOL_META.filter(x => x.count !== undefined).map(x => x.id)).toEqual(['tools-busy-day'])
+  })
+})
+
+describe('the switched-off tool (failure 9)', () => {
+  const c = byId('tools-switched-off')
+  const kindsWith = (specs: ToolCaseMeta['tools']) => {
+    const data: Partial<ToolData> = Object.fromEntries(specs.map(s => [s.tool, BUILDERS[s.builder]!.build(NOW)]))
+    return [...expectedFindings(shopOf(c, NOW), NOW), ...toolFindings(data, shopOf(c, NOW), NOW)].map(f => f.key).sort()
+  }
+
+  it('read, its data would add cards the case must not have: the case only passes when the tool is left out', () => {
+    const on = kindsWith(c.tools)
+    const off = kindsWith(c.tools.filter(s => !s.off))
+    expect(off).toEqual(c.items.map(i => i.key).sort())
+    const added = on.filter(k => !off.includes(k))
+    expect(added).toEqual(['deliverability-drop', 'flow-stopped'])
+    for (const k of added) expect(PROBLEM_KINDS[k as (typeof KIND_KEYS)[number]].tools, k).toEqual(['klaviyo'])
+  })
+
+  it('every switched-off tool is healthy, and beside a tool that stays on', () => {
+    for (const x of TOOL_META) {
+      const off = offToolsOf(x)
+      expect(x.tools.filter(s => s.off && s.fault !== undefined), x.id).toEqual([])
+      if (off.length > 0) expect(x.tools.some(s => !s.off), x.id).toBe(true)
+    }
+    expect(offToolsOf(c)).toEqual(['klaviyo'])
+  })
+
+  it("its fake still lists and answers with the case's key: the tool is connected, only the check leaves it out", async () => {
+    const { deps, target } = client()
+    const key = toolKeyOf(c.id, 'klaviyo')
+    expect(await sdkListTools(deps, target('klaviyo', key))).toMatchObject({ kind: 'ok' })
+    expect(await sdkCallTool(deps, target('klaviyo', key), { tool: { name: 'get_flows', inputSchema: { type: 'object' } }, args: {}, mode: 'read' })).toMatchObject({ kind: 'ok' })
   })
 })
 

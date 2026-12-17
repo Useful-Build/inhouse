@@ -5,8 +5,8 @@ import type { RoutineDef } from '../agent'
 import type { ClockTime, Instant, RoutineHistoryRun } from '../agent/types'
 import { daysBefore, fmtClock, fmtTime, fmtWeekday } from '../lib/format'
 import { display } from '../state/display'
-import { firstName, lastRunLine, routineRunLines, whenOf } from '../state/derive'
-import type { RoutineRunLine } from '../state/derive'
+import { firstName, lastRunLine, morningReadTools, routineRunLines, whenOf } from '../state/derive'
+import type { Ctx, RoutineRunLine } from '../state/derive'
 import { RUN_OUTCOME } from './routine-run'
 
 /** A routine as the page lists it: its id (the agent's), whether the demo's stage has it, and whether it is switched on. */
@@ -48,6 +48,26 @@ export function scheduleChip(r: Pick<RoutineDef, 'freq' | 'day' | 'time' | 'time
 
 /** A routine's status word: its own switch, unless the whole agent is paused. Never "Always on". */
 export const statusWord = (on: boolean, paused: boolean): 'On' | 'Off' | 'Paused' => (!on ? 'Off' : paused ? 'Paused' : 'On')
+
+/**
+ * The tools a routine uses, for its row's logos and count: a built-in check's connected ones, else its last run's. The
+ * check's sheet draws its folded "Reads" line from the same list, so the two can't show different tools.
+ */
+export const toolsOf = (ctx: Ctx, r: RoutineDef): { keys: string[]; names: string[]; logos: string[] } => {
+  const keys: string[] = []
+  const names: string[] = []
+  const logos: string[] = []
+  for (const key of r.builtIn ? morningReadTools(ctx) : r.last?.tools ?? []) {
+    const d = ctx.data.tools.details[key]
+    const name = key === 'slack' ? 'Slack' : d?.name
+    if (name === undefined) continue
+    const logo = key === 'slack' ? 'slack' : d === undefined ? null : d.connection === undefined ? key : d.connection.logo ?? null
+    keys.push(key)
+    names.push(name)
+    if (logo !== null) logos.push(logo)
+  }
+  return { keys, names, logos }
+}
 
 /**
  * What a routine does: what its last finished run changed or that it drafts for approval; a built-in check never does.
