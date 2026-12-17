@@ -8,7 +8,15 @@
 // (`preview_url`) and the full file (`full_url`). Each is a presigned address on the storage host below that stops
 // working two hours on and needs no sign-in. Read from a real run on 2026-12-17: `ads_studio_run_progress` carried
 // them; `ads_studio_get_run` had no picture that time and is named for the same key, as it answers for the same run.
-// Only the full file is saved. A tool or a host not named here saves nothing.
+// Only the full file is saved.
+//
+// Plain Generate Image and Generate Video (writes that start a job) answer on three other reads, read from a real image
+// and video run on house on 2026-12-17: `show_generations` lists the account's latest generations
+// (`structuredContent.items[]`), `job_status` answers for one job (`structuredContent.generation`), each item with
+// `results.rawUrl`, and `jobs_wait` answers `jobs[]`, each with `result_url`. Every item has its own `status`, and only
+// a `completed` one is a file: a queued, running or failed job saves nothing and its address is never fetched. These
+// files are on a CDN host, one address per generation with no query and no expiry, so there's no thumbnail to skip.
+// A tool or a host not named here saves nothing.
 import type { McpManifest } from './types'
 
 export const HIGGSFIELD_MANIFEST: McpManifest = {
@@ -20,9 +28,17 @@ export const HIGGSFIELD_MANIFEST: McpManifest = {
   // `docs.higgsfield.ai` and the endpoint's host are not the app, so not listed.
   linkHosts: ['higgsfield.ai'],
   tools: {},
-  mediaHosts: ['prod-ai-cmo.s3.amazonaws.com'],
+  mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
   mediaFields: {
     ads_studio_run_progress: ['full_url'],
     ads_studio_get_run: ['full_url'],
+    show_generations: ['rawUrl'],
+    job_status: ['rawUrl'],
+    jobs_wait: ['result_url'],
+  },
+  mediaDone: {
+    show_generations: 'completed',
+    job_status: 'completed',
+    jobs_wait: 'completed',
   },
 }

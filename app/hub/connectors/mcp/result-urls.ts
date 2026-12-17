@@ -13,7 +13,9 @@
 // embedded resource's text, or anything in an answer the tool marked as an error.
 //
 // Each address comes with the fields it sat under: a server gives one picture several ways (a thumbnail, a preview, the
-// full file) and only the field's name tells them apart, so the media save (connections/media.ts) needs it.
+// full file) and only the field's name tells them apart, so the media save (connections/media.ts) needs it. Each place
+// also carries the `status` of the nearest object around it that has one (a job's or a generation's own state), so a
+// job still queued or one that failed can be told from a finished one.
 //
 // This says only where an address may come from. Which ones qualify (hosts, fields, shape, how many) is each caller's own
 // rule.
@@ -23,8 +25,14 @@ const MAX_NESTED_JSON = 4
 /** The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. */
 export const RESULT_URLS_MAX = 256
 
-/** One address and every field that held it whole (a list's items take the list's field; a resource link's is `uri`). */
-export type ResultUrl = { url: string; fields: string[] }
+/**
+ * One place an address sat whole: its field (a list's items take the list's field; a resource link's is `uri`; null at a
+ * list's root), and the `status` of the nearest object around it that has its own `status` member: that string, or null
+ * when the member is something else or no object around it has one.
+ */
+export type UrlPlace = { field: string | null; status: string | null }
+/** One address and every distinct place it sat. */
+export type ResultUrl = { url: string; places: UrlPlace[] }
 
 const ADDRESS = /^https:\/\/\S+$/
 
@@ -45,28 +53,31 @@ export function resultUrls(raw: unknown): ResultUrl[] {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return []
   const result = raw as { content?: unknown; structuredContent?: unknown; isError?: unknown }
   if (result.isError === true) return []
-  const found = new Map<string, Set<string>>()
-  const add = (url: string, field: string | null) => {
-    const fields = found.get(url) ?? new Set<string>()
-    if (field !== null) fields.add(field)
-    found.set(url, fields)
+  const found = new Map<string, Map<string, UrlPlace>>()
+  const add = (url: string, place: UrlPlace) => {
+    const places = found.get(url) ?? new Map<string, UrlPlace>()
+    places.set(JSON.stringify([place.field, place.status]), place)
+    found.set(url, places)
   }
   // A stack of our own, not recursion: an answer nested thousands deep must not overflow the call stack.
   const walk = (root: unknown, depth: number): void => {
-    const stack: { value: unknown; depth: number; field: string | null }[] = [{ value: root, depth, field: null }]
+    const stack: { value: unknown; depth: number; field: string | null; status: string | null }[] = [{ value: root, depth, field: null, status: null }]
     while (stack.length > 0 && found.size < RESULT_URLS_MAX) {
-      const { value, depth: d, field } = stack.pop()!
+      const { value, depth: d, field, status } = stack.pop()!
       if (typeof value === 'string') {
         const t = value.trim()
-        if (ADDRESS.test(t)) add(t, field)
+        if (ADDRESS.test(t)) add(t, { field, status })
         else if (d < MAX_NESTED_JSON) {
           const inner = jsonContainer(t)
-          if (inner !== undefined) stack.push({ value: inner, depth: d + 1, field })
+          if (inner !== undefined) stack.push({ value: inner, depth: d + 1, field, status })
         }
       } else if (typeof value === 'object' && value !== null) {
+        // An object with a `status` of its own is the nearest one for everything inside it.
+        const own = !Array.isArray(value) && Object.hasOwn(value, 'status') ? (value as { status: unknown }).status : undefined
+        const inside = own === undefined ? status : typeof own === 'string' ? own : null
         // Pushed in reverse, so the leaves come off in the answer's own order.
         const children = Array.isArray(value) ? value.map((v: unknown) => [field, v] as const) : Object.entries(value)
-        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i]![1], depth: d, field: children[i]![0] })
+        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i]![1], depth: d, field: children[i]![0], status: inside })
       }
     }
   }
@@ -74,7 +85,7 @@ export function resultUrls(raw: unknown): ResultUrl[] {
     for (const part of result.content as unknown[]) {
       if (typeof part !== 'object' || part === null) continue
       const p = part as { type?: unknown; text?: unknown; uri?: unknown }
-      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) add(p.uri.trim(), 'uri')
+      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) add(p.uri.trim(), { field: 'uri', status: null })
       // A text part is read only as the JSON it wholly is: prose with an address in it gives nothing.
       else if (p.type === 'text' && typeof p.text === 'string') {
         const whole = jsonContainer(p.text)
@@ -84,5 +95,5 @@ export function resultUrls(raw: unknown): ResultUrl[] {
   }
   const sc = result.structuredContent
   if (typeof sc === 'object' && sc !== null) walk(sc, 0)
-  return [...found].slice(0, RESULT_URLS_MAX).map(([url, fields]) => ({ url, fields: [...fields] }))
+  return [...found].slice(0, RESULT_URLS_MAX).map(([url, places]) => ({ url, places: [...places.values()] }))
 }

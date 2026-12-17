@@ -35,7 +35,7 @@ const planted = fc.letrec<{ tree: { v: unknown; found: Plant[] } }>(tie => ({
 
 /** Each (field, address) once, without order: a JS object moves integer-like keys ahead of the rest. */
 const pairs = (found: Plant[]) => [...new Set(found.map(p => JSON.stringify(p)))].sort()
-const read = (raw: unknown) => pairs(resultUrls(raw).flatMap(u => u.fields.map((f): Plant => [f, u.url])))
+const read = (raw: unknown) => pairs(resultUrls(raw).flatMap(u => u.places.flatMap((p): Plant[] => (p.field === null ? [] : [[p.field, u.url]]))))
 
 describe('resultUrls: properties', () => {
   it.prop([planted])('finds exactly the whole-value addresses, each under the fields that hold it (failures 1 to 3)', ({ v, found }) => {

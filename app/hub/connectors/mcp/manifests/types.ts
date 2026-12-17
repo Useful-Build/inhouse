@@ -113,6 +113,13 @@ export type McpManifest = {
    * saved. A read the review doesn't name saves nothing, as does a key it doesn't.
    */
   mediaFields?: Readonly<Record<string, readonly string[]>>
+  /**
+   * By the server's tool name (one `mediaFields` names): the `status` a finished job carries. On such a read an address
+   * counts only when the nearest object around it with a `status` of its own (the job or generation it belongs to)
+   * holds exactly this value; one queued, in progress or failed, or with no status at all, saves nothing and is never
+   * fetched. A read not named here takes its addresses whatever their status.
+   */
+  mediaDone?: Readonly<Record<string, string>>
 }
 
 /**

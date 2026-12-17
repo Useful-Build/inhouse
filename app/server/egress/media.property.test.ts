@@ -136,6 +136,23 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     expect(await nameOf(`https://${HOST}/files/abc`)).toMatch(/^studio-[0-9a-f]{10}$/)
   })
 
+  it('an address with no query that every listing repeats (a generations list) is saved once per chat, never once per read', async () => {
+    const cdn = 'cdn-files.studio.example'
+    const image = `https://${cdn}/user_x1/hf_20261217_223012_job-a.png`
+    const video = `https://${cdn}/user_x1/hf_20261217_223012_job-b.mp4`
+    const w = net({ [image]: file(await png()), [video]: file(concat(MP4, noise(64))) })
+    const s = await setup()
+    const first = await save(s, w.f, [image, video], [cdn])
+    expect([first.saved.length, first.already]).toEqual([2, []])
+    for (let i = 0; i < 2; i++) expect(await save(s, w.f, [image, video], [cdn])).toMatchObject({ saved: [], already: first.saved, failed: 0 })
+    expect(w.asked).toHaveLength(2)
+    expect(await s.rows()).toHaveLength(2)
+    // Another chat that lists the same generations keeps its own copy: each chat's files are its own.
+    const t = await setup()
+    expect((await save(t, w.f, [image], [cdn])).saved).toEqual([first.saved[0]])
+    expect(w.asked).toHaveLength(3)
+  })
+
   it('a read with many files saves the first few and counts the rest as left; the next read saves them', async () => {
     const s = await setup()
     const body = await png()

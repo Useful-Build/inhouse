@@ -6,7 +6,7 @@
 // and saves each to the chat (server/egress/media.ts). Nothing is fetched here: the hub has no store, and these hosts
 // never see a token. Plain logic, no Workers import, so the Node project tests it.
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import type { ResultUrl } from '../connectors/mcp/result-urls'
+import type { ResultUrl, UrlPlace } from '../connectors/mcp/result-urls'
 import type { ConnectionMedia } from '../registry/registry'
 
 /** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. The files past it are counted (`cut`), so the agent is told. */
@@ -16,16 +16,19 @@ export const MEDIA_MAX_URL_CHARS = 4096
 
 /**
  * The full files among `urls`, the addresses `tool`'s answer gave: null when the server isn't reviewed for media, the
- * review doesn't name this tool, or the answer names none. Each is https on a listed host exactly, with no user,
+ * review doesn't name this tool, or the answer names none. Each sat under a reviewed field, in a finished job when the
+ * review names a finished `status` for this tool (`mediaDone`), and is https on a listed host exactly, with no user,
  * password or port, as the URL parser writes it. A file is its address without the query (a poll signs the same file
  * anew each time), so one named twice goes once.
  */
 export function mediaOf(manifest: McpManifest | null, tool: string, urls: readonly ResultUrl[]): ConnectionMedia | null {
   const hosts = manifest?.mediaHosts ?? []
   const fields = (manifest?.mediaFields !== undefined && Object.hasOwn(manifest.mediaFields, tool) ? manifest.mediaFields[tool] : undefined) ?? []
+  const done = manifest?.mediaDone !== undefined && Object.hasOwn(manifest.mediaDone, tool) ? manifest.mediaDone[tool] : undefined
+  const counts = (p: UrlPlace) => p.field !== null && fields.includes(p.field) && (done === undefined || p.status === done)
   const files = new Map<string, string>()
   for (const u of urls) {
-    if (!u.fields.some(f => fields.includes(f)) || !URL.canParse(u.url)) continue
+    if (!u.places.some(counts) || !URL.canParse(u.url)) continue
     const url = new URL(u.url)
     if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.username !== '' || url.password !== '' || url.port !== '' || url.href.length > MEDIA_MAX_URL_CHARS) continue
     const file = `${url.origin}${url.pathname}`
