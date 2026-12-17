@@ -275,7 +275,7 @@ const waiting = (now: number, n: number, orderAgoMs: number): ShipBobShipment =>
 
 /**
  * The busy day: a shipment in exception for 4 days (red) and one on hold for a day, and the busy store's three unshipped
- * orders (#2011, #2012, #2013) sitting at the warehouse for 4 to 8 days.
+ * orders sitting at the warehouse for 4 to 8 days.
  */
 export const shipbobBusy = (now: number): ShipBobData => ({
   shipments: [
