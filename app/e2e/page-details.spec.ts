@@ -45,7 +45,7 @@ test("Routines: the built-in check's run opens with a report that names each car
   await start(page, fx, '#/routines')
   await page.getByRole('button', { name: 'Morning check', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Morning check' })
-  await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /found 6 things/ }).click()
+  await sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Found 6 things/ }).click()
   const report = sheet.locator('[data-run-report]')
   await expect(report).toContainText('I checked Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads and found 6 things for Today.')
   await expect(report.getByRole('listitem')).toHaveCount(6)
