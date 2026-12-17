@@ -65,6 +65,14 @@ export type McpManifest = {
    * take this exact one besides the endpoint or a same-origin path prefix of it (destinations.ts `resourceCovers`).
    */
   resource?: string
+  /**
+   * The hosts a link this server's tools return may lead to and still be shown as a link in the chat
+   * (shared/protocol/tool-links.ts): the vendor's own signed-in app, per its docs (the page and the date in the
+   * manifest's comment). Each an exact lower-case host, or `*.` and a host for a tenant's own subdomain. At most
+   * `TOOL_LINK_HOSTS_MAX`. Never this endpoint's host or a sign-in host (they serve consent pages to anyone's app), a
+   * site builder's or a payment link's. Absent: none of its links is shown as one.
+   */
+  linkHosts?: readonly string[]
   /** The scopes a sign-in asks: exactly these, never the server's `scopes_supported`. Absent: the server's word. */
   scopes?: readonly string[]
   /** By policy name: what it adds while this deployment turns it on. */

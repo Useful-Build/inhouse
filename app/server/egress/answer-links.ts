@@ -19,6 +19,13 @@
 // `ANSWER_REMOVED`. An address the person typed in this chat, spelled exactly as the URL parser writes it
 // (`typedLinkKey`, S-29; no fragment), is theirs and kept unchecked.
 //
+// A tool link is kept unchecked too: an address a connected tool returned in this chat as a link of its own
+// (tool-links.ts), which the agent wrote exactly as the tool gave it, fragment and all. It carries that tool's ids by
+// nature (an issue's number, a ticket's id), and those going back to that tool's own site isn't a leak. Anything else
+// about it (a query added, a letter's case, `http:`) makes it another address, checked like any other and removed if it
+// carries private data. The block is stamped with the tool links it holds (`TOOL_LINKS`), so the chat draws only those
+// as links. A run's structured output has no tool links: Today's cards and a routine's summary draw none.
+//
 // A batch is bounded so the runner's resend can't wedge on it: its texts and their re-scans share one parse budget
 // (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked
 // once per batch, at most `CHECKS_MAX` of them and `CHECKS_AT_ONCE` at a time; an address past the cap is removed unchecked
@@ -36,10 +43,11 @@
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { safeError } from '../safe-error.ts'
 import { typedLinkKey } from '../../shared/protocol/typed-links.ts'
-import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, parseBudget, replaceCandidates, scanAddresses, type AddressCandidate, type AddressForm } from '../../shared/answer-links.ts'
+import { TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
+import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, parseBudget, replaceCandidates, scanAddresses, TOOL_LINKS, type AddressCandidate, type AddressForm } from '../../shared/answer-links.ts'
 import { stringsIn } from '../../shared/typed-links-drawn.ts'
 
-export { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED }
+export { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, TOOL_LINKS }
 
 /**
  * The most distinct addresses (each with its spelling) one batch checks; the rest are removed. A batch is at most 256 KiB
@@ -57,6 +65,11 @@ export interface AnswerCheck {
   leaks: CheckAddress
   /** The links the person typed in this turn's chat (`typedLinkKey` form). Read only when the batch has an address. */
   typed?: () => Promise<readonly string[]>
+  /**
+   * Which of `hrefs` a connected tool returned in this turn's chat (tool-links.ts `recorded`). Asked only when an
+   * answer text holds an address spelled exactly as the URL parser writes it, with those addresses.
+   */
+  tool?: (hrefs: readonly string[]) => Promise<ReadonlySet<string>>
 }
 
 /** A check that failed for good: its error's name (`safeError`; never its message, which may hold the address) and how many did. */
@@ -88,21 +101,42 @@ function isTyped(c: AddressCandidate, typed: ReadonlySet<string>): boolean {
     && (f.text === f.url.href || `${f.text}/` === f.url.href) && typed.has(typedLinkKey(f.url.href) ?? ''))
 }
 
+/**
+ * A place's addresses when every form of it is spelled exactly as the URL parser writes it (a bare origin may leave off
+ * its `/`), else none: only such a place can be a tool link, the fragment kept (a tool's deep link has one).
+ */
+const exactHrefs = (c: AddressCandidate): string[] =>
+  c.forms.every(f => f.url !== null && (f.text === f.url.href || `${f.text}/` === f.url.href)) ? c.forms.map(f => f.url!.href) : []
+
+/** Whether every form of a place is, exactly as spelled, a link a connected tool returned in this chat. */
+function isTool(c: AddressCandidate, tool: ReadonlySet<string>): boolean {
+  if (tool.size === 0) return false
+  const hrefs = exactHrefs(c)
+  return hrefs.length > 0 && hrefs.every(h => tool.has(h))
+}
+
+const NO_LINKS: ReadonlySet<string> = new Set()
+
 /** One check: an address and the spelling the answer used for it. */
 const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
 
-/** Every place's forms read as checked clean: typed, or each form's address and spelling checked and passed. */
-const passed = (c: AddressCandidate, typed: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
-  isTyped(c, typed) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
+/** Every place's forms read as checked clean: typed, a tool link, or each form's address and spelling checked and passed. */
+const passed = (c: AddressCandidate, typed: ReadonlySet<string>, tool: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
+  isTyped(c, typed) || isTool(c, tool) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
+
+/** The tool links among a text's places, as stamped on its block: distinct, in order, at most `TOOL_LINKS_MAX`. */
+const toolLinksIn = (candidates: readonly AddressCandidate[], tool: ReadonlySet<string>): string[] =>
+  [...new Set(candidates.flatMap(c => (isTool(c, tool) ? exactHrefs(c) : [])))].slice(0, TOOL_LINKS_MAX)
 
 /**
  * The texts with every leaking address removed, how many were, and the checks that failed for good. Each text is scanned
  * once, cleaned, and scanned again: removing a link can pair brackets into a new one, so a place the second scan finds
  * that wasn't checked clean has every place in that text removed; a third scan that still finds one, or a text past a
  * scan budget, leaves the text as `ANSWER_REMOVED`. A fixed number of passes, never a loop, and every scan of the batch
- * draws on one parse budget.
+ * draws on one parse budget. `answer[t]`: text `t` is an assistant text block, the only kind that may hold tool links
+ * (absent: none is); `toolLinks[t]` is what its block is stamped with.
  */
-async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise<{ texts: string[]; removed: number; failed: CheckFailure | null }> {
+async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: readonly boolean[] = []): Promise<{ texts: string[]; toolLinks: string[][]; removed: number; failed: CheckFailure | null }> {
   const parse = parseBudget()
   let failed: CheckFailure | null = null
   const fail = (error: string) => { failed = { error: failed?.error ?? error, count: (failed?.count ?? 0) + 1 } }
@@ -113,7 +147,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
     return s
   }
   const scans = texts.map(scan)
-  if (scans.every(s => !s.overflow && s.candidates.length === 0)) return { texts: [...texts], removed: 0, failed }
+  if (scans.every(s => !s.overflow && s.candidates.length === 0)) return { texts: [...texts], toolLinks: texts.map(() => []), removed: 0, failed }
   let typed: ReadonlySet<string> = new Set()
   // Read only when there is an address to hold against it: a batch whose texts are all past a budget has none, and
   // asking would make a resend of it wait on (or fail with) a read it has no use for.
@@ -126,10 +160,23 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
       fail(safeError(e))
     }
   }
+  let recorded: ReadonlySet<string> = NO_LINKS
+  // Asked only for addresses that could be one: an assistant text's, spelled exactly. Most answers have none.
+  const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(exactHrefs) : [])))].slice(0, CHECKS_MAX)
+  if (check.tool !== undefined && exact.length > 0) {
+    try {
+      recorded = await check.tool(exact)
+    } catch (e) {
+      // Without the record a tool link is checked like any other address: removed only if it leaks. Logged.
+      if (isTransient(e)) throw e
+      fail(safeError(e))
+    }
+  }
+  const toolOf = (t: number): ReadonlySet<string> => (answer[t] === true ? recorded : NO_LINKS)
   // Each distinct address and spelling once across the batch, in the order it first appears.
   const checks = new Map<string, AddressForm & { url: URL }>()
-  for (const s of scans) for (const c of s.candidates) {
-    if (isTyped(c, typed)) continue
+  for (const [t, s] of scans.entries()) for (const c of s.candidates) {
+    if (isTyped(c, typed) || isTool(c, toolOf(t))) continue
     for (const f of c.forms) {
       if (f.url === null) continue
       const form = f as AddressForm & { url: URL }
@@ -158,26 +205,35 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck): Promise
   }
   await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, queue.length) }, worker))
   let removed = 0
+  const toolLinks: string[][] = texts.map(() => [])
   const out = texts.map((text, t) => {
     const first = scans[t]!
     if (first.overflow) {
       removed++
       return ANSWER_REMOVED
     }
+    const tool = toolOf(t)
     // Unreadable, past the cap (no verdict) or refused: removed.
-    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, verdicts) ? [] : [i])))
+    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, tool, verdicts) ? [] : [i])))
     removed += leaks.size
     const cleaned = replaceCandidates(text, first.candidates, leaks)
-    if (leaks.size === 0) return cleaned
+    if (leaks.size === 0) {
+      toolLinks[t] = toolLinksIn(first.candidates, tool)
+      return cleaned
+    }
     const second = scan(cleaned)
-    if (!second.overflow && second.candidates.every(c => passed(c, typed, verdicts))) return cleaned
+    if (!second.overflow && second.candidates.every(c => passed(c, typed, tool, verdicts))) {
+      // Stamped from the text as it is stored: the places the second scan read in it.
+      toolLinks[t] = toolLinksIn(second.candidates, tool)
+      return cleaned
+    }
     const all = new Set(second.candidates.map((_, i) => i))
     removed += all.size
     const strict = second.overflow ? ANSWER_REMOVED : replaceCandidates(cleaned, second.candidates, all)
     const third = scan(strict)
     return third.overflow || third.candidates.length > 0 ? ANSWER_REMOVED : strict
   })
-  return { texts: out, removed, failed }
+  return { texts: out, toolLinks, removed, failed }
 }
 
 /** One answer text with every leaking address replaced by `LINK_REMOVED`, and how many were. */
@@ -207,14 +263,17 @@ function withStrings(value: unknown, next: () => string): unknown {
 }
 
 /**
- * A pushed batch with every assistant text block cleaned and marked checked (`LINKS_CHECKED`), every string of a run's
- * structured output cleaned, how many addresses were removed, and the checks that failed for good. Every other event,
+ * A pushed batch with every assistant text block cleaned, marked checked (`LINKS_CHECKED`) and stamped with the tool
+ * links it holds (`TOOL_LINKS`: ours alone, so one the runner sent is dropped), every string of a run's structured
+ * output cleaned, how many addresses were removed, and the checks that failed for good. Every other event,
  * and every other field of an assistant message, is passed on as it came. Throws only on a transient failure.
  */
 export async function cleanPushedAnswers(events: RunEvent[], check: AnswerCheck): Promise<{ events: RunEvent[]; removed: number; failed: CheckFailure | null }> {
   const texts = events.flatMap(ev => [...(textBlocks(ev) ?? []).map(b => b.text as string), ...stringsIn(structuredOf(ev))])
   if (texts.length === 0) return { events, removed: 0, failed: null }
-  const clean = await cleanTexts(texts, check)
+  // An event is an assistant message or a run's end, never both, so each event's texts are all of one kind, in order.
+  const answer = events.flatMap(ev => [...(textBlocks(ev) ?? []).map(() => true), ...stringsIn(structuredOf(ev)).map(() => false)])
+  const clean = await cleanTexts(texts, check, answer)
   let n = 0
   const out = events.map(ev => {
     const structured = structuredOf(ev)
@@ -222,7 +281,12 @@ export async function cleanPushedAnswers(events: RunEvent[], check: AnswerCheck)
     if (textBlocks(ev) === null) return ev
     const sdk = ev as Extract<RunEvent, { type: 'sdk' }>
     const inner = sdk.message.message as Record<string, unknown>
-    const content = (inner.content as unknown[]).map(b => (isRecord(b) && b.type === 'text' && typeof b.text === 'string' ? { ...b, text: clean.texts[n++]!, [LINKS_CHECKED]: true } : b))
+    const content = (inner.content as unknown[]).map(b => {
+      if (!isRecord(b) || b.type !== 'text' || typeof b.text !== 'string') return b
+      const { [TOOL_LINKS]: _sent, ...rest } = b
+      const links = clean.toolLinks[n]!
+      return { ...rest, text: clean.texts[n++]!, [LINKS_CHECKED]: true, ...(links.length > 0 ? { [TOOL_LINKS]: links } : {}) }
+    })
     return { ...sdk, message: { ...sdk.message, message: { ...inner, content } } } as RunEvent
   })
   return { events: out, removed: clean.removed, failed: clean.failed }

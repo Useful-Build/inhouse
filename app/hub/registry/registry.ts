@@ -25,8 +25,10 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. The
  * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool
  * ran and answered with an error of its own, and `texts` is that error's text (outside data like any answer).
+ * `links`: the answer's tool links (shared/protocol/tool-links.ts), each a whole value the server sent, on a host its
+ * reviewed manifest names; the product may show one as a link when the assistant writes it exactly.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; bytes?: number; media?: ConnectionMedia }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia }
 
 /**
  * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
@@ -407,9 +409,10 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
     const detail = code === 'result_too_large' ? `${name}; ${CONNECTION_TOO_LARGE}` : code === 'invalid_args' ? refusedArgDetail(name, r.error?.message) : name
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
-  // The cap is on the answer the model reads. Its media list rides beside it under its own bounds (connections/read.ts
-  // `MediaSchema`) and is never shown, so an answer cut to the cap doesn't fail for naming its files.
-  if (new TextEncoder().encode(JSON.stringify({ ...r.value, media: undefined })).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
+  // The cap is on what the model reads: the links and the media ride beside the answer, each bounded by its own count and
+  // length (connections/read.ts `ReadAnswerSchema`).
+  const { links: _links, media: _media, ...read } = r.value
+  if (new TextEncoder().encode(JSON.stringify(read)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
   return ok({ data: r.value })
 }
 

@@ -131,6 +131,24 @@ describe("a tool's own answer: its error and its parts", () => {
     expect(await read(answering({ content: 'kept' }), url)).toMatchObject({ kind: 'error', reason: 'malformed' })
   })
 
+  it.each(ERAS)('%s: the answer\'s whole-value addresses ride beside it (`urls`), read before its parts are flattened; an error\'s never do', async (_era, url) => {
+    const link = 'https://notes.example/n1'
+    const answer = {
+      content: [
+        { type: 'resource_link', uri: link, name: 'Fern mug note' },
+        { type: 'text', text: 'see https://notes.example/prose for more' },
+        { type: 'text', text: JSON.stringify({ note: { url: 'https://notes.example/n2' } }) },
+      ],
+      structuredContent: { url: 'https://notes.example/n3', body: 'see https://notes.example/prose for more' },
+    }
+    const out = await read(answering(answer), url)
+    expect(out).toMatchObject({ kind: 'ok', urls: [link, 'https://notes.example/n2', 'https://notes.example/n3'] })
+    // The flattened text still names the link for the model, as before.
+    expect(out.kind === 'ok' && out.result.content[0]!.text).toBe('Link: Fern mug note (https://notes.example/n1)')
+    expect(await read(answering({ ...answer, isError: true }), url)).toMatchObject({ kind: 'ok', isError: true, urls: [] })
+    expect(await read(answering({ content: [{ type: 'text', text: 'plain' }] }), url)).toMatchObject({ kind: 'ok', urls: [] })
+  })
+
   it('a mixed answer keeps its order: every kept part as text, the rest counted', async () => {
     const out = await read(answering({ content: PARTS.map(p => p[1]), structuredContent: { rows: 1 } }), `${LEGACY}/mcp`)
     const kept = PARTS.filter(p => p[2] !== null)

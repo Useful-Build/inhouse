@@ -6,7 +6,8 @@ import { CATALOG, SIGN_IN_ONLY_ENDPOINTS } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
-import { loadManifests, manifestFor, MANIFESTS, requiresSignIn } from './index'
+import { loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf } from './index'
+import { isLinkHost, isLinkHostEntry, TOOL_LINK_HOSTS_MAX, TOOL_LINKS_MAX } from '../../../../shared/protocol/tool-links'
 import { classes, type McpManifest } from './types'
 import { GORGIAS_MANIFEST } from './gorgias'
 import { KLAVIYO_MANIFEST } from './klaviyo'
@@ -147,6 +148,37 @@ describe('the catalog\'s manifests', () => {
     expect(scopes).not.toContain('accounting.settings')
     expect(scopes).toContain('offline_access')
     for (const s of scopes.filter(s => s.startsWith('accounting.'))) expect(s).toMatch(/\.read$/)
+  })
+
+  it('every reviewed link host is an exact public host or a one-label wildcard, few, distinct, and never the exact endpoint host', () => {
+    for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
+      const hosts = m.linkHosts ?? []
+      expect(hosts.length, m.endpoint).toBeLessThanOrEqual(TOOL_LINK_HOSTS_MAX)
+      expect(new Set(hosts).size, m.endpoint).toBe(hosts.length)
+      for (const h of hosts) expect(isLinkHostEntry(h), `${m.endpoint} ${h}`).toBe(true)
+      expect(hosts, m.endpoint).not.toContain(new URL(m.endpoint).hostname)
+    }
+    // The servers reviewed for links, by their signed-in app's host: a change here is a host list change.
+    expect(MANIFESTS.filter(m => m.linkHosts !== undefined).map(m => [new URL(m.endpoint).hostname, m.linkHosts])).toEqual([
+      ['mcp.klaviyo.com', ['www.klaviyo.com']], ['mcp.notion.com', ['app.notion.com']], ['mcp.linear.app', ['linear.app']], ['mcp.airtable.com', ['airtable.com']],
+      ['mcp.canva.com', ['www.canva.com']], ['mcp.mailchimp.com', ['*.admin.mailchimp.com']], ['mcp.gorgias.com', ['*.gorgias.com']], ['mcp.stripe.com', ['dashboard.stripe.com']],
+    ])
+  })
+
+  it('toolLinksOf: an answer\'s links are its addresses on the manifest\'s hosts, never the endpoint\'s own host, none without a review', () => {
+    const linear = manifestFor('https://mcp.linear.app/mcp')
+    const issue = 'https://linear.app/acme/issue/ENG-12/title'
+    expect(toolLinksOf(linear, [issue, 'https://evil.example.com/x', 'https://mcp.linear.app/x', 'http://linear.app/x', issue, 'https://linear.app/oauth/authorize?scope=read'])).toEqual([issue])
+    expect(toolLinksOf(linear, Array.from({ length: TOOL_LINKS_MAX + 5 }, (_, i) => `https://linear.app/acme/issue/ENG-${i}`))).toHaveLength(TOOL_LINKS_MAX)
+    // A tenant wildcard covers the vendor's MCP host by its shape: the endpoint's own host is refused all the same.
+    const gorgias = manifestFor(GORGIAS_MANIFEST.endpoint)
+    const own = new URL(GORGIAS_MANIFEST.endpoint).hostname
+    expect(isLinkHost(own, GORGIAS_MANIFEST.linkHosts ?? [])).toBe(true)
+    expect(toolLinksOf(gorgias, [`https://${own}/app/ticket/1`, 'https://brand.gorgias.com/app/ticket/1', 'https://brand.gorgias.com/oauth/authorize?client_id=x'])).toEqual(['https://brand.gorgias.com/app/ticket/1'])
+    // No manifest, or one that names no host: no links, whatever the answer holds.
+    expect(toolLinksOf(null, [issue])).toEqual([])
+    expect(toolLinksOf({ endpoint: 'https://mcp.example.com/mcp', settings: {}, tools: {} }, [issue])).toEqual([])
+    expect(toolLinksOf(linear, [])).toEqual([])
   })
 
   it('every manifest that pins workspace or OAuth scopes is listed as sign-in-only for the connect screen', () => {

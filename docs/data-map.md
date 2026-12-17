@@ -83,6 +83,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `tool_connections` | D1 table | The brand's tools connected by address: their state, the name and description an Admin gave them, and whose a personal one is (a row not yet told is named to no one) | The owner's member id, on a personal connection (left out of Export everything) | Kept while the deployment lives; a removed one is kept as a marker | Yes | Kept: the owner id is pseudonymous once the member row is | Nightly, exact |  |
 | `tool_connection_tools` | D1 table | The tool names and review state of each tool connected by address | None | Kept while the deployment lives | Yes | Kept: no personal data | Nightly, exact |  |
 | `connection_tokens` | D1 table | Keyed digests of values a connected tool returned, for the leak check | None | 7 days | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `chat_tool_links` | D1 table | Keyed digests of the links a connected tool returned in a chat, so an answer can keep them clickable | None | 7 days | No | Kept: no member id; removed after 7 days, or with the connection | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `dictation_uses` | D1 table | Each time someone dictated a message: when, and how many seconds of audio. No audio and no words are kept | Member ID of who dictated | Steps setting (default 12 months) | No | The person's rows are deleted | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 <!-- stores:end -->
 

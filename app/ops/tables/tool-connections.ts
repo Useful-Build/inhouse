@@ -8,10 +8,14 @@
 // No address, setting, key or secret is in either table (the hub holds those, and its SignIn objects aren't backed up).
 // `connection_tokens`: keyed digests of the tokens a connection returned itself (the leak rule's own-token record),
 // no member id, kept 7 days (as egress_taint) and never exported.
+// `chat_tool_links` (migration 0915): keyed digests of the links a connection's tools returned in one chat (what the
+// answer check may keep as a clickable link), by chat and connection only: no address, no member id, kept 7 days from
+// the last sighting, at most 500 a chat, deleted with the connection, never exported.
 import type { TableEntry } from './types.ts'
 
 export const toolConnectionTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'tool_connections', retention: 'account', personKeys: ['owner'], export: true },
   { kind: 'd1', name: 'tool_connection_tools', retention: 'account', personKeys: [], export: true },
   { kind: 'd1', name: 'connection_tokens', retention: 'retention_period', personKeys: [], export: false },
+  { kind: 'd1', name: 'chat_tool_links', retention: 'retention_period', personKeys: [], export: false },
 ]

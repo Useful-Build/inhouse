@@ -77,6 +77,13 @@ export const LINK_REMOVED = '[link removed]'
  * for such a part: an answer stored before the check (or by any other path) shows its label alone.
  */
 export const LINKS_CHECKED = 'inhouse_links_checked'
+/**
+ * Beside `LINKS_CHECKED`, on a block that holds any: the addresses in it that a connected tool returned in this chat,
+ * each spelled exactly as the tool gave it (egress/answer-links.ts). Always the egress's own word (anything the runner
+ * sent under the key is dropped). The BrandAgent carries it to the text part as `toolLinks`, and the chat draws only
+ * those as tool links.
+ */
+export const TOOL_LINKS = 'inhouse_tool_links'
 /** What an answer becomes when its text is past a scan budget: no part of it can be checked, so none is kept. */
 export const ANSWER_REMOVED = '[answer removed: it held more links than Inhouse could check]'
 

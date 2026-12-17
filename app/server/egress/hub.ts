@@ -58,6 +58,7 @@ import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
+import { ToolLinksSchema } from './tool-links.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -333,6 +334,7 @@ const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
 const ConnectionAnswerMirror = z.object({
   texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
+  links: ToolLinksSchema.optional(),
   // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
   media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32) }).optional(),
 })
@@ -448,8 +450,11 @@ export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<List
 /** The backstop: an answer over the cap here (the hub cuts first, so a hub that didn't) is refused, never cut again. */
 const OUTSIDE_TOO_LARGE_TEXT = 'result_too_large: the answer is larger than one read may carry, so it was not read. Narrow the search or ask for fewer items.'
 
-/** What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its account. */
-export type HubCaptureSource = { tool: string; accountId?: string }
+/**
+ * What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its
+ * account and the answer's tool links (the hub's word for their hosts; never beside a tool's own error).
+ */
+export type HubCaptureSource = { tool: string; accountId?: string; links?: readonly string[] }
 const captureSources = new WeakMap<Response, HubCaptureSource>()
 /** The capture source of a `/hub/` answer: set only for a tool the hub's list named, so a connection's own tokens are its own. */
 export const hubCaptureSource = (res: Response): HubCaptureSource | undefined => captureSources.get(res)
@@ -756,6 +761,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       let text: string
       // A connected tool's own error: its framed text goes to the model marked as an error, captured like any answer.
       let toolError = false
+      let links: string[] | undefined
       if (trust === 'own') {
         try {
           text = JSON.stringify(parsed.data.value.data) ?? 'null'
@@ -768,6 +774,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (!answerOf.success) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
         text = framedResult(entry, answerOf.data)
         toolError = answerOf.data.isError === true
+        links = answerOf.data.links
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }
@@ -785,7 +792,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })
       const accountId = connectionOf(entry)
-      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId } : {}) })
+      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId, ...(links !== undefined && !toolError ? { links } : {}) } : {}) })
       // Logged under the code it always had, so a server's failing tool still shows in the egress log.
       return done(toolError ? 'upstream_rejected' : 'ok', response)
     }

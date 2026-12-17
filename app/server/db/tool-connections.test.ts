@@ -461,6 +461,24 @@ describe('revisions only move forward (failure 4)', () => {
     expect(await tokens(idb)).toBe(0)
   })
 
+  it('the links a connection\'s tools returned go with it, as its tokens do: on a remove, on the sync\'s `absent` tombstone and on a newer generation\'s prepare; a retried prepare keeps them, and another connection\'s stay', async () => {
+    const [a, b, c] = [slug(), slug(), slug()]
+    const [ida, idb, idc] = [`mcp:${a}`, `mcp:${b}`, `mcp:${c}`]
+    const links = (account: string) => db.prepare('SELECT COUNT(*) AS n FROM chat_tool_links WHERE account_id = ?').bind(account).first<number>('n')
+    const seen = (acc: string, chat: string) => db.prepare('INSERT INTO chat_tool_links (chat_id, digest, account_id, seen_at_ms) VALUES (?, ?, ?, ?)').bind(chat, `f${acc}${chat}`.padEnd(32, '0').slice(0, 32), acc, T).run()
+    for (const s of [a, b, c]) await store.prepared(view(s), { name: 'Notes', about: '' }, at())
+    for (const id of [ida, idb, idc]) { await seen(id, 'chat-1'); await seen(id, 'chat-2') }
+    await store.removed(ida, true, 2, at())
+    expect([await links(ida), await links(idb), await links(idc)]).toEqual([0, 2, 2])
+    // The hub no longer lists b: its tombstone takes b's links in every chat.
+    expect(await sync({ ok: true, value: [conn(c)] })).toMatchObject({ ok: true })
+    expect([await links(idb), await links(idc)]).toEqual([0, 2])
+    await store.prepared(view(c), { name: 'Notes', about: '' }, at())
+    expect(await links(idc)).toBe(2)
+    await store.prepared(view(c, { generation: 4 }), { name: 'Other notes', about: '' }, at())
+    expect(await links(idc)).toBe(0)
+  })
+
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them', async () => {
     for (const [name, meanwhile] of [
       ['a newer policy revision', 'policy_rev = 3'],

@@ -210,6 +210,34 @@ describe('mapSdkMessage: the answer check\'s mark (S-26, PR #921 round 1)', () =
   })
 })
 
+describe('mapSdkMessage: the tool links the answer check stamped', () => {
+  const LINK = 'https://linear.app/acme/issue/8f14e45f-ceea-467f-a0e6-6b2a4c1d9e11/late-orders'
+  const text = (extra: Record<string, unknown>) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'text', text: 'See it.', ...extra }] } }, false)
+
+  it('a checked text carries the links stamped beside the mark', () => {
+    expect(text({ inhouse_links_checked: true, inhouse_tool_links: [LINK] })).toEqual([{ kind: 'text', text: 'See it.', linksChecked: true, toolLinks: [LINK] }])
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['on a text the check never marked', { inhouse_tool_links: [LINK] }],
+    ['beside a forged mark', { inhouse_links_checked: 'true', inhouse_tool_links: [LINK] }],
+  ])('a stamp %s is dropped, and the text stays unchecked', (_name, extra) => {
+    expect(text(extra)).toEqual([{ kind: 'text', text: 'See it.' }])
+  })
+
+  it.each<[string, unknown]>([
+    ['not a list', LINK],
+    ['one entry that isn\'t a string', [LINK, 7]],
+    ['one entry that isn\'t https', [LINK, 'http://linear.app/x']],
+    ['one entry that isn\'t as the URL parser writes it', [LINK, 'https://Linear.app/x']],
+    ['one entry that points on to another address', [LINK, 'https://linear.app/r?to=https://evil.example.com']],
+    ['more entries than one answer can hold', Array.from({ length: 65 }, (_, i) => `https://linear.app/acme/issue/${i}`)],
+    ['an empty list', []],
+  ])('a stamp that is %s is dropped whole; the text keeps its mark', (_name, stamp) => {
+    expect(text({ inhouse_links_checked: true, inhouse_tool_links: stamp })).toEqual([{ kind: 'text', text: 'See it.', linksChecked: true }])
+  })
+})
+
 describe("helperName: the main agent's words for a helper, as the chat shows them", () => {
   it.each([
     ['Read refund reasons', 'Read refund reasons'],

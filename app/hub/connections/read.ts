@@ -35,6 +35,7 @@ import { err, ok } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, REFUSED_ARG, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
 import type { ConnectionGatewayDeps } from './gateway'
 import type { ObjectOpContext } from './hooks'
@@ -190,10 +191,11 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
   const cut = cutConnectionAnswer(answer, MAX_RESULT_BYTES)
   if (cut === null) return err('result_too_large', `${hubName}; ${CONNECTION_TOO_LARGE}`)
-  // The files a reviewed tool's answer names, read from the whole answer (a cut could drop the key that names one) and
-  // handed on beside it. A tool's own error names none, and a script's read (above) saves nothing.
+  // The links and the media ride beside the answer, never in it: a cut answer keeps them (each was a whole value of what
+  // the server sent), and a script's read (above) carries none (a script's output is not a tool's answer).
+  const { links } = res.value
   const media = res.value.isError ? null : mediaOf(manifestFor(r.binding.destinations?.mcp ?? '', await loadManifests()), tool.name, answer)
-  return ok(media === null ? cut : { ...cut, media })
+  return ok({ ...cut, ...(links !== undefined ? { links } : {}), ...(media !== null ? { media } : {}) })
 }
 
 const ReadSetSchema = z.strictObject({
@@ -202,7 +204,7 @@ const ReadSetSchema = z.strictObject({
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
 const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS) })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional(), media: MediaSchema.optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
 const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
 

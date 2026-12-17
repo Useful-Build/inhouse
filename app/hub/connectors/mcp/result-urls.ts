@@ -1,0 +1,76 @@
+// The addresses a tool's answer gives as values of their own: what the hub may treat as "a link (or a file) this tool
+// returned", apart from an address that only appears inside text somebody wrote. A tool's own fields are the server's
+// word; a sentence, a comment, an email or a page body inside its answer is where outsiders write, so an address there
+// is never taken.
+//
+// Read from the raw `tools/call` result, before its parts are flattened to text (sdk.ts `lenientResult`), from three
+// places only:
+//  - a `resource_link` part's `uri`;
+//  - a string leaf of `structuredContent`;
+//  - a string leaf of a `text` part that parses whole as a JSON object or array (MCP 2025-11-25 server/tools: a server
+//    SHOULD mirror its structured content there), with a JSON string inside a string unwrapped as the leak check does.
+// A leaf counts when the whole of it, trimmed, is one `https://` address with no space in it. Never an object's key, an
+// embedded resource's text, or anything in an answer the tool marked as an error.
+//
+// This says only where an address may come from. Which ones qualify (hosts, shape, how many) is each caller's own rule.
+
+/** How deep a JSON string inside a JSON string is unwrapped: the leak check's own depth (shared/taint/tokens.ts). */
+const MAX_NESTED_JSON = 4
+/** The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. */
+export const RESULT_URLS_MAX = 256
+
+const ADDRESS = /^https:\/\/\S+$/
+
+/** `text` as a JSON object or array, or undefined when it isn't one whole. */
+function jsonContainer(text: string): object | undefined {
+  const t = text.trim()
+  if (!(t.startsWith('{') || t.startsWith('['))) return undefined
+  try {
+    const v: unknown = JSON.parse(t)
+    return typeof v === 'object' && v !== null ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The whole-value addresses of one `tools/call` result, distinct, in the order the answer gives them. */
+export function resultUrls(raw: unknown): string[] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return []
+  const result = raw as { content?: unknown; structuredContent?: unknown; isError?: unknown }
+  if (result.isError === true) return []
+  const found = new Set<string>()
+  // A stack of our own, not recursion: an answer nested thousands deep must not overflow the call stack.
+  const walk = (root: unknown, depth: number): void => {
+    const stack: { value: unknown; depth: number }[] = [{ value: root, depth }]
+    while (stack.length > 0 && found.size < RESULT_URLS_MAX) {
+      const { value, depth: d } = stack.pop()!
+      if (typeof value === 'string') {
+        const t = value.trim()
+        if (ADDRESS.test(t)) found.add(t)
+        else if (d < MAX_NESTED_JSON) {
+          const inner = jsonContainer(t)
+          if (inner !== undefined) stack.push({ value: inner, depth: d + 1 })
+        }
+      } else if (typeof value === 'object' && value !== null) {
+        // Pushed in reverse, so the leaves come off in the answer's own order.
+        const children = Array.isArray(value) ? value : Object.values(value)
+        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i], depth: d })
+      }
+    }
+  }
+  if (Array.isArray(result.content)) {
+    for (const part of result.content as unknown[]) {
+      if (typeof part !== 'object' || part === null) continue
+      const p = part as { type?: unknown; text?: unknown; uri?: unknown }
+      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) found.add(p.uri.trim())
+      // A text part is read only as the JSON it wholly is: prose with an address in it gives nothing.
+      else if (p.type === 'text' && typeof p.text === 'string') {
+        const whole = jsonContainer(p.text)
+        if (whole !== undefined) walk(whole, 0)
+      }
+    }
+  }
+  const sc = result.structuredContent
+  if (typeof sc === 'object' && sc !== null) walk(sc, 0)
+  return [...found].slice(0, RESULT_URLS_MAX)
+}

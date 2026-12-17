@@ -328,7 +328,7 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
     // A removed connection's own tokens go with it: a later connection under the same name (a new generation) is another
     // server, and the leak check must not read the old one's data as its own. An 'absent' one's too (a remove whose own
     // D1 write never landed); a row the hub names again only loses tokens it would capture again.
-    ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
+    ...ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp]),
   ]
 }
 
@@ -353,9 +353,15 @@ const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlVal
 const withdrawnOf = (results: readonly D1Result[]): { id: string; rev: number }[] =>
   results.at(-1)!.results as { id: string; rev: number }[]
 
-/** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
-const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
-  stmt(`DELETE FROM connection_tokens WHERE account_id = ? AND ${guard}`, accountId, ...params)
+/**
+ * What the egress recorded of a removed connection's answers, deleted when `guard` holds: its own tokens
+ * (`connection_tokens`) and the links its tools returned (`chat_tool_links`), which must not be shown as a later
+ * connection's under the same name.
+ */
+const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt[] => [
+  stmt(`DELETE FROM connection_tokens WHERE account_id = ? AND ${guard}`, accountId, ...params),
+  stmt(`DELETE FROM chat_tool_links WHERE account_id = ? AND ${guard}`, accountId, ...params),
+]
 
 // ---- The tool rows ----
 
@@ -644,7 +650,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
       const stamp = writeStamp(at.requestId)
       const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'prepared_generation', 'req_id']
       await runBatch(db, [
-        ownTokensGone(c.accountId, 'NOT EXISTS (SELECT 1 FROM tool_connections WHERE account_id = ? AND prepared_generation IS ?)', [c.accountId, c.generation]),
+        ...ownTokensGone(c.accountId, 'NOT EXISTS (SELECT 1 FROM tool_connections WHERE account_id = ? AND prepared_generation IS ?)', [c.accountId, c.generation]),
         stmt(
           `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
            ON CONFLICT (account_id) DO UPDATE SET name = excluded.name, about = excluded.about,
@@ -744,7 +750,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string; rev: number }[]> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        return withdrawnOf(await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
+        return withdrawnOf(await runBatch(db, [...ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))
       }
       const stamp = writeStamp(at.requestId)
       return withdrawnOf(await runBatch(db, [

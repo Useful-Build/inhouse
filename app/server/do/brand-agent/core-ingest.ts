@@ -314,7 +314,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     const at = { iso: new Date(now).toISOString(), ms: now }
     for (const b of blocks) {
       if (b.kind === 'text') {
-        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}), ...(b.toolLinks !== undefined ? { toolLinks: b.toolLinks } : {}) }, model: t.picker_id, at })
         parts++
       } else {
         this.emit(t.run_id, t.turn_id, {
