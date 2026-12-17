@@ -986,9 +986,9 @@ jobs:
           elif [ "$FAST_SET" = true ]; then
             test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
           else
-            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
             # The runner job's image steps run when its own step says the change reaches the image, and are skipped by
-            # design only when it says it doesn't, never in the merge queue.
+            # design only when it says it doesn't, never in the merge queue. Before the job check below, which must stay
+            # this branch's last command: errexit ignores a failed && list, so its status is the step's only through that.
             case "$RUNNER_IMAGE" in
               true) echo "The runner image was built and probed: $RUNNER_IMAGE_WHY." ;;
               false)
@@ -996,6 +996,7 @@ jobs:
                 echo "The runner image steps skipped by design: $RUNNER_IMAGE_WHY." ;;
               *) echo "::error::The runner job's image answer is '$RUNNER_IMAGE', not true or false, so nothing says whether its image steps had to run."; exit 1 ;;
             esac
+            test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY" = success
           fi
 
   pr-gates:
