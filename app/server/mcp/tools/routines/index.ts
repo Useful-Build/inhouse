@@ -5,9 +5,11 @@
 import { z } from 'zod'
 import { decodeCursor, encodeCursor } from '../../../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { BRAND_OWNER } from '../../../db/settings.ts'
 import { brandFacts } from '../../../routines/brand.ts'
 import type { BrandFacts } from '../../../routines/brand.ts'
 import { hashId } from '../../../routines/keys.ts'
+import { RESULT_HANDLERS } from '../../../routines/results.ts'
 import type { RoutineRow } from '../../../routines/rows.ts'
 import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_MASK, TimeSchema, daysMask, freqAndDay, monthDayCode, normalizeTimes, parseTime, scheduleWords, storedTimes } from '../../../routines/schedule.ts'
 import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
@@ -17,6 +19,9 @@ import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.t
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
 import { MAX_TEAM_ROUTINES } from '../../../../shared/contract/keys.ts'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../../../shared/contract/settings-table.ts'
+import type { CheckOffTool } from '../../../../shared/contract/settings-table.ts'
+import { CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
@@ -47,12 +52,57 @@ const RUN_WHILE_OFF = (name: string) => refusal('routine_off', `"${name}" is off
 const NOT_FOUND = (id: string) => refusal('not_found', `No routine has routine_id "${id}". Use routine_list to find it, then try again.`)
 const CONFLICT = refusal('conflict', 'That routine changed while you were working on it. Call routine_list to see it as it is now, then try again.')
 
+/**
+ * Which tools the built-in store check reads is the brand's setting, an Admin's to change, and the agent changes it
+ * only on the person's own message: a tool result, a file or a resumed turn never switches what the check reads.
+ */
+export const CHECK_TOOLS_TEXTS = {
+  alone: 'Switch the store check\'s tools in a call of its own: give only "routine_id" with "tools_off", "tools_on" or both.',
+  both: 'A tool can\'t be in both "tools_off" and "tools_on". Give each tool once.',
+  notCheck: 'Only the built-in store check has tools to switch on or off. Use routine_list to find it, then try again with its routine_id.',
+  person: "Which tools the store check reads changes only when the person asks for it in their own message. Nothing changed. Tell them what you would switch and let them ask.",
+  admin: 'Only an admin can choose which tools the store check reads. Nothing changed. Tell the person they need an admin to do this.',
+  conflict: "The store check's tools changed while you were working on them. Nothing changed. Try again.",
+} as const
+
+/** Whether runs of this kind leave tools out by the brand's setting: today, the store check alone. */
+const readsByToolSetting = (kind: string): boolean => Object.hasOwn(RESULT_HANDLERS, kind) && RESULT_HANDLERS[kind].toolsOff !== undefined
+
+const toolNames = (tools: readonly CheckOffTool[]): string => tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')
+
+/**
+ * Switches tools off or on for the store check: the setting's set with these taken in or out, written through the
+ * settings store, whose own statement refuses a writer who isn't an active Admin. Written even when nothing differs,
+ * so that rule answers every ask.
+ */
+async function switchCheckTools(a: { routine_id: string; tools_off?: CheckOffTool[]; tools_on?: CheckOffTool[] }, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
+  const turnOff = a.tools_off ?? [], turnOn = a.tools_on ?? []
+  if (turnOff.some(t => turnOn.includes(t))) return refusal('invalid', CHECK_TOOLS_TEXTS.both)
+  const r = await readRoutine(deps.db, a.routine_id)
+  if (!r || r.deleted_at_ms !== null) return NOT_FOUND(a.routine_id)
+  if (!readsByToolSetting(r.kind)) return refusal('invalid', CHECK_TOOLS_TEXTS.notCheck)
+  if (!(await personAsking(deps.db, scope))) return refusal('not_allowed', CHECK_TOOLS_TEXTS.person)
+  if (!deps.settings) throw new Error("routine_update: no settings store to switch the store check's tools with")
+  const stored = (await deps.settings.list(BRAND_OWNER, 'brand')).find(s => s.key === CHECK_OFF_SETTING)
+  const before = checkToolsOff(stored?.value)
+  const off = CHECK_OFF_TOOLS.filter(t => !turnOn.includes(t) && (before.includes(t) || turnOff.includes(t)))
+  const done = await deps.settings.write({ owner: BRAND_OWNER, scope: 'brand', key: CHECK_OFF_SETTING, value: off.join('\n'), ifRev: stored?.rev ?? 0 }, at(scope))
+  if ('conflict' in done) return refusal('conflict', CHECK_TOOLS_TEXTS.conflict)
+  if ('refused' in done) {
+    if (done.refused === 'not_admin') return refusal('not_allowed', CHECK_TOOLS_TEXTS.admin)
+    throw new Error(`routine_update: the store check's tools setting was refused (${done.refused})`)
+  }
+  const state = off.length === 0 ? `"${r.name}" reads every connected tool` : `"${r.name}" leaves out ${toolNames(off)} and reads the other connected tools`
+  return answer(`${state}, from its next run. Chats and other routines use every tool as before. Shopify is always read.`, { routine_id: r.id, tools_off: off })
+}
+
 const routineId = z.string().min(1).max(64).describe('The `routine_id` that `routine_create` or `routine_list` returned, like "rt_…".')
 const days = DaysSchema.describe('"daily", "weekdays", or a list of days such as ["mon", "thu"]. Give this or "day_of_month", not both.')
 const dayOfMonth = DayOfMonthSchema.describe('To run once a month: the day of the month, 1 to 28, or "last" for the last day. Give this or "days", not both.')
 const time = z.union([TimeSchema, z.array(TimeSchema).min(1).max(MAX_TIMES_PER_DAY)]).describe(
   `The time of day it runs in the brand's time zone, 24-hour "HH:MM", such as "06:00". To run more than once a day give a list such as ["08:00", "14:00"]: at most ${MAX_TIMES_PER_DAY} times, each at least ${MIN_GAP_MIN} minutes apart.`,
 )
+const checkTools = z.array(z.enum(CHECK_OFF_TOOLS)).min(1).max(CHECK_OFF_TOOLS.length)
 const missed = z.enum(['skip', 'catch_up']).describe('A run missed while the system was off: "skip" it (the default), or "catch_up" with one late run within 6 hours.')
 
 const at = (scope: ToolScope): At => ({ actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
@@ -191,9 +241,15 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       instruction: z.string().trim().min(1).max(4000).optional().describe('The new instruction, written so it works with no chat history.'),
       days: days.optional(), day_of_month: dayOfMonth.optional(), time: time.optional(), missed: missed.optional(),
       enabled: z.boolean().optional().describe('false pauses it. Only a person can turn a routine on, so true is refused.'),
+      tools_off: checkTools.optional().describe('Only for the built-in store check, in a call of its own: connected tools it should stop reading, such as ["stripe"]. Shopify is always read.'),
+      tools_on: checkTools.optional().describe('Only for the built-in store check, in a call of its own: tools it should read again.'),
     }).strict(),
     async call(a, scope, deps) {
       if (scope.memberId === SYSTEM_MEMBER_ID) return IN_ROUTINE
+      if (a.tools_off !== undefined || a.tools_on !== undefined) {
+        const { routine_id, tools_off, tools_on, ...other } = a
+        return Object.keys(other).length > 0 ? refusal('invalid', CHECK_TOOLS_TEXTS.alone) : switchCheckTools({ routine_id, tools_off, tools_on }, scope, deps)
+      }
       if (a.enabled === true) return TURN_ON_REFUSED
       const r = await readRoutine(deps.db, a.routine_id)
       if (!r || r.deleted_at_ms !== null) return NOT_FOUND(a.routine_id)

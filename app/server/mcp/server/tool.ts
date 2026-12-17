@@ -1,6 +1,7 @@
 // What a tool handler of the `inhouse` MCP server is: its input schema and its call. The call
 // runs as the run's person only (`memberId` from the run token's grant, never from the arguments).
 import type { KeyedBucket } from '../../db/r2-keys.ts'
+import type { SettingStore } from '../../db/settings.ts'
 import type { z } from 'zod'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
@@ -57,6 +58,9 @@ export interface ToolDeps {
   bucket?: KeyedBucket
   // A routine the agent made or changed: its card in the asking turn (the egress's BrandAgent hop). Absent: no card.
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
+  // The brand's settings, through the store route 10 writes with (its Admin rule and its audit line), for the one
+  // setting a tool may change: the tools the store check leaves out. Absent: that change throws.
+  settings?: Pick<SettingStore, 'list' | 'write'>
 }
 
 /**

@@ -10,6 +10,7 @@ import { INHOUSE_TOOLS } from '../mcp/registry.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import { DELETE_TEXTS, NO_LIBRARY_MATCH_TEXT } from '../mcp/tools/library/index.ts'
 import { NO_CREATOR_TEXT, NOT_A_ROUTINE_TEXT } from '../mcp/tools/notifications/send.ts'
+import { CHECK_TOOLS_TEXTS } from '../mcp/tools/routines/index.ts'
 import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, NO_MATCH_TEXT, SEVERAL_TEXT } from '../mcp/tools/team/member-find.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { JOB_TEXTS } from '../prompt/job.ts'
@@ -33,6 +34,7 @@ function renderTools(): string {
     ['member_find: no match', NO_MATCH_TEXT],
     ['library_search: no match', NO_LIBRARY_MATCH_TEXT],
     ...Object.entries(DELETE_TEXTS).map(([name, text]): [string, string] => [`library_delete: ${name}`, text]),
+    ...Object.entries(CHECK_TOOLS_TEXTS).map(([name, text]): [string, string] => [`routine_update: store check tools, ${name}`, text]),
     ['notification_send: not a routine', NOT_A_ROUTINE_TEXT],
     ['notification_send: no creator', NO_CREATOR_TEXT],
     ...Object.entries(HUB_ERROR_HINTS).map(([code, hint]): [string, string] => [`hub error hint: ${code}`, hint!]),

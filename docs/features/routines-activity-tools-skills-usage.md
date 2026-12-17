@@ -110,8 +110,28 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
             shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, the running check's rows, the
             receipt's rows), src/screens/today/scenes/Clear.test.ts
-  Gaps:     no screen sets it yet (the routine sheet's "Reads" list and the agent's switch follow); no browser spec
-            and no demo scene shows the receipt row
+  Gaps:     no screen sets it yet (the routine sheet's "Reads" list follows); no browser spec and no demo scene
+            shows the receipt row
+
+Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)
+  Path:     a chat -> "stop reading Stripe in the store check" -> `routine_list`, then `routine_update` with
+            `tools_off` or `tools_on` on the built-in check
+  Selector: none of its own (the answer is the agent's words; Today's receipt and the Routines row show the result)
+  Expected: `routine_update` takes `tools_off` and `tools_on` (each a list of `stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; never Shopify) for the built-in store check only, in a call of
+            its own (with a schedule, instruction or on/off field it is refused and neither lands); the named tools
+            are taken into or out of `t:check_off` and every other tool stays as it was; the write goes through the
+            settings store route 10 uses, so the same statement refuses a writer who isn't an active Admin and the
+            same `setting.changed` line is written; a Member's ask changes nothing and the agent tells them an admin
+            is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
+            turn or a routine's run, and never for another routine; a switch another Admin made between the read and
+            the write is a conflict and theirs stands; the check goes by the new set from its next slot
+  Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
+            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, the
+            input's names, the conflict, the server handing the store on), server/freeze/tools.test.ts (the
+            description, the input and the refusals' words), evals/cases.ts T17
+  Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
+            no effect until it connects); `routine_list` doesn't say which tools are off; no demo script for it
 
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
