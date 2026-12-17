@@ -23,7 +23,7 @@ import type { Job } from '../../shared/contract/jobs'
 import { CHECK_OFF_SETTING, MEMBERS_APPROVE_SETTING, checkToolsOff, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -487,7 +487,7 @@ export class MockAgentRecords extends MockAgentCore {
     // The newest check's report leaves out the tools switched off for the check, as Today's receipt does at once (the
     // demo has no next run to wait for); an older run's stays as it ran.
     const newest = id === MORNING_CHECK && (await this.routineRunHistory(id)).runs.find(x => x.chatId !== undefined)?.chatId === chatId
-    const off = newest ? checkToolsOff(this.state.settings[CHECK_OFF_SETTING]) : []
+    const off = newest ? checkToolsOff(this.state.settings[CHECK_OFF_SETTING]).filter(t => connectedVendors(dataFor(this.demo.scenario).tools).includes(t)) : []
     return {
       messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: runReportText(`the run "${chatId}"`, report, problemOf, off) }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
       files: (report.files ?? []).map(fileId => {

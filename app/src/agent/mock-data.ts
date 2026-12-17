@@ -365,19 +365,25 @@ export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
 let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
 /** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
 export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
-let sceneWithoutOff: typeof import('./sample-scenes').sceneWithout | undefined
+let checkWithoutOff: typeof import('./sample-scenes').checkWithout | undefined
 /**
- * Today's scene with the tools switched off for the check left out (sample-scenes.ts `sceneWithout`). A scene with a
- * receipt or skipped tools is built only once the scenes have loaded, so only a scene with neither can come before.
+ * The tools Today and the Reads list count as the brand's: the sample Tools page's built-in tools and the vendors of its
+ * connections by address.
  */
-export function todaySceneWithout(scene: TodayScene, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): TodayScene {
-  if (sceneWithoutOff) return sceneWithoutOff(scene, off, connected, nameOf)
+export const connectedVendors = (t: ToolsData): string[] => [...t.connected, ...Object.values(t.details).flatMap(d => (d.connection?.logo === undefined ? [] : [d.connection.logo]))]
+/**
+ * Today's data with the tools switched off for the check left out (sample-scenes.ts `checkWithout`). A scene with a
+ * receipt or skipped tools is built only once the scenes have loaded, so only one with neither can come before.
+ */
+export function todayWithout<T extends { todayScene: TodayScene; problems: Problem[] }>(data: T, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): { todayScene: TodayScene; problems: Problem[] } {
+  if (checkWithoutOff) return checkWithoutOff(data, off, connected, nameOf)
+  const { todayScene: scene } = data
   if (scene.receipt !== null || scene.skippedTools !== undefined) throw new Error('Sample data: a scene with a receipt was served before the scenes loaded.')
   const named = off.filter(t => connected.includes(t))
-  return named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }
+  return { todayScene: named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }, problems: data.problems }
 }
 export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
-  sceneWithoutOff = m.sceneWithout
+  checkWithoutOff = m.checkWithout
   const built = m.buildScenes()
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems

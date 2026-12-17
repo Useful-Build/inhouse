@@ -128,9 +128,11 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
             rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
             tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
-            at once and drops every check that needs the tool, with a skipped row of it, and its newest run's report
-            leaves it out of "I checked" and says "<Tool> is switched off for this check." (the demo has no next run
-            to wait for); a tool counts as read only when the check has kinds for it (`KIND_TOOLS`, the list the
+            at once and drops every check that needs the tool, its skipped row and its "couldn't read" status card, and
+            its newest run's report leaves it out of "I checked" and "I couldn't read" and says "<Tool> is switched
+            off for this check." (the demo has no next run to wait for); in the demo only a tool on the sample Tools
+            page counts as connected, so switching off one the scene names but the page doesn't (Quiet day's
+            Klaviyo) changes nothing, in the receipt and the report alike; a tool counts as read only when the check has kinds for it (`KIND_TOOLS`, the list the
             server's check goes by; `settings-table.ts` pins the switchable ones to it), so a connected built-in tool
             with none, like the demo's Amazon, Xero and Meta Ads, is on the Tools page for tasks and never in the
             row, the folded line, the list, Today's lines or a run's report
@@ -158,8 +160,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
             check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
   Gaps:     the demo's Today still counts the Amazon payout card (the Amazon payout check's find, which cites Amazon
-            and Xero) among the six things the morning check "found", and its description says it "reads every
-            tool"; the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
+            and Xero) among the six things the morning check "found"; the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
             connect; the phone layout has no baseline (frozen)
 
 Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)

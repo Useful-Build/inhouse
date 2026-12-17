@@ -12,8 +12,10 @@
 import { describe, expect, test, vi } from 'vitest'
 import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines'
 import { plainWords } from '../../shared/check-report'
-import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
-import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table'
+import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
+import { offTools, skippedTools } from '../state/today-day'
+import type { Ctx } from '../state/derive'
 import { SCENARIOS } from './types'
 
 const store = new Map<string, string>()
@@ -189,24 +191,39 @@ describe('the demo: a routine\'s runs', () => {
     expect(agent.read().todayScene.offTools).toEqual([{ tool: 'gorgias', name: 'Gorgias' }])
   })
 
-  test("a tool switched off for the check is dropped from the scene as the server's check would: its skipped row goes, and only a connected tool is named off", async () => {
+  test("a tool switched off for the check is dropped from Today as the server's check would, by one rule: only a tool on the Tools page counts", async () => {
     const agent = fresh()
     await agent.preload()
+    // What Today draws: the receipt's off rows and skipped rows come through these, not the raw scene.
+    const today = () => { const ctx: Ctx = { S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() }; return { off: offTools(ctx).map(t => t.tool), skipped: skippedTools(ctx).map(t => t.tool), data: ctx.data } }
+    // Quiet day: Klaviyo is skipped but not connected on the sample Tools page, so switching it off changes nothing.
     agent.setDemo({ scenario: 'Quiet day' })
-    expect(agent.read().todayScene.skippedTools?.map(t => t.tool)).toEqual(['klaviyo'])
-    // Klaviyo was read and couldn't be signed in: switched off, it is neither a gap nor a skipped tool, and its checks go.
+    expect(today().skipped).toEqual(['klaviyo'])
     await agent.setSetting(CHECK_OFF_SETTING, 'klaviyo')
-    const klaviyo = agent.read().todayScene
-    expect(klaviyo.offTools).toEqual([{ tool: 'klaviyo', name: 'Klaviyo' }])
-    expect(klaviyo.skippedTools).toEqual([])
-    expect(klaviyo.skippedTool).toBeNull()
-    expect(klaviyo.receipt!.some(r => r.state === 'notRead')).toBe(false)
+    expect(today()).toMatchObject({ off: [], skipped: ['klaviyo'] })
+    expect(agent.read().todayScene.offTools).toBeUndefined()
+    // A connected tool is named off, its checks leave the receipt, and Stripe (not on the page) is never named.
+    await agent.setSetting(CHECK_OFF_SETTING, 'gorgias\nstripe')
+    const quiet = today()
+    expect(quiet.off).toEqual(['gorgias'])
+    expect(quiet.data.todayScene.receipt!.some(r => PROBLEM_KINDS[r.key].tools.includes('gorgias'))).toBe(false)
+    expect(quiet.data.todayScene.receipt!.some(r => PROBLEM_KINDS[r.key].tools.includes('stripe'))).toBe(true)
+    // Partly checked: Stripe couldn't be read and is connected. Switched off, its skipped row and its status card go.
+    agent.setDemo({ scenario: 'Partly checked' })
+    await agent.setSetting(CHECK_OFF_SETTING, null)
+    const before = today()
+    expect(before.skipped).toEqual(['stripe'])
+    expect(before.data.problems.some(p => p.id.includes('_incomplete_'))).toBe(true)
+    await agent.setSetting(CHECK_OFF_SETTING, 'stripe')
+    const partly = today()
+    expect(partly).toMatchObject({ off: ['stripe'], skipped: [] })
+    expect(partly.data.todayScene.skippedTool).toBeNull()
+    expect(partly.data.problems.some(p => p.id.includes('_incomplete_'))).toBe(false)
+    expect(partly.data.problems.length).toBe(before.data.problems.length - 1)
     // The Normal day's brand has no Stripe connected: nothing to name as left out.
     agent.setDemo({ scenario: 'Normal' })
     await agent.setSetting(CHECK_OFF_SETTING, 'stripe')
-    expect(agent.read().todayScene.offTools).toBeUndefined()
-    await agent.setSetting(CHECK_OFF_SETTING, 'gorgias\nstripe')
-    expect(agent.read().todayScene.offTools).toEqual([{ tool: 'gorgias', name: 'Gorgias' }])
+    expect(today().off).toEqual([])
   })
 
   test("a tool switched off for the check leaves the newest run's report: not checked, and said to be off, as the product's report does", async () => {
@@ -234,21 +251,39 @@ describe('the demo: a routine\'s runs', () => {
     expect(normal.slice(1)).toEqual(before.normal.slice(1))
     expect(quiet.slice(1)).toEqual(before.quiet.slice(1))
     expect(before.normal.slice(1).every(t => t.includes('Gorgias') && !t.includes('switched off'))).toBe(true)
+    // A tool the run couldn't read: switched off, it is named off and no longer one it couldn't read (Partly checked's Stripe).
+    await agent.setSetting(CHECK_OFF_SETTING, null)
+    const partlyBefore = await reports('Partly checked')
+    expect(partlyBefore[0]).toContain("I couldn't read:\n- Stripe")
+    await agent.setSetting(CHECK_OFF_SETTING, 'stripe')
+    const partly = await reports('Partly checked')
+    expect(partly[0]).toContain('Stripe is switched off for this check.')
+    expect(partly[0]).not.toContain("I couldn't read")
+    expect(partly[0]).not.toMatch(/- Stripe/)
+    expect(partly[0]!.split('\n')[0]).not.toContain('Stripe')
+    expect(partly.slice(1)).toEqual(partlyBefore.slice(1))
+    // Quiet day's Klaviyo isn't on the sample Tools page, so it is no connection to switch off: its report is as it was.
+    await agent.setSetting(CHECK_OFF_SETTING, 'klaviyo')
+    expect(await reports('Quiet day')).toEqual(before.quiet)
   })
 
-  test("the demo's check reports never name a tool the check has no kinds for as checked, in any scenario", async () => {
+  test("the demo's check reports never name a tool the check has no kinds for, as checked or as unread, in any scenario", async () => {
     const agent = fresh()
     await agent.preload()
-    const allowed = new Set<string>(Object.values(CHECK_TOOL_NAMES))
+    // The store and the tools the check can leave out: the server's tools with kinds (Slack has none).
+    const allowed = new Set<string>([...CHECK_OFF_TOOLS, 'shopify' as const].map(t => CHECK_TOOL_NAMES[t]))
+    const checkedIn = (text: string): string[] => /^I checked (.+?)(?: and found \d+ things? for Today\.|\. )/.exec(text)?.[1]?.split(/, | and /) ?? []
     let named = 0
     for (const scenario of SCENARIOS) {
       agent.setDemo({ scenario })
       if (!agent.read().routines.some(r => r.id === MORNING)) continue
       for (const run of (await agent.routineRunHistory(MORNING)).runs) {
         const m = (await agent.routineRunChat(MORNING, run.chatId!)).messages[0]!
-        const line = m.role === 'agent' && m.part.type === 'text' ? (/^I checked (.+?)(?: and found \d+ things? for Today\.|\. )/.exec(m.part.text)?.[1] ?? null) : null
-        if (line === null) continue
-        for (const tool of line.split(/, | and /)) { expect(allowed.has(tool), `${scenario}: "${tool}"`).toBe(true); named++ }
+        const text = m.role === 'agent' && m.part.type === 'text' ? m.part.text : ''
+        // The whole report: no tool without kinds in "I checked", in the "I couldn't read" list or anywhere else.
+        for (const tool of checkedIn(text)) { expect(allowed.has(tool), `${scenario}: "${tool}"`).toBe(true); named++ }
+        // The words around the cards, not the cards' own (the Amazon payout card is the payout check's find).
+        expect(text.split('\n').filter(l => !l.startsWith('- **') && !l.startsWith('  ')).join('\n'), scenario).not.toMatch(/Amazon|Xero|Meta Ads|Slack/)
       }
     }
     expect(named).toBeGreaterThan(20)

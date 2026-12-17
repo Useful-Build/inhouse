@@ -25,8 +25,9 @@ export function runReportText(what: string, r: RunReport, cardOf: (id: string) =
   return checkReport({
     state: 'result',
     cards: (c.cards ?? []).map(x => { const { title, sub, next } = typeof x === 'string' ? cardOf(x) : x; return { title, sub, next } }),
-    checked: (c.checked ?? []).filter(n => !offNames.includes(n)), unread: c.unread ?? [], skipped: c.skipped ?? [],
-    off: (c.checked ?? []).filter(n => offNames.includes(n)),
+    checked: (c.checked ?? []).filter(n => !offNames.includes(n)), unread: c.unread ?? [], skipped: (c.skipped ?? []).filter(t => !offNames.includes(t.name)),
+    // A tool the run checked or couldn't read: with it off, the run never tried it, so it is named off and nowhere else.
+    off: offNames.filter(n => (c.checked ?? []).includes(n) || (c.skipped ?? []).some(t => t.name === n)),
     leads: (c.leads ?? []).map(l => {
       if (!Object.hasOwn(LEADS, l.kind)) throw new Error(`Sample data: ${what} has a lead of the kind "${l.kind}", which isn't one.`)
       return { question: leadQuestion(l.kind as LeadKind, l.value), fact: l.fact }

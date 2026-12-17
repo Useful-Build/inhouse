@@ -12,7 +12,7 @@
       "name": "Morning check",
       "by": "Inhouse",
       "builtIn": true,
-      "what": "Reads every tool and updates Today.",
+      "what": "Reads your store and the tools it checks, and updates Today.",
       "freq": "Daily",
       "day": "Every day",
       "time": "07:30",
