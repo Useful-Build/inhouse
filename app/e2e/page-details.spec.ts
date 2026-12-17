@@ -56,6 +56,50 @@ test("Routines: the built-in check's run opens with a report that names each car
   await expect(page.locator('[data-composer]')).toContainText('found 6 things for Today')
 })
 
+// The built-in check's sheet lists what it reads. An Admin switches a tool off for the check; a Member reads the list.
+test("Routines: an Admin switches a tool off for the built-in check, it stays off after a reload, and a Member only reads the list", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Morning check', exact: true }) })
+  await expect(row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero, Gorgias and Meta Ads' })).toBeVisible()
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Morning check' })
+  const reads = sheet.getByRole('list', { name: 'Reads' })
+  // The store is always read and has no switch; the tools the check can leave out each have one, on.
+  await expect(reads.getByRole('listitem')).toHaveText(['ShopifyAlways read', 'Gorgias', 'ShipBob'])
+  await expect(reads.getByRole('switch')).toHaveCount(2)
+  await expect(reads.locator('[data-check-read="shopify"]').getByRole('switch')).toHaveCount(0)
+  const gorgias = reads.getByRole('switch', { name: 'Read Gorgias in this check' })
+  await expect(gorgias).toBeChecked()
+  await gorgias.click()
+  await expect(gorgias).not.toBeChecked()
+  await expect(toast(page, 'This check stops reading Gorgias at its next run.')).toBeVisible()
+  await expect(reads.getByRole('switch', { name: 'Read ShipBob in this check' })).toBeChecked()
+  // The routine's row stops counting it.
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(row.getByRole('img', { name: 'Reads Shopify, Amazon, ShipBob, Xero and Meta Ads' })).toBeVisible()
+  await expect(row).toContainText('5 tools')
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  await expect(sheet.getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
+  await expect(sheet.getByRole('switch', { name: 'Read ShipBob in this check' })).toBeChecked()
+
+  // A Member sees where each tool stands, with no switch to try.
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Demo switches:/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Demo switches' })
+  await panel.getByRole('radio', { name: 'Member', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close demo switches' }).click()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  const asMember = page.getByRole('dialog', { name: 'Morning check' })
+  await expect(asMember.getByRole('list', { name: 'Reads' }).getByRole('listitem')).toHaveText(['ShopifyAlways read', 'GorgiasOff', 'ShipBobRead'])
+  await expect(asMember.getByRole('list', { name: 'Reads' }).getByRole('switch')).toHaveCount(0)
+  await expect(asMember.locator('[data-check-reads]')).toContainText('Only admins can change what this check reads.')
+})
+
 test("Activity: a routine run's line opens its report", async ({ fx, page }) => {
   await start(page, fx, '#/activity')
   await page.locator('button[data-activity-row]').filter({ hasText: 'Saved the weekly numbers report' }).click()

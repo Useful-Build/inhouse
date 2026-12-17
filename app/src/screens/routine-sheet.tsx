@@ -1,13 +1,15 @@
 // A routine's side sheet, opened from its row or a link to it (#/routines/<id>): its schedule and switch, Run now, its
 // last runs (quiet ones folded, private ones locked, a question named by who it waits on), and a run's report in its
 // place (#/routines/<id>/runs/<chatId>). A file the report saved opens a preview column beside it, the sheet widening.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
 import type { RoutineHistoryRun, RoutineRunOutcome } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
-import { STAGE_TAGS, userName } from '../state/derive'
+import { checkOffValue, checkReads, STAGE_TAGS, userName } from '../state/derive'
+import type { CheckRead } from '../state/derive'
+import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import { fmtNextRun } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -17,11 +19,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, MenuItem, StageTag, Switch } from '../ui'
+import { Button, Icon, IconButton, LogoTile, MenuItem, StageTag, Switch } from '../ui'
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { tell } from './settings/write'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
 import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip } from './routine-lines'
@@ -178,6 +181,8 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
                   </div>
                 )}
 
+                {r.builtIn && !locked && <CheckReads />}
+
                 <div className="mt-7.5 mb-1 flex items-baseline gap-3">
                   <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
                   {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
@@ -217,6 +222,44 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/**
+ * The built-in check's "Reads" list: the store, always read, then each connected tool the check can leave out (the
+ * brand's `t:check_off` setting). An Admin switches one; a Member reads where each stands, with no control to try. A
+ * change counts from the check's next run, which is what the toast says.
+ */
+function CheckReads() {
+  const ctx = useCtx()
+  const showToast = useUi(s => s.showToast)
+  const mayChange = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editBrandSettings === true)
+  const heading = useId()
+  const rows = checkReads(ctx)
+  if (rows.length === 0) return null
+  const flip = (t: CheckRead) => {
+    tell(agent.setSetting(CHECK_OFF_SETTING, checkOffValue(ctx.agent.settings[CHECK_OFF_SETTING], t.tool, !t.on)).then(() => {
+      showToast(t.on ? `This check stops reading ${t.name} at its next run.` : `This check reads ${t.name} again at its next run.`)
+    }))
+  }
+  return (
+    <div data-check-reads>
+      <h3 id={heading} className="mt-7.5 mb-1 text-sm font-semibold">Reads</h3>
+      <p className="mb-1.5 text-sm text-pretty text-muted-foreground">
+        {mayChange ? 'Switch a tool off and this check stops reading it. Tasks can still use it.' : 'Only admins can change what this check reads.'}
+      </p>
+      <ul aria-labelledby={heading} className="m-0 list-none p-0">
+        {rows.map((t, i) => (
+          <li key={t.tool} data-check-read={t.tool} data-read={t.on ? 'on' : 'off'} className={cn('flex min-h-11 items-center gap-3 py-2.25', i > 0 && 'border-t border-divider')}>
+            <LogoTile k={t.tool} size="row" />
+            <span className={cn('min-w-0 flex-1 text-base font-medium', !t.on && 'text-foreground-3')}>{t.name}</span>
+            {t.always ? <span className="text-sm text-muted-foreground">Always read</span>
+              : mayChange ? <Switch on={t.on} label={`Read ${t.name} in this check`} onChange={() => flip(t)} />
+                : <span className="text-sm text-muted-foreground">{t.on ? 'Read' : 'Off'}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

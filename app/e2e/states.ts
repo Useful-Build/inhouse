@@ -277,6 +277,17 @@ export const STATES: UiState[] = [
     },
   },
   {
+    // The built-in check's sheet with its "Reads" list: the store always read, one tool switched off, one on.
+    name: 'act-routine-reads', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Morning check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Morning check' })
+      await expect(sheet.getByRole('list', { name: 'Reads' }).getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
     // Select mode in the Library: two files picked, the selection bar with its red Delete.
     name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
     act: async page => {
