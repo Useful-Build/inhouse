@@ -65,7 +65,7 @@ jobs:
               [ "$status" != completed ] || none "ci run $RUN_ID ended without a pr-meta (a docs-only PR builds nothing)."
               failed=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
                 --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name')
-              [ -z "$failed" ] || none "ci run $RUN_ID has a failed job before its build landed: $(paste -sd, <<< "$failed")."
+              [ -z "$failed" ] || none "ci run $RUN_ID has a failed job before its build landed: $(paste -sd, - <<< "$failed")."
             fi
             sleep 15
           done
