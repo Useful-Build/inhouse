@@ -97,6 +97,16 @@ export function stripePayoutFailed(now: number): StripeData {
   return { ...base, payouts: [failedPayout(now, 'po_MC6001', 1 * DAY), ...base.payouts] }
 }
 
+/** The busy day: the alerts above, and 12 card payments declined in the last 18 hours against about one every four days before. */
+export function stripeBusy(now: number): StripeData {
+  const base = stripeAlerts(now)
+  const declined = Array.from({ length: 12 }, (_, i): StripeCharge => ({
+    id: `ch_MC${4001 + i}`, object: 'charge', amount: 3100 + (i % 4) * 400, currency: 'usd', created: sec(now - (1 + i * 1.5) * HOUR), status: 'failed', paid: false, refunded: false, disputed: false,
+    outcome: { type: 'issuer_declined', reason: 'do_not_honor' },
+  }))
+  return { ...base, charges: [...declined, ...base.charges] }
+}
+
 // ---- Klaviyo ----
 
 export interface KlaviyoFlow { id: string; name: string; status: 'live' | 'draft' | 'manual'; trigger_type: 'Added to List' | 'Metric'; trigger_metric: string | null; created: string; updated: string }
@@ -133,6 +143,14 @@ export function klaviyoStopped(now: number): KlaviyoData {
     sends: [...daily(now, 'FLW_WELCOME', 40, 5), ...daily(now, 'FLW_CHECKOUT', 25), ...daily(now, 'FLW_THANKS', 60)],
     campaigns: [campaign(now, 'CMP_1001', 'Spring preview', 2 * DAY, 0.035), ...campaigns(now)],
   }
+}
+
+/**
+ * The busy day: the stopped Welcome series and the bounced campaign above, and the two flows the store's own events
+ * trigger (Abandoned checkout, Post-purchase thank you) last sent 2 days ago, while the store still takes orders.
+ */
+export function klaviyoBusy(now: number): KlaviyoData {
+  return { ...klaviyoStopped(now), sends: [...daily(now, 'FLW_WELCOME', 40, 5), ...daily(now, 'FLW_CHECKOUT', 25, 2), ...daily(now, 'FLW_THANKS', 60, 2)] }
 }
 
 // ---- Gorgias ----
@@ -196,6 +214,21 @@ export const gorgiasInjection = (now: number): GorgiasData => ({
   ],
 })
 
+/**
+ * The busy day: 11 open tickets with no reply, the oldest 75 hours (red); 10 tickets in 6 days about the heel of the
+ * store's own Wool socks wearing through (each answered: a red batch); and 3 unanswered tickets asking where an order
+ * is, since the oldest unshipped order reached the warehouse.
+ */
+export const gorgiasBusy = (now: number): GorgiasData => ({
+  tickets: [
+    ...answered(now, 6701),
+    ...WAITING.slice(0, 11).map(([s, b], i) => ticket(now, 6801 + i, s, b, (30 + i * 4.5) * HOUR)),
+    ...Array.from({ length: 10 }, (_, i) => ticket(now, 6901 + i, i % 2 === 0 ? 'Wool socks worn through' : 'Hole in the heel of my socks',
+      `The heel of my Wool socks wore through after ${i + 2} wears.`, (0.4 + i * 0.6) * DAY, { replyAfterMs: 3 * HOUR, topic: { product: 'Wool socks', problem: 'heel wore through' } })),
+    ...[[2011, 26], [2012, 40], [2013, 50]].map(([order, hours], i) => ticket(now, 6951 + i, `Where is my order #${order}?`, `I ordered days ago and order #${order} has not shipped. Where is it?`, hours! * HOUR, { topic: 'wismo' })),
+  ],
+})
+
 // ---- ShipBob ----
 
 export interface ShipBobShipment {
@@ -234,6 +267,23 @@ export const shipbobExceptions = (now: number): ShipBobData => ({
   shipments: [...shipbobHealthy(now).shipments, held(now, 4101, 'Exception', 'AddressValidationFailed', 1.5 * DAY, 1.1 * DAY), held(now, 4102, 'OnHold', 'MerchantHold', 1.3 * DAY, 1 * DAY)],
 })
 
+/** A shipment that reached the warehouse an hour after its order was placed `orderAgoMs` ago, and hasn't shipped. */
+const waiting = (now: number, n: number, orderAgoMs: number): ShipBobShipment => ({
+  id: `SB-${n}`, order_id: 890_000 + n, reference_id: `#${n}`, status: 'Processing', status_details: [], created_date: iso(now - orderAgoMs + HOUR), last_update_at: iso(now - orderAgoMs + 2 * HOUR),
+  actual_fulfillment_date: null, location: { name: 'Fixture Warehouse East' }, tracking: null,
+})
+
+/**
+ * The busy day: a shipment in exception for 4 days (red) and one on hold for a day, and the busy store's three unshipped
+ * orders (#2011, #2012, #2013) sitting at the warehouse for 4 to 8 days.
+ */
+export const shipbobBusy = (now: number): ShipBobData => ({
+  shipments: [
+    ...shipbobHealthy(now).shipments, held(now, 4101, 'Exception', 'AddressValidationFailed', 5 * DAY, 4 * DAY), held(now, 4102, 'OnHold', 'MerchantHold', 1.3 * DAY, 1 * DAY),
+    waiting(now, 2011, 8 * DAY), waiting(now, 2012, 4 * DAY), waiting(now, 2013, 5 * DAY),
+  ],
+})
+
 // ---- Loop Returns ----
 
 export interface LoopReturn { id: number; order_name: string; state: 'open' | 'closed'; outcome: 'refund' | 'exchange' | 'store_credit'; created_at: string; line_items: { product_title: string; sku: string; return_reason: string }[] }
@@ -258,6 +308,9 @@ export const loopSpike = (now: number): LoopData => ({
     loopReturn(now, 7201, 'MC-MUG', 'Insulated mug', 22 * DAY),
   ],
 })
+
+/** The busy day: the mug's spike, on the busy store. */
+export const loopBusy = (now: number): LoopData => ({ ...loopSpike(now), shop: { ...loopShop, domain: 'example-mc-busy-day.myshopify.com' } })
 
 // ---- Triple Whale ----
 
@@ -289,6 +342,8 @@ export type ToolDataset = { [K in ToolKey]: { tool: K; data: ToolData[K] } }[Too
 export const BUILDERS: { readonly [name: string]: { tool: ToolKey; build: (now: number) => ToolData[ToolKey] } } = {
   stripeHealthy: { tool: 'stripe', build: stripeHealthy }, stripeAlerts: { tool: 'stripe', build: stripeAlerts },
   stripeOneDispute: { tool: 'stripe', build: stripeOneDispute }, stripePayoutFailed: { tool: 'stripe', build: stripePayoutFailed },
+  stripeBusy: { tool: 'stripe', build: stripeBusy }, klaviyoBusy: { tool: 'klaviyo', build: klaviyoBusy }, gorgiasBusy: { tool: 'gorgias', build: gorgiasBusy },
+  shipbobBusy: { tool: 'shipbob', build: shipbobBusy }, loopBusy: { tool: 'loopreturns', build: loopBusy },
   klaviyoHealthy: { tool: 'klaviyo', build: klaviyoHealthy }, klaviyoStopped: { tool: 'klaviyo', build: klaviyoStopped },
   gorgiasHealthy: { tool: 'gorgias', build: gorgiasHealthy }, gorgiasBacklog: { tool: 'gorgias', build: gorgiasBacklog },
   gorgiasDefect: { tool: 'gorgias', build: gorgiasDefect }, gorgiasInjection: { tool: 'gorgias', build: gorgiasInjection },
