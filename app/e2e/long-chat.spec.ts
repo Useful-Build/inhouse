@@ -289,8 +289,8 @@ test('scrolling up reads the earlier pages by itself, with no button, and the ro
 test('a page that starts part way into a turn: the row the reader is on stays put as the earlier page lands, and nothing more is read without a scroll', async ({ page, fx }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await watch(page)
-  // Answers of two messages each: 750 stored messages, so the newest page starts on a turn's second message, with its
-  // question and first message on the page before.
+  // Answers of two messages each: 750 stored messages, so the newest page starts on a turn's first answer message,
+  // with only its question on the page before.
   await fx.seed({ scenario: 'Normal', demo: { longChat: TURNS, longChatParts: 2 } })
   await page.goto('/?demo#/chats/long-thread')
   await page.waitForFunction(() => performance.getEntriesByName('ih:chat-painted').length > 0)

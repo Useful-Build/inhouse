@@ -1274,7 +1274,7 @@ Chat: a long thread (more than 100 rows)
             one height whether it waits, reads or offers a retry, so nothing moves when a read starts or fails. A failed
             read shows "Couldn't load earlier messages. Try again", announced as an alert, and asks again only from that
             button; a retry from the keyboard keeps the focus in the thread while it reads and puts it back on the
-            button if the read fails again. A page that starts part way into a turn shows the turn's tail as its own
+            button if the read fails again, unless the reader has moved it elsewhere (the composer) by then. A page that starts part way into a turn shows the turn's tail as its own
             top row, and that row keeps its key once the earlier page brings the rest of the turn, so it is never
             drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`).
             It keeps the key when the reader leaves the chat and comes back in the same tab (`src/ui/agent/view-memory.ts`),
@@ -1311,7 +1311,7 @@ Chat: a long thread (more than 100 rows)
             chat is being placed, then a thread that doesn't fill the view asks; no second read while one is out, the
             next once it lands with the top still in range; a failed read never asks by itself, its button (in an
             alert) does; a keyboard retry keeps the focus in the thread and returns it to the button on a second
-            failure, a pointer press doesn't move it; one height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
+            failure unless the reader moved it meanwhile, a pointer press doesn't move it; one height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
             together and failed reads: the thread is always the chat's newest messages in order, each once, with no
             gap, and all of them once every page is read)
   Gaps:     the same run on the product build is measured by the sandbox bench's S7 (`e2e/real/speed-bench.spec.ts`,

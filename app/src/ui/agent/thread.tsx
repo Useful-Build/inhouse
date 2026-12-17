@@ -109,19 +109,22 @@ export function ThreadLog({ className, ...props }: ComponentProps<typeof Message
  * page adds above keep the reader's place (Message Scroller's prepend hold). It is one height whether it waits, reads or
  * offers a retry, so starting or failing a read moves nothing. A read that failed asks again only from its button, never
  * by itself in a loop, and says so (an alert: the read may have started with no press). Pressed from the keyboard, the
- * button gives the focus to the thread as it goes, and takes it back if the read fails again. Nothing is asked for
- * before Message Scroller has opened the chat at its end (`data-pending-scroll`).
+ * button gives the focus to the thread as it goes, and takes it back if the read fails again and the reader
+ * hasn't moved it. Nothing is asked for before Message Scroller has opened the chat at its end (`data-pending-scroll`).
  */
 export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<HTMLDivElement | null>; state: 'ready' | 'loading' | 'error'; onMore: () => void }) {
   const mark = useRef<HTMLDivElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
-  /** The last retry was pressed from the keyboard: a retry that fails again gets the focus back. */
+  /** The last retry was pressed from the keyboard: a retry that fails again gets the focus back, unless the reader moved it. */
   const byKeys = useRef(false)
   const ask = useEffectEvent(onMore)
   useEffect(() => {
-    if (state === 'error' && byKeys.current) retry.current?.focus({ preventScroll: true })
+    // Only from where the press left it: a reader who has moved on (to the composer, say) keeps their focus, or their next
+    // Space or Enter would press the button by accident.
+    const at = document.activeElement
+    if (state === 'error' && byKeys.current && (at === viewport.current || at === document.body)) retry.current?.focus({ preventScroll: true })
     if (state === 'ready') byKeys.current = false
-  }, [state])
+  }, [state, viewport])
   useEffect(() => {
     const el = mark.current
     const view = viewport.current
