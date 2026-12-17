@@ -337,7 +337,7 @@ const ConnectionAnswerMirror = z.object({
   texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
   links: ToolLinksSchema.optional(),
   // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
-  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32) }).optional(),
+  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32), cut: z.number().int().min(1).optional() }).optional(),
 })
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */
@@ -773,7 +773,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
             outcome = await timed('media_ms', () => deps.media!(grant, from, media))
           } catch (err) {
             console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
-            outcome = { saved: [], already: [], failed: media.urls.length, left: 0 }
+            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0 }
           }
           text = framedResult(entry, answerOf.data, outcome)
         }

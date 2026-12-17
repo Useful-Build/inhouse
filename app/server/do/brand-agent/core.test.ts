@@ -624,6 +624,20 @@ describe('ingest and the session (4.5, 4.7)', () => {
     expect(h.events(a.runId)).toHaveLength(before)
   }))
 
+  it("a stopped turn takes no more of the server's files, while its runner still flushes: nothing is queued, shown or left to show on a reload", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-med02'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.text('reading'))
+    expect(h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+    // Still open by its state: only the fence says it was stopped.
+    expect(h.sql.exec<{ state: string; fenced: number }>('SELECT state, fenced FROM turns WHERE turn_id = ?', a.turnId).one()).toEqual({ state: 'ending', fenced: 1 })
+    expect(h.core.emitTurnFile(a.turnId, 'outputs/studio-1.png', '1'.repeat(64))).toBe(false)
+    await settle()
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects').one().n).toBe(0)
+    expect(h.files.calls.filter(c => c.method === 'confirm')).toEqual([])
+    expect(typesOf(h.events(a.runId))).not.toContain('file')
+  }))
+
   // Ways it can fail, written first: a deck's preview is recorded before its file is confirmed, said twice, or its
   // pages lost on the way to the chat (a preview the runner made none of must still end the card's wait).
   it.each([

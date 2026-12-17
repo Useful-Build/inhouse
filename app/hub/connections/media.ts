@@ -9,7 +9,7 @@ import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ResultUrl } from '../connectors/mcp/result-urls'
 import type { ConnectionMedia } from '../registry/registry'
 
-/** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. */
+/** The most addresses one answer hands on. A poll repeats every file a run has made so far; the product saves the new ones. The files past it are counted (`cut`), so the agent is told. */
 export const MEDIA_MAX_URLS = 32
 /** The longest address handed on (a presigned one carries a signature and a session token: a few thousand characters). */
 export const MEDIA_MAX_URL_CHARS = 4096
@@ -25,12 +25,13 @@ export function mediaOf(manifest: McpManifest | null, tool: string, urls: readon
   const fields = (manifest?.mediaFields !== undefined && Object.hasOwn(manifest.mediaFields, tool) ? manifest.mediaFields[tool] : undefined) ?? []
   const files = new Map<string, string>()
   for (const u of urls) {
-    if (files.size >= MEDIA_MAX_URLS) break
     if (!u.fields.some(f => fields.includes(f)) || !URL.canParse(u.url)) continue
     const url = new URL(u.url)
     if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.username !== '' || url.password !== '' || url.port !== '' || url.href.length > MEDIA_MAX_URL_CHARS) continue
     const file = `${url.origin}${url.pathname}`
     if (!files.has(file)) files.set(file, url.href)
   }
-  return files.size === 0 ? null : { hosts: [...hosts], urls: [...files.values()] }
+  if (files.size === 0) return null
+  const cut = files.size - MEDIA_MAX_URLS
+  return { hosts: [...hosts], urls: [...files.values()].slice(0, MEDIA_MAX_URLS), ...(cut > 0 ? { cut } : {}) }
 }

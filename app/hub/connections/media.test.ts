@@ -59,9 +59,14 @@ describe('mediaOf', () => {
     expect(mediaOf(reviewed, 'run_progress', answer({ full_url: `https://${HOST}/${'a'.repeat(MEDIA_MAX_URL_CHARS)}` }))).toBeNull()
   })
 
-  it('hands on at most the cap, in the order the answer holds them', () => {
+  it('hands on at most the cap, in the order the answer holds them, and counts the files past it, each once', () => {
     const many = Array.from({ length: MEDIA_MAX_URLS + 9 }, (_, i) => ({ full_url: signed(`runs/7/${i}.png`) }))
     const got = mediaOf(reviewed, 'run_progress', answer({ concepts: many }))
     expect(got?.urls).toEqual(many.slice(0, MEDIA_MAX_URLS).map(c => c.full_url))
+    expect(got?.cut).toBe(9)
+    const again = Array.from({ length: MEDIA_MAX_URLS + 9 }, (_, i) => ({ full_url: signed(`runs/7/${i}.png`, 'b2') }))
+    expect(mediaOf(reviewed, 'run_progress', answer({ concepts: [...many, ...again] }))?.cut).toBe(9)
+    // Exactly the cap: nothing was cut, so nothing says so.
+    expect(mediaOf(reviewed, 'run_progress', answer({ concepts: many.slice(0, MEDIA_MAX_URLS) }))).not.toHaveProperty('cut')
   })
 })

@@ -76,11 +76,10 @@ export const turnFileOf = (r: TurnFileRow): TurnFile =>
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
 
 /**
- * A row that already holds `path` for this turn: the chat's current saved file, or an output of the turn whose bytes are
- * in (its confirm is queued) or that another call began writing after `since` (an older one died part-way). Its
- * parameters: `heldParams`.
+ * A row that already holds `path` for this turn: the chat's current saved file, or a pending output of the turn begun
+ * after `since` (an older one died before its confirm was queued, or was confirmed long ago). Its parameters: `heldParams`.
  */
-const HELD = `FROM chat_files WHERE chat_id = ? AND path = ? AND ((state = 'saved' AND replaced_at_ms IS NULL) OR (state = 'pending' AND turn_id = ? AND (sha256 <> '' OR created_at_ms > ?)))`
+const HELD = `FROM chat_files WHERE chat_id = ? AND path = ? AND ((state = 'saved' AND replaced_at_ms IS NULL) OR (state = 'pending' AND turn_id = ? AND created_at_ms > ?))`
 const heldParams = (s: { chatId: string; turnId: string; path: string }, since: number) => [s.chatId, s.path, s.turnId, since]
 
 export interface OutputSlot {
@@ -150,8 +149,8 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * Whether `path` is already held for this turn: `kept` (saved, or its bytes are in and its confirm is queued),
-     * `saving` (another call has been writing it since after `since`), or null when it's free.
+     * Whether `path` is already held for this turn: `kept` (saved, or its bytes are in and its confirm is
+     * on its way), `saving` (another call is writing it), or null when it's free.
      */
     async outputAt(at: { chatId: string; turnId: string; path: string }, since: number): Promise<'kept' | 'saving' | null> {
       const r = await first<{ kept: number }>(db, stmt(`SELECT (state = 'saved' OR sha256 <> '') AS kept ${HELD} ORDER BY kept DESC LIMIT 1`, ...heldParams(at, since)))

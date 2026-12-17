@@ -102,7 +102,9 @@ export type McpManifest = {
    * The exact hosts this server's results name its pictures and videos on (a vendor's own storage bucket, never a
    * wildcard), each read from a real result and dated in the manifest. The product fetches a file a read named there,
    * with no credential, and saves it to the chat (connections/media.ts, server/egress/media.ts): a presigned address
-   * stops working within hours, so the file is kept, never linked. A host not listed is never fetched.
+   * stops working within hours, so the file is kept, never linked. A host not listed is never fetched. On a listed host the same origin and path must
+   * be the same file, whatever the query (a poll signs one file anew each time): a host that names files in the query
+   * (`/download?id=2`) would have every file after the first taken for it and not saved, so it can't be listed.
    */
   mediaHosts?: readonly string[]
   /**

@@ -33,9 +33,10 @@ export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record
 /**
  * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
  * connection's reviewed manifest lists. The product fetches and saves them (server/egress/media.ts), holding every hop
- * to `hosts`. Beside the answer, never in it: the cut and the model's copy of the answer don't change.
+ * to `hosts`. Beside the answer, never in it: the cut and the model's copy of the answer don't change. `cut`: how many
+ * more files the answer named past the most handed on, when it did.
  */
-export type ConnectionMedia = { hosts: string[]; urls: string[] }
+export type ConnectionMedia = { hosts: string[]; urls: string[]; cut?: number }
 
 /**
  * A read's result. `bytes` (a script's read only): the answer bytes the call read off the wire, retries

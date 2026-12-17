@@ -86,6 +86,14 @@ describe('a reviewed read hands its full files on beside the answer', () => {
     expect(new TextEncoder().encode(JSON.stringify(read)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
   })
 
+  it('files past the most one answer hands on are counted beside it, through the object\'s own check', async () => {
+    await ready('studio', REVIEWED)
+    through = answering(both({ concepts: Array.from({ length: 40 }, (_, i) => file(i)) }))
+    const r = await reads().call('studio_notes_search', { query: 'fern' })
+    expect(r.ok && r.value.media?.urls.length).toBe(32)
+    expect(r.ok && r.value.media?.cut).toBe(8)
+  })
+
   it("a tool's own error and a script's read hand nothing on; neither does an answer with no full file", async () => {
     await ready('studio', REVIEWED)
     const data = { concepts: [file(1)] }

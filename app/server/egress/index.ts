@@ -368,6 +368,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     ownHosts: () => ownHosts(env.INHOUSE_ACCESS),
     record: r => recordFetch(env.DB, props, r, Date.now()),
     emit: (turnId, path, sha256) => rpc.emitTurnFile(turnId, path, sha256),
+    tried: isolateTurnCache, timeout: ms => AbortSignal.timeout(ms),
     newFileId, now: () => Date.now(), log: entry => console.log(entry),
   }
   return {

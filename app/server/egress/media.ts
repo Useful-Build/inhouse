@@ -18,19 +18,25 @@
 // A poll returns the same files again under new signatures. A file's name comes from its address without the query, so
 // a file this chat already holds is found by its path and never fetched twice. Two reads at once can name the same file
 // too: the reservation takes a path only while nothing holds it, and the read that came second counts the file as left.
+//
+// A file that fails never costs another its turn: only a save takes one of the read's places, each file has its own time
+// limit, and the next read tries the files that failed last, the one tried longest ago first (`tried`).
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
 import { declaredLength, streamFile } from '../files-io/bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES, TOOL_MEDIA_TYPES } from '../files-io/caps.ts'
 import type { FileStore } from '../files-io/store.ts'
 import { safeError } from '../safe-error.ts'
+import type { HubTurnCache } from './hub.ts'
 import { checkUrl, type FetchRecord } from './webfetch.ts'
 
 /** The most new files one read saves. A poll that names more says how many are left, and the next read saves them. */
 export const MEDIA_SAVES_PER_READ = 8
 /** How long one read's saves may take in all: past it the rest are left for the next read, so the tool call still answers in time. */
 export const MEDIA_READ_BUDGET_MS = 40_000
-/** A save that began this long ago and never finished died part-way: its path is free again. Longer than one read's saves may take. */
+/** How long one file may take, so one that stalls can't use up the read's time: room for the largest file at 28 Mbit/s. */
+export const MEDIA_FILE_MS = 15_000
+/** A save that began this long ago and never finished died part-way: its path is free again, whether or not its bytes were in. Longer than one read's saves may take. */
 export const MEDIA_SAVING_MS = 2 * MEDIA_READ_BUDGET_MS
 export const MEDIA_MAX_REDIRECTS = 3
 /** What every media request carries, fixed here. `identity`: the declared length must be the file's own. */
@@ -39,13 +45,21 @@ export const MEDIA_HEADERS: Readonly<Record<string, string>> = { accept: 'image/
 const NAME_ENDINGS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']
 
 /** The hub's `ConnectionMedia` (hub/registry/registry.ts), as the egress's mirror parsed it. */
-export type ToolMedia = { hosts: readonly string[]; urls: readonly string[] }
+export type ToolMedia = { hosts: readonly string[]; urls: readonly string[]; cut?: number }
 
-/** What one read's media came to: the names saved now, the names this chat already held, and how many were refused or left for later. */
-export type MediaOutcome = { saved: string[]; already: string[]; failed: number; left: number }
+/**
+ * What one read's media came to: the names saved now, the names this chat already held, and how many weren't saved:
+ * refused for good (`failed`), failed in a way another read may not (`retry`), not tried yet (`left`), and never handed
+ * on because the answer named too many (`cut`, the hub's count).
+ */
+export type MediaOutcome = { saved: string[]; already: string[]; failed: number; retry: number; left: number; cut: number }
 
 /** Why one file wasn't kept. Logged; never the address. `taken`: another read is saving it now, so it's left, not failed. */
-export type MediaRefusal = 'address' | 'redirect' | 'status' | 'length' | 'too_large' | 'no_room' | 'type' | 'body' | 'store' | 'turn_over' | 'taken'
+export type MediaRefusal = 'address' | 'dns' | 'redirect' | 'status' | 'unavailable' | 'length' | 'too_large' | 'no_room' | 'type' | 'body' | 'store' | 'turn_over' | 'taken'
+/** The refusals another read may not meet: the name didn't resolve, the host was down or slow, the body or the save broke. */
+const PASSING: ReadonlySet<MediaRefusal> = new Set(['dns', 'unavailable', 'body', 'store'])
+/** The answers of a host that may serve the same file a moment later; 403 is also a signed address that ran out, which the next read names anew. */
+const passingStatus = (status: number): boolean => status >= 500 || [403, 408, 429].includes(status)
 
 export interface MediaDeps {
   files: Pick<FileStore, 'outputAt' | 'reserveOutput' | 'completeOutput' | 'dropOutput' | 'putBytes' | 'deleteBytes' | 'outputState'>
@@ -57,6 +71,10 @@ export interface MediaDeps {
   record(r: FetchRecord): Promise<void>
   /** The BrandAgent's `emitTurnFile`: confirms the saved file and shows it. False when the turn is over. */
   emit(turnId: string, path: string, sha256: string): Promise<boolean>
+  /** When each file of this chat last failed (the isolate's turn cache). Only an order to try files in: a lost entry costs nothing else. */
+  tried: Pick<HubTurnCache, 'get' | 'set'>
+  /** A signal that aborts after `ms`. */
+  timeout(ms: number): AbortSignal
   newFileId(): string
   now(): number
   log(entry: Record<string, unknown>): void
@@ -77,15 +95,15 @@ export async function mediaFileName(connection: string, url: URL): Promise<strin
 }
 
 /**
- * Saves the files one read named, in the order it named them. A file the chat already holds is only named; at most
- * `MEDIA_SAVES_PER_READ` new ones are fetched, within `MEDIA_READ_BUDGET_MS`; the rest are counted as left. One file's
- * failure never stops the others, and nothing here fails the read.
+ * Saves the files one read named, in the order it named them, the ones that failed lately after the rest. A file the
+ * chat already holds is only named; at most `MEDIA_SAVES_PER_READ` new ones are saved, within `MEDIA_READ_BUDGET_MS`;
+ * the files not reached are counted as left. One file's failure never stops the others, and nothing here fails the read.
  */
 export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, connection: string, media: ToolMedia, d: MediaDeps): Promise<MediaOutcome> {
   const started = d.now()
-  const out: MediaOutcome = { saved: [], already: [], failed: 0, left: 0 }
+  const out: MediaOutcome = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: media.cut ?? 0 }
   const hosts = media.hosts.map(h => h.toLowerCase())
-  let fetched = 0
+  const named: { url: URL; name: string; path: string; key: string; triedAt: number }[] = []
   for (const raw of media.urls) {
     if (!URL.canParse(raw)) {
       out.failed++
@@ -94,6 +112,10 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
     const url = new URL(raw)
     const name = await mediaFileName(connection, url)
     const path = `outputs/${name}`
+    const key = JSON.stringify(['media', grant.chatId, path])
+    named.push({ url, name, path, key, triedAt: (d.tried.get(key, started)?.value as number | undefined) ?? -Infinity })
+  }
+  for (const { url, name, path, key } of named.sort((a, b) => (a.triedAt === b.triedAt ? 0 : a.triedAt - b.triedAt))) {
     let why: MediaRefusal | null
     try {
       const at = await d.files.outputAt({ ...grant, path }, d.now() - MEDIA_SAVING_MS)
@@ -102,25 +124,26 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
         continue
       }
       const leftMs = MEDIA_READ_BUDGET_MS - (d.now() - started)
-      if (at === 'saving' || fetched >= MEDIA_SAVES_PER_READ || leftMs <= 0) {
+      if (at === 'saving' || out.saved.length >= MEDIA_SAVES_PER_READ || leftMs <= 0) {
         out.left++
         continue
       }
-      fetched++
-      why = await saveOne(grant, url, hosts, { name, path }, leftMs, d)
+      why = await saveOne(grant, url, hosts, { name, path }, d.timeout(Math.min(leftMs, MEDIA_FILE_MS)), d)
     } catch (e) {
-      // The network, the store or a body that broke part-way: this file is not kept, the next one is still tried.
+      // The network, the time limit, the store or a body that broke part-way: this file is not kept, the next one is still tried.
       d.log({ event: 'egress_media_failed', error: safeError(e) })
       why = 'body'
     }
     if (why === null) out.saved.push(name)
     else if (why === 'taken') out.left++
     else {
-      out.failed++
+      if (PASSING.has(why)) out.retry++
+      else out.failed++
+      d.tried.set(key, d.now(), d.now())
       d.log({ event: 'egress_media_refused', why })
     }
   }
-  d.log({ event: 'egress_media', connection, saved: out.saved.length, already: out.already.length, failed: out.failed, left: out.left, ms: d.now() - started })
+  d.log({ event: 'egress_media', connection, saved: out.saved.length, already: out.already.length, failed: out.failed, retry: out.retry, left: out.left, cut: out.cut, ms: d.now() - started })
   return out
 }
 
@@ -131,7 +154,8 @@ async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSig
   const timed = ((input: RequestInfo | URL, init?: RequestInit) => d.fetch(input, { ...init, signal })) as typeof fetch
   let at = url
   for (let hop = 0; ; hop++) {
-    if ((await checkUrl(at, [...hosts], own, timed)) !== null) return hop === 0 ? 'address' : 'redirect'
+    const refused = await checkUrl(at, [...hosts], own, timed)
+    if (refused !== null) return refused === 'dns' ? 'dns' : hop === 0 ? 'address' : 'redirect'
     await d.record({ host: at.hostname.replace(/\.$/, '').toLowerCase(), verdict: 'allowed', code: null })
     const res = await timed(at.href, { method: 'GET', redirect: 'manual', headers: MEDIA_HEADERS })
     if (![301, 302, 303, 307, 308].includes(res.status)) return res
@@ -150,14 +174,42 @@ async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSig
   }
 }
 
-async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hosts: readonly string[], file: { name: string; path: string }, leftMs: number, d: MediaDeps): Promise<MediaRefusal | null> {
-  const res = await fetchChecked(url, hosts, AbortSignal.timeout(leftMs), d)
+/**
+ * `body`, failing once `signal` aborts: a download that stalls part-way ends at its time limit whatever the runtime's
+ * fetch does with the signal it was given.
+ */
+function endsWith(signal: AbortSignal, body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  const late = new Promise<never>((_, reject) => {
+    if (signal.aborted) reject(signal.reason as Error)
+    signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
+  })
+  // Read by `pull` only: a body that ended in time leaves it unread.
+  late.catch(() => undefined)
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try {
+        const r = await Promise.race([reader.read(), late])
+        if (r.done) c.close()
+        else c.enqueue(r.value)
+      } catch (e) {
+        // Not waited on: a source that has stalled may never answer its cancel.
+        reader.cancel().catch(() => undefined)
+        throw e
+      }
+    },
+    cancel: reason => reader.cancel(reason),
+  }, { highWaterMark: 0 })
+}
+
+async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hosts: readonly string[], file: { name: string; path: string }, signal: AbortSignal, d: MediaDeps): Promise<MediaRefusal | null> {
+  const res = await fetchChecked(url, hosts, signal, d)
   if (typeof res === 'string') return res
   const refuse = async (why: MediaRefusal) => {
     await res.body?.cancel()
     return why
   }
-  if (res.status !== 200) return refuse('status')
+  if (res.status !== 200) return refuse(passingStatus(res.status) ? 'unavailable' : 'status')
   // The declared length is the reservation: a body that names none can't be counted against the answer's room first.
   const declared = declaredLength(res)
   if (declared === null || declared === 0) return refuse('length')
@@ -174,8 +226,8 @@ async function saveOne(grant: Pick<RunGrant, 'chatId' | 'turnId'>, url: URL, hos
   /** R2 accepted the object: from here a failure must not leave it behind. */
   let written = false
   try {
-    const saved = await streamFile(res, file.name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, types: TOOL_MEDIA_TYPES, put: (body, contentType) => d.files.putBytes(r2Key, body, undefined, contentType) })
-    if ('refused' in saved) return saved.refused === 'type_not_allowed' ? 'type' : saved.refused === 'too_large' ? 'too_large' : 'length'
+    const saved = await streamFile({ headers: res.headers, body: res.body && endsWith(signal, res.body) }, file.name, { max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, types: TOOL_MEDIA_TYPES, put: (body, contentType) => d.files.putBytes(r2Key, body, undefined, contentType) })
+    if ('refused' in saved) return saved.refused === 'type_not_allowed' ? 'type' : saved.refused === 'too_large' ? 'too_large' : 'body'
     if ('failed' in saved) {
       d.log({ event: 'egress_media_failed', error: safeError(saved.failed) })
       return 'store'

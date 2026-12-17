@@ -514,11 +514,12 @@ export class AgentCoreIngest extends AgentCoreStart {
    * already in R2 and its row complete: queued as the runner's own `file_saved` is, so its confirm, its `file` event and
    * the Library's change go the one way and the run doesn't end before them. The runner counts its events up from 0;
    * these count up from far below it, so the two never share a key and files waiting together are shown in the order
-   * they were saved. False when the turn isn't open any more (nothing is queued, and the caller drops the file).
+   * they were saved. False when the turn isn't open any more or was stopped (the runner's own save is dropped then too,
+   * `ingestOne`): nothing is queued, and the caller drops the file.
    */
   emitTurnFile(turnId: string, path: string, sha256: string): boolean {
     const t = this.turn(turnId)
-    if (!t || !['starting', 'live', 'ending'].includes(t.state)) return false
+    if (!t || t.fenced === 1 || !['starting', 'live', 'ending'].includes(t.state)) return false
     const seq = this.sql.exec<{ seq: number }>('SELECT COALESCE(MAX(seq) + 1, ?) AS seq FROM turn_effects WHERE turn_id = ? AND seq < 0', SERVER_EFFECT_SEQ_FROM, turnId).one().seq
     this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?)', turnId, seq, 'confirm', JSON.stringify({ path, sha256 }))
     void this.drainEffects(turnId)
