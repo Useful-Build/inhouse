@@ -51,7 +51,7 @@ import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerDat
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
 import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
-import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { EarlierPages, JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
 import { ViewChat } from '../ui/agent/view-memory'
@@ -562,12 +562,13 @@ function Thread() {
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
               {historyLoading && <ThreadLoading />}
-              {history && (history.next !== null || history.state === 'error') && (
+              {historyFailed ? (
                 <div className="mt-2 flex justify-center">
-                  <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>
-                    {historyFailed ? "Couldn't load this task. Try again" : history.state === 'error' ? "Couldn't load earlier messages. Try again" : 'Show earlier messages'}
-                  </Button>
+                  <Button variant="soft" size="sm" onClick={() => loadHistory(openId!)}>Couldn't load this task. Try again</Button>
                 </div>
+              ) : history && (history.next !== null || history.state === 'error') && (
+                // A failed first read of a chat that already shows a live turn retries that read; otherwise the next page.
+                <EarlierPages viewport={viewport} state={history.state} onMore={() => loadHistory(openId!, history.next !== null)} />
               )}
               {/* The conversation as a log, so screen readers hear each new answer once (not every thinking step). */}
               <DiagramsBeforeContext value={diagrams}>

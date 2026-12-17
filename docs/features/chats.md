@@ -1218,8 +1218,9 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             doesn't move, and none is left once the thread fills the view, so the end of the thread is the answer's
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
             room the fold holds under a turn's answer goes the same way, from the fold on; opening Show more, an
-            answer's steps or its sources holds the view (following stops until the reader is back at the end); Show
-            earlier messages loads above and the view keeps its place (a long thread: below)
+            answer's steps or its sources holds the view (following stops until the reader is back at the end); earlier
+            messages load above by themselves as the reader nears the top, and the view keeps its place (a long thread:
+            below)
   Covered:  e2e/conversation.spec.ts (scroll up holds, Jump to latest, Regenerate pins the question with no room below),
             e2e/conversation-polish.spec.ts (Show more holds the view), e2e/live-scroll.spec.ts (desktop; the phone runs
             need `PHONE=1`: a wheel while the question is pinned, then the answer runs past the view: no room left under
@@ -1256,12 +1257,19 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             Scroller only anchors a row added past the old count)
 
 Chat: a long thread (more than 100 rows)
-  Path:     a chat of 500 messages -> Show earlier messages until none is left -> scroll through it, with an answer
+  Path:     a chat of 500 messages -> scroll up until every earlier page is in -> scroll through it, with an answer
             streaming and with the side panel opening
-  Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view), button
-            "Show earlier messages"; the demo's long chat: `#/chats/long-thread` (the `longChat` data override, `fx.seed({
+  Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view),
+            `[data-earlier-pages]` (above the log while there are earlier pages: empty, a "Loading earlier messages"
+            spinner, or button "Couldn't load earlier messages. Try again"); the demo's long chat: `#/chats/long-thread` (the `longChat` data override, `fx.seed({
             demo: { longChat: 250 } })`, 250 questions and answers)
-  Expected: the thread is paged 50 messages at a time and opens at its newest; once it holds more than 100 rows
+  Expected: the thread is paged 50 messages at a time and opens at its newest, with one read. The next page is asked
+            for by itself once the top of the thread comes within a view of the reader (a scroll up, or a thread that
+            doesn't fill the view once it is placed), never while the chat is still being placed at its end, and never
+            twice at once; the rows it adds above keep the row the reader is on where it was. The row above the log is
+            one height whether it waits, reads or offers a retry, so nothing moves when a read starts or fails. A failed
+            read shows "Couldn't load earlier messages. Try again" and asks again only from that button; a failed first
+            read keeps "Couldn't load this task. Try again". Once it holds more than 100 rows
             (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
             it had (a row of its own id, same place in the log), and it is drawn again when it comes within about three views
             (`src/ui/agent/row-window.ts`). The newest 8 rows, a row holding the focus and a row the text selection
@@ -1275,16 +1283,24 @@ Chat: a long thread (more than 100 rows)
             only the rows that are drawn; a stub and every other row of a long thread but the newest 8 are drawn
             `aria-live="off"` (a stub and the row that replaces it are different elements, so the attribute is on both,
             and a row that comes back isn't read out as news), and a stub is out of the keyboard order; a row that comes back starts as it first
-            drew (an opened Show more or steps list closes). Show earlier messages stays the way to ask for the next
-            page
+            drew (an opened Show more or steps list closes). The first page stays 50 messages and rows keep
+            `content-visibility` off: on house both measured as no real gain (2026-12-17, #2182: drawing the full first
+            page is about 80 ms of a 600-1,000 ms open, most of it the read; `content-visibility` saved about 4 ms)
   Covered:  e2e/long-chat.spec.ts (500 messages in the demo: no task of 200 ms or more while every earlier page loads,
             while the full thread is scrolled end to end and while an answer streams into it, most rows are stubs and
             the page stays under 4,000 elements; every row keeps its place in the thread through a walk of wheel
             turns up and down, each moving the row the reader is on by exactly the turn; the same after the thread
             was made narrower, while an answer streams, and with the side panel opening mid-answer; rows that come back
             at the top are `aria-live="off"` and the newest 8 are not; a row holding the selection stays drawn when the
-            view goes far from it)
-  Gaps:     earlier pages are asked for with the button only (no load on scroll up); the same run on the product build
+            view goes far from it; scrolling to the top reads the next page with no button and no click, the row the
+            reader was on within 1.5 px as it lands, opening reads one page only, and every page comes in by scrolling
+            alone), src/ui/agent/earlier-pages.test.ts (asks within a view of the top and not before; nothing while the
+            chat is being placed, then a thread that doesn't fill the view asks; no second read while one is out, the
+            next once it lands with the top still in range; a failed read never asks by itself, its button does; one
+            height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
+            together and failed reads: the thread is always the chat's newest messages in order, each once, with no
+            gap, and all of them once every page is read)
+  Gaps:     the same run on the product build
             (the sandbox bench's S7) isn't measured yet; screen reader and keyboard reading of a long thread aren't
             browser-tested
 

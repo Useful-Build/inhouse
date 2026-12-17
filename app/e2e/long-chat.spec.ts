@@ -1,5 +1,5 @@
 // A chat of 500 messages. The demo's long-chat hook (src/agent/mock-data.ts) builds the thread, so this runs the real client
-// on sample data: its earlier pages are read 50 at a time, like a stored chat. It would fail if:
+// on sample data: its earlier pages are read a page at a time as the reader scrolls up, like a stored chat. It would fail if:
 //  - the main thread stalls for 200 ms or more (more on a slower machine, see below) while every earlier page loads, while the thread is scrolled end to end, or
 //    while an answer's words stream into the newest turn of the full thread (each of those was one task per page, or one per
 //    frame, of 100 to 500 ms, because every row was drawn again each time);
@@ -98,14 +98,17 @@ async function openLong(page: Page, fx: Fx) {
   await page.waitForFunction(() => performance.getEntriesByName('ih:chat-painted').length > 0)
 }
 
-/** Every earlier page, by the button, one click at a time; each page's time from the click to its rows painted. */
+/**
+ * Every earlier page, read by scrolling to the top of the thread (each page loads by itself as the top comes near), until
+ * none is left; each page's time from the scroll to its rows painted.
+ */
 async function loadEveryPage(page: Page): Promise<number[]> {
-  const more = page.getByRole('button', { name: 'Show earlier messages' })
+  const more = page.locator('[data-earlier-pages]')
   const ms: number[] = []
-  while (await more.isVisible()) {
+  while (await more.count() > 0) {
     const had = await rows(page).count()
     const from = await now(page)
-    await more.click()
+    await page.evaluate(() => { (document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement).scrollTop = 0 })
     await expect.poll(() => rows(page).count()).toBeGreaterThan(had)
     await painted(page)
     ms.push((await now(page)) - from)
@@ -253,6 +256,32 @@ test('a 500-message chat opens, loads every earlier page, scrolls through and st
   expect(load.longest_task_ms, 'a page of earlier messages loads without a stall').toBeLessThan(ceiling)
   expect(scroll.longest_task_ms, 'scrolling the full thread has no stall').toBeLessThan(ceiling)
   expect(live.longest_task_ms, 'live words in the full thread have no stall').toBeLessThan(ceiling)
+})
+
+test('scrolling up reads the earlier pages by itself, with no button, and the row the reader is on stays put as each lands', async ({ page, fx }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openLong(page, fx)
+  await settled(page)
+  const opened = await rows(page).count()
+  expect(opened, 'the chat opens on its newest page only, read once').toBe(50)
+  await expect(page.getByRole('button', { name: /earlier messages/ }), 'no button while reads work').toHaveCount(0)
+  // To the top, and the row the reader is on there, read in the same task as the scroll (before a page can land).
+  const before = await page.evaluate(() => {
+    const v = document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement
+    v.scrollTop = 0
+    const top = v.getBoundingClientRect().top
+    const row = [...document.querySelectorAll<HTMLElement>('[role="log"] > [data-message-id]')].find(el => el.getBoundingClientRect().bottom > top + 1)!
+    return { id: row.dataset.messageId!, top: row.getBoundingClientRect().top - top }
+  })
+  await expect.poll(() => rows(page).count(), 'the next page came in with no click').toBe(opened + 50)
+  await settled(page)
+  const after = await place(page)
+  expect(Math.abs(after.top[before.id]! - before.top), 'the row the reader was on stays where it was').toBeLessThanOrEqual(ROUNDING_PX)
+  // A page lands above the reader, a view and more away: nothing more is read until they scroll up again.
+  expect(await rows(page).count()).toBe(opened + 50)
+  await loadEveryPage(page)
+  expect(await rows(page).count(), 'every message, by scrolling alone').toBe(TURNS * 2)
+  await expect(page.locator('[data-earlier-pages]'), 'nothing left to read').toHaveCount(0)
 })
 
 test('rows drawing and becoming stubs move nothing in the thread', async ({ page, fx }) => {
