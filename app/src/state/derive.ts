@@ -4,7 +4,7 @@ import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, Res
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
-import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -215,6 +215,33 @@ export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>)
 export const morningReadTools = (ctx: Ctx): string[] => {
   const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
   return ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected' && !off.includes(ctx.data.tools.details[k]?.connection?.logo ?? k))
+}
+/** The store's tool: the check can't run without it, so it can't be switched off for the check. */
+const CHECK_STORE = 'shopify'
+/** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
+export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
+/**
+ * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
+ * Admin can switch off for the check, in the check's own order. A tool that is paused or lost its login still has its
+ * row: the switch says what the check is asked to read, not whether the tool answers.
+ */
+export function checkReads(ctx: Ctx): CheckRead[] {
+  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  const { readable, stopped } = vendorTools(ctx)
+  const connected = [...readable, ...stopped]
+  const store = connected.find(t => t.vendor === CHECK_STORE)
+  return [
+    ...(store ? [{ tool: store.vendor, name: store.name, always: true, on: true }] : []),
+    ...CHECK_OFF_TOOLS.flatMap(tool => {
+      const t = connected.find(c => c.vendor === tool)
+      return t ? [{ tool, name: t.name, always: false, on: !off.includes(tool) }] : []
+    }),
+  ]
+}
+/** The setting's value with `tool` switched off or back on; the tools already off stay off, connected or not. Null for none. */
+export function checkOffValue(stored: string | undefined, tool: string, on: boolean): string | null {
+  const off: readonly string[] = checkToolsOff(stored)
+  return CHECK_OFF_TOOLS.filter(t => (t === tool ? !on : off.includes(t))).join('\n') || null
 }
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
@@ -513,7 +540,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
   const total = ctx.data.problems.length
   const read = morningReadTools(ctx)
   const connected = ctx.data.tools.connected
-  const missed = connected.filter(k => !read.includes(k)).map(k => toolDetail(ctx.data, k).name)
+  // A tool an Admin switched off for the check isn't missed: only one whose login failed needs reconnecting.
+  const missed = connected.filter(k => toolState(ctx, k) === 'disconnected').map(k => toolDetail(ctx.data, k).name)
   // With nothing waiting in Act: say what happened to the drafts, so zero problems isn't labelled "all approved".
   const doneLabel = total === 0 ? '' : aside === 0 ? 'all approved' : approvedN ? `${approvedN} approved, ${aside} set aside` : `${aside} set aside`
   const runHeadline = h > 0 && n > 0
@@ -528,7 +556,7 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     {
       headline: shown ? `${shown} ${shown === 1 ? 'thing needs' : 'things need'} you today.` : "You're all caught up.",
       headSub: missed.length
-        ? `Your Inhouse agent read ${read.length} of your ${connected.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
+        ? `Your Inhouse agent read ${read.length} of your ${read.length + missed.length} tools. ${listNames(missed)} ${missed.length === 1 ? 'needs' : 'need'} reconnecting.`
         : read.length
           ? `Your Inhouse agent read ${listNames(read.map(k => toolDetail(ctx.data, k).name))}.`
           // Cards but no connected list (the real client's tools read not landed or failed): nothing it can say for sure.
