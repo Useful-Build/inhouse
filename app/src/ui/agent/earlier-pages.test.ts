@@ -7,7 +7,10 @@
 //  - a thread that doesn't fill the view never asks once it is placed: the mark was already in range, so the observer
 //    never tells of a change, and with no button the earlier messages can't be reached;
 //  - a read that is out, or one that failed, asks again by itself (a loop of failing reads);
-//  - a failed read offers no way to try again;
+//  - a failed read offers no way to try again, or isn't said out loud (it may have started with no press, as the reader
+//    scrolled);
+//  - a retry pressed from the keyboard drops the focus to the page as its button goes, or leaves it there when the read
+//    fails again;
 //  - the row changes height between waiting, reading and failing, which moves the thread under the reader.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -50,6 +53,7 @@ beforeEach(() => {
   asked.mockReset()
   vi.stubGlobal('IntersectionObserver', StandInObserver)
   view = document.createElement('div')
+  view.tabIndex = 0
   host = document.createElement('div')
   view.append(host)
   document.body.append(view)
@@ -97,8 +101,27 @@ test('a failed read never asks again by itself; its button does', async () => {
   expect(asked).not.toHaveBeenCalled()
   const retry = [...host.querySelectorAll('button')].find(b => b.textContent === "Couldn't load earlier messages. Try again")
   expect(retry).toBeDefined()
-  act(() => retry!.click())
+  act(() => { retry!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
   expect(asked).toHaveBeenCalledTimes(1)
+  expect(retry!.closest('[role="alert"]'), 'the failure is said out loud').not.toBeNull()
+})
+
+test('a retry pressed from the keyboard moves the focus to the thread, and back to the button when it fails again', () => {
+  draw('error')
+  const retry = () => [...host.querySelectorAll('button')].find(b => b.textContent === "Couldn't load earlier messages. Try again")!
+  retry().focus()
+  // A keyboard press is a click with no pointer (`detail` 0).
+  act(() => { retry().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })) })
+  draw('loading')
+  expect(document.activeElement, 'the thread, not the page').toBe(view)
+  draw('error')
+  expect(document.activeElement, 'the button again').toBe(retry())
+  // A pointer press leaves the focus alone, and a read that fails after it doesn't take it.
+  view.blur()
+  act(() => { retry().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+  draw('loading')
+  draw('error')
+  expect(document.activeElement).not.toBe(retry())
 })
 
 test('the row is one height whether it waits, reads or offers a retry', () => {

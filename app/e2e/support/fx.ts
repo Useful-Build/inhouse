@@ -24,6 +24,8 @@ export type DemoSwitches = {
   brand?: { brandName: string; channels: boolean }
   /** An extra, oldest chat of this many question-and-answer turns, at `#/chats/long-thread` (1 to 1000). */
   longChat?: number
+  /** How many messages each of the long chat's answers is (1 to 5; default 1), so its pages can start part way into a turn. */
+  longChatParts?: number
 }
 
 /** What a spec starts the page with. The demo has no stages since decision A13 (option B), as the product. */

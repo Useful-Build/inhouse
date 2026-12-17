@@ -108,11 +108,20 @@ export function ThreadLog({ className, ...props }: ComponentProps<typeof Message
  * view of the top (a reader scrolling up, or a thread that doesn't fill the view), so scrolling up reads on; the rows a
  * page adds above keep the reader's place (Message Scroller's prepend hold). It is one height whether it waits, reads or
  * offers a retry, so starting or failing a read moves nothing. A read that failed asks again only from its button, never
- * by itself in a loop. Nothing is asked for before Message Scroller has opened the chat at its end (`data-pending-scroll`).
+ * by itself in a loop, and says so (an alert: the read may have started with no press). Pressed from the keyboard, the
+ * button gives the focus to the thread as it goes, and takes it back if the read fails again. Nothing is asked for
+ * before Message Scroller has opened the chat at its end (`data-pending-scroll`).
  */
 export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<HTMLDivElement | null>; state: 'ready' | 'loading' | 'error'; onMore: () => void }) {
   const mark = useRef<HTMLDivElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
+  /** The last retry was pressed from the keyboard: a retry that fails again gets the focus back. */
+  const byKeys = useRef(false)
   const ask = useEffectEvent(onMore)
+  useEffect(() => {
+    if (state === 'error' && byKeys.current) retry.current?.focus({ preventScroll: true })
+    if (state === 'ready') byKeys.current = false
+  }, [state])
   useEffect(() => {
     const el = mark.current
     const view = viewport.current
@@ -134,7 +143,16 @@ export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<
   return (
     <div ref={mark} data-earlier-pages className="mt-2 flex h-8 items-center justify-center">
       {state === 'error'
-        ? <Button variant="soft" size="sm" onClick={onMore}>Couldn't load earlier messages. Try again</Button>
+        ? (
+            <div role="alert">
+              <Button ref={retry} variant="soft" size="sm" onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                // From a keyboard (`detail` 0): the button goes as the read starts, so the focus moves to the thread first.
+                byKeys.current = e.detail === 0 && document.activeElement === e.currentTarget
+                if (byKeys.current) viewport.current?.focus({ preventScroll: true })
+                onMore()
+              }}>Couldn't load earlier messages. Try again</Button>
+            </div>
+          )
         : state === 'loading' && <Spinner label="Loading earlier messages" className="text-foreground-3" />}
     </div>
   )
