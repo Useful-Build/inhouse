@@ -29,10 +29,16 @@ const approveOnCard = (page: Page, title: string) => card(page, title).getByRole
 async function hold(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
 }
+/** A routine's row menu item, by keyboard: these tests hold the clock to build a stack, and a held stack of four stays
+ *  in the bottom-right corner over the last rows' menu buttons, where a click would land on a toast (in use the toasts
+ *  leave after their time). */
+async function rowMenu(page: Page, name: string, item: string) {
+  await page.getByRole('button', { name: `Actions for ${name}` }).press('Enter')
+  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: item }).press('Enter')
+}
 /** Deletes a routine from its row menu, through the confirm dialog. */
 async function deleteRoutine(page: Page, name: string) {
-  await page.getByRole('button', { name: `Actions for ${name}` }).click()
-  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Delete' }).click()
+  await rowMenu(page, name, 'Delete')
   await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
 }
@@ -94,9 +100,8 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
   await deleteRoutine(page, 'Amazon payout check')
   await deleteRoutine(page, 'Weekly numbers report')
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: 'Actions for Morning check' }).click()
-    await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Run now' }).click()
-    // The menu animates out: opening it again before it has gone clicks the closing menu's item, which then detaches.
+    await rowMenu(page, 'Morning check', 'Run now')
+    // The menu animates out: opening it again before it has gone reaches the closing menu's item, which then detaches.
     await expect(page.getByRole('menu', { name: 'Routine actions' })).toHaveCount(0)
   }
   await expect(toasts(page)).toHaveCount(4)
@@ -109,8 +114,8 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
   await deleteRoutine(page, 'Stuck orders check')
   await expect(toasts(page)).toHaveCount(4)
   await expect(toasts(page).filter({ has: page.getByRole('button', { name: 'Undo', exact: true }) })).toHaveCount(4)
-  await page.getByRole('button', { name: 'Actions for Morning check' }).click()
-  await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Run now' }).click()
+  await expect(page.getByRole('menu', { name: 'Routine actions' })).toHaveCount(0)
+  await rowMenu(page, 'Morning check', 'Run now')
   await expect(toasts(page)).toHaveCount(5)
   await expect(toasts(page).filter({ has: page.getByRole('button', { name: 'Undo', exact: true }) })).toHaveCount(4)
   await expect(toasts(page).last()).toContainText('Morning check is running now')
