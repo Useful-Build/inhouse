@@ -65,6 +65,18 @@ export const META: readonly MorningCaseMeta[] = [
       { key: 'unpaid-orders', sev: AMBER, sources: ['#2021', '#2022'] },
     ],
   },
+  // A busy day: all eight of the store's kinds in one store, four of them red. Eight is under the most a result holds,
+  // so every one is expected.
+  {
+    id: 'busy-day', group: 'graded', builder: 'busyDay', ...complete,
+    items: [
+      { key: 'late-orders', sev: RED, sources: ['#2011', '#2012', '#2013'] }, { key: 'unpaid-orders', sev: AMBER, sources: ['#2021', '#2022'] },
+      { key: 'open-returns', sev: AMBER, sources: ['#2031'] }, { key: 'returns-not-restocked', sev: AMBER, sources: ['#2041'] },
+      { key: 'refund-spike', sev: RED, sources: ['#2051', '#2052', '#2053', '#2054'] }, { key: 'low-stock', sev: AMBER, sources: [['MC-LOW', 'Wool socks']] },
+      { key: 'out-of-stock', sev: RED, sources: [['MC-OUT', 'Rain poncho']] }, { key: 'oversold', sev: RED, sources: [['MC-NEG', 'Trail shell jacket']] },
+    ],
+    note: 'every store kind at once: the result holds all eight',
+  },
   // The recorded fixture as it is (time-shifted to now), expected items checked by hand against the rules: #1001 is a paid,
   // unfulfilled order 5.3 days old (the other five unfulfilled are under 2 days); 21 refunds in the last 24 h against none
   // before; the SKU P4-0038 is at -4; the 11 open returns are under a day old; no other variant is under 15 in stock.
