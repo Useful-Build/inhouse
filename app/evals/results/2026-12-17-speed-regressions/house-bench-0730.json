@@ -1,0 +1,749 @@
+{
+  "status": "FAIL",
+  "cases": [
+    {
+      "case": "new-chat",
+      "samples": 4,
+      "wanted": 3,
+      "metrics": [
+        {
+          "metric": "first_words_ms",
+          "median": 1943,
+          "worst": 2171,
+          "budget": {
+            "median": 2850,
+            "worst": 4000
+          }
+        },
+        {
+          "metric": "to_model_ms",
+          "median": 364,
+          "worst": 441,
+          "budget": {
+            "median": 1300,
+            "worst": 2000
+          }
+        }
+      ],
+      "breaches": [],
+      "status": "PASS"
+    },
+    {
+      "case": "follow-up",
+      "samples": 8,
+      "wanted": 6,
+      "metrics": [
+        {
+          "metric": "first_words_ms",
+          "median": 1868,
+          "worst": 2707,
+          "budget": {
+            "median": 1850,
+            "worst": 3200
+          }
+        },
+        {
+          "metric": "to_model_ms",
+          "median": 271,
+          "worst": 332,
+          "budget": {
+            "median": 450,
+            "worst": 900
+          }
+        }
+      ],
+      "breaches": [
+        "first_words_ms median 1868 ms is over its budget of 1850 ms"
+      ],
+      "status": "FAIL"
+    },
+    {
+      "case": "tool-follow-up",
+      "samples": 4,
+      "wanted": 3,
+      "metrics": [
+        {
+          "metric": "first_words_ms",
+          "median": 3742,
+          "worst": 4333,
+          "budget": {
+            "median": 5200,
+            "worst": 7400
+          }
+        },
+        {
+          "metric": "to_model_ms",
+          "median": 285,
+          "worst": 313,
+          "budget": {
+            "median": 450,
+            "worst": 900
+          }
+        },
+        {
+          "metric": "tool_ms",
+          "median": 475,
+          "worst": 488,
+          "budget": {
+            "median": 600,
+            "worst": 1300
+          }
+        }
+      ],
+      "breaches": [],
+      "status": "PASS"
+    },
+    {
+      "case": "tool-new-chat",
+      "samples": 2,
+      "wanted": 2,
+      "metrics": [
+        {
+          "metric": "first_words_ms",
+          "median": 5143,
+          "worst": 5494,
+          "budget": {
+            "median": 6400,
+            "worst": 8500
+          }
+        },
+        {
+          "metric": "to_model_ms",
+          "median": 387,
+          "worst": 404,
+          "budget": {
+            "median": 1300,
+            "worst": 2000
+          }
+        },
+        {
+          "metric": "tool_ms",
+          "median": 434,
+          "worst": 444,
+          "budget": {
+            "median": 600,
+            "worst": 1300
+          }
+        }
+      ],
+      "breaches": [],
+      "status": "PASS"
+    },
+    {
+      "case": "idle-resume",
+      "samples": 0,
+      "wanted": 1,
+      "metrics": [],
+      "breaches": [],
+      "status": "SKIPPED"
+    }
+  ],
+  "samples": [
+    {
+      "run": "chat-1",
+      "send": "new",
+      "case": "new-chat",
+      "pressed": true,
+      "first_words_ms": 1647,
+      "finished_ms": 2338,
+      "to_model_ms": 367,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 232,
+        "spawn": 2,
+        "mcp_ready": 27,
+        "first_request": 135
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-1",
+      "send": "warm1",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 1344,
+      "finished_ms": 1840,
+      "to_model_ms": 277,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 215,
+        "spawn": 2,
+        "mcp_ready": 15,
+        "first_request": 62
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-1",
+      "send": "warm2",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 1315,
+      "finished_ms": 1778,
+      "to_model_ms": 283,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 234,
+        "spawn": 2,
+        "mcp_ready": 12,
+        "first_request": 49
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-1",
+      "send": "tool-warm",
+      "case": "tool-follow-up",
+      "pressed": true,
+      "first_words_ms": 2560,
+      "finished_ms": 3110,
+      "to_model_ms": 296,
+      "tool_ms": 488,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 249,
+        "spawn": 2,
+        "mcp_ready": 11,
+        "first_request": 47
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-2",
+      "send": "new",
+      "case": "new-chat",
+      "pressed": true,
+      "first_words_ms": 1790,
+      "finished_ms": 2406,
+      "to_model_ms": 348,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 192,
+        "spawn": 2,
+        "mcp_ready": 26,
+        "first_request": 156
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-2",
+      "send": "warm1",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 2707,
+      "finished_ms": 3232,
+      "to_model_ms": 260,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 211,
+        "spawn": 3,
+        "mcp_ready": 14,
+        "first_request": 49
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-2",
+      "send": "warm2",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 2173,
+      "finished_ms": 2577,
+      "to_model_ms": 252,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 199,
+        "spawn": 3,
+        "mcp_ready": 13,
+        "first_request": 53
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-2",
+      "send": "tool-warm",
+      "case": "tool-follow-up",
+      "pressed": true,
+      "first_words_ms": 4333,
+      "finished_ms": 4749,
+      "to_model_ms": 268,
+      "tool_ms": 485,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 208,
+        "spawn": 3,
+        "mcp_ready": 16,
+        "first_request": 60
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-3",
+      "send": "new",
+      "case": "new-chat",
+      "pressed": true,
+      "first_words_ms": 2096,
+      "finished_ms": 2951,
+      "to_model_ms": 441,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 280,
+        "spawn": 2,
+        "mcp_ready": 29,
+        "first_request": 161
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-3",
+      "send": "warm1",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 1914,
+      "finished_ms": 2410,
+      "to_model_ms": 264,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 208,
+        "spawn": 2,
+        "mcp_ready": 13,
+        "first_request": 56
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-3",
+      "send": "warm2",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 2192,
+      "finished_ms": 2564,
+      "to_model_ms": 262,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 221,
+        "spawn": 2,
+        "mcp_ready": 13,
+        "first_request": 41
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-3",
+      "send": "tool-warm",
+      "case": "tool-follow-up",
+      "pressed": true,
+      "first_words_ms": 4222,
+      "finished_ms": 4496,
+      "to_model_ms": 313,
+      "tool_ms": 465,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 254,
+        "spawn": 5,
+        "mcp_ready": 16,
+        "first_request": 59
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-4",
+      "send": "new",
+      "case": "new-chat",
+      "pressed": true,
+      "first_words_ms": 2171,
+      "finished_ms": 2787,
+      "to_model_ms": 361,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 221,
+        "spawn": 2,
+        "mcp_ready": 26,
+        "first_request": 140
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-4",
+      "send": "warm1",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 1821,
+      "finished_ms": 2347,
+      "to_model_ms": 332,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 266,
+        "spawn": 3,
+        "mcp_ready": 17,
+        "first_request": 66
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-4",
+      "send": "warm2",
+      "case": "follow-up",
+      "pressed": true,
+      "first_words_ms": 1386,
+      "finished_ms": 1937,
+      "to_model_ms": 283,
+      "tool_ms": null,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 0,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 240,
+        "spawn": 2,
+        "mcp_ready": 12,
+        "first_request": 43
+      },
+      "verdict": null
+    },
+    {
+      "run": "chat-4",
+      "send": "tool-warm",
+      "case": "tool-follow-up",
+      "pressed": true,
+      "first_words_ms": 3262,
+      "finished_ms": 3763,
+      "to_model_ms": 274,
+      "tool_ms": 421,
+      "outcome": "done",
+      "path": {
+        "prestart": null,
+        "spare": false,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 230,
+        "spawn": 3,
+        "mcp_ready": 13,
+        "first_request": 44
+      },
+      "verdict": null
+    },
+    {
+      "run": "tool-1",
+      "send": "tool",
+      "case": "tool-new-chat",
+      "pressed": true,
+      "first_words_ms": 5494,
+      "finished_ms": 5926,
+      "to_model_ms": 404,
+      "tool_ms": 444,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 231,
+        "spawn": 2,
+        "mcp_ready": 27,
+        "first_request": 173
+      },
+      "verdict": null
+    },
+    {
+      "run": "tool-2",
+      "send": "tool",
+      "case": "tool-new-chat",
+      "pressed": true,
+      "first_words_ms": 4791,
+      "finished_ms": 5155,
+      "to_model_ms": 369,
+      "tool_ms": 423,
+      "outcome": "done",
+      "path": {
+        "prestart": "started",
+        "spare": true,
+        "spare_why": null,
+        "launch_differs": null,
+        "reconnects": 0,
+        "tools_removed": null,
+        "started_fresh": false,
+        "tools": 1,
+        "tools_unanswered": 0,
+        "runner": true
+      },
+      "marks": {
+        "start_ms": 209,
+        "spawn": 2,
+        "mcp_ready": 25,
+        "first_request": 160
+      },
+      "verdict": null
+    }
+  ],
+  "budgets": {
+    "new-chat": {
+      "samples": 3,
+      "first_words_ms": {
+        "median": 2850,
+        "worst": 4000
+      },
+      "to_model_ms": {
+        "median": 1300,
+        "worst": 2000
+      }
+    },
+    "follow-up": {
+      "samples": 6,
+      "first_words_ms": {
+        "median": 1850,
+        "worst": 3200
+      },
+      "to_model_ms": {
+        "median": 450,
+        "worst": 900
+      }
+    },
+    "tool-follow-up": {
+      "samples": 3,
+      "first_words_ms": {
+        "median": 5200,
+        "worst": 7400
+      },
+      "to_model_ms": {
+        "median": 450,
+        "worst": 900
+      },
+      "tool_ms": {
+        "median": 600,
+        "worst": 1300
+      }
+    },
+    "tool-new-chat": {
+      "samples": 2,
+      "first_words_ms": {
+        "median": 6400,
+        "worst": 8500
+      },
+      "to_model_ms": {
+        "median": 1300,
+        "worst": 2000
+      },
+      "tool_ms": {
+        "median": 600,
+        "worst": 1300
+      }
+    },
+    "idle-resume": {
+      "samples": 1,
+      "optional": true,
+      "first_words_ms": {
+        "median": 3100,
+        "worst": 3700
+      },
+      "to_model_ms": {
+        "median": 1400,
+        "worst": 2000
+      }
+    }
+  }
+}
