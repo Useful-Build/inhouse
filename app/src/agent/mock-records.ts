@@ -17,8 +17,7 @@ import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
 import { packOfConnector } from '../../shared/packs/installed'
-import type { LibraryDeleteCard, Question } from '../../shared/contract/questions'
-import { deletedByAnswer } from '../../shared/library-delete-card'
+import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
 import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
@@ -173,8 +172,10 @@ export class MockAgentRecords extends MockAgentCore {
   settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
   answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
     return this.acted(a => a.answerQuestion(id, answer)).then(async q => {
-      // Only the person's Delete on a delete card deletes its files (the server's tool, run again on the resume), as the page's own delete does.
-      const gone = deletedByAnswer(q)
+      // Only the person's Delete on a delete card deletes its files (the server's tool, run again on the resume), as the
+      // page's own delete does. Which files is the card's to say: read from the chunk the answer already loaded, so the
+      // first load carries none of it.
+      const gone = q.libraryDelete ? (await import('./mock-chat-question')).deletedBy(q) : []
       if (gone.length > 0) await this.deleteFiles(gone)
       return this.asksChanged(q)
     })
@@ -394,9 +395,6 @@ export class MockAgentRecords extends MockAgentCore {
   }
 
   // ----- library -----
-
-  /** The live Library files among these ids, as a delete card lists them (mock-chat.ts asks the card). */
-  libraryCardFiles = (ids: readonly string[]): LibraryDeleteCard['files'] => ids.flatMap(id => this.listFiles().filter(f => f.id === id).map(f => ({ id, name: f.name, type: f.type, size: f.size })))
 
   private filesFor: [AgentState['libraryDeleted'], boolean, Server['revs']] | null = null
   private files: LibraryFile[] = []

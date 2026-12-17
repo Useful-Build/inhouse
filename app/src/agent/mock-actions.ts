@@ -690,8 +690,8 @@ export class MockActions {
   }
   /** The questions the agent asked in a chat (not the seeded ones), whatever their state, oldest first: each has its own bell notice. */
   chatAsked(): Question[] { return this.questions(false).filter(isChatAsked) }
-  askInChat(chatId: string, pending: string, filesOf: Parameters<typeof pendingQuestion>[4]): Extract<MessagePart, { type: 'question' }> { // a script's pending `question` part: a new open question, a card of several or a Library delete card (mock-chat-question.ts)
-    const q = pendingQuestion(this.asked.length, chatId, this.h.now(), pending, filesOf); this.asked.push({ q })
+  askInChat(chatId: string, pending: string, library: Parameters<typeof pendingQuestion>[4]): Extract<MessagePart, { type: 'question' }> { // a script's pending `question` part: a new open question, a card of several or a Library delete card (mock-chat-question.ts)
+    const q = pendingQuestion(this.asked.length, chatId, this.h.now(), pending, library); this.asked.push({ q })
     return { type: 'question', questionId: q.id }
   }
   /** The person's choice (one of the options, exactly) or their own words, taken as the server takes them (flow.ts): it closes the question, and the agent's next line joins its chat. */

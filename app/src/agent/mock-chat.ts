@@ -501,7 +501,7 @@ export class ChatEngine {
           await writeLive(part.text)
           if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, info, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
         }
-        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.questionId, this.h.libraryCardFiles)); this.h.questionAsked() }
+        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId, part.questionId, () => this.h.listFiles())); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
       saveFiles()
