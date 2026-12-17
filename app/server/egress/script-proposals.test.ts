@@ -424,6 +424,13 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 
+  it('a proposal that only asks a tool for its input schema is refused in plain words: a script proposes writes', async () => {
+    const s = setup([{ data: 1, proposals: [{ tool: 'notes_notes_write', args: { input_schema: true } }] }], { connections: [NOTES(true)] })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([['refused', SCRIPT_WORDS.schemaAsk]])
+    expect(await rows()).toEqual([])
+  })
+
   it('a proposal to a connection switched off for the message is refused, whatever the hub handed over; another connection\'s goes in', async () => {
     const notes = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
     const desk = { tool: 'desk_ticket_reply', args: { ticket_id: 1001, body: 'Thanks', channel: 'email' } }

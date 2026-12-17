@@ -24,7 +24,6 @@
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
 // `tools/call`, `isError`), .../basic/transports (POST, 202 for a notification, `MCP-Protocol-Version`, `Origin`).
 import { z } from 'zod'
-import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -37,7 +36,8 @@ import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { anyToolConnection } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
-import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
+import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { isSchemaAsk, listedWrites, schemaAnswerWords } from './listed-writes.ts'
 import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
@@ -342,55 +342,6 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<
     .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
 
-/**
- * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or
- * Needs approval), then the server's own description as quoted data (the hub's cut words as they are, being ours). Its schema is the confirmed one the hub stored, never a
- * live answer's.
- */
-export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
-  `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
-    ? "It's switched On, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} ${t.description === LIST_CUT_DESCRIPTION ? LIST_CUT_DESCRIPTION : `The tool's own description, as data: ${JSON.stringify(t.description)}`}`
-
-/**
- * The most connected write tools one `tools/list` names, and the most their entries weigh (each entry as JSON, in UTF-8
- * bytes). A connection's tools all start usable and none is capped at its confirm, so without a bound a brand's 20
- * connections of up to 500 tools each could answer megabytes on every listing. Only the listing is bound: a call by a
- * name left out is still resolved from the hub's own list (`connectedCall`).
- */
-export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024 } as const
-
-/**
- * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room is dealt one tool a
- * connection a round, so one long list never crowds out another connection's, whatever its tools are set to; each
- * connection gives the tools an Admin switched On first, then the ones that need approval, by name in each. A tool
- * that doesn't fit is passed over and smaller ones still go in. Listed in the hub's order.
- */
-export function listedWrites(connections: readonly ConnectionWriteTools[]) {
-  const entries = connections.flatMap(c => c.writeTools.map(t => ({
-    mode: t.mode, connection: c.accountId,
-    entry: {
-      name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-    },
-  })))
-  const kept = new Set<string>()
-  let bytes = 0
-  const queues = connections.map(c => entries.filter(e => e.connection === c.accountId)
-    .sort((a, b) => Number(b.mode === 'write') - Number(a.mode === 'write') || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0)).map(e => e.entry))
-  for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
-    for (const q of queues) {
-      const e = q[i]
-      if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
-      const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
-      if (bytes + size > LISTED_WRITES.bytes) continue
-      bytes += size
-      kept.add(e.name)
-    }
-  }
-  return { tools: entries.flatMap(e => (kept.has(e.entry.name) ? [e.entry] : [])), leftOut: entries.length - kept.size }
-}
-
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
@@ -403,7 +354,8 @@ async function toolList(d: ActionsRouteDeps, run: RunOf) {
     }
   })
   const connected = listedWrites(writes)
-  if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
+  // A tool listed short still reaches the agent; one left out doesn't, so that count is the one to watch.
+  if (connected.short > 0 || connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, short: connected.short, leftOut: connected.leftOut })
   return [...compiled, ...connected.tools]
 }
 
@@ -421,16 +373,25 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` left
- * out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is admitted.
+ * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` listed
+ * short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
+ * admitted.
+ *
+ * A call whose arguments are exactly `SCHEMA_ASK` (listed-writes.ts) is no write: it is answered with the tool's own
+ * description and input schema (`described`), which is how the agent reads what a short entry left out. It tells no
+ * more than a whole entry would, so it needs no admission, and it holds for every connected write tool, however this
+ * turn's list showed it: the list may have changed since. A tool can't be sent those exact arguments, which no write
+ * needs. The answer is captured for the leak rule as that connection's own text (`callAction`).
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
-  { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
+  | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
+  | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
   const connections = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
+  if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
@@ -558,6 +519,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const off = operation ? await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff) : null
   if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
+  if (connected && 'described' in connected) {
+    // The connection's own words: captured as its own, so a value its schema names can go back to it in the real call.
+    captureSources.set(connected.described, connected.target.accountId)
+    return connected.described
+  }
   const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
   if ('refused' in admitted) {
