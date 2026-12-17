@@ -6,9 +6,12 @@
 //     reused key, or the hub is asked again;
 //  3. the hub can't say which connections those are and the turn starts anyway;
 //  4. a brand with nothing switched off, or a team routine, pays a hub call or carries a list;
-//  5. a Run now is made without the list a scheduled slot gets.
+//  5. a Run now is made without the list a scheduled slot gets;
+//  6. members' own connections crowd a brand connection out of the list, or a list too long is cut without a word;
+//  7. a slot that is already late, or whose routine is off or gone, waits on the hub before it closes.
 // The last layer, the hub hiding a connection named in a run's scope, is hub/connections/read.test.ts.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table.ts'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
@@ -59,7 +62,7 @@ beforeEach(async () => {
 })
 
 describe('the store check with Stripe switched off', () => {
-  it("starts its turn with every Stripe connection switched off, anyone's, and nothing else (failure 1)", async () => {
+  it("starts its turn with every brand Stripe connection switched off, never a member's own, and nothing else (failure 1)", async () => {
     const h = harness()
     const connect = new FakeConnect()
     await storeCheck()
@@ -67,8 +70,8 @@ describe('the store check with Stripe switched off', () => {
     await tick(h, connect, SIX)
     const [s] = await slotsOf(CHECK)
     expect(s.state).toBe('started')
-    expect([toolsOffOf(s.submit_json), stored(s.submit_json).connectionsOff]).toEqual([['stripe'], ['mcp:mine', 'mcp:payments']])
-    expect(h.runs.byChat(s.chat_id)!.submit.input.connectionsOff).toEqual(['mcp:mine', 'mcp:payments'])
+    expect([toolsOffOf(s.submit_json), stored(s.submit_json).connectionsOff]).toEqual([['stripe'], ['mcp:payments']])
+    expect(h.runs.byChat(s.chat_id)!.submit.input.connectionsOff).toEqual(['mcp:payments'])
     expect(connect.asked).toBe(1)
   })
 
@@ -81,7 +84,7 @@ describe('the store check with Stripe switched off', () => {
     h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'pool_full' } })
     await tick(h, connect, SIX)
     const [waiting] = await slotsOf(CHECK)
-    expect([waiting.state, stored(waiting.submit_json).connectionsOff]).toEqual(['claimed', ['mcp:mine', 'mcp:payments']])
+    expect([waiting.state, stored(waiting.submit_json).connectionsOff]).toEqual(['claimed', ['mcp:payments']])
     // An Admin flips the switches and a second Stripe is connected before the retry.
     await setSetting(CHECK_OFF_SETTING, 'klaviyo')
     connect.answer = () => ({ ok: true, value: [...BRAND, connection('payments2', STRIPE)] })
@@ -89,7 +92,7 @@ describe('the store check with Stripe switched off', () => {
     await tick(h, connect, SIX + RETRY_MS)
     const [started] = await slotsOf(CHECK)
     const turn = h.runs.byChat(started.chat_id)!
-    expect([started.state, turn.submit.input.connectionsOff, started.submit_json]).toEqual(['started', ['mcp:mine', 'mcp:payments'], waiting.submit_json])
+    expect([started.state, turn.submit.input.connectionsOff, started.submit_json]).toEqual(['started', ['mcp:payments'], waiting.submit_json])
     // The answer to the submit is lost and the row is worked again: the BrandAgent sees the same payload, so the same turn.
     await db.prepare("UPDATE routine_slots SET state = 'claimed', run_id = NULL, turn_id = NULL, started_at_ms = NULL WHERE slot_key = ?").bind(started.slot_key).run()
     await tick(h, connect, SIX + 2 * RETRY_MS)
@@ -110,7 +113,46 @@ describe('the store check with Stripe switched off', () => {
     connect.answer = () => ({ ok: true, value: BRAND })
     await tick(h, connect, SIX + RETRY_MS)
     const [s] = await slotsOf(CHECK)
-    expect([s.state, h.runs.byChat(s.chat_id)!.submit.input.connectionsOff]).toEqual(['started', ['mcp:mine', 'mcp:payments']])
+    expect([s.state, h.runs.byChat(s.chat_id)!.submit.input.connectionsOff]).toEqual(['started', ['mcp:payments']])
+  })
+
+  it('more brand connections than a turn can be told to leave out: the slot is never submitted (failure 6)', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    connect.answer = () => ({ ok: true, value: Array.from({ length: TOOLS_OFF_MAX + 1 }, (_, i) => connection(`pay${i}`, STRIPE)) })
+    await storeCheck()
+    await setSetting(CHECK_OFF_SETTING, 'stripe')
+    await tick(h, connect, SIX)
+    const [held] = await slotsOf(CHECK)
+    expect([held.state, held.submit_failures, stored(held.submit_json).connectionsOff, h.runs.calls]).toEqual(['claimed', 1, undefined, 0])
+  })
+
+  it('a slot already late closes as missed without asking the hub, which is down (failure 7)', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    connect.answer = () => ({ ok: false, error: { code: 'unavailable' } })
+    await storeCheck()
+    await setSetting(CHECK_OFF_SETTING, 'stripe')
+    await tick(h, connect, SIX)
+    const [held] = await slotsOf(CHECK)
+    expect([held.state, held.submit_failures, connect.asked]).toEqual(['claimed', 1, 1])
+    // Past its on-time window with the hub still down: it is late, whatever the hub would have said.
+    await tick(h, connect, held.deadline_ms + MIN)
+    const [late] = await slotsOf(CHECK)
+    expect([late.state, late.reason, late.submit_failures, connect.asked, h.runs.calls]).toEqual(['missed', 'late', 1, 1, 0])
+  })
+
+  it('a slot whose routine was switched off closes as skipped without asking the hub (failure 7)', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    connect.answer = () => ({ ok: false, error: { code: 'unavailable' } })
+    await storeCheck()
+    await setSetting(CHECK_OFF_SETTING, 'stripe')
+    await tick(h, connect, SIX)
+    await db.prepare('UPDATE routines SET enabled = 0 WHERE id = ?').bind(CHECK).run()
+    await tick(h, connect, SIX + RETRY_MS)
+    const [s] = await slotsOf(CHECK)
+    expect([s.state, s.reason, connect.asked, h.runs.calls]).toEqual(['skipped', 'disabled', 1, 0])
   })
 
   it('a switched-off tool the brand never connected leaves nothing to switch off, asked once', async () => {
@@ -165,7 +207,7 @@ describe('a Run now of the store check (failure 5)', () => {
     await setSetting(CHECK_OFF_SETTING, null)
     await tick(h, connect, SIX + 30 * MIN)
     const [s] = await slotsOf(CHECK)
-    expect([s.state, h.runs.byChat(s.chat_id)!.submit.input.connectionsOff]).toEqual(['started', ['mcp:email', 'mcp:mine', 'mcp:payments']])
+    expect([s.state, h.runs.byChat(s.chat_id)!.submit.input.connectionsOff]).toEqual(['started', ['mcp:email', 'mcp:payments']])
   })
 })
 
@@ -203,12 +245,25 @@ describe("the turn the BrandAgent starts from such a slot (failure 1, at the run
 })
 
 describe('which connections a tool is', () => {
-  it('each connection whose address earns the logo, sorted, once; a failed list throws', async () => {
+  it("each connection whose address earns the logo, sorted, once; a failed list throws", async () => {
     const connect = new FakeConnect()
     connect.answer = () => ({ ok: true, value: [...BRAND, connection('payments', STRIPE), { accountId: 'mcp:broken' }] })
-    expect(await connectionsOfTools(connect, ['stripe', 'klaviyo'], 'req')).toEqual(['mcp:email', 'mcp:mine', 'mcp:payments'])
+    expect(await connectionsOfTools(connect, ['stripe', 'klaviyo'], 'req')).toEqual(['mcp:email', 'mcp:payments'])
     expect(await connectionsOfTools(connect, ['gorgias'], 'req')).toEqual([])
     connect.answer = () => ({ ok: false, error: { code: 'unavailable' } })
     await expect(connectionsOfTools(connect, ['stripe'], 'req')).rejects.toThrow("the hub's connection list failed (unavailable)")
+  })
+
+  it("members' own connections never crowd the brand's out, and a list too long throws instead of being cut (failure 6)", async () => {
+    const connect = new FakeConnect()
+    const personal = Array.from({ length: TOOLS_OFF_MAX }, (_, i) => connection(`a${i}`, STRIPE, `m_person_${i}`))
+    // The brand's own sorts last: a cut to the first TOOLS_OFF_MAX would drop it.
+    connect.answer = () => ({ ok: true, value: [...personal, connection('zbrand', STRIPE)] })
+    expect(await connectionsOfTools(connect, ['stripe'], 'req')).toEqual(['mcp:zbrand'])
+    const most = Array.from({ length: TOOLS_OFF_MAX }, (_, i) => connection(`pay${String(i).padStart(2, '0')}`, STRIPE))
+    connect.answer = () => ({ ok: true, value: most })
+    expect(await connectionsOfTools(connect, ['stripe'], 'req')).toHaveLength(TOOLS_OFF_MAX)
+    connect.answer = () => ({ ok: true, value: [...most, connection('onemore', STRIPE)] })
+    await expect(connectionsOfTools(connect, ['stripe'], 'req')).rejects.toThrow(`${TOOLS_OFF_MAX + 1} connections to leave out, over the ${TOOLS_OFF_MAX} a turn takes`)
   })
 })

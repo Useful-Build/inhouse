@@ -257,18 +257,22 @@ interface ClaimedRead extends SlotRow {
 type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string; unpinned: number }
 
 /**
- * The hub accounts of every connection whose address earns one of `tools` (a vendor's logo, as the store check names
- * its tools), sorted: what a turn is told to leave out so it can't list or call them. Anyone's connection counts, and
- * one the hub lists in a shape this build can't read has no logo to match. A failed list throws.
+ * The hub accounts of every brand connection whose address earns one of `tools` (a vendor's logo, as the store check
+ * names its tools), sorted: what a turn is told to leave out so it can't list or call them. A member's own connection
+ * is left out of the list: the check's turn never holds one, and counting them could crowd a brand connection past
+ * what a turn takes. One the hub lists in a shape this build can't read has no logo to match. A failed list throws,
+ * and so does a list too long: cut short, a switched-off tool would still be read.
  */
 export async function connectionsOfTools(connect: Pick<ConnectGateway, 'listConnections'>, tools: readonly string[], requestId: string): Promise<string[]> {
   const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
   if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
   const ids = answer.value.flatMap(entry => {
     const c = HubConnectionSchema.safeParse(entry)
-    return c.success && c.data.logo !== undefined && tools.includes(c.data.logo) ? [c.data.accountId] : []
+    return c.success && c.data.owner === null && c.data.logo !== undefined && tools.includes(c.data.logo) ? [c.data.accountId] : []
   })
-  return [...new Set(ids)].sort().slice(0, TOOLS_OFF_MAX)
+  const off = [...new Set(ids)].sort()
+  if (off.length > TOOLS_OFF_MAX) throw new Error(`routine tick: ${off.length} connections to leave out, over the ${TOOLS_OFF_MAX} a turn takes`)
+  return off
 }
 
 /**
@@ -318,33 +322,53 @@ async function failedOnce(db: D1Database, slotKey: string, now: number, err: unk
 
 /**
  * One claimed row. The chat is ensured first, so the last D1 read (the row with its routine and chat) sits right before the synchronous checks and the submit: no write can land between what decides and the run.
+ * A slot that leaves tools out asks the hub for their connections only once those checks let it run, so a hub that is
+ * down can't turn a late or switched-off slot into a refused one; the row is then read and checked again, since the
+ * hub's answer took time and wrote the row.
  * How many rows it moved (0 or 1).
  */
 async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: number): Promise<number> {
   try {
     await ensureChat(db, { id: k.chat_id, ownerId: SYSTEM_MEMBER_ID, title: `${k.r_name}, ${k.local_date}` }, now)
-    if (k.unpinned === 1) await pinConnectionsOff(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key)
   } catch (err) {
     return failedOnce(db, k.slot_key, now, err)
   }
-  const s = await db.prepare(
+  const read = () => db.prepare(
     `SELECT s.*, r.name AS r_name, r.enabled AS r_enabled, r.deleted_at_ms AS r_deleted_at_ms,
         c.deleted_at_ms AS chat_deleted_at_ms
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id LEFT JOIN chats c ON c.id = s.chat_id
       WHERE s.slot_key = ? AND s.state = 'claimed'`,
   ).bind(k.slot_key).first<ClaimedRead>()
-  if (!s) return 0
   const closeTo = async (to: 'missed' | 'skipped', reason: string) => {
-    const stmts = [close(db, s.slot_key, 'claimed', to, reason)]
-    if (to === 'missed') stmts.push(slotLine(db, { template: 'routine_missed', key: `${s.slot_key}|missed`, runId: null, atMs: now }, inState(s.slot_key, 'missed')))
+    const stmts = [close(db, k.slot_key, 'claimed', to, reason)]
+    if (to === 'missed') stmts.push(slotLine(db, { template: 'routine_missed', key: `${k.slot_key}|missed`, runId: null, atMs: now }, inState(k.slot_key, 'missed')))
     const [res] = await db.batch(stmts)
     return res.meta.changes
   }
-  // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
-  if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
-  if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
-  if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
-  if (now > s.deadline_ms) return closeTo('missed', 'late')
+  /** The rows it moved when the slot closes without a run; null when it may run. */
+  const closedInstead = (s: ClaimedRead): Promise<number> | null => {
+    // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
+    if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
+    if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
+    if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
+    if (now > s.deadline_ms) return closeTo('missed', 'late')
+    return null
+  }
+  let s = await read()
+  if (!s) return 0
+  const closed = closedInstead(s)
+  if (closed !== null) return closed
+  if (k.unpinned === 1) {
+    try {
+      await pinConnectionsOff(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key)
+    } catch (err) {
+      return failedOnce(db, k.slot_key, now, err)
+    }
+    s = await read()
+    if (!s) return 0
+    const closedSince = closedInstead(s)
+    if (closedSince !== null) return closedSince
+  }
   return submit(db, ctx, s, now)
 }
 

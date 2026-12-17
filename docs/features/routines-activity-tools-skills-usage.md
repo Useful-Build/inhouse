@@ -64,7 +64,7 @@ Routines: details and actions
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids, summary and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary, report and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
@@ -87,10 +87,13 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             an Admin can change it (a Member's write is 403), and Shopify can't be named (400): the check is the
             store's, and a check without it would clear the store's figures; each slot keeps the tools switched off
             when it was made (`submit_json.toolsOff`, a scheduled slot and a Run now alike), and before its first
-            submit the tick reads the hub's connections once and adds every connection of those tools, anyone's, as
-            `connectionsOff` (sorted, kept on the slot), so the turn can't list or call them and a re-submit sends
-            the same payload whatever the setting or the hub says by then; a hub that can't list the connections
-            holds the slot back (three tries, then refused) and never starts the turn with the tools readable; the
+            submit the tick reads the hub's connections once and adds every brand connection of those tools (never
+            a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
+            turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
+            says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
+            out, holds the slot back (three tries, then refused) and never starts the turn with the tools
+            readable; the hub is asked only for a slot that may still run, so one already late, switched off or
+            deleted closes as missed or skipped even while the hub is down; the
             run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
             cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
             skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run

@@ -8,9 +8,10 @@
 //  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure);
 //  7. the running check lists only the store's sources while other tools are connected.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import { TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { STRUCTURED_OUTPUT_MAX_BYTES } from '../../shared/protocol/index.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
@@ -56,16 +57,16 @@ const DISPUTE = item('dispute-deadline', 'Money')
 const result = (items: unknown[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items, leads: [], ...over })
 
 let n = 0
-/** A Run now of the check, with the hub calls its turn made (each an allowed PreToolUse row, in order). */
-async function addSlot(claimed: number, calls: string[]) {
+/** A Run now of the check, with the hub calls its turn made (each an allowed PreToolUse row, in order) and the tools it was made to leave out. */
+async function addSlot(claimed: number, calls: string[], off: readonly string[] = []) {
   const id = ++n
   const key = `now|${ROUTINE}|multi${String(id).padStart(8, '0')}`
   const turnId = `t_multi_${id}`
   const chatId = `rc_multi${id}`
   await db.prepare(
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, DAY, claimed, claimed + 600_000, chatId, `rs_multi${id}`, claimed, turnId).run()
+     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', ?, 1, 'm_system', ?, ?)`,
+  ).bind(key, ROUTINE, DAY, claimed, claimed + 600_000, chatId, `rs_multi${id}`, JSON.stringify(off.length > 0 ? { toolsOff: off } : {}), claimed, turnId).run()
   for (const [i, tool] of calls.entries()) {
     await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
       .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
@@ -198,6 +199,26 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
   })
 })
 
+describe("the size of the turn's result", () => {
+  it('is logged as bytes against the cap, with none of its content, for a result that parses and one that does not', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const lines = () => log.mock.calls.map(c => c[0] as Record<string, unknown> | undefined).filter(l => l?.event === 'store_check_output')
+      const line = (o: unknown) => ({ event: 'store_check_output', jsonBytes: new TextEncoder().encode(JSON.stringify(o)).length, maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
+      const ok = result([{ ...LATE, title: 'Café órders läte' }])
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(s, ok, at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(lines()).toEqual([line(ok)])
+      const bad = { coverage: 'complete', items: 'not a list' }
+      const t = await addSlot(at('2026-06-01T13:00:00Z'), ['orders_search'])
+      await deliver(t, bad, at('2026-06-01T13:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(lines()).toEqual([line(ok), line(bad)])
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
 describe("an overtaken run's report", () => {
   it("lists what the run found and says Today shows the newer check's cards", async () => {
     const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search'])
@@ -212,6 +233,27 @@ describe("an overtaken run's report", () => {
       'I checked Shopify and found 1 thing.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
       "A newer check finished before this one, so Today shows that check's cards.",
     ].join('\n'))
+  })
+
+  it('names every tool the run read, their cards and the tools switched off, though Today keeps the newer check', async () => {
+    const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search', 'payments_list_disputes'], ['klaviyo'])
+    await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+    const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    const hub = hubWith([ORDERS, DISPUTES, FLOWS])
+    const connections = listing([STRIPE, KLAVIYO])
+    await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hub, connections)
+    const shown = async () => { const t = await read(); return [t.items, t.receipt, t.skippedTools, t.offTools, t.picks] }
+    const before = await shown()
+    await deliver(morning, result([DISPUTE]), at('2026-06-01T12:04:00Z'), hub, connections)
+    expect(await reportText(morning.key)).toBe([
+      'I checked Shopify and Stripe and found 1 thing.', '', '- **Title of dispute-deadline**', '  sub', '  Next: Do the next thing', '',
+      'Klaviyo is switched off for this check.', '',
+      "A newer check finished before this one, so Today shows that check's cards.",
+    ].join('\n'))
+    // The overtaken run stores no card and no account of its read: Today is the newer check's, as it was.
+    expect(await count('today_items')).toBe(0)
+    expect(await slotRow(morning.key)).toMatchObject({ failed_step: null, read_areas_json: null, skipped_tools_json: null })
+    expect(await shown()).toEqual(before)
   })
 })
 
