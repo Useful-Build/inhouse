@@ -121,11 +121,11 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             at once (the demo has no next run to wait for)
   Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
             names its region, its logos are the row's, an Admin switches Gorgias off and the folded line says "1 off"
-            and drops that logo, the row behind stops
-            counting it, it stays off and opens folded after a reload, a Member opens the same line and only reads
-            the list), e2e/states.ts `act-routine-reads` (folded) and `act-routine-reads-open` (visual baselines in
-            light and dark, and the a11y scan, for each), src/state/today-day.test.ts (the rows and their order; a property:
-            a switch changes its own tool only and always saves a value the setting takes),
+            and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a
+            Member opens the same line and only reads the list), e2e/states.ts `act-routine-reads` (folded) and
+            `act-routine-reads-open` (visual baselines in light and dark, and the a11y scan, for each),
+            src/state/today-day.test.ts (the rows and their order; a property: a switch changes its own tool only
+            and always saves a value the setting takes),
             src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
             refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
             the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
