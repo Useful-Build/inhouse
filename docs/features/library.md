@@ -71,11 +71,11 @@ Library: viewer
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
             range on the download)
-  Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which Playwright's Chromium can't
-            decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by live QA; the
-            demo's sample files are static assets, which answer no byte range, so there they play but can't seek (and
-            not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent made"); the
-            product keeps no video or audio type yet, so its Library shows these only in the demo
+  Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
+            runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
+            live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
+            can't seek (and not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent
+            made"); the product keeps no video or audio type yet, so its Library shows these only in the demo
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it

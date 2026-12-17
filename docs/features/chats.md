@@ -410,9 +410,9 @@ Chat: what the agent made (S-50, S-51)
             files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
             so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
             by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
-            change); the MP4 sample isn't played in CI (Playwright's Chromium has no H.264, and the Firefox and WebKit
-            projects run the diagram specs only): playback there is proven on the WebM sample, and in real browsers by
-            live QA
+            change); CI plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
+            an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
+            only): H.264 playback in real browsers is live QA's
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

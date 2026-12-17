@@ -150,13 +150,15 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
   expect(await clip.evaluate((v: HTMLVideoElement) => v.error?.message ?? null)).toBeNull()
 
-  // The MP4 has a card of its own where this browser plays H.264 (Playwright's Chromium build doesn't); one that can't
-  // play is left out, and its file card above stays.
+  // The MP4 has a card of its own where this browser plays H.264; in a build without it the card is left out, and its
+  // file card above stays.
   const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4d401f"') !== '')
   const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="trail-shell-jacket-colours.mp4"]') })
   await log.locator('[data-output-image]').scrollIntoViewIfNeeded()
   await expect(mp4).toHaveCount(h264 ? 1 : 0)
   await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 3 : 2)
+  // Where it has a card, the browser has read the clip's size and length and found nothing wrong with it.
+  if (h264) await expect.poll(() => mp4.locator('video').evaluate((v: HTMLVideoElement) => v.error === null && v.readyState >= 1)).toBe(true)
 
   // Enlarge stops the card and opens the viewer on the clip, asking for it from the second the card had reached. (The
   // demo's files come from static assets, which answer no byte range, so the seek itself is the file routes' to prove.)
@@ -167,7 +169,8 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   expect(reached).toBeGreaterThan(0.2)
   const viewer = page.getByRole('dialog', { name: /^(Image|Video): trail-shell-jacket/ })
   await expect(viewer).toHaveAttribute('aria-label', 'Video: trail-shell-jacket-colours.webm')
-  const big = viewer.locator('video')
+  // The viewer keeps the slides beside the one it shows, so the clip is told by its type.
+  const big = viewer.locator('video').filter({ has: page.locator('source[type="video/webm"]') })
   await expect(big).toBeVisible()
   await expect(big).toHaveJSProperty('controls', true)
   await expect(big.locator('source')).toHaveAttribute('type', 'video/webm')
