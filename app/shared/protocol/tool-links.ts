@@ -18,14 +18,18 @@ export const TOOL_LINKS_MAX = 64
 /** The most link hosts one connection's review may name. */
 export const TOOL_LINK_HOSTS_MAX = 8
 
-/** Path segments and query names of a sign-in consent page: a real vendor host serves those to anyone's app. */
-const CONSENT_SEGMENTS: ReadonlySet<string> = new Set(['oauth', 'oauth2', 'authorize'])
+/** Path segments and query names of a sign-in or consent page: a real vendor host serves those to anyone's app. */
+const CONSENT_SEGMENTS: ReadonlySet<string> = new Set(['oauth', 'oauth2', 'authorize', 'consent', 'login', 'saml'])
 const CONSENT_PARAMS: ReadonlySet<string> = new Set(['client_id', 'redirect_uri', 'response_type'])
 
 /** Percent-decoding that never throws: each `%XX` as its byte. Enough to show an ASCII `://` or `//` however it was hidden. */
 const decoded = (s: string): string => s.replace(/%([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16)))
-/** `s` as written and after one and two rounds of decoding (the leak check's depth). */
-const forms = (s: string): string[] => [s, decoded(s), decoded(decoded(s))]
+/** As a browser reads an address: tabs and line breaks dropped, spaces before it skipped, `\` the same as `/`. */
+const asBrowser = (s: string): string => s.replace(/[\t\r\n]/g, '').trimStart().replaceAll('\\', '/')
+/** `s` as written and after one and two rounds of decoding (the leak check's depth), each as a browser reads it. */
+const forms = (s: string): string[] => [s, decoded(s), decoded(decoded(s))].map(asBrowser)
+/** A value a redirect would follow off the site: `//host`, or a web scheme with or without its slashes (`https:host`). */
+const ONWARD = /^(?:\/\/|https?:)/i
 
 /**
  * A reviewed link host: an exact lower-case host name, or `*.` and one, which stands for exactly one more label (a
@@ -52,9 +56,9 @@ export function isLinkHost(host: string, entries: readonly string[]): boolean {
  *  - a public host name (no address literal, local name or punycode);
  *  - spelled as the URL parser writes it, so the key is the text itself and nobody can disagree on "the same link"
  *    (a bare origin may leave out its `/`);
- *  - no address inside it (`://` anywhere after the host, or a query value starting `//` or `/\`, read as written and
- *    after one and two rounds of decoding): that is what an open redirect looks like;
- *  - no sign-in consent page (`CONSENT_SEGMENTS`, `CONSENT_PARAMS`).
+ *  - no address inside it (`://` anywhere after the host, or a query value that is one (`ONWARD`), read as a browser
+ *    does, as written and after one and two rounds of decoding): that is what an open redirect looks like;
+ *  - no sign-in or consent page (`CONSENT_SEGMENTS`, `CONSENT_PARAMS`).
  * The query and the fragment are otherwise kept as given: signed asset links and deep links need them.
  */
 export function toolLinkShape(raw: string): string | null {
@@ -72,9 +76,9 @@ export function toolLinkShape(raw: string): string | null {
   if (forms(url.pathname + url.search + url.hash).some(f => f.includes('://'))) return null
   for (const [name, value] of url.searchParams) {
     if (CONSENT_PARAMS.has(name.toLowerCase())) return null
-    if (forms(value).some(f => f.startsWith('//') || f.startsWith('/\\'))) return null
+    if (forms(value).some(f => ONWARD.test(f))) return null
   }
-  if (url.pathname.split('/').some(segment => forms(segment).some(f => CONSENT_SEGMENTS.has(f.toLowerCase())))) return null
+  if (forms(url.pathname).some(f => f.split('/').some(segment => CONSENT_SEGMENTS.has(segment.toLowerCase())))) return null
   return url.href
 }
 

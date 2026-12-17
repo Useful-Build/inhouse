@@ -974,7 +974,7 @@ Chat: answer actions
             Tool links: an address a connected tool (one connected by address) returned in this chat as a whole value
             of its answer (a `resource_link`, or a string that is nothing but the address in its JSON), on a host the
             tool's manifest lists (`linkHosts`), https only, spelled as the URL parser writes it, with no user name,
-            port, onward address or sign-in consent path (shared/protocol/tool-links.ts), is recorded for the chat as a
+            port, onward address or sign-in or consent path (shared/protocol/tool-links.ts), is recorded for the chat as a
             keyed digest (`chat_tool_links`, never the address; 7 days from its last sighting, at most 500 a chat, at
             most 64 an answer, gone with the connection). The answer check keeps that address, though it carries the
             tool's own ids, only where the agent's chat text spells it exactly, and stamps it on the text part
@@ -1137,7 +1137,9 @@ Chat: answer actions
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
             exact stamped address stays text) and drawn-text.differential.test.ts (a tool link draws nothing the
             stored drawn text doesn't hold)
-  Gaps:     the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
+  Gaps:     a tool link whose closing bracket touches a letter, an apostrophe, a slash or a `<br>` is
+            removed with its label (it fails safe, #2211);
+            the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
             turn, so the link check runs on the demo's saved setting only; a tool link isn't driven in a browser (it
             needs a product answer after a connected tool's call, a container turn, and the demo has no such turn): the
             route, render and differential tests cover it; the prompt doesn't yet tell the agent it may give a tool's
