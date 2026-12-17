@@ -3,9 +3,12 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Four e2e jobs, one quarter of the suite each, so the
 # longest job is about half what two jobs of two quarters took (test merge policy, Wasim, 2026-11-26). A PR into main
-# runs at most 15 jobs at once (changes first, then 4 e2e, 4 unit, the 2 test-build legs, runner, hub, ignore-scripts and
-# inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), under GitHub Free's 20
-# concurrent jobs.
+# runs at most 15 jobs at once (changes and proof first, then 4 e2e, 4 unit, the 2 test-build legs, runner, hub,
+# ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), under GitHub
+# Free's 20 concurrent jobs.
+# Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
+# tree already passed the whole suite in a run of this workflow skips the app's jobs, and ci passes naming that run (the
+# proof job below). Every whole-suite pass records its tree for that.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
 # what counts), e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory skip, and ci passes on that skip
 # alone. pr-gates runs as always.
@@ -167,11 +170,63 @@ jobs:
           echo "AGENTS.md: $size of $budget bytes"
           [ "$size" -le "$budget" ] || { echo "::error::AGENTS.md is $size bytes, over its $budget-byte budget. Move mechanics to docs/ (AGENTS.md §2), or raise the budget in a rules PR."; exit 1; }
 
+  # Has this exact tree already passed the whole suite? Beside changes, every event. It works out what this run tests (the
+  # checked-out commit's tree: a PR's merge commit, a queue group's commit, a pushed or dispatched commit) and the base the
+  # inventory compares it with, then looks for a run of this workflow, from this repository's code, that passed the whole
+  # suite on the same tree and base tree (app/scripts/ci-proof.mjs says what counts and why). On a hit the app's jobs skip
+  # (proven=true) and ci passes naming that run. Only a queue group, a push to fleet/** and a dispatch may skip on one; a
+  # PR run never does (its e2e shard builds the preview), but its whole-suite pass is the usual proof: the queue re-tests
+  # the same tree whenever main hasn't moved since. Any doubt, a lookup error included, is a miss and everything runs.
+  # Always says exactly true or false, and the tree and base the ci job records and inventory-lists compares with.
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read, for the recorded runs, their jobs and their artifacts.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.lookup.outputs.tree }}
+      base: ${{ steps.lookup.outputs.base }}
+      proven: ${{ steps.lookup.outputs.proven }}
+      run: ${{ steps.lookup.outputs.run }}
+      run_url: ${{ steps.lookup.outputs.run_url }}
+    steps:
+      # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is fetched).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: This run's tree and base, and a run that already proved them
+        id: lookup
+        env:
+          EVENT: ${{ github.event_name }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node app/scripts/ci-proof.mjs
+      # The proving run's test ids, as this run's own: a later run whose base is this commit reads them from here
+      # (app/scripts/inventory-base.mjs), and they're the same tree's ids. The lookup only accepts a run that has them.
+      - name: The proving run's test ids
+        if: steps.lookup.outputs.proven == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-ids
+          run-id: ${{ steps.lookup.outputs.run }}
+          github-token: ${{ github.token }}
+          path: proven-test-ids
+      - if: steps.lookup.outputs.proven == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-ids
+          path: proven-test-ids
+          if-no-files-found: error
+          retention-days: 7
+
   e2e:
     name: e2e (${{ matrix.shard }}/4)
-    needs: changes
+    needs: [changes, proof]
     # Not on a docs-only run, and not in the fast set (a fleet or draft PR: the fast job stands in; the push or the ready PR runs e2e).
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # The image's version must match @playwright/test in app/package.json. Bump the tag and digest together on every
@@ -287,8 +342,8 @@ jobs:
   # reports the inventory job reads.
   unit:
     name: unit (${{ matrix.shard }}/4)
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same image as e2e (keep the tag and digest in step with it).
@@ -348,15 +403,15 @@ jobs:
   # ids app/scripts/vitest-collect.mjs gives where files are loaded without running a test, so the two kinds of list
   # compare. What neither sees: a test that only exists under an env no job here sets (PHONE, a real origin), and a
   # title's fast-check seed or UUID (read as one id).
-  # The base, by event: a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
+  # The base, by event (the proof job works it out, so a proof's base is this one): a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
   # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
   # merge-queue run that put the base on main, or the passed push run of that fleet tip (its test-ids artifact;
   # app/scripts/inventory-base.mjs says when and why not). Otherwise, and the log says which path ran and why, the base is
   # listed here with the head's scripts (about 8 more minutes), and with the head's install of each package (app, hub,
   # runner) whose lockfile matches, else with its own. Every run but a docs-only one, the fast set included.
   inventory-lists:
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -384,20 +439,17 @@ jobs:
         working-directory: app/hub
       - run: npm ci
         working-directory: app/runner
+      # The proof job's base (app/scripts/ci-proof.mjs underTest), so a proof's base tree is the one compared here.
       - name: The base
         id: base
         env:
           EVENT: ${{ github.event_name }}
-          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          BASE: ${{ needs.proof.outputs.base }}
         run: |
           set -euo pipefail
           # The checkout's workspace belongs to the runner's user, not the container's: let git read it.
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          case "$EVENT" in
-            pull_request) base=$(git rev-parse HEAD^1) ;;
-            merge_group) base="$MQ_BASE" ;;
-            *) base=$(git merge-base origin/main HEAD) ;;
-          esac
+          base="$BASE"
           [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No base commit for this $EVENT run (got '$base')"; exit 1; }
           git cat-file -e "$base^{commit}" || { echo "::error::The base $base isn't in this checkout"; exit 1; }
           echo "Base $base, head $(git rev-parse HEAD)"
@@ -467,8 +519,8 @@ jobs:
   # reports its ids either way, so one run names a failed test and a removed one. A shard or list that never reported is
   # a missing file, which fails it.
   inventory:
-    needs: [changes, unit, inventory-lists]
-    if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof, unit, inventory-lists]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -516,8 +568,8 @@ jobs:
   # test seam; the test bundle must be caught) and the config check (the template passes; the test config must fail).
   hub:
     # Light (about a minute), so it also runs in the fast set: the fast job doesn't cover app/hub. Not on a docs-only run.
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -571,8 +623,8 @@ jobs:
   # on every PR (a version bump's included): a package that starts to need its install script fails here, not in a
   # deploy. Not on a docs-only run.
   ignore-scripts:
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -638,8 +690,8 @@ jobs:
   test-build:
     name: test-build (${{ matrix.leg }})
     # Not on a docs-only run, and not in the fast set (on the push or the ready PR instead).
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     # The single job took 24-25 min and was cancelled once at 25 (#800). Green legs on 2026-12-05 took 616 to 857 s, but
     # failing real legs that day ran 1679 s and 1939 s (28 and 32 min, retries included), so 30 would have cut a failing
@@ -777,8 +829,8 @@ jobs:
   # check. No secret here, ever: it runs the PR's code. Container tests under wrangler dev join this job in P3.
   runner:
     # Not on a docs-only run.
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
+    needs: [changes, proof]
+    if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -922,12 +974,12 @@ jobs:
           echo "check-product-config.mjs refused wrangler.test.jsonc (exit 1), as it must."
 
   ci:
-    needs: [changes, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists, inventory]
+    needs: [changes, proof, e2e, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists, inventory]
     # always(): a cancelled or skipped job makes ci red, never skipped (a skipped check counts as passing). The one
     # exception is a job skipped by design: e2e and test-build on a fleet or draft PR, fast on every other event, and e2e,
-    # unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory on a docs-only run or a push a ready PR covers. Each of those must be exactly
-    # skipped, and every other job exactly success (a sharded job is success only when every shard is). changes must succeed and say exactly true or false: a docs-only pass
-    # rests on its answer alone.
+    # unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory on a docs-only run, a push a ready PR covers or a proven run. Each of those must be exactly
+    # skipped, and every other job exactly success (a sharded job is success only when every shard is). changes and proof must succeed and say exactly true or false: a docs-only
+    # or proven pass rests on their answers alone.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -954,11 +1006,15 @@ jobs:
             echo "::error::This run ran the draft fast set, but PR #$PR is no longer a draft. Its ready run (the whole suite) is its proof: see the newest run."
             exit 1
           fi
-      - name: Every job this event runs passed (docs-only or a push a ready PR covers - none; a fleet or draft PR - fast, every unit shard, runner, hub, ignore-scripts, inventory-lists and inventory; otherwise every e2e and unit shard, both test-build legs, the runner job, the hub job, ignore-scripts, inventory-lists and inventory)
+      - name: Every job this event runs passed (docs-only, a push a ready PR covers or a proven run - none; a fleet or draft PR - fast, every unit shard, runner, hub, ignore-scripts, inventory-lists and inventory; otherwise every e2e and unit shard, both test-build legs, the runner job, the hub job, ignore-scripts, inventory-lists and inventory)
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           PR_COVERS: ${{ needs.changes.outputs.pr_covers }}
+          PROOF: ${{ needs.proof.result }}
+          PROVEN: ${{ needs.proof.outputs.proven }}
+          PROOF_RUN: ${{ needs.proof.outputs.run_url }}
+          TREE: ${{ needs.proof.outputs.tree }}
           EVENT: ${{ github.event_name }}
           FAST_SET: ${{ github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft) }}
           RESULT: ${{ needs.e2e.result }}
@@ -972,6 +1028,7 @@ jobs:
           INVENTORY: ${{ needs.inventory.result }}
         run: |
           echo "changes: $CHANGES (docs-only: $DOCS_ONLY, a ready PR into main covers this push: $PR_COVERS)"
+          echo "proof: $PROOF (proven: $PROVEN${PROOF_RUN:+, by $PROOF_RUN})"
           echo "fast set (a fleet or draft PR): $FAST_SET"
           echo "e2e: $RESULT"
           echo "unit: $UNIT"
@@ -982,10 +1039,11 @@ jobs:
           echo "ignore-scripts: $IGNORE_SCRIPTS"
           echo "inventory-lists: $INVENTORY_LISTS"
           echo "inventory: $INVENTORY"
-          if [ "$CHANGES" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ] || [ "$INVENTORY_LISTS" = cancelled ] || [ "$INVENTORY" = cancelled ]; then
+          if [ "$CHANGES" = cancelled ] || [ "$PROOF" = cancelled ] || [ "$RESULT" = cancelled ] || [ "$UNIT" = cancelled ] || [ "$TEST_BUILD" = cancelled ] || [ "$RUNNER" = cancelled ] || [ "$HUB" = cancelled ] || [ "$FAST" = cancelled ] || [ "$IGNORE_SCRIPTS" = cancelled ] || [ "$INVENTORY_LISTS" = cancelled ] || [ "$INVENTORY" = cancelled ]; then
             echo "::error::A job was cancelled or superseded by a newer run. This is not a test failure: see the newest run for this branch."
           fi
           test "$CHANGES" = success || { echo "::error::The changes job didn't succeed, so nothing says what this run must cover."; exit 1; }
+          test "$PROOF" = success || { echo "::error::The proof job didn't succeed, so nothing says whether this tree was already proven."; exit 1; }
           if [ "$DOCS_ONLY" = true ]; then
             echo "Docs-only: every changed file is documentation, so the app's jobs skipped by design."
             test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY_LISTS" = skipped && test "$INVENTORY" = skipped
@@ -999,11 +1057,41 @@ jobs:
           elif [ "$PR_COVERS" != false ]; then
             echo "::error::The changes job's pr_covers is '$PR_COVERS', not true or false."
             exit 1
+          elif [ "$PROVEN" = true ]; then
+            case "$EVENT" in merge_group|push|workflow_dispatch) ;; *) echo "::error::proven is true on a $EVENT run; only a queue group, a push or a dispatch may skip on a proof."; exit 1 ;; esac
+            echo "Proven: $PROOF_RUN passed the whole suite on this exact tree ($TREE) and base tree, so the app's jobs skipped by design." | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$RESULT" = skipped && test "$UNIT" = skipped && test "$TEST_BUILD" = skipped && test "$RUNNER" = skipped && test "$HUB" = skipped && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = skipped && test "$INVENTORY_LISTS" = skipped && test "$INVENTORY" = skipped
+          elif [ "$PROVEN" != false ]; then
+            echo "::error::The proof job's proven is '$PROVEN', not true or false."
+            exit 1
           elif [ "$FAST_SET" = true ]; then
             test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           else
             test "$RESULT" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
+      # A whole-suite pass (the last branch above) records its tree, so a later run on the same tree can skip
+      # (app/scripts/ci-proof.mjs). The record is a pointer only: the lookup checks the run itself and works out what it
+      # tested. base is what a PR run's merge commit was merged into, the one value the lookup reads from here.
+      # overwrite: a re-run of a passed run records again.
+      - name: Record this tree's proof
+        id: record
+        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft))
+        env:
+          TREE: ${{ needs.proof.outputs.tree }}
+          BASE: ${{ needs.proof.outputs.base }}
+          HEAD: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          printf '{"tree":"%s","base":"%s","head":"%s","event":"%s"}\n' "$TREE" "$BASE" "$HEAD" "$EVENT" | tee "$RUNNER_TEMP/proof.json"
+          echo "Recorded: the whole suite passed on tree $TREE (base $BASE)." >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.record.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-proof-${{ needs.proof.outputs.tree }}
+          path: ${{ runner.temp }}/proof.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   pr-gates:
     if: github.event_name == 'pull_request'
