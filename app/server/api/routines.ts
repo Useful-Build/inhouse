@@ -5,6 +5,7 @@ import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
 import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
+import { runReportId } from '../../shared/run-report-id.ts'
 import type { StoredMessage } from '../../shared/contract/chats.ts'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys.ts'
 import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
@@ -298,7 +299,7 @@ export function withRunReport(page: readonly StoredMessage[], chatId: string, ru
   if (report === null) return kept
   if (run.turn_id === null || run.run_id === null) throw new Error('route 175: a run that started has no turn or run id')
   return [{
-    id: `${chatId}.report`, role: 'agent', part: { type: 'text', text: report }, trace: run.turn_id, turnId: run.turn_id, runId: run.run_id,
+    id: runReportId(chatId), role: 'agent', part: { type: 'text', text: report }, trace: run.turn_id, turnId: run.turn_id, runId: run.run_id,
     at: instant(run.ended_at_ms ?? run.started_at_ms ?? run.claimed_at_ms), pos: Math.max(-1, ...page.map(m => m.pos)) + 1,
   }, ...kept]
 }

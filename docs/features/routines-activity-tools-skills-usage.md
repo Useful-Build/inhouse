@@ -105,15 +105,16 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
             off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
             tool the brand still has connected (a person's own connection doesn't count) as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
-            the shown run's slot), the running check's rows leave it out (and a person's own connection, which the
-            check never reads), and the run's report says "Stripe is
+            the shown run's slot), the running check's rows leave out the tools that run left out (its own `progress.offTools`)
+            and a person's own connection, which the check never reads, and the run's report says "Stripe is
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
-            before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
-            switched off now, and count what the check reads: the built-in store plus each brand-wide connection by
+            before; the Routines row's logos and count leave out the tools switched off now, and Today's "read your
+            tools" lines the tools the shown run left out (a switch flipped since changes the next run, not the words
+            about the last one), and both count what the check reads: the built-in store plus each brand-wide connection by
             address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
             connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
             off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
-            read" row and its ring's total leave out the tools switched off now and a person's own connection (the tool it failed on, and one
+            read" row and its ring's total leave out the tools that run left out (`stoppedMeta.offTools`) and a person's own connection (the tool it failed on, and one
             it had read, still show); the built-in check's sheet has a "Reads" section between its buttons and Last runs,
             folded to one line each time the routine's view shows (never remembered; coming back from a run folds
             it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
@@ -187,7 +188,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
             included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
             line in the report opens its steps only for whom route 33 shows them (else it's plain words);
-            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
+            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
+            opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
+            earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
             is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's

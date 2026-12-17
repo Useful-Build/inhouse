@@ -34,6 +34,11 @@ describe('withNewestPage', () => {
     const read = { messages: [agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }
     const newest = { messages: [agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
     expect(withNewestPage(read, newest)).toEqual(newest)
+    // A store check's report rides on every newest page under the same id: it is no sign the pages meet. A run opened
+    // while it ran, then read again once it wrote past a page, still stands alone.
+    const running = { ...agentSaid(3, 'This check is still running.'), id: 'rc_x.report' }
+    const ended = { messages: [{ ...agentSaid(61, 'I checked Shopify.'), id: 'rc_x.report' }, agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
+    expect(withNewestPage({ messages: [running, agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }, ended)).toEqual(ended)
     // Nothing read yet is the same case.
     expect(withNewestPage({ messages: [], next: null }, newest)).toEqual(newest)
   })
