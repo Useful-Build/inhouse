@@ -240,7 +240,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175)
+            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
+            per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
+            and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which
