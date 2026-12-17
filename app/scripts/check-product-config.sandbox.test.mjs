@@ -3,7 +3,7 @@
 //     shared candidate's data, another PR's resources, a D1 by an id that points anywhere, or another Worker's Durable
 //     Objects through a migration;
 //  2. it attaches a host outside its own hosts on SBX_ZONE (a suffix attack, another zone, the bare zone, a wildcard);
-//  3. it deploys to another account, turns on the AI binding (spend), runs more than 2 containers, builds an image or
+//  3. it deploys to another account, turns on the AI binding (spend), sets a platform ceiling other than 3 x a pool of 2 (6 containers), builds an image or
 //     runs a build command in the job that holds the token, ships logs elsewhere, or opens workers.dev or preview URLs;
 //  4. a per-PR config ships without the test flag, or the candidate ships with it (or skips a product rule);
 //  5. a sandbox config passes as a product one, or a product config as a sandbox one; a per-PR config passes as the
@@ -130,7 +130,7 @@ const PER_PR_CASES = [
   ['__proto__ in a d1 binding', c => c, 'config.d1_databases[0].__proto__ is a forbidden key', after('"database_name":"inhouse-sbx-pr12-db"', '"__proto__":{"database_id":"00000000-0000-4000-8000-000000000001"}')],
   ['__proto__ in build', c => { c.build = { watch_dir: './src' } }, 'config.build.__proto__ is a forbidden key', after('"watch_dir":"./src"', '"__proto__":{"command":"npm run build"}')],
   ['__proto__ in a durable object binding', c => c, 'config.durable_objects.bindings[0].__proto__ is a forbidden key', after('"name":"RUNNER","class_name":"Runner"', '"__proto__":{"script_name":"live-product"}')],
-  ['__proto__ in a container', c => c, 'config.containers[0].__proto__ is a forbidden key', after('"max_instances":2', '"__proto__":{"max_instances":20}')],
+  ['__proto__ in a container', c => c, 'config.containers[0].__proto__ is a forbidden key', after('"max_instances":6', '"__proto__":{"max_instances":20}')],
   ['__proto__ in assets', c => c, 'config.assets.__proto__ is a forbidden key', after('"directory":"../client"', '"__proto__":{"directory":"/"}')],
   ['a constructor key', c => { c.vars.constructor = 'x' }, 'config.vars.constructor is a forbidden key'],
   ['a prototype key', c => { c.migrations[0].prototype = {} }, 'config.migrations[0].prototype is a forbidden key'],
@@ -175,12 +175,15 @@ const PER_PR_CASES = [
   ['no account id', c => { delete c.account_id }, 'account_id is missing or is not the sandbox account'],
   ['another account', c => { c.account_id = 'fedcba9876543210fedcba9876543210' }, 'account_id is missing or is not the sandbox account'],
   ['an AI binding', c => { c.ai = { binding: 'AI' } }, 'ai is set: the sandbox runs the scripted model only', undefined, ['a test-build config has an AI binding or a gateway var or secret']],
-  ['3 containers at most', c => { c.containers[0].max_instances = 3 }, 'containers[0].max_instances must be 1 or 2'],
-  ['no container limit', c => { delete c.containers[0].max_instances }, 'containers[0].max_instances must be 1 or 2 (left out'],
-  ['a container limit of 0', c => { c.containers[0].max_instances = 0 }, 'containers[0].max_instances must be 1 or 2'],
-  ['a fractional container limit', c => { c.containers[0].max_instances = 1.5 }, 'containers[0].max_instances must be 1 or 2'],
-  // P3's pool rules hold in the sandbox, the container cap of 2 standing in for 3 x RUNNER_POOL (the pass fixture has
-  // RUNNER_POOL 2 with max_instances 2, which product mode would refuse).
+  ['no container limit', c => { delete c.containers[0].max_instances }, 'containers[0].max_instances must be a whole number of 1 or more (left out', undefined, ['the Runner container\'s max_instances (undefined) must be 3 x RUNNER_POOL (6)']],
+  ['a container limit of 0', c => { c.containers[0].max_instances = 0 }, 'containers[0].max_instances must be a whole number of 1 or more', undefined, ['the Runner container\'s max_instances (0) must be 3 x RUNNER_POOL (6)']],
+  ['a fractional container limit', c => { c.containers[0].max_instances = 1.5 }, 'containers[0].max_instances must be a whole number of 1 or more', undefined, ['the Runner container\'s max_instances (1.5) must be 3 x RUNNER_POOL (6)']],
+  // P3's pool rules hold in the sandbox as in the product: max_instances is 3 x RUNNER_POOL (placement headroom: a new
+  // container application is slow to give the second runner a container), and the pool stays at the sandbox's 2: normal
+  // code runs 2 containers, and the platform's ceiling is 6.
+  ['a container limit equal to the pool', c => { c.containers[0].max_instances = 2 }, 'the Runner container\'s max_instances (2) must be 3 x RUNNER_POOL (6)'],
+  ['a container limit past 3 x the pool', c => { c.containers[0].max_instances = 7 }, 'the Runner container\'s max_instances (7) must be 3 x RUNNER_POOL (6)'],
+  ['a pool of 3 with its own 3 x limit', c => { c.vars.RUNNER_POOL = '3'; c.containers[0].max_instances = 9 }, 'vars.RUNNER_POOL must be 2 in the sandbox'],
   ['no RUNNER_POOL beside the Runner container', c => { delete c.vars.RUNNER_POOL }, 'vars.RUNNER_POOL must be a whole number of 2 or more'],
   ['a RUNNER_POOL of 1', c => { c.vars.RUNNER_POOL = '1' }, 'vars.RUNNER_POOL must be a whole number of 2 or more'],
   ['the container not for the Runner class', c => { c.containers[0].class_name = 'Other'; c.durable_objects.bindings[0].class_name = 'Other'; c.migrations[0].new_sqlite_classes = ['Other'] }, 'containers must be exactly one, for the Runner class'],
@@ -423,7 +426,7 @@ const EVAL_CASES = [
   ['version metadata without a binding', c => { c.version_metadata = {} }, 'version_metadata needs a binding name in the eval deployment'],
   // The sandbox's own rules hold in eval mode too.
   ['another account', c => { c.account_id = 'fedcba9876543210fedcba9876543210' }, 'account_id is missing or is not the sandbox account'],
-  ['3 containers', c => { c.containers[0].max_instances = 3 }, 'containers[0].max_instances must be 1 or 2'],
+  ['a container limit equal to the pool', c => { c.containers[0].max_instances = 2 }, 'the Runner container\'s max_instances (2) must be 3 x RUNNER_POOL (6)'],
   // (eval hub) still refused; the eval deployment's own refusal names the one set it may hold.
   ['a service binding', c => { c.services = [{ binding: 'LIVE', service: 'live-product' }] }, 'services is set: the eval deployment may bind exactly { HUB -> ReadGateway, HUB_CONNECT -> ConnectGateway } to its own hub'],
   ['__proto__ in the AI binding', c => c, 'config.ai.__proto__ is a forbidden key', after('"ai":{"binding":"AI"', '"__proto__":{"remote":true}')],
