@@ -150,11 +150,15 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
 
     /**
      * Whether `path` is already held for this turn: `kept` (saved, or its bytes are in and its confirm is
-     * on its way), `saving` (another call is writing it), or null when it's free.
+     * on its way), `deleted` (saved, and the person deleted it in the Library: it waits in the trash, so it is neither
+     * kept nor free to save again), `saving` (another call is writing it), or null when it's free.
      */
-    async outputAt(at: { chatId: string; turnId: string; path: string }, since: number): Promise<'kept' | 'saving' | null> {
-      const r = await first<{ kept: number }>(db, stmt(`SELECT (state = 'saved' OR sha256 <> '') AS kept ${HELD} ORDER BY kept DESC LIMIT 1`, ...heldParams(at, since)))
-      return r === null ? null : r.kept === 1 ? 'kept' : 'saving'
+    async outputAt(at: { chatId: string; turnId: string; path: string }, since: number): Promise<'kept' | 'deleted' | 'saving' | null> {
+      const r = await first<{ kept: number; deleted: number }>(db, stmt(
+        `SELECT (state = 'saved' OR sha256 <> '') AS kept,
+          EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = chat_files.id AND m.source = 'chat' AND m.deleted_at_ms IS NOT NULL) AS deleted
+         ${HELD} ORDER BY kept DESC LIMIT 1`, ...heldParams(at, since)))
+      return r === null ? null : r.kept === 1 ? (r.deleted === 1 ? 'deleted' : 'kept') : 'saving'
     },
 
     /** How many output rows the turn holds and their bytes (pending ones at their declared size): says why a reservation was refused. */

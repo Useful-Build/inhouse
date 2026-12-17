@@ -105,7 +105,7 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     const w = net({ [`https://${HOST}/runs/7/1.png`]: file(image, { 'content-type': 'binary/octet-stream' }), [`https://${HOST}/runs/7/clip.mp4`]: file(clip) })
     const out = await save(s, w.f, [at('runs/7/1.png'), at('runs/7/clip.mp4')])
     const names = [await nameOf(at('runs/7/1.png')), await nameOf(at('runs/7/clip.mp4'))]
-    expect(out).toEqual({ saved: names, already: [], failed: 0, retry: 0, left: 0, cut: 0 })
+    expect(out).toEqual({ saved: names, already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })
     expect(names[0]).toMatch(/^studio-[0-9a-f]{10}\.png$/)
     expect(names[1]).toMatch(/^studio-[0-9a-f]{10}\.mp4$/)
     expect((await s.rows()).map(r => [r.path, r.state, r.content_type, r.bytes])).toEqual([
@@ -126,7 +126,7 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     const first = await save(s, w.f, [at('runs/7/1.png', 'a1'), at('runs/7/2.webm', 'a1')])
     expect(first.saved).toHaveLength(2)
     const again = net({})
-    expect(await save(s, again.f, [at('runs/7/1.png', 'b2'), at('runs/7/2.webm', 'b2')])).toEqual({ saved: [], already: first.saved, failed: 0, retry: 0, left: 0, cut: 0 })
+    expect(await save(s, again.f, [at('runs/7/1.png', 'b2'), at('runs/7/2.webm', 'b2')])).toEqual({ saved: [], already: first.saved, failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })
     expect(again.asked).toEqual([])
     expect(await s.rows()).toHaveLength(2)
     expect(await s.objects()).toBe(2)
@@ -134,6 +134,24 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     expect(await nameOf(at('runs/7/1.png'))).not.toBe(await nameOf(at('runs/8/1.png')))
     expect(await nameOf(`https://${HOST}/files/abc.svg`)).toMatch(/^studio-[0-9a-f]{10}$/)
     expect(await nameOf(`https://${HOST}/files/abc`)).toMatch(/^studio-[0-9a-f]{10}$/)
+  })
+
+  it('a file the person deleted in the Library is neither named as held nor fetched again; restored, it is held again', async () => {
+    const s = await setup()
+    const w = net({ [`https://${HOST}/runs/7/1.png`]: file(await png()), [`https://${HOST}/runs/7/2.png`]: file(concat(await png(), noise(40))) })
+    const first = await save(s, w.f, [at('runs/7/1.png'), at('runs/7/2.png')])
+    expect(first.saved).toHaveLength(2)
+    const [gone] = await db.prepare("SELECT id FROM chat_files WHERE chat_id = ? AND path = ?").bind(s.grant.chatId, `outputs/${first.saved[0]}`).raw<[string]>()
+    // The Library's delete: a mark on the file, which waits in the trash; its chat row stays saved.
+    await db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev) VALUES (?, 'chat', 5, 'm_egress_media', 2)").bind(gone![0]).run()
+    const again = net({})
+    expect(await save(s, again.f, [at('runs/7/1.png', 'b2'), at('runs/7/2.png', 'b2')])).toEqual({ saved: [], already: [first.saved[1]], failed: 0, retry: 0, left: 0, cut: 0, deleted: 1 })
+    expect(again.asked).toEqual([])
+    expect(await s.rows()).toHaveLength(2)
+    expect(s.logs.at(-1)).toMatchObject({ event: 'egress_media', already: 1, deleted: 1 })
+    await db.prepare('UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id = ?').bind(gone![0]).run()
+    expect(await save(s, again.f, [at('runs/7/1.png', 'c3')])).toEqual({ saved: [], already: [first.saved[0]], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })
+    expect(again.asked).toEqual([])
   })
 
   it('a read with many files saves the first few and counts the rest as left; the next read saves them', async () => {
@@ -160,11 +178,11 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
       [`https://${HOST}/d.png`]: file(good),
     })
     const out = await save(s, w.f, [at('a.png'), at('b.png'), at('c.png'), at('d.png'), 'not an address'])
-    expect(out).toEqual({ saved: [await nameOf(at('d.png'))], already: [], failed: 1, retry: 3, left: 0, cut: 0 })
+    expect(out).toEqual({ saved: [await nameOf(at('d.png'))], already: [], failed: 1, retry: 3, left: 0, cut: 0, deleted: 0 })
     expect((await s.rows()).map(r => r.state)).toEqual(['saved'])
     expect(await s.objects()).toBe(1)
     expect(s.logs.filter(l => l.event === 'egress_media_refused').map(l => l.why)).toEqual(['unavailable', 'body', 'body'])
-    expect(s.logs.at(-1)).toMatchObject({ event: 'egress_media', connection: 'mcp:studio', saved: 1, already: 0, failed: 1, retry: 3, left: 0, cut: 0 })
+    expect(s.logs.at(-1)).toMatchObject({ event: 'egress_media', connection: 'mcp:studio', saved: 1, already: 0, failed: 1, retry: 3, left: 0, cut: 0, deleted: 0 })
     // No log line carries an address.
     expect(JSON.stringify(s.logs)).not.toContain(HOST)
   })
@@ -201,7 +219,7 @@ describe('a named file is fetched once and kept as the chat\'s own', () => {
     const body = await png()
     const w = net({ [`https://${HOST}/a.png`]: file(body), [`https://${HOST}/b.png`]: file(body) })
     const d: MediaDeps = { ...s.deps(w.f), files: { ...files, outputAt: async (slot, since) => { if (slot.path === bad) throw new Error('d1 down'); return files.outputAt(slot, since) } } }
-    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png'), at('b.png')] }, d)).toEqual({ saved: [await nameOf(at('b.png'))], already: [], failed: 0, retry: 1, left: 0, cut: 0 })
+    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png'), at('b.png')] }, d)).toEqual({ saved: [await nameOf(at('b.png'))], already: [], failed: 0, retry: 1, left: 0, cut: 0, deleted: 0 })
   })
 })
 
@@ -215,8 +233,8 @@ describe('files that fail never keep the others from their turn (failure 6)', ()
     const good = [at('a.png'), at('b.png')]
     const body = await png()
     const w = net(Object.fromEntries([...bad.map(u => [u.split('?')[0]!, oversized] as const), ...good.map(u => [u.split('?')[0]!, file(body)] as const)]))
-    expect(await save(s, w.f, [...bad, ...good])).toEqual({ saved: await names(good), already: [], failed: bad.length, retry: 0, left: 0, cut: 0 })
-    expect(await save(s, w.f, [...bad, ...good])).toEqual({ saved: [], already: await names(good), failed: bad.length, retry: 0, left: 0, cut: 0 })
+    expect(await save(s, w.f, [...bad, ...good])).toEqual({ saved: await names(good), already: [], failed: bad.length, retry: 0, left: 0, cut: 0, deleted: 0 })
+    expect(await save(s, w.f, [...bad, ...good])).toEqual({ saved: [], already: await names(good), failed: bad.length, retry: 0, left: 0, cut: 0, deleted: 0 })
   })
 
   it('a host that answers for a moment badly is tried again; one that says the file is gone is not promised', async () => {
@@ -241,7 +259,7 @@ describe('files that fail never keep the others from their turn (failure 6)', ()
         if (after || !String(input).includes('/stall.png')) return w.f(input, init)
         return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
       }) as typeof fetch
-      expect(await save(s, f, [at('stall.png'), at('b.png')]), String(after)).toEqual({ saved: [await nameOf(at('b.png'))], already: [], failed: 0, retry: 1, left: 0, cut: 0 })
+      expect(await save(s, f, [at('stall.png'), at('b.png')]), String(after)).toEqual({ saved: [await nameOf(at('b.png'))], already: [], failed: 0, retry: 1, left: 0, cut: 0, deleted: 0 })
       expect(asked).toEqual([MEDIA_FILE_MS, MEDIA_FILE_MS])
       expect(MEDIA_FILE_MS * 2).toBeLessThan(MEDIA_READ_BUDGET_MS)
       // The stalled file leaves no row and no object.
@@ -275,7 +293,7 @@ describe('files that fail never keep the others from their turn (failure 6)', ()
   it('what the hub cut off is passed on as it came', async () => {
     const s = await setup()
     const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
-    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png')], cut: 8 }, s.deps(w.f))).toEqual({ saved: [await nameOf(at('a.png'))], already: [], failed: 0, retry: 0, left: 0, cut: 8 })
+    expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png')], cut: 8 }, s.deps(w.f))).toEqual({ saved: [await nameOf(at('a.png'))], already: [], failed: 0, retry: 0, left: 0, cut: 8, deleted: 0 })
   })
 })
 
@@ -300,7 +318,7 @@ describe('one file, read twice at once (failure 7)', () => {
     const w = net({ [`https://${HOST}/a.png`]: file(await png()) })
     expect((await save(s, w.f, [at('a.png')])).saved).toHaveLength(1)
     expect((await s.rows()).map(r => r.state)).toEqual(['pending'])
-    expect(await save(s, w.f, [at('a.png', 'b2')])).toEqual({ saved: [], already: [await nameOf(at('a.png'))], failed: 0, retry: 0, left: 0, cut: 0 })
+    expect(await save(s, w.f, [at('a.png', 'b2')])).toEqual({ saved: [], already: [await nameOf(at('a.png'))], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })
     expect(w.asked).toHaveLength(1)
   })
 
@@ -310,7 +328,7 @@ describe('one file, read twice at once (failure 7)', () => {
     const name = await nameOf(at('a.png'))
     const id = newFileId()
     expect(await files.reserveOutput({ id, chatId: s.grant.chatId, turnId: s.grant.turnId, path: `outputs/${name}`, name, r2Key: chatFileKey(s.grant.chatId, id), nowMs: 1_000, bytes: 10 }, FILE_CAPS.maxFilesPerTurn)).toBe(true)
-    expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 0, retry: 0, left: 1, cut: 0 })
+    expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 0, retry: 0, left: 1, cut: 0, deleted: 0 })
     expect(w.asked).toEqual([])
     const later: MediaDeps = { ...s.deps(w.f), now: () => 1_001 + MEDIA_SAVING_MS }
     expect(await saveToolMedia(s.grant, 'mcp:studio', { hosts: [HOST], urls: [at('a.png')] }, later)).toMatchObject({ saved: [name], left: 0 })
@@ -371,7 +389,7 @@ describe('host (failure 1)', () => {
       // A refused address is the file before it when both have one origin and path (only a user in front differs, and the
       // origin leaves that out): that file is held by then, so it is named as held and still never asked for.
       const held = urls.filter((u, i) => !good.includes(u) && urls.slice(0, i).some(g => good.includes(g) && new URL(g).origin + new URL(g).pathname === new URL(u).origin + new URL(u).pathname))
-      expect(out).toEqual({ saved: await Promise.all(good.map(nameOf)), already: await Promise.all(held.map(nameOf)), failed: urls.length - good.length - held.length, retry: 0, left: 0, cut: 0 })
+      expect(out).toEqual({ saved: await Promise.all(good.map(nameOf)), already: await Promise.all(held.map(nameOf)), failed: urls.length - good.length - held.length, retry: 0, left: 0, cut: 0, deleted: 0 })
       expect(await s.rows()).toHaveLength(good.length)
       expect(s.recorded).toEqual(good.map(() => HOST))
     })
@@ -381,7 +399,7 @@ describe('host (failure 1)', () => {
     for (const dns of [{ [HOST]: '10.0.0.8' }, { [HOST]: '169.254.169.254' }, { [HOST]: '127.0.0.1' }]) {
       const s = await setup()
       const w = net({ [`https://${HOST}/a.png`]: file(body) }, dns)
-      expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 0, retry: 1, left: 0, cut: 0 })
+      expect(await save(s, w.f, [at('a.png')])).toEqual({ saved: [], already: [], failed: 0, retry: 1, left: 0, cut: 0, deleted: 0 })
       expect(w.asked).toEqual([])
       expect(s.recorded).toEqual([])
       await s.clean()
@@ -501,7 +519,7 @@ describe('size (failure 3)', () => {
     expect(small.length).toBeLessThan(500)
     let read = false
     const w = net({ [`https://${HOST}/large.png`]: () => new Response(new ReadableStream<Uint8Array>({ pull(c) { read = true; c.enqueue(large); c.close() } }, { highWaterMark: 0 }), { headers: { 'content-length': String(large.length) } }), [`https://${HOST}/small.png`]: file(small) })
-    expect(await save(s, w.f, [at('large.png'), at('small.png')])).toEqual({ saved: [await nameOf(at('small.png'))], already: [], failed: 1, retry: 0, left: 0, cut: 0 })
+    expect(await save(s, w.f, [at('large.png'), at('small.png')])).toEqual({ saved: [await nameOf(at('small.png'))], already: [], failed: 1, retry: 0, left: 0, cut: 0, deleted: 0 })
     expect(read).toBe(false)
     expect(s.logs.find(l => l.event === 'egress_media_refused')).toEqual({ event: 'egress_media_refused', why: 'no_room' })
   })
@@ -560,7 +578,7 @@ describe('type (failure 4)', () => {
     expect(out.saved).toHaveLength(6)
     expect((await s.rows()).map(r => r.content_type)).toEqual(bodies.slice(0, 6).map(([, , type]) => type))
     const refused = await save(s, w.f, bodies.slice(6).map(([name]) => at(name)))
-    expect(refused).toEqual({ saved: [], already: [], failed: 4, retry: 0, left: 0, cut: 0 })
+    expect(refused).toEqual({ saved: [], already: [], failed: 4, retry: 0, left: 0, cut: 0, deleted: 0 })
     expect(await s.rows()).toHaveLength(6)
     expect(await s.objects()).toBe(6)
   })

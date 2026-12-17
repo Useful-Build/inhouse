@@ -1,7 +1,7 @@
 // The small remark and rehype steps around Streamdown's own: what the old renderer did that GFM does not.
 // Structural types only (the trees are mdast and hast): no unified or unist import, none is a direct dependency.
 
-import { asRead, DIAGRAM_LANGUAGE, linkTarget, toolLinkTarget } from './policy'
+import { asRead, DIAGRAM_LANGUAGE, linkTarget, textOf, toolLinkTarget } from './policy'
 
 interface Node { type: string; value?: string; children?: Node[]; tagName?: string; properties?: Record<string, unknown>; align?: (string | null)[] }
 
@@ -51,8 +51,6 @@ export function rehypeLowercaseSchemes() {
   }
 }
 
-/** The text of a node and everything inside it. */
-const textOf = (node: Node): string => node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(textOf).join('')
 /** Whether an address carries a user name or password: never printed beside a label (a credential, or a host hidden behind one). */
 const hasCredentials = (href: string) => {
   try {

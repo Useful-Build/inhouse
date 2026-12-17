@@ -8,6 +8,8 @@
 //  5. the person's Stop leaves the check-back of the turn they stopped, or takes one another turn set;
 //  5b. the person writes again and the check-back still opens later (one answer given twice), a retried send takes the
 //     check-back its own turn set, or one is set after their next message was already admitted;
+//  5c. a Stop or a new message lands while the due task is already running (awaiting its settings or the submit's
+//     own reads), and the task still opens its turn after the await, or puts the cancelled check-back back;
 //  6. a pause, a full queue or a question's wait loses it, counts toward quarantine, or is tried for ever;
 //  7. it opens in a deleted chat, for a removed member, or beside a long job that already carries the task on;
 //  8. a check-back turn cancelled before it started is never sent again, is sent again for ever, or with other text;
@@ -297,6 +299,73 @@ describe("the person's new message (failure 5b)", () => {
     await settle()
     expect(h.turn(next.turnId).state).toBe('live')
     expect(cbs(h).set(next.turnId, { minutes: 2, note: NOTE })).toMatchObject({ set: true, n: 1 })
+  }, on))
+})
+
+/** A settings read that answers only when the test says so: what a cancel lands during. */
+function gate<T>(answer: () => T) {
+  let open!: () => void
+  const opened = new Promise<void>(r => { open = r })
+  return { open, settings: async () => { await opened; return answer() } }
+}
+
+describe('a cancel while the due task runs (failure 5c)', () => {
+  it("the person's Stop during the settings read: no turn opens, and nothing comes back", () => inAgent(async h => {
+    h.core.addFinalHook(t => cbs(h).onTurnFinal(t))
+    const { turnId, chat } = await liveTurn(h)
+    cbs(h).set(turnId, { minutes: 1, note: NOTE })
+    h.clock.now += MIN
+    const g = gate(() => SETTINGS)
+    const running = cbs(h, { settings: g.settings }).due(taskOf(h, chat))
+    h.core.stop(turnId, { kind: 'person', memberId: MEMBER })
+    h.push(turnId, ev.released(null, false))
+    await settle()
+    expect(waiting(h, chat)).toBeNull()
+    g.open()
+    expect(await running).toEqual({ done: true })
+    expect(opened(h, chat)).toEqual([])
+    expect(waiting(h, chat)).toBeNull()
+  }, on))
+
+  it('a new message during a settings read that then fails: the check-back is not put back to wait again', () => inAgent(async h => {
+    h.core.addPersonMessageHook(chatId => cbs(h).onPersonMessage(chatId))
+    const { turnId, chat } = await liveTurn(h)
+    cbs(h).set(turnId, { minutes: 1, note: NOTE })
+    await finish(h, turnId)
+    h.clock.now += MIN
+    const g = gate((): never => { throw new Error('D1 is away') })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const running = cbs(h, { settings: g.settings }).due(taskOf(h, chat))
+      await liveTurn(h, chat)
+      expect(waiting(h, chat)).toBeNull()
+      g.open()
+      expect(await running).toEqual({ done: true })
+    } finally {
+      errors.mockRestore()
+    }
+    expect(waiting(h, chat)).toBeNull()
+    expect(opened(h, chat)).toEqual([])
+  }, on))
+
+  it("a cancel inside the submit's own reads: the admission refuses it, and nothing comes back", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    cbs(h).set(turnId, { minutes: 1, note: NOTE })
+    await finish(h, turnId)
+    h.clock.now += MIN
+    // The submit's D1 read and payload hash are awaits of its own: the cancel lands after `due` has looked.
+    const core: CheckBackCore = {
+      turn: id => h.core.turn(id),
+      chatJob: id => h.core.chatJob(id),
+      submitTurn: async (t, extra) => {
+        cbs(h).onPersonMessage(chat)
+        return h.core.submitTurn(t, extra)
+      },
+    }
+    const running = new CheckBacks({ sql: h.sql, scheduler: h.sched, core, deps: deps(), now: () => h.clock.now }).due(taskOf(h, chat))
+    expect(await running).toEqual({ done: true })
+    expect(opened(h, chat)).toEqual([])
+    expect(waiting(h, chat)).toBeNull()
   }, on))
 })
 

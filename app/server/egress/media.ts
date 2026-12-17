@@ -49,10 +49,11 @@ export type ToolMedia = { hosts: readonly string[]; urls: readonly string[]; cut
 
 /**
  * What one read's media came to: the names saved now, the names this chat already held, and how many weren't saved:
- * refused for good (`failed`), failed in a way another read may not (`retry`), not tried yet (`left`), and never handed
- * on because the answer named too many (`cut`, the hub's count).
+ * refused for good (`failed`), failed in a way another read may not (`retry`), not tried yet (`left`), never handed
+ * on because the answer named too many (`cut`, the hub's count), and saved before but deleted by the person in the
+ * Library since (`deleted`: never fetched again while it waits in the trash).
  */
-export type MediaOutcome = { saved: string[]; already: string[]; failed: number; retry: number; left: number; cut: number }
+export type MediaOutcome = { saved: string[]; already: string[]; failed: number; retry: number; left: number; cut: number; deleted: number }
 
 /** Why one file wasn't kept. Logged; never the address. `taken`: another read is saving it now, so it's left, not failed. */
 export type MediaRefusal = 'address' | 'dns' | 'redirect' | 'status' | 'unavailable' | 'length' | 'too_large' | 'no_room' | 'type' | 'body' | 'store' | 'turn_over' | 'taken'
@@ -101,7 +102,7 @@ export async function mediaFileName(connection: string, url: URL): Promise<strin
  */
 export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, connection: string, media: ToolMedia, d: MediaDeps): Promise<MediaOutcome> {
   const started = d.now()
-  const out: MediaOutcome = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: media.cut ?? 0 }
+  const out: MediaOutcome = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: media.cut ?? 0, deleted: 0 }
   const hosts = media.hosts.map(h => h.toLowerCase())
   const named: { url: URL; name: string; path: string; key: string; triedAt: number }[] = []
   for (const raw of media.urls) {
@@ -121,6 +122,10 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
       const at = await d.files.outputAt({ ...grant, path }, d.now() - MEDIA_SAVING_MS)
       if (at === 'kept') {
         out.already.push(name)
+        continue
+      }
+      if (at === 'deleted') {
+        out.deleted++
         continue
       }
       const leftMs = MEDIA_READ_BUDGET_MS - (d.now() - started)
@@ -143,7 +148,7 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
       d.log({ event: 'egress_media_refused', why })
     }
   }
-  d.log({ event: 'egress_media', connection, saved: out.saved.length, already: out.already.length, failed: out.failed, retry: out.retry, left: out.left, cut: out.cut, ms: d.now() - started })
+  d.log({ event: 'egress_media', connection, saved: out.saved.length, already: out.already.length, failed: out.failed, retry: out.retry, left: out.left, cut: out.cut, deleted: out.deleted, ms: d.now() - started })
   return out
 }
 

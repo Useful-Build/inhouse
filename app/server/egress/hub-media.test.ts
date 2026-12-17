@@ -43,7 +43,7 @@ const ok = (data: unknown): HubResult<{ data: unknown }> => ({ ok: true, value: 
 describe("a read's media is saved before the model reads the answer", () => {
   it('the model reads the saved names and our note beside the unchanged answer; the save got the addresses as the hub sent them', async () => {
     const saves: Saves = []
-    const got = await call(route(ok({ ...ANSWER, media: MEDIA }), saving({ saved: ['studio-0a1b2c3d4e.png', 'studio-5f6a7b8c9d.mp4'], already: [], failed: 0, retry: 0, left: 0, cut: 0 }, saves)))
+    const got = await call(route(ok({ ...ANSWER, media: MEDIA }), saving({ saved: ['studio-0a1b2c3d4e.png', 'studio-5f6a7b8c9d.mp4'], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 }, saves)))
     expect(got.isError).toBe(false)
     expect(JSON.parse(got.text)).toEqual({
       outside: true, source: 'mcp:studio', note: OUTSIDE_RESULT_NOTE, content: ['{"status":"done"}'],
@@ -54,21 +54,27 @@ describe("a read's media is saved before the model reads the answer", () => {
   })
 
   it('a poll names the files the chat already holds first, and says plainly what was not saved and what is left', () => {
-    expect(savedWords({ saved: ['c.png'], already: ['a.png', 'b.png'], failed: 1, retry: 0, left: 3, cut: 0 })).toEqual({
+    expect(savedWords({ saved: ['c.png'], already: ['a.png', 'b.png'], failed: 1, retry: 0, left: 3, cut: 0, deleted: 0 })).toEqual({
       files: ['a.png', 'b.png', 'c.png'], note: OUTSIDE_SAVED_NOTE,
       notSaved: "1 file couldn't be saved to this chat. Say so plainly, and don't give the tool's own address for it: those stop working within hours.", more: '3 more files not saved yet. Read this tool again to save them.',
     })
-    expect(savedWords({ saved: [], already: [], failed: 2, retry: 0, left: 0, cut: 0 })).toEqual({ notSaved: "2 files couldn't be saved to this chat. Say so plainly, and don't give the tool's own addresses for them: those stop working within hours." })
+    expect(savedWords({ saved: [], already: [], failed: 2, retry: 0, left: 0, cut: 0, deleted: 0 })).toEqual({ notSaved: "2 files couldn't be saved to this chat. Say so plainly, and don't give the tool's own addresses for them: those stop working within hours." })
     // A failure that may pass says to read again; files past the most one answer hands on say the same read won't help.
-    const none = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0 }
+    const none = { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 }
     expect(savedWords({ ...none, retry: 1 })).toEqual({ retry: "1 file couldn't be saved this time. Read this tool again to try it again. If that fails too, say so plainly, and don't give the tool's own address." })
     expect(savedWords({ ...none, retry: 2 })?.retry).toBe("2 files couldn't be saved this time. Read this tool again to try them again. If that fails too, say so plainly, and don't give the tool's own addresses.")
     expect(savedWords({ ...none, cut: 8 })).toEqual({ cut: "This answer names at least 8 more files than Inhouse takes from one answer, so they aren't saved, and the same read won't save them. If the tool can answer with fewer files at a time, read it that way. Otherwise say so plainly." })
+    // A file the person deleted from the Library is never said to be there, and never offered again.
+    expect(savedWords({ ...none, deleted: 1 })).toEqual({ deleted: "1 file from this answer was saved before and the person has since deleted it from the Library, so Inhouse doesn't save it again. Don't offer it, and don't give the tool's own address." })
+    expect(savedWords({ ...none, already: ['a.png'], deleted: 2 })).toEqual({
+      files: ['a.png'], note: OUTSIDE_SAVED_NOTE,
+      deleted: "2 files from this answer were saved before and the person has since deleted them from the Library, so Inhouse doesn't save them again. Don't offer them, and don't give the tool's own addresses.",
+    })
     expect(savedWords({ ...none, cut: 1 })?.cut).toBe("This answer names at least 1 more file than Inhouse takes from one answer, so it isn't saved, and the same read won't save it. If the tool can answer with fewer files at a time, read it that way. Otherwise say so plainly.")
     // With none saved, nothing says one was.
     // Nothing came of it: nothing is said.
-    expect(savedWords({ saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0 })).toBeNull()
-    expect(framedResult(STUDIO, ANSWER, { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0 })).toBe(framedResult(STUDIO, ANSWER))
+    expect(savedWords({ saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })).toBeNull()
+    expect(framedResult(STUDIO, ANSWER, { saved: [], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })).toBe(framedResult(STUDIO, ANSWER))
   })
 
   it('a save that throws still answers the read, and says none of its files was saved; with none wired the answer is exactly as it always read', async () => {
@@ -82,7 +88,7 @@ describe("a read's media is saved before the model reads the answer", () => {
 
   it("no save starts for an answer with no media, a tool's own error, or the brand's own tool", async () => {
     const saves: Saves = []
-    const save = saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0 }, saves)
+    const save = saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 }, saves)
     expect((await call(route(ok(ANSWER), save))).text).toBe(framedResult(STUDIO, ANSWER))
     const failed = await call(route(ok({ ...ANSWER, isError: true, media: MEDIA }), save))
     expect(failed.isError).toBe(true)
@@ -94,7 +100,7 @@ describe("a read's media is saved before the model reads the answer", () => {
 
   it("a media shape the hub never sends is a binding failure: nothing is saved from it", async () => {
     const saves: Saves = []
-    const save = saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0 }, saves)
+    const save = saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 }, saves)
     for (const media of [{ hosts: [], urls: MEDIA.urls }, { hosts: MEDIA.hosts, urls: [] }, { hosts: MEDIA.hosts, urls: ['x'.repeat(4097)] }, { hosts: MEDIA.hosts, urls: Array.from({ length: 33 }, (_, i) => `https://media-bucket.storage.example/${i}.png`) }, { urls: MEDIA.urls }]) {
       expect(await call(route(ok({ ...ANSWER, media }), save))).toEqual({ isError: true, text: 'internal: internal error' })
     }
@@ -105,13 +111,13 @@ describe("a read's media is saved before the model reads the answer", () => {
     const kept = 'x'.repeat(128 * 1024 - 64)
     const full = { texts: [kept, 'cut here: 70000 more bytes'], dropped: 0 }
     const names = Array.from({ length: 40 }, (_, i) => `studio-${String(i).padStart(10, '0')}.png`)
-    const got = await call(route(ok({ ...full, media: MEDIA }), saving({ saved: names.slice(32), already: names.slice(0, 32), failed: 0, retry: 0, left: 0, cut: 0 })))
+    const got = await call(route(ok({ ...full, media: MEDIA }), saving({ saved: names.slice(32), already: names.slice(0, 32), failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 })))
     expect(got.isError).toBe(false)
     expect(JSON.parse(got.text)).toMatchObject({ content: full.texts, saved: { files: names } })
     expect(new TextEncoder().encode(framedResult(STUDIO, full)).byteLength).toBeLessThanOrEqual(OUTSIDE_RESULT_MAX_BYTES)
     // An answer over the cap is refused before anything is saved from it.
     const saves: Saves = []
-    const over = await call(route(ok({ texts: ['x'.repeat(OUTSIDE_RESULT_MAX_BYTES)], dropped: 0, media: MEDIA }), saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0 }, saves)))
+    const over = await call(route(ok({ texts: ['x'.repeat(OUTSIDE_RESULT_MAX_BYTES)], dropped: 0, media: MEDIA }), saving({ saved: ['x.png'], already: [], failed: 0, retry: 0, left: 0, cut: 0, deleted: 0 }, saves)))
     expect(over).toMatchObject({ isError: true, text: expect.stringMatching(/^result_too_large: /) })
     expect(saves).toEqual([])
   })

@@ -11,7 +11,9 @@
 //  - Never from a routine's run or a long job's step: no one is in a routine's chat, and a job carries on by itself.
 //  - The person's Stop on the turn that set one cancels it. So does any new message of theirs in the chat: the agent
 //    answers that message with the job in mind and sets a new one if it still isn't done, so no answer is given
-//    twice. For the same reason one can't be set while their next message already waits behind the turn.
+//    twice. For the same reason one can't be set while their next message already waits behind the turn. A cancel
+//    that lands while the due task is already running wins too: the task opens its turn, or waits again, only while
+//    its own row is still there at its generation, asked after every await and in the admission's own step.
 //  - A deleted chat, a removed member, or a job that took the chat over drops it when it comes due.
 //  - A check-back that can't open its turn yet (the brand paused, a drain, a full queue, the chat waiting on a
 //    question) is tried again every minute for an hour, then dropped: by then the person has been back, or will ask.
@@ -220,9 +222,14 @@ export class CheckBacks {
     if (job !== null && job.state !== 'ended') return drop('job')
     const now = this.p.now()
     const giveUpAtMs = 'again' in payload ? payload.giveUpAtMs : payload.dueAtMs + CHECK_BACK_GIVE_UP_MS
+    // Still this check-back: a Stop or a new message deletes the row, and a check-back set since gives it a new
+    // generation. Either way this run has nothing left to open and nothing to put back.
+    const ours = (): boolean =>
+      this.p.sql.exec('SELECT 1 FROM due_tasks WHERE id = ? AND gen = ?', task.id, task.gen).toArray().length > 0
     // Scheduled again under a new generation, so this run's `done` leaves the new row alone and a long wait never
     // counts toward quarantine.
     const later = (why: string): TaskResult => {
+      if (!ours()) return drop('cancelled')
       if (now + CHECK_BACK_RETRY_MS > giveUpAtMs) return drop(`gave_up:${why}`)
       this.p.scheduler.schedule({ id: task.id, kind: CHECK_BACK_KIND, dueAtMs: now + CHECK_BACK_RETRY_MS, payload })
       return { done: true }
@@ -260,6 +267,7 @@ export class CheckBacks {
       console.error({ event: 'check_back_settings_failed', chatId: payload.chatId, error: safeError(err) })
       return later('settings_failed')
     }
+    if (!ours()) return drop('cancelled')
     const turn: SubmitTurn = {
       chatId: payload.chatId, by: { kind: 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
@@ -272,7 +280,7 @@ export class CheckBacks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      answer = await this.p.core.submitTurn(turn, { source: 'check_back' })
+      answer = await this.p.core.submitTurn(turn, { source: 'check_back', admitIf: ours })
     } catch (err) {
       console.error({ event: 'check_back_submit_failed', chatId: payload.chatId, error: safeError(err) })
       return later('submit_failed')
@@ -281,6 +289,7 @@ export class CheckBacks {
       console.log({ event: 'check_back_opened', chatId: payload.chatId, turnId: answer.turnId })
       return { done: true }
     }
+    if (!ours()) return drop('cancelled')
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return later(reason)
     // The same key with other settings: an earlier pass already opened this turn.

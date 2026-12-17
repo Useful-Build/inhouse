@@ -65,6 +65,22 @@ function namesOtherHost(label: string, host: string): boolean {
 /** A tool link as drawn (tool-link.tsx): where it goes, its host, and whether the host shows after the label. */
 export interface ToolLinkTarget { href: string; host: string; showHost: boolean }
 
+/** A rendered node (hast), read by shape. */
+interface DrawnNode { type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: DrawnNode[] }
+/**
+ * The text the renderer draws of a node and everything inside it, as a link's label is read. A picture draws as its
+ * words: its alt, or its address when it has none (components.tsx `Image`, and the leak check's drawn text,
+ * shared/markdown-pieces.ts `image`), so a link whose label is a picture is read by what that picture shows.
+ */
+export const textOf = (node: DrawnNode): string => {
+  if (node.type === 'text') return node.value ?? ''
+  if (node.type === 'element' && node.tagName === 'img') {
+    const { alt, src } = node.properties ?? {}
+    return typeof alt === 'string' && alt !== '' ? alt : typeof src === 'string' ? src : ''
+  }
+  return (node.children ?? []).map(textOf).join('')
+}
+
 /**
  * The tool link an address is, or null. Only in a chat answer's checked words, and only an address that is exactly one
  * of the part's `toolLinks` (the server's stamp) and keeps the link rule's shape here too. `label` is the link's text:
