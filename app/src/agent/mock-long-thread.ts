@@ -3,7 +3,7 @@
 // figure) so no two rows are alike.
 import type { ChatThread, StoredMessage } from './types'
 import type { TraceKey } from './data'
-import { LONG_THREAD_ID, longChatTurns } from './mock-data'
+import { LONG_THREAD_ID, longChatParts, longChatTurns } from './mock-data'
 
 const ITEMS = ['Slate', 'Sage', 'Sand', 'Moss', 'Clay', 'Dune']
 
@@ -19,7 +19,7 @@ function answer(n: number): string {
   }
 }
 
-/** The hook's long chat as stored messages, oldest first by stored position: `turns` questions, each with one text answer. Any other chat: none. */
+/** The hook's long chat as stored messages, oldest first by stored position: `turns` questions, each answered in `longChatParts` text messages (one by default). Any other chat: none. */
 export function longThreadMessages(id: string, k: { chats: readonly ChatThread[]; traceKey(t: string): TraceKey }): StoredMessage[] {
   const chat = id === LONG_THREAD_ID ? k.chats.find(c => c.id === id) : undefined
   if (!chat || longChatTurns === undefined) return []
@@ -31,7 +31,11 @@ export function longThreadMessages(id: string, k: { chats: readonly ChatThread[]
   for (let n = 0; n < longChatTurns; n++) {
     const turnId = id22('t', n)
     out.push({ id: `${turnId}.u`, role: 'user', text: `How is ${ITEMS[n % ITEMS.length]} doing? (${n + 1})`, turnId, runId, pos: out.length, at })
-    out.push({ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: answer(n) }, trace, model: 'sonnet', at, turnId, runId, pos: out.length })
+    // An answer of several messages: notes on the way, then the answer itself.
+    for (let i = 0; i < longChatParts; i++) {
+      const text = i === longChatParts - 1 ? answer(n) : `Looking at ${ITEMS[(n + i) % ITEMS.length]}'s stock and sales (step ${i + 1}).`
+      out.push({ id: `${turnId}.${i}`, role: 'agent', part: { type: 'text', text }, trace, model: 'sonnet', at, turnId, runId, pos: out.length })
+    }
   }
   return out
 }

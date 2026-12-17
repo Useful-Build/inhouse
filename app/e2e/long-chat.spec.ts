@@ -103,17 +103,19 @@ async function openLong(page: Page, fx: Fx) {
  * none is left; each page's time from the scroll to its rows painted.
  */
 async function loadEveryPage(page: Page): Promise<number[]> {
-  const more = page.locator('[data-earlier-pages]')
   const ms: number[] = []
-  while (await more.count() > 0) {
-    const had = await rows(page).count()
-    const from = await now(page)
-    await page.evaluate(() => { (document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement).scrollTop = 0 })
-    await expect.poll(() => rows(page).count()).toBeGreaterThan(had)
+  for (;;) {
+    // Looked at and scrolled in one task, so a page can't land between the look and the scroll.
+    const had = await page.evaluate(() => {
+      if (!document.querySelector('[data-earlier-pages]')) return null
+      ;(document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement).scrollTop = 0
+      return { rows: document.querySelectorAll('[data-chat-msg]').length, at: performance.now() }
+    })
+    if (had === null) return ms
+    await expect.poll(() => rows(page).count()).toBeGreaterThan(had.rows)
     await painted(page)
-    ms.push((await now(page)) - from)
+    ms.push((await now(page)) - had.at)
   }
-  return ms
 }
 
 type Place = { scrollTop: number; viewHeight: number; top: Record<string, number> }
@@ -282,6 +284,36 @@ test('scrolling up reads the earlier pages by itself, with no button, and the ro
   await loadEveryPage(page)
   expect(await rows(page).count(), 'every message, by scrolling alone').toBe(TURNS * 2)
   await expect(page.locator('[data-earlier-pages]'), 'nothing left to read').toHaveCount(0)
+})
+
+test('a page that starts part way into a turn: the row the reader is on stays put as the earlier page lands, and nothing more is read without a scroll', async ({ page, fx }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await watch(page)
+  // Answers of two messages each: 750 stored messages, so the newest page starts on a turn's second message, with its
+  // question and first message on the page before.
+  await fx.seed({ scenario: 'Normal', demo: { longChat: TURNS, longChatParts: 2 } })
+  await page.goto('/?demo#/chats/long-thread')
+  await page.waitForFunction(() => performance.getEntriesByName('ih:chat-painted').length > 0)
+  await settled(page)
+  const opened = await rows(page).count()
+  const top = await page.evaluate(() => document.querySelector<HTMLElement>('[role="log"] > [data-message-id]')!.dataset.messageId!)
+  expect(top, 'the newest page starts part way into a turn').toMatch(/^turn:top:/)
+  const before = await page.evaluate(() => {
+    const v = document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement
+    v.scrollTop = 0
+    const vt = v.getBoundingClientRect().top
+    const row = [...document.querySelectorAll<HTMLElement>('[role="log"] > [data-message-id]')].find(el => el.getBoundingClientRect().bottom > vt + 1)!
+    return { id: row.dataset.messageId!, top: row.getBoundingClientRect().top - vt }
+  })
+  await expect.poll(() => rows(page).count(), 'the earlier page came in').toBeGreaterThan(opened)
+  await settled(page)
+  const landed = await rows(page).count()
+  await expect(page.locator(`[role="log"] > [data-message-id="${top}"]`), 'the cut turn keeps its row').toHaveCount(1)
+  const after = await place(page)
+  expect(Math.abs(after.top[before.id]! - before.top), 'the row the reader was on stays where it was').toBeLessThanOrEqual(ROUNDING_PX)
+  await painted(page)
+  await settled(page)
+  expect(await rows(page).count(), 'no further page is read without a scroll').toBe(landed)
 })
 
 test('rows drawing and becoming stubs move nothing in the thread', async ({ page, fx }) => {

@@ -32,7 +32,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, mayBeAnswer, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, mayBeAnswer, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
 import { taskAnchorOf, taskStart } from './chat/task-clock'
@@ -54,7 +55,7 @@ import { display, nowOf } from '../state/display'
 import { EarlierPages, JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
 import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
-import { ViewChat } from '../ui/agent/view-memory'
+import { ViewChat, rowKeysIn } from '../ui/agent/view-memory'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
 /** Shown on hover and focus, always on a phone or a touch screen. */
@@ -348,20 +349,12 @@ function Thread() {
   }
   const bubbleMax = phone ? 'max-w-22/25' : 'max-w-18/25'
   const blocks = blocksOf(msgs)
-  // Row keys: a question keeps the key it was first shown under, past its `local-…` rename; an answer turn is keyed by
-  // the question before it, so the turn being waited for has its row from Send and keeps it (and its DOM node) to the end.
-  const rowKeys: string[] = []
-  {
-    let q: string | null = null
-    let n = 0
-    for (const b of blocks) {
-      if (b.kind === 'user') { q = rowKeyOf(b.m.id); n = 0; rowKeys.push(q) }
-      else if (b.kind === 'turn') rowKeys.push(turnKey(q, n++))
-      else rowKeys.push(b.m.id)
-    }
-    // The turn the person waits for before its first part: the key its first part's block will take.
-    if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
-  }
+  // Row keys (chat/row-keys.ts): a question keeps the key it was first shown under, past its `local-…` rename; an answer
+  // turn is keyed by the question before it, so the turn being waited for has its row from Send and keeps it to the end;
+  // and a turn keeps its key when an earlier page brings the parts and question above it. Kept per chat for this tab, with
+  // the reader's place and open steps, which name rows by these keys (view-memory.ts).
+  const keptKeys = openId === null ? new Map<string, string>() : rowKeysIn(openId)
+  const rowKeys = threadRowKeys(blocks.map(b => (b.kind === 'user' ? { kind: 'user', key: rowKeyOf(b.m.id) } : b.kind === 'turn' ? { kind: 'turn', ids: b.ms.map(m => m.id) } : { kind: 'event', id: b.m.id })), thinking, keptKeys)
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
   // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
   const { far, heightOf, quiet } = useRowWindow(viewport, rowKeys.length, threadKey)
