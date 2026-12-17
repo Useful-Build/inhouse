@@ -583,20 +583,17 @@ const READ_NOTE = 'open_read_ms and earlier_reads_ms are the page reads in the b
 const EARLIER_NOTE = 'earlier_pages_ms sums each scrolled page\'s scroll to the top (a click of the button before 2026-12-17, when pages began to load on scroll) to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
 
 /**
- * One earlier page, timed in the page: from the scroll to the thread's top (the page loads by itself as the top comes
- * near) to the first frame painted after the thread holds more rows than it had (a frame, then a task, as the app's
- * `painted` marks are). Both ends on the page's own clock, so neither Playwright's round trips nor a poll's interval is in
- * it. A read the thread started by itself (it doesn't fill two views yet) is let land first and isn't timed: it began
- * with no scroll. Null once there is no earlier page left.
+ * One earlier page, timed on the page's own clock from the scroll to the thread's top (the page loads by itself as the top
+ * comes near) to the first frame painted after the thread holds more rows (a frame, then a task, as the app's `painted`
+ * marks are). A read the thread started by itself (a first page shorter than two views) lands first, untimed. Null: none left.
  */
 async function earlierPage(page: Page): Promise<number | null> {
   for (;;) {
-    await page.waitForFunction(() => document.querySelector('[data-earlier-pages] [role="status"]') === null, undefined, { timeout: MINUTE })
-    // Checked and started in one task, so a page can't land between the look and the scroll.
+    await page.waitForFunction(() => !document.querySelector('[data-earlier-pages] [role="status"]'), undefined, { timeout: MINUTE })
+    // Looked at and scrolled in one task, so a page can't land between the look and the scroll.
     const started = await page.evaluate(() => {
       const slot = document.querySelector('[data-earlier-pages]')
-      if (!slot) return 'done'
-      if (slot.querySelector('[role="status"]')) return 'busy'
+      if (!slot || slot.querySelector('[role="status"]')) return slot ? 'busy' : 'done'
       const h = document.querySelectorAll('[data-chat-msg]').length
       const t = { clicked: performance.now(), painted: -1 }
       ;(window as unknown as Win).__speed.earlier = t
@@ -614,21 +611,14 @@ async function earlierPage(page: Page): Promise<number | null> {
     })
     if (started === 'done') return null
     if (started === 'busy') continue
-    const took = await page.waitForFunction(() => {
-      const t = (window as unknown as Win).__speed.earlier
-      return t !== undefined && t.painted >= 0 ? t.painted - t.clicked : null
-    }, undefined, { timeout: MINUTE })
+    const took = await page.waitForFunction(() => { const e = (window as unknown as Win).__speed.earlier; return e !== undefined && e.painted >= 0 ? e.painted - e.clicked : null }, undefined, { timeout: MINUTE })
     return (await took.jsonValue()) as number
   }
 }
 
-/** Every earlier page's read in the page's resource timing, request to last byte: those a scroll started and those the thread started by itself. */
-const earlierReads = (page: Page, chatId: string): Promise<number[]> => page.evaluate(id => {
-  const path = `/api/chats/${id}`
-  return (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-    .filter(r => { const u = new URL(r.name); return u.pathname === path && u.searchParams.has('cursor') })
-    .map(r => r.responseEnd - r.startTime)
-}, chatId)
+/** Every earlier page's read (scrolled or started by itself), request to last byte, from the page's resource timing. */
+const earlierReads = (page: Page, chatId: string): Promise<number[]> => page.evaluate(id => (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+  .filter(r => { const u = new URL(r.name); return u.pathname === `/api/chats/${id}` && u.searchParams.has('cursor') }).map(r => r.responseEnd - r.startTime), chatId)
 
 test('S5 open a chat of 20 messages from the sidebar', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
@@ -683,8 +673,7 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
       await hasMark(page, 'app-ready', MINUTE)
       await openFromSidebar(page, chat.title)
       const opened = { ...await openMetrics(page), ...defined({ open_read_ms: await readMs(page, chat.id, false) }) }
-      // Every earlier page: a scroll to the top reads the next one, until there is none. A short first page reads one or
-      // more by itself; those count among the pages and their reads, not among the timed scrolls.
+      // Every earlier page by scrolling to the top; those a short first page read by itself count as pages, not as scrolls.
       const each: number[] = []
       for (let ms = await earlierPage(page); ms !== null; ms = await earlierPage(page)) each.push(ms)
       const reads = await earlierReads(page, chat.id)

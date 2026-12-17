@@ -1261,14 +1261,20 @@ Chat: a long thread (more than 100 rows)
             streaming and with the side panel opening
   Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view),
             `[data-earlier-pages]` (above the log while there are earlier pages: empty, a "Loading earlier messages"
-            spinner, or button "Couldn't load earlier messages. Try again"); the demo's long chat: `#/chats/long-thread` (the `longChat` data override, `fx.seed({
-            demo: { longChat: 250 } })`, 250 questions and answers)
+            spinner, or button "Couldn't load earlier messages. Try again" in a `role="alert"`); the demo's long chat:
+            `#/chats/long-thread` (the `longChat` data override, `fx.seed({ demo: { longChat: 250 } })`, 250 questions
+            and answers; `longChatParts: 2` splits each answer into that many messages, so a page can start part way
+            into a turn)
   Expected: the thread is paged 50 messages at a time and opens at its newest, with one read. The next page is asked
             for by itself once the top of the thread comes within a view of the reader (a scroll up, or a thread that
             doesn't fill the view once it is placed), never while the chat is still being placed at its end, and never
             twice at once; the rows it adds above keep the row the reader is on where it was. The row above the log is
             one height whether it waits, reads or offers a retry, so nothing moves when a read starts or fails. A failed
-            read shows "Couldn't load earlier messages. Try again" and asks again only from that button; a failed first
+            read shows "Couldn't load earlier messages. Try again", announced as an alert, and asks again only from that
+            button; a retry from the keyboard keeps the focus in the thread while it reads and puts it back on the
+            button if the read fails again. A page that starts part way into a turn shows the turn's tail as its own
+            top row, and that row keeps its key once the earlier page brings the rest of the turn, so it is never
+            drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`). A failed first
             read keeps "Couldn't load this task. Try again". Once it holds more than 100 rows
             (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
             it had (a row of its own id, same place in the log), and it is drawn again when it comes within about three views
@@ -1294,14 +1300,18 @@ Chat: a long thread (more than 100 rows)
             at the top are `aria-live="off"` and the newest 8 are not; a row holding the selection stays drawn when the
             view goes far from it; scrolling to the top reads the next page with no button and no click, the row the
             reader was on within 1.5 px as it lands, opening reads one page only, and every page comes in by scrolling
-            alone), src/ui/agent/earlier-pages.test.ts (asks within a view of the top and not before; nothing while the
+            alone; a chat of two-message turns whose first page starts part way into a turn: the row the reader is on
+            within 1.5 px as the earlier page lands, the cut turn's row still in place, and no second page read without
+            a scroll), src/screens/chat/row-keys.test.ts (a cut turn keeps its key as the page before it lands, two cut
+            turns differ, the turn being answered keeps its Send key), src/ui/agent/earlier-pages.test.ts (asks within a view of the top and not before; nothing while the
             chat is being placed, then a thread that doesn't fill the view asks; no second read while one is out, the
-            next once it lands with the top still in range; a failed read never asks by itself, its button does; one
-            height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
+            next once it lands with the top still in range; a failed read never asks by itself, its button (in an
+            alert) does; a keyboard retry keeps the focus in the thread and returns it to the button on a second
+            failure, a pointer press doesn't move it; one height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
             together and failed reads: the thread is always the chat's newest messages in order, each once, with no
             gap, and all of them once every page is read)
-  Gaps:     the same run on the product build
-            (the sandbox bench's S7) isn't measured yet; screen reader and keyboard reading of a long thread aren't
+  Gaps:     the same run on the product build is measured by the sandbox bench's S7 (`e2e/real/speed-bench.spec.ts`,
+            which lets a page the thread reads by itself land untimed and reports both counts), not by a spec; screen reader and keyboard reading of a long thread aren't
             browser-tested
 
 Chat: your message
