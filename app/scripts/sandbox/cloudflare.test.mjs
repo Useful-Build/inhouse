@@ -76,6 +76,62 @@ describe('R2 object keys (failure 1)', () => {
   })
 })
 
+// A one-off 5xx from the API (an R2 502 in a teardown) must not fail the job when the call can safely be sent again.
+describe('a gateway error on a call that can safely repeat', () => {
+  /** A fetch answering `statuses` in turn (the last repeats), recording every request; `sleeps` and `lines` record the waits and logs. */
+  const flaky = (...statuses) => {
+    const seen = []
+    const sleeps = []
+    const lines = []
+    const fetchImpl = async (url, init) => {
+      seen.push(init.method)
+      const status = statuses.length > 1 ? statuses.shift() : statuses[0]
+      const ok = status < 400
+      return { ok, status, json: async () => (ok ? { success: true, result: [] } : { success: false, errors: [{ code: 7003, message: 'bad gateway' }] }) }
+    }
+    const cf = cloudflare({ token: TOKEN, accountId: ACCOUNT, fetchImpl, sleep: async ms => { sleeps.push(ms) }, log: l => lines.push(l) })
+    return { cf, seen, sleeps, lines }
+  }
+
+  test('a DELETE answering 502 and then 200 succeeds, after one wait and a log line', async () => {
+    const f = flaky(502, 200)
+    await f.cf.deleteR2Object('inhouse-sbx-pr12-files', 'photos/a')
+    assert.deepEqual(f.seen, ['DELETE', 'DELETE'])
+    assert.equal(f.sleeps.length, 1)
+    assert.equal(f.lines.length, 1)
+    assert.match(f.lines[0], /DELETE .* answered 502, trying again \(2 of 3\)/)
+    assert.ok(!f.lines[0].includes(TOKEN))
+  })
+
+  test('a GET is tried again on 503 and on 504', async () => {
+    const f = flaky(503, 504, 200)
+    assert.deepEqual(await f.cf.workers(), [])
+    assert.deepEqual(f.seen, ['GET', 'GET', 'GET'])
+    assert.equal(f.sleeps.length, 2)
+  })
+
+  test('three tries in all, then the last answer fails with its status', async () => {
+    const f = flaky(502)
+    await assert.rejects(f.cf.workers(), e => e.status === 502 && /GET \/workers\/scripts answered 502/.test(e.message))
+    assert.deepEqual(f.seen, ['GET', 'GET', 'GET'])
+  })
+
+  test('a POST answering 502 fails at once: the write may have happened', async () => {
+    const f = flaky(502, 200)
+    await assert.rejects(f.cf.createD1('inhouse-sbx-pr12-db'), e => e.status === 502)
+    assert.deepEqual(f.seen, ['POST'])
+    assert.deepEqual(f.sleeps, [])
+  })
+
+  test('other failures are never repeated, whatever the method', async () => {
+    for (const status of [400, 403, 404, 500, 429]) {
+      const f = flaky(status, 200)
+      await assert.rejects(f.cf.workers(), e => e.status === status)
+      assert.deepEqual(f.seen, ['GET'])
+    }
+  })
+})
+
 describe('nothing reaches fetch on a path that resolves elsewhere (failure 4)', () => {
   const bad = ['..', '../x', 'a/../../b', './a', 'a//b', '/a', 'a/', '', '../../../../workers/scripts/live-product']
   for (const key of bad) {

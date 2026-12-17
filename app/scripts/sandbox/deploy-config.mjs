@@ -203,9 +203,12 @@ export function perPrConfigs(generated, { app, pr, accountId, zone, jwks, imageT
   if ((c.containers ?? []).length > 0) {
     if (!imageTag) throw new Refused('the build has containers: dispatch with containers=true')
     if (c.containers.length !== 1) throw new Refused('the sandbox takes one container')
-    const { class_name, instance_type } = c.containers[0]
+    const { class_name, instance_type, max_instances } = c.containers[0]
+    // The build's own headroom (3 x the pool, held by check-product-config.mjs): a new container application gets its
+    // second runner's placement late, and a cap equal to the pool leaves no spare to start another instance on.
+    if (!Number.isInteger(max_instances) || max_instances < 1) throw new Refused('the build\'s container max_instances is not a positive whole number')
     c.containers = [{
-      class_name, name: names.container, image: `registry.cloudflare.com/${accountId}/${names.image}:${imageTag}`, max_instances: 2,
+      class_name, name: names.container, image: `registry.cloudflare.com/${accountId}/${names.image}:${imageTag}`, max_instances,
       ...(instance_type === undefined ? {} : { instance_type }),
     }]
   } else if (imageTag) throw new Refused('--image-tag given, but the build has no containers')

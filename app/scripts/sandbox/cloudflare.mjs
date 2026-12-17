@@ -37,6 +37,12 @@ const R2_RECREATE_CODE = 10073
 const R2_RECREATE_CAP_MS = 120_000
 const R2_RECREATE_MARGIN_MS = 2_000
 
+const RETRY_METHODS = new Set(['GET', 'DELETE'])
+const RETRY_STATUSES = new Set([502, 503, 504])
+const RETRY_TRIES = 3
+/** The wait before try n + 1 is n times this: 2 s, then 4 s. */
+const RETRY_STEP_MS = 2_000
+
 /**
  * An R2 key this client may send in a URL path: no empty, '.' or '..' segment (each would be resolved or collapsed on
  * the way, so the request could reach another path). A key that fails is left in its bucket for a person.
@@ -56,11 +62,20 @@ export function cloudflare({ token, accountId, fetchImpl = fetch, now = Date.now
     // another account-level path. Every call goes out only on exactly the path it was built from.
     if (url.pathname !== `/client/v4${full}`) throw new CloudflareError(`refusing ${method} ${JSON.stringify(path)}: the URL resolves elsewhere`)
     for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
-    const res = await fetchImpl(url, {
-      method,
-      headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    })
+    // A gateway error (502, 503, 504) on a read or a delete is a one-off the same call can ride out. A write that isn't
+    // idempotent may have happened already, so it is never sent twice.
+    const tries = RETRY_METHODS.has(method) ? RETRY_TRIES : 1
+    let res
+    for (let attempt = 1; ; attempt++) {
+      res = await fetchImpl(url, {
+        method,
+        headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      if (attempt >= tries || !RETRY_STATUSES.has(res.status)) break
+      log(`${method} ${path} answered ${res.status}, trying again (${attempt + 1} of ${tries})`)
+      await sleep(attempt * RETRY_STEP_MS)
+    }
     let json = null
     try { json = await res.json() } catch { json = null }
     if (okStatus?.includes(res.status)) return { status: res.status, json }
