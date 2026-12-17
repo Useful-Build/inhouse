@@ -316,7 +316,7 @@ export class SignIn extends DurableObject<Env> {
   async #emptyOld(moved: Moved): Promise<void> {
     const startMs = Date.now()
     try {
-      const emptied = (await homeObject(this.env.SIGNIN, moved.from).emptyAfterMove()) as HubResult<{ parts: number }>
+      const emptied = (await settledAnswer(homeObject(this.env.SIGNIN, moved.from).emptyAfterMove())) as HubResult<{ parts: number }>
       if (!emptied.ok) throw new Error(`the old object refused to be emptied: ${emptied.error.code}`)
       this.ctx.storage.kv.put<Moved>(MOVED_KEY, { ...moved, emptiedAtMs: Date.now() })
       log('signin_emptied', { accountId: moved.from, parts: emptied.value.parts, ms: Date.now() - startMs })

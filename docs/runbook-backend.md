@@ -426,7 +426,10 @@ wrote its mark leaves the old object whole. The hub logs `signin_emptied` for ea
   that moved the objects.
 - **Releasing the move again after a rollback to before it:** first bump the suffix in `move.ts` (`|home2`). The moved
   objects keep their moved mark and would never copy again, so every object has to move again from its old name (and
-  its new twin empties it again once that move is confirmed).
+  its new twin empties it again once that move is confirmed). This holds for undoing the rollback too: never redeploy
+  the same release without the bump. If the old objects weren't emptied yet, its moved objects would empty them on
+  their next wake, deleting what changed during the rollback (a reconnect, a rotated token) and serving the copy from
+  the move.
 
 **The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is

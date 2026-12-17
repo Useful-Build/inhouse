@@ -300,6 +300,25 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
     expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).toEqual(mark)
   })
 
+  it('an emptying that fails leaves the moved object serving and is asked again on a later wake (failure 5)', async () => {
+    expect(await query(OLD)).toEqual(ok)
+    expect(await query(MOVED)).toEqual(ok)
+    // The old object made to refuse the emptying (its freeze mark gone, as if never frozen).
+    const mark = (await entriesOf(OLD)).find(([k]) => k === FROZEN_KEY)![1]
+    await runInDurableObject(objectAt(OLD), (_i, state) => state.storage.kv.delete(FROZEN_KEY))
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).not.toHaveProperty('emptiedAtMs')
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual(['record'])
+    // Frozen again: the next wake empties it.
+    await runInDurableObject(objectAt(OLD), (_i, state) => state.storage.kv.put(FROZEN_KEY, mark))
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual([FROZEN_KEY])
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).toMatchObject({ emptiedAtMs: expect.any(Number) })
+    expect(shop.grants).toBe(1)
+  })
+
   it('a takeover that failed leaves the old object whole, and an object never frozen refuses to be emptied (failure 5)', async () => {
     expect(await query(OLD)).toEqual(ok)
     // Never frozen: nothing has moved out of it, so it keeps every entry.
