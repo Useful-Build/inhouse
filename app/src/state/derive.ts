@@ -240,6 +240,33 @@ function checkTools(ctx: Ctx): { read: string[]; lost: string[] } {
 }
 /** The tools the latest check read (`checkTools`). */
 export const morningReadTools = (ctx: Ctx): string[] => checkTools(ctx).read
+/** The store's tool: the check can't run without it, so it can't be switched off for the check. */
+const CHECK_STORE = 'shopify'
+/** One row of the built-in check's "Reads" list. `always`: the store, which the check can't run without. */
+export interface CheckRead { tool: string; name: string; always: boolean; on: boolean }
+/**
+ * The built-in check's "Reads" list on its sheet, by vendor: the store first, always read, then each connected tool an
+ * Admin can switch off for the check, in the check's own order. A tool that is paused or lost its login still has its
+ * row: the switch says what the check is asked to read, not whether the tool answers.
+ */
+export function checkReads(ctx: Ctx): CheckRead[] {
+  const off: readonly string[] = checkToolsOff(ctx.agent.settings[CHECK_OFF_SETTING])
+  const { readable, stopped } = vendorTools(ctx)
+  const connected = [...readable, ...stopped]
+  const store = connected.find(t => t.vendor === CHECK_STORE)
+  return [
+    ...(store ? [{ tool: store.vendor, name: store.name, always: true, on: true }] : []),
+    ...CHECK_OFF_TOOLS.flatMap(tool => {
+      const t = connected.find(c => c.vendor === tool)
+      return t ? [{ tool, name: t.name, always: false, on: !off.includes(tool) }] : []
+    }),
+  ]
+}
+/** The setting's value with `tool` switched off or back on; the tools already off stay off, connected or not. Null for none. */
+export function checkOffValue(stored: string | undefined, tool: string, on: boolean): string | null {
+  const off: readonly string[] = checkToolsOff(stored)
+  return CHECK_OFF_TOOLS.filter(t => (t === tool ? !on : off.includes(t))).join('\n') || null
+}
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */
 export const toolCounts = (ctx: Ctx) => {
   const states = ctx.data.tools.connected.map(k => toolState(ctx, k))

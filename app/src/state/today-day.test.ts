@@ -16,10 +16,10 @@ import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
-import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, parseCheckToolSet } from '../../shared/contract/settings-table'
 import { ToolsDataSchema } from '../../shared/contract/tools'
 import type { Ctx } from './derive'
-import { morningReadTools, todayCopy } from './derive'
+import { checkOffValue, checkReads, morningReadTools, todayCopy } from './derive'
 import { setNow } from './display'
 import { MORNING_CHECK } from './today'
 import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
@@ -286,4 +286,32 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(offTools(ctxOf({ todayScene: scene, tools: { ...ctxOf().data.tools, connection: lost } }))).toEqual([{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }])
     expect(offTools(ctxOf())).toEqual([])
   })
+  test("the sheet's Reads list: the store first and always read, then each connected tool the check can leave out, in the check's order", () => {
+    const payments: ToolDetail = { ...tool('Payments'), connection: { id: 'mcp:payments', state: 'live', logo: 'stripe' } as NonNullable<ToolDetail['connection']> }
+    const notes: ToolDetail = { ...tool('Notes'), connection: { id: 'mcp:notes', state: 'live' } as NonNullable<ToolDetail['connection']> }
+    // Gorgias connected before Klaviyo, a tool by address that is Stripe, and one the check doesn't know.
+    const ctx = ctxOf({ tools: { ...ctxOf().data.tools, connected: ['shopify', 'gorgias', 'klaviyo'], details: { ...details, 'mcp:payments': payments, 'mcp:notes': notes }, connection: lost } })
+    expect(checkReads(ctx)).toEqual([
+      { tool: 'shopify', name: 'Shopify', always: true, on: true },
+      { tool: 'stripe', name: 'Payments', always: false, on: true },
+      // Its login ended: the row stays, since the switch says what the check is asked to read.
+      { tool: 'klaviyo', name: 'Klaviyo', always: false, on: true },
+      { tool: 'gorgias', name: 'Gorgias', always: false, on: true },
+    ])
+    expect(checkReads(withOff(ctx, 'klaviyo\nshipbob')).map(r => [r.tool, r.on])).toEqual([['shopify', true], ['stripe', true], ['klaviyo', false], ['gorgias', true]])
+    // Nothing connected, nothing listed; a brand without the store has no "always read" row.
+    expect(checkReads(ctxOf({ tools: { ...EMPTY.tools, connected: [], details: {} } }))).toEqual([])
+    expect(checkReads(ctxOf({ tools: { ...ctxOf().data.tools, connected: ['gorgias'] } })).map(r => r.tool)).toEqual(['gorgias'])
+  })
+  prop.prop([fc.uniqueArray(fc.constantFrom(...CHECK_OFF_TOOLS)), fc.constantFrom(...CHECK_OFF_TOOLS), fc.boolean()])(
+    'a switch changes its own tool only, keeps the rest of the set (connected or not) and always saves a value the setting takes',
+    (stored, tool, on) => {
+      const next = checkOffValue(stored.join('\n') || undefined, tool, on)
+      const after = checkToolsOff(next ?? undefined)
+      expect(after.includes(tool)).toBe(!on)
+      for (const t of CHECK_OFF_TOOLS) if (t !== tool) expect(after.includes(t)).toBe(stored.includes(t))
+      expect(next === null ? after : parseCheckToolSet(next)).toEqual(after)
+      expect(next).not.toBe('')
+    },
+  )
 })

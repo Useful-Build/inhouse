@@ -91,6 +91,21 @@ describe('the door: what grade.ts reads (failure 4, 5)', () => {
     expect(await door.slot(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
   })
 
+  it("reads the report a slot's end wrote, null before one is written and while there's no slot, and only for a Run now slot", async () => {
+    const { db, run } = database()
+    const other = `now|${ROUTINE_ID}|${'c'.repeat(32)}`
+    const insert = (key: string) => db.exec(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+      VALUES ('${key}', '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c-${key.slice(-4)}', 'k-${key.slice(-4)}', 'p', '{}', 1, 'm', 1234)`)
+    insert(KEY)
+    insert(other)
+    db.prepare('UPDATE routine_slots SET report_text = ? WHERE slot_key = ?').run('I checked Shopify.\n\nKlaviyo is switched off for this check.', KEY)
+    const door = createMorningDoor(run)
+    expect(await door.report!(KEY)).toBe('I checked Shopify.\n\nKlaviyo is switched off for this check.')
+    expect(await door.report!(other)).toBeNull()
+    expect(await door.report!(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
+    await expect(door.report!("x' OR '1'='1")).rejects.toThrow('not a morning-check Run now slot key')
+  })
+
   it('reads the model a slot was submitted with, null while there\'s no slot, and refuses a submit without one (failure 8)', async () => {
     const { db, run } = database()
     const insert = (key: string, submit: string) => db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
