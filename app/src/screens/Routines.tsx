@@ -69,12 +69,12 @@ export function Routines() {
   const actions: Actions = {
     run: (it: Item) => {
       // Shown once the run is taken; a refused run (one still going, the stage) has its own notice from the agent instead.
-      agent.runRoutine(it.id).then(() => showToast(`${it.r.name} is running now`, { icon: 'play_arrow', ms: 4000 }), () => {})
+      agent.runRoutine(it.id).then(() => showToast(`${it.r.name} is running now`, { icon: 'play_arrow' }), () => {})
     },
     pause: (it: Item) => {
       // The toast once the switch is saved; a refusal has the agent's own notice instead.
       agent.setToggle(it.key, routineSwitch(it, paused).turnsTo)
-        .then(() => showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow', ms: 4000 }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
+        .then(() => showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow' }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
     },
     // A new task: Back comes back to the routine.
     edit: (it: Item) => newChat(`Change the "${it.r.name}" routine: `),

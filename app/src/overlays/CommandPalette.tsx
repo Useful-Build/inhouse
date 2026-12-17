@@ -104,7 +104,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
           {icon(resolved === 'dark' ? 'light_mode' : 'dark_mode')}<span className="flex-1">{theme}</span>
         </CommandItem>
         {demoEnabled() && (
-          <CommandItem value="action:reset" keywords={['Reset demo']} className={ROW} onSelect={() => run(() => { resetDemo(); showToast('Demo reset. Every change is cleared.', { ms: 4000 }) })}>
+          <CommandItem value="action:reset" keywords={['Reset demo']} className={ROW} onSelect={() => run(() => { resetDemo(); showToast('Demo reset. Every change is cleared.') })}>
             {icon('restart_alt')}<span className="flex-1">Reset demo</span>
           </CommandItem>
         )}

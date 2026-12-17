@@ -401,7 +401,7 @@ describe('the name and what it\'s for', () => {
     fake.draftAbout.mockRejectedValueOnce(new AgentError('unavailable', 'No draft.')).mockResolvedValue('Tickets.')
     await showUnsaid()
     await press('Draft it')
-    expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', tier: 'error' })
     expect(host.querySelector('[data-edit-details]')).toBeNull()
     await press('Draft it')
     await press('Cancel')

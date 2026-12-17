@@ -158,7 +158,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
       void readAsks()
       // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
       followActiveRuns()
-      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
+      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       dropCarry(chatId)
       setChosen(null)
@@ -171,7 +171,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
         void readAsks()
         const now = e.code === 'conflict' && e.current ? e.current as unknown as Question : null
         const said = now ? questionOutcome(now, now.answeredBy !== null && now.answeredBy === agent.me()?.memberId) : null
-        showToast(said ?? "This question isn't waiting for an answer any more.", { icon: 'info', ms: 6000 })
+        showToast(said ?? "This question isn't waiting for an answer any more.", { icon: 'info', tier: 'error' })
       } else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: a })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
     }).finally(() => { pressing.current = false; setBusy(false) })

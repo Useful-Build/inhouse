@@ -253,7 +253,7 @@ export function SkillPage() {
   )
   const switchIt = () => {
     agent.setToggle(toggle, !on)
-    showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow', ms: 4000 })
+    showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' })
   }
 
   return (
