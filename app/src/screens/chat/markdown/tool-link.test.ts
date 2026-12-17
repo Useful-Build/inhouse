@@ -149,6 +149,7 @@ describe('toolLinkTarget', () => {
       }
       expect(got.href).toBe(ISSUE)
       expect(got.host).toBe(HOST)
-      expect(got.showHost).toBe(!text.trim().replace(/^https?:\/\//i, '').toLowerCase().startsWith(HOST))
+      const read = text.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
+      expect(got.showHost).toBe(read !== HOST && !read.startsWith(`${HOST}/`))
     })
 })

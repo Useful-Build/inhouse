@@ -77,7 +77,8 @@ export function toolLinkTarget(href: string | undefined, look: Look, toolLinks: 
   if (key === null || !toolLinks.includes(key)) return null
   const host = new URL(key).hostname
   if (namesOtherHost(label, host)) return null
-  return { href: key, host, showHost: !asRead(label).startsWith(host) }
+  const read = asRead(label)
+  return { href: key, host, showHost: read !== host && !read.startsWith(`${host}/`) }
 }
 
 /** The address a picture links to (its words in the chat, never loaded), or null when only its words show. A page or a file links none (neither is a place for a remote picture), nor do unchecked words. */
