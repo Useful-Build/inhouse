@@ -1416,8 +1416,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
-            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
-            live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
+            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume and a
+            check-back nothing, live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
             on an action's or question's resume); a question that became a job shows no failure or "You stopped" for its
             limit or the server's cut, whatever events land before its job starts, nor does a continuation (or a
             question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
@@ -1450,6 +1450,41 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
+
+Chat: a job a connected tool started comes back on its own (check-back)
+  Path:     product only: a chat -> ask for something a connected tool makes over time (an image or a video in
+            Higgsfield) -> the agent says when it'll look again -> the result arrives with no new message
+  Selector: none of its own: the agent's sentence, then its next answer in the same chat
+  Expected: the agent waits once in its turn (the tool's own wait or status read; the hub ends a tool call at 60 s, so
+            most images land there). If the job isn't done it calls the `check_back` tool with 1 to 10 whole minutes and
+            a note to itself (at most 500 characters: the job, its id, the read to use), tells the person when it'll
+            look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
+            result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
+            again" line), only its answer: the result, a plain failure, or the next check-back. Rules, all in the
+            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat (a second call
+            is told when the first is due, which covers every job started there); at most 3 in a row, after which the
+            agent says plainly the job is still running and that the person can ask again; a person's new message
+            starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
+            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
+            agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
+            and one can't be set while their next message already waits behind the turn. A check-back
+            that can't open yet (the brand paused, a release draining, a full queue, the chat waiting on a question) is
+            tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
+            passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a
+            removed member, or beside a long job that has taken the chat over. The turn runs as the chat's owner on
+            the setting turn's model (the brand's default if that model is off), with the connections they switched off
+            still off, and is never "the person asking" (it can't switch a routine on, and no connect card comes from
+            it). A check-back turn that hits a limit fails and says so; it doesn't become a long job
+  Covered:  server/do/brand-agent/check-back.test.ts (the rules above on the object's real SQLite and scheduler),
+            server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
+            src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
+            server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind)
+  Gaps:     not on yet: the tool isn't in the agent's tool list and the turn's text isn't wired
+            (`checkBackDeps` in `server/do/brand-agent/compose.ts` keeps it null) until the prompt version that
+            teaches it lands with its eval cases, so no spec or live run reaches it; the demo has no sample of it; a
+            check-back turn cancelled by a pause shows the same "this question was not asked" note an action's resume
+            does
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

@@ -1,13 +1,14 @@
 // What the chat shows for a turn the server wrote itself: a long job's continuation, an action's
-// result coming back, a question's answer resuming the agent. None is the person's own message, so none ever shows in
+// result coming back, a question's answer resuming the agent, a check-back the agent set for itself. None is the
+// person's own message, so none ever shows in
 // their bubble or as their words: the live view (src/screens/chat/view.ts) and a reloaded chat (server/db/chats.ts)
 // both read these, so the two say the same thing with the same id. House voice: contractions, no dashes.
 import { FAIL } from './contract/chat-codes.ts'
 
 /** The `turns.source` of a turn the person didn't type (core.ts). A person's own turn is `person`. */
-export type ServerTurnSource = 'job' | 'action' | 'question'
+export type ServerTurnSource = 'job' | 'action' | 'question' | 'check_back'
 
-export const SERVER_TURN_SOURCES: readonly ServerTurnSource[] = ['job', 'action', 'question']
+export const SERVER_TURN_SOURCES: readonly ServerTurnSource[] = ['job', 'action', 'question', 'check_back']
 
 /** A long job's continuation: the agent went on by itself (no button, nothing to answer). */
 export const JOB_CARRIED_ON_TEXT = 'Your Inhouse agent carried on with this task by itself.'
@@ -17,15 +18,20 @@ export const ACTION_CARRIED_ON_TEXT = 'Your Inhouse agent went on once the actio
 
 /**
  * What the chat shows in place of a server-written turn's text, or null for nothing at all. A question's resume has
- * no text (the answer shows on the question's own card), so it shows nothing.
+ * no text (the answer shows on the question's own card), so it shows nothing. Nor does a check-back: the agent said
+ * when it would look again in its own answer, and the turn's answer is what the person reads next.
  */
 export function serverTurnText(source: ServerTurnSource): string | null {
   switch (source) {
     case 'job': return JOB_CARRIED_ON_TEXT
     case 'action': return ACTION_CARRIED_ON_TEXT
     case 'question': return null
+    case 'check_back': return null
   }
 }
+
+/** The sources whose turn shows nothing in place of its text: a stored page leaves their rows out (server/db/chats.ts). */
+export const HIDDEN_TURN_SOURCES: readonly ServerTurnSource[] = SERVER_TURN_SOURCES.filter(s => serverTurnText(s) === null)
 
 export const isServerTurnSource = (s: unknown): s is ServerTurnSource => SERVER_TURN_SOURCES.includes(s as ServerTurnSource)
 
