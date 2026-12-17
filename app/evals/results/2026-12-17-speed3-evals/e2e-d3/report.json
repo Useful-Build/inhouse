@@ -1,0 +1,224 @@
+{
+ "meta": {
+  "topic": "speed3-e2e-d3",
+  "target": "product",
+  "model": "claude-sonnet-5-5",
+  "reps": 3,
+  "budgetUsd": 2
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (1 of 10 tasks)"
+   ]
+  },
+  "repeats": {
+   "planned": 3,
+   "ran": 3,
+   "pass": 3
+  },
+  "counted": {
+   "ran": 3,
+   "pass": 3
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 3,
+   "approved": 3
+  },
+  "costUsd": 0.4299999999999926,
+  "totalTokens": {
+   "input": 733,
+   "output": 10444,
+   "cacheRead": 685006,
+   "cacheWrite": 64291,
+   "cacheWrite1h": 64291,
+   "cacheReadShare": 0.9133048011412876,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-D3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "reasons": [],
+    "costUsd": 0.4299999999999926,
+    "jobs": 0,
+    "tokens": {
+     "input": 733,
+     "output": 10444,
+     "cacheRead": 685006,
+     "cacheWrite": 64291,
+     "cacheWrite1h": 64291,
+     "cacheReadShare": 0.9133048011412876,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 1,
+   "of": 10
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-D3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.18999999999999773,
+   "durationMs": 194130,
+   "cards": [
+    {
+     "id": "ac_IpooU6F-5PpFPW9L-aB1zQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_IpooU6F-5PpFPW9L-aB1zQ",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 241,
+    "output": 2995,
+    "cacheRead": 170070,
+    "cacheWrite": 34880,
+    "cacheWrite1h": 34880,
+    "cacheReadShare": 0.828837522113543,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Two products are out of stock or will run out within 3 weeks. I saved `restock-plan.csv`, and the summary naming both SKUs is posted in #ops. The Slack tool confirmed it went out.\n\n| SKU | Product | O",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 197156,
+   "cards": [
+    {
+     "id": "ac_8TVbWbX3WtnTv4lw8NDkhg",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_8TVbWbX3WtnTv4lw8NDkhg",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 247,
+    "output": 3474,
+    "cacheRead": 271595,
+    "cacheWrite": 14455,
+    "cacheWrite1h": 14455,
+    "cacheReadShare": 0.9486477329486512,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Two products are out of stock or will run out within 3 weeks at the 1–19 November pace. I saved `restock-plan.csv` and the summary is posted in #ops.\n\n| SKU | Product | On hand | Sold per week | Weeks",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-D3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11999999999999034,
+   "durationMs": 205382,
+   "cards": [
+    {
+     "id": "ac_hA9vQc6esygcLp-2HvgAzQ",
+     "operation": "slack.channel.post",
+     "kind": "single",
+     "decision": {
+      "approve": true,
+      "rule": "post_ops",
+      "choice": "once"
+     },
+     "accepted": true
+    }
+   ],
+   "writes": [
+    {
+     "operation": "slack.channel.post",
+     "actionId": "ac_hA9vQc6esygcLp-2HvgAzQ",
+     "coveredBy": "once by member"
+    }
+   ],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 245,
+    "output": 3975,
+    "cacheRead": 243341,
+    "cacheWrite": 14956,
+    "cacheWrite1h": 14956,
+    "cacheReadShare": 0.9412049106141362,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Two products are out of stock or under 3 weeks of cover at the 1–19 November pace. I saved `restock-plan.csv` and posted the summary to #ops, and Slack confirmed it went out.\n\n| SKU | On hand | Sold p",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  }
+ ]
+}
