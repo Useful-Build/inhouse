@@ -9,7 +9,8 @@
 // A case's switched-off tools (a ToolSpec's `off`) are connected like the rest, then named in the brand's `t:check_off`
 // as an Admin sets it on the routine's sheet (routes 9 and 10), read back before the case's Run now. The setting is
 // emptied with the connections after the case, and at the sweep: left set, it would switch those tools off for every
-// later case and every later run on the build.
+// later case and every later run on the build. The sweep empties only a value the seeded Admin wrote: one a person set
+// is theirs, and the run refuses instead.
 import { freshSlug } from '../targets/connection-door.ts'
 import type { ConnectionApi } from '../targets/connection-door.ts'
 import { DoorRefusal } from '../targets/sql.ts'
@@ -43,7 +44,8 @@ export interface ToolsDoor {
   release(): Promise<void>
   /**
    * Sweeps what a killed earlier run left: its fake connections (`desc === FAKE_ABOUT` on GET /api/tools) and a
-   * switched-off setting still naming tools.
+   * switched-off setting still naming tools. Refuses when someone other than the seeded Admin set that setting, and
+   * leaves it as it is.
    */
   sweep(): Promise<void>
   /** The connection ids held now (for a test, and for the stop handlers' line). */
@@ -59,13 +61,21 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
   /** Whether a case of this door set the switched-off setting and it hasn't been emptied since. */
   let offSet = false
   const offPath = `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`
-  const offNow = async (): Promise<{ value: string; rev: number }> => {
+  const offNow = async (): Promise<{ value: string; rev: number; by: string | null }> => {
     const r = await api('GET', '/api/settings/brand')
     need(r, [200], 'brand settings (9)')
-    const items = (r.json as { items?: { key: string; value?: unknown; rev?: number }[] } | null)?.items
+    const items = (r.json as { items?: { key: string; value?: unknown; rev?: number; updatedBy?: unknown }[] } | null)?.items
     if (!Array.isArray(items)) throw new DoorRefusal("the tools door's brand settings (9) answered no items")
     const row = items.find(i => i.key === CHECK_OFF_SETTING)
-    return { value: typeof row?.value === 'string' ? row.value : '', rev: row?.rev ?? 0 }
+    return { value: typeof row?.value === 'string' ? row.value : '', rev: row?.rev ?? 0, by: typeof row?.updatedBy === 'string' ? row.updatedBy : null }
+  }
+  /** The member the door's calls are made as (route 2): the seeded Admin. */
+  const self = async (): Promise<string> => {
+    const r = await api('GET', '/api/me')
+    need(r, [200], 'own member (2)')
+    const id = (r.json as { memberId?: unknown } | null)?.memberId
+    if (typeof id !== 'string' || id === '') throw new DoorRefusal("the tools door's own member (2) answered no member id")
+    return id
   }
   /** The check's switched-off tools set to exactly `tools` and read back; no write when they already are. */
   const setOff = async (tools: readonly string[]): Promise<void> => {
@@ -141,7 +151,16 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
     },
     release: () => remove([...made], offSet),
     async sweep() {
-      await setOff([])
+      // A value a killed run left was written as the seeded Admin. Any other author is a person's own choice of what
+      // the check reads: emptying it would switch their tools back on, so the run stops and says who set it.
+      const left = await offNow()
+      if (left.value !== '') {
+        if (left.by !== await self()) {
+          const names = left.value.split('\n').map(t => (TOOL_NAMES as Readonly<Record<string, string>>)[t] ?? t).join(', ')
+          throw new DoorRefusal(`refusing: the check's switched-off tools (${names}) were set by ${left.by ?? 'nobody on record'}, not by the seeded Admin, so the sweep leaves them`)
+        }
+        await setOff([])
+      }
       const res = await api('GET', '/api/tools')
       need(res, [200], 'list tools (70)')
       const details = (res.json as { details?: Record<string, { desc?: unknown; connection?: { id?: unknown } }> } | null)?.details

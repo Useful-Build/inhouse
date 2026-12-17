@@ -105,10 +105,16 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
             off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
             tool the brand still has connected as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
-            the shown run's slot), the running check's rows leave it out, and the run's report says "Stripe is
+            the shown run's slot), the running check's rows leave it out (and a person's own connection, which the
+            check never reads), and the run's report says "Stripe is
             switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
             before; the Routines row's logos and count, and Today's "read your tools" lines, leave out the tools
-            switched off now; the built-in check's sheet has a "Reads" section between its buttons and Last runs,
+            switched off now, and count what the check reads: the built-in store plus each brand-wide connection by
+            address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
+            connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
+            off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
+            read" row and its ring's total leave out the tools switched off now and a person's own connection (the tool it failed on, and one
+            it had read, still show); the built-in check's sheet has a "Reads" section between its buttons and Last runs,
             folded to one line each time the routine's view shows (never remembered; coming back from a run folds
             it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
             logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
@@ -116,7 +122,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
             (opened, the logos step out since the rows say the same); the list: the store first, saying "Always
             read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
-            order, one row per vendor, a paused or signed-out one included) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
+            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch; switching one saves the whole set at once (tools already off stay off, connected or not; none
             left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
             check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
             rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
@@ -137,8 +143,9 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
             server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
             skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
-            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, the running check's rows, the
-            receipt's rows), src/screens/today/scenes/Clear.test.ts
+            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, on Tools data in the shape
+            route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
+            check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
   Gaps:     the demo's sample check also reads Amazon, Xero and Meta Ads, which the product's check has no kinds
             for, so the demo's list shows only Shopify, Gorgias and ShipBob; no browser spec shows Today's receipt
             row; the phone layout has no baseline (frozen)

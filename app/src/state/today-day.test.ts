@@ -4,19 +4,26 @@
 //  3. a notice asks a member to reconnect a tool, or names one tool when two were skipped;
 //  4. a card brought back shows in both lists or in neither, or a handled card loses its task;
 //  5. a clear day claims the store was read when it wasn't;
-//  6. a tool switched off for the check is still counted as read, shown as skipped, or missing from the receipt.
-import { describe, expect, test } from 'vitest'
+//  6. a tool switched off for the check is still counted as read, shown as skipped, or missing from the receipt;
+//  7. a stopped check counts a switched-off tool as one it never got to: in its "Not read" row and the ring's total;
+//  8. a tool connected by address is missing from what the check read, since Tools data lists it only in `details`
+//     (never in `connected`); switching it off changes nothing; Today says a switched-off tool "needs reconnecting" or
+//     counts it in "of your N tools"; or a connection the check never reads is listed as read (a person's own, one
+//     with no check kinds, one that never worked), or a vendor connected twice is listed twice.
+import { beforeAll, describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Display } from '../lib/format'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, parseCheckToolSet } from '../../shared/contract/settings-table'
+import { ToolsDataSchema } from '../../shared/contract/tools'
 import type { Ctx } from './derive'
-import { checkOffValue, checkReads, morningReadTools } from './derive'
+import { checkOffValue, checkReads, morningReadTools, todayCopy } from './derive'
+import { setNow } from './display'
 import { MORNING_CHECK } from './today'
 import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
-import { checkingTools, leadLine, receiptGroups, salesChange, stoppedAt } from './today-scene'
+import { checkingTools, leadLine, receiptGroups, salesChange, sceneMeter, stoppedAt } from './today-scene'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
 /** `~`: the no-break space before AM and PM. */
@@ -185,6 +192,10 @@ describe('the scenes across tools', () => {
 describe("a tool switched off for the check (the routine sheet's Reads list)", () => {
   const withOff = (ctx: Ctx, value: string): Ctx => ({ ...ctx, agent: { ...ctx.agent, settings: { ...ctx.agent.settings, [CHECK_OFF_SETTING]: value } } })
   const lost = { klaviyo: { status: 'disconnected' as const, since: on('06:00') } }
+  // Today's copy greets by the time of day.
+  beforeAll(() => setNow(() => NOW))
+  // The first stage's line is the one that names the tools read, on a day the spending limit hasn't paused.
+  const reading = (ctx: Ctx): Ctx => ({ ...ctx, S: 0, data: { ...ctx.data, usage: { ...ctx.data.usage, capReached: false } } })
 
   test('is not one of the tools the check read: the built-in ones by key, a connection by its vendor', () => {
     const notes: ToolDetail = { ...tool('Payments'), connection: { id: 'mcp:payments', state: 'live', logo: 'stripe' } as NonNullable<ToolDetail['connection']> }
@@ -200,6 +211,121 @@ describe("a tool switched off for the check (the routine sheet's Reads list)", (
     expect(checkingTools(ctx, true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading'], ['Klaviyo', 'skipped']])
     expect(checkingTools(withOff(ctx, 'klaviyo'), true).map(r => [r.name, r.state])).toEqual([['Shopify', 'reading']])
   })
+  test("is not a tool a stopped check never got to: not in its Not read row, not in the ring's total (failure 7)", () => {
+    const two = { shopify: tool('Shopify'), stripe: tool('Stripe') }
+    const ctx = ctxOf({ tools: { ...ctxOf().data.tools, connected: Object.keys(two), details: two }, todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'shopify:orders', readAreas: [] } } })
+    const ring = (c: Ctx) => { const s = stoppedAt(c)!; return sceneMeter({ scene: 'failed', lastFull: null, read: s.read.length, tools: s.read.length + s.notRead.length })?.big }
+    expect(stoppedAt(ctx)).toMatchObject({ read: [], notRead: ['shopify', 'stripe'] })
+    expect(ring(ctx)).toBe('0 of 2')
+    expect(stoppedAt(withOff(ctx, 'stripe'))).toMatchObject({ failed: { tool: 'shopify' }, read: [], notRead: ['shopify'] })
+    expect(ring(withOff(ctx, 'stripe'))).toBe('0 of 1')
+    // A switched-off tool the run did read before the switch, or failed on, still says so.
+    const readIt = { ...ctx, data: { ...ctx.data, todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'shopify:orders', readAreas: ['stripe:disputes'] } } } }
+    expect(stoppedAt(withOff(readIt, 'stripe'))).toMatchObject({ read: ['stripe'], notRead: ['shopify'] })
+  })
+
+  // Tools data as route C serves it (`buildToolsData`, whose own test holds this shape): the store is the one built-in
+  // tool, in `connected`; a tool connected by address is only in `details`, under its connection's id, with the logo
+  // its address earns and `personal` when it is one person's. The contract's schema reads it as the client does.
+  interface ByAddress { id: string; name: string; state: NonNullable<ToolDetail['connection']>['state']; logo?: string; personal?: true; paused?: true }
+  const byAddress = (id: string, name: string, over: Partial<ByAddress> = {}): ByAddress => ({ id, name, state: 'live', ...over })
+  const routeC = (connections: ByAddress[]): Ctx => reading(ctxOf({
+    tools: ToolsDataSchema.parse({
+      ...EMPTY.tools, connected: ['shopify'], readDone: 1,
+      details: {
+        shopify: { ...tool('Shopify'), accountId: 'shopify:store' },
+        ...Object.fromEntries(connections.map(c => [c.id, {
+          accountId: c.id, name: c.name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused === true,
+          connection: { id: c.id, state: c.state, path: 'key', trusted: true, changed: 0, ...(c.personal ? { personal: true } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }) },
+        }])),
+      },
+    }),
+  }))
+
+  test('a tool connected by address is one the check read, as route C lists it, until it is switched off (failure 8)', () => {
+    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
+    // The real shape: never in `connected`, its vendor only in its connection's logo.
+    expect(ctx.data.tools.connected).toEqual(['shopify'])
+    expect(ctx.data.tools.details['mcp:payments']?.connection).toMatchObject({ id: 'mcp:payments', logo: 'stripe', state: 'live' })
+    expect(morningReadTools(ctx)).toEqual(['shopify', 'mcp:payments', 'mcp:mail'])
+    expect(morningReadTools(withOff(ctx, 'stripe'))).toEqual(['shopify', 'mcp:mail'])
+    expect(morningReadTools(withOff(ctx, 'stripe\nklaviyo'))).toEqual(['shopify'])
+    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify, Payments and Mail.')
+    expect(todayCopy(withOff(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+  })
+
+  test('Today never says a switched-off tool needs reconnecting, and leaves it out of "of your N tools" (failure 8)', () => {
+    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo' })])
+    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Payments needs reconnecting.')
+    expect(todayCopy(withOff(ctx, 'stripe')).headSub).toBe('Your Inhouse agent read Shopify and Mail.')
+    expect(todayCopy(withOff(ctx, 'klaviyo')).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
+    // The same for built-in tools (the demo's shape): one that reads fine and is switched off was never "missed".
+    const demo = reading(ctxOf({ tools: { ...ctxOf().data.tools, connection: lost } }))
+    expect(todayCopy(demo).headSub).toBe('Your Inhouse agent read 3 of your 4 tools. Klaviyo needs reconnecting.')
+    expect(todayCopy(withOff(demo, 'stripe')).headSub).toBe('Your Inhouse agent read 2 of your 3 tools. Klaviyo needs reconnecting.')
+    expect(todayCopy(withOff(demo, 'klaviyo')).headSub).toBe('Your Inhouse agent read Shopify, Stripe and Gorgias.')
+  })
+
+  test("a connection the check doesn't read is never listed: a person's own, one with no check kinds, one that never worked; a vendor once (failure 8)", () => {
+    const ctx = routeC([
+      byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true }), byAddress('mcp:notes', 'Notes'), byAddress('mcp:wiki', 'Wiki', { logo: 'notion' }),
+      byAddress('mcp:mail', 'Mail', { logo: 'klaviyo', state: 'waiting_key' }), byAddress('mcp:desk', 'Desk', { logo: 'gorgias' }), byAddress('mcp:desk2', 'Second desk', { logo: 'gorgias' }),
+      // Not answering now: neither read nor in need of a new sign-in.
+      byAddress('mcp:ship', 'Warehouse', { logo: 'shipbob', state: 'unavailable' }),
+    ])
+    expect(morningReadTools(ctx)).toEqual(['shopify', 'mcp:desk'])
+    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify and Desk.')
+    // A vendor with a connection that reads is read, whatever its other connection lost.
+    const mixed = routeC([byAddress('mcp:old', 'Old Stripe', { logo: 'stripe', state: 'needs_key' }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
+    expect(morningReadTools(mixed)).toEqual(['shopify', 'mcp:payments'])
+    expect(todayCopy(mixed).headSub).toBe('Your Inhouse agent read Shopify and Payments.')
+  })
+
+  test("a paused connection by address is not one the check read: the server's check skips it (failure 8)", () => {
+    const ctx = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true })])
+    expect(ctx.data.tools.details['mcp:payments']).toMatchObject({ paused: true, connection: { state: 'live' } })
+    expect(morningReadTools(ctx)).toEqual(['shopify'])
+    expect(todayCopy(ctx).headSub).toBe('Your Inhouse agent read Shopify.')
+    // Paused with its login lost too: still one to reconnect. Another connection of the vendor that reads still counts.
+    const lostToo = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true, state: 'sign_in_again' })])
+    expect(todayCopy(lostToo).headSub).toBe('Your Inhouse agent read 1 of your 2 tools. Payments needs reconnecting.')
+    const second = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true }), byAddress('mcp:pay2', 'Payments EU', { logo: 'stripe' })])
+    expect(morningReadTools(second)).toEqual(['shopify', 'mcp:pay2'])
+  })
+
+  test("the Reads list leaves out a person's own connection, as the folded line and the routine's row do (failure 8)", () => {
+    const mine = routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true })])
+    expect(checkReads(mine).map(r => r.tool)).toEqual(['shopify'])
+    expect(morningReadTools(mine)).toEqual(['shopify'])
+    // The brand's own connection of the same vendor keeps its row, under its own name, whichever is listed first.
+    const both = routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })])
+    expect(checkReads(both)).toEqual([{ tool: 'shopify', name: 'Shopify', always: true, on: true }, { tool: 'stripe', name: 'Payments', always: false, on: true }])
+    // A paused or signed-out brand connection still has its row: the switch says what the check is asked to read.
+    const stopped = routeC([byAddress('mcp:payments', 'Payments', { logo: 'stripe', paused: true }), byAddress('mcp:mail', 'Mail', { logo: 'klaviyo', state: 'sign_in_again' })])
+    expect(checkReads(stopped).map(r => r.tool)).toEqual(['shopify', 'stripe', 'klaviyo'])
+  })
+
+  test("a running check has no skipped row for a person's own connection: the check never reads it (failure 8)", () => {
+    const running = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, todayScene: { ...NO_TODAY_SCENE, progress: { startedAt: on('14:00'), found: null, sources: [{ tool: 'shopify', label: 'Orders', state: 'reading', reads: null }] } } } })
+    const rows = (c: Ctx) => checkingTools(running(c), true).map(r => [r.name, r.state])
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, state: 'sign_in_again' })]))).toEqual([['Shopify', 'reading']])
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, paused: true })]))).toEqual([['Shopify', 'reading']])
+    // The brand's own signed-out connection is still a skipped row, under its own name, with a personal one listed first.
+    expect(rows(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe', state: 'sign_in_again' })]))).toEqual([['Shopify', 'reading'], ['Payments', 'skipped']])
+  })
+
+  test("a stopped check's Not read row and ring leave out a person's own connection (failure 8)", () => {
+    const stopped = (c: Ctx): Ctx => ({ ...c, data: { ...c.data, todayScene: { ...NO_TODAY_SCENE, stoppedMeta: { failedStep: 'shopify:orders', readAreas: [] } } } })
+    const ring = (c: Ctx) => { const at = stoppedAt(c)!; return sceneMeter({ scene: 'failed', lastFull: null, read: at.read.length, tools: at.read.length + at.notRead.length })?.big }
+    const mine = stopped(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true })]))
+    expect(stoppedAt(mine)).toMatchObject({ read: [], notRead: ['shopify'] })
+    expect(ring(mine)).toBe('0 of 1')
+    // The brand's own connection is one it never got to, with a personal one of the same vendor listed first.
+    const both = stopped(routeC([byAddress('mcp:mine', 'My Stripe', { logo: 'stripe', personal: true, paused: true }), byAddress('mcp:payments', 'Payments', { logo: 'stripe' })]))
+    expect(stoppedAt(both)).toMatchObject({ read: [], notRead: ['shopify', 'stripe'] })
+    expect(ring(both)).toBe('0 of 2')
+  })
+
   test("the shown check's receipt names it as off while the brand still has it connected, readable or not", () => {
     const scene = { ...NO_TODAY_SCENE, offTools: [{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }, { tool: 'shipbob', name: 'ShipBob' }] }
     expect(offTools(ctxOf({ todayScene: scene, tools: { ...ctxOf().data.tools, connection: lost } }))).toEqual([{ tool: 'stripe', name: 'Stripe' }, { tool: 'klaviyo', name: 'Klaviyo' }])
