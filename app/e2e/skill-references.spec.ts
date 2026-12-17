@@ -16,8 +16,9 @@ async function start(page: Page, fx: Fx, hash: string, theme: Theme = 'light') {
   await fx.seed({ theme })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-  // The instructions' formatted view loads its code lazily: until it has, they stand as plain text and grow when it
-  // arrives, which moves everything under them in the middle of a test.
+  // The instructions are read after the page draws (a placeholder stands in), and their formatted view loads its code
+  // lazily (plain text stands in): each arrival grows the card and moves everything under it in the middle of a test.
+  await expect(page.getByRole('article', { name: 'Instructions' })).toBeVisible()
   await routeReady(page)
 }
 const references = (page: Page) => page.getByRole('group', { name: 'References' })
