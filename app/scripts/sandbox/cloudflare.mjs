@@ -66,7 +66,8 @@ export function cloudflare({ token, accountId, fetchImpl = fetch, now = Date.now
     // idempotent may have happened already, so it is never sent twice.
     const tries = RETRY_METHODS.has(method) ? RETRY_TRIES : 1
     let res
-    for (let attempt = 1; ; attempt++) {
+    let attempt = 1
+    for (;; attempt++) {
       res = await fetchImpl(url, {
         method,
         headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -79,6 +80,8 @@ export function cloudflare({ token, accountId, fetchImpl = fetch, now = Date.now
     let json = null
     try { json = await res.json() } catch { json = null }
     if (okStatus?.includes(res.status)) return { status: res.status, json }
+    // A delete that went through behind a 502 finds nothing on its retry: that is the delete done.
+    if (method === 'DELETE' && attempt > 1 && res.status === 404) return { status: res.status, json }
     if (!res.ok || json?.success === false) {
       const errors = (json?.errors ?? []).map(e => `${e.code}: ${e.message}`).join('; ')
       throw new CloudflareError(`${method} ${path} answered ${res.status}${errors ? ` (${errors})` : ''}`, { status: res.status, errors: json?.errors })

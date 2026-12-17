@@ -3,7 +3,7 @@
 //     shared candidate's data, another PR's resources, a D1 by an id that points anywhere, or another Worker's Durable
 //     Objects through a migration;
 //  2. it attaches a host outside its own hosts on SBX_ZONE (a suffix attack, another zone, the bare zone, a wildcard);
-//  3. it deploys to another account, turns on the AI binding (spend), runs more than 2 containers, builds an image or
+//  3. it deploys to another account, turns on the AI binding (spend), sets a platform ceiling other than 3 x a pool of 2 (6 containers), builds an image or
 //     runs a build command in the job that holds the token, ships logs elsewhere, or opens workers.dev or preview URLs;
 //  4. a per-PR config ships without the test flag, or the candidate ships with it (or skips a product rule);
 //  5. a sandbox config passes as a product one, or a product config as a sandbox one; a per-PR config passes as the
@@ -179,8 +179,8 @@ const PER_PR_CASES = [
   ['a container limit of 0', c => { c.containers[0].max_instances = 0 }, 'containers[0].max_instances must be a whole number of 1 or more', undefined, ['the Runner container\'s max_instances (0) must be 3 x RUNNER_POOL (6)']],
   ['a fractional container limit', c => { c.containers[0].max_instances = 1.5 }, 'containers[0].max_instances must be a whole number of 1 or more', undefined, ['the Runner container\'s max_instances (1.5) must be 3 x RUNNER_POOL (6)']],
   // P3's pool rules hold in the sandbox as in the product: max_instances is 3 x RUNNER_POOL (placement headroom: a new
-  // container application is slow to give the second runner a container), and the pool stays at the sandbox's 2, which
-  // is what caps the containers a PR can run.
+  // container application is slow to give the second runner a container), and the pool stays at the sandbox's 2: normal
+  // code runs 2 containers, and the platform's ceiling is 6.
   ['a container limit equal to the pool', c => { c.containers[0].max_instances = 2 }, 'the Runner container\'s max_instances (2) must be 3 x RUNNER_POOL (6)'],
   ['a container limit past 3 x the pool', c => { c.containers[0].max_instances = 7 }, 'the Runner container\'s max_instances (7) must be 3 x RUNNER_POOL (6)'],
   ['a pool of 3 with its own 3 x limit', c => { c.vars.RUNNER_POOL = '3'; c.containers[0].max_instances = 9 }, 'vars.RUNNER_POOL must be 2 in the sandbox'],

@@ -22,7 +22,10 @@ export const LIMITS = Object.freeze({ firstDrainMs: 90_000, settleMs: 120_000, w
 
 export class WarmError extends Error {}
 
-/** A 5xx whose body isn't JSON never came from our Worker: it's the edge's page, a deploy not reachable yet. */
+/**
+ * A 5xx whose body isn't JSON: usually the edge's page, a deploy not reachable yet. A crash outside our handler looks
+ * the same (Cloudflare's own error page), so it is polled too and fails at the deadline with its last answer.
+ */
 const isEdgePage = a => {
   if (a.status < 500) return false
   try { JSON.parse(a.body); return false } catch { return true }

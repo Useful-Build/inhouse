@@ -97,7 +97,7 @@ describe('a gateway error on a call that can safely repeat', () => {
     const f = flaky(502, 200)
     await f.cf.deleteR2Object('inhouse-sbx-pr12-files', 'photos/a')
     assert.deepEqual(f.seen, ['DELETE', 'DELETE'])
-    assert.equal(f.sleeps.length, 1)
+    assert.deepEqual(f.sleeps, [2000])
     assert.equal(f.lines.length, 1)
     assert.match(f.lines[0], /DELETE .* answered 502, trying again \(2 of 3\)/)
     assert.ok(!f.lines[0].includes(TOKEN))
@@ -107,13 +107,26 @@ describe('a gateway error on a call that can safely repeat', () => {
     const f = flaky(503, 504, 200)
     assert.deepEqual(await f.cf.workers(), [])
     assert.deepEqual(f.seen, ['GET', 'GET', 'GET'])
-    assert.equal(f.sleeps.length, 2)
+    assert.deepEqual(f.sleeps, [2000, 4000])
   })
 
   test('three tries in all, then the last answer fails with its status', async () => {
     const f = flaky(502)
     await assert.rejects(f.cf.workers(), e => e.status === 502 && /GET \/workers\/scripts answered 502/.test(e.message))
     assert.deepEqual(f.seen, ['GET', 'GET', 'GET'])
+  })
+
+  // A delete can succeed behind a 502; its retry then finds nothing. That is the delete done, not a new failure.
+  test('a DELETE answering 502 and then 404 is done; a DELETE answering 404 the first time, or a GET 404 after a 502, still fails', async () => {
+    const done = flaky(502, 404)
+    await done.cf.deleteR2Object('inhouse-sbx-pr12-files', 'photos/a')
+    assert.deepEqual(done.seen, ['DELETE', 'DELETE'])
+    const first = flaky(404)
+    await assert.rejects(first.cf.deleteR2Object('inhouse-sbx-pr12-files', 'photos/a'), e => e.status === 404)
+    assert.deepEqual(first.seen, ['DELETE'])
+    const read = flaky(502, 404)
+    await assert.rejects(read.cf.workers(), e => e.status === 404)
+    assert.deepEqual(read.seen, ['GET', 'GET'])
   })
 
   test('a POST answering 502 fails at once: the write may have happened', async () => {

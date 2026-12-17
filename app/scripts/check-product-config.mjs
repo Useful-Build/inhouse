@@ -103,7 +103,7 @@
 //   - per-PR: vars.INHOUSE_TEST_BUILD isn't "1" (Q2's one exception: the test issuer in a deployed build, sandbox only);
 //   - per-PR: vars.INHOUSE_EVAL_BRAND is set;
 //   - candidate: any product rule above but the `inhouse-sbx-` one fails (it is the product build, rehearsed).
-//   - (P3) P3's pool and gateway rules (checkPool) fail, with RUNNER_POOL held at the sandbox's 2 (so max_instances is 6).
+//   - (P3) P3's pool and gateway rules (checkPool) fail, with RUNNER_POOL held at the sandbox's 2 (so max_instances is 6: normal code runs 2 containers, the platform ceiling is 6).
 // With --hub the config is the connector hub's (the ops repo writes it from the hub's bundle and config), and the
 // rules above hold with these changes: the Worker name is the hub's (PR N's `inhouse-sbx-pr<N>-hub`, for the candidate
 // exactly CANDIDATE_HUB, for the eval deployment exactly `inhouse-sbx-eval-hub`); `services` is empty (the hub binds no Worker); only the hub's keys may hold a value
@@ -334,9 +334,10 @@ function productRules(config, { migrationsOnly = false } = {}) {
 
 /**
  * P3's runner pool and gateway rules (p3-design sections 7 and 13), apart from INHOUSE_ACCESS so they run on any config.
- * `sandbox`: the pool is held at SANDBOX_RUNNER_POOL, the cap on the containers a PR can run. max_instances is 3 x
- * RUNNER_POOL there too: a new container application is slow to give the second runner a container, and a cap equal to
- * the pool leaves no spare (nothing in the code reads max_instances, and only running instances bill).
+ * `sandbox`: the pool is held at SANDBOX_RUNNER_POOL, the containers normal code runs. max_instances is 3 x RUNNER_POOL
+ * there too, so the platform's ceiling on a PR's containers is 3 x the pool (a PR's own code could address more runners
+ * than the pool). The headroom is needed: a new container application is slow to give the second runner a container,
+ * and a cap equal to the pool leaves no spare. Only running instances bill.
  * `evalMode`: the sandbox's eval deployment, the one config that runs the gateway beside the test issuer, so the
  * test-build gateway rule gives way there (with `sandbox` only: `checkSandboxConfig` in eval mode).
  */
@@ -349,7 +350,7 @@ export function checkPool(config, { sandbox = false, evalMode = false } = {}) {
   if (runnerBound || containers.length || Object.hasOwn(vars, 'RUNNER_POOL')) {
     const n = /^[1-9][0-9]*$/.test(String(vars.RUNNER_POOL ?? '')) ? Number(vars.RUNNER_POOL) : NaN
     if (!(n >= 2)) failures.push('vars.RUNNER_POOL must be a whole number of 2 or more (the runner pool size)')
-    else if (sandbox && n !== SANDBOX_RUNNER_POOL) failures.push(`vars.RUNNER_POOL must be ${SANDBOX_RUNNER_POOL} in the sandbox (the pool size is what caps the containers a PR can run)`)
+    else if (sandbox && n !== SANDBOX_RUNNER_POOL) failures.push(`vars.RUNNER_POOL must be ${SANDBOX_RUNNER_POOL} in the sandbox (normal code runs ${SANDBOX_RUNNER_POOL} containers; the platform ceiling is then ${3 * SANDBOX_RUNNER_POOL})`)
     const runners = containers.filter(c => c?.class_name === 'Runner')
     if (runners.length !== 1 || containers.length !== 1) failures.push('containers must be exactly one, for the Runner class')
     else if (n >= 2 && runners[0].max_instances !== 3 * n) {
