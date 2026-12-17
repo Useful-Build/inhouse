@@ -6,7 +6,9 @@
 //     sees two refreshers;
 //  3. a call, a renewal or an alarm running in the old object when the move starts lands after the copy, so the moved
 //     object holds the credential the vendor has just replaced, or an alarm that came due meanwhile is lost;
-//  4. a second wake moves again (over what the moved object wrote since), or a moved object can be moved on.
+//  4. a second wake moves again (over what the moved object wrote since), or a moved object can be moved on;
+//  5. the old object is emptied before the move is confirmed (a takeover that failed loses the only copy), or once
+//     emptied it answers a call, refreshes, or keeps a sealed token.
 import { createExecutionContext, env, evictAllDurableObjects, reset, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -135,6 +137,22 @@ describe('a connection and the index, moved: the same bytes and the same answers
     }
     // The call opens the copied sign-in token and is answered as before.
     expect(await call()).toEqual(callBefore)
+
+    // A later wake, the move confirmed, empties each old object to its tombstone; the moved ones still serve their copies.
+    await evictAllDurableObjects()
+    const after = await reads()
+    expect(after.read).toMatchObject({ ok: true })
+    expect(after.listed).toEqual(before.listed)
+    expect(await call()).toEqual(callBefore)
+    for (const [name, was] of [[SLACK_CONNECTION, connection], [INDEX_OBJECT, index]] as const) {
+      const old = await entriesOf(name)
+      expect(old.map(([k]) => k), name).toEqual([FROZEN_KEY])
+      expect(old[0]?.[1], name).toMatchObject({ alarmAtMs: was.alarmAtMs, emptiedAtMs: expect.any(Number) })
+      expect(JSON.stringify(old), name).not.toMatch(/"ct":/)
+      const moved = await entriesOf(movedName(name))
+      expect(moved.find(([k]) => k === MOVED_KEY)?.[1], name).toMatchObject({ from: name, emptiedAtMs: expect.any(Number) })
+      expect(without(moved, MOVED_KEY).map(([k]) => k), name).toEqual(expect.arrayContaining(was.entries.map(([k]) => k)))
+    }
   })
 
   it('a connection call running in the old object when the move starts lands before the copy (failure 3)', async () => {
@@ -227,15 +245,97 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
   it('a second wake moves nothing again, freezing again answers the same entries, and a moved object is never moved on', async () => {
     expect(await query(OLD)).toEqual(ok)
     expect(await query(MOVED)).toEqual(ok)
-    // What the moved object writes after its move stays: a later wake doesn't copy the old entries over it.
-    expect(await objectAt(MOVED).setPaused(FIXTURE_ACCOUNT, true)).toMatchObject({ ok: true })
-    await evictAllDurableObjects()
-    expect(await objectAt(MOVED).status(FIXTURE_ACCOUNT)).toMatchObject({ ok: true, value: { paused: true } })
-    expect((await recordOf(OLD))?.paused ?? false).toBe(false)
+    // Before the next wake empties the old object, freezing it again answers what it handed over.
     const first = (await objectAt(OLD).freezeForMove()) as unknown as HubResult<MoveOut>
     expect(await objectAt(OLD).freezeForMove()).toEqual(first)
     expect(must(first).entries.map(([k]) => k)).toEqual(['record'])
     expect(await objectAt(MOVED).freezeForMove()).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    // What the moved object writes after its move stays: a later wake doesn't copy the old entries over it.
+    expect(await objectAt(MOVED).setPaused(FIXTURE_ACCOUNT, true)).toMatchObject({ ok: true })
+    await evictAllDurableObjects()
+    expect(await objectAt(MOVED).status(FIXTURE_ACCOUNT)).toMatchObject({ ok: true, value: { paused: true } })
+    expect(await recordOf(OLD)).toBeUndefined()
+  })
+
+  type OldObject = {
+    emptyAfterMove(): Promise<HubResult<{ parts: number }>>
+    connectionCall(a: string, r: unknown): Promise<{ ok: boolean; error?: { code: string } }>
+  }
+  const oldAt = (name: string) => objectAt(name) as unknown as OldObject & ReturnType<typeof objectAt>
+
+  it('a confirmed move empties the old object to a tombstone that refuses every call and alarm; the moved one serves its copy (failure 5)', async () => {
+    expect(await query(OLD)).toEqual(ok)
+    expect(await query(MOVED)).toEqual(ok)
+    // The wake that moved it leaves the old object whole: the move isn't confirmed until a later wake reads its mark.
+    expect((await entriesOf(OLD)).map(([k]) => k).sort()).toEqual([FROZEN_KEY, 'record'])
+    // Only an old name is ever emptied.
+    expect(await oldAt(MOVED).emptyAfterMove()).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect(shop.grants).toBe(1)
+    const old = await entriesOf(OLD)
+    expect(old.map(([k]) => k)).toEqual([FROZEN_KEY])
+    expect(old[0]?.[1]).toMatchObject({ emptiedAtMs: expect.any(Number) })
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).toMatchObject({ from: OLD, emptiedAtMs: expect.any(Number) })
+
+    const refused = { ok: false, error: { code: 'internal' } }
+    const o = oldAt(OLD)
+    expect(await query(OLD)).toMatchObject(refused)
+    expect(await o.status(FIXTURE_ACCOUNT)).toMatchObject(refused)
+    expect(await o.setPaused(FIXTURE_ACCOUNT, true)).toMatchObject(refused)
+    expect(await o.getConnection(FIXTURE_ACCOUNT)).toMatchObject(refused)
+    expect(await o.putPending('k', { a: 1 }, 60_000)).toMatchObject(refused)
+    expect(await o.connectionCall(FIXTURE_ACCOUNT, { kind: 'list' })).toMatchObject(refused)
+    // An alarm set on it anyway does nothing: no grant, no read, and nothing written back.
+    const sent = shop.grants + shop.reads.length
+    await runInDurableObject(objectAt(OLD), (_i, state) => state.storage.setAlarm(Date.now()))
+    expect(await runDurableObjectAlarm(objectAt(OLD))).toBe(true)
+    expect(shop.grants + shop.reads.length).toBe(sent)
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual([FROZEN_KEY])
+    // Emptying again is harmless, and a later wake of the moved object doesn't ask again.
+    expect(await o.emptyAfterMove()).toEqual({ ok: true, value: { parts: 0 } })
+    const mark = (await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).toEqual(mark)
+  })
+
+  it('an emptying that fails leaves the moved object serving and is asked again on a later wake (failure 5)', async () => {
+    expect(await query(OLD)).toEqual(ok)
+    expect(await query(MOVED)).toEqual(ok)
+    // The old object made to refuse the emptying (its freeze mark gone, as if never frozen).
+    const mark = (await entriesOf(OLD)).find(([k]) => k === FROZEN_KEY)![1]
+    await runInDurableObject(objectAt(OLD), (_i, state) => state.storage.kv.delete(FROZEN_KEY))
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).not.toHaveProperty('emptiedAtMs')
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual(['record'])
+    // Frozen again: the next wake empties it.
+    await runInDurableObject(objectAt(OLD), (_i, state) => state.storage.kv.put(FROZEN_KEY, mark))
+    await evictAllDurableObjects()
+    expect(await query(MOVED)).toEqual(ok)
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual([FROZEN_KEY])
+    expect((await entriesOf(MOVED)).find(([k]) => k === MOVED_KEY)?.[1]).toMatchObject({ emptiedAtMs: expect.any(Number) })
+    expect(shop.grants).toBe(1)
+  })
+
+  it('a takeover that failed leaves the old object whole, and an object never frozen refuses to be emptied (failure 5)', async () => {
+    expect(await query(OLD)).toEqual(ok)
+    // Never frozen: nothing has moved out of it, so it keeps every entry.
+    expect(await oldAt(OLD).emptyAfterMove()).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect((await entriesOf(OLD)).map(([k]) => k)).toEqual(['record'])
+    // A freeze mark whose alarm can't be set makes every takeover fail before the moved mark is written.
+    await runInDurableObject(objectAt(OLD), async (_i, state) => {
+      await state.storage.deleteAlarm()
+      state.storage.kv.put(FROZEN_KEY, { atMs: Date.now(), alarmAtMs: 'not a time' })
+    })
+    for (let wake = 0; wake < 2; wake++) {
+      await evictAllDurableObjects()
+      expect(await query(MOVED).then(r => r.ok, () => false)).toBe(false)
+    }
+    // The second wake failing too shows no moved mark was written (a confirmed move would answer it).
+    expect((await entriesOf(OLD)).map(([k]) => k).sort()).toEqual([FROZEN_KEY, 'record'])
+    expect(shop.grants).toBe(1)
   })
 
   /** The account's token made due for renewal now (not usable within the expiry margin), with its refresh alarm due too. */

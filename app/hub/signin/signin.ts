@@ -27,7 +27,7 @@ import { connectionHooks, objectOps } from '../connections/hooks'
 import { BUILT_CONNECTORS, builtConnector, connectorCall } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { INDEX_OBJECT } from '../connections/index'
-import { FROZEN_KEY, MOVED_KEY, movedFrom, movedName, Running, signInFor, type Frozen, type MoveOut } from './move'
+import { FROZEN_KEY, MOVED_KEY, movedFrom, movedName, Running, signInFor, type Frozen, type Moved, type MoveOut } from './move'
 import { addressVerdict } from '../../server/egress/ip'
 
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
@@ -273,9 +273,14 @@ export class SignIn extends DurableObject<Env> {
       // The policies a reviewed server's manifest widens under (Slack's `privateSearch`), from hub config.
       policies: async () => enabledPolicies(await envRecord(env)),
     })
-    // A moved name's first wake copies the old object in before any call or alarm runs here (move.ts).
+    // A moved name's first wake copies the old object in before any call or alarm runs here (move.ts); a later wake,
+    // the move confirmed, empties the old object once.
     const from = movedFrom(ctx.id.name)
-    if (from !== null && storage.kv.get(MOVED_KEY) === undefined) ctx.blockConcurrencyWhile(() => this.#moveIn(from))
+    if (from !== null) {
+      const moved = storage.kv.get<Moved>(MOVED_KEY)
+      if (moved === undefined) ctx.blockConcurrencyWhile(() => this.#moveIn(from))
+      else if (moved.emptiedAtMs === undefined) ctx.blockConcurrencyWhile(() => this.#emptyOld(moved))
+    }
   }
 
   /**
@@ -294,12 +299,29 @@ export class SignIn extends DurableObject<Env> {
       if (out.alarmAtMs !== null) await storage.setAlarm(out.alarmAtMs)
       storage.transactionSync(() => {
         for (const [key, value] of out.entries) storage.kv.put(key, value)
-        storage.kv.put(MOVED_KEY, { from, atMs: Date.now() })
+        storage.kv.put<Moved>(MOVED_KEY, { from, atMs: Date.now() })
       })
       log('signin_moved', { accountId: from, parts: out.entries.length, ms: Date.now() - startMs })
     } catch (e) {
       log('hub_internal', { accountId: from, code: 'move_failed' })
       throw e
+    }
+  }
+
+  /**
+   * Asks the old object to empty itself, once this object's move is confirmed (its moved mark committed on an earlier
+   * wake), and marks it done. A failure leaves the mark unset: logged, this wake's calls go on (the move holds without
+   * it), and the next wake asks again.
+   */
+  async #emptyOld(moved: Moved): Promise<void> {
+    const startMs = Date.now()
+    try {
+      const emptied = (await settledAnswer(homeObject(this.env.SIGNIN, moved.from).emptyAfterMove())) as HubResult<{ parts: number }>
+      if (!emptied.ok) throw new Error(`the old object refused to be emptied: ${emptied.error.code}`)
+      this.ctx.storage.kv.put<Moved>(MOVED_KEY, { ...moved, emptiedAtMs: Date.now() })
+      log('signin_emptied', { accountId: moved.from, parts: emptied.value.parts, ms: Date.now() - startMs })
+    } catch {
+      log('hub_internal', { accountId: moved.from, code: 'empty_failed' })
     }
   }
 
@@ -311,7 +333,7 @@ export class SignIn extends DurableObject<Env> {
   /**
    * Only the object's moved twin calls this (`#moveIn`), and only on an old name. Refuses new calls first, lets the
    * running ones finish (so a renewal in flight lands here before the copy, and no refresh token is used from two
-   * places), then turns the alarm off and answers every entry. Kept frozen as the rollback, never emptied.
+   * places), then turns the alarm off and answers every entry. Kept whole until its twin, the move confirmed, empties it.
    */
   async freezeForMove(): Promise<HubResult<MoveOut>> {
     // A moved object is never moved again.
@@ -326,6 +348,23 @@ export class SignIn extends DurableObject<Env> {
     await storage.deleteAlarm()
     const frozen = storage.kv.get<Frozen>(FROZEN_KEY)!
     return { ok: true, value: { entries: [...storage.kv.list()].filter(([key]) => key !== FROZEN_KEY), alarmAtMs: frozen.alarmAtMs } }
+  }
+
+  /**
+   * Only the object's moved twin calls this (`#emptyOld`), and only once its move is confirmed: deletes every entry,
+   * sealed tokens included, in one transaction that keeps the freeze mark as the tombstone, so the object still refuses
+   * every call and alarm. Refused on a moved name, and on an object never frozen (nothing has moved out of it).
+   */
+  async emptyAfterMove(): Promise<HubResult<{ parts: number }>> {
+    if (movedFrom(this.ctx.id.name) !== null) return err('invalid_args', 'moved')
+    if (!this.#frozen()) return err('invalid_args', 'notFrozen')
+    const storage = this.ctx.storage
+    const keys = [...storage.kv.list()].map(([key]) => key).filter(key => key !== FROZEN_KEY)
+    storage.transactionSync(() => {
+      for (const key of keys) storage.kv.delete(key)
+      storage.kv.put<Frozen>(FROZEN_KEY, { ...storage.kv.get<Frozen>(FROZEN_KEY)!, emptiedAtMs: Date.now() })
+    })
+    return { ok: true, value: { parts: keys.length } }
   }
 
   /** Writes the alarm set now, if any, into the freeze mark: the later read wins, since a call that finished may have moved it. */

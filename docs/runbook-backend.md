@@ -410,14 +410,26 @@ If it wasn't, restore instead. The connector hub can't roll back across its `v2`
 hub" above).
 
 **The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
-(`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. The
-frozen old object is kept as the rollback, entries and sealed tokens included, until a later release empties it.
-- **Rolling the hub back to a version from before the move:** the hub reaches the old objects again. Their freeze mark
-  is ignored, so they answer with the entries they had at the move. A connection removed, paused or reconnected after
-  the move is back as it was then, and a vendor that rotates refresh tokens refuses the old one (reconnect it).
-  Re-check Tools after such a rollback.
-- **Releasing the move again after that rollback:** first bump the suffix in `move.ts` (`|home2`). The moved objects
-  keep their moved mark and would never copy again, so every object has to move again from its old name.
+(`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. On a
+later wake, the move confirmed by its moved mark, it empties the old object: every entry goes, sealed tokens included,
+and only the freeze mark is left, a tombstone that still refuses every call and alarm. A move that failed or never
+wrote its mark leaves the old object whole. The hub logs `signin_emptied` for each old object it empties, and
+`hub_internal` with code `empty_failed` when it couldn't (that wake goes on; the next one asks again).
+- **Rolling the hub back to the release that moved the objects (Speed 3), before or after the emptying:** safe. That
+  code reaches the moved objects too; an emptied old object stays frozen and is never read.
+- **Rolling the hub back to a version from before the move, before the emptying:** the hub reaches the old objects
+  again. Their freeze mark is ignored, so they answer with the entries they had at the move. A connection removed,
+  paused or reconnected after the move is back as it was then, and a vendor that rotates refresh tokens refuses the old
+  one (reconnect it). Re-check Tools after such a rollback.
+- **Rolling the hub back to a version from before the move, after the emptying:** the old objects are empty, so every
+  connection is gone from Tools and each one has to be connected again. Avoid it: roll back no further than the release
+  that moved the objects.
+- **Releasing the move again after a rollback to before it:** first bump the suffix in `move.ts` (`|home2`). The moved
+  objects keep their moved mark and would never copy again, so every object has to move again from its old name (and
+  its new twin empties it again once that move is confirmed). This holds for undoing the rollback too: never redeploy
+  the same release without the bump. If the old objects weren't emptied yet, its moved objects would empty them on
+  their next wake, deleting what changed during the rollback (a reconnect, a rotated token) and serving the copy from
+  the move.
 
 **The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is

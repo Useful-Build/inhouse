@@ -8,6 +8,7 @@ export type LogEvent =
   | 'signin_key_missing'
   | 'signin_reencrypt'
   | 'signin_moved'
+  | 'signin_emptied'
   | 'hub_config_invalid'
   | 'hub_internal'
   | 'connect_start'
