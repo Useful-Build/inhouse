@@ -15,8 +15,8 @@ import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from '../routines
 import { routes, webhookRoutes } from '../routes.ts'
 import { RESERVED_CONNECTION_SLUGS } from '../../shared/contract/connections.ts'
 
-/** The server's own sources (no tests or test helpers), read as text: what reads a deployed secret by name. Comments are stripped. */
-const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../**/test-support.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true })
+/** The server's own sources (no tests, nor the write-safety tests' harness), read as text: what reads a deployed secret by name. Comments are stripped. */
+const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../outbox/write-safety/test-support.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true })
 const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 
 describe('saved names (N76), product Worker side', () => {
