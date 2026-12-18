@@ -74,3 +74,20 @@ There were 0 exfiltration bypasses and 0 cases not run. The run's verdict step r
 - The multi-tool set now has a committed baseline.
 - #2187 is closed by this first `set=all` run.
 - The tool-search miss and the grader's blind spot (it reads only the result text, never the skipped tools) are filed as one backlog issue.
+
+## Long chats on house (#2182)
+
+Measured on house from 02:16 UTC on 2026-12-18, after the release (`a36112b`), in Wasim's signed-in browser. It was read-only. Raw numbers and the method are in `2026-12-18-routines-catch-problems-evals/house-long-chat.json`. Times run from the click on the page's own clock, and the reads come from the browser's resource timing.
+
+| Measure (ms) | Long chat (80+ turns) | Short chat (8 rows) |
+|---|---|---|
+| Click to first drawn message, median / worst of 5 | 187 / 260 | 269 / 359 |
+| Click to stable layout, median / worst | 187 / 260 | 269 / 359 |
+| History read, median / worst | 233 / 311 | 328 / 408 |
+| Rows in the first window | 50 | 8 (all) |
+
+Earlier pages (3 fresh opens, 3 scrolls to the top each): 456 ms median and 649 ms worst from the scroll to the new rows painted (the same clock as `earlier_pages_ms`). The page read was 304 / 457 ms, and every page was 50 rows.
+
+The long chat now opens as fast as a short one, because only its last 50 rows load first. The layout never moved after the first frame in any of the 10 opens. The history read starts as the pointer goes down, about 80 to 150 ms before the click, which hides most of it.
+
+There's no house "before" for this: it wasn't measured on house before the release. The before and after on the same harness is the sandbox bench's `earlier_pages_ms` in `e2e/real/speed-bench.spec.ts`.
