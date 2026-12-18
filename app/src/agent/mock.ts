@@ -3,7 +3,7 @@
 // the same AgentClient interface.
 import { problems } from './data'
 import { draftTimes, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveRead, Trace } from './types'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
@@ -164,10 +164,16 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return this.withAlertsPermission(list)
   })
   disconnect = (): void => undefined
-  // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The one exception
-  // is the approvals notice: a settled card or an answered question adds the agent's follow-up to its chat, and an open
-  // chat reads its thread again on that notice, as in the product.
-  live = (): (() => void) => () => undefined
+  // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The exceptions
+  // are the approvals notice (a settled card or an answered question adds the agent's follow-up to its chat, and an open
+  // chat reads its thread again on that notice, as in the product) and a check-back's run, announced as the server's
+  // `run.started` is, so the open chat follows it.
+  private liveHandlers = new Set<LiveHandlers>()
+  live = (on: LiveHandlers): (() => void) => {
+    this.liveHandlers.add(on)
+    return () => { this.liveHandlers.delete(on) }
+  }
+  announceRun(run: { runId: string; chatId: string }): void { this.liveHandlers.forEach(on => on.runStarted(run)) }
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
   onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {

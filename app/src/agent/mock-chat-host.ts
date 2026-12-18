@@ -39,6 +39,8 @@ export interface Host {
   loadActions(): Promise<MockActions>
   questionAsked(): void
   loadedActions(): MockActions | null
+  /** A run the server opened by itself (a check-back's), told to whoever follows live notices, as the server's `run.started`. */
+  announceRun(run: { runId: string; chatId: string }): void
   /** The demo Library's live files (a delete card lists the ones it is asked about). */
   listFiles(): import('./types').LibraryFile[]
 }

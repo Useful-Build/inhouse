@@ -315,6 +315,12 @@ export type Script = {
   helpers?: { list: readonly { name: string; work: HelperWork }[]; beats: readonly HelperBeat[] }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
   files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
+  /**
+   * A check-back the answer sets (the product's check_back tool): once the turn ends done, the chat opens again by itself
+   * `afterMs` later with a check-back turn whose answer is `then`. `note` is that turn's text (the server's own words,
+   * never shown in the chat).
+   */
+  checkBack?: { afterMs: number; note: string; then: Script }
 }
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).
@@ -345,6 +351,8 @@ export interface MockTurn {
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
   /** The turn a question's answer resumes (`source: 'question'`): no question of its own, and this one line its answer. */
   reply?: string
+  /** A check-back turn (its source check_back): no question of its own, and this its script. */
+  checkBack?: Script
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
 export interface MockRun {

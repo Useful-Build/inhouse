@@ -15,7 +15,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
-const { wordPieces } = await import('./mock-chat')
+const { wordPieces } = await import('./mock-words')
 
 type Seen = { live: LiveFrame } | { stored: RunFrame['event']; at: number }
 let sent = 0
