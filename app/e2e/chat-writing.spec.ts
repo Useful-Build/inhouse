@@ -5,7 +5,7 @@
 // the answer's text runs to about 700px and your message to about 600px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
-// at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
+// at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-words.ts WORDS_EVERY_MS).
 // The line: once the server took the send the line says Getting started, then Thinking as the turn starts (never
 // "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show. Stop while
 // the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.

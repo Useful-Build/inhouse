@@ -12,7 +12,8 @@ import { ChatIdSchema, FileIdSchema } from '../../shared/contract/chat-ids.ts'
 import { badFileName, rewriteHash } from '../../shared/files/names.ts'
 import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
-import { downloadName, servedType, typeAllowed } from '../files-io/caps.ts'
+import { downloadName, servedType, typeKept } from '../files-io/caps.ts'
+import { fileResponse } from '../files-io/range.ts'
 import type { StoredFile } from '../files-io/store.ts'
 import { FILE_RESPONSE_HEADERS, apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
@@ -91,7 +92,7 @@ async function readable(a: ApiCtx): Promise<(StoredFile & { ownerId: string }) |
   if (!id.success) return null
   const stores = storesOf(a)
   const f = await stores.files.savedById(id.data)
-  if (!f || !typeAllowed(f.contentType)) return null
+  if (!f || !typeKept(f.contentType)) return null
   // Only a person: an input is its chat owner's alone (an Admin's ask included); an output any person's on the brand.
   if (a.principal.kind !== 'person') return null
   if (f.kind === 'input' && f.ownerId !== a.principal.memberId) return null
@@ -100,17 +101,13 @@ async function readable(a: ApiCtx): Promise<(StoredFile & { ownerId: string }) |
   return f
 }
 
-/** Route 41, `GET /api/files/:fileId`: the bytes, as an attachment. */
+/** Route 41, `GET /api/files/:fileId`: the bytes, as an attachment; one byte range of them when asked (`fileResponse`). */
 export const getFile: Handler = async c => {
   const a: ApiCtx = c
   const f = await readable(a)
   if (!f) return apiError('not_found')
-  const body = await storesOf(a).files.readBytes(f)
-  if (!body) return apiError('not_found')
-  return new Response(body, {
-    status: 200,
-    headers: { 'Content-Type': servedType(f.contentType), 'Content-Length': String(f.bytes), 'Content-Disposition': disposition(downloadName(f.name, f.contentType)), ...FILE_RESPONSE_HEADERS },
-  })
+  const file = { size: f.bytes, sha256: f.sha256, contentType: servedType(f.contentType), disposition: disposition(downloadName(f.name, f.contentType)) }
+  return (await fileResponse(a.request, file, range => storesOf(a).files.readBytes(f, range))) ?? apiError('not_found')
 }
 
 /**

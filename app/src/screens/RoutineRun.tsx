@@ -18,7 +18,7 @@ import { panelKindOf } from '../state/side-panel'
 import { Button, Icon, IconButton } from '../ui'
 import { AgentPart } from './chat/Parts'
 import { ComposerAsksContext } from './chat/composer-asks'
-import { INLINE_IMAGE_TYPES, OutputImage, downloadSaved } from './chat/FileChip'
+import { INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputImage, downloadSaved } from './chat/FileChip'
 import { reportParts, reportQuote, withNewestPage } from './routine-run'
 import { runChips, runMeta } from './routine-lines'
 import type { RunRow } from './routine-lines'
@@ -88,7 +88,7 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
   const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
   return (
     <li data-run-file className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card', open ? 'border-brand' : 'border-border')}>
-      {INLINE_IMAGE_TYPES.has(file.contentType) && <OutputImage fileId={file.fileId} name={file.name} contentType={file.contentType} />}
+      {(INLINE_IMAGE_TYPES.has(file.contentType) || INLINE_VIDEO_TYPES.has(file.contentType)) && <OutputImage fileId={file.fileId} name={file.name} contentType={file.contentType} />}
       <div className="flex items-center gap-2.5 px-3.5 pt-3">
         <span aria-hidden="true" className={cn('flex size-9 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>
           <Icon name={fileIcon(file.name)} size={18} />

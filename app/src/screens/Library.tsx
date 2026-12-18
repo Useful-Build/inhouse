@@ -23,7 +23,7 @@ import { OPEN, openSource } from './library/source'
 import { Viewer } from './library/Viewer'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
-import { sizeBytes } from '../lib/file-meta'
+import { pictureOf, sizeBytes } from '../lib/file-meta'
 import { display, nowOf } from '../state/display'
 
 type Tab = 'all' | LibraryKind
@@ -134,7 +134,7 @@ export function Library() {
   // Each file from its own download URL (an attachment, so the page stays); the demo has none.
   const download = (ids: string[]) => {
     const urls = ids.map(id => agent.fileDownloadUrl(id))
-    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info', ms: 4000 }); return }
+    if (urls.some(u => u === null)) { showToast("Download isn't connected in this demo.", { icon: 'info' }); return }
     downloadAll(urls as string[])
   }
   // OC 5: the team's way into "Uploaded by the team". The demo keeps nothing, so it shows no Upload button.
@@ -146,7 +146,7 @@ export function Library() {
     for (const file of picked) {
       try { await agent.uploadFiles([file]); kept++ } catch { break }
     }
-    if (kept) showToast(`Uploaded ${plural(kept)}`, { icon: 'upload_file', ms: 4000 })
+    if (kept) showToast(`Uploaded ${plural(kept)}`, { icon: 'upload_file' })
   }
   const remove = (gone: string[]) => {
     // A second delete while the first toast is still up joins it, so one Undo brings back both.
@@ -354,9 +354,9 @@ const LIST_COLS_AT = '@2xl:grid-cols-library-list'
 
 function Row({ file: f, phone, selecting, on, onClick, menu }: { file: LibraryFile; phone: boolean; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
   // No previews in a phone's rows: the type badge only.
-  const picture = !!f.src && !phone
+  const picture = phone ? undefined : pictureOf(f)
   const thumb = picture
-    ? <img src={f.src} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
+    ? <img src={picture} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
     : <TypeBadge type={f.type} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>

@@ -148,6 +148,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   tool_connections: { action: 'keep', why: 'the brand owns the connection; owner (a personal connection\'s owner) is the hub\'s member id, pseudonymous once the member row is', kept: ['owner'] },
   tool_connection_tools: { action: 'keep', why: 'no member id: a connected tool\'s tool names, hashes and review state' },
   connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
+  chat_tool_links: { action: 'keep', why: 'no member id and no address: keyed digests of links a connection returned in a chat, kept 7 days; retention removes expired rows' },
   // The eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.
   eval_slack_channel: { action: 'keep', why: 'no member id: the eval deployment\'s fake Slack channels, cleared per case-repeat' },
   eval_fixture_log: { action: 'keep', why: 'no member id: what the eval deployment\'s fixture tool servers received, cleared per case-repeat' },

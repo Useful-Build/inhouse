@@ -1,8 +1,9 @@
 // Known-server manifests. A manifest names one exact MCP endpoint (scheme, host, port, path), never an origin, and
 // carries its review's word on that server: settings, tool classes, the tools it hides, the arguments the hub sets on
 // every call, the rules an argument must keep, the scopes a sign-in asks and the policies that widen them. It never
-// adds a credential or a tool, nor a destination but one: a revocation address the server's metadata leaves out
-// (`bearerRevoke`), which only ever receives the connection's own token to end it. Everything else it says only narrows: a class only narrows a tool's mode
+// adds a credential or a tool, nor a destination but two: a revocation address the server's metadata leaves out
+// (`bearerRevoke`), which only ever receives the connection's own token to end it, and the hosts a tool's pictures and
+// videos are fetched from (`mediaHosts`), which never receive a token at all. Everything else it says only narrows: a class only narrows a tool's mode
 // (one it doesn't class `read` can't be confirmed a read, connections/snapshot.ts `confirmed`), a hidden tool is never
 // stored, listed, confirmed or called, a fixed argument replaces whatever a caller sent, and a rule refuses a call
 // before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
@@ -64,6 +65,14 @@ export type McpManifest = {
    * take this exact one besides the endpoint or a same-origin path prefix of it (destinations.ts `resourceCovers`).
    */
   resource?: string
+  /**
+   * The hosts a link this server's tools return may lead to and still be shown as a link in the chat
+   * (shared/protocol/tool-links.ts): the vendor's own signed-in app, per its docs (the page and the date in the
+   * manifest's comment). Each an exact lower-case host, or `*.` and a host for a tenant's own subdomain. At most
+   * `TOOL_LINK_HOSTS_MAX`. Never this endpoint's host or a sign-in host (they serve consent pages to anyone's app), a
+   * site builder's or a payment link's. Absent: none of its links is shown as one.
+   */
+  linkHosts?: readonly string[]
   /** The scopes a sign-in asks: exactly these, never the server's `scopes_supported`. Absent: the server's word. */
   scopes?: readonly string[]
   /** By policy name: what it adds while this deployment turns it on. */
@@ -89,6 +98,30 @@ export type McpManifest = {
    * connection's own tokens, to end them: a refused sign-in's, a disconnect's, a remove's (oauth/flow.ts).
    */
   bearerRevoke?: string
+  /**
+   * The exact hosts this server's results name its pictures and videos on (a vendor's own storage bucket, never a
+   * wildcard), each read from a real result and dated in the manifest. The product fetches a file a read named there,
+   * with no credential, and saves it to the chat (connections/media.ts, server/egress/media.ts): a presigned address
+   * stops working within hours, so the file is kept, never linked. A host not listed is never fetched. On a listed host the same origin and path must
+   * be the same file, whatever the query (a poll signs one file anew each time): a host that names files in the query
+   * (`/download?id=2`) would have every file after the first taken for it and not saved, so it can't be listed.
+   */
+  mediaHosts?: readonly string[]
+  /**
+   * By the server's tool name: where the address of a full file sits, as the last keys on the way to it, dotted
+   * (`full_url`, or `results.rawUrl` for a `rawUrl` inside a `results` object; a list adds no key; at most 4). The item
+   * a path belongs to is the object holding its first key (here, the one holding `results`). A server gives one picture
+   * several ways (a thumbnail, a preview, the full file, an input it echoes back), and the review names the full one, so
+   * only it is saved. A read the review doesn't name saves nothing, as does an address on any other path.
+   */
+  mediaFields?: Readonly<Record<string, readonly string[]>>
+  /**
+   * By the server's tool name (one `mediaFields` names): the `status` a finished job carries. On such a read an address
+   * counts only when the item its path belongs to (the job or the generation) has a `status` of its own with exactly
+   * this value. One queued, in progress or failed, or with no status of its own, saves nothing and is never fetched,
+   * whatever the objects around it say. A read not named here ignores status.
+   */
+  mediaDone?: Readonly<Record<string, string>>
 }
 
 /**

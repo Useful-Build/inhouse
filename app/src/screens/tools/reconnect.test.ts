@@ -10,7 +10,7 @@ vi.mock('../../agent', () => ({
   agent: { connectTool: fake.connectTool, connections: { read: fake.read, startSignIn: fake.startSignIn } },
 }))
 vi.mock('./connect/leave', () => ({ leaveFor: fake.leave }))
-const { connectTool, reconnectConnection } = await import('./reconnect')
+const { CONNECT_FAILED, connectTool, reconnectConnection } = await import('./reconnect')
 
 const conn = (over: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:notes', slug: 'notes', name: 'Notes', about: '', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null,
@@ -26,10 +26,16 @@ describe('reusing the tool pages\' sign-in start', () => {
     const say = vi.fn()
     fake.connectTool.mockResolvedValueOnce({ authorizeUrl: '/tools/klaviyo?connected=1' })
     expect(await connectTool('klaviyo', 'Reconnect', say)).toBe(false)
-    expect(say).toHaveBeenCalledWith("Reconnect isn't connected in this demo.")
+    expect(say).toHaveBeenCalledWith("Reconnect isn't connected in this demo.", 'brief')
     fake.connectTool.mockResolvedValueOnce({ authorizeUrl: 'https://login.klaviyo.example/authorize' })
     expect(await connectTool('klaviyo', 'Reconnect', say)).toBe(true)
     expect(fake.leave).toHaveBeenCalledWith('https://login.klaviyo.example/authorize')
+    // An address that isn't https: a failure, said for as long as an error shows, and the browser stays.
+    fake.leave.mockReset()
+    fake.connectTool.mockResolvedValueOnce({ authorizeUrl: 'http://login.klaviyo.example/authorize' })
+    expect(await connectTool('klaviyo', 'Reconnect', say)).toBe(false)
+    expect(say).toHaveBeenLastCalledWith(CONNECT_FAILED, 'error')
+    expect(fake.leave).not.toHaveBeenCalled()
   })
 
   test('a connection reads its record, then leaves only for the host it named; a refusal or failed start is reported', async () => {

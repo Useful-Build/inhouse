@@ -1,6 +1,7 @@
 // Chats: the parts of an answer, the messages, the seed turns and the chat list.
 import { z } from 'zod'
 import { ClockTimeSchema, InstantSchema, StageSchema } from './common.ts'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../protocol/tool-links.ts'
 import { ActionIdSchema } from './actions.ts'
 import { QuestionIdSchema } from './questions.ts'
 import { StepsSummarySchema } from './trace.ts'
@@ -51,8 +52,12 @@ export type SkillCard = z.infer<typeof SkillCardSchema>
 
 /** One part of the agent's reply. Matches the README's MessagePart list. */
 export const MessagePartSchema = z.discriminatedUnion('type', [
-  /** `linksChecked`: the egress checked this text's web addresses before it was stored; the chat prints a blocked link's address only then. */
-  z.object({ type: z.literal('text'), text: z.string(), linksChecked: z.literal(true).optional() }),
+  /**
+   * `linksChecked`: the egress checked this text's web addresses before it was stored; the chat prints a blocked link's address only then.
+   * `toolLinks`: the addresses in this text a connected tool returned in the chat as links of its own, each spelled
+   * exactly as the tool gave it (shared/protocol/tool-links.ts); the chat draws only those as tool links.
+   */
+  z.object({ type: z.literal('text'), text: z.string(), linksChecked: z.literal(true).optional(), toolLinks: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }),
   z.object({ type: z.literal('table'), table: TablePartSchema }),
   z.object({ type: z.literal('approval'), problemId: z.string() }),
   z.object({ type: z.literal('routine'), routine: RoutineCardSchema }),

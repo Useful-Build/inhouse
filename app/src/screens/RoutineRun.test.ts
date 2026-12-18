@@ -6,12 +6,14 @@
 //  - "Show earlier" drops the page shown, or puts the older one after it;
 //  - Ask about this is offered for a run with no words, or hands over anything but the report;
 //  - a step line offers its steps to someone route 33 would refuse them to;
-//  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a drafted approval shows no status;
+//  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a saved video isn't a player; a drafted
+//    approval shows no status;
 //  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
 const fake = vi.hoisted(() => ({
@@ -176,5 +178,24 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.textContent).toContain('Open one to preview it')
     act(() => rows[1]!.querySelector<HTMLButtonElement>('button')!.click())
     expect(previews).toEqual([PDF])
+  })
+
+  test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {
+    const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
+    // jsdom has none: the player waits for its card to come near the screen before it loads.
+    let near: ((entries: { isIntersecting: boolean }[]) => void) | null = null
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof near) { near = cb } observe() {} disconnect() {} })
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the video.')]), files: [MP4] })
+    act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    }))))
+    await flush()
+    const row = host.querySelector('[data-run-file]')!
+    expect(row.querySelector('[data-output-figure]')).not.toBeNull()
+    expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge trail-shell-reel.mp4', 'Download trail-shell-reel.mp4'])
+    act(() => near!([{ isIntersecting: true }]))
+    expect(row.querySelector<HTMLVideoElement>('[data-output-video]')?.getAttribute('src')).toBe('/api/library/f_DDDDDDDDDDDDDDDDDDDDDD/download#t=0.001')
+    vi.unstubAllGlobals()
   })
 })

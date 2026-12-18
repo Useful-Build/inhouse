@@ -42,14 +42,25 @@ export const TEXT_READ_MAX_BYTES = 20_971_520
 export const typeAllowed = (type: string): boolean => FILE_CAPS.allowedTypes.includes(type)
 
 /**
+ * The videos a connected tool made, which only the server's own media save keeps (egress/media.ts). They are not on
+ * `allowedTypes`, so the agent and a person's upload still can't save one (the runner's guard and the prompt's file line
+ * read that list); a kept one is served to play in place and downloads under its own type.
+ */
+export const TOOL_VIDEO_TYPES: readonly string[] = ['video/mp4', 'video/webm']
+/** The types a connected tool's media is kept as, by its bytes: the four pictures and the two videos. Never an SVG, which is markup. */
+export const TOOL_MEDIA_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', ...TOOL_VIDEO_TYPES]
+/** A type a stored file may have: one the list allows, or a tool's video. */
+export const typeKept = (type: string): boolean => typeAllowed(type) || TOOL_VIDEO_TYPES.includes(type)
+
+/**
  * Never downloaded with their own type, whatever a row says (defence in depth): an HTML or SVG file downloads as bytes
  * under its own name, from the Library (route 64) and from a chat (route 41) alike, and is shown only through the
  * Library's preview (route 172). Nothing in the app shows a chat file inline: the chat saves it from a blob.
  */
 const NEVER_OWN_TYPE = new Set(['text/html', 'image/svg+xml', 'application/xhtml+xml'])
 
-/** The type a download goes out as: the stored (sniffed) type when it's on the list and not markup, else `application/octet-stream`. */
-export const servedType = (stored: string): string => (typeAllowed(stored) && !NEVER_OWN_TYPE.has(stored) ? stored : 'application/octet-stream')
+/** The type a download goes out as: the stored (sniffed) type when it's a kept one and not markup, else `application/octet-stream`. */
+export const servedType = (stored: string): string => (typeKept(stored) && !NEVER_OWN_TYPE.has(stored) ? stored : 'application/octet-stream')
 
 /**
  * The plain-text extensions that download under their own name: data and calendar files a person opens in an
@@ -60,7 +71,7 @@ export const servedType = (stored: string): string => (typeAllowed(stored) && !N
 export const TEXT_EXTENSIONS = ['txt', 'tsv', 'log', 'yaml', 'yml', 'ini', 'toml', 'ics', 'vcf', 'sql'] as const
 
 /**
- * Each allowed type's file extensions, the canonical one first. A download's name must end in one of its type's own
+ * Each kept type's file extensions, the canonical one first. A download's name must end in one of its type's own
  * (`downloadName`): a text body named `page.html` must never land on a disk as `page.html`.
  */
 export const TYPE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
@@ -78,6 +89,8 @@ export const TYPE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
   'text/html': ['html', 'htm'],
   'image/svg+xml': ['svg'],
+  'video/mp4': ['mp4'],
+  'video/webm': ['webm'],
 }
 
 /** The most an HTML or SVG file may hold (shared, as the runner checks it too). */
@@ -90,7 +103,7 @@ export { MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
  */
 export function downloadName(name: string, contentType: string): string {
   const exts = TYPE_EXTENSIONS[contentType]
-  if (!exts) throw new Error(`downloadName: ${contentType} is not an allowed type`)
+  if (!exts) throw new Error(`downloadName: ${contentType} is not a kept type`)
   const dot = name.lastIndexOf('.')
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
   return exts.includes(ext) ? name : `${name}.${exts[0]}`

@@ -344,6 +344,44 @@ const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
 
+/**
+ * Asked for product shots, the agent has a connected image and video tool (the invented Brightframe, connected by its
+ * address) make a picture and a short clip, and Inhouse saves what the tool hands back (demo-files.ts): the answer shows
+ * the picture and plays the clip in place, and gives the project's own link in that tool, which the chat draws as a tool
+ * link with its host (the server's stamp, `toolLinks`). The link ends its line, so nothing touches it.
+ */
+const MEDIA_ASK = /\bproduct shots?\b/i
+export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
+export const MEDIA_ANSWER = [
+  'I had Brightframe make a product shot of the Trail Shell Jacket and a six-second clip of its three colours. ' +
+    "They're saved below: the picture as brightframe-81f17b6dcb.png and the clip as brightframe-455835fc45.mp4 and brightframe-c05b82409c.webm.",
+  '',
+  `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
+].join('\n')
+/** The steps of the product shots: the tool's generate call, then its wait for the job (a connection by address keeps the plain words). */
+export const MEDIA_STEPS: readonly string[] = ['ToolSearch', 'mcp__apps__brightframe_generate', 'mcp__apps__brightframe_jobs_wait']
+
+/**
+ * Asked for a launch video, the agent starts a longer render in Brightframe and waits for it once; it isn't done, so the
+ * agent sets a check-back (the product's check_back tool) and says when it'll look again. About 2 minutes later the chat
+ * opens again by itself, with nothing shown for that turn, and its answer reads the job once and shows the finished clip.
+ */
+const CHECK_BACK_ASK = /\blaunch video\b/i
+export const CHECK_BACK_MS = 2 * 60_000
+export const CHECK_BACK_FILES: ReadonlySet<string> = new Set(['brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+export const CHECK_BACK_STEPS: readonly string[] = [...MEDIA_STEPS, 'mcp__inhouse__check_back']
+export const CHECK_BACK_FIRST = "Brightframe is making the Trail Shell Jacket's launch video. It isn't done yet, so I'll look again in about 2 minutes."
+export const CHECK_BACK_STEPS_AFTER: readonly string[] = ['mcp__apps__brightframe_job_status']
+export const CHECK_BACK_RESULT = [
+  "The launch video is ready: Brightframe's clip of the Trail Shell Jacket in its three colours is saved below as " +
+    'brightframe-455835fc45.mp4 and brightframe-c05b82409c.webm.',
+  '',
+  `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
+].join('\n')
+/** The check-back turn's own text, in the demo's words (the server's are server/prompt/check-back.ts): the chat never shows it. */
+const CHECK_BACK_NOTE = 'An automatic note from Inhouse: this is check-back 1 of 3, which you set 2 minutes ago. Your note: "Brightframe job bf_job_4Kp8Wq2Zs6, the launch video; read it with job_status."'
+
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */
 const DIAGRAM_ASK = /\b(diagram|flowchart)\b/i
 export const DIAGRAM_ANSWER = [
@@ -836,7 +874,18 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+  }
+  if (MEDIA_ASK.test(q)) {
+    return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
+  }
+  if (CHECK_BACK_ASK.test(q)) {
+    const then: Script = {
+      thinking: [...CHECK_BACK_STEPS_AFTER], delayMs: fb.delayMs, trace: 'generic',
+      parts: [{ type: 'text', text: CHECK_BACK_RESULT, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => CHECK_BACK_FILES.has(f.name)),
+    }
+    // A step every 800 ms (mock-data.ts THINKING_STEP_MS): all four steps show before the words.
+    return { thinking: [...CHECK_BACK_STEPS], delayMs: 3400, trace: 'generic', parts: [text(CHECK_BACK_FIRST)], checkBack: { afterMs: CHECK_BACK_MS, note: CHECK_BACK_NOTE, then } }
   }
   if (SLIDES_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SLIDES_ANSWER)], files: DEMO_FILES.filter(f => f.name === SLIDES_FILE) }

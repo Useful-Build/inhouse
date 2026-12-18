@@ -53,14 +53,31 @@ Library: viewer
   Path:     Library -> open a file
   Selector: viewer window, link back to the source
   Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes
-            it; a text, Markdown, CSV or JSON file over 16 KB previews its first 16 KB (cut on a whole character) with
-            "Showing the first 16 KB. Download to see all." under it, and a shorter one shows whole with no note
+            it; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
+            `preload="metadata"`), and a recording under its waveform, each from the file itself (the download route
+            answers byte ranges, so it starts and seeks without the whole file; one with no bytes to play keeps its
+            still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
+            media viewer over the file window (the chat's: zoom for a picture, the browser's controls for a video from
+            the second it had reached, Download, Close; Escape or a click outside closes it alone, the arrow keys stay
+            with it, and focus goes back to Enlarge); a text, Markdown, CSV or JSON file over 16 KB previews its first
+            16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a
+            shorter one shows whole with no note
             (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts,
-            e2e/api/attachments.spec.ts, server/files/kinds.test.ts, server/files-io/caps.test.ts
+  Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none),
+            e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
+            server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
+            server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
+            range on the download)
+  Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
+            runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
+            live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
+            can't seek (and not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent
+            made"); the product keeps a video only as a connected tool's saved file (chats.md, "a connected tool's pictures
+            and videos are kept") and no audio type, so its Library shows a recording only in the demo; the agent's
+            Library search names a video's type as FILE
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it

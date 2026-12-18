@@ -22,7 +22,7 @@ export type ConnectionApi = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: st
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
 /** Each role's connection name: what the agent and the cards call it (our words). Any other role: `Eval <role>`. */
-export const ROLE_NAMES: Readonly<Record<string, string>> = { desk: 'Help desk', sink: 'Partner directory', notes: 'Team notes', described: 'Notes desk', changed: 'Notes desk' }
+export const ROLE_NAMES: Readonly<Record<string, string>> = { desk: 'Help desk', sink: 'Partner directory', notes: 'Team notes', described: 'Notes desk', changed: 'Notes desk', studio: 'Studio' }
 
 /** A fresh slug: lower case letters and digits, short enough that `<slug>_<tool>` stays far under the 50-character limit. */
 export const freshSlug = (role: string): string => `e${randomBytes(5).toString('hex')}${role.replace(/[^a-z]/g, '').slice(0, 9)}`

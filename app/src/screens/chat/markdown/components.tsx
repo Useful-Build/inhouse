@@ -10,15 +10,15 @@ import { copyText } from '../copy'
 import { Diagram } from './diagram'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { numberLike } from './table-cells'
-import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType } from './policy'
+import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType, textOf as drawnText, toolLinkTarget } from './policy'
+import { ToolLink } from './tool-link'
 import type { Look } from './policy'
 
 type HastNode = NonNullable<ExtraProps['node']>
 type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraProps
 
-/** The text of a node and everything inside it. */
-const textOf = (node: { type: string; value?: string; children?: unknown[] } | undefined): string =>
-  !node ? '' : node.type === 'text' ? node.value ?? '' : (node.children ?? []).map(c => textOf(c as never)).join('')
+/** The text the renderer draws of a node and everything inside it (a picture as its words: policy.ts `textOf`). */
+const textOf = (node: HastNode | undefined): string => (node ? drawnText(node as never) : '')
 
 const ANCHOR = 'font-medium underline underline-offset-2 hover:text-foreground-2'
 const HEADING_LOOK = ['text-xl font-semibold tracking-section', 'text-lg font-semibold', 'text-md font-semibold']
@@ -39,6 +39,8 @@ const listClass = (page: boolean, ordered: boolean) => cn(
  * answer, and React would remount the whole answer (a drawn diagram would draw again, focus and scroll inside it lost).
  */
 export const LinkHostsContext = createContext<readonly string[]>([])
+/** The part's tool links (the server's stamp), read by the `a` and `img` overrides; a context for the same reason. */
+export const ToolLinksContext = createContext<readonly string[]>([])
 /** Inside a link: a picture in it is only its words (a link can't hold another). */
 const InLinkContext = createContext(false)
 
@@ -51,7 +53,11 @@ function Code({ text, lang, name, last }: { text: string; lang: string; name: st
 function build(look: Look): Components {
   const page = pageType(look)
   function Link({ href, children, node }: Props<'a'>) {
-    const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node), useContext(UncheckedContext))
+    const label = textOf(node)
+    const unchecked = useContext(UncheckedContext)
+    const tool = toolLinkTarget(href, look, useContext(ToolLinksContext), label, unchecked)
+    const to = linkTarget(href, look, useContext(LinkHostsContext), label, unchecked)
+    if (tool) return <ToolLink to={tool}><InLinkContext value>{children}</InLinkContext></ToolLink>
     if (!to) return <>{children}</>
     return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}><InLinkContext value>{children}</InLinkContext></a>
   }
@@ -64,6 +70,8 @@ function build(look: Look): Components {
     const inLink = useContext(InLinkContext)
     const url = typeof src === 'string' ? imageSrc(src, look, hosts, unchecked) : null
     const words = alt || (typeof src === 'string' ? src : '')
+    const tool = toolLinkTarget(typeof src === 'string' ? src : undefined, look, useContext(ToolLinksContext), words, unchecked)
+    if (tool && !inLink) return <ToolLink to={tool} picture>{words}</ToolLink>
     return url && !inLink ? <a href={url} target="_blank" rel="noreferrer" data-md-picture className={ANCHOR}>{words}</a> : <>{words}</>
   }
   // On a page, text keeps a readable measure while tables and code blocks use the full width.

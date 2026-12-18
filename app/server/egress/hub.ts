@@ -57,6 +57,9 @@ import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
 import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
+import type { MediaOutcome, ToolMedia } from './media.ts'
+import { savedWords } from './media-words.ts'
+import { ToolLinksSchema } from './tool-links.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -121,6 +124,11 @@ export interface HubRouteDeps {
   readBudget?: ReadBudget
   /** `HUB_PRELOAD_READS`: the main search tools are listed as always loaded (hub-preload.ts). Absent: no listed tool has `_meta`. */
   preloadReads?: true
+  /**
+   * Saves the full files a connection's read named to the run's chat (egress/media.ts `saveToolMedia`), and says what
+   * became of each. Absent: nothing is fetched or saved, and the answer reads as it always did.
+   */
+  media?: (grant: RunGrant, connection: string, media: ToolMedia) => Promise<MediaOutcome>
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -325,7 +333,12 @@ const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.
 /** The one tool whose call may propose (hub registry.ts PROPOSING_TOOLS). */
 const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
-const ConnectionAnswerMirror = z.object({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional() })
+const ConnectionAnswerMirror = z.object({
+  texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
+  links: ToolLinksSchema.optional(),
+  // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
+  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32), cut: z.number().int().min(1).optional() }).optional(),
+})
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */
 const trustOf = (t: Pick<ListedInfo, 'trust'>): 'own' | 'trusted' | 'untrusted' => (t.trust === 'own' || t.trust === 'trusted' ? t.trust : 'untrusted')
@@ -385,9 +398,12 @@ export const OUTSIDE_RESULT_NOTE = "Data returned by a tool connected from outsi
 export const OUTSIDE_ERROR_NOTE = "The tool answered with an error. Its content says what went wrong, in that server's words: fix the arguments and try again if that fits the person's request."
 /** The most a framed answer may be: the hub's 128 KiB of content (hub/registry/registry.ts MAX_RESULT_BYTES) plus our envelope's fixed words. */
 export const OUTSIDE_RESULT_MAX_BYTES = 128 * 1024 + 1024
-
-/** A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. */
-export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>): string {
+/**
+ * A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. `saved`
+ * is ours, about the files its media was kept as; the answer's own cap is measured without it.
+ */
+export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>, saved?: MediaOutcome): string {
+  const kept = saved === undefined ? null : savedWords(saved)
   return JSON.stringify({
     outside: true,
     source: connectionOf(t) ?? 'outside',
@@ -397,6 +413,7 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
     ...(data.dropped > 0 ? { dropped: data.dropped } : {}),
     // The tool ran and answered with an error of its own: its words are still that server's data, never ours.
     ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}),
+    ...(kept !== null ? { saved: kept } : {}),
   })
 }
 
@@ -418,8 +435,11 @@ export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<List
 /** The backstop: an answer over the cap here (the hub cuts first, so a hub that didn't) is refused, never cut again. */
 const OUTSIDE_TOO_LARGE_TEXT = 'result_too_large: the answer is larger than one read may carry, so it was not read. Narrow the search or ask for fewer items.'
 
-/** What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its account. */
-export type HubCaptureSource = { tool: string; accountId?: string }
+/**
+ * What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its
+ * account and the answer's tool links (the hub's word for their hosts; never beside a tool's own error).
+ */
+export type HubCaptureSource = { tool: string; accountId?: string; links?: readonly string[] }
 const captureSources = new WeakMap<Response, HubCaptureSource>()
 /** The capture source of a `/hub/` answer: set only for a tool the hub's list named, so a connection's own tokens are its own. */
 export const hubCaptureSource = (res: Response): HubCaptureSource | undefined => captureSources.get(res)
@@ -478,8 +498,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   let tool: string | undefined
   let connectHit: boolean | undefined
   let connectRead: { bytes: number; kept: boolean } | undefined
-  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
-  const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
+  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call, the save of its media.
+  const times: { member_ms?: number; list_ms?: number; call_ms?: number; media_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
     const since = deps.now()
     try {
@@ -494,7 +514,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     setAttrs(span, {
       'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms, 'inhouse.connect_hit': connectHit,
       'inhouse.connect_bytes': connectRead?.bytes, 'inhouse.connect_kept': connectRead?.kept,
-      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
+      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms, 'inhouse.t.media_ms': times.media_ms,
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
@@ -726,6 +746,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       let text: string
       // A connected tool's own error: its framed text goes to the model marked as an error, captured like any answer.
       let toolError = false
+      let links: string[] | undefined
       if (trust === 'own') {
         try {
           text = JSON.stringify(parsed.data.value.data) ?? 'null'
@@ -738,13 +759,28 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (!answerOf.success) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
         text = framedResult(entry, answerOf.data)
         toolError = answerOf.data.isError === true
+        links = answerOf.data.links
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
+        }
+        // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
+        // save that throws never fails the read: the answer goes back, saying none of them was saved.
+        const media = answerOf.data.media
+        const from = connectionOf(entry)
+        if (media !== undefined && from !== undefined && deps.media && !toolError) {
+          let outcome: MediaOutcome
+          try {
+            outcome = await timed('media_ms', () => deps.media!(grant, from, media))
+          } catch (err) {
+            console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
+            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0, deleted: 0 }
+          }
+          text = framedResult(entry, answerOf.data, outcome)
         }
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })
       const accountId = connectionOf(entry)
-      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId } : {}) })
+      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId, ...(links !== undefined && !toolError ? { links } : {}) } : {}) })
       // Logged under the code it always had, so a server's failing tool still shows in the egress log.
       return done(toolError ? 'upstream_rejected' : 'ok', response)
     }

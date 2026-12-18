@@ -54,7 +54,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
   const remove = async (host: string) => {
     if (inFlight.current) return
     setRefused(null)
-    if (await save(withoutHost(saved, host))) showToast(`Removed ${host}`, { icon: 'delete', ms: 4000, undo: () => { void undoRemove(host) } })
+    if (await save(withoutHost(saved, host))) showToast(`Removed ${host}`, { icon: 'delete', undo: () => { void undoRemove(host) } })
   }
   /**
    * Undo puts back only the host it removed, onto the list as saved now: a change made since (another add or remove, here
@@ -62,9 +62,9 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
    * note, and a full list says so under the field.
    */
   const undoRemove = async (host: string) => {
-    if (inFlight.current) { showToast('Still saving. Try Undo again in a moment.', { icon: 'info', ms: 4000, key: 'websites-undo', undo: () => { void undoRemove(host) } }); return }
+    if (inFlight.current) { showToast('Still saving. Try Undo again in a moment.', { icon: 'info', key: 'websites-undo', undo: () => { void undoRemove(host) } }); return }
     const now = agent.getSnapshot().settings[KEY] ?? ''
-    if (hostsOf(now).includes(host)) { showToast(`${host} is already on the list.`, { icon: 'info', ms: 3000, key: 'websites-undo' }); return }
+    if (hostsOf(now).includes(host)) { showToast(`${host} is already on the list.`, { icon: 'info', key: 'websites-undo' }); return }
     const back = withHost(now, host)
     if ('error' in back) { setRefused(back.error); return }
     setRefused(null)

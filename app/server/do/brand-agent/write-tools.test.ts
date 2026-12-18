@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS, LIST_CUT_DESCRIPTION } from '../../../hub/index/contract.ts'
 import { copiedConnection } from '../../outbox/test-support.ts'
-import { listedWrites } from '../../egress/actions.ts'
+import { listedWrites } from '../../egress/listed-writes.ts'
 import { WRITE_TOOLS_ANSWER_MAX, hubWriteTools } from './write-tools.ts'
 
 const tool = (c: number, i: number) => ({

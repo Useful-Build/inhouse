@@ -16,7 +16,7 @@ import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallW
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
@@ -30,6 +30,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private readonly liveOrder = new LiveOrder()
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
+  addPersonMessageHook(h: (chatId: string) => void): void { this.personMessageHooks.push(h) }
 
   // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
   // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
@@ -313,7 +314,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     const at = { iso: new Date(now).toISOString(), ms: now }
     for (const b of blocks) {
       if (b.kind === 'text') {
-        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}), ...(b.toolLinks !== undefined ? { toolLinks: b.toolLinks } : {}) }, model: t.picker_id, at })
         parts++
       } else {
         this.emit(t.run_id, t.turn_id, {
@@ -506,6 +507,23 @@ export class AgentCoreIngest extends AgentCoreStart {
       },
       err => console.error({ event: 'chat_title_save_failed', turnId: t.turn_id, error: safeError(err) }),
     )
+  }
+
+  /**
+   * A file the server itself saved for a turn (a connected tool's picture or video, egress/media.ts), its bytes
+   * already in R2 and its row complete: queued as the runner's own `file_saved` is, so its confirm, its `file` event and
+   * the Library's change go the one way and the run doesn't end before them. The runner counts its events up from 0;
+   * these count up from far below it, so the two never share a key and files waiting together are shown in the order
+   * they were saved. False when the turn isn't open any more or was stopped (the runner's own save is dropped then too,
+   * `ingestOne`): nothing is queued, and the caller drops the file.
+   */
+  emitTurnFile(turnId: string, path: string, sha256: string): boolean {
+    const t = this.turn(turnId)
+    if (!t || t.fenced === 1 || !['starting', 'live', 'ending'].includes(t.state)) return false
+    const seq = this.sql.exec<{ seq: number }>('SELECT COALESCE(MAX(seq) + 1, ?) AS seq FROM turn_effects WHERE turn_id = ? AND seq < 0', SERVER_EFFECT_SEQ_FROM, turnId).one().seq
+    this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?)', turnId, seq, 'confirm', JSON.stringify({ path, sha256 }))
+    void this.drainEffects(turnId)
+    return true
   }
 
   async drainEffects(turnId: string): Promise<void> {

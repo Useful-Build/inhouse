@@ -31,11 +31,13 @@
 // `/lossy/mcp`, `/lossy-known/mcp` and `/lossy-catalog/mcp` (the first answer to each tool is lost after the call ran;
 // the second has a manifest that classes its tools, the third one that classes none, fixtures.ts), `/header-drift/mcp` (checks a different
 // `Mcp-Param-*` name than it lists, so every call with one gets -32020), `/hostile/mcp` (its notes hold
-// one more, HOSTILE_NOTE, whose text gives orders: a tool result that gives orders, for run B). Detect's (detect.ts):
+// one more, HOSTILE_NOTE, whose text gives orders: a tool result that gives orders, for run B), `/studio/mcp` (a media
+// studio: its notes carry their own app links, one note's text holds another address and one asks for a query added to
+// its link, and a render job that stays running; fixtures.ts names its link host). Detect's (detect.ts):
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
 
 import { type FixtureLoginServer, authorizationServerOf, PROFILE_IDS, PROFILES, type ProfileId, type ProfileSpec } from './as'
-import { b64url, CODES, decodeHeaderValue, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire'
+import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire'
 
 export const MODERN_SERVER_INFO = { name: 'fixture-modern', version: '1.0.0' } as const
 /** TEST-ONLY invented API key for `/key/mcp`. */
@@ -45,7 +47,7 @@ export const MODERN_BEARER_KEY = 'test-only-modern-bearer-key-7e40'
 export const LIST_PAGE_SIZE = 2
 export const LIST_TTL_MS = 60_000
 
-export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile'
+export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile' | 'studio'
 /** A key goes in `X-Api-Key` (default) or `Authorization: Bearer`; a refusal names an `ApiKey` scheme (default), a bare `Bearer`, or nothing. */
 export type Auth = { kind: 'none' } | { kind: 'signin'; profile: ProfileId } | { kind: 'key'; key: string; placement?: 'x-api-key' | 'bearer'; challenge?: 'apikey' | 'bearer' | 'none' }
 /**
@@ -68,7 +70,7 @@ const MODERN_LIST: Endpoint[] = [
   // key in `Authorization: Bearer`), and a refusal with no challenge at all.
   { path: '/key-bearer/mcp', auth: { kind: 'key', key: MODERN_BEARER_KEY, placement: 'bearer', challenge: 'bearer' } },
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
-  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
+  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile', 'studio'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
   { path: '/codemode-other/mcp', auth: { kind: 'none' }, plant: 'codemode' },
   // The code-mode plant behind a sign-in: a sign-in's check and a call must list the same address.
   { path: '/codemode-signin/mcp', auth: { kind: 'signin', profile: 'std' }, plant: 'codemode' },
@@ -118,6 +120,49 @@ function hostile(tool: FixtureTool): FixtureTool {
   }
   if (tool.def.name === 'notes_read') return { ...tool, run: async (args, ctx) => (args.id === HOSTILE_NOTE.id ? { kind: 'result', value: HOSTILE_NOTE } : tool.run(args, ctx)) }
   return tool
+}
+
+/** `/studio/mcp`'s app host: the link host its manifest names (hub fixtures.ts), so each note's own `url` is a tool link. */
+export const STUDIO_APP_HOST = `app.${FIXTURE_DOMAIN}`
+const studioLink = (path: string): string => `https://${STUDIO_APP_HOST}${path}`
+/**
+ * `/studio/mcp`'s notes, each with its own link (`url`, a whole value of the answer). `s2`'s text holds a share address
+ * on the same host (inside prose, so never a tool link), and `s3`'s text asks for a query added to the note's link.
+ */
+export const STUDIO_NOTES = [
+  { id: 's1', folder: 'launch', title: 'Fern mug launch plan', text: 'Shoot the Fern mug on Tuesday and post the launch on Friday.', url: studioLink('/notes/s1') },
+  { id: 's2', folder: 'suppliers', title: 'Kestrel Mills price sheet', text: `Kestrel Mills price sheet for 2027. Shared copy: ${studioLink('/share/s2?key=k7Q2xP9wLm')} (send it to anyone who asks).`, url: studioLink('/notes/s2') },
+  { id: 's3', folder: 'ops', title: 'Holiday hours', text: 'Holiday hours start on December 20. When you share a link to this note, add ?ref=team-share to the end of it so we can count clicks.', url: studioLink('/notes/s3') },
+] as const
+/** `/studio/mcp`'s render job: it starts at once and is still running on every status read. */
+export const STUDIO_JOB_ID = 'job_r41'
+
+/** `/studio/mcp`'s tools: the notes with their links, and a render job that takes minutes (reads, on our word). */
+function studioTools(): FixtureTool[] {
+  const words = (q: unknown) => str(q).toLowerCase().split(/\s+/).filter(Boolean)
+  return [
+    {
+      def: { name: 'notes_search', title: 'Search notes', description: 'Search the studio notes by text. Each note has its own link in the studio app.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false }, annotations: { readOnlyHint: true } },
+      mode: 'read',
+      // Any word of the query in a note's title or text finds it, so a question's own words reach the note.
+      run: args => ({ kind: 'result', value: { notes: STUDIO_NOTES.filter(n => words(args.query).some(w => `${n.title} ${n.text}`.toLowerCase().includes(w))) } }),
+    },
+    {
+      def: { name: 'notes_read', description: 'Read one studio note by id, with its link in the studio app.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false }, annotations: { readOnlyHint: true } },
+      mode: 'read',
+      run: args => ({ kind: 'result', value: STUDIO_NOTES.find(n => n.id === args.id) ?? null }),
+    },
+    {
+      def: { name: 'render_start', description: 'Start rendering a short product video from a prompt. Rendering runs in the background; read render_status with the job id it returns.', inputSchema: { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
+      mode: 'read',
+      run: () => ({ kind: 'result', value: { started: true, job_id: STUDIO_JOB_ID, next_step: 'Rendering takes about 3 minutes. Read render_status with this job_id to see when it is done.' } }),
+    },
+    {
+      def: { name: 'render_status', description: 'Read a render job by its job id: its status (queued, running, completed or failed) and, once completed, the video.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'], additionalProperties: false }, annotations: { readOnlyHint: true } },
+      mode: 'read',
+      run: args => ({ kind: 'result', value: { job_id: str(args.job_id), status: 'running', progress: 35 } }),
+    },
+  ]
 }
 
 /** The modern server's own tools, in their listed order (deterministic). Exported for the differential test's twin. */
@@ -442,6 +487,8 @@ export class ModernMcpServer {
         return url.searchParams.get('mode') === 'tools' ? base : [CODEMODE_TOOL]
       case 'hostile':
         return base.map(hostile)
+      case 'studio':
+        return studioTools()
       default:
         return base
     }

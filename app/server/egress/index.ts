@@ -9,6 +9,8 @@ import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
 import type { EgressRoute } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
+import { saveToolMedia, type MediaDeps } from './media.ts'
+import { ownHosts, recordFetch } from './webfetch.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
@@ -35,6 +37,7 @@ import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
+import { toolLinkStore } from './tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
@@ -106,7 +109,7 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
 /** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
 const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
 
-function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture): Promise<Response> {
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
@@ -137,8 +140,27 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       d.log({ event: 'egress_taint_capture_failed', route: source.route, error: safeError(err), runner: d.runner })
       return jsonAnswer({ error: 'internal' }, 500)
     }
+    // Only an answer the capture let through to the agent: one refused above never gave the chat its links.
+    if (links !== undefined) await recordToolLinks(d, links)
     return new Response(text, { status: res.status, headers: res.headers })
   })
+}
+
+/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. */
+type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[] }
+
+/**
+ * Records an answer's tool links for the run's chat (tool-links.ts), before the answer goes back: the agent may write
+ * one in its very next text. Never the call's failure: unrecorded, the links just aren't shown as links. Counted, never
+ * the addresses; a failure by its error's name only.
+ */
+async function recordToolLinks(d: EgressDeps, seen: AnswerToolLinks): Promise<void> {
+  try {
+    const got = await d.toolLinks.record(seen.chatId, seen.accountId, seen.links)
+    d.log({ event: 'egress_tool_link', path: 'read', accountId: seen.accountId, recorded: got.recorded, refused: got.refused, runner: d.runner })
+  } catch (err) {
+    d.log({ event: 'egress_tool_link_failed', path: 'read', accountId: seen.accountId, error: safeError(err), runner: d.runner })
+  }
 }
 
 /**
@@ -267,7 +289,8 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
     // connection's part at a time.
     const source = hubCaptureSource(res)
-    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res))
+    const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
+    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
   }
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
@@ -341,6 +364,16 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     log: entry => console.log(entry),
     ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
   }
+  // A connected tool's media, fetched from the hosts its reviewed manifest lists and kept as the chat's own files.
+  const mediaDeps: MediaDeps = {
+    files: fileStore({ db: env.DB, bucket: env.FILES }),
+    fetch: (input, init) => fetch(input, init),
+    ownHosts: () => ownHosts(env.INHOUSE_ACCESS),
+    record: r => recordFetch(env.DB, props, r, Date.now()),
+    emit: (turnId, path, sha256) => rpc.emitTurnFile(turnId, path, sha256),
+    tried: isolateTurnCache, timeout: ms => AbortSignal.timeout(ms),
+    newFileId, now: () => Date.now(), log: entry => console.log(entry),
+  }
   return {
     rpc,
     runner: props.runner,
@@ -354,6 +387,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // The answer-side link check reads the same taint store the captures write.
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
+    toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.
@@ -362,12 +396,13 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // A tool's declared lists to the open tabs after it succeeded (BrandAgent `listsChanged`, as the run's person).
-    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB) },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps) },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     traceSink: spanSink(env, p => ctx.waitUntil(p)),

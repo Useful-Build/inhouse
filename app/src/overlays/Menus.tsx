@@ -136,7 +136,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
       // The chat socket closes first, so nothing is followed while the sign-in ends, and no chat page stays in memory for a page restored from the browser's back-forward cache.
       // The saved session (drafts, view choices) goes from this browser; a storage that refuses still signs out, and its error is reported.
       if ('go' in out) { agent.disconnect(); useUi.getState().dropKeptChats(); try { endSession() } finally { window.location.assign(out.go) } return }
-      patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info', ms: 4000 })
+      patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info' })
     }],
   ]]
   // The pop only clears if it is still 'me': an item may have opened another one (Help) already.

@@ -40,7 +40,7 @@ import { taskAnchorOf, taskStart } from './chat/task-clock'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
+import { FileCard, FileChip, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputMedia } from './chat/FileChip'
 import { filesOfTurns, helpersBack } from './chat/view'
 import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
@@ -411,7 +411,7 @@ function Thread() {
         { icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) },
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
-      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info', ms: 4000 }) }, locked: S < sendChannel.need }] : []),
+      ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info' }) }, locked: S < sendChannel.need }] : []),
       // Undo works from any chat: the store finds this chat wherever it is by then.
       ...(localControls ? [{ icon: 'delete', t: 'Delete', destructive: true, sep: true, go: () => { if (openId !== null) deleteMessages(openId, [...turnIds, ...tail]) } }] : []),
     ]
@@ -698,10 +698,10 @@ function Thread() {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
-                          {/* An image the agent made shows under its answer, the column's width; its card keeps Download. */}
-                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
+                          {/* A picture or a video the agent saved shows under its answer, the column's width; its card keeps Download. */}
+                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType)) && (
                             <div className="mt-1.5 flex w-full flex-col gap-3">
-                              {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
+                              <OutputMedia files={files} />
                             </div>
                           )}
                           <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">

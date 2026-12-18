@@ -253,9 +253,9 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       return { rows: hits, capped: hits.length < q.limit && more }
     },
 
-    /** A file's bytes with their stored size, or null when R2 has none. */
-    async readObject(row: Pick<LibraryRow, 'r2_key'>): Promise<{ body: ReadableStream; size: number } | null> {
-      const o = await storage('R2', () => bucket.get(row.r2_key))
+    /** A file's bytes (only `range` of them, when given) with the whole object's stored size, or null when R2 has none. */
+    async readObject(row: Pick<LibraryRow, 'r2_key'>, range?: { offset: number; length: number }): Promise<{ body: ReadableStream; size: number } | null> {
+      const o = await storage('R2', () => bucket.get(row.r2_key, range ? { range } : undefined))
       return o ? { body: o.body, size: o.size } : null
     },
 

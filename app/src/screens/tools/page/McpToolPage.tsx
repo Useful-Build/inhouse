@@ -140,7 +140,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
     setWorking('disconnect')
     try {
       const { revoked } = await agent.disconnectTool(toolKey)
-      showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
+      showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', tier: 'stays' })
     } catch { /* told by the agent's notice: every code tells one */ } finally { if (alive.current) setWorking(null) }
   }
 
@@ -160,7 +160,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
     }
     // Not guarded on `alive`: the list read again drops this tool, which can unmount the page before this line runs.
     go('apps')
-    showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', ms: 8000 })
+    showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', tier: 'stays' })
   }
 
   // "Sign in again": the connect dialog's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast,
@@ -176,7 +176,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
     setSigningIn(false)
     // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
     if (r === 'needs-app') { rememberNeedsApp(conn.slug); goConnect(); return }
-    showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+    showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
   }
 
   // Both stable: the Permissions rows are memoised on them.
@@ -203,7 +203,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
       // Any failure reads the same to the Admin, who can write the line themselves.
       if (!alive.current || asked !== drafted.current) return
       setDraft(null)
-      showToast("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', ms: 5000 })
+      showToast("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', tier: 'error' })
     }
   }
   const startEditing = () => { drafted.current++; setDraft(null); setEditing(true) }

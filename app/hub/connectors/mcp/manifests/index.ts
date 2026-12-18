@@ -7,6 +7,7 @@ import { AIRTABLE_MANIFEST } from './airtable'
 import { CANVA_MANIFEST } from './canva'
 import { CUSTOMERIO_MANIFEST } from './customerio'
 import { GORGIAS_MANIFEST } from './gorgias'
+import { HIGGSFIELD_MANIFEST } from './higgsfield'
 import { INTERCOM_MANIFEST } from './intercom'
 import { KLAVIYO_MANIFEST } from './klaviyo'
 import { LINEAR_MANIFEST } from './linear'
@@ -19,15 +20,20 @@ import { SLACK_MANIFEST } from './slack'
 import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
 import { TRIPLEWHALE_MANIFEST } from './triplewhale'
+import { toolLinkKeys } from '../../../../shared/protocol/tool-links.ts'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
-/** The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order. */
+/**
+ * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order,
+ * then Higgsfield, which is connected by its address and reviewed for where its files are.
+ */
 export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,
   KLAVIYO_MANIFEST, NOTION_MANIFEST, LINEAR_MANIFEST, AIRTABLE_MANIFEST, XERO_MANIFEST, CANVA_MANIFEST, MAILCHIMP_MANIFEST,
   GORGIAS_MANIFEST, STRIPE_MANIFEST, PAYPAL_MANIFEST, INTERCOM_MANIFEST, CUSTOMERIO_MANIFEST, SQUARE_MANIFEST,
   SHIPBOB_MANIFEST, LOOPRETURNS_MANIFEST, TRIPLEWHALE_MANIFEST,
+  HIGGSFIELD_MANIFEST,
 ]
 
 /**
@@ -73,6 +79,19 @@ export function scopesOf(m: McpManifest | null, policies: readonly string[]): st
   if (m === null || m.scopes === undefined) return null
   const extra = policies.flatMap(p => (m.policies !== undefined && Object.hasOwn(m.policies, p) ? m.policies[p]!.scopes : []))
   return [...new Set([...m.scopes, ...extra])].sort()
+}
+
+/**
+ * The tool links among an answer's whole-value addresses (result-urls.ts): the first `TOOL_LINKS_MAX` that keep the
+ * link rule on one of the manifest's `linkHosts`. A server with no manifest, or one that names no host, has none. The
+ * endpoint's own host is never one, whatever an entry covers: a `*.` entry for tenants' subdomains would otherwise take
+ * in the server that hands out sign-in consent. A `mediaHosts` address is never one either: it is a signed storage link,
+ * which the product saves as a file and never shows.
+ */
+export function toolLinksOf(m: McpManifest | null, urls: readonly string[]): string[] {
+  if (m === null || m.linkHosts === undefined || urls.length === 0) return []
+  const never = [new URL(m.endpoint).hostname, ...(m.mediaHosts ?? [])]
+  return toolLinkKeys(urls.filter(u => !URL.canParse(u) || !never.includes(new URL(u).hostname)), m.linkHosts)
 }
 
 /** True when the reviewed manifest pins OAuth workspace or scopes, so an API key cannot bypass them. */

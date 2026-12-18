@@ -37,16 +37,18 @@ export function Icon({ name, ...rest }: Omit<ComponentProps<typeof BaseIcon>, 'n
   return <BaseIcon name={known ? name : 'circle'} {...rest} />
 }
 
-type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
+type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'toast' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
 // `null` is an app-only look: the ui-base Button adds no variant classes, and APP_BTN supplies them.
 const BTN_VARIANT = {
-  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
+  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, toast: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
 } as const
 const APP_BTN: Partial<Record<BtnVariant, string>> = {
   // A card-coloured button with no border, for a tinted or dark strip (a banner, the status pill).
   surface: 'bg-card text-foreground hover:bg-accent',
-  // On the dark toast and a selection bar: a faint light fill. Disabled, the text fades (the button never dims as a whole).
+  // On a selection bar: a faint light fill. Disabled, the text fades (the button never dims as a whole).
   inverse: 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25 disabled:text-primary-foreground/55',
+  // The toast's Undo: the inverse fill, round so it sits inside the pill (its 6px inset keeps the corners concentric).
+  toast: 'rounded-full bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25',
   // The app's own red, so the text on it reads in dark too (--app-destructive-solid and --app-on-destructive).
   destructive: 'bg-destructive-solid text-on-destructive hover:bg-destructive-solid/90',
   // A back link or other quiet text link. A link is text: no box.
@@ -61,7 +63,7 @@ const NO_DISABLED_FADE = 'disabled:opacity-100'
  * A button. Sizes: `sm` 28px (a small action in a row), `default` 32px (actions on a card or in a list row), `lg` 38px (a page or
  * window's main actions, next to fields), `xs` 22px pill (Pause and Resume in the status pill), `icon-sm` 28px square.
  * Pick a size; don't set a height, radius or padding on the call. `surface` is a borderless card-coloured button for a
- * tinted strip; `inverse` is for the dark toast, `quiet` for a back link.
+ * tinted strip; `inverse` is for a selection bar, `toast` the toast's Undo, `quiet` for a back link.
  */
 export function Button({ variant = 'primary', size, className, type = 'button', ...rest }: ComponentProps<'button'> & {
   variant?: BtnVariant; size?: 'default' | 'sm' | 'lg' | 'xs' | 'icon-sm'
@@ -79,8 +81,8 @@ const CARD = 'rounded-full border border-border bg-card shadow-xs hover:bg-fill-
 // A window's or the side panel's own actions: a soft key with a hairline edge and a faint lift, so a header's few
 // actions read as buttons beside a title, not loose glyphs.
 const KEY = 'rounded-lg border border-input bg-card text-foreground-2 shadow-xs hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground'
-// On the dark toast: light glyph, a faint light fill on hover (the inverse Button's fill).
-const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
+// On the ink toast: light glyph, round like the pill, a faint light fill on hover (the toast Button's fill).
+const INVERSE = 'rounded-full text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
 
 /**
  * An icon-only button. `label` is its accessible name and its tooltip. `size` is the glyph's size in px; `box` is the button's own size step (`icon` 32px, `icon-sm` 28px, `icon-lg`).
@@ -414,7 +416,8 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
     /**
      * sm 420px (a question, a short notice, set lower on the screen), connect 460px (connecting a tool), md 600px (Help),
      * lg 960px (the file viewer), steps 960 by 620px (the connect window's steps), wide 960px set lower for a short window
-     * (the review window), xl 1120px (the trace).
+     * (the review window), xl 1120px (the trace), fill the whole screen with no frame of its own (the media viewer, which
+     * draws its own ground).
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
@@ -424,6 +427,7 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
       steps: 'top-window-lg h-window-steps max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
+      fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',
     },
     /** Where it stacks: `window` for most, `trace` over a window, `confirm` over every window and sheet. */
     layer: { window: 'z-window', trace: 'z-trace', confirm: 'z-confirm' },

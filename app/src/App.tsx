@@ -122,7 +122,7 @@ class OverlayBoundary extends Component<{ children: ReactNode; name: string; wha
     console.error(`Inhouse: the ${this.props.name} window crashed and was closed.`, error instanceof Error ? error.message : error, error)
     reportError('boundary', error)
     this.props.close()
-    useUi.getState().showToast(`Couldn't open ${this.props.what}. Reload and try again.`, { icon: 'info', key: `${this.props.name}-error` })
+    useUi.getState().showToast(`Couldn't open ${this.props.what}. Reload and try again.`, { icon: 'info', tier: 'stays', key: `${this.props.name}-error` })
   }
   render() { return this.state.failed ? null : this.props.children }
 }

@@ -33,7 +33,7 @@ import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
 import { shortTitleOf } from './chat-title'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
-export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
+export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, ToastTier, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
 export { useLibraryFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
@@ -72,7 +72,7 @@ function saveSession() {
     console.warn('Inhouse: could not save the session.', e)
     if (saveFailed) return
     saveFailed = true
-    useUi.getState().showToast("Couldn't save your drafts and tasks. Your browser storage is full.", { icon: 'error' })
+    useUi.getState().showToast("Couldn't save your drafts and tasks. Your browser storage is full.", { icon: 'error', tier: 'stays' })
   }
 }
 /** Reset demo: forget the saved session. The store's fresh state is saved again on its next change. */
@@ -97,7 +97,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
 
   agent.onNotice(n => {
     // A sent notice takes the place of its approval's own toast, so an approval shows one toast.
-    if (n.type === 'approval.sent') showToast(n.text, { ms: 4000, key: approvalToastKey(n.id) })
+    if (n.type === 'approval.sent') showToast(n.text, { key: approvalToastKey(n.id) })
     // A stale save: the Settings screen follows with what the record is now, in this same toast (key `conflict`).
     else if (n.type === 'error') showToast(n.text, { icon: 'error', ...(n.code === 'conflict' ? { key: 'conflict' } : {}) })
     else showToast(n.text, { icon: 'info' })
@@ -627,7 +627,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     pinChat: (id, pinned) => {
       agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))
-      showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep', ms: 4000 })
+      showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep' })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
@@ -635,14 +635,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     resetSession: chatId => {
       agent.resetSession(chatId).then(() => {
         set(s => { const v = own(s.views, chatId); return v ? { views: { ...s.views, [chatId]: { ...v, damaged: false, notice: null } } } : {} })
-        showToast('Ready for a fresh start. Your messages are still here.', { icon: 'refresh', ms: 4000 })
+        showToast('Ready for a fresh start. Your messages are still here.', { icon: 'refresh' })
       }, logFailure('could not start the chat fresh'))
     },
     copyChatLink: id => {
       const url = `${location.origin}${location.pathname}#/chats/${encodeURIComponent(id)}`
       const failed = () => showToast("Couldn't copy the link.", { icon: 'error' })
       if (!navigator.clipboard) { failed(); return }
-      navigator.clipboard.writeText(url).then(() => showToast('Link copied', { icon: 'link', ms: 4000 }), e => { console.warn('Inhouse: could not copy the link.', e); failed() })
+      navigator.clipboard.writeText(url).then(() => showToast('Link copied', { icon: 'link' }), e => { console.warn('Inhouse: could not copy the link.', e); failed() })
     },
     deleteChats: ids => {
       if (!ids.length) return

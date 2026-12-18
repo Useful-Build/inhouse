@@ -73,6 +73,11 @@
 // Set to 344.6 on 2026-12-18 (Wasim's standing OK for "Routines that catch real problems"): the store check's run
 // report, its switched-off tools (Today's filter, the setting's rule, the receipt's off rows and each run's own list)
 // and the Library delete card's helpers load with Today. The fleet's final fixes measured 343.6 KB in CI, plus 1 KB.
+// Set to 346.8 on 2026-12-18 (Wasim's OK of 2026-12-17 for Media and links from connected tools, and his overnight
+// standing OK): on top of the above, the chat's video card, the paging between an answer's pictures and videos (the
+// lightbox library loads on the first open, outside it) and the clickable tool links load with Today. Main and the
+// fleet together measured 345.8 KB in CI, plus 1 KB; its last build measured 345.9 KB, so the budget stays. That is
+// 2.2 KB over main's 344.6, inside the 3 KB Wasim approved for this fleet.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -81,7 +86,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 344.6)
+const budgetKb = Number(process.env.BUDGET_KB ?? 346.8)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

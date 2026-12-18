@@ -6,7 +6,7 @@ import fc from 'fast-check'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
-import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { FIXTURE_DOMAIN, HOSTS } from '../../test/upstreams/mcp/wire'
 import { err } from '../index/errors'
 import { WRITE_RESULT_MAX_BYTES, WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
@@ -365,6 +365,31 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     return mapped.ok ? mapped.value : undefined
   }
   const resultOf = async () => (await valueOf())?.result
+
+  it('the answer\'s tool links ride beside the result: only on a reviewed server, only its link hosts, kept when the result is cut, never an error\'s', async () => {
+    const link = `https://app.${FIXTURE_DOMAIN}/notes/n1`
+    const structured = { note: { url: link, endpoint: `https://${HOSTS.modern}/notes/n1`, elsewhere: 'https://evil.example.com/x', body: `see ${link}/prose` } }
+    await prepareAndConfirm(MODERN_LOSSY_KNOWN)
+    answer([{ type: 'text', text: 'saved' }], structured)
+    const res = await w.core(ID).connectionCall(ID, writeReq())
+    expect(res).toMatchObject({ ok: true, value: { kind: 'write', links: [link] } })
+    expect(writeResultOf('helpdesk_notes_write', res)).toMatchObject({ ok: true, value: { ref: 'helpdesk_notes_write ran', links: [link] } })
+    // A result cut at the cap keeps its links: each was a whole value of what the server sent.
+    answer([{ type: 'text', text: 'x'.repeat(WRITE_RESULT_MAX_BYTES + 1) }], structured)
+    expect(await valueOf()).toMatchObject({ ref: 'helpdesk_notes_write ran', links: [link] })
+    answer([{ type: 'text', text: 'Folder is locked.' }], structured, true)
+    const failed = await valueOf()
+    expect(failed).toMatchObject({ ref: 'helpdesk_notes_write answered with an error', isError: true })
+    expect(failed).not.toHaveProperty('links')
+  })
+
+  it('a server with no review gives no tool links, whatever its answer holds', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([{ type: 'text', text: 'saved' }], { url: `https://app.${FIXTURE_DOMAIN}/notes/n1` })
+    const value = await valueOf()
+    expect(value).toMatchObject({ ref: 'helpdesk_notes_write ran' })
+    expect(value).not.toHaveProperty('links')
+  })
 
   it('a 100 KB answer arrives whole', async () => {
     await prepareAndConfirm(MODERN_OPEN)

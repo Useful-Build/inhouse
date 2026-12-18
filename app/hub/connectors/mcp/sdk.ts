@@ -62,6 +62,7 @@ import { declaredIcons, inlineIcon } from './server-icons'
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
+import { resultUrls, type ResultUrl } from './result-urls'
 import { AUTH_PROBE_STATUSES, SESSION_GONE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
@@ -207,8 +208,10 @@ export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: nu
  * `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these).
  * `isError`: the tool ran and answered `isError: true` with text (a tool execution error, MCP server/tools "Error
  * Handling"): the text is its answer, for the model to read and correct from. Never a protocol error.
+ * `urls`: the addresses the answer gave as values of their own (result-urls.ts), read before its parts became text;
+ * none for an error answer.
  */
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; urls: ResultUrl[]; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
 
 /** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
 export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
@@ -661,16 +664,20 @@ export function lenientResult(raw: unknown): { result: Record<string, unknown>; 
 
 /**
  * Hands the SDK each answer to this call's latest `tools/call` (by its id, from our fetch's record) as `lenientResult`
- * rebuilt it, and keeps its `dropped` count; every other message goes on as it came.
+ * rebuilt it, and keeps its `dropped` count and its whole-value addresses (read here, while a resource link is still a
+ * part of its own); every other message goes on as it came.
  */
-function readLeniently(op: Op, conn: Conn, lenient: { dropped: number }): void {
+function readLeniently(op: Op, conn: Conn, lenient: { dropped: number; urls: ResultUrl[] }): void {
   const inner = conn.transport.onmessage
   conn.transport.onmessage = message => {
     const m = message as { id?: unknown; result?: unknown }
     const call = lastSent(op.record, 'tools/call')
     const answer = call !== undefined && call.id !== null && m.id === call.id && 'result' in m
     const read = answer ? lenientResult(m.result) : null
-    if (answer) lenient.dropped = read ? read.dropped : 0
+    if (answer) {
+      lenient.dropped = read ? read.dropped : 0
+      lenient.urls = read ? resultUrls(m.result) : []
+    }
     inner?.(read ? ({ ...message, result: read.result } as typeof message) : message)
   }
 }
@@ -698,7 +705,7 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
   let conn = connection(op, target, reuse)
   let usedSession = reuse
   const definition = { name: call.tool.name, inputSchema: call.tool.inputSchema } as Tool
-  const lenient = { dropped: 0 }
+  const lenient: { dropped: number; urls: ResultUrl[] } = { dropped: 0, urls: [] }
 
   const open = async (session: LegacySession | null): Promise<McpFail | Era> => {
     const prior: PriorDiscovery | null = session ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
@@ -772,7 +779,7 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped + lenient.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
+      return { kind: 'ok', result: text.result, dropped: text.dropped + lenient.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), urls: isError ? [] : lenient.urls, era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

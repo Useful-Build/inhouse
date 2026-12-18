@@ -580,6 +580,28 @@ Tooltips
   Gaps:     the pressed-spot rule has no browser spec (a real pointer resting under a folding card); the unit test
             drives Radix with dispatched pointer events
 
+Toasts
+  Path:     approve twice, delete routines, hover, F6; any action that confirms itself
+  Selector: `[data-toast-stack]` (role "status"), `[data-toast]`, buttons "Undo" and "Dismiss"
+  Expected: on a computer the stack sits in the bottom-right corner, 18px from the right, 24px up or 12px above the
+            bottom dock (a chat's composer, a selection bar), newest at the bottom; each toast is an ink pill that hugs
+            its words up to 360px, then wraps. How
+            long one shows comes from what it says, never a caller's number: brief 3 s (confirmations and plain
+            notices), Undo 6 s, error 8 s (a failure or refusal), and stays until dismissed only for a step outside the
+            app (browser storage full, "Remove the app there too", "Keep this page open until then", a screen that failed
+            to load). Pointer over a toast or focus in the stack pauses every countdown. Each approval goes out at once
+            and its toast becomes its sent notice, with no Undo; at most four toasts; a notice never pushes out a toast
+            with Undo; F6 reaches the newest, and after a keyboard Undo or Dismiss focus moves to the next toast, then
+            back. A toast takes clicks over a window's scrim. On a phone (frozen) the stack stays centred above the
+            composer
+  Covered:  e2e/toasts.spec.ts (placement with and without a dock, width, brief and Undo times, hover, F6, the cap),
+            e2e/overlays-keyboard.spec.ts
+            (F6 and Escape keep the countdown), src/state/store-toasts.test.ts (each tier from what the toast is),
+            src/shell/Toasts.test.ts (brief and Undo times; a toast that stays never times out), src/screens/chat/allow-tool.test.ts
+            (the waiting "Keep this page open" toast gives way to the set one, or leaves when the level can't be set)
+  Gaps:     the error and stays tiers have no browser spec (no demo path fails on purpose); on a page with no dock a
+            stack sits over the bottom-right corner of the page (a long list's last visible rows) for its time
+
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel

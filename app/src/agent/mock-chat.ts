@@ -12,7 +12,8 @@ import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, RATE_LIMITED, REASON } from '../../shared/contract/error-codes'
 import { CANCEL, FAIL, NOTICE } from '../../shared/contract/chat-codes'
-import { JOB_CARRIED_ON_TEXT } from '../../shared/server-turn-text'
+import { CHECK_BACK_SOURCE, JOB_CARRIED_ON_TEXT } from '../../shared/server-turn-text'
+import type { ServerTurnSource } from '../../shared/server-turn-text'
 import { demoNow } from './demo-clock'
 import { instantOf, moneyOf } from '../lib/format'
 import { dollarsIn } from '../state/derive'
@@ -23,6 +24,8 @@ import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-sa
 import { stepOf } from '../../shared/step-label'
 import { playHelpers } from './mock-helpers'
 import type { Host } from './mock-chat-host'
+import { CheckBacks } from './mock-check-back'
+import { WORDS_EVERY_MS, wordPieces } from './mock-words'
 
 export type { ScriptedTurn }
 export type { Host }
@@ -35,19 +38,6 @@ const START_MS = 400
 const ANSWER_END_MS = 600
 /** How long the demo's deck takes to get its preview ready (the runner's conversion of a short deck takes about a second). */
 const PREVIEW_MS = 1200
-/** The demo's words come as the product's model writes them: a few words every 50 ms, a text in about a second at most. */
-const WORDS_EVERY_MS = 50
-const WORD_STEPS = 20
-
-/** A text cut where the demo's model would send its pieces: whole words (with the space after each), about 20 pieces at most. */
-export function wordPieces(text: string): string[] {
-  if (text === '') return []
-  const words = text.match(/\s*\S+\s*/g) ?? [text]
-  const per = Math.max(1, Math.ceil(words.length / WORD_STEPS))
-  const out: string[] = []
-  for (let i = 0; i < words.length; i += per) out.push(words.slice(i, i + per).join(''))
-  return out.join('') === text ? out : [text]
-}
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -65,6 +55,7 @@ export class ChatEngine {
   private idSeq = 0
   private epoch = 0
   private activeJobRuns = new Map<string, { run: MockRun; controller: AbortController; contTurn?: MockTurn; wakeNow?: AbortController; fenced?: 'paused' | 'deleted' | 'reset' }>()
+  private checkBacks = new CheckBacks()
 
   /** Reset demo: forget every turn, key and damaged session. */
   clear() {
@@ -75,6 +66,7 @@ export class ChatEngine {
     this.savedFiles.clear()
     this.activeJobRuns.forEach(j => { j.fenced = 'reset'; j.controller.abort() })
     this.activeJobRuns.clear()
+    this.checkBacks.clear()
   }
 
   listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> {
@@ -210,6 +202,9 @@ export class ChatEngine {
     const live = [...this.h.mockRuns.values()].find(r => r.live && r.chatId === chatId)
     const waiting = [...this.h.mockRuns.values()].flatMap(r => r.turns).filter(t => t.chatId === chatId && t.state === 'queued').length
     if (waiting >= 10) return this.h.rejected(RATE_LIMITED, 'Too many messages are waiting in this task.', true, { reason: REASON.queueFull })
+    // Their new message cancels a waiting check-back, and one still opening as the server's admit check does (a retry doesn't).
+    this.checkBacks.drop(chatId)
+    if (live) for (const t of live.turns) if (t.checkBack !== undefined && (t.state === 'queued' || t.state === 'starting')) this.cancel(live, t, 'removed')
     const priority = input.priority ?? 'next'
     const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
     const turn: MockTurn = {
@@ -246,19 +241,19 @@ export class ChatEngine {
   }
 
   /**
-   * The turn a question's answer resumes, as the server queues it (questions/flow.ts): `source: 'question'`, no text, at
-   * the next place in the chat's run, its answer the line `reply`.
+   * A turn the server opens in a chat by itself, at the next place in the chat's run: the turn a question's answer resumes
+   * (questions/flow.ts: no text, its answer the line `reply`), or a check-back (its `text` the server's own, never shown).
    */
-  resume(chatId: string, reply: string): void {
+  serverTurn(chatId: string, text: string, source: Extract<ServerTurnSource, 'question' | typeof CHECK_BACK_SOURCE>, made: Pick<MockTurn, 'reply' | 'checkBack'>): void {
     if (!this.h.knownChat(chatId) || this.h.state.chatDeleted[chatId]) return
     const live = [...this.h.mockRuns.values()].find(r => r.live && r.chatId === chatId)
     const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
     const turnId = this.id22('t')
-    // The asking turn's model, as the server resumes on it.
+    // The model of the turn that asked or set it, as the server opens it on that one.
     const model = [...this.turnsById.values()].filter(t => t.chatId === chatId).at(-1)?.input.model ?? this.h.read().models[0]!.id
     const turn: MockTurn = {
-      turnId, runId: run.runId, chatId, input: { clientTurnKey: `answer-${turnId.slice(2, 16)}`, text: '', model, priority: 'next' },
-      ord: ++this.idSeq, queuedAt: this.nowInstant(), state: 'queued', interrupt: new AbortController(), hard: new AbortController(), reply,
+      turnId, runId: run.runId, chatId, input: { clientTurnKey: `${source === 'question' ? 'answer' : 'back'}-${turnId.slice(2, 16)}`, text, model, priority: 'next' },
+      ord: ++this.idSeq, queuedAt: this.nowInstant(), state: 'queued', interrupt: new AbortController(), hard: new AbortController(), ...made,
     }
     this.turnsById.set(turnId, turn)
     run.turns.push(turn)
@@ -266,8 +261,10 @@ export class ChatEngine {
       this.h.mockRuns.set(run.runId, run)
       this.emit(run, { type: 'run.started', runId: run.runId, chatId })
     }
-    this.emit(run, { type: 'turn.queued', turnId, messageId: `${turnId}.u`, text: '', attachments: [], priority: 'next', by: this.h.k.ME_ID, source: 'question' })
+    this.emit(run, { type: 'turn.queued', turnId, messageId: `${turnId}.u`, text, attachments: [], priority: 'next', by: this.h.k.ME_ID, source })
     if (!live) void this.drive(run)
+    // Nothing on the page asked for a check-back's run (a question's answer reads the active runs itself): it is announced.
+    if (!live && source === CHECK_BACK_SOURCE) this.h.announceRun({ runId: run.runId, chatId })
   }
 
   rank = (t: MockTurn) => ({ now: 0, next: 1, later: 2 }[t.input.priority ?? 'next'])
@@ -342,8 +339,8 @@ export class ChatEngine {
     const list = this.h.history.get(turn.chatId) ?? []
     let pos = this.allMessages(turn.chatId).length
     const atts = turn.input.attachments?.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId }))
-    // A resumed turn asks nothing: only its answer is stored.
-    const user: StoredMessage | null = turn.reply !== undefined ? null : asEvent
+    // A resumed turn or a check-back asks nothing: only its answer is stored.
+    const user: StoredMessage | null = turn.reply !== undefined || turn.checkBack !== undefined ? null : asEvent
       ? { id: `${turn.turnId}.u`, role: 'event', text: turn.input.text, turnId: turn.turnId, runId: run.runId, pos: pos++, at: turn.queuedAt }
       : {
           id: `${turn.turnId}.u`, role: 'user', text: turn.input.text, ...(turn.input.quote !== undefined ? { quote: turn.input.quote } : {}), ...(atts?.length ? { atts } : {}),
@@ -388,7 +385,7 @@ export class ChatEngine {
     // demo and its e2e specs see the start-up window. A Stop in it ends the turn as stopped (core.ts `stop`).
     turn.state = 'starting'
     await this.pause_(START_MS, turn)
-    if (this.epoch !== myEpoch) return false
+    if (this.epoch !== myEpoch || (turn.state as MockTurn['state']) === 'ended') return false // a check-back `send` cancelled
     if (turn.hard.signal.aborted || turn.interrupt.signal.aborted) {
       this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
       this.project(run, turn, [], { trace: 'generic' }, input.model)
@@ -402,7 +399,7 @@ export class ChatEngine {
     const existingJob = jobs?.job(turn.chatId) ?? null
     const liveJob = existingJob && existingJob.state !== 'ended' ? existingJob : null
     const seededFollowUp = jobs?.seededReply(turn.chatId, input.text.trim(), Boolean(liveJob)) ?? null
-    const s: Script = turn.reply !== undefined
+    const s: Script = turn.checkBack ?? (turn.reply !== undefined
       ? { thinking: [], delayMs: 0, trace: this.h.k.traceKey('generic'), parts: [{ type: 'text', text: turn.reply }] }
       : seededFollowUp
       ? {
@@ -411,7 +408,7 @@ export class ChatEngine {
           trace: this.h.k.traceKey(seededFollowUp.trace), parts: seededFollowUp.parts,
           ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
-      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote)
+      : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote))
     let info: RunInfo = { trace: s.trace }
     this.h.saveRunInfo(turn.turnId, info)
     let stepN = 0
@@ -531,6 +528,10 @@ export class ChatEngine {
       if (forced === 'turnBudget') this.finish(run, turn, 'failed', FAIL.turnBudget)
       else if (forced === 'maxTurns' || isLongTask) this.finish(run, turn, 'failed', FAIL.maxTurns)
       else this.finish(run, turn, 'done')
+      // A check-back is set once its turn ends done (a Stop sets none), and never while the person's next message waits;
+      // one due while the agent is paused is dropped (the product tries again each minute for an hour).
+      const back = !forced && !refused ? s.checkBack : undefined
+      if (back && !run.turns.some(t => t.state === 'queued')) this.checkBacks.set(turn.chatId, back.afterMs, () => { if (this.h.state.paused === null) this.serverTurn(turn.chatId, back.note, CHECK_BACK_SOURCE, { checkBack: back.then }) })
       if (forced === 'sessionDamaged') { this.damaged.add(turn.chatId); this.emit(run, { type: 'notice', code: NOTICE.sessionDamaged }) }
       if (promoted) {
         carryOn = {

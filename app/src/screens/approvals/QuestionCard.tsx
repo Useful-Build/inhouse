@@ -88,7 +88,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
       headingRef.current?.focus()
       void readAsks()
       onAnswered?.(next)
-      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
+      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()

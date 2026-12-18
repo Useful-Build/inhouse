@@ -1,4 +1,4 @@
-// An SVG's own size for the picture window's Actual size. Ways it can fail, written first: a viewBox-only SVG gets no
+// An SVG's own size, which the media viewer draws it by. Ways it can fail, written first: a viewBox-only SVG gets no
 // size; a percentage or em width is taken as pixels; `stroke-width` is read as the width; a bad viewBox gives NaN.
 import { describe, expect, it } from 'vitest'
 import { svgSize } from './svg-size'

@@ -233,7 +233,7 @@ export const STATES: UiState[] = [
       // leave however far the clock ran (run 46020352931: the pointer at 146,688, over a "sent" notice).
       await pointerAway(page)
       await page.clock.runFor(30_000)
-      // Each "sent" notice starts its 4-second countdown in an effect once React has rendered it (src/shell/Toasts.tsx),
+      // Each "sent" notice starts its 3-second countdown in an effect once React has rendered it (src/shell/Toasts.tsx),
       // and React renders on a real task the paused clock doesn't step: when runFor above ends before that render, the
       // countdown waits on the paused clock and the notices stay for the shot (run 44956112491). Step on until they've gone.
       await expect.poll(async () => { await page.clock.runFor(1_000); return page.locator('[data-toast]').count() }, { message: 'every toast has left' }).toBe(0)

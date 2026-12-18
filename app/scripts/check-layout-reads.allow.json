@@ -9,7 +9,7 @@
   "e2e/conversation.spec.ts": 1,
   "e2e/dictation.spec.ts": 1,
   "e2e/dots-and-today.spec.ts": 2,
-  "e2e/file-download.spec.ts": 13,
+  "e2e/file-download.spec.ts": 12,
   "e2e/jobs-demo-phone.spec.ts": 1,
   "e2e/library-polish.spec.ts": 5,
   "e2e/long-chat.spec.ts": 1,

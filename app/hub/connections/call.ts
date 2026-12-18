@@ -25,7 +25,7 @@ import { log } from '../index/log'
 import { markOutcome, withSpan } from '../../server/trace/span'
 import { sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
-import type { McpToolResult } from '../registry/registry'
+import type { ConnectionMedia, McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream, type WireEvent } from '../oauth/http'
 import { endRenewedLogin, type RenewalTracker } from '../oauth/flow'
 import { renewalBackoffMs, renewalKey } from '../oauth/exceptions'
@@ -33,7 +33,8 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
+import { mediaOf } from './media'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
 import { keepServerIcon } from './icon'
@@ -72,8 +73,10 @@ export type CallOutcome =
   /** `structured`: the answer's `structuredContent`, a JSON object, when it carried one. */
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
   /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
+  /** `links`: the answer's tool links (manifests/index.ts `toolLinksOf`), as written; absent when it has none. */
+  /** `media` (a read only): the full files the answer names for the product to save (media.ts `mediaOf`); absent when it names none. */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; media?: ConnectionMedia; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; links?: string[]; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -550,7 +553,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+      const links = toolLinksOf(manifest, out.urls.map(u => u.url))
+      const media = req.kind === 'read' ? mediaOf(manifest, tool.name, out.urls) : null
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), ...(links.length > 0 ? { links } : {}), ...(media !== null ? { media } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

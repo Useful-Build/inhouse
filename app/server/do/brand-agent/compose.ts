@@ -15,9 +15,11 @@ import { resolveTurnSettings } from '../../api/runs.ts'
 import { openStores } from '../../db/stores.ts'
 import { createLagTable, outboxPauseHook } from '../../outbox/gate.ts'
 import type { AsksDeps } from './asks.ts'
+import type { CheckBackDeps } from './check-back.ts'
 import { outboxNotifier } from '../../outbox/notify.ts'
 import { JOB_TEXTS } from '../../prompt/job.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
+import { CHECK_BACK_TEXTS } from '../../prompt/check-back.ts'
 import { routineOriginOfChat, submitSettings } from '../../routines/brand.ts'
 import { questionOnDeferred } from '../../questions/ask.ts'
 
@@ -128,4 +130,13 @@ export function asksDeps(env: Env): AsksDeps {
     // on the model its routine runs on (a system routine's floor).
     defaultSettings: async chatId => submitSettings(env.DB, await routineOriginOfChat(env.DB, chatId)),
   }
+}
+
+// ---------- the check-back's ports (check-back.ts) ----------
+// The turn's text is prompt text (prompt/check-back.ts), wired with the prompt version that teaches the tool. Null texts
+// would switch check-backs off: `check_back` answers that it isn't available and nothing is scheduled.
+
+export function checkBackDeps(env: Env): CheckBackDeps {
+  const asks = asksDeps(env)
+  return { texts: CHECK_BACK_TEXTS, settings: asks.settings, defaultSettings: asks.defaultSettings }
 }

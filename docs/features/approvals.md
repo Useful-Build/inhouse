@@ -466,9 +466,4 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             call can't read its tool's answer (`approval_get` reads only the asker's own actions, and a routine's run
             is Inhouse's)
 
-Toasts
-  Path:     approve twice, delete two routines, hover, F6
-  Selector: `[data-toast]`, role "status"
-  Expected: each approval goes out at once and its toast becomes its sent notice, with no Undo; at most four toasts; a
-            notice never pushes out a toast with Undo; hover pauses the countdown; focus moves to the next toast then the page
-  Covered:  e2e/toasts.spec.ts
+Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

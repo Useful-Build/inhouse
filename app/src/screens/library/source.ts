@@ -11,7 +11,7 @@ export function openSource(file: LibraryFile): boolean {
   const { openChat, go, openProblem, showToast } = useUi.getState()
   const l = file.link
   if (!l) return false
-  if (l.to === 'chat' && agent.getSnapshot().chatDeleted[l.id]) { showToast('That task was deleted', { icon: 'delete', ms: 4000 }); return false }
+  if (l.to === 'chat' && agent.getSnapshot().chatDeleted[l.id]) { showToast('That task was deleted', { icon: 'delete' }); return false }
   if (l.to === 'chat') openChat(l.id)
   else if (l.to === 'routines') go('routines')
   else openProblem(l.id)

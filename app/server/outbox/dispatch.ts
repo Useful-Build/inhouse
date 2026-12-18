@@ -26,6 +26,7 @@ import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
+import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
@@ -63,6 +64,8 @@ export interface DispatchDeps {
   onLate?: (p: Promise<void>) => void
   /** The real clock at the permit (default: `nowMs`, the pass's clock). */
   clock?: () => number
+  /** Where a sent call's tool links are recorded (egress/tool-links.ts). Absent: none are. */
+  toolLinks?: Pick<ToolLinkStore, 'record'>
   /** Tests only: the hub call's limit (default `timing().hubTimeoutMs`). */
   timeoutMs?: number
   /**
@@ -150,10 +153,25 @@ const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string =>
   JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}), ...(o.toolError ? { toolError: true } : {}) })
 
 /**
+ * A sent call's tool links, recorded for the chat that asked. Before the row says `sent`: the turn waiting on it reads
+ * the tool's answer the moment it does, and may write a link from it at once. Never the send's failure: unrecorded, the
+ * links just aren't shown as links. Counted, never the addresses; a failure by its error's name only.
+ */
+async function recordToolLinks(d: Pick<DispatchDeps, 'toolLinks'>, row: Pick<OutboxActionRow, 'chat_id' | 'account_id'>, links: readonly string[]): Promise<void> {
+  if (d.toolLinks === undefined) return
+  try {
+    const got = await d.toolLinks.record(row.chat_id, row.account_id, links)
+    console.log({ event: 'egress_tool_link', path: 'write', accountId: row.account_id, recorded: got.recorded, refused: got.refused })
+  } catch (err) {
+    console.error({ event: 'egress_tool_link_failed', path: 'write', accountId: row.account_id, error: safeError(err) })
+  }
+}
+
+/**
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
  * `needs_check` result is stored only from `sending`. Returns whether it applied.
  */
-async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean): Promise<boolean> {
+async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean): Promise<boolean> {
   if (outcome.kind === 'not_claimed') return false
   const stamp = writeStamp(d.requestId)
   const mine = stamped(row.id, stamp)
@@ -185,6 +203,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>,
       actionLine({ ...who, args: { action: 'action.needs_check', actionId: row.id, attempt: row.attempt, why: outcome.why } }, mine),
     )
   }
+  if (outcome.kind === 'sent' && outcome.links !== undefined) await recordToolLinks(d, row, outcome.links)
   await runBatch(d.db, stmts)
   const after = await first<{ stamp: string | null; rev: number }>(d.db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', row.id))
   const applied = after?.stamp === stamp
@@ -362,6 +381,7 @@ export const outboxSendWith = (detachAfterMs: number) => async (task: DueTask, c
   const order = orderOf(ctx.scheduler)
   await sendAction(actionId, {
     db: ctx.env.DB, nowMs: ctx.nowMs, gate: ctx, hub, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
+    toolLinks: toolLinkStore(ctx.env.DB, ctx.env.AUDIT_HASH_KEY),
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
     onLate: p => ctx.waitUntil(p),
     detach: {

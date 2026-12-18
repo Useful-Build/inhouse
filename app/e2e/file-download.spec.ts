@@ -2,7 +2,8 @@
 // The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
 // an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
 // A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, a deck's PDF preview,
-// Markdown, JSON or text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
+// Markdown, JSON or text); a picture or a video it saves shows under the answer and opens in the media viewer. The demo's
+// answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
 import { readFileSync } from 'node:fs'
 import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -81,33 +82,135 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const figureBox = (await figure.boundingBox())!
   const rowBox = (await figure.locator('..').boundingBox())!
   expect(Math.abs(figureBox.width - rowBox.width)).toBeLessThanOrEqual(1)
-  // It opens large in a window, fitted at first; Actual size shows its own pixels, the window scrolling it.
-  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
+  // It opens large in the viewer: the whole picture, as large as the window allows.
+  const enlarge = log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' })
+  await enlarge.click()
   const large = page.getByRole('dialog', { name: 'Image: refunds-by-product.svg' })
   const picture = large.getByRole('img', { name: 'refunds-by-product.svg' })
   await expect(picture).toBeVisible()
-  const zoom = large.getByRole('radiogroup', { name: 'Zoom' })
-  await expect(zoom.getByRole('radio', { name: 'Fit' })).toHaveAttribute('aria-checked', 'true')
-  const room = large.locator('[data-image-zoom]')
-  await expect(room).toHaveAttribute('data-image-zoom', 'fit')
-  const roomBox = (await room.boundingBox())!
-  const fitted = (await picture.boundingBox())!
-  expect(fitted.height).toBeLessThanOrEqual(roomBox.height)
-  expect(fitted.width).toBeLessThanOrEqual(roomBox.width)
-  await zoom.getByRole('radio', { name: 'Actual size' }).click()
-  await expect(room).toHaveAttribute('data-image-zoom', 'actual')
-  // The demo's SVG has only a viewBox (640 x 400): that's its actual size, not the browser's stand-in for it.
-  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(640)
-  expect(Math.round((await picture.boundingBox())!.height)).toBe(400)
-  await expect(large.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
-  // Escape closes it, and so does a click outside.
+  const view = page.viewportSize()!
+  const boxOf = async () => (await picture.boundingBox())!
+  // The demo's SVG has only a viewBox (640 x 400): the viewer draws that shape, not the browser's stand-in for it (2 to 1).
+  await expect.poll(async () => { const b = await boxOf(); return Math.round((b.width / b.height) * 100) / 100 }).toBe(1.6)
+  const fitted = await boxOf()
+  expect(fitted.width).toBeLessThanOrEqual(view.width)
+  expect(fitted.height).toBeLessThanOrEqual(view.height)
+  expect(Math.max(fitted.width / view.width, fitted.height / view.height), 'the picture fills the window on one side').toBeGreaterThan(0.85)
+  // Zoom out has nowhere to go at first. Zoom in makes the picture larger than it was fitted, and Zoom out brings it back.
+  const zoomIn = large.getByRole('button', { name: 'Zoom in' })
+  const zoomOut = large.getByRole('button', { name: 'Zoom out' })
+  await expect(zoomOut).toBeDisabled()
+  await zoomIn.click()
+  await expect.poll(async () => (await boxOf()).width).toBeGreaterThan(fitted.width * 1.5)
+  await zoomOut.click()
+  await expect.poll(async () => Math.abs((await boxOf()).width - fitted.width)).toBeLessThan(1)
+  await expect(zoomOut).toBeDisabled()
+  // Download saves the file from the viewer, which stays open.
+  const [saved] = await Promise.all([page.waitForEvent('download'), large.getByRole('button', { name: 'Download refunds-by-product.svg' }).click()])
+  expect(saved.suggestedFilename()).toBe('refunds-by-product.svg')
+  await expect(picture).toBeVisible()
+  // Escape closes it alone (the panel beside the chat stays), and focus goes back to the picture that opened it.
   await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
   await expect(sheet).toBeVisible()
-  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
-  await expect(large).toBeVisible()
+  await expect(enlarge).toBeFocused()
+  // A click outside the picture closes it too, and so does its Close button.
+  await enlarge.click()
+  await expect(picture).toBeVisible()
   await page.mouse.click(8, 8)
   await expect(large).toHaveCount(0)
+  await expect(enlarge).toBeFocused()
+  await enlarge.click()
+  await large.getByRole('button', { name: 'Close' }).click()
+  await expect(large).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+})
+
+test('Media: a picture and a video the agent saves show under the answer; the video plays in place, and one viewer pages through them', async ({ page }) => {
+  await ask(page, 'Make product shots of the Trail Shell Jacket')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log).toContainText('I had Brightframe make a product shot of the Trail Shell Jacket')
+  // The project's own link in that tool is a link: a new tab, no referrer, its host after the label.
+  const link = log.locator('[data-tool-link]')
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+  await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
+  await expect(link).toContainText('Trail Shell Jacket launch')
+  await expect(log.locator('[data-tool-link-host="app.brightframe.example"]')).toHaveCount(1)
+  // Each file keeps its card, with Download; a video never opens in the side panel.
+  const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
+  await expect(card('brightframe-81f17b6dcb.png')).toContainText('PNG image · 67 KB')
+  await expect(card('brightframe-455835fc45.mp4')).toContainText('MP4 video · 82 KB')
+  await expect(card('brightframe-c05b82409c.webm')).toContainText('WebM video · 57 KB')
+  await expect(log.getByRole('button', { name: /^Open brightframe-/ })).toHaveCount(0)
+  await expect(page.locator('[data-side-panel]')).toHaveCount(0)
+
+  // The WebM clip plays in place with the browser's own controls. It asks for its opening only, on a real first frame.
+  // Its player mounts only once its card is near the screen (FileChip's `useNear`), so the card comes into view first.
+  await log.locator('[data-output-figure]').filter({ hasText: 'brightframe-c05b82409c.webm' }).scrollIntoViewIfNeeded()
+  const clip = log.locator('[data-output-video][aria-label="brightframe-c05b82409c.webm"]')
+  await clip.scrollIntoViewIfNeeded()
+  await expect(clip).toHaveAttribute('preload', 'metadata')
+  await expect(clip).toHaveAttribute('src', /\/library\/trail-shell-jacket-colours\.webm#t=0\.001$/)
+  await expect(clip).toHaveJSProperty('controls', true)
+  await expect(clip).toHaveJSProperty('playsInline', true)
+  await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight, Math.round(v.duration)])).toEqual([720, 900, 6])
+  await clip.evaluate(async (v: HTMLVideoElement) => { v.muted = true; await v.play() })
+  await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.error?.message ?? null)).toBeNull()
+
+  // The MP4 has a card of its own where this browser plays H.264; in a build without it the card is left out, and its
+  // file card above stays.
+  const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4d401f"') !== '')
+  const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="brightframe-455835fc45.mp4"]') })
+  await log.locator('[data-output-image]').scrollIntoViewIfNeeded()
+  await expect(mp4).toHaveCount(h264 ? 1 : 0)
+  await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 3 : 2)
+  // Where it has a card, the browser has read the clip's size and length and found nothing wrong with it.
+  if (h264) await expect.poll(() => mp4.locator('video').evaluate((v: HTMLVideoElement) => v.error === null && v.readyState >= 1)).toBe(true)
+
+  // Enlarge stops the card and opens the viewer on the clip, asking for it from the second the card had reached. (The
+  // demo's files come from static assets, which answer no byte range, so the seek itself is the file routes' to prove.)
+  const enlarge = log.getByRole('button', { name: 'Enlarge brightframe-c05b82409c.webm' })
+  await enlarge.click()
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  const reached = await clip.evaluate((v: HTMLVideoElement) => v.currentTime)
+  expect(reached).toBeGreaterThan(0.2)
+  const viewer = page.getByRole('dialog', { name: /^(Image|Video): brightframe-/ })
+  await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-c05b82409c.webm')
+  // The viewer keeps the slides beside the one it shows, so the clip is told by its type.
+  const big = viewer.locator('video').filter({ has: page.locator('source[type="video/webm"]') })
+  await expect(big).toBeVisible()
+  await expect(big).toHaveJSProperty('controls', true)
+  await expect(big.locator('source')).toHaveAttribute('type', 'video/webm')
+  await expect(big.locator('source')).toHaveAttribute('src', `/library/trail-shell-jacket-colours.webm#t=${reached}`)
+  // A video has nothing to zoom.
+  await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
+
+  // Previous pages back to the picture (past the MP4, where there is one); the window says which file it shows.
+  if (h264) {
+    await viewer.getByRole('button', { name: 'Previous' }).click()
+    await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-455835fc45.mp4')
+  }
+  await viewer.getByRole('button', { name: 'Previous' }).click()
+  await expect(viewer).toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
+  await expect(viewer.getByRole('img', { name: 'brightframe-81f17b6dcb.png' })).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Download brightframe-81f17b6dcb.png' })).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Previous' })).toBeDisabled()
+  await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeEnabled()
+  // The Right arrow pages forward again.
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer).not.toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
+  await page.screenshot({ path: test.info().outputPath('media-viewer-video.png') })
+
+  // A click outside the video closes the viewer; focus goes back to the Enlarge that opened it. While a slide still
+  // moves in, the one leaving is inert and the edge takes no click, so the click waits for the slide to be there.
+  await expect.poll(() => page.evaluate(() => document.elementFromPoint(8, 8)?.matches('.yarl__slide, .yarl__slide_wrapper') ?? false)).toBe(true)
+  await page.mouse.click(8, 8)
+  await expect(viewer).toHaveCount(0)
+  await expect(enlarge).toBeFocused()
 })
 
 test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in their own view, from the app alone', async ({ page }) => {

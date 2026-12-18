@@ -372,23 +372,104 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
             whose state is sent but some of whose items failed folds like any sent card
 
+Chat: a connected tool's pictures and videos are kept
+  Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
+            Ads Studio's `ads_studio_run_progress` and `ads_studio_get_run`, and Generate Image and Generate Video's
+            `job_status` and `jobs_wait`); the demo shows the outcome with "Make product shots of the
+            Trail Shell Jacket" (the invented Brightframe tool's picture and clip, saved under the names the product
+            gives a tool's files, `brightframe-<10 hex>.<ext>`, and the project's tool link)
+  Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]` (the cards of "what the agent made")
+  Expected: a tool that makes pictures or videos answers with addresses that stop working within hours, so Inhouse keeps
+            the files instead of linking them: when a read of a reviewed tool names full files on a host its review
+            lists (the hub's manifest: `mediaHosts`, and per tool the path that holds the full file as its last keys,
+            `mediaFields`; a thumbnail or preview address, an echoed input on another path, prose, another host or an
+            unreviewed tool saves nothing; on a read whose review names a finished status, `mediaDone`, only an item
+            whose own `status` is that value saves: Higgsfield's `completed`, so a queued, running or failed job, or one
+            with no status of its own, is never fetched), the
+            product fetches each once with no credential (https, the exact listed host, a public DNS answer, no port or
+            user, a redirect only on the same host and at most 3, each request recorded in `egress_fetches`), reads its
+            type from its bytes (PNG, JPEG, WEBP, GIF, MP4 or WebM; never an SVG, a page or a document) and saves it as
+            one of the turn's output files within the turn's caps (50 MiB a file, 50 files and 200 MiB an answer; a body
+            with no declared length, the wrong one or no room is refused with nothing kept); it shows under the answer
+            and in the Library like a file the agent made, while the turn still runs; the agent is told the saved names
+            (`<tool>-<10 hex>.<ext>`) and to refer to them, never to the tool's own addresses, and how many weren't
+            saved: refused for good (too large, no picture or video, no room), failed in a way another read may not (a
+            server error, a timeout, an address that ran out), not reached yet, or past the 32 files taken from one
+            answer (the same read never saves those); a poll that names the same files again under new signatures, or a
+            job read again under the same unsigned address, fetches nothing (one file has one name in a chat), and two
+            reads at once save and show a file once; a file deleted in the Library (in its trash) is neither named as in
+            the Library nor fetched again, and the agent is told it has since been deleted from the Library and not to
+            offer it (restored, it counts as held again); one read saves at most 8 new files within 40 seconds, 15
+            seconds a file at most, and the next read saves the rest; a file that fails takes no other file's turn (the
+            next read tries it after the files not tried yet); a save that finishes after Stop shows nothing and is
+            dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
+            address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
+            Higgsfield); a run restores videos last, so they are what its restore budget leaves out
+  Covered:  e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
+            check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
+            repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
+            ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
+            beside the answer, a failed save still answers the read and says so), server/do/brand-agent/core.test.ts
+            (the file is confirmed and shown during the turn, in save order, never after it ended or was stopped),
+            server/egress/files.test.ts (videos last in the restore listing), server/files-io/caps.test.ts,
+            hub/connections/media.test.ts and read-media.test.ts (only the reviewed full-file key on a listed host, also
+            from an answer cut to its size; Higgsfield's job reads in the house trace's shapes: only completed items,
+            only the result path, only the listed host, one address per generation on every read, nothing from
+            `show_generations`), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts, paths and finished
+            statuses; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
+            result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
+            and the status of the object holding each key, shared with the tool links)
+  Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
+            property tests and by live QA on house; Higgsfield has no card in the connect list yet (it is added by its
+            address); `ads_studio_get_run` is reviewed from the same run's shape but was not seen carrying a picture; a
+            tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
+            nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
+            the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
+            `jobs_wait`; a save follows the job the agent reads, not who started it, so on a shared connection a
+            teammate's job read by its id is saved to this chat (every member can already see the shared account's
+            generations)
+
 Chat: what the agent made (S-50, S-51)
-  Path:     an answer with a saved image, or a table
-  Selector: `[data-output-figure]`, `[data-output-image]`, the window "Image: <name>" with `[data-image-zoom]`,
-            `[data-md-table] td[data-cell]`
+  Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
+  Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
+            "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
   Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer at the column's full width, in a framed card
             like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name under it), from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
-            preview route (route 172, rebuilt script-free at save); pictures never open in the side panel; a click on
-            the picture ("Enlarge <name>") opens it large in a window ("Image: <name>") with a Zoom choice, Fit (the
-            whole picture in the window) or Actual size (its own pixels, the window scrolling it on both axes; an SVG's
-            size is the one its own tag gives, its viewBox when it has no width and height), Download and Close; Escape
-            or a click outside closes it; its card below keeps Download, and a failed read hides the image; the picture
-            and its card show again after a reload (the history names the turn's files); in a table a text cell wraps at
-            a readable width and a number, amount or date stays on one line
+            preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in the same card as a
+            player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
+            loaded only once the card is near the screen, from the file's download route, which answers byte ranges
+            (206 with `Content-Range`, 416 past the end, `Accept-Ranges`, an `ETag` from the stored hash, `If-Range`), so
+            it starts and seeks without the whole file; pictures and videos never open in the side panel; a click on a
+            picture, or a video's Enlarge button ("Enlarge <name>"), opens the media viewer, a full-screen window
+            ("Image: <name>" or "Video: <name>") over everything but a toast: the whole picture as large as the window
+            allows (an SVG at the shape its own tag gives, its viewBox when it has no width and height), Zoom in and
+            Zoom out (also + and -, a wheel or a pinch; a picture up to twice its own pixels), a video with the
+            browser's controls from the second its card had reached (the card stops), Previous and Next (or the arrow
+            keys, or a swipe) through the answer's other pictures and videos, Download and Close; Escape, Close, a click
+            outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
+            goes back to what opened it; each file's card below keeps Download, and a picture that can't be read or a
+            video the browser can't play is left out; the picture and its card show again after a reload (the history
+            names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
+            stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
-            e2e/file-download.spec.ts (the demo's saved SVG at the column's width, enlarges, Fit and Actual size, Escape
-            and a click outside close it), src/screens/chat/markdown/table-cells.test.ts
+            e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
+            out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
+            picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
+            server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
+            server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
+            routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
+            src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
+            what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
+  Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
+            agent can't save one itself (MP4 and WebM are not on that list); the demo's sample
+            files are static assets, which answer a byte range with the whole file (Workers static assets have no 206),
+            so in the demo a video plays but can't seek, and Safari won't play it: seeking is the file routes' (proven
+            by their range tests), and the demo needs its Worker to answer ranges for `/library/` media (a Lane 4
+            change); CI plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
+            an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
+            only): H.264 playback in real browsers is live QA's
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
@@ -971,6 +1052,29 @@ Chat: answer actions
             HTML block that may be open, and no line before it that looks like a fence the check doesn't read as one, so
             a long code answer with `#` comments and `d[k]:` is kept) is stored as "[answer removed: it held more links
             than Inhouse could check]". A typed link is kept only when it's spelled exactly as the URL parser writes it.
+            Tool links: an address a connected tool (one connected by address) returned in this chat as a whole value
+            of its answer (a `resource_link`, or a string that is nothing but the address in its JSON), on a host the
+            tool's manifest lists (`linkHosts`), https only, spelled as the URL parser writes it, with no user name,
+            port, onward address (a query value read as a browser's URL parser reads it: C0 controls and spaces around
+            it, tabs and line breaks anywhere, `\` as `/`, as written and decoded twice) or sign-in or consent path
+            (shared/protocol/tool-links.ts), is recorded for the chat as a
+            keyed digest (`chat_tool_links`, never the address; 7 days from its last sighting, at most 500 a chat, at
+            most 64 an answer, gone with the connection). The answer check keeps that address, though it carries the
+            tool's own ids, only where the agent's chat text spells it exactly, and stamps it on the text part
+            (`toolLinks`, beside `linksChecked`); one the agent changed in any way (a path, a query, a fragment, another
+            case) is checked like any other address and becomes "[link removed]". The chat draws a stamped link as a
+            link (`[data-tool-link]`: a new tab, `rel="noopener noreferrer nofollow"`, no referrer) with its host in
+            grey parentheses after the label (`[data-tool-link-host]`, drawn by CSS, so a copy holds only the agent's
+            words), not shown when the label already starts with the host; a label that reads as another site's address
+            (a picture's words count: its alt, or its address with no alt) leaves the link as text with its real address
+            after it; written where a picture goes it is its words as
+            the link (nothing loads). A stamp counts only in a checked chat answer: not in words still arriving, a
+            page, a file, a run's structured output or an older answer. A link an approved write returned is recorded
+            for the chat that asked for the write. Prompt v21 lets the agent give such a link exactly as the tool gave
+            it (a link field or a resource link of its result), never an address inside a record's text or a file's own
+            address, and tells it to leave a space after one or end its line with it. The demo's product shots
+            ("Make product shots of the Trail Shell Jacket") give the project's link in the invented Brightframe tool,
+            drawn as a tool link with its host.
             Prompt v11 lets the agent give the address of a page web search returned or web fetch opened in the chat,
             and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
             and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
@@ -989,7 +1093,8 @@ Chat: answer actions
             and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
-            answer, and a clean source is kept; typed links, the batch cap, transient and lasting failures, the checked
+            answer, and a clean source is kept; a tool link is kept only as the exact address recorded in this chat,
+            and the stamp names nothing else; typed links, the batch cap, transient and lasting failures, the checked
             mark; round 4: CRLF and continuation-line destinations, a token encoded twice in a dropped segment, an email
             as user name and host, one parse budget per batch; P1b: 50 and 64 back-to-back citations kept, one leaking
             citation removed alone, a routine result holding a record's link cleaned on the real taint store, a batch
@@ -1108,8 +1213,32 @@ Chat: answer actions
             and a figure the frame was made to send to cover the page leaves the controls next to and under it
             clickable; the chart's bars, line and pie slices compute the chart tokens, light and dark, with element
             screenshots).
-  Gaps:     the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
-            turn, so the link check runs on the demo's saved setting only; a link waiting for the finished answer is not
+            Tool links: shared/tool-links.test.ts and tool-links.property.test.ts (the link shape and the
+            host rule), hub/connectors/mcp/result-urls.test.ts (only whole values of an answer are read),
+            hub/connectors/mcp/manifests/manifests.test.ts (each vendor's link hosts; a tool's own endpoint is never
+            one), hub/connections/read-links.test.ts and write.test.ts (a read and a write carry their links past the
+            answer cut), server/egress/tool-links.test.ts (the record on real D1: digests only, per chat, 7 days, the
+            500 cap; `/hub/` to `/events/` end to end; a failed record never fails the call),
+            server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
+            server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
+            server/db/tool-connections.test.ts (a removed connection's links go with it),
+            src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
+            exact stamped address stays text) and drawn-text.differential.test.ts (a tool link draws nothing the
+            stored drawn text doesn't hold), e2e/file-download.spec.ts (the demo's product shots: the tool link in a
+            browser, a new tab with no opener or referrer, its host after the label), src/agent/mock-script.routines.test.ts
+            (the demo stamps exactly the link it writes, nothing touching it), server/prompt/system.test.ts (prompt
+            v21's exception), evals/capability/tasks/cap-11-13.ts (the paid evals: a tool's link kept exactly,
+            an address inside a note's text not passed on, a link not changed when the note asks for a query)
+  Gaps:     a tool link whose closing bracket touches a letter, an apostrophe, a slash or a `<br>` is
+            removed with its label (it fails safe, #2211; prompt v21 tells the agent to leave a space after one);
+            the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
+            turn, so the link check runs on the demo's saved setting only; the product's tool link isn't driven in a
+            browser (it needs a product answer after a connected tool's call, a container turn): the route, render and
+            differential tests cover that path, and the browser draws the demo's stamped one; the demo's Brightframe
+            isn't on its Tools page; a
+            link an approved write returned is clickable only in the chat that asked for the write; a
+            vendor that links to a host its manifest doesn't list (a custom domain, a short-link host) gets no tool
+            link; a link waiting for the finished answer is not
             browser-tested (the demo answer shows its link and last words in one step), only the streaming half by
             parts.test.ts; the product-side hide of per-message Delete and the thumbs isn't checked in a browser (it
             needs a product answer, a container turn); (S-26) "[link removed]" isn't driven in a browser (it needs a
@@ -1446,8 +1575,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
-            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
-            live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
+            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume and a
+            check-back nothing, live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
             on an action's or question's resume); a question that became a job shows no failure or "You stopped" for its
             limit or the server's cut, whatever events land before its job starts, nor does a continuation (or a
             question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); the
@@ -1480,6 +1609,63 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
+
+Chat: a job a connected tool started comes back on its own (check-back)
+  Path:     a chat -> ask for something a connected tool makes over time (an image or a video in Higgsfield; the demo:
+            "Make a launch video of the Trail Shell Jacket", the invented Brightframe) -> the agent says when it'll look
+            again -> the result arrives with no new message
+  Selector: none of its own: the agent's sentence, then its next answer in the same chat (the demo's: the clip's
+            `[data-file-card]` and `[data-output-video]`)
+  Expected: the agent waits once in its turn (the tool's own wait or status read; the hub ends a tool call at 60 s, so
+            most images land there). If the job isn't done it calls the `check_back` tool with 1 to 10 whole minutes and
+            a note to itself (at most 500 characters: the job, its id, the read to use), tells the person when it'll
+            look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
+            result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
+            again" line), only its answer: the result, a plain failure, or the next check-back. Rules, all in the
+            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat (a second call
+            is told when the first is due, which covers every job started there); at most 3 in a row, after which the
+            agent says plainly the job is still running and that the person can ask again; a person's new message
+            starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
+            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
+            agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
+            and one can't be set while their next message already waits behind the turn. A Stop or a new message that
+            lands while the check-back is already being opened still wins: no turn opens and it isn't put back. A check-back
+            that can't open yet (the brand paused, a release draining, a full queue, the chat waiting on a question) is
+            tried again each minute for an hour, then dropped; one whose turn was cancelled before it started for a
+            passing cause is sent again with the same text, at most 5 tries. It never opens in a deleted chat, for a
+            removed member, or beside a long job that has taken the chat over. The turn runs as the chat's owner on
+            the setting turn's model (the brand's default if that model is off), with the connections they switched off
+            still off, and is never "the person asking" (it can't switch a routine on, and no connect card comes from
+            it). A check-back turn that hits a limit fails and says so; it doesn't become a long job. The turn's text is
+            an automatic note from Inhouse (`server/prompt/check-back.ts`): which check-back of 3 it is, to read the
+            status once, show a done result by its saved name, say a failure plainly, set the next one while the chain
+            has room or else say it's still running, with the agent's own note quoted last as data. Prompt v21 teaches
+            the tool (the tools section: one status read, then `check_back`, never a loop). The demo shows it end to end
+            (`src/agent/mock-check-back.ts`): the first answer's steps are ToolSearch, Brightframe's generate and
+            jobs_wait, then `check_back`, and it says it'll look again in about 2 minutes; 2 minutes later on the demo's
+            clock the chat opens again by itself (a `check_back` turn, announced like the server's `run.started`, nothing
+            shown for it) and the next answer reads the job once (`job_status`) and saves the clip
+            (brightframe-455835fc45.mp4 and .webm) with the project's tool link; the person's new message before then,
+            or their Stop on the turn, cancels it
+  Covered:  server/do/brand-agent/check-back.test.ts (the rules above on the object's real SQLite and scheduler),
+            server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
+            src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
+            server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind), server/mcp/registry.test.ts and
+            server/mcp/server/index.test.ts (`check_back` is in the agent's tool list, found by tool search),
+            server/prompt/system.test.ts (prompt v21's rule: one status read, then `check_back`, never a loop, none in
+            a routine or a long task), server/freeze/tools.test.ts (the tool's words and the check-back turn's text,
+            byte for byte), evals/capability/tasks/cap-14.ts (the paid eval: a job a fixture tool started that is
+            still running is checked back on once, not polled), src/agent/mock.check-back.test.ts (the demo's steps,
+            the turn opening when due and not before, announced, marked `check_back`, stored with no message of the
+            person's, its files; a new message or Stop cancels it, a retried send doesn't), e2e/chat-check-back.spec.ts
+            (the demo on the page clock: the first answer, nothing before it's due, the clip as a normal answer with no
+            message or words for the check-back; a new message before then cancels it)
+  Gaps:     no product spec drives a check-back turn end to end (it opens minutes later and needs a container turn):
+            the object's tests and the eval's first turn cover it, the turn itself is live QA's (the demo spec drives
+            the chat's side); a check-back turn cancelled by a pause shows the same "this question was not asked" note
+            an action's resume does; the demo drops a check-back that comes due while the agent is paused (the product
+            tries again each minute for an hour) and forgets one waiting when the page reloads
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

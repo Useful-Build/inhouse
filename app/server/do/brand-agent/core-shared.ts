@@ -44,6 +44,8 @@ export const QUEUE_MAX_CHAT = 10
 export const QUEUE_MAX_MEMBER = 20
 export const QUEUE_MAX_BRAND = 200
 export const EFFECT_RETRY_MS = 30_000
+/** Where the server's own file effects of a turn start counting (`emitTurnFile`): below every runner event's seq, which start at 0. */
+export const SERVER_EFFECT_SEQ_FROM = -1_000_000_000
 /** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted. */
 export const RESUME_RETRY_MS = 60_000
 
@@ -232,8 +234,13 @@ export interface Extra {
   onEnd?: OnEnd
   resume?: Resume & { parkedTurnId: string }
   job?: JobSubmit
-  /** An action's result told to the agent (asks.ts, key `act_<id>`). */
-  source?: 'action'
+  /** An action's result told to the agent (asks.ts, key `act_<id>`), or a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`). */
+  source?: 'action' | 'check_back'
+  /**
+   * Asked in the admission's one synchronous step, after a retried key has answered: false refuses `conflict`. For a
+   * caller whose reason to open the turn can go away during the submit's own awaits (a cancelled check-back).
+   */
+  admitIf?: () => boolean
 }
 
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
