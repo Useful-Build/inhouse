@@ -192,7 +192,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
             or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
             parts as a chat draws them), "Saved files" (`data-run-file`: a picture drawn inline, click to enlarge in its
-            own window over the sheet, and Download; a document has Open and Download, and Open shows `data-run-preview`
+            own window over the sheet, and Download; a video plays in place as the chat's video card does
+            (`data-output-video`, with Enlarge), and Download; a document has Open and Download, and Open shows `data-run-preview`
             beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
             (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
             so on, "Open in Approvals"), "Ask about this", Steps
@@ -237,7 +238,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended); a run's saved picture has no Open and enlarges inline
+            can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
+            loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
             above the routine sheet, and Escape, Close or a click outside closes only the picture and returns focus to
             its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
             shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
@@ -252,7 +254,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
+            src/screens/RoutineRun.test.ts (a saved video is the chat's player), src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,

@@ -129,17 +129,26 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
 test('Media: a picture and a video the agent saves show under the answer; the video plays in place, and one viewer pages through them', async ({ page }) => {
   await ask(page, 'Make product shots of the Trail Shell Jacket')
   const log = page.getByRole('log', { name: 'Conversation' })
-  await expect(log).toContainText('I made a product shot of the Trail Shell Jacket')
+  await expect(log).toContainText('I had Brightframe make a product shot of the Trail Shell Jacket')
+  // The project's own link in that tool is a link: a new tab, no referrer, its host after the label.
+  const link = log.locator('[data-tool-link]')
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+  await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
+  await expect(link).toContainText('Trail Shell Jacket launch')
+  await expect(log.locator('[data-tool-link-host="app.brightframe.example"]')).toHaveCount(1)
   // Each file keeps its card, with Download; a video never opens in the side panel.
   const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
-  await expect(card('trail-shell-jacket.png')).toContainText('PNG image · 67 KB')
-  await expect(card('trail-shell-jacket-colours.mp4')).toContainText('MP4 video · 82 KB')
-  await expect(card('trail-shell-jacket-colours.webm')).toContainText('WebM video · 57 KB')
-  await expect(log.getByRole('button', { name: /^Open trail-shell-jacket/ })).toHaveCount(0)
+  await expect(card('brightframe-81f17b6dcb.png')).toContainText('PNG image · 67 KB')
+  await expect(card('brightframe-455835fc45.mp4')).toContainText('MP4 video · 82 KB')
+  await expect(card('brightframe-c05b82409c.webm')).toContainText('WebM video · 57 KB')
+  await expect(log.getByRole('button', { name: /^Open brightframe-/ })).toHaveCount(0)
   await expect(page.locator('[data-side-panel]')).toHaveCount(0)
 
   // The WebM clip plays in place with the browser's own controls. It asks for its opening only, on a real first frame.
-  const clip = log.locator('[data-output-video][aria-label="trail-shell-jacket-colours.webm"]')
+  const clip = log.locator('[data-output-video][aria-label="brightframe-c05b82409c.webm"]')
   await clip.scrollIntoViewIfNeeded()
   await expect(clip).toHaveAttribute('preload', 'metadata')
   await expect(clip).toHaveAttribute('src', /\/library\/trail-shell-jacket-colours\.webm#t=0\.001$/)
@@ -153,7 +162,7 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   // The MP4 has a card of its own where this browser plays H.264; in a build without it the card is left out, and its
   // file card above stays.
   const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4d401f"') !== '')
-  const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="trail-shell-jacket-colours.mp4"]') })
+  const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="brightframe-455835fc45.mp4"]') })
   await log.locator('[data-output-image]').scrollIntoViewIfNeeded()
   await expect(mp4).toHaveCount(h264 ? 1 : 0)
   await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 3 : 2)
@@ -162,13 +171,13 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
 
   // Enlarge stops the card and opens the viewer on the clip, asking for it from the second the card had reached. (The
   // demo's files come from static assets, which answer no byte range, so the seek itself is the file routes' to prove.)
-  const enlarge = log.getByRole('button', { name: 'Enlarge trail-shell-jacket-colours.webm' })
+  const enlarge = log.getByRole('button', { name: 'Enlarge brightframe-c05b82409c.webm' })
   await enlarge.click()
   expect(await clip.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
   const reached = await clip.evaluate((v: HTMLVideoElement) => v.currentTime)
   expect(reached).toBeGreaterThan(0.2)
-  const viewer = page.getByRole('dialog', { name: /^(Image|Video): trail-shell-jacket/ })
-  await expect(viewer).toHaveAttribute('aria-label', 'Video: trail-shell-jacket-colours.webm')
+  const viewer = page.getByRole('dialog', { name: /^(Image|Video): brightframe-/ })
+  await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-c05b82409c.webm')
   // The viewer keeps the slides beside the one it shows, so the clip is told by its type.
   const big = viewer.locator('video').filter({ has: page.locator('source[type="video/webm"]') })
   await expect(big).toBeVisible()
@@ -181,17 +190,17 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   // Previous pages back to the picture (past the MP4, where there is one); the window says which file it shows.
   if (h264) {
     await viewer.getByRole('button', { name: 'Previous' }).click()
-    await expect(viewer).toHaveAttribute('aria-label', 'Video: trail-shell-jacket-colours.mp4')
+    await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-455835fc45.mp4')
   }
   await viewer.getByRole('button', { name: 'Previous' }).click()
-  await expect(viewer).toHaveAttribute('aria-label', 'Image: trail-shell-jacket.png')
-  await expect(viewer.getByRole('img', { name: 'trail-shell-jacket.png' })).toBeVisible()
-  await expect(viewer.getByRole('button', { name: 'Download trail-shell-jacket.png' })).toBeVisible()
+  await expect(viewer).toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
+  await expect(viewer.getByRole('img', { name: 'brightframe-81f17b6dcb.png' })).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Download brightframe-81f17b6dcb.png' })).toBeVisible()
   await expect(viewer.getByRole('button', { name: 'Previous' })).toBeDisabled()
   await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeEnabled()
   // The Right arrow pages forward again.
   await page.keyboard.press('ArrowRight')
-  await expect(viewer).not.toHaveAttribute('aria-label', 'Image: trail-shell-jacket.png')
+  await expect(viewer).not.toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
   await page.screenshot({ path: test.info().outputPath('media-viewer-video.png') })
 
   // A click outside the video closes the viewer; focus goes back to the Enlarge that opened it. While a slide still

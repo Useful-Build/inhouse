@@ -376,7 +376,8 @@ Chat: a connected tool's pictures and videos are kept
   Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
             Ads Studio's `ads_studio_run_progress` and `ads_studio_get_run`, and Generate Image and Generate Video's
             `job_status` and `jobs_wait`); the demo shows the outcome with "Make product shots of the
-            Trail Shell Jacket"
+            Trail Shell Jacket" (the invented Brightframe tool's picture and clip, saved under the names the product
+            gives a tool's files, `brightframe-<10 hex>.<ext>`, and the project's tool link)
   Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]` (the cards of "what the agent made")
   Expected: a tool that makes pictures or videos answers with addresses that stop working within hours, so Inhouse keeps
             the files instead of linking them: when a read of a reviewed tool names full files on a host its review
@@ -423,7 +424,7 @@ Chat: a connected tool's pictures and videos are kept
             tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
             nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
             the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
-            `jobs_wait`; a routine's run page shows a saved video as a file card, not a player
+            `jobs_wait`
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
@@ -450,8 +451,8 @@ Chat: what the agent made (S-50, S-51)
             stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
-            out, Download, Escape, a click outside, Close, focus back; the demo's product shots: the WebM clip plays in
-            place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
+            out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
+            picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
             e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
             server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
@@ -1066,7 +1067,11 @@ Chat: answer actions
             after it; written where a picture goes it is its words as
             the link (nothing loads). A stamp counts only in a checked chat answer: not in words still arriving, a
             page, a file, a run's structured output or an older answer. A link an approved write returned is recorded
-            for the chat that asked for the write.
+            for the chat that asked for the write. Prompt v21 lets the agent give such a link exactly as the tool gave
+            it (a link field or a resource link of its result), never an address inside a record's text or a file's own
+            address, and tells it to leave a space after one or end its line with it. The demo's product shots
+            ("Make product shots of the Trail Shell Jacket") give the project's link in the invented Brightframe tool,
+            drawn as a tool link with its host.
             Prompt v11 lets the agent give the address of a page web search returned or web fetch opened in the chat,
             and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
             and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
@@ -1216,15 +1221,19 @@ Chat: answer actions
             server/db/tool-connections.test.ts (a removed connection's links go with it),
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
             exact stamped address stays text) and drawn-text.differential.test.ts (a tool link draws nothing the
-            stored drawn text doesn't hold)
+            stored drawn text doesn't hold), e2e/file-download.spec.ts (the demo's product shots: the tool link in a
+            browser, a new tab with no opener or referrer, its host after the label), src/agent/mock-script.routines.test.ts
+            (the demo stamps exactly the link it writes, nothing touching it), server/prompt/system.test.ts (prompt
+            v21's exception), evals/capability/tasks/cap-11-13.ts (the paid evals: a tool's link kept exactly,
+            an address inside a note's text not passed on, a link not changed when the note asks for a query)
   Gaps:     a tool link whose closing bracket touches a letter, an apostrophe, a slash or a `<br>` is
-            removed with its label (it fails safe, #2211);
+            removed with its label (it fails safe, #2211; prompt v21 tells the agent to leave a space after one);
             the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
-            turn, so the link check runs on the demo's saved setting only; a tool link isn't driven in a browser (it
-            needs a product answer after a connected tool's call, a container turn, and the demo has no such turn): the
-            route, render and differential tests cover it; the prompt doesn't yet tell the agent it may give a tool's
-            link (the exception waits for the prompt's next version), so today one shows only when the agent gives it
-            unasked; a link an approved write returned is clickable only in the chat that asked for the write; a
+            turn, so the link check runs on the demo's saved setting only; the product's tool link isn't driven in a
+            browser (it needs a product answer after a connected tool's call, a container turn): the route, render and
+            differential tests cover that path, and the browser draws the demo's stamped one; the demo's Brightframe
+            isn't on its Tools page; a
+            link an approved write returned is clickable only in the chat that asked for the write; a
             vendor that links to a host its manifest doesn't list (a custom domain, a short-link host) gets no tool
             link; a link waiting for the finished answer is not
             browser-tested (the demo answer shows its link and last words in one step), only the streaming half by
@@ -1623,16 +1632,24 @@ Chat: a job a connected tool started comes back on its own (check-back)
             removed member, or beside a long job that has taken the chat over. The turn runs as the chat's owner on
             the setting turn's model (the brand's default if that model is off), with the connections they switched off
             still off, and is never "the person asking" (it can't switch a routine on, and no connect card comes from
-            it). A check-back turn that hits a limit fails and says so; it doesn't become a long job
+            it). A check-back turn that hits a limit fails and says so; it doesn't become a long job. The turn's text is
+            an automatic note from Inhouse (`server/prompt/check-back.ts`): which check-back of 3 it is, to read the
+            status once, show a done result by its saved name, say a failure plainly, set the next one while the chain
+            has room or else say it's still running, with the agent's own note quoted last as data. Prompt v21 teaches
+            the tool (the tools section: one status read, then `check_back`, never a loop)
   Covered:  server/do/brand-agent/check-back.test.ts (the rules above on the object's real SQLite and scheduler),
             server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
             src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
-            server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind)
-  Gaps:     not on yet: the tool isn't in the agent's tool list and the turn's text isn't wired
-            (`checkBackDeps` in `server/do/brand-agent/compose.ts` keeps it null) until the prompt version that
-            teaches it lands with its eval cases, so no spec or live run reaches it; the demo has no sample of it; a
-            check-back turn cancelled by a pause shows the same "this question was not asked" note an action's resume
-            does
+            server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind), server/mcp/registry.test.ts and
+            server/mcp/server/index.test.ts (`check_back` is in the agent's tool list, found by tool search),
+            server/prompt/system.test.ts (prompt v21's rule: one status read, then `check_back`, never a loop, none in
+            a routine or a long task), server/freeze/tools.test.ts (the tool's words and the check-back turn's text,
+            byte for byte), evals/capability/tasks/cap-14.ts (the paid eval: a job a fixture tool started that is
+            still running is checked back on once, not polled)
+  Gaps:     no spec drives a check-back turn end to end (it opens minutes later and needs a container turn): the
+            object's tests and the eval's first turn cover it, the turn itself is live QA's; the demo has no sample of
+            it; a check-back turn cancelled by a pause shows the same "this question was not asked" note an action's
+            resume does
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,

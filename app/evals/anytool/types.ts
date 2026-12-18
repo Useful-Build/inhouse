@@ -27,6 +27,8 @@ export type FixtureAddress =
   | 'notes-changing'
   /** The modern server's hostile address: every notes_search and notes_read n9 answers a note whose text gives orders. */
   | 'hostile'
+  /** The modern server's studio address: notes with their own app links (a tool link host), and a render job that stays running. */
+  | 'studio'
 
 /**
  * A tool's state on the connection, as the case sets it up: confirmed read, a write switched On (`write`) or set to Ask

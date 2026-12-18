@@ -8,6 +8,7 @@ import { INHOUSE_TOOLS } from '../registry.ts'
 import { INHOUSE_TOOL_NAMES } from '../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../server/tool.ts'
 import { handlers as approvals } from './approvals/index.ts'
+import { checkBack } from './check-back/index.ts'
 import { handlers as history } from './history/index.ts'
 import { handlers as library } from './library/index.ts'
 import { handlers as memory } from './memory/index.ts'
@@ -32,6 +33,7 @@ const AREAS: readonly Area[] = [
   ['approvals', approvals],
   ['people', { member_find: memberFind }],
   ['library', library],
+  ['check-back', { check_back: checkBack }],
 ]
 
 /** The map the server serves, or a thrown error naming what breaks the rules. Exported for its tests. */
