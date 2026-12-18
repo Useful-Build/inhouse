@@ -79,6 +79,8 @@ export interface SlotRow {
   summary_text: string | null
   /** 1: a team routine's run that ended with nothing sent, drafted, asked or saved (it rings no bell). */
   quiet: 0 | 1
+  /** The run's report in fixed words, written by the end for a routine whose turn answers with a structured result (the store check). */
+  report_text: string | null
 }
 
 /** A new slot row's values (the tick's decision or a Run now). */

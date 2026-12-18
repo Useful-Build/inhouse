@@ -29,7 +29,7 @@ const oldestPaid = (at: Instant, now: number, d: Display): string => {
  */
 const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'Handled' : 'Not read')
 
-export function Clear({ groups, title, took, notices, onFix, next, nextWhen, summary, leads, onAsk, now, d }: {
+export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen, summary, leads, onAsk, now, d }: {
   /** The receipt by tool; null with no recent run to show. */
   groups: (ReceiptGroup & { name: string })[] | null
   /** "The 2:00 PM check". */
@@ -38,6 +38,8 @@ export function Clear({ groups, title, took, notices, onFix, next, nextWhen, sum
   took: string | null
   /** The tools it couldn't read, first in the card. */
   notices: ToolNotice[]
+  /** The connected tools an Admin switched off for this check: each a row of the receipt, with nothing to open. */
+  off: { tool: string; name: string }[]
   onFix: (fix: NonNullable<ToolNotice['fix']>) => void
   /** When the next check runs ("Tomorrow at 6:00 AM"), for a day with no recent run to show. */
   next: string | null
@@ -111,6 +113,13 @@ export function Clear({ groups, title, took, notices, onFix, next, nextWhen, sum
                 </div>
               )
             })}
+            {off.map(t => (
+              <div key={t.tool} data-receipt-off={t.tool} className="flex min-h-11 items-center gap-3 border-b border-border">
+                <LogoTile k={t.tool} size="row" />
+                <span className="min-w-0 flex-1 text-base font-medium text-foreground-3">{t.name}</span>
+                <span className="flex-none text-note text-muted-foreground">Off for this check</span>
+              </div>
+            ))}
           </div>
         )}
       </Slab>

@@ -19,7 +19,7 @@ import { Button, Icon, IconButton } from '../ui'
 import { AgentPart } from './chat/Parts'
 import { ComposerAsksContext } from './chat/composer-asks'
 import { INLINE_IMAGE_TYPES, OutputImage, downloadSaved } from './chat/FileChip'
-import { reportParts, reportQuote } from './routine-run'
+import { reportParts, reportQuote, withNewestPage } from './routine-run'
 import { runChips, runMeta } from './routine-lines'
 import type { RunRow } from './routine-lines'
 
@@ -28,7 +28,8 @@ interface Page { messages: StoredMessage[]; next: string | null; files: TurnFile
 /**
  * The run's chat, newest page first and older pages on "Show earlier": undefined while the first page is read,
  * 'failed' when it couldn't be. Read again on Try again (`attempt`). A change on Approvals or Routines reads the first page
- * again for its files and approvals only, so a drafted approval's status stays live and the pages read so far stay.
+ * again, so a drafted approval's status stays live and a run that just ended shows its report; the older pages read so
+ * far stay.
  */
 function useRunChat(routineId: string, chatId: string, attempt: number) {
   const [got, setGot] = useState<{ key: string; page: Page | 'failed' }>()
@@ -49,7 +50,7 @@ function useRunChat(routineId: string, chatId: string, attempt: number) {
     if (changed === 0) return
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, files: p.files, approvals: p.approvals ?? [] } } : g))
+      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [] } } : g))
     }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
     return () => { live = false }
   }, [changed, routineId, chatId, key])

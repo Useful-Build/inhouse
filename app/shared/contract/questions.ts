@@ -33,6 +33,24 @@ export const ConnectProposalSchema = z.discriminatedUnion('kind', [
 ])
 export type ConnectProposal = z.infer<typeof ConnectProposalSchema>
 
+/** The most files one Library delete card lists: as many as one `library_search` answer holds. */
+export const LIBRARY_DELETE_MAX = 25
+
+/**
+ * What a `library_delete` question asks to delete: the Library files as the server found them when the card was made,
+ * in the order asked, each with the type badge and size the Library shows. A name is the file's own, typed by a person
+ * or made by the agent: the card shows it as text, never as markup or an instruction.
+ */
+export const LibraryDeleteCardSchema = z.object({
+  files: z.array(z.object({
+    id: z.string().min(1).max(64),
+    name: z.string().min(1).max(400),
+    type: z.string().min(1).max(8),
+    size: z.string().min(1).max(16),
+  }).strict()).min(1).max(LIBRARY_DELETE_MAX),
+}).strict()
+export type LibraryDeleteCard = z.infer<typeof LibraryDeleteCardSchema>
+
 /** Distinct, so a choice's text names one option. */
 const OptionsSchema = z.array(z.string().min(1).max(QUESTION_OPTION_MAX_CHARS)).min(2).max(4)
   .refine(o => new Set(o).size === o.length, { message: 'An option is listed twice' })
@@ -64,6 +82,8 @@ export const QuestionSchema = z.object({
   answeredAt: InstantSchema.nullable(),
   /** Set on a connect card only: what it proposes. Its options are Connect and Not now. */
   connect: ConnectProposalSchema.optional(),
+  /** Set on a Library delete card only: the files it asks to delete. Its options are Delete and Keep. */
+  libraryDelete: LibraryDeleteCardSchema.optional(),
 })
 export type Question = z.infer<typeof QuestionSchema>
 
@@ -76,7 +96,7 @@ const TextSchema = z.object({ text: z.string().refine(cleanOwnWords, { message: 
 
 /**
  * `answerQuestion(id, answer)`: `choice` is one of the question's options, exactly; `text` is the person's own words
- * (not on a connect card, nor on a routine's question asked of every Admin), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
+ * (not on a connect or a Library delete card, nor on a routine's question asked of every Admin), already clean (`cleanOwnWords`). Own words that are exactly an option count as that option.
  * A card of several questions takes `answers`, one of those for each of its questions, in order.
  */
 export const AnswerQuestionInputSchema = z.union([

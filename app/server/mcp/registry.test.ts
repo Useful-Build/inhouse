@@ -19,13 +19,13 @@ const THE_20 = [
   // Brand skills.
   'skill_save',
   // The Library tools.
-  'library_search', 'library_get',
+  'library_search', 'library_get', 'library_delete',
 ]
 // v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
 
 describe('the inhouse tool registry', () => {
-  it('is exactly the 20 (now 23), in the list\'s order, with the six always loaded', () => {
+  it('is exactly the 20 (now 24), in the list\'s order, with the six always loaded', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
     expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(ALWAYS_LOADED)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')
@@ -38,17 +38,18 @@ describe('the inhouse tool registry', () => {
   })
   it('declares the live lists each write changes, and a read none', () => {
     // Literal, from what each tool writes: an action's and a question's own notices come from the BrandAgent.
+    // `meta` on routine_update: its store check switch writes a brand setting, as route 10 does.
     expect(Object.fromEntries(INHOUSE_TOOLS.filter(t => t.changes.length > 0).map(t => [t.name, t.changes]))).toEqual({
       memory_save: ['memory'], memory_update: ['memory'], memory_forget: ['memory'],
       approval_withdraw: ['approvals', 'problems', 'activity'],
-      routine_create: ['routines'], routine_update: ['routines'], routine_delete: ['routines'], routine_run_now: ['routines'],
-      notification_send: ['notifications'], skill_save: ['skills'],
+      routine_create: ['routines'], routine_update: ['routines', 'meta'], routine_delete: ['routines'], routine_run_now: ['routines'],
+      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'],
     })
     for (const t of INHOUSE_TOOLS.filter(x => x.annotations.readOnlyHint)) expect(t.changes, t.name).toEqual([])
   })
   it('marks the reads and the destructive ones', () => {
     const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search']
-    const destructive = ['memory_forget', 'approval_withdraw', 'routine_delete']
+    const destructive = ['memory_forget', 'approval_withdraw', 'routine_delete', 'library_delete']
     expect(INHOUSE_TOOLS.filter(t => t.annotations.readOnlyHint).map(t => t.name)).toEqual(reads)
     expect(INHOUSE_TOOLS.filter(t => t.annotations.destructiveHint).map(t => t.name)).toEqual(destructive)
   })

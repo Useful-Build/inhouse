@@ -182,6 +182,33 @@ describe('the mark "members can approve", t:mcp_member_approve (Stage 2 S-40, PR
   })
 })
 
+describe('the tools the store check leaves out, t:check_off', () => {
+  const KEY = 't:check_off'
+  it('a Member can read it and never change it: 403 forbidden on route 10, nothing saved, no line', async () => {
+    expect(await json(put('brand', KEY, { value: 'stripe', ifRev: 0 }).res)).toMatchObject({ status: 200, body: { key: KEY, value: 'stripe', rev: 1 } })
+    const before = await snapshot(db)
+    const line = await lastLineId(db)
+    for (const value of ['klaviyo', '', null]) expect(await json(put('brand', KEY, { value, ifRev: 1 }, member, 'member').res), String(value)).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    expect(await json(put('personal', KEY, { value: 'klaviyo', ifRev: 0 }, member, 'member').res)).toEqual({ status: 404, body: { error: { code: 'not_found', reason: 'wrong_scope' } } })
+    expect(await snapshot(db)).toEqual(before)
+    expect(await linesSince(db, line)).toEqual([])
+    const { c } = ctx(stores, personPrincipal(member, 'member'), { method: 'GET', path: '/api/settings/brand' })
+    const listed = (await json(GET.brand(c))).body as { items: { key: string; value: unknown }[] }
+    expect(listed.items.find(i => i.key === KEY)?.value).toBe('stripe')
+  })
+  it("an Admin's change is logged as it is; Shopify, a tool the check has no kinds for and a repeat are refused, and write nothing", async () => {
+    const before = await lastLineId(db)
+    expect(await json(put('brand', KEY, { value: 'stripe\nklaviyo', ifRev: 0 }).res)).toMatchObject({ status: 200, body: { key: KEY, value: 'stripe\nklaviyo', rev: 1 } })
+    const lines = await linesSince(db, before)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ actor_id: admin, action: 'setting.changed', target_id: KEY })
+    expect(JSON.parse(lines[0].args_json)).toEqual({ scope: 'brand', key: KEY, value: 'stripe\nklaviyo' })
+    const unchanged = await snapshot(db)
+    for (const bad of ['shopify', 'stripe\nshopify', 'slack', 'stripe\nstripe', 'Stripe', 'mcp:payments', true]) expect((await json(put('brand', KEY, { value: bad, ifRev: 1 }).res)).status, String(bad)).toBe(400)
+    expect(await snapshot(db)).toEqual(unchanged)
+  })
+})
+
 describe('a demotion between the route\'s check and the write (failure 8, PR #915 GPT H4)', () => {
   /** The admin's own row changed after the route let them through as an Admin (their principal still says admin). */
   const lower = async (how: 'demoted' | 'removed') => {

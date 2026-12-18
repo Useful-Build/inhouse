@@ -70,6 +70,9 @@
 // which made Rollup split the agent client out of the store chunk and the step words out of chat-codes (+2 KB of
 // chunk overhead, 337.2 KB; 339.6 KB once the composer's rest states landed), and the plain step words, the helper
 // finding's contract and the helper rows still land. Tightens to measured + 1 KB on the fleet PR into main.
+// Set to 344.6 on 2026-12-18 (Wasim's standing OK for "Routines that catch real problems"): the store check's run
+// report, its switched-off tools (Today's filter, the setting's rule, the receipt's off rows and each run's own list)
+// and the Library delete card's helpers load with Today. The fleet's final fixes measured 343.6 KB in CI, plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -78,7 +81,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 342)
+const budgetKb = Number(process.env.BUDGET_KB ?? 344.6)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

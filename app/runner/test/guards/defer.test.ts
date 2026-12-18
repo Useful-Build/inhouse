@@ -1,6 +1,6 @@
 // The defer hook. Ways it could fail, written first:
-// - the hook defers a call the run doesn't say is alone, a helper's call or another tool than question_ask and
-//   connect_propose, or doesn't block on failure;
+// - the hook defers a call the run doesn't say is alone, a helper's call or another tool than question_ask,
+//   connect_propose and library_delete, or doesn't block on failure;
 // - `loneToolCall` says a call is alone when the turn holds another call too, before the call was seen, or before the
 //   model's message that carried it is complete (its sibling blocks arrive as separate messages, after the hook runs);
 // - it waits past its deadline, or misses a call that arrives while it waits, or a later turn's call;
@@ -26,10 +26,10 @@ describe('the defer hook', () => {
     return { asked, ctx: { audit: async () => {}, loneToolCall: async (id: string, within: number) => (asked.push([id, within]), lone) } }
   }
 
-  it('matches only question_ask and connect_propose, blocks on failure, and refuses another hook event', async () => {
+  it('matches only question_ask, connect_propose and library_delete, blocks on failure, and refuses another hook event', async () => {
     const m = deferHook(run(true).ctx)
-    expect(m.matcher).toBe('mcp__inhouse__question_ask|mcp__inhouse__connect_propose')
-    expect(DEFERRED_TOOLS).toEqual(['mcp__inhouse__question_ask', 'mcp__inhouse__connect_propose'])
+    expect(m.matcher).toBe('mcp__inhouse__question_ask|mcp__inhouse__connect_propose|mcp__inhouse__library_delete')
+    expect(DEFERRED_TOOLS).toEqual(['mcp__inhouse__question_ask', 'mcp__inhouse__connect_propose', 'mcp__inhouse__library_delete'])
     expect(DEFER_SEEN_WITHIN_MS).toBe(2_000)
     expect(m.onFailure).toBe('block')
     await expect(m.hooks[0]!({ hook_event_name: 'PostToolUse' } as never, 'u1', opts)).rejects.toThrow(/defer hook got/)
@@ -44,6 +44,11 @@ describe('the defer hook', () => {
     const connect = run(true)
     expect(await deferHook(connect.ctx).hooks[0]!(input({ tool_name: 'mcp__inhouse__connect_propose' }), 'u1', opts)).toEqual(DEFER_OUT)
     expect(connect.asked).toEqual([['u1', 2_000]])
+    const remove = run(true)
+    expect(await deferHook(remove.ctx).hooks[0]!(input({ tool_name: 'mcp__inhouse__library_delete' }), 'u1', opts)).toEqual(DEFER_OUT)
+    expect(remove.asked).toEqual([['u1', 2_000]])
+    // Beside another call it runs at once, and the server's tool deletes nothing without a card.
+    expect(await deferHook(run(false).ctx).hooks[0]!(input({ tool_name: 'mcp__inhouse__library_delete' }), 'u1', opts)).toEqual({})
   })
 
   it("never defers a helper's call, another tool, or a call with no id, and doesn't ask the run about them", async () => {
@@ -52,6 +57,8 @@ describe('the defer hook', () => {
     expect(await hook(input({ agent_id: 'agent-1' }), 'u1', opts)).toEqual({})
     expect(await hook(input({ tool_name: 'mcp__inhouse__memory_save' }), 'u1', opts)).toEqual({})
     expect(await hook(input({ tool_name: 'mcp__apps__connect_propose' }), 'u1', opts)).toEqual({})
+    expect(await hook(input({ tool_name: 'mcp__inhouse__library_get' }), 'u1', opts)).toEqual({})
+    expect(await hook(input({ tool_name: 'mcp__apps__library_delete' }), 'u1', opts)).toEqual({})
     expect(await hook(input({ tool_use_id: undefined }), undefined, opts)).toEqual({})
     expect(r.asked).toEqual([])
   })

@@ -20,10 +20,10 @@ import { packOfConnector } from '../../shared/packs/installed'
 import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
-import { MEMBERS_APPROVE_SETTING, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, MEMBERS_APPROVE_SETTING, checkToolsOff, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
@@ -171,7 +171,14 @@ export class MockAgentRecords extends MockAgentCore {
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
   settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
   answerQuestion(id: string, answer: QuestionReply): Promise<Question> {
-    return this.acted(a => a.answerQuestion(id, answer)).then(this.asksChanged)
+    return this.acted(a => a.answerQuestion(id, answer)).then(async q => {
+      // Only the person's Delete on a delete card deletes its files (the server's tool, run again on the resume), as the
+      // page's own delete does. Which files is the card's to say: read from the chunk the answer already loaded, so the
+      // first load carries none of it.
+      const gone = q.libraryDelete ? (await import('./mock-chat-question')).deletedBy(q) : []
+      if (gone.length > 0) await this.deleteFiles(gone)
+      return this.asksChanged(q)
+    })
   }
   /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */
   questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
@@ -465,8 +472,9 @@ export class MockAgentRecords extends MockAgentCore {
     return { runs }
   }
   /**
-   * Route 175's answer from the sample data: the report the run wrote as its chat's one message, the files it saved and
-   * the approvals it asked for as they stand now. Only a run route 86 lists.
+   * Route 175's answer from the sample data: the report the run wrote as its chat's one message (a morning check's in the
+   * product's own fixed words, run-report.ts), the files it saved and the approvals it asked for as they stand now. Only
+   * a run route 86 lists.
    */
   async routineRunChat(id: string, chatId: string): Promise<RoutineRunChat> {
     const run = (await this.routineRunHistory(id)).runs.find(x => x.chatId === chatId)
@@ -475,8 +483,13 @@ export class MockAgentRecords extends MockAgentCore {
     if (!run || report === undefined) return this.rejected(NOT_FOUND, "This run isn't here any more.", false)
     const key = chatId.slice(3).replace(/[^A-Za-z0-9]/g, '').padEnd(22, '0').slice(0, 22)
     const turnId = `t_${key}`
+    const { runReportText } = await import('./run-report')
+    // The newest check's report leaves out the tools switched off for the check, as Today's receipt does at once (the
+    // demo has no next run to wait for); an older run's stays as it ran.
+    const newest = id === MORNING_CHECK && (await this.routineRunHistory(id)).runs.find(x => x.chatId !== undefined)?.chatId === chatId
+    const off = newest ? checkToolsOff(this.state.settings[CHECK_OFF_SETTING]).filter(t => connectedVendors(dataFor(this.demo.scenario).tools).includes(t)) : []
     return {
-      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: report.text }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
+      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: runReportText(`the run "${chatId}"`, report, problemOf, off) }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
       files: (report.files ?? []).map(fileId => {
         const f = demoFile(fileId)
         if (!f) throw new Error(`Sample data: the run "${chatId}" saved "${fileId}", which isn't one of the demo's files.`)

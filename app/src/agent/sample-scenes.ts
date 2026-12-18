@@ -3,7 +3,7 @@
 // (bad sample data stops the app).
 // Plain values only, so the demo's first load takes no zod.
 import type { LeadKind, Picks } from '../../shared/contract/picks'
-import type { MorningCheckLead, TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today'
+import type { MorningCheckLead, TodayProgress, TodayReceiptRow, TodayScene, TodaySkippedTool } from '../../shared/contract/today'
 import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
@@ -111,6 +111,29 @@ export function receiptOf(what: string, raw: Readonly<Record<string, readonly (s
     if (!row || !state) throw new Error(`Sample data: ${what}'s receipt has no clear, found or notRead row for "${key}".`)
     return { key, label, state, note: row[1] ?? null }
   })
+}
+
+/**
+ * Today's data as the check would have left it with `off` switched off (the demo has no next run to wait for, so Today
+ * shows it at once): no receipt row of a kind that needs one, no skipped tool or `incomplete` card among them, and each
+ * one named as off. Only a tool on the sample Tools page counts (`connected`: what Today's `offTools` and the Reads list
+ * go by), as the server's check leaves out only the connections the brand has (check.ts `offNamed`). `nameOf`: a
+ * connected tool's name on the Tools page.
+ */
+export function checkWithout<T extends { todayScene: TodayScene; problems: Problem[] }>(data: T, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): { todayScene: TodayScene; problems: Problem[] } {
+  const { todayScene: scene } = data
+  const gone = off.filter(t => connected.includes(t))
+  const skipped = (scene.skippedTools ?? []).filter(t => !gone.includes(t.tool))
+  return {
+    todayScene: {
+      ...scene,
+      ...(gone.length === 0 ? {} : { offTools: gone.map(tool => ({ tool, name: nameOf(tool) ?? (Object.hasOwn(TOOL_NAMES, tool) ? TOOL_NAMES[tool as StarterTool] : tool) })) }),
+      ...(scene.receipt ? { receipt: scene.receipt.filter(r => !PROBLEM_KINDS[r.key].tools.some(t => gone.includes(t))) } : {}),
+      ...(scene.skippedTools ? { skippedTools: skipped, skippedTool: skipped[0]?.tool ?? null } : {}),
+    },
+    // The server's `incomplete` card names the tool it couldn't read: with that tool off, there is nothing to name.
+    problems: data.problems.filter(p => !(p.id.includes('_incomplete_') && p.logos.some(l => gone.includes(l)))),
+  }
 }
 
 /** The running check: its sources as `[tool, label, state, what was read]`, and what it found so far. */

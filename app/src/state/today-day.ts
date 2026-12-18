@@ -97,11 +97,26 @@ const CHECKS_OF: Record<string, string> = {
 /** The check's tools whose key isn't their name: a tool the person's list doesn't hold still reads as people write it. */
 const NAMES: Record<string, string> = { shipbob: 'ShipBob', loopreturns: 'Loop', triplewhale: 'Triple Whale' }
 
-/** A tool's name by its vendor key: as this brand's Tools names it, whichever way it's connected. */
+/**
+ * A tool's name by its vendor key: as this brand's Tools names it, whichever way it's connected. The brand's own
+ * connection before a person's: the check reads the brand's, so its rows carry that name.
+ */
 export function toolName(ctx: Ctx, key: string): string {
   const { details } = ctx.data.tools
-  const own = details[key] ?? Object.values(details).find(t => t.connection?.logo === key)
+  const by = Object.values(details).filter(t => t.connection?.logo === key)
+  const own = details[key] ?? by.find(t => t.connection?.personal !== true) ?? by[0]
   return own?.name ?? NAMES[key] ?? key.charAt(0).toUpperCase() + key.slice(1)
+}
+
+/**
+ * The tools an Admin had switched off for the shown check, for its receipt ("Stripe: off for this check"): those the
+ * brand still has connected, since one removed since has nothing left to say. A person's own connection doesn't count:
+ * the check never read it, and the routine's sheet has no row to switch it back on.
+ */
+export function offTools(ctx: Ctx): { tool: string; name: string }[] {
+  const { readable, stopped } = vendorTools(ctx, 'brand')
+  const connected = new Set([...readable, ...stopped].map(t => t.vendor))
+  return (ctx.data.todayScene.offTools ?? []).filter(t => connected.has(t.tool)).map(t => ({ tool: t.tool, name: toolName(ctx, t.tool) }))
 }
 
 /** Every tool the shown check couldn't read at all; from an older server, the one it names with its status card. */
@@ -119,10 +134,11 @@ export interface ToolNotice { tools: string[]; text: string; fix: NoticeFix | nu
 
 /**
  * The problem-tool rows, at most one per reason: tools that need reconnecting, paused ones, then the ones that only
- * failed to answer. An admin gets the fix; a member is told what happened and who can fix it.
+ * failed to answer. An admin gets the fix; a member is told what happened and who can fix it. A tool's state now is
+ * the brand's connection's, never a person's own: the check skipped the brand's.
  */
 export function toolNotices(ctx: Ctx, d: Display, admin: boolean): ToolNotice[] {
-  const stopped = vendorTools(ctx).stopped
+  const stopped = vendorTools(ctx, 'brand').stopped
   const groups: Record<'lost' | 'paused' | 'failed', TodaySkippedTool[]> = { lost: [], paused: [], failed: [] }
   for (const t of skippedTools(ctx)) {
     const now = stopped.find(s => s.vendor === t.tool)

@@ -39,4 +39,6 @@ export interface Host {
   loadActions(): Promise<MockActions>
   questionAsked(): void
   loadedActions(): MockActions | null
+  /** The demo Library's live files (a delete card lists the ones it is asked about). */
+  listFiles(): import('./types').LibraryFile[]
 }
