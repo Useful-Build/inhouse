@@ -11,7 +11,8 @@
 //                                        writes a timings file that says why there are none
 //        durations <dir> --run <id> --out <timings>
 //                                        every report.json under <dir> (that run's shard artifacts), as per-test ms
-//   2. each `e2e (n/4)` job, from the same timings and its own `playwright test --list --reporter=json`:
+//   2. each `e2e (n/N)` job (N is the matrix's size, strategy.job-total), from the same timings and its own
+//      `playwright test --list --reporter=json`:
 //        plan --shard <n> --of <N> --timings <timings> --listed <list.json> --out <dir>
 //                                        writes every shard's list (<dir>/shard-<k>.txt, --test-list format) and this
 //                                        shard's ids (<dir>/inventory-<n>.json, for test-inventory.mjs check after the

@@ -45,7 +45,7 @@ Open any build with `?demo` to show the demo switcher (Scenario, View as Admin o
 
 Two specs guard the look and the basics of accessibility. Both read the states they cover from `e2e/states.ts`: every page, scenario and pop-up from the tour, plus the problem panel, the trace window, a Settings dropdown, the Library and See all.
 
-CI runs both in the `e2e (1/4)` to `e2e (4/4)` jobs. CI runs the whole suite sharded (`npx playwright test --fully-parallel --shard=n/4`), which includes these projects. The commands below run them on their own, in CI or a cloud runner, never on Wasim's laptop:
+CI runs `a11y` in the `e2e (1/8)` to `e2e (8/8)` jobs, which split the suite by measured time (`scripts/e2e-shards.mjs`), and `visual-desktop` in its own `visual` job. The commands below run them on their own, in CI or a cloud runner, never on Wasim's laptop:
 
 ```bash
 npx playwright test --project=visual-desktop   # compare with the committed baselines (PHONE=1 adds visual-phone, frozen)
