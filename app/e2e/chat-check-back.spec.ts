@@ -64,6 +64,9 @@ test('Check-back: the first answer says when it will look again; about 2 minutes
   const card = (name: string) => log(page).locator('[data-file-card]').filter({ hasText: name })
   await expect(card('brightframe-455835fc45.mp4')).toContainText('MP4 video')
   await expect(card('brightframe-c05b82409c.webm')).toContainText('WebM video')
+  // The player mounts once its card is near the screen (FileChip's `useNear`).
+  await log(page).locator('[data-output-figure]').filter({ hasText: 'brightframe-c05b82409c.webm' }).scrollIntoViewIfNeeded()
+  await expect(log(page).locator('[data-output-video][aria-label="brightframe-c05b82409c.webm"]')).toHaveCount(1)
   await expect(log(page).locator('[data-tool-link-host="app.brightframe.example"]')).toHaveCount(1)
   // Nothing for the check-back itself: no message of the person's, none of the server's own words.
   await expect(mine(page)).toHaveCount(asked)
@@ -76,10 +79,14 @@ test("Check-back: the person's new message before it's due cancels it, so the re
   await field.fill('Thanks')
   await page.keyboard.press('Enter')
   await advanceUntil(page, async () => (await mine(page).filter({ hasText: 'Thanks' }).count()) > 0 && (await log(page).getAttribute('aria-busy')) !== 'true', 200, 'the reply to Thanks ends')
+  const answers = await log(page).locator('[data-chat-msg][data-answer]').count()
   // Well past the time it was due.
   await page.clock.fastForward(DUE_MS + 60_000)
   // Time for a turn it had opened to answer.
   await page.clock.runFor(10_000)
   await expect(log(page).getByText(RESULT)).toHaveCount(0)
   await expect(log(page).locator('[data-output-figure]')).toHaveCount(0)
+  // No turn opened at all: no new answer, and the chat isn't working.
+  await expect(log(page).locator('[data-chat-msg][data-answer]')).toHaveCount(answers)
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
 })

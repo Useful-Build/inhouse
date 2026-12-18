@@ -202,8 +202,9 @@ export class ChatEngine {
     const live = [...this.h.mockRuns.values()].find(r => r.live && r.chatId === chatId)
     const waiting = [...this.h.mockRuns.values()].flatMap(r => r.turns).filter(t => t.chatId === chatId && t.state === 'queued').length
     if (waiting >= 10) return this.h.rejected(RATE_LIMITED, 'Too many messages are waiting in this task.', true, { reason: REASON.queueFull })
-    // Their new message cancels a waiting check-back (a retried send, answered above, doesn't): no result shows twice.
+    // Their new message cancels a waiting check-back, and one still opening as the server's admit check does (a retry doesn't).
     this.checkBacks.drop(chatId)
+    if (live) for (const t of live.turns) if (t.checkBack !== undefined && (t.state === 'queued' || t.state === 'starting')) this.cancel(live, t, 'removed')
     const priority = input.priority ?? 'next'
     const run: MockRun = live ?? { runId: this.id22('r'), chatId, frames: [], live: true, turns: [], subs: new Set() }
     const turn: MockTurn = {
@@ -384,7 +385,7 @@ export class ChatEngine {
     // demo and its e2e specs see the start-up window. A Stop in it ends the turn as stopped (core.ts `stop`).
     turn.state = 'starting'
     await this.pause_(START_MS, turn)
-    if (this.epoch !== myEpoch) return false
+    if (this.epoch !== myEpoch || (turn.state as MockTurn['state']) === 'ended') return false // a check-back `send` cancelled
     if (turn.hard.signal.aborted || turn.interrupt.signal.aborted) {
       this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted')
       this.project(run, turn, [], { trace: 'generic' }, input.model)

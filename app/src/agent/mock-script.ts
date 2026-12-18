@@ -379,7 +379,7 @@ export const CHECK_BACK_RESULT = [
   '',
   `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
 ].join('\n')
-/** The check-back turn's own text, as the server writes it for itself: the chat never shows it. */
+/** The check-back turn's own text, in the demo's words (the server's are server/prompt/check-back.ts): the chat never shows it. */
 const CHECK_BACK_NOTE = 'An automatic note from Inhouse: this is check-back 1 of 3, which you set 2 minutes ago. Your note: "Brightframe job bf_job_4Kp8Wq2Zs6, the launch video; read it with job_status."'
 
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */

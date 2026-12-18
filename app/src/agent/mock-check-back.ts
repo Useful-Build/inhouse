@@ -5,9 +5,9 @@
 export class CheckBacks {
   private due = new Map<string, ReturnType<typeof setTimeout>>()
 
-  /** Sets the chat's check-back, in place of one already waiting there: `open` runs once, `afterMs` from now. */
+  /** Sets the chat's check-back: `open` runs once, `afterMs` from now. One already waiting stays, as the server refuses a second. */
   set(chatId: string, afterMs: number, open: () => void): void {
-    this.drop(chatId)
+    if (this.due.has(chatId)) return
     this.due.set(chatId, setTimeout(() => { this.due.delete(chatId); open() }, afterMs))
   }
 

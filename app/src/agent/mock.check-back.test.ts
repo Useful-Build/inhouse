@@ -7,7 +7,8 @@
 //  3. the check-back turn shows as a message of the person's, live or after a reload, or isn't marked `check_back`;
 //  4. its answer isn't a normal answer: no saved files, or another text;
 //  5. the person's new message before it's due, or their Stop on the turn that set it, doesn't cancel it (a result twice);
-//     a retried send of the same message cancels it.
+//     a retried send of the same message cancels it; a new message that lands while its turn is still opening doesn't
+//     win (the result shows, or a stopped note for a turn the person never saw).
 import { describe, expect, it, vi } from 'vitest'
 import type { RunFrame } from './types'
 
@@ -113,6 +114,28 @@ describe('the demo check-back', () => {
         expect((await texts(a)).includes(CHECK_BACK_RESULT), how).toBe(how === 'retried send')
       } finally { vi.useRealTimers() }
     }
+  })
+
+  it("a new message that lands while the check-back's turn is still opening wins: that turn never opens, nothing shows for it", async () => {
+    const a = await fresh()
+    vi.useFakeTimers()
+    try {
+      const f = follow(a)
+      const s = await a.send(CHAT, { clientTurnKey: key(), text: ASK, model: 'sonnet' })
+      f.follow(s.runId)
+      await advance(6_000)
+      // To the moment the check-back's turn is queued, then send while it opens.
+      const queuedBack = () => f.frames.flatMap(x => (x.event.type === 'turn.queued' && x.event.source === 'check_back' ? [x.event] : []))
+      for (let t = 0; queuedBack().length === 0 && t < CHECK_BACK_MS + 10_000; t += 100) await vi.advanceTimersByTimeAsync(100)
+      const back = queuedBack()[0]!
+      const thanks = await a.send(CHAT, { clientTurnKey: key(), text: 'Thanks', model: 'sonnet' })
+      await advance(10_000)
+      const backEvents = f.frames.filter(x => 'turnId' in x.event && x.event.turnId === back.turnId).map(x => x.event.type)
+      expect(backEvents).toEqual(['turn.queued', 'turn.cancelled'])
+      expect(f.frames.some(x => x.event.type === 'turn.cancelled' && x.event.turnId === back.turnId && x.event.why === 'removed')).toBe(true)
+      expect(f.frames.some(x => x.event.type === 'turn.finished' && x.event.turnId === thanks.turnId)).toBe(true)
+      expect(await texts(a)).not.toContain(CHECK_BACK_RESULT)
+    } finally { vi.useRealTimers() }
   })
 
   it('Stop on the turn that sets it cancels it: nothing opens later', async () => {
