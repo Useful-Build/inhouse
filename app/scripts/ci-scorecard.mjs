@@ -8,8 +8,9 @@
 //   - runner wait: a job's queue time (created to started). A run's wait is its longest job wait, since its `ci` can't
 //     finish before that job starts.
 //   - p50 and p90: nearest rank.
-//   - a run's kind: full (every suite job ran), fast (the fast job ran: a fleet or draft PR), docs (every suite job
-//     skipped), or other (cancelled before the suite jobs, or a layout this script doesn't know).
+//   - a run's kind: full (every suite job ran; a ready PR into a fleet, which skips only visual, counts), fast (the
+//     fast job ran: a draft PR), docs (every suite job skipped), or other (cancelled before the suite jobs, or a
+//     layout this script doesn't know).
 //   - a failed merge-queue group: a merge_group run that concluded failure, over those that concluded success or failure.
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
@@ -58,9 +59,9 @@ export function percentile(values, p) {
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]
 }
 
-// The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run. A fleet or draft
-// PR's fast run skips e2e and test-build and runs unit beside the fast job, so a run with the fast job is a fast run
-// whatever the suite jobs did (summarizeRun checks it first). hub, runner and ignore-scripts run on both.
+// The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run. A draft PR's fast
+// run skips e2e and test-build and runs unit beside the fast job, so a run with the fast job is a fast run whatever
+// the suite jobs did (summarizeRun checks it first). hub, runner and ignore-scripts run on both.
 const SUITE = [/^e2e \(\d\/\d\)$/, /^unit( \(.+\))?$/, /^test-build( \(.+\))?$/]
 const isSuite = name => SUITE.some(re => re.test(name))
 const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
