@@ -22,8 +22,8 @@
 # The deep jobs' own test timeout: 90 s, against the 25 s of a PR run (vitest.config.ts). The deep-only diagram test took
 # 14.8 s on a laptop; a slower runner must not turn that red, and a hang still fails at 90 s. A test with its own timeout
 # keeps it. The heavy tiers keep their PR count per share, so their own timeouts stay as they are.
-# The merge queue's seed pin (ci.yml QUEUE_PROP_SEED, decision D4) is switched on after this is green 3 nights running:
-# a green share's seed is a candidate.
+# The merge queue's seed pin (ci.yml QUEUE_PROP_SEED, decision D4) is a green share's seed; a failed property prints
+# its replay command (build-support/prop-seed.ts), budget and seed included.
 # Run by hand: gh workflow run deep.yml (any branch; only main's runs open an issue). GitHub runs a dispatch only once
 # this file is on the default branch.
 name: deep

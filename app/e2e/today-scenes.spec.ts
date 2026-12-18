@@ -252,7 +252,7 @@ test("Clear day with a tool switched off for the check: the receipt says it's of
   await expect(off.getByRole('button')).toHaveCount(0)
   // It comes after the tools that were read.
   const last = receipt.locator('[data-receipt-tool]').last()
-  expect((await off.boundingBox())!.y).toBeGreaterThan((await last.boundingBox())!.y)
+  await expect.poll(async () => (await off.boundingBox())!.y - (await last.boundingBox())!.y, { message: 'the off line sits below the last tool' }).toBeGreaterThan(0)
 })
 
 test('First check due: the store step is done and the team is the step to do', async ({ fx, page }) => {
