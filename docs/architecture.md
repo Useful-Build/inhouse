@@ -72,14 +72,15 @@ Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 ([0013](decisions/0013-rulesets-as-committed-json.md)), with no bypass. `main` requires a PR and three checks, `ci`, `pr-gates` and `gate`, and merges through a merge queue that tests each PR on top of `main` and the PRs ahead of it ([0028](decisions/0028-merge-lanes-and-merge-queue.md)); `fleet/**` requires `ci` and `pr-gates`:
 
 - **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), four `unit` jobs
-  (Vitest and fast-check property tests), four `e2e` jobs that build the app and run every default Playwright project
-  (desktop, phone-smoke, visual, accessibility; `e2e (3/4)` also the product builds and the `product` project; the
-  phone projects are frozen, see decision 0031) in a
+  (Vitest and fast-check property tests), eight `e2e` jobs that build the app and run every default Playwright project
+  but visual (desktop, phone-smoke, accessibility; `e2e (3/8)` also the product builds and the `product` project; the
+  phone projects are frozen, see decision 0031) and a `visual` job for the screenshot baselines, in a
   digest-pinned Playwright image so screenshots render the same every run, the two `test-build` legs, the `hub`,
   `runner`, `ignore-scripts` and `inventory` jobs. A docs-only PR skips the suites, and a final job named `ci` passes
-  only if every job that event runs did. A draft PR, or a PR into `fleet/**`, runs only the fast set (`VERIFY.md` §4);
-  the full suite runs on a ready PR into `main`, in the merge queue and on each push to `fleet/**` (until a ready PR into `main` covers
-  the pushed commit).
+  only if every job that event runs did. A draft PR runs only the fast set, and a ready PR into `fleet/**` everything
+  but `visual` (`VERIFY.md` §4); the full suite runs on a ready PR into `main`, in the merge queue and on each push to
+  `fleet/**` (until a ready PR into `main` covers the pushed commit), where changed screenshots warn and leave a
+  baseline patch instead of failing.
 - **`pr-gates`**: every commit carries a `Verified:` trailer saying how it was checked, and a change to an existing
   check (a spec, a baseline, a property test, a lint script, a workflow) is flagged so the PR has to explain it.
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4

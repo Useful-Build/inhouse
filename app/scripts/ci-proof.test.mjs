@@ -98,7 +98,16 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
   test('a dispatched or pushed run is proven by an earlier one on the same commit', async () => {
     const w = { tree: git.tree(c.e), baseTree: git.tree(c.c0) }
     for (const event of ['workflow_dispatch', 'push']) {
-      expect((await decide('workflow_dispatch', w, fake([art(9, w.tree)], [ghRun(9, { event, head_sha: c.e })]))).run.id).toBe(9)
+      expect((await decide(event, w, fake([art(9, w.tree)], [ghRun(9, { event, head_sha: c.e })]))).run.id).toBe(9)
+    }
+    expect((await decide('push', w, fake([art(9, w.tree)], [ghRun(9, { event: 'workflow_dispatch', head_sha: c.e })]))).run.id).toBe(9)
+  })
+  test("a push run proves only a push: its visual job passes on changed screenshots", async () => {
+    const w = { tree: git.tree(c.e), baseTree: git.tree(c.c0) }
+    for (const event of ['workflow_dispatch', 'merge_group']) {
+      const d = await decide(event, w, fake([art(9, w.tree)], [ghRun(9, { event: 'push', head_sha: c.e })]))
+      expect(d.run, event).toBeNull()
+      expect(d.why).toContain("a push run's visual job passes on changed screenshots")
     }
   })
   test('a PR run never skips, and never reads the API', async () => {
@@ -130,6 +139,10 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     expect(await refused([ghRun(7, { conclusion: 'failure' })])).toContain("it's completed, failure")
     expect(await refused([ghRun(7, { status: 'in_progress', conclusion: null })])).toContain("it's in_progress")
   })
+  test("a fleet PR's run (visual skipped by design) is refused", async () => {
+    const jobs = { 7: fullJobs().map(j => (j.name === 'visual' ? { ...j, conclusion: 'skipped' } : j)) }
+    expect(await refused([ghRun(7)], { jobs })).toContain('its visual job is skipped')
+  })
   test('a run whose latest attempt skipped or failed a suite is refused', async () => {
     const jobs = { 7: fullJobs().map(j => (j.name === 'test-build (real)' ? { ...j, conclusion: 'failure' } : j)) }
     expect(await refused([ghRun(7)], { jobs })).toContain('its test-build (real) job is failure')
@@ -141,7 +154,7 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     expect(await refused([ghRun(7, { event: 'merge_group', head_sha: c.q })])).toContain('a merge_group run is never a proof')
   })
   test('a recorded tree is only a pointer: a run that tested another tree is refused', async () => {
-    expect(await refused([ghRun(7, { event: 'push', head_sha: c.c1 })])).toContain(`it tested tree ${git.tree(c.c1)}`)
+    expect(await refused([ghRun(7, { event: 'workflow_dispatch', head_sha: c.c1 })])).toContain(`it tested tree ${git.tree(c.c1)}`)
     expect(await refused([ghRun(7, { head_sha: c.c0 })])).toContain(`it tested tree ${git.tree(c.c1)}`)
   })
   test('a PR run recorded on an older main is refused on its base tree', async () => {
@@ -157,7 +170,7 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     expect(await refused([ghRun(7, { head_sha: c.conflict })])).toContain(`${c.c1} and ${c.conflict} conflict`)
   })
   test('the same tree on another base tree is refused (the inventory compared another change)', async () => {
-    expect(await refused([ghRun(7, { event: 'push', head_sha: c.e })])).toContain("this run's base tree is")
+    expect(await refused([ghRun(7, { event: 'workflow_dispatch', head_sha: c.e })])).toContain("this run's base tree is")
   })
   test('the newest proving run wins over older and refused ones', async () => {
     const runs = [ghRun(5), ghRun(6), ghRun(8, { conclusion: 'failure' })]

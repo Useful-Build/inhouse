@@ -15,8 +15,15 @@
 //       pull_request: it checked out GitHub's merge of its head (GitHub's record) into main at the time. That main
 //         commit is the one value taken from the run's own record, and it must be on main: this script merges it
 //         with the head itself, so the tree compared is computed here, never read.
+//   A push run proves only another push: on a push to fleet/** the visual job passes when only screenshots changed,
+//   which a queue group, a PR into main and a dispatch fail on. A fleet PR's run is never a proof: it skips visual, and
+//   its base isn't on main.
 //   A merge_group run is never a proof: the queue's own groups are what this saves, and its base sits only in a
 //   branch name. A run is never its own proof: it isn't completed while this job runs.
+// The runner image steps: a proven queue group doesn't build the image, though the queue's own run always does. A
+// proving run skipped them only when its change reaches none of the image's inputs, so this tree's inputs are its base
+// tree's, which main's runs (or this proof's own base) already built and probed; nightly.yml probes main's image each
+// night either way. What reuse gives up is the queue's backstop for an input the derivation misses.
 // Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run's e2e shard builds its preview.
 //
 // Writes tree=, base= (the inventory's base commit), proven=true|false, run= and run_url= to $GITHUB_OUTPUT. Fails
@@ -32,7 +39,7 @@ import { pathToFileURL } from 'node:url'
 
 export const WORKFLOW = '.github/workflows/ci.yml'
 /** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
-export const FULL_JOBS = ['e2e timings', 'e2e', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
+export const FULL_JOBS = ['e2e timings', 'e2e', 'visual', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
 /** The events whose run may skip on a proof. */
 export const REUSE_EVENTS = ['merge_group', 'push', 'workflow_dispatch']
 const PROVING_EVENTS = ['pull_request', 'push', 'workflow_dispatch']
@@ -74,14 +81,15 @@ async function tested(run, { git, readRecord }) {
   return { tree: git.mergeTree(base, run.head_sha), base }
 }
 
-/** Why GitHub's record of a run (`run`) doesn't prove `want` ({ tree, baseTree }), or null when it does. */
-async function refusal(run, want, { repo, read, git, readRecord }) {
+/** Why GitHub's record of a run (`run`) doesn't prove `want` ({ tree, baseTree }) for an `event` run, or null when it does. */
+async function refusal(run, event, want, { repo, read, git, readRecord }) {
   const { id } = run
   if (run.path !== WORKFLOW) return `it's a run of ${run.path}`
   const from = run.head_repository?.full_name
   if (run.repository?.full_name !== repo || from !== repo) return `its code came from ${from ?? 'an unknown repository'}`
   if (run.status !== 'completed' || run.conclusion !== 'success') return `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`
   if (!PROVING_EVENTS.includes(run.event)) return `a ${run.event} run is never a proof`
+  if (run.event === 'push' && event !== 'push') return `a push run's visual job passes on changed screenshots, so it proves only another push`
   const short = notFull((await read(`actions/runs/${id}/jobs?filter=latest&per_page=100`)).jobs)
   if (short) return short
   if (!(await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts.some(a => a.name === 'test-ids' && !a.expired)) return 'it has no unexpired test-ids artifact'
@@ -111,7 +119,7 @@ export async function decide(event, want, deps) {
     const refused = []
     for (const id of ids) {
       const run = await deps.read(`actions/runs/${id}`)
-      const why = await refusal(run, want, deps)
+      const why = await refusal(run, event, want, deps)
       if (!why) return { run, why: `${run.event} run ${id} (${run.html_url}) passed the whole suite on tree ${want.tree} with base tree ${want.baseTree}` }
       refused.push(`run ${id}: ${why}`)
     }
