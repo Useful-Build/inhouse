@@ -23,6 +23,8 @@ import { TIERS } from '../shared/testing/prop-budget.ts'
 /** The property files the faults are planted under (each wraps its D1 binding in plantFault). */
 export const FILES = [
   'server/outbox/write-safety.property.test.ts',
+  'server/outbox/write-safety.m3.property.test.ts',
+  'server/outbox/write-safety.batch-send.property.test.ts',
   'server/outbox/outbox.property.test.ts',
   'server/outbox/batch/batch.property.test.ts',
 ]

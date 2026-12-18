@@ -6,7 +6,7 @@ import { fc, test } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { TagsSchema } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 
-// Loaded at run time, as write-safety.property.test.ts loads the hub: the hub's imports are extensionless (it builds with
+// Loaded at run time, as write-safety/test-support.ts loads the hub: the hub's imports are extensionless (it builds with
 // `bundler` resolution), so a static import would pull its files into the app's `nodenext` typecheck.
 type SafeParse = { safeParse(v: unknown): { success: true; data: unknown } | { success: false } }
 const HUB_TAGS: string = '../../../hub/packs/ecommerce-shopify/write/ops/tags.ts'
