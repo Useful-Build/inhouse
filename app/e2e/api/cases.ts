@@ -28,6 +28,19 @@ export interface RouteCase {
   passes: number
   /** Other statuses that are right too (the warm-up route while a container deployment is still warming). */
   alsoPasses?: number[]
+  /** A status that is right only when the body says so: `holds` gives why not, or null when it does. */
+  passesWhen?: { status: number; holds: (json: unknown) => string | null }
+}
+
+/**
+ * The test build's database is shared by every api spec, and routines.spec.ts seeds a failed routine run in it on purpose,
+ * so `/api/health` may answer 503 with `routines` red. Any other red signal is still a failure.
+ */
+export function onlyRoutinesRed(json: unknown): string | null {
+  const signals = (json as { signals?: { name: string; ok: boolean }[] } | undefined)?.signals
+  if (!Array.isArray(signals)) return 'the body names no signals'
+  const red = signals.filter(s => !s.ok).map(s => s.name)
+  return red.length > 0 && red.every(n => n === 'routines') ? null : `red: ${red.join(', ') || 'none'}`
 }
 
 const NO_MEMBER = 'm_e2e_nobody'
@@ -58,7 +71,7 @@ const NO_CONNECTION = 'mcp:e2enobody'
 const PEOPLE: Role[] = ['member', 'admin']
 
 export const CASES: Record<string, RouteCase> = {
-  'GET /api/health': { design: d('open', [], ['monitor']), path: '/api/health', passes: 200 },
+  'GET /api/health': { design: d('open', [], ['monitor']), path: '/api/health', passes: 200, passesWhen: { status: 503, holds: onlyRoutinesRed } },
   'GET /api/me': { design: d('baseline', PEOPLE, ['smoke']), path: '/api/me', passes: 200 },
   'GET /api/members': { design: d('baseline', PEOPLE), path: '/api/members', passes: 200 },
   'POST /api/members/invites': { design: d('baseline', ['admin']), path: '/api/members/invites', json: {}, passes: 400 },
