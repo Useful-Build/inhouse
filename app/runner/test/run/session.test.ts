@@ -1808,10 +1808,9 @@ describe("runSession: a new chat's title", () => {
       return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))
     }
     const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
-    const began = Date.now()
+    // Held for the call's own limit (15 s) instead of the grace, the run would end past this test's timeout.
     h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
     await h.done
-    expect(Date.now() - began).toBeLessThan(TITLE_GRACE_MS + 1_500)
     expect(asked).toBe(1)
     expect(h.events().some((e) => e.type === 'title')).toBe(false)
     expect(h.events().at(-1)).toMatchObject({ type: 'finished' })

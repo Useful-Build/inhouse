@@ -17,8 +17,8 @@
 # - grep: Playwright's --grep.
 # - failed_run: the run ID of a failed ci run. Re-runs that run's failures of this project, read from the
 #   .last-run.json files in its playwright-shard-* artifacts, or the test build's: playwright-test-build-api (api, smoke)
-#   or playwright-test-build-real (real-desktop, real-phone) since the test build runs in two legs, playwright-test-build
-#   before that (runs from before targeted.yml have none; artifacts last 7 days). A test-build project whose leg's
+#   or playwright-test-build-real-1 and -real-2 (real-desktop, real-phone; playwright-test-build-real in a two-leg
+#   run), playwright-test-build before that (runs from before targeted.yml have none; artifacts last 7 days). A test-build project whose leg's
 #   artifact is missing fails the run. Playwright gives each repeat its own test ID, so `--last-failed` alone would run each
 #   failure once whatever repeat_each says: the failures are picked with `--last-failed --last-failed-file`, written as
 #   a --test-list, and run from that list.
@@ -259,7 +259,7 @@ jobs:
           github-token: ${{ github.token }}
           # Relative to the workspace: in a container job, runner.temp names the host's path, not the container's.
           path: failed-run
-      # Every .last-run.json in those artifacts (one per quarter or project ci ran), merged: a test ID names its project,
+      # Every .last-run.json in those artifacts (one per shard or project ci ran), merged: a test ID names its project,
       # so another project's IDs match nothing here. Then the failures of this project, picked by Playwright itself
       # (--last-failed --list), become a --test-list for the run below. Fails when none are found or a title can't go
       # into a test list as is.
@@ -274,13 +274,14 @@ jobs:
         run: |
           set -euo pipefail
           dir="$GITHUB_WORKSPACE/failed-run"
-          # A test-build project: its leg's artifact (each artifact downloads into a folder of its name), or the single
-          # artifact of a run from before the split. A leg whose artifact is missing fails here, by name.
+          # A test-build project: its leg's artifact (each artifact downloads into a folder of its name; real-desktop's
+          # two halves are playwright-test-build-real-1 and -real-2, a two-leg run's playwright-test-build-real), or the
+          # single artifact of a run from before the split. A leg whose artifact is missing fails here, by name.
           if [ -n "$LEG" ]; then
             if [ -d "$dir/playwright-test-build" ]; then
               echo "Run $FAILED_RUN is from before the test-build split: reading playwright-test-build."
-            elif [ -d "$dir/playwright-test-build-$LEG" ]; then
-              echo "Reading the $LEG leg's artifact, playwright-test-build-$LEG."
+            elif compgen -G "$dir/playwright-test-build-$LEG*" > /dev/null; then
+              echo "Reading the $LEG leg's artifacts: $(cd "$dir" && echo playwright-test-build-"$LEG"*)."
             else
               echo "::error::Run $FAILED_RUN has no playwright-test-build-$LEG artifact (the $LEG leg's), nor a playwright-test-build one. Found: $(find "$dir" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)"
               exit 1
@@ -340,7 +341,7 @@ jobs:
           E2E_WORKERS: ${{ inputs.workers }}
         run: |
           args=(--project="$PROJECT" --forbid-only --repeat-each="$REPEAT")
-          # ci.yml runs the demo projects with --fully-parallel (its quarters), the others without.
+          # ci.yml runs the demo projects with --fully-parallel (its shards), the others without.
           [ "$KIND" != demo ] || args+=(--fully-parallel)
           if [ -n "$FAILED_RUN" ]; then
             # The specs and grep already narrowed the list.

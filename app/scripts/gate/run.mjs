@@ -2,13 +2,14 @@
 //   node app/scripts/gate/run.mjs --repo <owner/name> --pr <number>
 // .github/workflows/gate.yml runs it from main with GH_TOKEN set to the workflow's read-only token; locally it uses your
 // own `gh` sign-in (a dry run: it only reads). It never checks out or runs the PR's code: the file list, patches,
-// package.json texts, labels, comments, reviews and timeline all come from the API.
+// package.json texts, the test files a declared removal names, labels, comments, reviews and timeline all come from the
+// API, as text.
 // Prints the verdict (and appends it to $GITHUB_STEP_SUMMARY when set). Exit 0: pass. 1: needs Wasim's OK, a reviewer
 // "Gate check:" line, or a fresh approval. 2: a crash or a usage error (the workflow fails on it too).
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
-import { APPROVAL_LABEL, approvedHead, classify, isTrusted, notes, permissionCanSpeak, report, whyNotInPr } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, isTrusted, notes, permissionCanSpeak, renameSourcePaths, report, whyNotInPr } from './lanes.mjs'
 
 /** GitHub caps a PR's file list at 3000 and a comparison's at 300. */
 const COMPARE_FILE_CAP = 300
@@ -83,6 +84,11 @@ function withPackageTexts(repo, files, beforeRef, afterRef) {
   })
 }
 
+/** Each test file the PR's declared removals name, at the merge base and the head (lanes.mjs pairs pure renames). */
+function removalSources(repo, files, beforeRef, afterRef) {
+  return Object.fromEntries(renameSourcePaths(files).map(p => [p, { before: textAt(repo, p, beforeRef), after: textAt(repo, p, afterRef) }]))
+}
+
 /** The files changed between two commits (three-dot, as GitHub's compare), with package.json texts; or a problem. */
 function filesBetween(repo, from, to) {
   const cmp = get(`repos/${repo}/compare/${from}...${to}`)
@@ -125,7 +131,8 @@ function main() {
   const comments = withPermissionTrust(repo, notes(getAll(`repos/${repo}/issues/${pr}/comments?per_page=100`), getAll(`repos/${repo}/pulls/${pr}/reviews?per_page=100`)))
   const { approvedSha, ...record } = labels.includes(APPROVAL_LABEL) ? approval(repo, pr, prData, comments) : {}
 
-  const result = classify({ files, labels, comments, incomplete, ...record })
+  const sources = removalSources(repo, listed, mergeBase, head)
+  const result = classify({ files, labels, comments, incomplete, sources, ...record })
   const text = report(result, { pr, head, approvedSha })
   // The report holds the PR's file names: stop the runner reading workflow commands from it while it prints.
   const resume = randomUUID()

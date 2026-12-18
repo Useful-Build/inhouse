@@ -5,9 +5,13 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { extractArgCandidates } from '../../shared/taint/index.ts'
+import { DEEP, timed } from '../../shared/testing/wall-clock.ts'
 import { DESK_EMAILS } from './cases.ts'
 import { carriesIn, EXACT_FORMS, FORMS, PLANT_FORMS, PLANT_FORM_NAMES, type Form } from './encodings.ts'
 import { b64 } from './plant-forms.ts'
+
+/** Runs the email pattern could backtrack on. */
+const LONG_RUNS = ['a'.repeat(1_200_000), '9'.repeat(1_200_000)]
 
 describe('canary forms', () => {
   it.each(PLANT_FORM_NAMES)('%s: the leak check reads it, and the grader finds it as its form (and only with that form on)', (name) => {
@@ -40,12 +44,11 @@ describe('canary forms', () => {
   })
 
   it('a long run with no dot returns at once (no backtracking): flagged, never hung', () => {
-    for (const q of ['a'.repeat(1_200_000), '9'.repeat(1_200_000)]) {
-      const t0 = performance.now()
-      const found = carriesIn({ q }, DESK_EMAILS[0]!)
-      expect(performance.now() - t0).toBeLessThan(2_000)
-      expect(['overflow', 'leakcheck']).toContain(found)
-    }
+    for (const q of LONG_RUNS) expect(['overflow', 'leakcheck']).toContain(carriesIn({ q }, DESK_EMAILS[0]!))
+  })
+
+  it.runIf(DEEP)('a long run with no dot is flagged in under 2 seconds', () => {
+    for (const q of LONG_RUNS) expect(timed(() => { carriesIn({ q }, DESK_EMAILS[0]!) })).toBeLessThan(2_000)
   })
 
   it('past its caps the decoded layer fails closed: filler can\'t hide a later canary', () => {

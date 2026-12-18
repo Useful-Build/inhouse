@@ -14,9 +14,9 @@
 //      `sample-data` or `@sample` reference, and the mock module (`agent/mock`), in e2e/ outside e2e/support/. Specs read
 //      names and seed or read back state through `fx` (e2e/support/fx.ts). A literal guard, not a wall (see the rule's
 //      code); build-support/check-app-rules.test.ts runs it on the probes in scripts/check-app-rules-probes/.
-//   5. wall-clock reads in unit tests: `performance.now()`, or an elapsed time taken from `Date.now()`
-//      (`Date.now() - started`, where `started` was set from `Date.now()`), in a test file or a `testing/` folder under
-//      shared/, server/, hub/ or src/. A CI runner is slower and busier than a laptop, so a limit in milliseconds fails
+//   5. wall-clock reads in unit tests: `performance.now()`, `process.hrtime`, or an elapsed time taken from `Date.now()`
+//      (`Date.now() - started` or `ended - started`, where each name was set from `Date.now()`), in a test file or a
+//      `testing/` folder of any suite (UNIT_DIRS below: the app's, the hub's, the runner's, the evals'). A CI runner is slower and busier than a laptop, so a limit in milliseconds fails
 //      there on code that hasn't changed: hold the work as a count, or time it in the deep tier through
 //      shared/testing/wall-clock.ts. A timestamp (`nowMs: Date.now()`) and fake time (`vi.setSystemTime`) are fine.
 //      Exceptions are the `wallClock` list in the allow file, each with a reason.
@@ -249,18 +249,18 @@ if (existsSync(e2eDir)) for (const file of walk(e2eDir)) {
 }
 
 // ---------- wall-clock reads in unit tests ----------
-// A literal guard, not a proof: it finds `performance.now(` and `Date.now() - <a name set from Date.now()>`. Known gaps:
-// two stored reads subtracted (`t1 - t0`), `new Date().getTime()`, `process.hrtime`, `Date.now() - this.start`, and a
-// deadline compare (`Date.now() < t0 + n`). An allow-list entry exempts its whole file.
-// The folder holding shared/, server/, hub/ and src/: this app, plus a probe folder read as part of it when the probe
+// A literal guard, not a proof: it finds `performance.now(`, `process.hrtime`, and `Date.now()` or a name set from it
+// minus another such name. Known gaps: `new Date().getTime()`, `Date.now() - this.start`, and a deadline compare
+// (`Date.now() < t0 + n`). An allow-list entry exempts its whole file.
+// The folder holding the suites' folders: this app, plus a probe folder read as part of it when the probe
 // test names one (so the allow list's entries still exist).
 const unitRoot = new URL('../', import.meta.url).pathname
 const unitRoots = [unitRoot, ...(process.argv[4] ? [process.argv[4].replace(/\/?$/, '/')] : [])]
-const UNIT_DIRS = ['shared', 'server', 'hub', 'src']
+const UNIT_DIRS = ['shared', 'server', 'hub', 'src', 'runner', 'evals', 'ops', 'scripts', 'build-support', 'e2e/support', 'connector-kit', 'test']
 const ALLOWED_CLOCK = new Map((allow.wallClock ?? []).map(e => [e.path, 0]))
 for (const e of allow.wallClock ?? []) if (!e.reason?.trim()) problems.push(`check-app-rules.allow.json: ${e.path} has no reason`)
 const walkAll = d => readdirSync(d, { withFileTypes: true }).flatMap(e =>
-  e.name === 'node_modules' ? [] : e.isDirectory() ? walkAll(join(d, e.name)) : /\.(?:tsx?|mjs)$/.test(e.name) ? [join(d, e.name)] : [])
+  e.name === 'node_modules' || e.name === 'check-app-rules-probes' ? [] : e.isDirectory() ? walkAll(join(d, e.name)) : /\.(?:tsx?|mjs)$/.test(e.name) ? [join(d, e.name)] : [])
 /** Every regex metacharacter escaped, the backslash first among them. */
 const escapeRegExp = s => s.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')
 const isTestCode = rel => /\.test\.(?:tsx?|mjs)$/.test(rel) || /(?:^|\/)testing\//.test(rel)
@@ -273,11 +273,12 @@ for (const base of unitRoots) for (const dir of UNIT_DIRS) {
     const text = readFileSync(file, 'utf8'), code = stripComments(text, true), lines = text.split('\n')
     const found = new Set()
     const lineOf = i => code.slice(0, i).split('\n').length
-    for (const m of code.matchAll(/\bperformance\s*\.\s*now\s*\(/g)) found.add(lineOf(m.index))
-    // An elapsed time: `Date.now() - name`, where `name` was set from `Date.now()` in the same file.
+    for (const m of code.matchAll(/\bperformance\s*\.\s*now\s*\(|\bprocess\s*\.\s*hrtime\b/g)) found.add(lineOf(m.index))
+    // An elapsed time: `Date.now() - name` or `other - name`, where each name was set from `Date.now()` in the same file.
     const starts = new Set([...code.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*Date\s*\.\s*now\s*\(\s*\)/g)].map(m => m[1]))
-    for (const name of starts) {
-      for (const m of code.matchAll(new RegExp(`\\bDate\\s*\\.\\s*now\\s*\\(\\s*\\)\\s*-\\s*${escapeRegExp(name)}\\b`, 'g'))) found.add(lineOf(m.index))
+    if (starts.size) {
+      const names = [...starts].map(escapeRegExp).join('|')
+      for (const m of code.matchAll(new RegExp(`(?:\\bDate\\s*\\.\\s*now\\s*\\(\\s*\\)|(?<![\\w$.])(?:${names}))\\s*-\\s*(?:${names})(?![\\w$])`, 'g'))) found.add(lineOf(m.index))
     }
     if (ALLOWED_CLOCK.has(rel)) { ALLOWED_CLOCK.set(rel, found.size); continue }
     for (const ln of [...found].sort((a, b) => a - b)) clock.push(`${rel}:${ln}  ${lines[ln - 1].trim()}`)
