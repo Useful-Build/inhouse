@@ -76,10 +76,13 @@ test('Check-back: the first answer says when it will look again; about 2 minutes
 
 test("Check-back: the person's new message before it's due cancels it, so the result never shows twice", async ({ page }) => {
   const field = await askForTheVideo(page)
+  const answersOf = () => log(page).locator('[data-chat-msg][data-answer]').count()
+  const before = await answersOf()
   await field.fill('Thanks')
   await page.keyboard.press('Enter')
-  await advanceUntil(page, async () => (await mine(page).filter({ hasText: 'Thanks' }).count()) > 0 && (await log(page).getAttribute('aria-busy')) !== 'true', 200, 'the reply to Thanks ends')
-  const answers = await log(page).locator('[data-chat-msg][data-answer]').count()
+  // Its reply has shown and ended (the chat isn't busy while a message only waits to start, so the reply's row counts too).
+  await advanceUntil(page, async () => (await answersOf()) > before && (await log(page).getAttribute('aria-busy')) !== 'true', 200, 'the reply to Thanks ends')
+  const answers = await answersOf()
   // Well past the time it was due.
   await page.clock.fastForward(DUE_MS + 60_000)
   // Time for a turn it had opened to answer.
