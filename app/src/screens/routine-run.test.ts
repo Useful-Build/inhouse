@@ -5,7 +5,8 @@ import { describe, expect, test } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../shared/testing/prop-runs'
 import type { MessagePart, StoredMessage } from '../agent/types'
-import { QUOTE_MAX, reportParts, reportQuote } from './routine-run'
+import { checkReport } from '../../shared/check-report'
+import { QUOTE_MAX, reportParts, reportQuote, withNewestPage } from './routine-run'
 
 const at = { iso: new Date(0).toISOString(), ms: 0 }
 const where = (pos: number) => ({ turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos, at })
@@ -18,7 +19,45 @@ describe('reportParts', () => {
   })
 })
 
+describe('withNewestPage', () => {
+  test("the newest page as it is now, a message replaced by its id, and the older pages read so far kept", () => {
+    const running: StoredMessage = { ...agentSaid(1, 'This check is still running.'), id: 'rc_x.report' }
+    const report: StoredMessage = { ...agentSaid(1, 'I checked Shopify. Nothing needs you today.'), id: 'rc_x.report' }
+    const older = agentSaid(0, 'from an older page')
+    const merged = withNewestPage({ messages: [running, prompt, older], next: 'older-cursor' }, { messages: [report, prompt], next: 'first-cursor' }, 'rc_x')
+    expect(merged.messages.map(m => m.id)).toEqual(['rc_x.report', 'u0', 'a0'])
+    // The older pages stay, so the cursor is still theirs.
+    expect(merged.next).toBe('older-cursor')
+    expect(reportParts(merged.messages).map(p => (p.part.type === 'text' ? p.part.text : ''))).toEqual(['from an older page', 'I checked Shopify. Nothing needs you today.'])
+  })
+  test('a new page that shares nothing with what was read stands alone with its own cursor: no hole "Show earlier" can\'t fill', () => {
+    const read = { messages: [agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }
+    const newest = { messages: [agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
+    expect(withNewestPage(read, newest, 'rc_x')).toEqual(newest)
+    // A store check's report rides on every newest page under the same id: it is no sign the pages meet. A run opened
+    // while it ran, then read again once it wrote past a page, still stands alone.
+    const running = { ...agentSaid(3, 'This check is still running.'), id: 'rc_x.report' }
+    const ended = { messages: [{ ...agentSaid(61, 'I checked Shopify.'), id: 'rc_x.report' }, agentSaid(60, 'sixty'), agentSaid(59, 'fifty-nine')], next: 'below-59' }
+    expect(withNewestPage({ messages: [running, agentSaid(2, 'two'), agentSaid(1, 'one'), prompt], next: null }, ended, 'rc_x')).toEqual(ended)
+    // Only this run's own report: any other message, whatever its id, still says the pages meet.
+    const lookalike = { ...agentSaid(60, 'sixty'), id: 'rc_other.report' }
+    expect(withNewestPage({ messages: [lookalike, prompt], next: null }, { messages: [lookalike], next: 'below-60' }, 'rc_x').next).toBeNull()
+    // Nothing read yet is the same case.
+    expect(withNewestPage({ messages: [], next: null }, newest, 'rc_x')).toEqual(newest)
+  })
+})
+
 describe('reportQuote', () => {
+  test("a store check's fullest report still fits a quote, cut at a word", () => {
+    const cards = Array.from({ length: 15 }, (_, i) => ({ title: `${i} ${'t'.repeat(117)}`, sub: 'sub words '.repeat(20).trim(), next: 'next words '.repeat(12).trim() }))
+    const text = checkReport({ state: 'result', cards, checked: ['Shopify', 'Stripe'], unread: ['refunds'] })
+    expect(text.length).toBeGreaterThan(QUOTE_MAX)
+    const q = reportQuote([{ part: { type: 'text', text } }])
+    expect(q.length).toBeLessThanOrEqual(QUOTE_MAX)
+    expect(q.endsWith('…')).toBe(true)
+    expect(text.startsWith(q.slice(0, -1))).toBe(true)
+  })
+
   test('the text parts joined, a table left out, and nothing when the run wrote no words', () => {
     const table = { part: { type: 'table', table: { title: 'Stock', summary: '1 low', rows: [] } } as unknown as MessagePart }
     expect(reportQuote([...reportParts([agentSaid(1, ' Two items are low. '), agentSaid(2, 'Reorder the pack.')]), table])).toBe('Two items are low.\n\nReorder the pack.')

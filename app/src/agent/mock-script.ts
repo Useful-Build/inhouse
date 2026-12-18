@@ -8,6 +8,7 @@ import { ASK_FINDING_PREFIX } from '../state/today'
 import { display } from '../state/display'
 import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
+import { pendingDelete } from './mock-pending-question'
 import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
 import { isFirstDayScenario, isNoData } from './types'
@@ -679,6 +680,24 @@ export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.
 /** A question about how the product works ("How do I delete a file from the Library?"), not a request to use a file. */
 const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|can)|what\s+happens|can\s+i|is\s+there\s+a\s+way)\b.{0,40}\b(?:delete|remove|rename|upload|add|move|share|download|find|replace|organi[sz]e)\b/i
 
+/** A request to delete a file from the Library ("delete the price list from the Library"), not a question about how to. */
+export const isLibraryDeleteAsk = (q: string): boolean => /\b(?:delete|remove|bin|trash)\b/i.test(q) && /\blibrary\b/i.test(q) && !HOW_TO_ASK.test(q)
+const DELETE_LEAD = "I found the price list in the Library. Confirm below and I'll delete it."
+
+/**
+ * Asked to delete a Library file, the agent finds it and asks with a delete card (the product's library_delete): the
+ * sample price list while it is in the demo's Library. Once it isn't there (deleted, or a scenario with no data), the
+ * words library_search finding nothing gets. Null when `q` isn't a delete ask, or in a scenario that has the file but
+ * doesn't show the agent's questions (they live with the demo's actions, in Normal): an ordinary off-script ask there.
+ */
+export function libraryDeleteScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string): Script | null {
+  const none = isNoData(h.demo.scenario)
+  if (!isLibraryDeleteAsk(q) || (h.demo.scenario !== 'Normal' && !none)) return null
+  const base = { thinking: ['mcp__inhouse__library_search'], delayMs: 900, trace: h.k.traceKey('generic') }
+  if (none || h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return { ...base, parts: [{ type: 'text', text: "I couldn't find that file in the Library, so there's nothing to delete." }] }
+  return { ...base, thinking: [...base.thinking, 'mcp__inhouse__library_delete'], parts: [{ type: 'text', text: DELETE_LEAD }, { type: 'question', questionId: pendingDelete([SAMPLE_PRICE_LIST]) }] }
+}
+
 /**
  * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
  * once it isn't, what the agent says when library_search finds nothing. Null when `q` isn't a Library ask.
@@ -874,8 +893,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes.map(note) } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (the
-  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
-  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
+  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words. A delete
+  // ask comes before it and never takes its reply: "delete the price list file from the Library" is a Library ask too.
+  const scripted = libraryDeleteScript(h, q) ?? (isLibraryDeleteAsk(q) ? null : libraryScript(h, q, () => plain('price list|uploaded|library', /./))) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
     ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script: what the agent can't answer from the tools, then the suggested questions as chips.

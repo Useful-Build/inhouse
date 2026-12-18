@@ -59,16 +59,18 @@ const SCENE = TodaySceneSchema.shape
  * nothing to show when it is missing: a tab on this build reading a server from before them (a rollback) still opens Today.
  * A receipt row of a kind this build doesn't know is left out, and the picks read as `PicksReadSchema` says.
  */
+const OffToolsRead = z.array(z.object(SCENE.offTools.unwrap().element.shape)).optional()
 const TodaySceneRead = {
   handled: z.array(z.object({ item: SCENE.handled.element.shape.item, aside: TodayAsideReadSchema })).default([]),
   previous: SCENE.previous.default([]),
-  progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)) }).nullable().default(null),
+  progress: z.object({ ...TodayProgressSchema.shape, sources: z.array(z.object(TodayProgressSourceSchema.shape)), offTools: OffToolsRead }).nullable().default(null),
   receipt: z.array(z.object({ ...TodayReceiptRowSchema.shape, key: z.string() }))
     .transform(rows => rows.filter((r): r is TodayReceiptRow => isKindKey(r.key))).nullable().default(null),
   skippedTool: SCENE.skippedTool.default(null),
   // A reason a newer server adds reads as the plain one: the tool wasn't read.
   skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
-  stoppedMeta: z.object(SCENE.stoppedMeta.unwrap().unwrap().shape).nullable().optional(),
+  offTools: OffToolsRead,
+  stoppedMeta: z.object({ ...SCENE.stoppedMeta.unwrap().unwrap().shape, offTools: OffToolsRead }).nullable().optional(),
   picks: PicksReadSchema.nullable().default(null),
 }
 

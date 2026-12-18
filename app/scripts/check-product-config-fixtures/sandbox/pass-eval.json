@@ -49,7 +49,7 @@
 			"class_name": "Runner",
 			"name": "inhouse-sbx-eval",
 			"image": "registry.cloudflare.com/0123456789abcdef0123456789abcdef/inhouse-sbx-eval:sha-0a1b2c3",
-			"max_instances": 2
+			"max_instances": 6
 		}
 	],
 	"routes": [

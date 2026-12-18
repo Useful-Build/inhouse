@@ -6,6 +6,7 @@ import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
+import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -34,7 +35,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 23 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find` and the two Library tools); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 24 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find` and the three Library tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -43,7 +44,7 @@ export const INHOUSE_TOOL_NAMES = [
   'history_search', 'history_read',
   'notification_send', 'member_find',
   'skill_save',
-  'library_search', 'library_get',
+  'library_search', 'library_get', 'library_delete',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -60,6 +61,9 @@ export interface ToolDeps {
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
   // check_back's hop to the turn's BrandAgent, which owns the chat's one check-back. Absent: the tool says it isn't available.
   checkBack?: (scope: ToolScope, ask: CheckBackAsk) => Promise<CheckBackAnswer>
+  // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
+  // Absent: that change throws.
+  checkOff?: CheckOffDoor
 }
 
 /**

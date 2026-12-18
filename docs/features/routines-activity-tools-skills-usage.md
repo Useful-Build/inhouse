@@ -64,7 +64,7 @@ Routines: details and actions
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids, summary and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary, report and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
@@ -76,6 +76,115 @@ Routines: details and actions
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
+
+Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17)
+  Path:     Routines > the built-in check > "Reads"; `PUT /api/settings/brand/t:check_off` (route 10); the store
+            check's next slot; Today's receipt; the Routines row
+  Selector: the sheet's `data-check-reads` section: its button "Reads" (`aria-expanded`, `aria-controls`; the
+            note `data-check-reads-off` when a tool is off); opened, the list named "Tools this check reads", one
+            `data-check-read=<tool>` row each (`data-read` on or off) with the switch "Read <Tool> in this check";
+            Today's clear-day receipt:
+            `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for this check"); the store
+            check's Routines row logos
+  Expected: an Admin can leave connected tools out of the built-in store check without pausing them for tasks: the
+            brand setting `t:check_off` holds the tools' names joined by a newline (`stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; unset, empty or a reset means the check reads everything), only
+            an Admin can change it (a Member's write is 403), and Shopify can't be named (400): the check is the
+            store's, and a check without it would clear the store's figures; each slot keeps the tools switched off
+            when it was made (`submit_json.toolsOff`, a scheduled slot and a Run now alike), and before its first
+            submit the tick reads the hub's connections once and adds every brand connection of those tools (never
+            a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
+            turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
+            says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
+            out, holds the slot back (three tries, then refused) and never starts the turn with the tools
+            readable; the hub is asked only for a slot that may still run, so one already late, switched off or
+            deleted closes as missed or skipped even while the hub is down; the
+            run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
+            cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
+            skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run
+            left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
+            off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
+            tool the brand still has connected (a person's own connection doesn't count) as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
+            the shown run's slot), the running check's rows leave out the tools that run left out (its own `progress.offTools`)
+            and a person's own connection, which the check never reads, and the run's report says "Stripe is
+            switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
+            before; the Routines row's logos and count leave out the tools switched off now, and Today's "read your
+            tools" lines the tools the shown run left out (a switch flipped since changes the next run, not the words
+            about the last one), and both count what the check reads: the built-in store plus each brand-wide connection by
+            address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
+            connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
+            off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
+            read" row and its ring's total leave out the tools that run left out (`stoppedMeta.offTools`) and a person's own connection (the tool it failed on, and one
+            it had read, still show); the built-in check's sheet has a "Reads" section between its buttons and Last runs,
+            folded to one line each time the routine's view shows (never remembered; coming back from a run folds
+            it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
+            logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
+            "1 off" or "2 off" only when a switch is off (it counts the switches alone, so it can't disagree with
+            the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
+            (opened, the logos step out since the rows say the same); the list:
+            the store first, saying "Always read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
+            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch (a row for each tool the check reads, so the logos on the routine's row, plus the connected ones
+            switched off, which the row no longer counts); switching one saves the whole set at once (tools already off stay off, connected or not; none
+            left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
+            check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
+            rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
+            tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
+            at once and drops every check that needs the tool, its skipped row and its "couldn't read" status card, and
+            its newest run's report leaves it out of "I checked" and "I couldn't read" and says "<Tool> is switched
+            off for this check." (the demo has no next run to wait for); in the demo only a tool on the sample Tools
+            page counts as connected, so switching off one the scene names but the page doesn't (Quiet day's
+            Klaviyo) changes nothing, in the receipt and the report alike; a tool counts as read only when the check has kinds for it (`KIND_TOOLS`, the list the
+            server's check goes by; `settings-table.ts` pins the switchable ones to it), so a connected built-in tool
+            with none, like the demo's Amazon, Xero and Meta Ads, is on the Tools page for tasks and never in the
+            row, the folded line, the list, Today's lines or a run's report
+  Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
+            names its region, its logos are the row's, the opened list has a row for each of them and none for Amazon, Xero
+            or Meta Ads, an Admin switches Gorgias off and the folded line says "1 off"
+            and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a
+            Member opens the same line and only reads the list), e2e/today-scenes.spec.ts (a clear day with Gorgias off: the "Off for
+            this check" row after the tools read, 16 checks across 5 tools), e2e/states.ts `act-routine-reads`
+            (folded), `act-routine-reads-open` and `act-quiet-day-off` (visual baselines in light and dark, and the
+            a11y scan, for each),
+            src/state/today-day.test.ts (the rows and their order; a built-in tool with no kinds is never read nor listed,
+            a property over any set of connected built-ins; a property: a switch changes its own tool only and always
+            saves a value the setting takes), src/agent/mock.routine-runs.test.ts (the demo's reports never name a
+            tool the check has no kinds for; a tool off leaves the newest report, the receipt and the skipped row),
+            src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
+            refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
+            the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
+            server/routines/tools-off.test.ts (the slot's list, the same list across a re-submit, a hub that can't
+            answer, a Run now, a team routine, and the BrandAgent's turn and grant carrying it),
+            hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
+            server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
+            skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
+            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, on Tools data in the shape
+            route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
+            check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
+  Gaps:     the demo's Today still counts the Amazon payout card (the Amazon payout check's find, which cites Amazon
+            and Xero) among the six things the morning check "found"; the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
+            connect; the phone layout has no baseline (frozen)
+
+Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)
+  Path:     a chat -> "stop reading Stripe in the store check" -> `routine_list`, then `routine_update` with
+            `tools_off` or `tools_on` on the built-in check
+  Selector: none of its own (the answer is the agent's words; Today's receipt and the Routines row show the result)
+  Expected: `routine_update` takes `tools_off` and `tools_on` (each a list of `stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; never Shopify) for the built-in store check only, in a call of
+            its own (with a schedule, instruction or on/off field it is refused and neither lands; so is a tool named
+            twice); the named tools are taken into or out of `t:check_off` and every other tool stays as it was; the
+            write goes through the settings store route 10 uses, so the same statement refuses a writer who isn't an
+            active Admin and the same `setting.changed` line is written, and the tools are handed a door to this one
+            setting only, never the settings store; a Member's ask changes nothing and the agent tells them an admin
+            is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
+            turn or a routine's run, and never for another routine; a switch another Admin made between the read and
+            the write is a conflict and theirs stands; the check goes by the new set from its next slot
+  Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
+            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, a
+            repeated name, the input's names, the conflict, the server handing the door on, the door's two calls),
+            server/outbox/boundary.test.ts (the real egress deps reach the setting), server/freeze/tools.test.ts
+            (the description, the input and the refusals' words), evals/cases.ts T17
+  Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
+            no effect until it connects); `routine_list` doesn't say which tools are off; no demo script for it
 
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
@@ -92,7 +201,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
             included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
             line in the report opens its steps only for whom route 33 shows them (else it's plain words);
-            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
+            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
+            opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
+            earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
             is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
@@ -107,7 +218,23 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a
             viewer who may read that run; every run's end keeps its duration; the store check and other pack routines
             keep their own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
-            the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
+            the built-in check's run always opens with a report: its turn answers with Today's cards (a structured
+            result), so its chat holds no report of its own, and the run's end writes one in fixed words from what it
+            stored (`routine_slots.report_text`, shared/check-report.ts): "I checked Shopify and Stripe and found 3
+            things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
+            tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
+            figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
+            "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
+            finished, so nothing from it was saved.", with the source it was reading; a result that couldn't be used; no
+            store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
+            words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
+            search finds it); a check that ended before reports were kept gets the same words at read time from its
+            summary, failure and step ("This check ran before reports listed each card, so they aren't listed here."),
+            a check still going reads "This check is still running. Its report shows here when it finishes." and the
+            open run reads its newest page again when Routines change, so the report shows once it ends; a card's own
+            words print as plain text in the report, never as markdown;
+            the demo's sample runs each carry the report they wrote (a morning check's is worded by the same function
+            from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
             can read neither the open question nor how it ended); a run's saved picture has no Open and enlarges inline
@@ -117,16 +244,24 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
-  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/api/routine-run-report.test.ts (the
+            check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
+            a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
+            shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
+            server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
+            server/migrations/0915.test.ts, server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175)
+            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
+            per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
+            and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
-            by run); a run older than the 20 Last runs opens without its meta line
+            by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
+            were kept says how many cards it found, not which
 
 Routines: links to a routine and a run (Wave 4)
   Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",

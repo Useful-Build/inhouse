@@ -47,6 +47,8 @@ export interface McpDeps {
   routineCard?: ToolDeps['routineCard']
   /** check_back's hop to the BrandAgent, passed on to the tool as it is. */
   checkBack?: ToolDeps['checkBack']
+  /** The store check's tools setting, passed on to the routine tools as it is. */
+  checkOff?: ToolDeps['checkOff']
   /**
    * The sockets' live notice (BrandAgent `listsChanged`): a tool's declared `changes` after a call that succeeded, the
    * person lists to the run's person only. Absent: no notice (unit tests, the test build's fakes hook).
@@ -162,7 +164,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
         // Each tool call in a span: the tool and whether it answered or refused (a refusal the model reads is the tool doing
         // its job; a throw is the error).
         result = await withSpan('inhouse.tool', { 'inhouse.turn_id': scope.turnId, 'inhouse.request_id': call.requestId, 'inhouse.tool': name as string }, async span => {
-          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}), ...(deps.checkBack ? { checkBack: deps.checkBack } : {}) })
+          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}), ...(deps.checkBack ? { checkBack: deps.checkBack } : {}), ...(deps.checkOff ? { checkOff: deps.checkOff } : {}) })
           markOutcome(span, r.isError === true ? 'tool_error' : 'ok', false)
           return r
         })

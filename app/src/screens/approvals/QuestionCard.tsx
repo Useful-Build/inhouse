@@ -2,8 +2,9 @@
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
 // the card says so. Kept but not delivered (503): the same answer can be sent again. A live notice that Approvals changed
 // reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
-// A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options. A card of
-// several questions asks them one at a time ("Question 2 of 3", Back) and sends every answer together after the last.
+// A connect card (`q.connect`, the agent's connect proposal) draws ConnectBody.tsx in place of its two options, and a
+// Library delete card (`q.libraryDelete`) LibraryDeleteBody.tsx. A card of several questions asks them one at a time
+// ("Question 2 of 3", Back) and sends every answer together after the last.
 import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -13,6 +14,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, LogoTile } from '../../ui'
 import { ConnectBody } from './ConnectBody'
+import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { questionOutcome } from './question-words'
@@ -99,6 +101,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
 
   const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
   const connect = q.connect ?? null
+  const libraryDelete = q.libraryDelete ?? null
   // An address card's own words are the agent's reason, shown in its body: its heading says only where the tool is.
   const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)}?` : open ? steps[step]!.question : q.question
   const ofN = open && steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
@@ -109,7 +112,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
           ? <span aria-hidden="true"><LogoTile k={connect.catalogKey} size="md" /></span>
           : (
             <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
-              <Icon name={connect !== null ? 'link' : 'forum'} size={20} />
+              <Icon name={connect !== null ? 'link' : libraryDelete !== null ? 'delete' : 'forum'} size={20} />
             </span>
           )}
         <div className="min-w-0 flex-1">
@@ -124,7 +127,8 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
         )}
       </div>
       {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
-      {open && connect === null && (
+      {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
+      {open && connect === null && libraryDelete === null && (
         <div className="mt-3 flex flex-wrap gap-2">
           {steps[step]!.options.map(o => (
             <Button key={o} variant="soft" disabled={busy !== null || held} onClick={() => pickStep(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
