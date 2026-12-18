@@ -184,12 +184,16 @@ function ciJobs() {
   return jobs
 }
 
-// A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one);
-// a new job the proof skips but FULL_JOBS doesn't name would let a run that skipped it count as a whole-suite pass.
-test('FULL_JOBS names ci.yml jobs, every job a proof skips among them', () => {
-  const jobs = ciJobs()
-  expect(jobs.length).toBeGreaterThan(10)
-  const names = jobs.map(j => j.name)
+// A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one).
+test('every FULL_JOBS name is a job in ci.yml', () => {
+  const names = ciJobs().map(j => j.name)
+  expect(names.length).toBeGreaterThan(10)
   for (const name of FULL_JOBS) expect(names, name).toContain(name)
-  for (const j of jobs.filter(j => j.gated)) expect(FULL_JOBS, j.name).toContain(j.name)
+})
+
+// A new job the proof skips but FULL_JOBS doesn't name would let a run that skipped it count as a whole-suite pass.
+test('every job a proof skips is in FULL_JOBS', () => {
+  const gated = ciJobs().filter(j => j.gated)
+  expect(gated.length).toBeGreaterThan(5)
+  for (const j of gated) expect(FULL_JOBS, j.name).toContain(j.name)
 })
