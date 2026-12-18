@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Every test id a checkout collects, without running a test (codebase health round, PR-7: ci.yml's inventory job runs
-// it on the base and on the head, then `test-inventory.mjs removed` compares the two). Writes test-inventory/1 files
-// into <out>:
+// Every test id a checkout collects, without running a test. ci.yml's inventory-lists job runs it on the head, and on the
+// base when no earlier run has the base's ids; its inventory job then compares the two (`test-inventory.mjs removed`).
+// Writes test-inventory/1 files into <out>:
 //   - vitest.json: app/'s Vitest projects (node, server), from scripts/vitest-collect.mjs: every file loaded in its
 //     project's pool as a run loads it, no test run, so `.each`/`.for` rows, tests made in a loop and skipIf/runIf
-//     tests are each their own id (the ids the unit job's run reports);
+//     tests are each their own id (the ids the unit shards' runs report). --without-unit leaves this file out: in CI
+//     the head's is written from those reports, so no file is loaded a second time;
 //   - playwright.json: every Playwright project ci.yml runs (the demo, visual, a11y and engine projects, product, api,
 //     real-desktop, smoke), from `playwright test --list` with the env ci.yml's jobs set. The product and test-build
 //     projects refuse to load without their builds, which --list never serves, so an empty placeholder stands in for
@@ -12,7 +13,7 @@
 //   - hub.json and runner.json: the hub's and the runner's own Vitest projects, the same way, with their own installs
 //     (app/hub and app/runner each need `npm ci` first).
 // Paths are relative to app/. Fails loud: a command that fails, or a list that names no test, stops it (exit 1).
-// Usage, from anywhere: node scripts/test-ids.mjs <app dir> <out dir>
+// Usage, from anywhere: node scripts/test-ids.mjs <app dir> <out dir> [--without-unit]
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -66,11 +67,11 @@ function playwrightIds(app, out) {
   }
 }
 
-export function main([appDir, outDir]) {
-  if (!appDir || !outDir) throw new Error('usage: test-ids.mjs <app dir> <out dir>')
+export function main([appDir, outDir, flag, ...rest]) {
+  if (!appDir || !outDir || (flag !== undefined && flag !== '--without-unit') || rest.length) throw new Error('usage: test-ids.mjs <app dir> <out dir> [--without-unit]')
   const app = path.resolve(appDir), out = path.resolve(outDir)
   mkdirSync(out, { recursive: true })
-  vitestIds(app, app, out, 'vitest.json')
+  if (!flag) vitestIds(app, app, out, 'vitest.json')
   playwrightIds(app, out)
   vitestIds(path.join(app, 'hub'), app, out, 'hub.json', 'hub')
   vitestIds(path.join(app, 'runner'), app, out, 'runner.json', 'runner')

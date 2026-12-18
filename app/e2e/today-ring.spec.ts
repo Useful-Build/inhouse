@@ -81,7 +81,7 @@ for (const theme of ['dark', 'light'] as const) {
     expect(Math.round(card.height)).toBe(388)
     const main = (await page.getByRole('main').boundingBox())!
     expect(Math.abs(card.x + card.width / 2 - (main.x + main.width / 2))).toBeLessThan(1)
-    expect(Math.round((await stage(page).boundingBox())!.height)).toBe(452)
+    await expect.poll(async () => Math.round((await stage(page).boundingBox())?.height ?? -1)).toBe(452)
     for (const side of await page.locator('main [data-finding]:not([data-front])').all()) await expect(side).toHaveAttribute('aria-hidden', 'true')
     for (const b of await page.locator('main [data-finding]:not([data-front]) button').all()) await expect(b).toHaveAttribute('tabindex', '-1')
 
@@ -93,7 +93,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
 
     // Nothing overlaps: the header over the card, the dock over the composer.
-    expect((await box(page, '[data-today-header]')).y + (await box(page, '[data-today-header]')).height).toBeLessThanOrEqual(card.y)
+    await expect.poll(async () => (await box(page, '[data-today-header]')).y + (await box(page, '[data-today-header]')).height).toBeLessThanOrEqual(card.y)
     const actions = await dock(page).boundingBox()
     expect(actions!.y + actions!.height).toBeLessThanOrEqual((await composer(page).boundingBox())!.y)
     await shot(page, `today-ring-${theme}`)
@@ -219,7 +219,7 @@ test('Ask Inhouse attaches the card to the composer and the ring makes room; not
   // The ring lifts and shrinks a little, the line under it folds away, and nothing overlaps the open composer.
   await atRest(page)
   expect(await stage(page).evaluate(el => getComputedStyle(el.parentElement!).scale)).toBe('0.94')
-  expect(Math.round((await hint(page).boundingBox())!.height)).toBe(0)
+  await expect.poll(async () => Math.round((await hint(page).boundingBox())?.height ?? -1)).toBe(0)
   const actions = (await dock(page).boundingBox())!
   expect(actions.y + actions.height).toBeLessThanOrEqual((await composer(page).boundingBox())!.y)
   await shot(page, 'today-ring-ask')

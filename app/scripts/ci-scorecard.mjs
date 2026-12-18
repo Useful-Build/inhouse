@@ -27,14 +27,21 @@
 //       not passed yet, or unknown PR head (no run of the PR before the group). With --write-issues (the scheduled job
 //       only), one open issue per test that failed in a group requeued unchanged, labelled `flake`; a second hit within
 //       7 days adds `flake-due` and a comment naming the owner (the test's area) and the due date (that day: VERIFY.md
-//       §4, a second flake is fixed the same day). A hit is skipped when its test is declared removed in
-//       app/test-removals.txt, or when the test's flake issue was closed after the hit ran: a window reaching back past a
-//       fix would otherwise file every old hit again for a test already fixed, deleted or renamed.
+//       §4, a second flake is fixed the same day). A failure that printed a property's seed is a counterexample, a bug
+//       until the seed replays green (VERIFY.md §4), never a flake: it files as `bug`, with its replay command.
+//       A hit files only while it is news. It is skipped when its test is no longer on main (not among the ids the
+//       newest passed merge-queue run collected, its test-ids artifact), when its issue was closed after the hit ran,
+//       or when a commit other than the hit's own PR's changed the test's file on main after the hit ran (the test's
+//       last fix): a window reaching back past a fix would otherwise file every old hit again for a test already
+//       fixed, deleted or renamed. A test that is still flaky fails again and files then. Without --write-issues it
+//       prints what it would file and skip.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseSelection } from './shadow-select.mjs'
+import { normalTitle, toInventory } from './test-inventory.mjs'
 
 class UsageError extends Error {}
 
@@ -54,7 +61,7 @@ export function percentile(values, p) {
 // The suite jobs by name (a matrix job's name carries its leg or shard): every one runs on a full run. A fleet or draft
 // PR's fast run skips e2e and test-build and runs unit beside the fast job, so a run with the fast job is a fast run
 // whatever the suite jobs did (summarizeRun checks it first). hub, runner and ignore-scripts run on both.
-const SUITE = [/^e2e \(\d\/\d\)$/, /^unit$/, /^test-build( \(.+\))?$/]
+const SUITE = [/^e2e \(\d\/\d\)$/, /^unit( \(.+\))?$/, /^test-build( \(.+\))?$/]
 const isSuite = name => SUITE.some(re => re.test(name))
 const ran = job => job.conclusion !== 'skipped' && job.started_at && job.completed_at
 
@@ -71,8 +78,9 @@ export function summarizeRun(run, jobs) {
   const ci = byName.get('ci')
   const durations = ranJobs.map(j => ({ name: j.name, min: minutes(j.started_at, j.completed_at) }))
   const slowest = durations.filter(d => d.name !== 'ci').sort((a, b) => b.min - a.min)[0]
-  // The unit suite's step, wherever it ran (its own job since #951, inside e2e (4/4) before).
-  const unitStep = ranJobs.flatMap(j => j.name === 'fast' ? [] : (j.steps ?? []).filter(s => /npm run test:unit/.test(s.name) && s.conclusion !== 'skipped' && s.started_at && s.completed_at))[0]
+  // The unit suite's step, wherever it ran: inside e2e (4/4), in its own job or in shards (the longest one's, which the
+  // run waits for).
+  const unitSteps = ranJobs.flatMap(j => j.name === 'fast' ? [] : (j.steps ?? []).filter(s => /npm run test:unit/.test(s.name) && s.conclusion !== 'skipped' && s.started_at && s.completed_at))
   return {
     id: run.id,
     event: run.event,
@@ -84,7 +92,7 @@ export function summarizeRun(run, jobs) {
     jobMinutes: durations.reduce((s, d) => s + d.min, 0),
     wait: ranJobs.length ? Math.max(...ranJobs.map(j => minutes(j.created_at, j.started_at))) : undefined,
     slowest,
-    unitStep: unitStep ? minutes(unitStep.started_at, unitStep.completed_at) : undefined,
+    unitStep: unitSteps.length ? Math.max(...unitSteps.map(s => minutes(s.started_at, s.completed_at))) : undefined,
     failedJob: firstFailed(jobs),
   }
 }
@@ -209,8 +217,10 @@ export function nextForPr(failed, queueRuns, prRuns) {
 
 // The runner job's steps the image switch (runner_image) would skip (ci.yml's runner job).
 const IMAGE_STEP = /^(Run docker build|The image starts|Probe setup|The guards in the container)/
+// The unit suite's one job, or a shard of it (`unit (1/4)`).
+const isUnit = name => /^unit( \(\d\/\d\))?$/.test(name)
 /** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e quarters. */
-export const shadowRelevant = failedJob => failedJob.name === 'unit' || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
+export const shadowRelevant = failedJob => isUnit(failedJob.name) || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
 
 /**
  * One failed run's misses: each failure (parseFailures' shape) or failed job step in a target the selection would have
@@ -229,7 +239,7 @@ export function shadowMisses(selection, failedJobs, failures) {
   for (const j of failedJobs) {
     if (j.name === 'runner' && IMAGE_STEP.test(j.step ?? '') && !selection.runner_image) miss('runner_image', `runner (${j.step})`)
   }
-  const unitFailed = failedJobs.some(j => j.name === 'unit')
+  const unitFailed = failedJobs.some(j => isUnit(j.name))
   const unitNamed = failures.some(f => f.project === 'node' || f.project === 'server' || /\.test\.[cm]?[jt]sx?$/.test(f.file))
   const unclassified = unitFailed && !unitNamed && !(selection.unit_node && selection.unit_server)
   return { misses, unclassified }
@@ -399,57 +409,122 @@ const HIT = runId => `<!-- flake-hit: ${runId} -->`
  */
 export const issueText = id => id.replace(/@/g, '@\u200d').replace(/`/g, "'")
 
-/** A removal line of app/test-removals.txt, `<project>|<file>[|<title>] -- why`, as what it names. */
-export function parseRemovals(text) {
-  return text.split('\n').filter(l => l.trim() && !l.startsWith('#')).map(l => {
-    const [project, file, title] = l.split(' -- ')[0].split('|')
-    return { project, file, title: title?.trim() || null }
-  })
+/**
+ * The test on main that a failure names, or undefined. `onMain` is an inventory's tests (project, file under its suite's
+ * root, title). A log's path and an inventory's can each be the longer one (Playwright's `e2e/x.spec.ts` against `x.spec.ts`,
+ * the runner's `test/x.test.ts` against `runner/test/x.test.ts`), and a log's Playwright title carries the test's tags.
+ * An unhandled error names only its file.
+ */
+export function onMainNow(t, onMain) {
+  const sameFile = f => f === t.file || f.endsWith(`/${t.file}`) || t.file.endsWith(`/${f}`)
+  const title = normalTitle(t.title)
+  const unhandled = t.title === '(an unhandled error)'
+  return onMain.find(r => sameFile(r.file) && (unhandled || r.title === title || title.startsWith(`${r.title} @`)))
 }
 
+/** The test's file under the repository's root, from the longer of the log's path and the inventory's. */
+export const repoPath = (t, found) => `app/${(found.file.length > t.file.length ? found.file : t.file).replace(/^app\//, '')}`
+
+/** A hit's kind: a failure that printed a property's seed is a counterexample (a bug), anything else a flake. */
+export const kindOf = t => (t.seed === undefined ? 'flake' : 'bug')
+
 /**
- * Why a hit files nothing, or null when it should be filed: its test is declared removed (the file, the exact title,
- * or a title stem ending in `*`), or the test's flake issue was closed after the hit's group ran (the fix came later).
- * `closed` holds the closed flake issues as `{ body, closedAt }`.
+ * Why a hit files nothing, or null when it should be filed. `found` is the test on main (onMainNow); `closed` the
+ * ledger's closed issues as `{ body, closedAt }`; `commits` the commits that changed the test's file on main after the
+ * hit's group ran, as `{ sha, subject }`.
  */
-export function staleHit(t, g, closed, removals) {
-  const removed = removals.some(r => r.project === t.project && r.file === t.file && (r.title === null || r.title === t.title || (r.title.endsWith('*') && t.title.startsWith(r.title.slice(0, -1)))))
-  if (removed) return 'declared removed'
+export function staleHit(t, g, { found, closed, commits }) {
+  if (!found) return 'no such test on main now (deleted or renamed)'
   const mark = MARK(t.id)
-  if (closed.some(i => i.body?.includes(mark) && Date.parse(i.closedAt) >= Date.parse(g.created))) return 'closed after this hit'
+  if (closed.some(i => i.body?.includes(mark) && Date.parse(i.closedAt) >= Date.parse(g.created))) return 'its issue was closed after this hit'
+  // The group's own PR changed the file when it merged: that's the change that failed, not a fix after it.
+  const later = commits.filter(c => !(g.pr && c.subject.endsWith(`(#${g.pr})`)))
+  if (later.length) return `its file changed on main after this hit (${later[0].sha.slice(0, 9)} ${later[0].subject})`
   return null
 }
 
-/** One open `flake` issue per test; a comment per new hit; `flake-due` on a second hit within 7 days. */
-function writeIssues(repo, groups, log) {
-  for (const label of [['flake', 'A test failed a merge-queue group that later passed unchanged (CI scorecard)'], ['flake-due', 'A second flake within 7 days: fix it today (VERIFY.md §4)']]) {
-    gh(['label', 'create', label[0], '--repo', repo, '--description', label[1], '--force'])
+/** Every test id on main: the test-ids artifact (its head/) of the newest passed merge-queue run in `queue`. */
+function testsOnMain(repo, queue) {
+  const run = queue.filter(r => r.conclusion === 'success').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+  if (!run) throw new Error('no passed merge-queue run in the window, so no list of the tests on main to check a hit against')
+  const dir = mkdtempSync(path.join(tmpdir(), 'ledger-ids-'))
+  try {
+    gh(['run', 'download', String(run.id), '--repo', repo, '--name', 'test-ids', '--dir', dir])
+    const head = path.join(dir, 'head')
+    const tests = readdirSync(head).filter(f => f.endsWith('.json')).flatMap(f => toInventory(JSON.parse(readFileSync(path.join(head, f), 'utf8'))).tests)
+    if (!tests.length) throw new Error(`run ${run.id}'s test-ids artifact lists no test`)
+    return tests
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
-  const open = JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', 'flake', '--state', 'open', '--limit', '200', '--json', 'number,title,body']))
-  const closed = JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', 'flake', '--state', 'closed', '--limit', '500', '--json', 'number,body,closedAt']))
-  const removals = parseRemovals(readFileSync(new URL('../test-removals.txt', import.meta.url), 'utf8'))
+}
+
+/** The commits that changed `file` on main after `since`, newest first. */
+function commitsSince(repo, file, since) {
+  return lines(gh(['api', '--paginate', `repos/${repo}/commits?sha=main&path=${encodeURIComponent(file)}&since=${since}&per_page=100`, '--jq', '.[] | {sha, subject: (.commit.message | split("\\n")[0])}']))
+}
+
+/** The replay a counterexample's issue names: the run seed when the job printed one (the app's suite), else the property's own. */
+export function replayText(t) {
+  const project = t.project.replace(/^hub\//, '')
+  if (t.runSeed !== undefined) return `Replay it: \`cd app && PROP_SEED=${t.runSeed} npx vitest run --project ${project} ${t.file}\` (or targeted.yml with \`kind=unit\`, \`prop_seed=${t.runSeed}\`).`
+  return `Replay it: run the property with \`{ seed: ${t.seed}, path: "${t.path}" }\` (fast-check's own seed and path: this suite prints no run seed).`
+}
+
+const KINDS = {
+  flake: { label: 'flake', title: 'Flaky', what: 'Flaky test' },
+  bug: { label: 'bug', title: 'Counterexample', what: 'A property found a counterexample (a bug until its seed replays green, VERIFY.md §4)' },
+}
+
+/**
+ * One open issue per test and kind: `flake` for a test that failed a merge-queue group its PR then passed unchanged, a
+ * comment per new hit and `flake-due` on a second hit within 7 days; `bug` for a property's counterexample, with its
+ * replay. Only when `write`; otherwise each decision is printed.
+ */
+function fileIssues(repo, groups, queue, write, log) {
   const hits = groups.filter(g => g.outcome === 'requeued unchanged and passed').flatMap(g => g.tests.map(t => ({ t, g })))
+  if (!hits.length) return
+  if (write) {
+    for (const label of [['flake', 'A test failed a merge-queue group that later passed unchanged (CI scorecard)'], ['flake-due', 'A second flake within 7 days: fix it today (VERIFY.md §4)']]) {
+      gh(['label', 'create', label[0], '--repo', repo, '--description', label[1], '--force'])
+    }
+  }
+  const issues = (label, state) => JSON.parse(gh(['issue', 'list', '--repo', repo, '--label', label, '--state', state, '--limit', '1000', '--json', 'number,title,body,closedAt']))
+    .filter(i => i.body?.includes('<!-- flake-id: '))
+  const open = { flake: issues('flake', 'open'), bug: issues('bug', 'open') }
+  const closed = [...issues('flake', 'closed'), ...issues('bug', 'closed')]
+  const onMain = testsOnMain(repo, queue)
+  const changed = new Map()
   for (const { t, g } of hits) {
-    const mark = MARK(t.id)
-    const stale = staleHit(t, g, closed, removals)
+    const kind = kindOf(t), k = KINDS[kind], mark = MARK(t.id)
+    const found = onMainNow(t, onMain)
+    let commits = []
+    if (found) {
+      const key = `${repoPath(t, found)}@${g.created}`
+      if (!changed.has(key)) changed.set(key, commitsSince(repo, repoPath(t, found), g.created))
+      commits = changed.get(key)
+    }
+    const stale = staleHit(t, g, { found, closed, commits })
     if (stale) {
       log(`skipped ${t.id} in ${g.id}: ${stale}`)
       continue
     }
-    let issue = open.find(i => i.body?.includes(mark))
-    const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${seedText(t)}`
+    const issue = open[kind].find(i => i.body.includes(mark))
+    const hitLine = `${HIT(g.id)}\nFailed merge-queue group [${g.id}](${g.url}) on ${g.created.slice(0, 10)} (PR #${g.pr}), passed unchanged in run ${g.passedRun}.${seedText(t)}${kind === 'bug' ? `\n\n${replayText(t)}` : ''}`
     if (!issue) {
-      const body = `${mark}\nFlaky test: \`${issueText(t.id)}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs). A second hit within 7 days makes it due that day.`
-      const url = gh(['issue', 'create', '--repo', repo, '--title', `Flaky: ${issueText(t.id)}`.slice(0, 250), '--label', 'flake', '--body', body]).trim()
+      const body = `${mark}\n${k.what}: \`${issueText(t.id)}\`\nArea (owner): ${areaOf(t.file)}\n\n${hitLine}\n\nOpened by the CI scorecard's flake ledger (app/scripts/ci-scorecard.mjs).${kind === 'flake' ? ' A second hit within 7 days makes it due that day.' : ''}`
+      if (!write) { log(`would open a ${k.label} issue for ${t.id} (${g.id})`); continue }
+      const url = gh(['issue', 'create', '--repo', repo, '--title', `${k.title}: ${issueText(t.id)}`.slice(0, 250), '--label', k.label, '--body', body]).trim()
       log(`opened ${url} for ${t.id}`)
-      open.push({ number: Number(url.split('/').at(-1)), title: t.id, body })
+      open[kind].push({ number: Number(url.split('/').at(-1)), title: t.id, body })
       continue
     }
     const comments = JSON.parse(gh(['issue', 'view', String(issue.number), '--repo', repo, '--json', 'comments'])).comments.map(c => c.body)
     if (issue.body.includes(HIT(g.id)) || comments.some(c => c.includes(HIT(g.id)))) continue
     const earlier = [issue.body, ...comments].flatMap(b => [...b.matchAll(/on (\d{4}-\d\d-\d\d) \(PR/g)].map(m => m[1]))
-    const second = earlier.some(d => Math.abs(Date.parse(g.created) - Date.parse(`${d}T00:00:00Z`)) <= 7 * 86_400_000)
+    const second = kind === 'flake' && earlier.some(d => Math.abs(Date.parse(g.created) - Date.parse(`${d}T00:00:00Z`)) <= 7 * 86_400_000)
     const due = second ? `\n\nSecond hit within 7 days. Owner: ${areaOf(t.file)}. Due: ${g.created.slice(0, 10)} (VERIFY.md §4: fixed that day, in its own PR, proven with 20 repeats).` : ''
+    if (!write) { log(`would comment on #${issue.number} for ${t.id} (${g.id})${second ? ' (due)' : ''}`); continue }
     gh(['issue', 'comment', String(issue.number), '--repo', repo, '--body', hitLine + due])
     if (second) gh(['issue', 'edit', String(issue.number), '--repo', repo, '--add-label', 'flake-due'])
     log(`hit on #${issue.number} for ${t.id}${second ? ' (due)' : ''}`)
@@ -506,7 +581,7 @@ export function main(argv, log = console.log) {
       return { id: r.id, url: r.html_url, created: r.created_at, failedJob: firstFailed(jobs), tests: parseFailures(failedLog(o.repo, r, o.cache)), ...nextForPr(r, queue, queuedPr(r) ? prRunsOf(o.repo, queuedPr(r), o.cache) : []) }
     })
     emit(o, ledgerMarkdown(groups, o), { window: { since: o.since, until: o.until }, finished: queue.filter(r => r.conclusion === 'success' || r.conclusion === 'failure').length, groups }, log)
-    if (o.writeIssues) writeIssues(o.repo, groups, log)
+    fileIssues(o.repo, groups, queue, Boolean(o.writeIssues), log)
     return 0
   }
   throw new UsageError('usage: ci-scorecard.mjs scorecard|ledger --since YYYY-MM-DD --until YYYY-MM-DD (see the header)')

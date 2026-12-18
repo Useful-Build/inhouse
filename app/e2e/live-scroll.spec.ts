@@ -183,7 +183,7 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   await log(page).evaluate(el => { const v = el.closest('[data-slot=message-scroller-viewport]')!; v.scrollTop = v.scrollHeight })
   await expect.poll(async () => (await state(page)).below).toBeLessThanOrEqual(1)
   // The real end: no room held under a pinned question (it would count as the bottom, and a view in it isn't at the end).
-  expect((await state(page)).spacer, 'no room is held under a question').toBe(0)
+  await expect.poll(async () => (await state(page)).spacer, 'no room is held under a question').toBe(0)
   await retry.click()
   // Its rows settle (the stopped rows go, the new question and answer come), then the view must hold to the end.
   const start = await stepUntil(page, s => s.stop)
@@ -238,7 +238,7 @@ test('a wheel while the question is pinned, then the answer runs past the view: 
   const after = await toRest(page)
   expect(after.some(s => s.below > 1), 'the answer ran on below the view').toBe(true)
   expect(after.at(-1)!.spacer, 'no room is left under the answer').toBe(0)
-  expect(await blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
+  await expect.poll(() => blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
 })
 
 test('a script moving the view while the question is pinned (as a scrollbar drag does) holds: the answer does not take it back to the question', async ({ page }) => {
@@ -262,8 +262,8 @@ test('after a turn whose notes fold, the room the fold held goes with the next s
   // The reader moves up past that room (by the scrollbar: no wheel), then goes back to the end.
   await dragBy(page, -(rest.spacer + 200))
   for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
-  expect(await blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
-  expect((await state(page)).spacer, 'no room is left under the answer').toBe(0)
+  await expect.poll(() => blankAtEnd(page), 'nothing blank under the answer at the end').toBeLessThanOrEqual(1)
+  await expect.poll(async () => (await state(page)).spacer, 'no room is left under the answer').toBe(0)
 })
 
 test('a chat opened again while its answer is live: a drag holds, the answer does not take the view back to the question', async ({ page }) => {
@@ -282,7 +282,7 @@ test('a chat opened again while its answer is live: a drag holds, the answer doe
   const opened = await state(page)
   expect(opened.stop, 'still live when opened again').toBe(true)
   // Opened at its question, pinned: the drag below moves it off the pin, not from somewhere the answer never pins.
-  expect(await offPin(page, PO_Q), 'opened with the question where the pin puts it').toBeLessThanOrEqual(2)
+  await expect.poll(() => offPin(page, PO_Q), 'opened with the question where the pin puts it').toBeLessThanOrEqual(2)
   expect(opened.below, 'the answer runs on below the view').toBeGreaterThan(120)
   const moved = await dragBy(page, -120)
   // The fold at the turn's end may move it up; nothing moves it down.
@@ -331,14 +331,14 @@ test('open the side panel mid-answer, the view holds', async ({ page }) => {
   await expect.poll(async () => { await page.clock.runFor(10); return panel.count() }, { intervals: [25], timeout: 15_000 }).toBe(1)
   const opened = await state(page)
   expect(opened.busy || opened.stop, 'the panel opened while the answer was still being written').toBe(true)
-  expect(await widthOf(), 'the thread narrowed when the panel opened').toBeLessThan(wide)
+  await expect.poll(() => widthOf(), 'the thread narrowed when the panel opened').toBeLessThan(wide)
   // `after` starts with the state at the opening.
   const after = await toRest(page)
   const live = after.filter(s => s.busy || s.stop)
   expect(live.length, 'the view was sampled while the words were still coming after the panel opened').toBeGreaterThan(1)
   expect(live.filter(s => Math.abs(s.scroll - moved) > 0.5).slice(0, 3), `the view moved from scrollTop ${moved} while the answer was being written`).toEqual([])
   expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
-  expect(await readingInView(), 'the row the reader was on is still in view').toBe(true)
+  await expect.poll(() => readingInView(), 'the row the reader was on is still in view').toBe(true)
   await expect(panel).toBeVisible()
   await expect(chip, "the page's chip shows under the stored answer").toHaveCount(1)
 })
