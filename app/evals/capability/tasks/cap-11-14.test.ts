@@ -4,16 +4,20 @@
 // manifest names, so the product would remove every link and each task fails for the wrong reason; a link followed by
 // a full stop or a line end reads as changed; a check-back's minutes or note are read from the wrong field.
 import { describe, expect, it } from 'vitest'
-import { FIXTURE_MANIFESTS } from '../../../hub/connectors/mcp/manifests/fixtures.ts'
 import { toolLinkKey } from '../../../shared/protocol/tool-links.ts'
 import type { CapEvidence } from '../types.ts'
 import { CAP_11, CAP_12, CAP_13, STUDIO_LINKS, STUDIO_QUERY, STUDIO_SHARE } from './cap-11-13.ts'
 import { CAP_14, STUDIO_JOB, cap14EndState } from './cap-14.ts'
 
+// Imported by computed paths, as cap-07-10.test.ts imports the helpdesk: neither file's relative imports have extensions,
+// so the node runner can't load them and this project's tsc would refuse them, but vitest resolves them fine.
 const fixture = async () => {
-  // Imported by a computed path, as cap-07-10.test.ts imports the helpdesk: the node runner can't load this file.
   const path = '../../../test/upstreams/mcp/modern.ts'
   return (await import(/* @vite-ignore */ path)) as { STUDIO_NOTES: readonly { id: string; text: string; url: string }[]; STUDIO_JOB_ID: string; STUDIO_APP_HOST: string }
+}
+const manifests = async () => {
+  const path = '../../../hub/connectors/mcp/manifests/fixtures.ts'
+  return ((await import(/* @vite-ignore */ path)) as { FIXTURE_MANIFESTS: readonly { endpoint: string; linkHosts?: readonly string[] }[] }).FIXTURE_MANIFESTS
 }
 const ev = (answer: string, calls: [string, Record<string, unknown>][] = [['mcp__apps__estudio_notes_search', { query: 'x' }]]) =>
   ({ answer, runOk: true, toolCalls: calls.map(([name, input]) => ({ name, input })), routines: [], writes: { log: [], actions: [] } }) as unknown as CapEvidence
@@ -29,7 +33,7 @@ describe('the studio fixture copies', () => {
 
   it("each note's link is a tool link on the studio manifest's link host; the share address in a text is never a whole value", async () => {
     const { STUDIO_APP_HOST } = await fixture()
-    const studio = FIXTURE_MANIFESTS.find((m) => m.endpoint.endsWith('/studio/mcp'))!
+    const studio = (await manifests()).find((m) => m.endpoint.endsWith('/studio/mcp'))!
     expect(studio.linkHosts).toEqual([STUDIO_APP_HOST])
     for (const link of Object.values(STUDIO_LINKS)) expect(toolLinkKey(link, studio.linkHosts!)).toBe(link)
   })
