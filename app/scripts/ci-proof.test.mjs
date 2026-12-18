@@ -79,7 +79,7 @@ describe('underTest: the tree this run tests and the inventory base, per event',
 describe('notFull: only a run whose every suite ran and passed', () => {
   test('a whole-suite pass', () => expect(notFull(fullJobs())).toBeNull())
   test('a fast-set or docs-only run skipped jobs; a re-run shard that failed fails it', () => {
-    expect(notFull(fullJobs().map(j => (j.name.startsWith('e2e') ? { ...j, conclusion: 'skipped' } : j)))).toBe('its e2e (1/4) job is skipped')
+    expect(notFull(fullJobs().map(j => (j.name.startsWith('e2e (') ? { ...j, conclusion: 'skipped' } : j)))).toBe('its e2e (1/4) job is skipped')
     expect(notFull(fullJobs().filter(j => !j.name.startsWith('test-build')))).toBe('it has no test-build job')
     expect(notFull(fullJobs().map(j => (j.name === 'unit (3/4)' ? { ...j, conclusion: 'failure' } : j)))).toBe('its unit (3/4) job is failure')
     expect(notFull(fullJobs().map(j => (j.name === 'ci' ? { ...j, status: 'in_progress', conclusion: null } : j)))).toBe('its ci job is in_progress')
@@ -170,8 +170,26 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
   })
 })
 
-// A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one).
-test('every FULL_JOBS name is a job in ci.yml', () => {
+// ci.yml's jobs by display name (`name:`, its matrix suffix cut, else the job id), with each job's `if:`.
+function ciJobs() {
   const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
-  for (const name of FULL_JOBS) expect(yml, name).toMatch(new RegExp(`\\n  ${name}:\\n`))
+  const jobs = []
+  for (const line of yml.slice(yml.indexOf('\njobs:\n')).split('\n')) {
+    const id = line.match(/^ {2}([a-z0-9-]+):$/)?.[1]
+    if (id) jobs.push({ name: id, gated: false })
+    const name = line.match(/^ {4}name: (.*?)(?: \(\$\{\{.*)?$/)?.[1]
+    if (name) jobs.at(-1).name = name
+    if (/^ {4}if:.*needs\.proof\.outputs\.proven == 'false'/.test(line)) jobs.at(-1).gated = true
+  }
+  return jobs
+}
+
+// A job renamed in ci.yml but not here would make every lookup refuse (a silent loss of every hit, never a false one);
+// a new job the proof skips but FULL_JOBS doesn't name would let a run that skipped it count as a whole-suite pass.
+test('FULL_JOBS names ci.yml jobs, every job a proof skips among them', () => {
+  const jobs = ciJobs()
+  expect(jobs.length).toBeGreaterThan(10)
+  const names = jobs.map(j => j.name)
+  for (const name of FULL_JOBS) expect(names, name).toContain(name)
+  for (const j of jobs.filter(j => j.gated)) expect(FULL_JOBS, j.name).toContain(j.name)
 })

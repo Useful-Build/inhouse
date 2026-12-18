@@ -31,8 +31,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const WORKFLOW = '.github/workflows/ci.yml'
-/** The jobs a whole-suite run runs, by name (a sharded job is `<name> (<shard>)`). */
-export const FULL_JOBS = ['e2e', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
+/** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
+export const FULL_JOBS = ['e2e timings', 'e2e', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
 /** The events whose run may skip on a proof. */
 export const REUSE_EVENTS = ['merge_group', 'push', 'workflow_dispatch']
 const PROVING_EVENTS = ['pull_request', 'push', 'workflow_dispatch']

@@ -2,7 +2,7 @@
 // that doesn't, so a rule that stops firing, or starts firing on a neighbour, fails here.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, report, scan, whyNotInPr } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, scan, whyNotInPr } from './lanes.mjs'
 
 const BENIGN = '@@ -1,2 +1,2 @@\n const a = 1\n-const b = 2\n+const b = 3'
 const file = (filename, extra = {}) => ({ filename, status: 'modified', changes: 2, patch: BENIGN, ...extra })
@@ -804,8 +804,8 @@ describe('app/test-removals.txt: a declared test removal is Lane 4 (PR-7 round 1
   test('each added declaration is an item, with its line', () => {
     const patch = '@@ -7,0 +8,2 @@\n+node|a.test.ts|one -- folded into two\n+server|s.test.ts -- moved to t.test.ts'
     expect(removals(patch)).toEqual([
-      'check-weakening: declares a test removal in app/test-removals.txt (line 8)',
-      'check-weakening: declares a test removal in app/test-removals.txt (line 9)',
+      'check-weakening: declares a test removal in app/test-removals.txt (line 8): its test file was not read at both the base and the head (gone, moved or unchanged)',
+      "check-weakening: declares a test removal in app/test-removals.txt (line 9): it doesn't name one test (project|file|title -- why)",
     ])
   })
   test('with no diff from the API it is read by hand, though other .txt files are let through', () => {
@@ -815,6 +815,38 @@ describe('app/test-removals.txt: a declared test removal is Lane 4 (PR-7 round 1
   })
   test('a comment, a blank line or a removed line is not', () => {
     expect(removals('@@ -1,2 +1,3 @@\n # header\n+# a new note\n+\n-node|old.test.ts -- gone long ago')).toEqual([])
+  })
+})
+
+describe('app/test-removals.txt: a declared removal that is only a rename is not Lane 4', () => {
+  const body = "  expect(f(1)).toBe(1)\n})\n"
+  const RENAMED = { 'app/src/a.test.ts': { before: `test('adds', () => {\n${body}`, after: `test('adds one', () => {\n${body}` } }
+  const renameFiles = [
+    file('app/test-removals.txt', { patch: '@@ -7,0 +8,1 @@\n+node|src/a.test.ts|adds -- renamed to "adds one", same assertions' }),
+    file('app/src/a.test.ts', { patch: "@@ -1,1 +1,1 @@\n-test('adds', () => {\n+test('adds one', () => {" }),
+  ]
+  test('a pure rename the sources show is no item; the report names it', () => {
+    const r = classify({ files: renameFiles, sources: RENAMED })
+    expect(r.lane4).toEqual([])
+    expect(r.lane).toBe('Lane 1/2')
+    expect(r.renamed).toEqual([{ path: 'app/test-removals.txt', reason: "line 8: renamed to 'adds one'" }])
+    expect(report(r)).toContain("- `app/test-removals.txt` line 8: renamed to 'adds one'")
+  })
+  test('the same line with a changed body, or with no sources, is an item', () => {
+    const edited = { 'app/src/a.test.ts': { ...RENAMED['app/src/a.test.ts'], after: RENAMED['app/src/a.test.ts'].after.replace('toBe(1)', 'toBe(2)') } }
+    expect(classify({ files: renameFiles, sources: edited }).lane4.map(i => i.reason)).toEqual(['check-weakening: declares a test removal in app/test-removals.txt (line 8): no new plain test at the head has the same body (one new test pairs with one removed test)'])
+    expect(classify({ files: renameFiles }).lane).toBe('Lane 4')
+  })
+  test('a pure rename pushed after the approval keeps it; a real removal makes it stale', () => {
+    const approved = { labels: [APPROVAL_LABEL], approvedDeltaFiles: renameFiles, files: [...renameFiles, file('.github/workflows/ci.yml')] }
+    expect(classify({ ...approved, sources: RENAMED }).approval).toBe('approved (carried over: no Lane 4 item since)')
+    expect(classify(approved).approval).toBe('stale')
+  })
+  test('renameSourcePaths names the test files of the added lines the PR changes in place, once each', () => {
+    const removals = file('app/test-removals.txt', { patch: '@@ -1,1 +1,6 @@\n # header\n+node|src/a.test.ts|one -- x\n+node|src/a.test.ts|two -- x\n+node|src/gone.test.ts|three -- x\n+node|src/b.test.ts -- whole file\n+# node|src/c.test.ts|note -- x\n+node|../x.test.ts|up -- x' })
+    const files = [removals, file('app/src/a.test.ts'), file('app/src/gone.test.ts', { status: 'removed' }), file('app/src/b.test.ts'), file('app/src/c.test.ts')]
+    expect(renameSourcePaths(files)).toEqual(['app/src/a.test.ts'])
+    expect(renameSourcePaths([file('app/test-removals.txt', { patch: undefined })])).toEqual([])
   })
 })
 
