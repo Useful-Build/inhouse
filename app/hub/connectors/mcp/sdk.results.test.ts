@@ -142,7 +142,7 @@ describe("a tool's own answer: its error and its parts", () => {
       structuredContent: { url: 'https://notes.example/n3', body: 'see https://notes.example/prose for more' },
     }
     const out = await read(answering(answer), url)
-    expect(out).toMatchObject({ kind: 'ok', urls: [{ url: link, fields: ['uri'] }, { url: 'https://notes.example/n2', fields: ['url'] }, { url: 'https://notes.example/n3', fields: ['url'] }] })
+    expect(out).toMatchObject({ kind: 'ok', urls: [{ url: link, paths: [[{ key: 'uri', status: null }]] }, { url: 'https://notes.example/n2', paths: [[{ key: 'note', status: null }, { key: 'url', status: null }]] }, { url: 'https://notes.example/n3', paths: [[{ key: 'url', status: null }]] }] })
     // The flattened text still names the link for the model, as before.
     expect(out.kind === 'ok' && out.result.content[0]!.text).toBe('Link: Fern mug note (https://notes.example/n1)')
     expect(await read(answering({ ...answer, isError: true }), url)).toMatchObject({ kind: 'ok', isError: true, urls: [] })

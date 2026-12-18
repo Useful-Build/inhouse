@@ -374,13 +374,17 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
 
 Chat: a connected tool's pictures and videos are kept
   Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
-            `ads_studio_run_progress`, `ads_studio_get_run`); the demo shows the outcome with "Make product shots of the
+            Ads Studio's `ads_studio_run_progress` and `ads_studio_get_run`, and Generate Image and Generate Video's
+            `job_status` and `jobs_wait`); the demo shows the outcome with "Make product shots of the
             Trail Shell Jacket"
   Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]` (the cards of "what the agent made")
   Expected: a tool that makes pictures or videos answers with addresses that stop working within hours, so Inhouse keeps
             the files instead of linking them: when a read of a reviewed tool names full files on a host its review
-            lists (the hub's manifest: `mediaHosts`, and per tool the result keys that hold the full file,
-            `mediaFields`; a thumbnail or preview address, prose, another host or an unreviewed tool saves nothing), the
+            lists (the hub's manifest: `mediaHosts`, and per tool the path that holds the full file as its last keys,
+            `mediaFields`; a thumbnail or preview address, an echoed input on another path, prose, another host or an
+            unreviewed tool saves nothing; on a read whose review names a finished status, `mediaDone`, only an item
+            whose own `status` is that value saves: Higgsfield's `completed`, so a queued, running or failed job, or one
+            with no status of its own, is never fetched), the
             product fetches each once with no credential (https, the exact listed host, a public DNS answer, no port or
             user, a redirect only on the same host and at most 3, each request recorded in `egress_fetches`), reads its
             type from its bytes (PNG, JPEG, WEBP, GIF, MP4 or WebM; never an SVG, a page or a document) and saves it as
@@ -390,16 +394,16 @@ Chat: a connected tool's pictures and videos are kept
             (`<tool>-<10 hex>.<ext>`) and to refer to them, never to the tool's own addresses, and how many weren't
             saved: refused for good (too large, no picture or video, no room), failed in a way another read may not (a
             server error, a timeout, an address that ran out), not reached yet, or past the 32 files taken from one
-            answer (the same read never saves those); a poll that names the same files again under new signatures
-            fetches nothing (one file has one name in a chat), and two reads at once save and show a file once; a file
-            the person deleted in the Library (in its trash) is neither named as in the Library nor fetched again, and
-            the agent is told the person deleted it and not to offer it (restored, it counts as held again); one read
-            saves at most 8 new files within 40 seconds, 15 seconds a file at most, and the next read saves the rest; a
-            file that fails takes no other file's turn (the next read tries it after the files not tried yet); a save
-            that finishes after Stop shows nothing and is dropped; a failed save never fails the tool's answer, and the
-            agent is told to say so; a file's signed address is never a clickable link (a tool's links are only its
-            app's pages, `linkHosts`: higgsfield.ai for Higgsfield); a run restores videos last, so they are what its
-            restore budget leaves out
+            answer (the same read never saves those); a poll that names the same files again under new signatures, or a
+            job read again under the same unsigned address, fetches nothing (one file has one name in a chat), and two
+            reads at once save and show a file once; a file deleted in the Library (in its trash) is neither named as in
+            the Library nor fetched again, and the agent is told it has since been deleted from the Library and not to
+            offer it (restored, it counts as held again); one read saves at most 8 new files within 40 seconds, 15
+            seconds a file at most, and the next read saves the rest; a file that fails takes no other file's turn (the
+            next read tries it after the files not tried yet); a save that finishes after Stop shows nothing and is
+            dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
+            address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
+            Higgsfield); a run restores videos last, so they are what its restore budget leaves out
   Covered:  server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
             repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
             ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
@@ -407,15 +411,19 @@ Chat: a connected tool's pictures and videos are kept
             (the file is confirmed and shown during the turn, in save order, never after it ended or was stopped),
             server/egress/files.test.ts (videos last in the restore listing), server/files-io/caps.test.ts,
             hub/connections/media.test.ts and read-media.test.ts (only the reviewed full-file key on a listed host, also
-            from an answer cut to its size), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts and
-            keys; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
-            result-urls.property.test.ts (the one walk over a result's whole-value addresses, shared with the tool
-            links)
+            from an answer cut to its size; Higgsfield's job reads in the house trace's shapes: only completed items,
+            only the result path, only the listed host, one address per generation on every read, nothing from
+            `show_generations`), hub/connectors/mcp/manifests/manifests.test.ts (Higgsfield's hosts, paths and finished
+            statuses; no media host is ever a link host), hub/connectors/mcp/result-urls.test.ts and
+            result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
+            and the status of the object holding each key, shared with the tool links)
   Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
             property tests and by live QA on house; Higgsfield has no card in the connect list yet (it is added by its
             address); `ads_studio_get_run` is reviewed from the same run's shape but was not seen carrying a picture; a
-            tool that makes media on a write (not a later read) saves nothing; a routine's run page shows a saved video
-            as a file card, not a player
+            tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
+            nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
+            the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
+            `jobs_wait`; a routine's run page shows a saved video as a file card, not a player
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table

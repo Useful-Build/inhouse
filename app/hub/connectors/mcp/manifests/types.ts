@@ -108,11 +108,20 @@ export type McpManifest = {
    */
   mediaHosts?: readonly string[]
   /**
-   * By the server's tool name: the result keys whose whole value is the address of a full file. A server gives one
-   * picture several ways (a thumbnail, a preview, the full file), and the review names the full one, so only it is
-   * saved. A read the review doesn't name saves nothing, as does a key it doesn't.
+   * By the server's tool name: where the address of a full file sits, as the last keys on the way to it, dotted
+   * (`full_url`, or `results.rawUrl` for a `rawUrl` inside a `results` object; a list adds no key; at most 4). The item
+   * a path belongs to is the object holding its first key (here, the one holding `results`). A server gives one picture
+   * several ways (a thumbnail, a preview, the full file, an input it echoes back), and the review names the full one, so
+   * only it is saved. A read the review doesn't name saves nothing, as does an address on any other path.
    */
   mediaFields?: Readonly<Record<string, readonly string[]>>
+  /**
+   * By the server's tool name (one `mediaFields` names): the `status` a finished job carries. On such a read an address
+   * counts only when the item its path belongs to (the job or the generation) has a `status` of its own with exactly
+   * this value. One queued, in progress or failed, or with no status of its own, saves nothing and is never fetched,
+   * whatever the objects around it say. A read not named here ignores status.
+   */
+  mediaDone?: Readonly<Record<string, string>>
 }
 
 /**

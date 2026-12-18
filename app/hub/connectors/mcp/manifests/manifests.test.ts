@@ -61,6 +61,7 @@ describe('where a server\'s pictures and videos are', () => {
   it('a review that names file keys names their hosts too: bare lower-case DNS names, never a pattern, an address or the endpoint\'s own host', () => {
     for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
       expect(m.mediaHosts === undefined, m.endpoint).toBe(m.mediaFields === undefined)
+      if (m.mediaDone !== undefined) expect(m.mediaFields, m.endpoint).toBeDefined()
       if (m.mediaHosts === undefined || m.mediaFields === undefined) continue
       expect(m.mediaHosts.length, m.endpoint).toBeGreaterThan(0)
       expect(m.mediaHosts.length, m.endpoint).toBeLessThanOrEqual(16)
@@ -71,18 +72,24 @@ describe('where a server\'s pictures and videos are', () => {
       expect(Object.keys(m.mediaFields).length, m.endpoint).toBeGreaterThan(0)
       for (const keys of Object.values(m.mediaFields)) {
         expect(keys.length, m.endpoint).toBeGreaterThan(0)
-        for (const k of keys) expect(k, m.endpoint).toMatch(/^[A-Za-z0-9_]{1,64}$/)
+        for (const k of keys) expect(k, m.endpoint).toMatch(/^[A-Za-z0-9_]{1,64}(?:\.[A-Za-z0-9_]{1,64}){0,3}$/)
+      }
+      // A finished status is only for a read whose file keys are named, and is a plain word.
+      for (const [tool, done] of Object.entries(m.mediaDone ?? {})) {
+        expect(Object.hasOwn(m.mediaFields, tool), `${m.endpoint} ${tool}`).toBe(true)
+        expect(done, `${m.endpoint} ${tool}`).toMatch(/^[a-z_]{1,32}$/)
       }
     }
   })
 
-  it("only Higgsfield's review names any: its one storage host, and the full file's key on the two reads that poll a run", () => {
+  it("only Higgsfield's review names any: its two storage hosts, the full file's path on the four reads that answer for a run or a job, and the finished status on the two job reads", () => {
     expect(MANIFESTS.filter(m => m.mediaHosts !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
     // It classes no tool and sets nothing else: connected by its address, each tool's own hint holds as before.
     expect(manifestFor('https://mcp.higgsfield.ai/mcp')).toEqual({
       endpoint: 'https://mcp.higgsfield.ai/mcp', settings: {}, tools: {}, linkHosts: ['higgsfield.ai'],
-      mediaHosts: ['prod-ai-cmo.s3.amazonaws.com'],
-      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'] },
+      mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
+      mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], job_status: ['results.rawUrl'], jobs_wait: ['result_url'] },
+      mediaDone: { job_status: 'completed', jobs_wait: 'completed' },
     })
   })
 })

@@ -12,8 +12,10 @@
 // A leaf counts when the whole of it, trimmed, is one `https://` address with no space in it. Never an object's key, an
 // embedded resource's text, or anything in an answer the tool marked as an error.
 //
-// Each address comes with the fields it sat under: a server gives one picture several ways (a thumbnail, a preview, the
-// full file) and only the field's name tells them apart, so the media save (connections/media.ts) needs it.
+// Each address comes with the keys on the way to it: a server gives one picture several ways (a thumbnail, a preview, the
+// full file, an input it echoes) and only the keys tell them apart, so the media save (connections/media.ts) needs them.
+// Each key also carries the `status` of the object that holds it, so a job still queued or one that failed can be told
+// from a finished one.
 //
 // This says only where an address may come from. Which ones qualify (hosts, fields, shape, how many) is each caller's own
 // rule.
@@ -23,8 +25,16 @@ const MAX_NESTED_JSON = 4
 /** The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. */
 export const RESULT_URLS_MAX = 256
 
-/** One address and every field that held it whole (a list's items take the list's field; a resource link's is `uri`). */
-export type ResultUrl = { url: string; fields: string[] }
+/** How many of the last keys on the way to an address are kept: enough for any reviewed path (manifests/types.ts `mediaFields`). */
+export const PATH_KEYS = 4
+
+/** One key on the way to an address, and the `status` of the object that holds it: its own member when a string, else null. */
+export type UrlKey = { key: string; status: string | null }
+/**
+ * One address and each distinct path to it: its last keys (up to `PATH_KEYS`), outermost first. A list adds no key, so
+ * its items take the list's own; a resource link's path is `uri`; an address at a list's root has an empty one.
+ */
+export type ResultUrl = { url: string; paths: UrlKey[][] }
 
 const ADDRESS = /^https:\/\/\S+$/
 
@@ -45,28 +55,39 @@ export function resultUrls(raw: unknown): ResultUrl[] {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return []
   const result = raw as { content?: unknown; structuredContent?: unknown; isError?: unknown }
   if (result.isError === true) return []
-  const found = new Map<string, Set<string>>()
-  const add = (url: string, field: string | null) => {
-    const fields = found.get(url) ?? new Set<string>()
-    if (field !== null) fields.add(field)
-    found.set(url, fields)
+  const found = new Map<string, Map<string, UrlKey[]>>()
+  const add = (url: string, path: UrlKey[]) => {
+    const paths = found.get(url) ?? new Map<string, UrlKey[]>()
+    paths.set(JSON.stringify(path), path)
+    found.set(url, paths)
+  }
+  // The keys on the way down, as a chain to the parent: nothing is copied until an address is found.
+  type Chain = { key: string; status: string | null; up: Chain | null }
+  const pathOf = (chain: Chain | null): UrlKey[] => {
+    const path: UrlKey[] = []
+    for (let c = chain; c !== null && path.length < PATH_KEYS; c = c.up) path.unshift({ key: c.key, status: c.status })
+    return path
   }
   // A stack of our own, not recursion: an answer nested thousands deep must not overflow the call stack.
   const walk = (root: unknown, depth: number): void => {
-    const stack: { value: unknown; depth: number; field: string | null }[] = [{ value: root, depth, field: null }]
+    const stack: { value: unknown; depth: number; up: Chain | null }[] = [{ value: root, depth, up: null }]
     while (stack.length > 0 && found.size < RESULT_URLS_MAX) {
-      const { value, depth: d, field } = stack.pop()!
+      const { value, depth: d, up } = stack.pop()!
       if (typeof value === 'string') {
         const t = value.trim()
-        if (ADDRESS.test(t)) add(t, field)
+        if (ADDRESS.test(t)) add(t, pathOf(up))
         else if (d < MAX_NESTED_JSON) {
           const inner = jsonContainer(t)
-          if (inner !== undefined) stack.push({ value: inner, depth: d + 1, field })
+          if (inner !== undefined) stack.push({ value: inner, depth: d + 1, up })
         }
+      } else if (Array.isArray(value)) {
+        for (let i = value.length - 1; i >= 0; i--) stack.push({ value: value[i] as unknown, depth: d, up })
       } else if (typeof value === 'object' && value !== null) {
+        const own: unknown = Object.hasOwn(value, 'status') ? (value as { status: unknown }).status : null
+        const status = typeof own === 'string' ? own : null
         // Pushed in reverse, so the leaves come off in the answer's own order.
-        const children = Array.isArray(value) ? value.map((v: unknown) => [field, v] as const) : Object.entries(value)
-        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i]![1], depth: d, field: children[i]![0] })
+        const children = Object.entries(value)
+        for (let i = children.length - 1; i >= 0; i--) stack.push({ value: children[i]![1], depth: d, up: { key: children[i]![0], status, up } })
       }
     }
   }
@@ -74,7 +95,7 @@ export function resultUrls(raw: unknown): ResultUrl[] {
     for (const part of result.content as unknown[]) {
       if (typeof part !== 'object' || part === null) continue
       const p = part as { type?: unknown; text?: unknown; uri?: unknown }
-      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) add(p.uri.trim(), 'uri')
+      if (p.type === 'resource_link' && typeof p.uri === 'string' && ADDRESS.test(p.uri.trim())) add(p.uri.trim(), [{ key: 'uri', status: null }])
       // A text part is read only as the JSON it wholly is: prose with an address in it gives nothing.
       else if (p.type === 'text' && typeof p.text === 'string') {
         const whole = jsonContainer(p.text)
@@ -84,5 +105,5 @@ export function resultUrls(raw: unknown): ResultUrl[] {
   }
   const sc = result.structuredContent
   if (typeof sc === 'object' && sc !== null) walk(sc, 0)
-  return [...found].slice(0, RESULT_URLS_MAX).map(([url, fields]) => ({ url, fields: [...fields] }))
+  return [...found].slice(0, RESULT_URLS_MAX).map(([url, paths]) => ({ url, paths: [...paths.values()] }))
 }
