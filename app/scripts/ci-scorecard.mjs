@@ -8,8 +8,10 @@
 //   - runner wait: a job's queue time (created to started). A run's wait is its longest job wait, since its `ci` can't
 //     finish before that job starts.
 //   - p50 and p90: nearest rank.
-//   - a run's kind: full (every suite job ran), fast (the fast job ran: a fleet or draft PR), docs (every suite job
-//     skipped), or other (cancelled before the suite jobs, or a layout this script doesn't know).
+//   - a run's kind: full (every suite job ran), fast (the fast job ran: a fleet or draft PR), proven (an earlier run
+//     passed the whole suite on the same tree, so every suite job skipped: the proof job carried its test ids), docs
+//     (every suite job skipped otherwise), or other (cancelled before the suite jobs, or a layout this script doesn't
+//     know).
 //   - a failed merge-queue group: a merge_group run that concluded failure, over those that concluded success or failure.
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
@@ -40,6 +42,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { CARRY_STEP } from './ci-proof.mjs'
 import { parseSelection } from './shadow-select.mjs'
 import { normalTitle, toInventory } from './test-inventory.mjs'
 
@@ -70,8 +73,10 @@ export function summarizeRun(run, jobs) {
   const byName = new Map(jobs.map(j => [j.name, j]))
   const suite = jobs.filter(j => isSuite(j.name))
   const fast = byName.get('fast')
+  const proven = (byName.get('proof')?.steps ?? []).some(s => s.name === CARRY_STEP && s.conclusion === 'success')
   let kind = 'other'
   if (fast && ran(fast)) kind = 'fast'
+  else if (proven && suite.length && suite.every(j => j.conclusion === 'skipped')) kind = 'proven'
   else if (suite.length && suite.every(j => j.conclusion === 'skipped')) kind = 'docs'
   else if (suite.length && suite.every(ran)) kind = 'full'
   const ranJobs = jobs.filter(ran)
@@ -116,6 +121,8 @@ export function scorecard(runs) {
     const full = done.filter(r => r.kind === 'full')
     const greenFull = full.filter(r => r.green !== undefined)
     const fast = done.filter(r => r.kind === 'fast')
+    const proven = done.filter(r => r.kind === 'proven')
+    const greenProven = proven.filter(r => r.green !== undefined)
     const slow = full.map(r => r.slowest).filter(Boolean)
     const slowNames = Object.entries(slow.reduce((m, s) => ({ ...m, [s.name]: (m[s.name] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
     const unit = full.map(r => r.unitStep).filter(x => x !== undefined)
@@ -133,6 +140,8 @@ export function scorecard(runs) {
       jobMinutesFullP50: round(percentile(full.map(r => r.jobMinutes), 50)),
       fastRuns: fast.length,
       jobMinutesFastP50: round(percentile(fast.map(r => r.jobMinutes), 50)),
+      provenRuns: proven.length,
+      provenGreenP50: round(percentile(greenProven.map(r => r.green), 50)),
       slowestJobP50: round(percentile(slow.map(s => s.min), 50)),
       slowestJobMost: slowNames[0] ? `${slowNames[0][0]} (${slowNames[0][1]} of ${slow.length})` : undefined,
       unitStepP50: round(percentile(unit, 50)),
@@ -270,6 +279,7 @@ export function scorecardMarkdown(card, { since, until }) {
     ['Runner wait, p50 / p90 (min, longest job wait per run)', e => `${fmt(e.waitP50)} / ${fmt(e.waitP90)}`],
     ['Job-minutes per full run, p50', e => fmt(e.jobMinutesFullP50)],
     ['Job-minutes per fast run (fleet or draft PR), p50', e => `${fmt(e.jobMinutesFastP50)} (${e.fastRuns} runs)`],
+    ['Proven runs (the same tree passed earlier), push to green p50 (min)', e => `${e.provenRuns} runs, ${fmt(e.provenGreenP50)}`],
     ['Slowest job, p50 (min) and most often', e => `${fmt(e.slowestJobP50)}, ${fmt(e.slowestJobMost)}`],
     ['Unit test step, p50 / p90 (min)', e => `${fmt(e.unitStepP50)} / ${fmt(e.unitStepP90)}`],
     ['Failed queue groups', e => (e.failedGroupShare === undefined ? 'n/a' : `${e.failedGroupShare}% (${e.failure} of ${e.success + e.failure})`)],

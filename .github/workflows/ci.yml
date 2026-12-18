@@ -40,6 +40,11 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the whole suite even when this tree is already proven (the proof job)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -252,9 +257,9 @@ jobs:
     outputs:
       tree: ${{ steps.lookup.outputs.tree }}
       base: ${{ steps.lookup.outputs.base }}
-      proven: ${{ steps.lookup.outputs.proven }}
-      run: ${{ steps.lookup.outputs.run }}
-      run_url: ${{ steps.lookup.outputs.run_url }}
+      proven: ${{ steps.final.outputs.proven }}
+      run: ${{ steps.final.outputs.run }}
+      run_url: ${{ steps.final.outputs.run_url }}
     steps:
       # Full history: the base, and the commits a candidate run tested, are read from this checkout (nothing is fetched).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,25 +271,52 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          FULL: ${{ inputs.full }}
           GH_TOKEN: ${{ github.token }}
         run: node app/scripts/ci-proof.mjs
       # The proving run's test ids, as this run's own: a later run whose base is this commit reads them from here
       # (app/scripts/inventory-base.mjs), and they're the same tree's ids. The lookup only accepts a run that has them.
-      - name: The proving run's test ids
+      # A carry that fails (an API error, an artifact expired since the lookup) makes the run a miss below, never red.
+      - name: Fetch the proving run's test ids
+        id: fetch
         if: steps.lookup.outputs.proven == 'true'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: test-ids
           run-id: ${{ steps.lookup.outputs.run }}
           github-token: ${{ github.token }}
           path: proven-test-ids
-      - if: steps.lookup.outputs.proven == 'true'
+      # The scorecard counts a run as proven by this step's success (app/scripts/ci-proof.mjs CARRY_STEP).
+      - name: Carry the proving run's test ids
+        id: carry
+        if: steps.fetch.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-ids
           path: proven-test-ids
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
+      - name: Proven, and its test ids carried
+        id: final
+        env:
+          PROVEN: ${{ steps.lookup.outputs.proven }}
+          CARRY: ${{ steps.carry.outcome }}
+          RUN: ${{ steps.lookup.outputs.run }}
+          RUN_URL: ${{ steps.lookup.outputs.run_url }}
+        run: |
+          if [ "$PROVEN" = true ] && [ "$CARRY" = success ]; then
+            printf 'proven=true\nrun=%s\nrun_url=%s\n' "$RUN" "$RUN_URL" >> "$GITHUB_OUTPUT"
+          elif [ "$PROVEN" = true ]; then
+            echo "::warning::Proven by $RUN_URL, but its test ids couldn't be carried, so everything runs."
+            echo "proven=false" >> "$GITHUB_OUTPUT"
+          elif [ "$PROVEN" = false ]; then
+            echo "proven=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::The lookup's proven is '$PROVEN', not true or false."; exit 1
+          fi
 
   # The e2e shards' timings, once per run so every shard plans from the same numbers (app/scripts/e2e-shards.mjs): the
   # per-test durations in the newest passed merge-queue run's playwright-shard-* reports, as one small artifact. No
@@ -1228,9 +1260,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # pull-requests: read, for the PR's live draft state (the step below).
+    # id-token: write, for the OIDC token a PR run's proof record carries (the record step below); nothing else here
+    # asks for one, and the job runs no code from the repository.
     permissions:
       contents: read
       pull-requests: read
+      id-token: write
     steps:
       # The fast set is chosen from the event's payload, and a re-run replays the payload it started with: re-running an
       # old draft run after the PR was marked ready would run the fast set again and pass ci on a ready PR (#956's known
@@ -1332,24 +1367,36 @@ jobs:
           fi
       # A whole-suite pass (the last branch above) records its tree, so a later run on the same tree can skip
       # (app/scripts/ci-proof.mjs). The record is a pointer only: the lookup checks the run itself and works out what it
-      # tested. base is what a PR run's merge commit was merged into, the one value the lookup reads from here.
+      # tested. A PR run (never a fork's: it gets no OIDC token) adds the OIDC token GitHub signs for this run, whose
+      # claims say which merge commit it checked out and which branch the PR targets; the lookup reads nothing else from
+      # a PR run's record. A token that doesn't name this run's commit records nothing (a miss later, never a false hit).
       # overwrite: a re-run of a passed run records again.
       - name: Record this tree's proof
         id: record
-        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft))
+        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository))
         env:
           TREE: ${{ needs.proof.outputs.tree }}
           BASE: ${{ needs.proof.outputs.base }}
           HEAD: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
         run: |
-          printf '{"tree":"%s","base":"%s","head":"%s","event":"%s"}\n' "$TREE" "$BASE" "$HEAD" "$EVENT" | tee "$RUNNER_TEMP/proof.json"
+          set -euo pipefail
+          dir="$RUNNER_TEMP/proof"; mkdir -p "$dir"
+          printf '{"tree":"%s","base":"%s","head":"%s","event":"%s"}\n' "$TREE" "$BASE" "$HEAD" "$EVENT" | tee "$dir/proof.json"
+          if [ "$EVENT" = pull_request ]; then
+            token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ci-proof" | jq -er .value) ||
+              { echo "::warning::No OIDC token for this run, so it records no proof."; exit 0; }
+            sha=$(node -e 'process.stdout.write(String(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).sha))' "$token")
+            [ "$sha" = "$HEAD" ] || { echo "::warning::The OIDC token names commit $sha, not this run's $HEAD, so it records no proof."; exit 0; }
+            printf '%s' "$token" > "$dir/oidc.jwt"
+          fi
+          echo "recorded=true" >> "$GITHUB_OUTPUT"
           echo "Recorded: the whole suite passed on tree $TREE (base $BASE)." >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.record.outcome == 'success'
+      - if: steps.record.outputs.recorded == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-proof-${{ needs.proof.outputs.tree }}
-          path: ${{ runner.temp }}/proof.json
+          path: ${{ runner.temp }}/proof
           if-no-files-found: error
           overwrite: true
           retention-days: 7

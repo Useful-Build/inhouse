@@ -12,9 +12,13 @@
 //     covered or proven run skipped them), and it has the test-ids artifact later runs read as their base's ids;
 //   - what it tested has this run's tree and base tree, worked out here:
 //       push, workflow_dispatch: its head commit is what it checked out; its base is that commit's merge base with main.
-//       pull_request: it checked out GitHub's merge of its head (GitHub's record) into main at the time. That main
-//         commit is the one value taken from the run's own record, and it must be on main: this script merges it
-//         with the head itself, so the tree compared is computed here, never read.
+//       pull_request: it checked out GitHub's merge of its head into its target branch, and only GitHub can say which
+//         merge commit and which target. Its ci job records an OIDC token GitHub signed for that run (audience
+//         ci-proof): this script checks the signature against GitHub's published keys and that the claims name this
+//         repository, this run, a pull_request into main and ci.yml, then reads the merge commit the token's sha names:
+//         its second parent must be the run's head, its first parent is the base (on main), its tree what it tested.
+//         Nothing else in the record is read. A token's age doesn't matter (it's a signed statement about a finished
+//         run), so its exp isn't checked.
 //   A push run proves only another push: on a push to fleet/** the visual job passes when only screenshots changed,
 //   which a queue group, a PR into main and a dispatch fail on. A fleet PR's run is never a proof: it skips visual, and
 //   its base isn't on main.
@@ -28,10 +32,12 @@
 //
 // Writes tree=, base= (the inventory's base commit), proven=true|false, run= and run_url= to $GITHUB_OUTPUT. Fails
 // only when it can't say what this run tests; a lookup that fails is a miss with a ::warning::.
+// A dispatch with the full input set never skips (FULL=true).
 // Usage, from the repository root: node app/scripts/ci-proof.mjs
-// Env: EVENT, MQ_BASE (merge_group), GH_TOKEN (actions: read), GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_API_URL,
+// Env: EVENT, MQ_BASE (merge_group), FULL, GH_TOKEN (actions: read), GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_API_URL,
 // GITHUB_OUTPUT.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createPublicKey, verify } from 'node:crypto'
 import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +52,10 @@ const PROVING_EVENTS = ['pull_request', 'push', 'workflow_dispatch']
 /** How many recorded runs of one tree are checked, the newest first. */
 const CANDIDATES = 10
 const SHA = /^[0-9a-f]{40}$/
+export const OIDC_ISSUER = 'https://token.actions.githubusercontent.com'
+export const OIDC_AUDIENCE = 'ci-proof'
+/** The proof job's step that carries the proving run's test ids: it succeeds only on a proven run (the scorecard reads it). */
+export const CARRY_STEP = "Carry the proving run's test ids"
 
 export const artifactName = tree => `ci-proof-${tree}`
 
@@ -71,18 +81,53 @@ export function underTest(event, mqBase, git) {
   return { head, tree: git.tree(head), base, baseTree: git.tree(base) }
 }
 
-/** The tree a candidate run tested and its base commit, from GitHub's record of the run and from git. */
-async function tested(run, { git, readRecord }) {
+const b64url = part => Buffer.from(part, 'base64url')
+
+/** The claims of `token` once its RS256 signature checks out against `jwks` (GitHub's keys); throws otherwise. */
+export function oidcClaims(token, jwks) {
+  const parts = String(token ?? '').trim().split('.')
+  if (parts.length !== 3) throw new Error('its record has no OIDC token')
+  const header = JSON.parse(b64url(parts[0]))
+  if (header.alg !== 'RS256') throw new Error(`its OIDC token is signed with ${header.alg}, not RS256`)
+  const jwk = jwks.keys?.find(k => k.kid === header.kid && k.kty === 'RSA')
+  if (!jwk) throw new Error(`its OIDC token's key ${header.kid} isn't one of GitHub's`)
+  const key = createPublicKey({ key: jwk, format: 'jwk' })
+  if (!verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), key, b64url(parts[2]))) throw new Error("its OIDC token's signature doesn't check out")
+  return JSON.parse(b64url(parts[1]))
+}
+
+/** Why a PR run's verified claims don't vouch for run `run` of `repo`, or null when they do. */
+export function claimsRefusal(c, run, repo) {
+  if (c.iss !== OIDC_ISSUER) return `its OIDC token was issued by ${c.iss}`
+  if (c.aud !== OIDC_AUDIENCE) return `its OIDC token is for ${c.aud}, not ${OIDC_AUDIENCE}`
+  if (c.repository !== repo) return `its OIDC token is for ${c.repository}`
+  if (String(c.run_id) !== String(run.id)) return `its OIDC token is run ${c.run_id}'s`
+  if (c.event_name !== 'pull_request') return `its OIDC token is a ${c.event_name} run's`
+  if (c.base_ref !== 'main') return `its OIDC token says the PR targets ${c.base_ref}, not main`
+  if (!String(c.workflow_ref ?? '').startsWith(`${repo}/${WORKFLOW}@`)) return `its OIDC token is ${c.workflow_ref}'s`
+  if (!SHA.test(c.sha ?? '')) return `its OIDC token names no commit (sha '${c.sha}')`
+  return null
+}
+
+/** The tree a candidate run tested and its base commit, from GitHub's records of the run and from git. */
+async function tested(run, { repo, read, git, readRecord, jwks }) {
   if (!git.has(run.head_sha)) throw new Error(`its head ${run.head_sha} isn't in this checkout`)
   if (run.event !== 'pull_request') return { tree: git.tree(run.head_sha), base: git.mergeBase('origin/main', run.head_sha) }
-  const { base } = await readRecord(run.id)
-  if (!SHA.test(base ?? '') || !git.has(base)) throw new Error(`its recorded base '${base}' isn't a commit in this checkout`)
-  if (!git.isAncestor(base, 'origin/main')) throw new Error(`its recorded base ${base} isn't on main`)
-  return { tree: git.mergeTree(base, run.head_sha), base }
+  const { token } = await readRecord(run.id)
+  const claims = oidcClaims(token, await jwks())
+  const no = claimsRefusal(claims, run, repo)
+  if (no) throw new Error(no)
+  const merge = await read(`git/commits/${claims.sha}`)
+  const parents = (merge.parents ?? []).map(p => p.sha)
+  if (parents.length !== 2 || parents[1] !== run.head_sha) throw new Error(`the commit it checked out, ${claims.sha}, isn't a merge of its head ${run.head_sha} (parents ${parents.join(', ')})`)
+  const base = parents[0]
+  if (!git.has(base) || !git.isAncestor(base, 'origin/main')) throw new Error(`its merge commit's base ${base} isn't on main here`)
+  return { tree: merge.tree.sha, base }
 }
 
 /** Why GitHub's record of a run (`run`) doesn't prove `want` ({ tree, baseTree }) for an `event` run, or null when it does. */
-async function refusal(run, event, want, { repo, read, git, readRecord }) {
+async function refusal(run, event, want, deps) {
+  const { repo, read, git } = deps
   const { id } = run
   if (run.path !== WORKFLOW) return `it's a run of ${run.path}`
   const from = run.head_repository?.full_name
@@ -95,7 +140,7 @@ async function refusal(run, event, want, { repo, read, git, readRecord }) {
   if (!(await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts.some(a => a.name === 'test-ids' && !a.expired)) return 'it has no unexpired test-ids artifact'
   let t
   try {
-    t = await tested(run, { git, readRecord })
+    t = await tested(run, deps)
   } catch (e) {
     return `what it tested can't be worked out: ${e.message}`
   }
@@ -106,12 +151,14 @@ async function refusal(run, event, want, { repo, read, git, readRecord }) {
 }
 
 /** `{ run, why, warn }`: the run that proves this tree and base tree (null: run everything) and the reason, for the log. */
-export async function decide(event, want, deps) {
+export async function decide(event, want, deps, { full = false } = {}) {
   if (!REUSE_EVENTS.includes(event)) return { run: null, why: `a ${event} run never skips on a proof` }
+  if (full) return { run: null, why: 'this dispatch asked for a full run' }
   try {
     const name = artifactName(want.tree)
     const listed = (await deps.read(`actions/artifacts?name=${name}&per_page=100`)).artifacts
-    // A fork's PR run stores its artifacts here too: leave them out first, so they can't crowd out this repo's runs.
+    // A fork's PR run stores its artifacts here too: leave them out before taking candidates (past the first 100 listed
+    // they aren't seen at all, and a tree a fork floods is a miss: everything runs).
     const ids = [...new Set(listed.filter(a => a.name === name && !a.expired && a.workflow_run?.head_repository_id === a.workflow_run?.repository_id).map(a => a.workflow_run.id))]
       .sort((a, b) => b - a)
       .slice(0, CANDIDATES)
@@ -144,12 +191,6 @@ export const gitAt = cwd => ({
     if (status === 0 || status === 1) return status === 0
     throw new Error(`git merge-base --is-ancestor ${a} ${b} exited ${status}`)
   },
-  // GitHub's test merge of a PR is merge-ort, as git merge-tree is; a conflict or any other answer is a refusal.
-  mergeTree(a, b) {
-    const r = spawnSync('git', ['merge-tree', '--write-tree', '--no-messages', a, b], { cwd, encoding: 'utf8' })
-    if (r.status === 0) return r.stdout.trim().split('\n')[0]
-    throw new Error(r.status === 1 ? `${a} and ${b} conflict` : `git merge-tree exited ${r.status}: ${r.stderr.trim()}`)
-  },
 })
 
 async function api(route) {
@@ -170,9 +211,15 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const readRecord = async id => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-proof-'))
     sh('gh', ['run', 'download', String(id), '-R', repo, '-n', artifactName(t.tree), '-D', dir])
-    return JSON.parse(readFileSync(join(dir, 'proof.json'), 'utf8'))
+    return { token: readFileSync(join(dir, 'oidc.jwt'), 'utf8') }
   }
-  const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, { repo, read: api, git, readRecord })
+  const jwks = async () => {
+    const res = await fetch(`${OIDC_ISSUER}/.well-known/jwks`)
+    if (!res.ok) throw new Error(`GET ${OIDC_ISSUER}/.well-known/jwks: ${res.status}`)
+    return res.json()
+  }
+  const deps = { repo, read: api, git, readRecord, jwks }
+  const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full: process.env.FULL === 'true' })
   console.log(run ? `Proven: ${why}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${why}.`)
   appendFileSync(out, `proven=${run ? 'true' : 'false'}\nrun=${run?.id ?? ''}\nrun_url=${run?.html_url ?? ''}\n`)
 }
