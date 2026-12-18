@@ -238,6 +238,21 @@ test('added', () => {})
     expect(r.stderr).not.toContain('target added')
   })
 
+  test("a test this branch added in an earlier push and renames in this one is no removal against main", () => {
+    const root = tempRepo()
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\n")
+    const main = commit(root, 'main')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('added on the branch', () => {})\n")
+    const pushed = commit(root, 'the first push adds a test')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('added on the branch, renamed', () => {})\n")
+    const head = commit(root, 'the second push renames it')
+    expect(removed(root, pushed, head).status).toBe(1)
+    const r = removed(root, main, head)
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+  })
+
   test('leaves unchanged files alone and does not fail when no test file changed', () => {
     const root = tempRepo()
     write(root, 'app/test-removals.txt', '# Declared test removals\n')

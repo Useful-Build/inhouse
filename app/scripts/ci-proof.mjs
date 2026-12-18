@@ -45,7 +45,7 @@ import { pathToFileURL } from 'node:url'
 
 export const WORKFLOW = '.github/workflows/ci.yml'
 /** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
-export const FULL_JOBS = ['timings', 'e2e', 'visual', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
+export const FULL_JOBS = ['e2e', 'visual', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
 /** The events whose run may skip on a proof. */
 export const REUSE_EVENTS = ['merge_group', 'push', 'workflow_dispatch']
 const PROVING_EVENTS = ['pull_request', 'push', 'workflow_dispatch']

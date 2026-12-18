@@ -29,7 +29,7 @@ describe('unit-shards.mjs: the timings job', () => {
     expect(read(out)).toEqual({ format: 'unit-timings/1', run: 42, why: 'run 42', files: { 'node|a.test.ts': 12, 'server|b.test.ts': 30 } })
   })
 
-  it("durations of a run from before fileTimes is no timings, said so; a folder with no metrics fails", async () => {
+  it('durations of a run from before fileTimes, or with no metrics files, is no timings, said so', async () => {
     const d = dir()
     writeFileSync(path.join(d, 'unit-metrics-1.json'), JSON.stringify({ wall: 1 }))
     const out = path.join(d, 't.json')
@@ -37,6 +37,7 @@ describe('unit-shards.mjs: the timings job', () => {
     expect(await main(['durations', d, '--run', '42', '--out', out], l => log.push(l))).toBe(0)
     expect(read(out)).toMatchObject({ run: null, why: 'run 42: a unit metrics file has no fileTimes' })
     expect(log.join('\n')).toContain('::warning::No unit timings')
-    await expect(main(['durations', dir(), '--run', '42', '--out', out], () => {})).rejects.toThrow('no unit-metrics-<n>.json')
+    expect(await main(['durations', dir(), '--run', '42', '--out', out], () => {})).toBe(0)
+    expect(read(out)).toMatchObject({ run: null, why: "run 42's unit-metrics-* artifacts hold no unit-metrics-<n>.json" })
   })
 })

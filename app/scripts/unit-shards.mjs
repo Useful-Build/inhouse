@@ -55,7 +55,8 @@ export async function main(argv, log = console.log, find = findSource) {
     if (o._.length !== 1 || !/^\d+$/.test(o.run ?? '') || !o.out) throw new UsageError('durations <metrics dir> --run <id> --out <timings file>')
     const dir = o._[0]
     const found = readdirSync(dir, { recursive: true }).map(String).filter(f => /^unit-metrics-\d+\.json$/.test(path.basename(f))).sort()
-    if (!found.length) throw new UsageError(`no unit-metrics-<n>.json under ${dir}: run ${o.run}'s unit-metrics-* artifacts hold none`)
+    // The e2e shards wait on this job too, so a run with no usable metrics is no unit timings, never a failed job.
+    if (!found.length) { none(`run ${o.run}'s unit-metrics-* artifacts hold no unit-metrics-<n>.json`); return 0 }
     const d = durationsOf(found.map(f => JSON.parse(readFileSync(path.join(dir, f), 'utf8'))))
     if ('missing' in d) { none(`run ${o.run}: ${d.missing}`); return 0 }
     writeTimings(o.out, { run: Number(o.run), why: `run ${o.run}`, files: d.files })
