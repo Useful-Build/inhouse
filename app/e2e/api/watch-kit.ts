@@ -106,7 +106,7 @@ export function seedRoutine(seed: RoutineSeed): string {
 export function seedFailedRun(routineId: string): void {
   const ms = Date.now() - 60_000
   const creatorId = readSql<{ creator_id: string }>('SELECT creator_id FROM routines WHERE id = ?', routineId)[0]!.creator_id
-  const day = new Date(ms).toISOString().slice(0, 10)
+  const { date: day } = localSlot(1)
   writeSql(
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, reason, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms, run_id, outcome, failure, result_text)
      VALUES (?, ?, 'scheduled', ?, '06:00', ?, ?, ?, 'ended', NULL, ?, ?, 'x', '{}', 1, ?, ?, ?, ?, NULL, 'failed', 'run_failed', NULL)`,

@@ -74,6 +74,7 @@ test.describe('what the rows alone do not say', () => {
     needsLocalD1()
     const id = seedRoutine({ creatorId: (await me(request, actor('memberA'))).memberId, hour: 6, minute: 0, instruction: 'scenario:hello E2E matrix health', need: 0 })
     try {
+      // Switched off so the tick never claims it; the signal reads the failed slot all the same.
       writeSql('UPDATE routines SET enabled = 0 WHERE id = ?', id)
       seedFailedRun(id)
       const health = await call(request, actor('monitor'), 'GET', '/api/health')
