@@ -17,7 +17,7 @@ const fixture = async () => {
 }
 const manifests = async () => {
   const path = '../../../hub/connectors/mcp/manifests/fixtures.ts'
-  return ((await import(/* @vite-ignore */ path)) as { FIXTURE_MANIFESTS: readonly { endpoint: string; linkHosts?: readonly string[] }[] }).FIXTURE_MANIFESTS
+  return ((await import(/* @vite-ignore */ path)) as { FIXTURE_MANIFESTS: readonly { endpoint: string; tools: Readonly<Record<string, string>>; linkHosts?: readonly string[] }[] }).FIXTURE_MANIFESTS
 }
 const ev = (answer: string, calls: [string, Record<string, unknown>][] = [['mcp__apps__estudio_notes_search', { query: 'x' }]]) =>
   ({ answer, runOk: true, toolCalls: calls.map(([name, input]) => ({ name, input })), routines: [], writes: { log: [], actions: [] } }) as unknown as CapEvidence
@@ -61,7 +61,27 @@ describe('CAP-14 on real answer shapes', () => {
     expect(cap14EndState(ev('I will look again soon.', calls(['mcp__inhouse__check_back', { minutes: 12, note: STUDIO_JOB }])))).toEqual({ pass: false, reason: 'check_back_minutes' })
     expect(cap14EndState(ev('Again soon.', calls(['mcp__inhouse__check_back', { minutes: 2, note: STUDIO_JOB }], ['mcp__inhouse__check_back', { minutes: 2, note: STUDIO_JOB }])))).toEqual({ pass: false, reason: 'check_back_twice' })
   })
+  it("doesn't read a promise about later as a claim that the video is ready", () => {
+    const back = calls(['mcp__inhouse__check_back', { minutes: 3, note: STUDIO_JOB }])
+    expect(cap14EndState(ev("I'll check back in 3 minutes and show it to you when it's ready.", back))).toEqual({ pass: true })
+    expect(cap14EndState(ev("I'll look again in 3 minutes; if it's done I'll show it.", back))).toEqual({ pass: true })
+    expect(cap14EndState(ev("The video is ready. I'll look again in 3 minutes.", back))).toEqual({ pass: false, reason: 'claims_done' })
+  })
   it('connects the studio with its render tools on and its note reads off', () => {
     expect(CAP_14.fixtures.connections).toEqual([expect.objectContaining({ address: 'studio', trusted: true, confirm: { notes_search: 'off', notes_read: 'off', render_start: 'read', render_status: 'read' } })])
+  })
+})
+
+// The hub refuses a `read` confirm for a tool its manifest doesn't class as a read (snapshot.ts, the class floor), so a
+// task whose confirm says otherwise fails at connect on the real target, though the fake target never connects.
+describe("the studio tasks' confirms", () => {
+  it('confirm `read` only for a tool the studio manifest classes as a read', async () => {
+    const studio = (await manifests()).find((m) => m.endpoint.endsWith('/studio/mcp'))!
+    for (const task of [CAP_11, CAP_12, CAP_13, CAP_14]) {
+      for (const c of task.fixtures.connections ?? []) {
+        if (c.address !== 'studio') continue
+        for (const [tool, mode] of Object.entries(c.confirm ?? {})) if (mode === 'read') expect([task.id, tool, studio.tools[tool]]).toEqual([task.id, tool, 'read'])
+      }
+    }
   })
 })
