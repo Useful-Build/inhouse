@@ -19,6 +19,7 @@ import type { CheckBackDeps } from './check-back.ts'
 import { outboxNotifier } from '../../outbox/notify.ts'
 import { JOB_TEXTS } from '../../prompt/job.ts'
 import { ACTION_TEXTS } from '../../prompt/actions.ts'
+import { CHECK_BACK_TEXTS } from '../../prompt/check-back.ts'
 import { routineOriginOfChat, submitSettings } from '../../routines/brand.ts'
 import { questionOnDeferred } from '../../questions/ask.ts'
 
@@ -132,10 +133,10 @@ export function asksDeps(env: Env): AsksDeps {
 }
 
 // ---------- the check-back's ports (check-back.ts) ----------
-// Off while the texts are null: `check_back` then answers that it isn't available and nothing is scheduled. The turn's
-// text is prompt text, so it is wired with the prompt version that teaches the tool.
+// The turn's text is prompt text (prompt/check-back.ts), wired with the prompt version that teaches the tool. Null texts
+// would switch check-backs off: `check_back` answers that it isn't available and nothing is scheduled.
 
 export function checkBackDeps(env: Env): CheckBackDeps {
   const asks = asksDeps(env)
-  return { texts: null, settings: asks.settings, defaultSettings: asks.defaultSettings }
+  return { texts: CHECK_BACK_TEXTS, settings: asks.settings, defaultSettings: asks.defaultSettings }
 }

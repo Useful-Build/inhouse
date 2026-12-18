@@ -8,11 +8,13 @@ import { HUB_ERROR_HINTS } from '../egress/hub.ts'
 import { z } from 'zod'
 import { INHOUSE_TOOLS } from '../mcp/registry.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
+import { CAP_TEXT, JOB_TEXT, MESSAGE_TEXT, NOT_LIVE_TEXT, OFF_TEXT, ROUTINE_TEXT, checkBackResult } from '../mcp/tools/check-back/index.ts'
 import { DELETE_TEXTS, NO_LIBRARY_MATCH_TEXT } from '../mcp/tools/library/index.ts'
 import { NO_CREATOR_TEXT, NOT_A_ROUTINE_TEXT } from '../mcp/tools/notifications/send.ts'
 import { CHECK_TOOLS_TEXTS } from '../mcp/tools/routines/index.ts'
 import { DATA_TEXT, FLAGGED_TEXT, HIDDEN_TEXT, NO_MATCH_TEXT, SEVERAL_TEXT } from '../mcp/tools/team/member-find.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
+import { CHECK_BACK_TEXTS } from '../prompt/check-back.ts'
 import { JOB_TEXTS } from '../prompt/job.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../prompt/routines/common.ts'
 
@@ -41,6 +43,17 @@ function renderTools(): string {
     ['job: carry on', JOB_TEXTS.carryOn(1)],
     ['job: after a cut-off', JOB_TEXTS.afterCutOff(1)],
     ...(['sent', 'denied', 'failed', 'needs_check', 'expired'] as ActionState[]).map((state): [string, string] => [`action result: ${state}`, ACTION_TEXTS.result({ title: 'Tag 3 orders', lines: [], state, result: null, toolError: false, answerId: null })]),
+    ['check_back: set (1 of 3)', checkBackResult({ set: true, dueAtMs: 4 * 60_000, n: 1, left: 2 }, 0).content[0]!.text],
+    ['check_back: set (3 of 3)', checkBackResult({ set: true, dueAtMs: 4 * 60_000, n: 3, left: 0 }, 0).content[0]!.text],
+    ['check_back: pending', checkBackResult({ set: false, why: 'pending', dueAtMs: 4 * 60_000 }, 0).content[0]!.text],
+    ['check_back: cap', CAP_TEXT],
+    ['check_back: routine', ROUTINE_TEXT],
+    ['check_back: job', JOB_TEXT],
+    ['check_back: message', MESSAGE_TEXT],
+    ['check_back: turn ended', NOT_LIVE_TEXT],
+    ['check_back: off', OFF_TEXT],
+    ['check-back turn (1 of 3)', CHECK_BACK_TEXTS.turn({ note: 'Video job j_1 in the studio tool: read it with render_status.', n: 1, left: 2, minutes: 3 })],
+    ['check-back turn (3 of 3)', CHECK_BACK_TEXTS.turn({ note: 'Video job j_1 in the studio tool: read it with render_status.', n: 3, left: 0, minutes: 1 })],
     ['routine preamble (system)', ROUTINE_PREAMBLE],
     ['routine preamble (team)', TEAM_ROUTINE_PREAMBLE],
   ]

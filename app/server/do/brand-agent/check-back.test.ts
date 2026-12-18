@@ -38,7 +38,7 @@ const deps = (o: Partial<CheckBackDeps> = {}): CheckBackDeps => ({ texts: TEXTS,
 /** The check-backs of a harness, as index.ts builds them, with the texts on. */
 const cbs = (h: Harness, o: Partial<CheckBackDeps> = {}) =>
   new CheckBacks({ sql: h.sql, scheduler: h.sched, core: h.core, deps: deps(o), now: () => h.clock.now })
-/** The shipped task with the texts on (compose.ts keeps them null until the prompt teaches the tool). */
+/** The shipped task with these texts (compose.ts wires prompt/check-back.ts's). */
 const handlers = (o: Partial<CheckBackDeps> = {}): Record<string, TaskHandler> => ({
   [CHECK_BACK_KIND]: (task, ctx) => new CheckBacks({ sql: ctx.sql, scheduler: ctx.scheduler, core: ctx.agent as unknown as CheckBackCore, deps: deps(o), now: () => ctx.nowMs }).due(task),
 })

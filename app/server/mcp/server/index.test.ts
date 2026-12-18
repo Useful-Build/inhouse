@@ -34,6 +34,8 @@ const THE_20 = [
   'skill_save',
   // The Library tools.
   'library_search', 'library_get', 'library_delete',
+  // A job a connected tool started comes back to the chat.
+  'check_back',
 ]
 // v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
@@ -51,7 +53,9 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   // The Library tools (their own tests: tools/library/).
   'library_search', 'library_get', 'library_delete',
   // The question tool and the connect card (their own tests: tools/questions/).
-  'question_ask', 'connect_propose']
+  'question_ask', 'connect_propose',
+  // The check-back (its own tests: tools/check-back/).
+  'check_back']
 
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })
