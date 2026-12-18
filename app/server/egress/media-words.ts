@@ -12,8 +12,8 @@ export const NOT_SAVED_NOTE = (n: number) => `${filesWord(n)} couldn't be saved 
 export const RETRY_NOTE = (n: number) => `${filesWord(n)} couldn't be saved this time. Read this tool again to try ${n === 1 ? 'it' : 'them'} again. If that fails too, say so plainly, and don't give the tool's own ${n === 1 ? 'address' : 'addresses'}.`
 /** Our words about files past the most one answer hands on: the same read would cut them again. */
 export const CUT_NOTE = (n: number) => `This answer names at least ${n} more ${n === 1 ? 'file' : 'files'} than Inhouse takes from one answer, so ${n === 1 ? "it isn't" : "they aren't"} saved, and the same read won't save ${n === 1 ? 'it' : 'them'}. If the tool can answer with fewer files at a time, read it that way. Otherwise say so plainly.`
-/** Our words about files the person deleted from the Library: they stay deleted, and nothing points them back. */
-export const DELETED_NOTE = (n: number) => `${filesWord(n)} from this answer ${n === 1 ? 'was' : 'were'} saved before and the person has since deleted ${n === 1 ? 'it' : 'them'} from the Library, so Inhouse doesn't save ${n === 1 ? 'it' : 'them'} again. Don't offer ${n === 1 ? 'it' : 'them'}, and don't give the tool's own ${n === 1 ? 'address' : 'addresses'}.`
+/** Our words about files deleted from the Library since they were saved: they stay deleted, and nothing points them back. */
+export const DELETED_NOTE = (n: number) => `${filesWord(n)} from this answer ${n === 1 ? 'was' : 'were'} saved before and ${n === 1 ? 'has' : 'have'} since been deleted from the Library, so Inhouse doesn't save ${n === 1 ? 'it' : 'them'} again. Don't offer ${n === 1 ? 'it' : 'them'}, and don't give the tool's own ${n === 1 ? 'address' : 'addresses'}.`
 
 /** What the model reads about a read's saved media: the files' names (new and already held), and plainly what wasn't saved. */
 export function savedWords(m: MediaOutcome): { files?: string[]; note?: string; notSaved?: string; retry?: string; more?: string; cut?: string; deleted?: string } | null {

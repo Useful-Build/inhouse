@@ -65,10 +65,10 @@ describe("a read's media is saved before the model reads the answer", () => {
     expect(savedWords({ ...none, retry: 2 })?.retry).toBe("2 files couldn't be saved this time. Read this tool again to try them again. If that fails too, say so plainly, and don't give the tool's own addresses.")
     expect(savedWords({ ...none, cut: 8 })).toEqual({ cut: "This answer names at least 8 more files than Inhouse takes from one answer, so they aren't saved, and the same read won't save them. If the tool can answer with fewer files at a time, read it that way. Otherwise say so plainly." })
     // A file the person deleted from the Library is never said to be there, and never offered again.
-    expect(savedWords({ ...none, deleted: 1 })).toEqual({ deleted: "1 file from this answer was saved before and the person has since deleted it from the Library, so Inhouse doesn't save it again. Don't offer it, and don't give the tool's own address." })
+    expect(savedWords({ ...none, deleted: 1 })).toEqual({ deleted: "1 file from this answer was saved before and has since been deleted from the Library, so Inhouse doesn't save it again. Don't offer it, and don't give the tool's own address." })
     expect(savedWords({ ...none, already: ['a.png'], deleted: 2 })).toEqual({
       files: ['a.png'], note: OUTSIDE_SAVED_NOTE,
-      deleted: "2 files from this answer were saved before and the person has since deleted them from the Library, so Inhouse doesn't save them again. Don't offer them, and don't give the tool's own addresses.",
+      deleted: "2 files from this answer were saved before and have since been deleted from the Library, so Inhouse doesn't save them again. Don't offer them, and don't give the tool's own addresses.",
     })
     expect(savedWords({ ...none, cut: 1 })?.cut).toBe("This answer names at least 1 more file than Inhouse takes from one answer, so it isn't saved, and the same read won't save it. If the tool can answer with fewer files at a time, read it that way. Otherwise say so plainly.")
     // With none saved, nothing says one was.
