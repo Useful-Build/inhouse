@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { budgetLines, describeMode, readPropMode } from './shared/testing/prop-budget.ts'
 import { BINDING_FREE_FILES } from './server/testing/binding-free.ts'
+import UnitShardSequencer from './build-support/unit-shard-sequencer.ts'
 
 // Property tests live in src/**/*.property.test.ts, the other unit tests (the contract suite, the formatter tests) in
 // src/**/*.test.ts, the build helpers' tests (the demo deploy redirect) in build-support/. The Playwright specs in e2e/ are never picked up here
@@ -132,6 +133,8 @@ export default defineConfig({
     // `D1_ERROR: database is locked: SQLITE_BUSY` and race on shared routines/files/notices. Serialise test files
     // whenever CONTRACT_REAL_ORIGIN is set; normal `npm run test:unit` runs stay parallel.
     fileParallelism: !process.env.CONTRACT_REAL_ORIGIN,
+    // Under --shard with UNIT_TIMINGS set (ci.yml's unit jobs), the shards split by measured time; otherwise Vitest's own.
+    sequence: { sequencer: UnitShardSequencer },
     ...(maxWorkers ? { maxWorkers: Number(maxWorkers) } : {}),
     projects: [
       {

@@ -5,7 +5,7 @@
 // shard runs its list with --test-list.
 //
 // ci.yml's flow:
-//   1. the `e2e-timings` job (once per run, so every shard reads the same numbers):
+//   1. the `timings` job (once per run, so every shard reads the same numbers):
 //        source --out <timings>          finds the newest passed merge_group ci.yml run whose playwright-shard-*
 //                                        artifacts are still there; prints run=<id> to $GITHUB_OUTPUT, or run= and
 //                                        writes a timings file that says why there are none
@@ -146,17 +146,20 @@ async function api(route) {
 
 const SHARD_ARTIFACT = /^playwright-shard-\d+$/
 
-/** `{ run, why }`: the newest passed ci.yml merge_group run with its shard reports, or run null and the reason. */
-export async function findSource({ read = api, look = 10 } = {}) {
+/**
+ * `{ run, why }`: the newest passed ci.yml merge_group run with artifacts named like `artifact` (by default the e2e shard
+ * reports; scripts/unit-shards.mjs asks for the unit metrics), or run null and the reason.
+ */
+export async function findSource({ read = api, look = 10, artifact = SHARD_ARTIFACT, what = 'playwright-shard-*' } = {}) {
   try {
     const runs = (await read(`actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=${look}`)).workflow_runs
       .filter(r => r.event === 'merge_group' && r.conclusion === 'success' && r.path === '.github/workflows/ci.yml')
       .sort((a, b) => b.id - a.id)
     for (const run of runs) {
       const artifacts = (await read(`actions/runs/${run.id}/artifacts?per_page=100`)).artifacts
-      if (artifacts.some(a => SHARD_ARTIFACT.test(a.name) && !a.expired)) return { run, why: `run ${run.id} (${run.html_url})` }
+      if (artifacts.some(a => artifact.test(a.name) && !a.expired)) return { run, why: `run ${run.id} (${run.html_url})` }
     }
-    return { run: null, why: `none of the newest ${runs.length} passed merge-queue ci runs has its playwright-shard-* artifacts` }
+    return { run: null, why: `none of the newest ${runs.length} passed merge-queue ci runs has its ${what} artifacts` }
   } catch (e) {
     return { run: null, why: `the lookup failed (${e.message.replace(/\s+/g, ' ')})` }
   }

@@ -3,7 +3,7 @@
 # The app's whole suite runs in app/: type check, lint, build and every Playwright project, in the official
 # Playwright image so screenshots render the same on every run. Eight e2e jobs, an eighth of the suite each by measured
 # time, and the visual job (the visual-desktop project) beside them, each about 6 minutes. A PR into main runs at most 25
-# jobs at once (changes, proof and e2e timings first, then 8 e2e, visual, 4 unit, the 4 test-build legs, runner, hub,
+# jobs at once (changes, proof and timings first, then 8 e2e, visual, 4 unit, the 4 test-build legs, runner, hub,
 # ignore-scripts and inventory-lists, with pr-gates beside them; inventory after the unit shards, ci last), well under
 # GitHub Team's 60 concurrent jobs.
 # Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
@@ -325,14 +325,14 @@ jobs:
             echo "::error::The lookup's proven is '$PROVEN', not true or false."; exit 1
           fi
 
-  # The e2e shards' timings, once per run so every shard plans from the same numbers (app/scripts/e2e-shards.mjs): the
-  # per-test durations in the newest passed merge-queue run's playwright-shard-* reports, as one small artifact. No
-  # such run, or an API error: a ::warning:: and a timings file that says so, and every shard splits by count instead.
-  # It doesn't wait on changes (it reads nothing of this commit's but the script), so it costs the shards no time; it
-  # skips only where e2e always skips, the fast set.
-  e2e-timings:
-    name: e2e timings
-    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+  # The shards' timings, once per run so every shard plans from the same numbers: the e2e shards' per-test durations
+  # from the newest passed merge-queue run's playwright-shard-* reports (app/scripts/e2e-shards.mjs), and the unit
+  # shards' per-file times from the newest one's unit-metrics-* files (app/scripts/unit-shards.mjs), as two small
+  # artifacts. No such run, or an API error: a ::warning:: and a timings file that says so, and those shards split by
+  # count (e2e) or by Vitest's hash (unit) instead. It doesn't wait on changes (it reads nothing of this commit's but the
+  # scripts), so it costs the shards no time; it runs on drafts too, for the unit shards of the fast set.
+  timings:
+    name: timings
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -343,13 +343,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: app/scripts
+          sparse-checkout: |
+            app/scripts
+            app/build-support
+      # The e2e steps skip on a draft, where no e2e job runs.
       - name: The newest passed merge-queue run with e2e reports
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
         id: source
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node app/scripts/e2e-shards.mjs source --out e2e-timings/timings.json
-      - if: steps.source.outputs.run != ''
+      - if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && steps.source.outputs.run != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: playwright-shard-*
@@ -357,20 +361,44 @@ jobs:
           github-token: ${{ github.token }}
           path: reports
       - name: Per-test durations
-        if: steps.source.outputs.run != ''
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && steps.source.outputs.run != '' }}
         env:
           RUN: ${{ steps.source.outputs.run }}
         run: node app/scripts/e2e-shards.mjs durations reports --run "$RUN" --out e2e-timings/timings.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-timings
           path: e2e-timings/timings.json
           if-no-files-found: error
           retention-days: 7
+      - name: The newest passed merge-queue run with unit metrics
+        id: unit-source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node app/scripts/unit-shards.mjs source --out unit-timings/timings.json
+      - if: steps.unit-source.outputs.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-metrics-*
+          run-id: ${{ steps.unit-source.outputs.run }}
+          github-token: ${{ github.token }}
+          path: unit-metrics
+      - name: Per-file unit times
+        if: steps.unit-source.outputs.run != ''
+        env:
+          RUN: ${{ steps.unit-source.outputs.run }}
+        run: node app/scripts/unit-shards.mjs durations unit-metrics --run "$RUN" --out unit-timings/timings.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-timings
+          path: unit-timings/timings.json
+          if-no-files-found: error
+          retention-days: 7
 
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: [changes, proof, e2e-timings]
+    needs: [changes, proof, timings]
     # Not on a docs-only run, and not in the fast set (a draft PR: the fast job stands in; the ready PR runs e2e).
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
@@ -383,7 +411,7 @@ jobs:
     # The suite is cut by measured time, not by count: Playwright's --shard balances test counts, and the demo's tests
     # run from under a second to a minute, so count-split quarters ran 6 to 15 minutes (the test steps 881, 345, 667 and
     # 451 s in a queue run on 2026-12-17). The matrix below is the one place the shard count lives: each job plans
-    # strategy.job-total lists from e2e-timings' numbers and this commit's own --list (app/scripts/e2e-shards.mjs; the
+    # strategy.job-total lists from the timings job's numbers and this commit's own --list (app/scripts/e2e-shards.mjs; the
     # plan fails unless the lists hold every listed test exactly once), runs its own list with --test-list, one test at
     # a time, and then checks its report ran exactly that list. With no timings it runs --shard, by count, after a
     # ::warning::. E2E_NO_VISUAL leaves the visual-desktop project to the visual job (below). Phone is frozen
@@ -570,7 +598,7 @@ jobs:
           path: app/visual-baseline-patch
           if-no-files-found: error
           retention-days: 7
-      # The shard artifacts' name, so targeted.yml's failed_run and the e2e timings read it with theirs.
+      # The shard artifacts' name, so targeted.yml's failed_run and the timings job read it with theirs.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -580,13 +608,14 @@ jobs:
           retention-days: 7
 
   # The unit suite (npm run test:unit) in four shards, one job each: as one job it took 13 to 20 minutes at three Vitest
-  # workers, the longest of most runs. Vitest cuts the files of both projects in four by a hash of their path, so every
-  # file runs in exactly one shard. Same image and install as e2e. Every run but a docs-only one, the fast set included.
+  # workers, the longest of most runs. The files of every project are cut in four by measured time (the timings job's
+  # unit numbers; build-support/unit-shard-sequencer.ts, which vitest.config.ts names), every file in exactly one
+  # shard; with no timings, by Vitest's hash of their path. Same image and install as e2e. Every run but a docs-only one, the fast set included.
   # ci needs all four, so a failing unit test still fails ci. The count is in three places: the matrix, --shard and the
   # reports the inventory job reads.
   unit:
     name: unit (${{ matrix.shard }}/4)
-    needs: [changes, proof]
+    needs: [changes, proof, timings]
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -606,6 +635,10 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-timings
+          path: app/unit-timings
       # Beside the default reporter, the shard's test inventory (scripts/test-inventory.mjs), kept as its unit-inventory-<n>
       # artifact: the inventory job reads the head's ids from the four, and a layout diff compares them. The check after it
       # fails a shard in which either project ran nothing. And the shard's metrics
@@ -615,6 +648,7 @@ jobs:
       - env:
           TEST_INVENTORY_OUT: unit-inventory-${{ matrix.shard }}.json
           UNIT_METRICS_OUT: unit-metrics-${{ matrix.shard }}.json
+          UNIT_TIMINGS: unit-timings/timings.json
           PROP_SEED: ${{ github.event_name == 'merge_group' && env.QUEUE_PROP_SEED || '' }}
         run: node --version && npm run test:unit -- --shard=${{ matrix.shard }}/4 --reporter=default --reporter=./scripts/test-inventory-vitest-reporter.mjs --reporter=./scripts/unit-metrics-vitest-reporter.mjs
       - name: The shard's test inventory
