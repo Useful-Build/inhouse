@@ -14,8 +14,10 @@
 # change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its run without visual: never retarget
 # one (AGENTS.md, "How changes land here"). The whole suite, visual included, runs on every push to fleet/** (each merge
 # into the phase branch; a newer merge cancels the run in progress, so a burst of merges costs one run) until the branch
-# has a ready, mergeable PR into main from this repo whose head is the pushed commit (that PR's own run is then the
-# proof, so the push skips the app's jobs), on every ready PR into main, in the merge queue and on dispatch. On a push to
+# has a ready PR into main from this repo whose head is the pushed commit and that GitHub calls MERGEABLE or UNKNOWN
+# (UNKNOWN is what it reports right after the PR opens; a conflicting PR still runs this push's suite) (that PR's own
+# run is then the proof, so the push skips the app's jobs), on every ready PR into main, in the merge queue and on
+# dispatch. On a push to
 # fleet/** a changed screenshot doesn't fail visual: it warns and uploads a baseline patch (the visual job says how).
 # Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR, into main or a fleet, runs only the
 # fast set (the fast job: type check, lint, the builds and their guards, the fresh-install migrations; the unit shards;
@@ -85,11 +87,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
-      # merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this commit
-      # merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and queueing
-      # both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only a PR it
-      # calls MERGEABLE counts (UNKNOWN, still being worked out, doesn't). Every other event, a draft, a fork's PR, a PR
-      # whose head isn't this commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
+      # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
+      # commit merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and
+      # queueing both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so a PR
+      # it calls MERGEABLE or UNKNOWN counts (UNKNOWN is its answer while it works out mergeability right after a PR
+      # opens; CONFLICTING still runs this push). Every other event, a draft, a fork's PR, a PR whose head isn't this
+      # commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
       # The skipped run's ci posts green on the same commit before the PR's run ends; the merge queue's own full run
       # stays the backstop for main.
       - name: A ready PR into main covers this push
@@ -104,10 +107,10 @@ jobs:
           covers() { echo "pr_covers=$1" >> "$GITHUB_OUTPUT"; echo "pr covers: $1 ($2)"; exit 0; }
           [ "$EVENT" = push ] || covers false "a $EVENT run"
           prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid,isCrossRepository,mergeable \
-            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .mergeable == \"MERGEABLE\" and .headRefOid == \"$SHA\") | .number | tostring] | join(\",\")") ||
+            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .headRefOid == \"$SHA\" and (.mergeable == \"MERGEABLE\" or .mergeable == \"UNKNOWN\")) | \"#\(.number) (\(.mergeable))\" ] | join(\", \")") ||
             { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
-          [ -n "$prs" ] || covers false "no ready, mergeable PR from $BRANCH into main has $SHA as its head"
-          covers true "PR #$prs into main runs the whole suite on $SHA"
+          [ -n "$prs" ] || covers false "no ready PR from $BRANCH into main has $SHA as its head and is MERGEABLE or UNKNOWN (CONFLICTING doesn't count)"
+          covers true "ready PR $prs from $BRANCH into main has $SHA as its head; its own run is the whole suite on this commit"
       - name: Docs-only or a full run
         id: diff
         env:
@@ -145,6 +148,64 @@ jobs:
             [ "$rc" = 1 ] || verdict false "git grep for $f failed (exit $rc)"
           done <<< "$files"
           verdict true "every changed file is documentation"
+      # The changed-files test-removal check (app/scripts/pre-push.mjs --removed): the same fast check the local
+      # pre-push hook runs, so a forgotten app/test-removals.txt line fails here at once instead of waiting for
+      # inventory, which stays the full proof. The range is the change's own files: a PR's base...head, a queue entry's
+      # base...head, a push's before...sha (or the branch against main when before isn't usable), and a dispatch against
+      # main. Only ids in changed test files are compared. Listing Playwright specs needs the app install, so packages
+      # are installed only when a changed Playwright spec needs listing.
+      - name: Changed-files test removal target
+        id: removals
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+          mb() { git merge-base "$1" "$2" 2>/dev/null || true; }
+          zero=0000000000000000000000000000000000000000
+          skip() { echo "::warning::Test removal check skipped: $1"; exit 0; }
+          base=""; head=""
+          case "$EVENT" in
+            pull_request)
+              sha "$PR_BASE" && sha "$PR_HEAD" && base="$PR_BASE" && head="$PR_HEAD" ;;
+            merge_group)
+              if sha "$MQ_BASE" && sha "$MQ_HEAD" && git cat-file -e "$MQ_BASE^{commit}" 2>/dev/null; then base="$MQ_BASE"; head="$MQ_HEAD"
+              elif sha "$MQ_HEAD" && git rev-parse --verify -q origin/main >/dev/null; then echo "::warning::No usable queue base; checking the queue head against origin/main."; base=$(mb origin/main "$MQ_HEAD"); head="$MQ_HEAD"; fi ;;
+            push)
+              if sha "$PUSH_BEFORE" && [ "$PUSH_BEFORE" != "$zero" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null && sha "$SHA"; then base="$PUSH_BEFORE"; head="$SHA"
+              elif sha "$SHA" && git rev-parse --verify -q origin/main >/dev/null; then echo "::warning::No usable push before commit ($PUSH_BEFORE); checking the pushed commit against origin/main."; base=$(mb origin/main "$SHA"); head="$SHA"; fi ;;
+            workflow_dispatch)
+              if sha "$SHA" && git rev-parse --verify -q origin/main >/dev/null; then base=$(mb origin/main "$SHA"); head="$SHA"; fi ;;
+          esac
+          [ -n "$base" ] && [ -n "$head" ] || skip "no base and head commits to compare for a $EVENT run"
+          git cat-file -e "$base^{commit}" 2>/dev/null || skip "base $base isn't in this checkout"
+          git cat-file -e "$head^{commit}" 2>/dev/null || skip "head $head isn't in this checkout"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          files=$(git -c core.quotepath=off diff --no-renames --name-only "$base...$head" -- app) || skip "git diff $base...$head failed"
+          if printf '%s\n' "$files" | grep -qE '^app/e2e/.*\.spec\.ts$'; then echo "playwright=true" >> "$GITHUB_OUTPUT"; else echo "playwright=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Changed test files are checked between $base and $head"
+      - name: Node for Playwright listing
+        if: ${{ steps.removals.outputs.playwright == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: Install app packages for Playwright listing
+        if: ${{ steps.removals.outputs.playwright == 'true' }}
+        working-directory: app
+        run: npm ci
+      - name: No test removed from changed test files without a declaration
+        env:
+          BASE: ${{ steps.removals.outputs.base }}
+          HEAD: ${{ steps.removals.outputs.head }}
+        run: |
+          [ -n "$BASE" ] && [ -n "$HEAD" ] || exit 0
+          node app/scripts/pre-push.mjs --removed "$BASE" "$HEAD"
       # The feature map's index and area files stay true (app/scripts/check-feature-map.mjs says what it checks). A
       # whole-tree check, so it runs here, on every event: a docs-only PR that edits the map is still checked, and the
       # merge queue checks the tree two PRs make together (each can pass alone). Same command on a laptop, from the root.
@@ -923,20 +984,26 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # The agent runner (app/runner/, its own package): types, tests, the zod-major check, then the image build and a start
-  # check. No secret here, ever: it runs the PR's code. Container tests under wrangler dev join this job in P3.
+  # The agent runner (app/runner/, its own package): types, tests, the zod-major check, then the image build, a start
+  # check and the container probes when the change reaches the image. No secret here, ever: it runs the PR's code.
   runner:
     # Not on a docs-only run.
     needs: changes
     if: ${{ needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # ci reads these to accept image steps skipped by design (empty in the fast set, where they never run).
+    outputs:
+      image: ${{ steps.image.outputs.changed }}
+      image_why: ${{ steps.image.outputs.why }}
     defaults:
       run:
         working-directory: app/runner
     steps:
+      # Full history, for the diff that says whether the change reaches the image.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -950,16 +1017,42 @@ jobs:
       - name: Harness typecheck
         working-directory: app/runner/harness
         run: npm ci && npm run typecheck
+      # The image, its start check and the container probes (about 6 minutes) run only when the change reaches them:
+      # app/scripts/runner-image-inputs.mjs derives what does from the Dockerfile's COPY, ADD and bind-mount sources, the
+      # runner package and the probe bundle's imports, and prints its answer. Always in the merge queue. Never in the fast
+      # set (the ready PR runs them). The changed files are the changes job's ranges: the PR's own changes, or
+      # the branch against main for a push or a dispatch (main's image passed the queue). nightly.yml builds and probes
+      # main's image every night either way.
+      - name: Does the change reach the image
+        id: image
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.sha }}
+        run: |
+          sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad SHA '$1' for this $EVENT run"; exit 1; }; }
+          case "$EVENT" in
+            merge_group)
+              echo "runner-image: changed (the merge queue always builds and probes the image)"
+              { echo "changed=true"; echo "why=the merge queue always builds and probes the image"; } >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+            pull_request) sha "$PR_BASE"; sha "$PR_HEAD"; range="$PR_BASE...$PR_HEAD" ;;
+            *) sha "$SHA"; range="origin/main...$SHA" ;;
+          esac
+          git -c core.quotepath=off diff --no-renames --name-only "$range" > "$RUNNER_TEMP/changed-files.txt"
+          echo "Changed files ($range): $(wc -l < "$RUNNER_TEMP/changed-files.txt")"
+          node ../scripts/runner-image-inputs.mjs --files "$RUNNER_TEMP/changed-files.txt"
       # Build context is app/, so the protocol schemas in app/shared/ can be bundled; Dockerfile.dockerignore keeps the
-      # rest of app/ out. The image, its start check and the container probes don't run in the fast set (the ready PR
-      # runs them).
-      - if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+      # rest of app/ out.
+      - if: steps.image.outputs.changed == 'true'
         run: docker build -f Dockerfile -t inhouse-runner:ci ..
       # The image starts with the guards installed and answers its health route. Until Node listens, Docker's port
       # proxy may refuse the connection or accept and close it, so the check polls on that condition, at most 30 times
       # about a second apart, and stops at once if the container has exited. A failure prints the container's log.
       - name: The image starts
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        if: steps.image.outputs.changed == 'true'
         run: |
           docker run -d --name runner -p 8080:8080 -e EGRESS_URL=http://127.0.0.1:9 inhouse-runner:ci
           for _ in $(seq 30); do
@@ -989,7 +1082,7 @@ jobs:
       #   AppArmor profile refuses bwrap's mounts, and its masked /proc paths make the kernel refuse a fresh /proc.
       # The host serves probe.txt on the bridge gateway: a private address outside the container for the egress probes.
       - name: Probe setup
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        if: steps.image.outputs.changed == 'true'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
           if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
@@ -997,7 +1090,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gw" && echo GW_OK > "$RUNNER_TEMP/gw/probe.txt"
           nohup python3 -m http.server 18080 --bind 0.0.0.0 --directory "$RUNNER_TEMP/gw" > /dev/null 2>&1 &
       - name: The guards in the container
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        if: steps.image.outputs.changed == 'true'
         run: |
           docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -v "$RUNNER_TEMP/probes:/opt/runner/probes:ro" -e PROBE_GW_PORT=18080 inhouse-runner:ci node /opt/runner/probes/run.mjs
@@ -1117,6 +1210,8 @@ jobs:
           UNIT: ${{ needs.unit.result }}
           TEST_BUILD: ${{ needs.test-build.result }}
           RUNNER: ${{ needs.runner.result }}
+          RUNNER_IMAGE: ${{ needs.runner.outputs.image }}
+          RUNNER_IMAGE_WHY: ${{ needs.runner.outputs.image_why }}
           HUB: ${{ needs.hub.result }}
           FAST: ${{ needs.fast.result }}
           IGNORE_SCRIPTS: ${{ needs.ignore-scripts.result }}
@@ -1130,7 +1225,7 @@ jobs:
           echo "visual: $VISUAL"
           echo "unit: $UNIT"
           echo "test-build: $TEST_BUILD"
-          echo "runner: $RUNNER"
+          echo "runner: $RUNNER (image steps ran: ${RUNNER_IMAGE:-none}${RUNNER_IMAGE_WHY:+, $RUNNER_IMAGE_WHY})"
           echo "hub: $HUB"
           echo "fast: $FAST"
           echo "ignore-scripts: $IGNORE_SCRIPTS"
@@ -1155,10 +1250,20 @@ jobs:
             exit 1
           elif [ "$FAST_SET" = true ]; then
             test "$FAST" = success && test "$UNIT" = success && test "$RUNNER" = success && test "$RESULT" = skipped && test "$VISUAL" = skipped && test "$TEST_BUILD" = skipped && test "$HUB" = success && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
-          elif [ "$FLEET_PR" = true ]; then
-            test "$RESULT" = success && test "$VISUAL" = skipped && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           else
-            test "$RESULT" = success && test "$VISUAL" = success && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
+            # The runner job's image steps run when its own step says the change reaches the image, and are skipped by
+            # design only when it says it doesn't, never in the merge queue. Before the job check below, which must stay
+            # this branch's last command: errexit ignores a failed && list, so its status is the step's only through that.
+            case "$RUNNER_IMAGE" in
+              true) echo "The runner image was built and probed: $RUNNER_IMAGE_WHY." ;;
+              false)
+                [ "$EVENT" != merge_group ] || { echo "::error::The runner job skipped its image steps in the merge queue, where they always run."; exit 1; }
+                echo "The runner image steps skipped by design: $RUNNER_IMAGE_WHY." ;;
+              *) echo "::error::The runner job's image answer is '$RUNNER_IMAGE', not true or false, so nothing says whether its image steps had to run."; exit 1 ;;
+            esac
+            # visual: skipped by design on a fleet PR, required everywhere else.
+            if [ "$FLEET_PR" = true ]; then visual_wants=skipped; else visual_wants=success; fi
+            test "$RESULT" = success && test "$VISUAL" = "$visual_wants" && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
 
   pr-gates:
