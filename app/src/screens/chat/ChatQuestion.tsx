@@ -1,6 +1,6 @@
 // The chat's `question` part: the question the agent asked. While it waits, the composer asks it (ComposerQuestion.tsx),
 // so the thread shows nothing; once it leaves the open list (answered here or anywhere else, expired, withdrawn) it is
-// read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
+// read again and shows how it ended. A connect card or a Library delete card is the card the person answers here, as on Approvals. One that isn't
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
 // Blue"); one that can't be read says only that it isn't waiting, except on a routine run's page (the team's to read),
 // where it was asked of someone else: its open read and its settled read are only for the person asked. The list of open questions is read once for every card
@@ -20,6 +20,7 @@ import { noteQuestion } from './card-fold'
 import { keepQuestion, lastQuestion } from './kept-cards'
 import { carryOn } from './carry-on'
 import { ComposerAsksContext } from './composer-asks'
+import { isChoiceCard } from '../../../shared/library-delete-card'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -62,11 +63,11 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
-  // Open, not a connect card and not skipped: the composer asks it, on a page that has one (a routine run's has none: the
-  // card is drawn there). Once the live list no longer holds it, it is read again (settled).
+  // Open, not a card with its own body (a connect card, a Library delete card) and not skipped: the composer asks it, on a
+  // page that has one (a routine run's has none: the card is drawn there). Once the live list no longer holds it, it is read again (settled).
   const composerAsks = useContext(ComposerAsksContext)
   const waiting = useWaitingQuestions()
-  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
+  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && !isChoiceCard(read.question) && !isSkipped(questionId)
   useEffect(() => {
     if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
   }, [inComposer, waiting, questionId, load])

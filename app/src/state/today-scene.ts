@@ -65,6 +65,12 @@ export function salesChange(total: number, previous: number): { up: boolean; per
 
 // ---------- a check running, or stopped ----------
 
+/**
+ * The tools a running or stopped check was made to leave out, as that run recorded them, never the setting as it is now.
+ * Today's own `offTools` is the last finished run's; it stands in only when the server sends none with the run.
+ */
+const offFor = (ctx: Ctx, run: { offTools?: { tool: string }[] } | null | undefined): string[] => (run?.offTools ?? ctx.data.todayScene.offTools ?? []).map(t => t.tool)
+
 /** The check an instant belongs to, as a short time: "11:30 AM" today, "yesterday", "Fri, Nov 13" further back. */
 export const checkDay = (ctx: Ctx, at: Instant, now: number, d: Display): string => {
   const days = daysBefore(at, now, d)
@@ -87,7 +93,10 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
     const what = mine.map(s => lower(s.label)).join(', ')
     return { tool, name: toolName(ctx, tool), note: state === 'reading' ? `reading ${what}` : what, state }
   })
-  const skipped = vendorTools(ctx).stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor)).map((t): CheckingTool => ({
+  // A tool switched off for this run isn't skipped: the run never meant to read it. Nor is a person's own connection:
+  // the check reads the brand's only.
+  const off = offFor(ctx, ctx.data.todayScene.progress)
+  const skipped = vendorTools(ctx, 'brand').stopped.filter(t => (CHECK_TOOLS as readonly string[]).includes(t.vendor) && !keys.includes(t.vendor) && !off.includes(t.vendor)).map((t): CheckingTool => ({
     tool: t.vendor, name: t.name, state: 'skipped',
     note: t.paused ? 'Paused, skipped' : t.lost === 'down' ? "Isn't answering, skipped" : admin ? 'Sign-in expired, skipped' : 'Skipped, an admin needs to reconnect it',
   }))
@@ -98,7 +107,8 @@ export function checkingTools(ctx: Ctx, admin: boolean): CheckingTool[] {
 export interface StoppedAt { failed: { tool: string; text: string } | null; read: string[]; notRead: string[] }
 /**
  * From the failed step and the areas read (`stoppedMeta`); null when the run recorded neither. The tools it never read
- * are the check's readable ones it didn't get to, the failed one included.
+ * are the check's readable ones it didn't get to, the failed one included. One switched off for that run, or
+ * a person's own connection, was never going to be read, so it isn't one of them.
  */
 export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const meta = ctx.data.todayScene.stoppedMeta
@@ -112,7 +122,8 @@ export function stoppedAt(ctx: Ctx): StoppedAt | null {
   const step = meta.failedStep === null ? null : stepOf(meta.failedStep)
   const read = [...new Set(meta.readAreas.flatMap(a => stepOf(a)?.tool ?? []))]
   if (step === null && read.length === 0) return null
-  const readable = vendorTools(ctx).readable.map(t => t.vendor)
+  const off = offFor(ctx, meta)
+  const readable = vendorTools(ctx, 'brand').readable.map(t => t.vendor).filter(v => !off.includes(v))
   const notRead = CHECK_TOOLS.filter(t => !read.includes(t) && (t === step?.tool || readable.includes(t)))
   return { failed: step && { tool: step.tool, text: step.area === null ? toolName(ctx, step.tool) : `${toolName(ctx, step.tool)}, while reading ${step.area}` }, read, notRead }
 }

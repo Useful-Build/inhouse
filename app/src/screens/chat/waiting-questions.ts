@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { openQuestions } from '../approvals/open-questions'
+import { isChoiceCard } from '../../../shared/library-delete-card'
 
 /** What the last read gave, less the questions answered here; null until the first read lands. */
 let list: readonly Question[] | null = null
@@ -78,8 +79,9 @@ export function skip(id: string): void {
 
 /**
  * The question the composer asks in this chat: the newest open one its turn waits on, not skipped. A connect card stays
- * in the thread: its Connect opens a sign-in, not an answer, and it takes no words.
+ * in the thread (its Connect opens a sign-in, not an answer), and so does a Library delete card (it lists its files);
+ * neither takes words.
  */
 export function composerQuestion(questions: readonly Question[] | null, chatId: string): Question | null {
-  return questions?.findLast(q => q.chatId === chatId && q.connect === undefined && !skipped.has(q.id)) ?? null
+  return questions?.findLast(q => q.chatId === chatId && !isChoiceCard(q) && !skipped.has(q.id)) ?? null
 }

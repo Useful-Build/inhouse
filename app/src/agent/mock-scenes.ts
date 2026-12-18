@@ -7,19 +7,20 @@ import { runsOf, sampleAt } from './data'
 import { demoDateOf } from './demo-clock'
 import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { CheckRun } from './mock-data'
-import type { ProblemSeed } from './data'
+import type { ProblemSeed, RawCheckReport } from './data'
 import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-scenes'
+export { checkWithout } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
 
 const scenes = keepTimesTogether(scenesRaw).scenes
 
 /** A scene's own runs of the morning check as today-scenes.json writes them, each with what it wrote. */
-type RawCheckRun = Parameters<typeof runsOf>[1][number] & { report: string }
+type RawCheckRun = Parameters<typeof runsOf>[1][number] & { report: RawCheckReport }
 const checkRuns = (raw: unknown): CheckRun[] => {
   const written = raw as readonly RawCheckRun[]
   const runs = runsOf('Morning check', written.map(({ report: _report, ...r }) => r))
-  return runs.map((run, i) => ({ run, report: { text: written[i]!.report } }))
+  return runs.map((run, i) => ({ run, report: { check: written[i]!.report } }))
 }
 
 export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; problems: ProblemSeed[]; checks: Partial<Record<Scenario, CheckRun[]>> } {

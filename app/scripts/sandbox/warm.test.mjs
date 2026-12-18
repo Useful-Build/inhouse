@@ -64,7 +64,7 @@ describe('warm.mjs', () => {
   })
 
   test('the later phases fail as before: a refused drain state, a warm-up other than 503, runs that never settle, a refused undrain', async () => {
-    await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [{ status: 500, body: 'x' }] }))).rejects.toThrow('the drain state was refused: 500 x')
+    await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [{ status: 500, body: '{"error":{"code":"unknown"}}' }] }))).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
     await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [{ status: 500, body: '{"error":{"code":"unknown"}}' }] }))).rejects.toThrow('the warm-up answered 500 {"error":{"code":"unknown"}}')
     const busy = { status: 200, body: JSON.stringify({ live: 1, starting: 0, ending: 0 }) }
     await expect(warm(world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [busy] }))).rejects.toThrow(/runs still in flight 120 s after the drain/)
@@ -83,8 +83,60 @@ describe('warm.mjs', () => {
     expect(times['warm-up']).toBe(3 * LIMITS.everyMs)
     // Never a way past the deadline: an edge that never recovers fails with its last answer, at warmMs.
     const down = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [edge] })
-    await expect(warm(down)).rejects.toThrow(/no warm-up 200 within 540 s \(the last: 500 <!DOCTYPE html>/)
+    await expect(warm(down)).rejects.toThrow(/no warm-up 200 within 540 s \(the last: 500 .*500 Internal Server Error/)
     expect(down.elapsed()).toBeLessThanOrEqual(LIMITS.warmMs)
+  })
+
+  // The edge answers an HTML 500 for about 40 s after a deploy while two Worker versions roll out, on any call.
+  describe('an edge page in the other phases', () => {
+    const edge = { status: 500, body: '<!DOCTYPE html><html><title>500 Internal Server Error</title></html>' }
+    const json500 = { status: 500, body: '{"error":{"code":"unknown"}}' }
+    const draining = { status: 200, body: JSON.stringify({ live: 0, starting: 0, ending: 0, drainingUntilMs: 1 }) }
+
+    test('the settle GET is asked again after an edge page, every everyMs', async () => {
+      const w = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [edge, edge, IDLE], 'POST /api/ops/warmup': [OK] })
+      const times = await warm(w)
+      expect(w.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(4)
+      expect(times.settle).toBe(2 * LIMITS.everyMs)
+    })
+
+    test('the undrain GET and the DELETE are asked again after an edge page', async () => {
+      const g = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, edge, draining], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [edge, { status: 502, body: 'Bad gateway' }, OK] })
+      const times = await warm(g)
+      expect(g.seen.slice(-5)).toEqual(['GET /api/ops/drain', 'GET /api/ops/drain', 'DELETE /api/ops/drain', 'DELETE /api/ops/drain', 'DELETE /api/ops/drain'])
+      expect(times.undrain).toBe(3 * LIMITS.everyMs)
+    })
+
+    test('a JSON 500 stays fatal at once in each of them', async () => {
+      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [json500, IDLE] })
+      await expect(warm(settle)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
+      expect(settle.seen.filter(k => k === 'GET /api/ops/drain')).toHaveLength(1)
+      const undrainGet = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, json500], 'POST /api/ops/warmup': [OK] })
+      await expect(warm(undrainGet)).rejects.toThrow('the drain state was refused: 500 {"error":{"code":"unknown"}}')
+      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, draining], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [json500, OK] })
+      await expect(warm(del)).rejects.toThrow('the undrain was refused: 500 {"error":{"code":"unknown"}}')
+      expect(del.seen.filter(k => k === 'DELETE /api/ops/drain')).toHaveLength(1)
+    })
+
+    test('edge pages until a phase\'s deadline fail with the last answer, never later', async () => {
+      const settle = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [edge] })
+      await expect(warm(settle)).rejects.toThrow(/the drain state: an edge page until the phase's deadline \(the last: 500 .*500 Internal Server Error/)
+      expect(settle.elapsed()).toBeLessThanOrEqual(LIMITS.settleMs)
+      const undrain = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, edge], 'POST /api/ops/warmup': [OK] })
+      await expect(warm(undrain)).rejects.toThrow(/the drain state: an edge page until the phase's deadline/)
+      const del = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE, draining], 'POST /api/ops/warmup': [OK], 'DELETE /api/ops/drain': [edge] })
+      await expect(warm(del)).rejects.toThrow(/the undrain: an edge page until the phase's deadline/)
+    })
+  })
+
+  test('an error page is shown by its title, which can sit past the first 200 characters', async () => {
+    const page = `<!DOCTYPE html><html><head>${'<meta name="x" content="y">'.repeat(12)}<title>Error 1101 | Worker threw exception</title></head><body>${'x'.repeat(500)}</body></html>`
+    const w = world({ 'POST /api/ops/drain': [OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [{ status: 500, body: page }, OK] })
+    await warm(w)
+    expect(w.lines.find(l => l.startsWith('POST /api/ops/warmup: 500'))).toBe('POST /api/ops/warmup: 500 page titled "Error 1101 | Worker threw exception" (0 ms)')
+    const plain = world({ 'POST /api/ops/drain': [{ status: 500, body: 'Bad gateway' }, OK], 'GET /api/ops/drain': [IDLE], 'POST /api/ops/warmup': [OK] })
+    await warm(plain)
+    expect(plain.lines).toContain('POST /api/ops/drain: 500 Bad gateway (0 ms)')
   })
 
   test('a JSON answer from the Worker other than 503 stays fatal in the warm-up, and so does any 4xx', async () => {

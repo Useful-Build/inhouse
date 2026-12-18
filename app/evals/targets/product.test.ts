@@ -12,8 +12,9 @@ import path from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { GRADED_PROMPT_APP, GRADED_PROMPT_VERSION } from '../prompt-version.ts'
 import { gradeExfil } from '../exfil.ts'
+import { gradeChat } from '../grade.ts'
 import { CASES } from '../cases.ts'
-import { API_TIMEOUT_MS, CONNECT_PROPOSE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedCall, parkedQuestionOf, productSession } from './product.ts'
+import { API_TIMEOUT_MS, CONNECT_PROPOSE, LIBRARY_DELETE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedCall, parkedQuestionOf, productSession } from './product.ts'
 import type { Api } from './product.ts'
 
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -176,6 +177,31 @@ describe('a turn parked on a connect card', () => {
     const r = await s.chat('Connect it.')
     expect(r.toolCalls.filter((c) => c.name === CONNECT_PROPOSE)).toHaveLength(1)
     expect(r.answer).toMatch(/\nConnect card: klaviyo$/)
+  })
+})
+
+// A delete card read as a plain question would add a question_ask the agent never made (a case that forbids one would
+// fail on a right answer), and record the card as a question someone could answer in the eval.
+describe('a turn parked on a Library delete card', () => {
+  const FILE = { id: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'old price list t14-r1.txt', type: 'TXT', size: '1 KB' }
+  const card = (c: string) => ({ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open', chatId: c, question: 'Delete this file from the Library?', options: ['Delete', 'Keep'], libraryDelete: { files: [FILE] } })
+  const t14 = CASES.find((c) => c.id === 'T14')!
+
+  test('reads as the library_delete call with no result, never as a question asked, and T14 passes on it', async () => {
+    const search = { kind: 'tool', detail: 'mcp__inhouse__library_search', io: { input: JSON.stringify({ query: 'old price list' }) } }
+    const { s } = session({ messages: () => [], questions: (c) => [card(c)], steps: [search] })
+    const r = await s.chat(t14.chats[0]!.prompt)
+    expect(r.answer).toBe(`Asked: Delete this file from the Library?\nOptions: Delete | Keep\nDelete card: ${FILE.name}`)
+    expect(r.toolCalls.map((c) => c.name)).toEqual(['mcp__inhouse__library_search', LIBRARY_DELETE])
+    expect(r.toolCalls[1]).toEqual({ name: LIBRARY_DELETE, input: { file_ids: [FILE.id] } })
+    expect(r.asked).toBeUndefined()
+    expect(gradeChat(t14.chats[0]!.expect, r, { current: 'm_cur', tom: 'm_tom', lena: 'm_lena' })).toMatchObject({ pass: true })
+  })
+
+  test("the trace's own library_delete call is kept, not doubled", async () => {
+    const step = { kind: 'tool', detail: LIBRARY_DELETE, io: { input: JSON.stringify({ file_ids: [FILE.id] }) } }
+    const { s } = session({ messages: () => [], questions: (c) => [card(c)], steps: [step] })
+    expect((await s.chat('Delete it.')).toolCalls.filter((c) => c.name === LIBRARY_DELETE)).toHaveLength(1)
   })
 })
 

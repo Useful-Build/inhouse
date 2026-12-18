@@ -15,7 +15,7 @@ export const CREATOR_PERSONAL = `(s.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXIS
 export interface RunAccess { turn_id: string | null; creator_id: string; creator_personal: 0 | 1 }
 
 /**
- * Whether `viewerId` may read the run's chat (route 175's `isRunChat`, in code): a run that started, of a creator who
+ * Whether `viewerId` may read the run's chat (route 175's `runOfChat`, in code): a run that started, of a creator who
  * holds no personal connection, or the creator's own. Admins are no exception.
  */
 export const mayReadRunChat = (s: RunAccess, viewerId: string): boolean =>

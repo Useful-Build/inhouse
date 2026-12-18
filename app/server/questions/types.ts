@@ -2,6 +2,8 @@
 import { z } from 'zod'
 import { ConnectProposalSchema, QUESTION_MAX_CHARS, QUESTION_MAX_STEPS, QUESTION_OPTION_MAX_CHARS, QuestionSchema } from '../../shared/contract/questions.ts'
 import type { ConnectProposal, Question, QuestionStep } from '../../shared/contract/questions.ts'
+import { StoredDeleteSchema, shownDelete } from './library-delete.ts'
+import type { StoredDelete } from './library-delete.ts'
 
 /** A question waits this long for an answer, then it expires. A job's 8-hour cap comes first. */
 export const QUESTION_TTL_MS = 7 * 24 * 60 * 60_000
@@ -48,6 +50,8 @@ export interface QuestionRow {
   created_at_ms: number; expires_at_ms: number; ended_at_ms: number | null; delivered_at_ms: number | null
   /** A connect card's proposal (0905), or null for any other question. */
   connect_json: string | null
+  /** A Library delete card's files (0916), or null for any other question. */
+  delete_json: string | null
 }
 
 /** The person looking: their member id and role. */
@@ -73,12 +77,20 @@ export const answersOf = (row: Pick<QuestionRow, 'answer' | 'answers_json'>): st
 export const connectOf = (row: Pick<QuestionRow, 'connect_json'>): ConnectProposal | null =>
   row.connect_json === null ? null : ConnectProposalSchema.parse(JSON.parse(row.connect_json))
 
+/** A Library delete card's files, checked again as they're read; null for any other question. */
+export const libraryDeleteOf = (row: Pick<QuestionRow, 'delete_json'>): StoredDelete | null =>
+  row.delete_json === null ? null : StoredDeleteSchema.parse(JSON.parse(row.delete_json))
+
+/** A card with its own two answers (a connect card, a Library delete card): it takes one of them, never own words. */
+export const isChoiceCard = (row: Pick<QuestionRow, 'connect_json' | 'delete_json'>): boolean => row.connect_json !== null || row.delete_json !== null
+
 /**
  * The contract's question for this viewer. `chatId` only for the chat's owner: an admin or a routine's creator asked
  * about a routine sees the question, never a chat.
  */
 export function toQuestion(row: QuestionRow): Question {
   const connect = connectOf(row)
+  const libraryDelete = libraryDeleteOf(row)
   return QuestionSchema.parse({
     id: row.id, state: row.state, question: row.question, options: optionsOf(row),
     ...(row.steps_json === null ? {} : { steps: stepsOf(row) }),
@@ -87,5 +99,6 @@ export function toQuestion(row: QuestionRow): Question {
     askedAt: instant(row.created_at_ms), expiresAt: instant(row.expires_at_ms),
     answer: row.answer, answeredBy: row.answered_by, answeredAt: row.answered_at_ms === null ? null : instant(row.answered_at_ms),
     ...(connect === null ? {} : { connect }),
+    ...(libraryDelete === null ? {} : { libraryDelete: shownDelete(libraryDelete) }),
   })
 }

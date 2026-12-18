@@ -16,6 +16,7 @@ export type ValueRule =
   | { t: 'hostlist' }
   | { t: 'timezone' }
   | { t: 'connections' }
+  | { t: 'checktools' }
 export interface SettingRow { scope: SettingScopeName; rule: ValueRule; auditSafe: boolean }
 
 // ---------- the option lists, copied exactly from src/screens/settings/content.ts and src/state/derive.ts ----------
@@ -146,6 +147,25 @@ export function parseConnectionSet(v: string): string[] | null {
   return ids.every(id => CONNECTION_ID_PATTERN.test(id)) ? ids : null
 }
 
+/**
+ * The tools an Admin can leave out of the built-in store check, by the check's own name for each (today-kinds.ts
+ * `CHECK_TOOLS`; written out since this file has no imports, and compared with it in settings-table.test.ts). Never
+ * Shopify: the check is the store's, and a check without it would clear the store's figures from Today.
+ */
+export const CHECK_OFF_TOOLS = ['stripe', 'klaviyo', 'gorgias', 'shipbob', 'loopreturns', 'triplewhale'] as const
+export type CheckOffTool = (typeof CHECK_OFF_TOOLS)[number]
+
+/**
+ * A set of those tools as a setting stores it: names joined by a newline, each once; the empty text is the empty set.
+ * Null when the text isn't one (a tool the check can't leave out, a repeat, a blank line).
+ */
+export function parseCheckToolSet(v: string): CheckOffTool[] | null {
+  if (v === '') return []
+  const tools = v.split('\n')
+  if (new Set(tools).size !== tools.length) return null
+  return tools.every(t => (CHECK_OFF_TOOLS as readonly string[]).includes(t)) ? tools as CheckOffTool[] : null
+}
+
 const bool: ValueRule = { t: 'bool' }
 const text = (min: number, max: number): ValueRule => ({ t: 'text', min, max })
 const oneOf = (values: readonly string[]): ValueRule => ({ t: 'enum', values })
@@ -188,6 +208,10 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // to set (route 10). Every other connected tool stays admin only. Unset, empty or a reset: none (`membersApproveTools`).
   // An account id is ours (audit lines already carry it), so it's logged as it is.
   't:mcp_member_approve': safe('brand', { t: 'connections' }),
+  // The tools the built-in store check leaves out, by the check's name for each, joined by a newline, an Admin's to set
+  // (route 10). Unset, empty or a reset: it reads every connected tool (`checkToolsOff`). The names are ours, so it's
+  // logged as it is.
+  't:check_off': safe('brand', { t: 'checktools' }),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   // Free text until the server holds a closed list of model mode labels (a later phase makes it an enum): redacted in the log.
@@ -236,6 +260,20 @@ export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'
 export const membersApproveTools = (stored: unknown): string[] =>
   typeof stored === 'string' ? [...new Set(stored.split('\n').filter(id => CONNECTION_ID_PATTERN.test(id)))] : []
 
+/** The key of the built-in store check's "Reads" list: the connected tools it leaves out. */
+export const CHECK_OFF_SETTING = 't:check_off'
+
+/**
+ * The tools the store check leaves out, from `t:check_off` as stored: each line that names a tool it can leave out,
+ * once, in the check's order; none when the value isn't text (missing, a reset, anything else). Line by line, so a
+ * name a newer build stored and this one doesn't know costs that name alone; only a valid set is ever written.
+ */
+export const checkToolsOff = (stored: unknown): CheckOffTool[] => {
+  if (typeof stored !== 'string') return []
+  const lines = new Set(stored.split('\n'))
+  return CHECK_OFF_TOOLS.filter(t => lines.has(t))
+}
+
 /** An id inside a key (a model, a run-limit job). */
 const ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}'
 /** Keys with an id in them, tried after the exact keys (so `l:daily` is never read as the job `daily`). */
@@ -265,5 +303,6 @@ export function meetsRule(rule: ValueRule, value: unknown): boolean {
     case 'hostlist': return typeof value === 'string' && parseHostlist(value) !== null
     case 'timezone': return typeof value === 'string' && TIME_ZONE_PATTERN.test(value)
     case 'connections': return typeof value === 'string' && parseConnectionSet(value) !== null
+    case 'checktools': return typeof value === 'string' && parseCheckToolSet(value) !== null
   }
 }

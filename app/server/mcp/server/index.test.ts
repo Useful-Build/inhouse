@@ -33,7 +33,7 @@ const THE_20 = [
   // Brand skills.
   'skill_save',
   // The Library tools.
-  'library_search', 'library_get',
+  'library_search', 'library_get', 'library_delete',
 ]
 // v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
@@ -48,8 +48,8 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   'skill_save',
   // The approval tools (their own tests: tools/approvals/tools.test.ts).
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
-  // The Library tools (their own tests: tools/library/tools.test.ts).
-  'library_search', 'library_get',
+  // The Library tools (their own tests: tools/library/).
+  'library_search', 'library_get', 'library_delete',
   // The question tool and the connect card (their own tests: tools/questions/).
   'question_ask', 'connect_propose']
 
@@ -130,7 +130,7 @@ describe('tools/list (failure 2)', () => {
       if (!ALWAYS_LOADED.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
     }
     expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search'])
-    expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete'])
+    expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete', 'library_delete'])
     // The built tools take what agent-tools says their parameters hold.
     const props = (name: string) => Object.keys((tools.find(t => t.name === name)!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()
     expect(props('memory_save')).toEqual(['scope', 'text'])

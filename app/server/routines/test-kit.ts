@@ -65,7 +65,7 @@ export async function insertSlot(over: Partial<SlotRow> & Pick<SlotRow, 'routine
     client_key: `rs_${rand(22)}`, prompt_text: 'x', submit_json: '{}', routine_rev: 1, creator_id: 'm_system', requested_by: null,
     submit_failures: 0, next_attempt_ms: 0, run_id: null, turn_id: null, outcome: 'done', failure: null, result_text: null,
     started_at_ms: over.claimed_at_ms, ended_at_ms: over.claimed_at_ms + MIN,
-    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, summary_text: null, quiet: 0,
+    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, summary_text: null, quiet: 0, report_text: null,
     ...over,
   }
   const cols = Object.keys(s) as (keyof SlotRow)[]
