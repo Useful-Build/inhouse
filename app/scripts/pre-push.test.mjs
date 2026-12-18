@@ -2,7 +2,7 @@
 // Fixtures are built in real temporary git repositories so the range diff, declarations and printed lines match what
 // the hook and CI's changes job see.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -210,6 +210,34 @@ test('added', () => {})
     expect(r.status).toBe(0)
   })
 
+  // On a PR the base is the target branch's tip, which may have moved on since the head branched off.
+  function targetMovedOn(headEdit) {
+    const root = tempRepo()
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('two', () => {})\n")
+    commit(root, 'branch point')
+    git(root, 'checkout', '-q', '-b', 'head')
+    write(root, 'app/src/example.test.ts', headEdit)
+    const head = commit(root, 'the head edits the file')
+    git(root, 'checkout', '-q', '-')
+    write(root, 'app/src/example.test.ts', "test('one', () => {})\ntest('two', () => {})\ntest('target added', () => {})\n")
+    const target = commit(root, 'the target gains a test in the same file')
+    return removed(root, target, head)
+  }
+
+  test('a test the target gained after the branch point is not a removal', () => {
+    const r = targetMovedOn("test('one', () => {})\ntest('two', () => {})\ntest('head added', () => {})\n")
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+  })
+
+  test('a test the head really removes still fails when the target has moved on', () => {
+    const r = targetMovedOn("test('one', () => {})\n")
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`node|src/example.test.ts|two -- ${REASON}`)
+    expect(r.stderr).not.toContain('target added')
+  })
+
   test('leaves unchanged files alone and does not fail when no test file changed', () => {
     const root = tempRepo()
     write(root, 'app/test-removals.txt', '# Declared test removals\n')
@@ -246,5 +274,71 @@ describe('a checkout without app/node_modules', () => {
     const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: 'true' })
     expect(r.status).not.toBe(0)
     expect(r.stderr).toContain('app/node_modules is missing')
+  })
+})
+
+describe('a Playwright listing error', () => {
+  // A stand-in for playwright test --list: it fails the way a missing package does when a spec imports 'dropped-pkg',
+  // and otherwise lists each test('...') title under the desktop project.
+  const FAKE_PLAYWRIGHT = `#!/usr/bin/env node
+const { readFileSync } = require('node:fs')
+const specs = process.argv.slice(2).filter(a => !a.startsWith('-') && a !== 'test')
+const suites = []
+for (const spec of specs) {
+  const text = readFileSync(spec, 'utf8')
+  if (text.includes("'dropped-pkg'")) {
+    console.log(JSON.stringify({ config: {}, suites: [], errors: [{ message: "Error: Cannot find package 'dropped-pkg'" }] }))
+    process.exit(1)
+  }
+  const file = spec.replace(/^e2e\\//, '')
+  const titles = [...text.matchAll(/test\\('([^']+)'/g)].map(m => m[1])
+  suites.push({ title: file, file, specs: titles.map(title => ({ title, file, tests: [{ projectName: 'desktop', expectedStatus: 'passed' }] })) })
+}
+console.log(JSON.stringify({ config: {}, suites, errors: [] }))
+`
+  function withFakePlaywright(root) {
+    write(root, 'app/package.json', '{"name":"fixture","private":true}\n')
+    write(root, 'app/node_modules/.bin/playwright', FAKE_PLAYWRIGHT)
+    chmodSync(path.join(root, 'app/node_modules/.bin/playwright'), 0o755)
+    write(root, '.gitignore', 'node_modules\n')
+  }
+  const spec = (imports, titles) => `${imports}import { test } from '@playwright/test'\n${titles.map(t => `test('${t}', async () => {})`).join('\n')}\n`
+
+  test('on the base side warns, names the spec and passes: the inventory job lists the base with its own packages', () => {
+    const root = tempRepo()
+    withFakePlaywright(root)
+    write(root, 'app/e2e/flow.spec.ts', spec("import 'dropped-pkg'\n", ['kept', 'gone']))
+    const base = commit(root, 'base')
+    write(root, 'app/e2e/flow.spec.ts', spec('', ['kept']))
+    const head = commit(root, 'drop the package')
+    const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: 'true' })
+    expect(r.status).toBe(0)
+    expect(r.stderr).toContain('::warning::Test removal check: skipped the base side of e2e/flow.spec.ts')
+    expect(r.stderr).toContain("Cannot find package 'dropped-pkg'")
+  })
+
+  test('on the head side still fails', () => {
+    const root = tempRepo()
+    withFakePlaywright(root)
+    write(root, 'app/e2e/flow.spec.ts', spec('', ['kept']))
+    const base = commit(root, 'base')
+    write(root, 'app/e2e/flow.spec.ts', spec("import 'dropped-pkg'\n", ['kept']))
+    const head = commit(root, 'import a package the head lacks')
+    const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: 'true' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain("Cannot find package 'dropped-pkg'")
+  })
+
+  test('a listable spec that really loses a test still fails', () => {
+    const root = tempRepo()
+    withFakePlaywright(root)
+    write(root, 'app/test-removals.txt', '# Declared test removals\n')
+    write(root, 'app/e2e/flow.spec.ts', spec('', ['kept', 'gone']))
+    const base = commit(root, 'base')
+    write(root, 'app/e2e/flow.spec.ts', spec('', ['kept']))
+    const head = commit(root, 'remove a test')
+    const r = run(root, process.execPath, [SCRIPT, '--removed', base, head], undefined, { CI: 'true' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`desktop|flow.spec.ts|gone -- ${REASON}`)
   })
 })
