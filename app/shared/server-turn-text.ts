@@ -10,6 +10,9 @@ export type ServerTurnSource = 'job' | 'action' | 'question' | 'check_back'
 
 export const SERVER_TURN_SOURCES: readonly ServerTurnSource[] = ['job', 'action', 'question', 'check_back']
 
+/** A check-back's source, by name, for code that can't spell it (src/ reads a quoted snake_case word as an icon name). */
+export const CHECK_BACK_SOURCE = 'check_back' satisfies ServerTurnSource
+
 /** A long job's continuation: the agent went on by itself (no button, nothing to answer). */
 export const JOB_CARRIED_ON_TEXT = 'Your Inhouse agent carried on with this task by itself.'
 

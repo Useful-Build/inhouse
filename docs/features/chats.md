@@ -1610,9 +1610,11 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             across reloads and multi-hour timing use seeded stand-ins in the demo
 
 Chat: a job a connected tool started comes back on its own (check-back)
-  Path:     product only: a chat -> ask for something a connected tool makes over time (an image or a video in
-            Higgsfield) -> the agent says when it'll look again -> the result arrives with no new message
-  Selector: none of its own: the agent's sentence, then its next answer in the same chat
+  Path:     a chat -> ask for something a connected tool makes over time (an image or a video in Higgsfield; the demo:
+            "Make a launch video of the Trail Shell Jacket", the invented Brightframe) -> the agent says when it'll look
+            again -> the result arrives with no new message
+  Selector: none of its own: the agent's sentence, then its next answer in the same chat (the demo's: the clip's
+            `[data-file-card]` and `[data-output-video]`)
   Expected: the agent waits once in its turn (the tool's own wait or status read; the hub ends a tool call at 60 s, so
             most images land there). If the job isn't done it calls the `check_back` tool with 1 to 10 whole minutes and
             a note to itself (at most 500 characters: the job, its id, the read to use), tells the person when it'll
@@ -1638,7 +1640,13 @@ Chat: a job a connected tool started comes back on its own (check-back)
             an automatic note from Inhouse (`server/prompt/check-back.ts`): which check-back of 3 it is, to read the
             status once, show a done result by its saved name, say a failure plainly, set the next one while the chain
             has room or else say it's still running, with the agent's own note quoted last as data. Prompt v21 teaches
-            the tool (the tools section: one status read, then `check_back`, never a loop)
+            the tool (the tools section: one status read, then `check_back`, never a loop). The demo shows it end to end
+            (`src/agent/mock-check-back.ts`): the first answer's steps are ToolSearch, Brightframe's generate and
+            jobs_wait, then `check_back`, and it says it'll look again in about 2 minutes; 2 minutes later on the demo's
+            clock the chat opens again by itself (a `check_back` turn, announced like the server's `run.started`, nothing
+            shown for it) and the next answer reads the job once (`job_status`) and saves the clip
+            (brightframe-455835fc45.mp4 and .webm) with the project's tool link; the person's new message before then,
+            or their Stop on the turn, cancels it
   Covered:  server/do/brand-agent/check-back.test.ts (the rules above on the object's real SQLite and scheduler),
             server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
             src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
@@ -1647,11 +1655,16 @@ Chat: a job a connected tool started comes back on its own (check-back)
             server/prompt/system.test.ts (prompt v21's rule: one status read, then `check_back`, never a loop, none in
             a routine or a long task), server/freeze/tools.test.ts (the tool's words and the check-back turn's text,
             byte for byte), evals/capability/tasks/cap-14.ts (the paid eval: a job a fixture tool started that is
-            still running is checked back on once, not polled)
-  Gaps:     no spec drives a check-back turn end to end (it opens minutes later and needs a container turn): the
-            object's tests and the eval's first turn cover it, the turn itself is live QA's; the demo has no sample of
-            it; a check-back turn cancelled by a pause shows the same "this question was not asked" note an action's
-            resume does
+            still running is checked back on once, not polled), src/agent/mock.check-back.test.ts (the demo's steps,
+            the turn opening when due and not before, announced, marked `check_back`, stored with no message of the
+            person's, its files; a new message or Stop cancels it, a retried send doesn't), e2e/chat-check-back.spec.ts
+            (the demo on the page clock: the first answer, nothing before it's due, the clip as a normal answer with no
+            message or words for the check-back; a new message before then cancels it)
+  Gaps:     no product spec drives a check-back turn end to end (it opens minutes later and needs a container turn):
+            the object's tests and the eval's first turn cover it, the turn itself is live QA's (the demo spec drives
+            the chat's side); a check-back turn cancelled by a pause shows the same "this question was not asked" note
+            an action's resume does; the demo drops a check-back that comes due while the agent is paused (the product
+            tries again each minute for an hour) and forgets one waiting when the page reloads
 
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,
