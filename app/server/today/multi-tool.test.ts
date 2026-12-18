@@ -8,9 +8,10 @@
 //  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure);
 //  7. the running check lists only the store's sources while other tools are connected.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import { TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { STRUCTURED_OUTPUT_MAX_BYTES } from '../../shared/protocol/index.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
@@ -56,16 +57,16 @@ const DISPUTE = item('dispute-deadline', 'Money')
 const result = (items: unknown[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items, leads: [], ...over })
 
 let n = 0
-/** A Run now of the check, with the hub calls its turn made (each an allowed PreToolUse row, in order). */
-async function addSlot(claimed: number, calls: string[]) {
+/** A Run now of the check, with the hub calls its turn made (each an allowed PreToolUse row, in order) and the tools it was made to leave out. */
+async function addSlot(claimed: number, calls: string[], off: readonly string[] = []) {
   const id = ++n
   const key = `now|${ROUTINE}|multi${String(id).padStart(8, '0')}`
   const turnId = `t_multi_${id}`
   const chatId = `rc_multi${id}`
   await db.prepare(
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, DAY, claimed, claimed + 600_000, chatId, `rs_multi${id}`, claimed, turnId).run()
+     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', ?, 1, 'm_system', ?, ?)`,
+  ).bind(key, ROUTINE, DAY, claimed, claimed + 600_000, chatId, `rs_multi${id}`, JSON.stringify(off.length > 0 ? { toolsOff: off } : {}), claimed, turnId).run()
   for (const [i, tool] of calls.entries()) {
     await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
       .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
@@ -81,6 +82,7 @@ const deliver = (s: { key: string; turnId: string; runId: string }, structured: 
 }
 const read = async (store = todayStore({ db })) => TodayAnswerSchema.parse(await store.read(NOW))
 const slotRow = (key: string) => db.prepare('SELECT failure, result_text, failed_step, read_areas_json, skipped_tools_json FROM routine_slots WHERE slot_key = ?').bind(key).first()
+const reportText = (key: string) => db.prepare('SELECT report_text FROM routine_slots WHERE slot_key = ?').bind(key).first<string>('report_text')
 const count = async (table: string) => (await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n'))!
 const figuresTasks = () => scheduler.scheduled.filter(t => t.kind === 'today-figures')
 /** The day's figures as the figures task stores them: this week's and last week's sales. */
@@ -116,6 +118,8 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
       failure: 'incomplete', result_text: "found 0 things; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Stripe",
       skipped_tools_json: '[{"tool":"stripe","reason":"paused"}]',
     })
+    // Its report names the tool and the hub's reason, and no card the model claimed.
+    expect(await reportText(s.key)).toBe("Nothing I read needs you today.\n\nI couldn't read:\n- Stripe: paused in Tools\n\nCards an earlier check found there stay on Today.")
     expect(await count('today_items')).toBe(0)
   })
 
@@ -139,6 +143,7 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['notes_list_things'])
     await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([hubTool('notes_list_things', 'mcp:notes')]), listing([slack, custom]))
     expect(await slotRow(s.key)).toMatchObject({ failure: 'not_connected', result_text: "Shopify isn't connected", skipped_tools_json: null })
+    expect(await reportText(s.key)).toBe("Shopify isn't connected, so there was nothing to check.")
     expect(await count('today_items')).toBe(0)
   })
 
@@ -175,6 +180,12 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
       { tool: 'shipbob', name: 'ShipBob', reason: 'not_read', areaNote: "Couldn't read ShipBob shipments", at: end },
     ])
     expect(today.skippedTool).toBe('stripe')
+    // The run's report: the card it stored, then each skipped tool once, by name, with the hub's reason where it gave one.
+    expect(await reportText(s.key)).toBe([
+      'I checked Shopify and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "I couldn't read:", '- Stripe: needs someone to sign in again', '- Klaviyo: paused in Tools', "- Gorgias: wasn't answering", '- ShipBob', '',
+      'Cards an earlier check found there stay on Today.',
+    ].join('\n'))
     // The run's own receipt is the store's: it checked nothing else.
     expect(today.receipt!.map(r => r.key)).toHaveLength(8)
   })
@@ -183,6 +194,66 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'payments_list_disputes', 'email_get_flows'])
     await deliver(s, result([], { coverage: 'incomplete', gaps: ['klaviyo:flows', 'klaviyo:campaigns'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, DISPUTES, FLOWS]), listing([STRIPE, KLAVIYO]))
     expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'klaviyo', reason: 'not_read' }])
+    // A tool whose every unit was a gap is named once, by its tool, never unit by unit and never as checked.
+    expect(await reportText(s.key)).toBe("I checked Shopify and Stripe. Nothing I read needs you today.\n\nI couldn't read:\n- Klaviyo\n\nCards an earlier check found there stay on Today.")
+  })
+})
+
+describe("the size of the turn's result", () => {
+  it('is logged as bytes against the cap, with none of its content, for a result that parses and one that does not', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const lines = () => log.mock.calls.map(c => c[0] as Record<string, unknown> | undefined).filter(l => l?.event === 'store_check_output')
+      const line = (o: unknown) => ({ event: 'store_check_output', jsonBytes: new TextEncoder().encode(JSON.stringify(o)).length, maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
+      const ok = result([{ ...LATE, title: 'Café órders läte' }])
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(s, ok, at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(lines()).toEqual([line(ok)])
+      const bad = { coverage: 'complete', items: 'not a list' }
+      const t = await addSlot(at('2026-06-01T13:00:00Z'), ['orders_search'])
+      await deliver(t, bad, at('2026-06-01T13:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(lines()).toEqual([line(ok), line(bad)])
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
+describe("an overtaken run's report", () => {
+  it("lists what the run found and says Today shows the newer check's cards", async () => {
+    const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search'])
+    // The morning's scheduled check, still going when a Run now starts (one Run now may be open at a time).
+    await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+    const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+    await deliver(morning, result([LATE]), at('2026-06-01T12:04:00Z'), hubWith([ORDERS]), listing([]))
+    expect(await count('today_items')).toBe(0)
+    expect(await reportText(later.key)).toBe('I checked Shopify. Nothing needs you today.')
+    expect(await reportText(morning.key)).toBe([
+      'I checked Shopify and found 1 thing.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "A newer check finished before this one, so Today shows that check's cards.",
+    ].join('\n'))
+  })
+
+  it('names every tool the run read, their cards and the tools switched off, though Today keeps the newer check', async () => {
+    const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search', 'payments_list_disputes'], ['klaviyo'])
+    await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+    const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    const hub = hubWith([ORDERS, DISPUTES, FLOWS])
+    const connections = listing([STRIPE, KLAVIYO])
+    await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hub, connections)
+    const shown = async () => { const t = await read(); return [t.items, t.receipt, t.skippedTools, t.offTools, t.picks] }
+    const before = await shown()
+    await deliver(morning, result([DISPUTE]), at('2026-06-01T12:04:00Z'), hub, connections)
+    expect(await reportText(morning.key)).toBe([
+      'I checked Shopify and Stripe and found 1 thing.', '', '- **Title of dispute-deadline**', '  sub', '  Next: Do the next thing', '',
+      'Klaviyo is switched off for this check.', '',
+      "A newer check finished before this one, so Today shows that check's cards.",
+    ].join('\n'))
+    // The overtaken run stores no card and no account of its read: Today is the newer check's, as it was.
+    expect(await count('today_items')).toBe(0)
+    expect(await slotRow(morning.key)).toMatchObject({ failed_step: null, read_areas_json: null, skipped_tools_json: null })
+    expect(await shown()).toEqual(before)
   })
 })
 
@@ -252,7 +323,7 @@ describe('a stopped run and the run behind each card (failure 5)', () => {
     expect(await slotRow(s.key)).toMatchObject({ failure: 'session_crashed', failed_step: 'stripe', read_areas_json: '["orders"]' })
     const today = await read()
     expect(today.items.map(p => p.title)).toEqual(["The 8:03 AM check didn't finish"])
-    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe', readAreas: ['orders'] })
+    expect(today.stoppedMeta).toEqual({ failedStep: 'stripe', readAreas: ['orders'], offTools: [] })
   })
 
   it('a run that finished but gave no valid result read everything it read, and stopped at no step', async () => {
@@ -280,6 +351,8 @@ describe('the sales change from the stored figures (failure 6)', () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
     await deliver(s, result([], { leads: [lead('50.0%')] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
     expect(await storedLeads()).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$9,000 in the last 7 days, down from $12,000 the 7 days before', value: '25.0%' }])
+    // The report's lead is the stored one: the fixed question with the code's own figure, never the model's.
+    expect(await reportText(s.key)).toBe('I checked Shopify. Nothing needs you today.\n\nWorth a look:\n- What drove the 25.0% change in sales this week? $9,000 in the last 7 days, down from $12,000 the 7 days before')
   })
 
   it('adds the lead when the model gave none; drops the model\'s when the move is under 10% or the day has no figures yet', async () => {

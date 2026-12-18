@@ -15,18 +15,18 @@
 # Fleet PRs: a ready PR into a fleet/** branch runs the whole suite but the visual job, so a fleet stays green merge by
 # merge instead of going red only at its end, and stale baselines don't hold up its PRs. ci doesn't listen to a base
 # change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its run without visual: never retarget
-# one (AGENTS.md, "How changes land here"). The whole suite, visual included, runs on every push to fleet/** (each merge
+# one (REVIEW.md §7, "Merge and ship"). The whole suite, visual included, runs on every push to fleet/** (each merge
 # into the phase branch; a newer merge cancels the run in progress, so a burst of merges costs one run) until the branch
-# has a ready PR into main from this repo whose head is the pushed commit and that GitHub calls MERGEABLE or UNKNOWN
-# (UNKNOWN is what it reports right after the PR opens; a conflicting PR still runs this push's suite) (that PR's own
+# has a ready PR into main from this repo whose head is the pushed commit and that GitHub calls MERGEABLE (asked again
+# for about 30 seconds while it says UNKNOWN; a PR still UNKNOWN or CONFLICTING runs this push's suite) (that PR's own
 # run is then the proof, so the push skips the app's jobs), on every ready PR into main, in the merge queue and on
 # dispatch. On a push to
 # fleet/** a changed screenshot doesn't fail visual: it warns and uploads a baseline patch (the visual job says how).
 # Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR, into main or a fleet, runs only the
 # fast set (the fast job: type check, lint, the builds and their guards, the fresh-install migrations; the unit shards;
-# hub; the runner job without its image and container probes; ignore-scripts and the inventory). Marking it ready for
-# review (pull_request: ready_for_review, which cancels the draft's run in progress) and every later push run the whole
-# suite (without visual into a fleet), and the merge queue always does. "Fast set" below means exactly:
+# hub; the runner job without its image and container probes; ignore-scripts, inventory-lists and inventory). Marking it
+# ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and every later push run
+# the whole suite (without visual into a fleet), and the merge queue always does. "Fast set" below means exactly:
 #   github.event_name == 'pull_request' && github.event.pull_request.draft
 # and "a fleet PR" means: github.event_name == 'pull_request' && startsWith(github.base_ref, 'fleet/')
 name: ci
@@ -97,10 +97,11 @@ jobs:
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
       # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
       # commit merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and
-      # queueing both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so a PR
-      # it calls MERGEABLE or UNKNOWN counts (UNKNOWN is its answer while it works out mergeability right after a PR
-      # opens; CONFLICTING still runs this push). Every other event, a draft, a fork's PR, a PR whose head isn't this
-      # commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
+      # queueing both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only
+      # a PR it calls MERGEABLE counts. Every push to a PR's head resets its answer to UNKNOWN while GitHub works it out
+      # again, so the step asks again every 5 seconds while it says UNKNOWN, 7 answers at most; a PR still UNKNOWN after
+      # that (it may be conflicting) or CONFLICTING runs this push. Every other event, a draft, a fork's PR, a PR whose
+      # head isn't this commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
       # The skipped run's ci posts green on the same commit before the PR's run ends; the merge queue's own full run
       # stays the backstop for main.
       - name: A ready PR into main covers this push
@@ -114,11 +115,17 @@ jobs:
         run: |
           covers() { echo "pr_covers=$1" >> "$GITHUB_OUTPUT"; echo "pr covers: $1 ($2)"; exit 0; }
           [ "$EVENT" = push ] || covers false "a $EVENT run"
-          prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid,isCrossRepository,mergeable \
-            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .headRefOid == \"$SHA\" and (.mergeable == \"MERGEABLE\" or .mergeable == \"UNKNOWN\")) | \"#\(.number) (\(.mergeable))\" ] | join(\", \")") ||
-            { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
-          [ -n "$prs" ] || covers false "no ready PR from $BRANCH into main has $SHA as its head and is MERGEABLE or UNKNOWN (CONFLICTING doesn't count)"
-          covers true "ready PR $prs from $BRANCH into main has $SHA as its head; its own run is the whole suite on this commit"
+          for answer in 1 2 3 4 5 6 7; do
+            prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid,isCrossRepository,mergeable \
+              --jq ".[] | select((.isDraft | not) and (.isCrossRepository | not) and .headRefOid == \"$SHA\") | \"#\(.number) \(.mergeable)\"") ||
+              { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
+            echo "answer $answer: ${prs:-no ready PR from $BRANCH into main has $SHA as its head}"
+            case "$prs" in *" UNKNOWN"*) [ "$answer" -lt 7 ] && { sleep 5; continue; } ;; esac
+            break
+          done
+          mergeable=$(printf '%s\n' "$prs" | grep ' MERGEABLE$' | paste -sd, -) || true
+          [ -n "$mergeable" ] || covers false "no ready PR from $BRANCH into main with $SHA as its head is MERGEABLE (${prs:-none found}; UNKNOWN and CONFLICTING run the suite)"
+          covers true "ready PR $mergeable from $BRANCH into main has $SHA as its head; its own run is the whole suite on this commit"
       - name: Docs-only or a full run
         id: diff
         env:

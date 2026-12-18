@@ -6,7 +6,7 @@
 //   upstream/origin/main for a new branch), and runs the pr-gates checks from .github/workflows/ci.yml against
 //   that range: PR size (reusing scripts/size/pr-size.mjs; a warning here, since only CI sees the large-pr label), the Verified: trailer (every pushed commit that isn't on
 //   origin/main), check-comment-ids.mjs and check-scratch-files.mjs. It then runs the changed-test-file removal
-//   check below. Exits 1 on any failure; `git push --no-verify` is the only way to skip it.
+//   check below. Exits 1 on any failure. Agents never skip it (the rules forbid `git push --no-verify`): fix what it names.
 //
 // Removed mode (used by ci.yml's changes job and by the local hook):
 //   node app/scripts/pre-push.mjs --removed <base> <head>
@@ -327,7 +327,6 @@ function makePlaceholders(appDir) {
 function listPlaywright(root, sha, specs) {
   if (!specs.length) return []
   const sourceModules = path.join(root, 'app', 'node_modules')
-  if (!existsSync(sourceModules)) throw new Error('app/node_modules is missing; run npm install in app/ (or npm ci in CI) so Playwright can list changed specs')
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'inhouse-pre-push-'))
   let added = false
   try {
@@ -394,8 +393,13 @@ function countIds(tests) {
  * exact app/test-removals.txt line to add. `log` receives the failure text.
  */
 export function changedRemovals({ root, base, head, log = console.error }) {
-  const baseSha = git(root, ['rev-parse', '--verify', `${base}^{commit}`]).trim()
+  const baseTip = git(root, ['rev-parse', '--verify', `${base}^{commit}`]).trim()
   const headSha = git(root, ['rev-parse', '--verify', `${head}^{commit}`]).trim()
+  // Titles are read where the head branched off, the same point base...head picks the changed files from. On a PR the
+  // base is the target's tip, so a test the target gained after the branch point would otherwise read as removed.
+  const mergeBase = spawnSync('git', ['merge-base', baseTip, headSha], { cwd: root, encoding: 'utf8' })
+  const baseSha = mergeBase.status === 0 ? mergeBase.stdout.trim() : ''
+  if (!FULL_SHA.test(baseSha)) throw new Error(`${base} and ${head} share no merge base, so the test removal check has nothing to compare against`)
   const changed = changedPaths(root, baseSha, headSha)
     .map(repoPath => ({ repoPath, info: testFileInfo(repoPath) }))
     .filter(x => x.info)
@@ -419,14 +423,23 @@ export function changedRemovals({ root, base, head, log = console.error }) {
   }
   // A local push from a checkout without app/node_modules (a fresh worktree) can't list Playwright specs. Only the
   // hook may skip them, with a warning: CI installs the packages and runs this same check at minute 2, so nothing is
-  // lost, and the rules forbid --no-verify, so refusing here would block the push. In CI a missing install still fails.
-  const canList = process.env.CI || existsSync(path.join(root, 'app', 'node_modules'))
-  if (!canList && (playwrightBaseSpecs.length || playwrightHeadSpecs.length)) {
+  // lost, and the rules forbid skipping the hook, so refusing here would block the push. In CI a missing install fails.
+  const hasModules = existsSync(path.join(root, 'app', 'node_modules'))
+  if (!hasModules && (playwrightBaseSpecs.length || playwrightHeadSpecs.length)) {
+    if (process.env.CI) throw new Error('app/node_modules is missing; run npm install in app/ (or npm ci in CI) so Playwright can list changed specs')
     log(`Test removal check: skipped ${new Set([...playwrightBaseSpecs, ...playwrightHeadSpecs]).size} changed Playwright spec(s): app/node_modules is missing here (npm install in app/ to check them before push); CI checks them at minute 2.`)
     playwrightBaseSpecs.length = 0
     playwrightHeadSpecs.length = 0
   }
-  const listedBase = listPlaywright(root, baseSha, playwrightBaseSpecs)
+  // The base's specs are listed with the head's packages, so a head that drops a package a base spec imports can't
+  // list them. That's a warning, not a failure: the inventory job lists the base with its own packages and is the proof.
+  // A head that can't list its own specs fails, since its run would fail the same way.
+  let listedBase = []
+  try {
+    listedBase = listPlaywright(root, baseSha, playwrightBaseSpecs)
+  } catch (e) {
+    log(`::warning::Test removal check: skipped the base side of ${playwrightBaseSpecs.join(', ')}: listing them at ${baseSha.slice(0, 12)} with this checkout's packages failed, so removals from them are left to the inventory job.\n${e.message}`)
+  }
   const listedHead = listPlaywright(root, headSha, playwrightHeadSpecs)
   const changedPlaywright = new Set(changed.filter(x => x.info.kind === 'playwright').map(x => x.repoPath))
   const keepPlaywright = t => changedPlaywright.has(`app/e2e/${t.file}`)

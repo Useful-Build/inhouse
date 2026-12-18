@@ -3,8 +3,8 @@
 //     `area`, `coverage` or gap, a wrong type) saves anyway, or a cosmetic overrun fails the whole result;
 //  2. a cut string is over its maximum, doesn't end with `…`, or splits a surrogate pair; a repeated key keeps the later item;
 //  3. a bad `since` fails the result (it must become null at save: the validator keeps it a string);
-//  4. 11 items, with or without the model's own `too_many`, aren't capped at 10 with the gap added (only 8
-//     kinds exist and a repeated kind is dropped first, so 11 items never reach the cap);
+//  4. a result past the cap isn't cut to it with the `too_many` gap added, a repeated kind counts toward the cap, or the
+//     cut drops a red item while an amber one stays (the model's order decided it, so an urgent card could be lost);
 //  5. a suffixed key (`low-stock-mc-low`) isn't put back to its kind, a slug that names no kind saves, a
 //     kind's area or severity drifts, or normalising twice changes the result again;
 //  6. a bad lead (an unknown kind or tool, an empty fact, a wrong type, an extra key) fails the whole result instead of
@@ -12,13 +12,15 @@
 //     no leads list fails; a value other than the sales change's strict percent is kept (or cut) instead of nulled.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import { LEAD_KINDS } from '../../shared/contract/picks.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS } from '../../shared/picks.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 import { cut, kindOf, normaliseResult } from './normalise.ts'
 
+const AMBER = '#b97a14'
+const RED = '#b23c22'
 const item = (key: string, over: Record<string, unknown> = {}) => ({
   key, sev: '#b23c22', area: 'Orders', title: 'Late orders', sub: '4 orders are past their ship date', cost: { minor: 119000, currency: 'USD' },
   costNote: 'in orders at risk', next: 'Email the 4 customers', found: [['Late orders', '4']], sources: [{ n: '#1042', text: 'Placed 9 days ago' }],
@@ -114,16 +116,56 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'] })
     expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
+  // The title is from when the cap was 10 and only 8 kinds existed (a renamed test is a declared removal). The cap is
+  // ITEMS_MAX now, 23 kinds can reach it, and the cut keeps the red items first.
   it('the cap itself (unreachable at 10 since build 2, reached here at 3): past it the items are cut, counted and the result is incomplete with too_many', () => {
-    const raw = result({ gaps: ['refunds'], items: ['late-orders', 'oversold', 'refund-spike', 'low-stock', 'out-of-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
+    const raw = result({ gaps: ['refunds'], items: ['oversold', 'refund-spike', 'out-of-stock', 'late-orders', 'low-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
     const r = normaliseResult(raw, 'USD', 3)
     if ('invalid' in r) throw new Error('expected a valid result')
     expect(r.ok.counts.overflow).toBe(2)
-    expect(r.ok.result.items.map(i => i.key)).toEqual(['late-orders', 'oversold', 'refund-spike'])
+    expect(r.ok.result.items.map(i => i.key)).toEqual(['oversold', 'refund-spike', 'out-of-stock'])
     expect(r.ok.result).toMatchObject({ coverage: 'incomplete', gaps: ['refunds', 'too_many'] })
     expect(ok(raw).counts.overflow).toBe(0)
   })
-
+  it('the cut keeps every red item before any amber one, whatever order the model gave them', () => {
+    // Amber first, as a model listing the kinds in the prompt's order would: the three red ones come after the cap.
+    const order: [ProblemKey, string][] = [['late-orders', AMBER], ['unpaid-orders', AMBER], ['open-returns', AMBER], ['refund-spike', RED], ['low-stock', AMBER], ['out-of-stock', RED], ['oversold', RED]]
+    const raw = result({ items: order.map(([k, sev]) => item(k, { area: PROBLEM_KINDS[k].area, sev })) })
+    const r = normaliseResult(raw, 'USD', 4)
+    if ('invalid' in r) throw new Error('expected a valid result')
+    expect(r.ok.result.items.map(i => [i.key, i.sev])).toEqual([['refund-spike', RED], ['out-of-stock', RED], ['oversold', RED], ['late-orders', AMBER]])
+    expect(r.ok.counts.overflow).toBe(3)
+    // Under the cap nothing moves: the model's order is the stored order.
+    expect(ok(raw).result.items.map(i => i.key)).toEqual(order.map(([k]) => k))
+  })
+  it(`the real cap: all ${KIND_KEYS.length} kinds at once keep ${ITEMS_MAX}, every red one among them`, () => {
+    const items = KIND_KEYS.map(k => item(k, { area: PROBLEM_KINDS[k].area, sev: PROBLEM_KINDS[k].sevs.at(-1) }))
+    const reds = items.filter(i => i.sev === RED).map(i => i.key)
+    expect(reds.length).toBeGreaterThan(0)
+    expect(reds.length).toBeLessThanOrEqual(ITEMS_MAX)
+    const r = ok(result({ items }))
+    expect(r.result.items).toHaveLength(ITEMS_MAX)
+    expect(r.result.items.slice(0, reds.length).map(i => i.key)).toEqual(reds)
+    expect(r.result.items.slice(reds.length).every(i => i.sev === AMBER)).toBe(true)
+    expect(r.counts.overflow).toBe(KIND_KEYS.length - ITEMS_MAX)
+    expect(r.result).toMatchObject({ coverage: 'incomplete', gaps: ['too_many'] })
+  })
+  // Any kinds in any order, each at a severity its kind takes, against any cap up to the real one (a result never holds more).
+  const anyKinds = fc.shuffledSubarray([...KIND_KEYS], { minLength: 1 }).chain(keys => fc.tuple(fc.constant(keys), fc.array(fc.boolean(), { minLength: keys.length, maxLength: keys.length })))
+  test.prop([anyKinds, fc.integer({ min: 1, max: ITEMS_MAX })])('any order against any cap: the reds are kept first, then the ambers, each in the order given, and nothing else is lost', ([keys, urgent], cap) => {
+    const given = keys.map((k, i) => ({ key: k, sev: urgent[i] ? PROBLEM_KINDS[k].sevs.at(-1)! : PROBLEM_KINDS[k].sevs[0] }))
+    const r = normaliseResult(result({ items: given.map(g => item(g.key, { area: PROBLEM_KINDS[g.key].area, sev: g.sev })) }), 'USD', cap)
+    if ('invalid' in r) throw new Error('expected a valid result')
+    const kept = r.ok.result.items.map(i => ({ key: i.key, sev: i.sev }))
+    const reds = given.filter(g => g.sev === RED)
+    const ambers = given.filter(g => g.sev !== RED)
+    expect(kept).toEqual(given.length <= cap ? given : [...reds, ...ambers].slice(0, cap))
+    expect(r.ok.counts.overflow).toBe(Math.max(0, given.length - cap))
+    // Never an amber item kept while a red one was dropped.
+    if (kept.some(k => k.sev !== RED)) expect(kept.filter(k => k.sev === RED)).toEqual(reds)
+    expect(r.ok.result.coverage).toBe(given.length <= cap ? 'complete' : 'incomplete')
+    expect(r.ok.result.gaps).toEqual(given.length <= cap ? [] : ['too_many'])
+  })
   it('puts a suffixed key back to its kind and counts it; the longest kind wins; the kind then dedupes', () => {
     const r = ok(result({ items: [item('low-stock-mc-low', { area: 'Stock', sev: '#b97a14' }), item('late-orders-red'), item('low-stock-mc-2', { area: 'Stock', sev: '#b97a14' })] }))
     expect(r.result.items.map(i => i.key)).toEqual(['low-stock', 'late-orders'])

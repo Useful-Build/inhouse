@@ -245,6 +245,22 @@ function readCall(tokens, match, i) {
   return { kind, start: i, open: j, close: match[j], args, table, titled: !(kind === 'describe' && args.length === 1) }
 }
 
+/** Whether the `)` at tokens[close] ends a control head: `if (...)`, `for (...)`, `for await (...)`, `while (...)`... */
+function controlHead(tokens, match, close) {
+  const head = tokens[match[close] - 1]
+  if (head?.k !== 'id') return false
+  return CONTROL.has(head.v) || (head.v === 'await' && tokens[match[close] - 2]?.v === 'for')
+}
+
+const isExit = (tokens, j) => tokens[j].k === 'id' && (tokens[j].v === 'return' || tokens[j].v === 'throw') && !isP(tokens[j - 1], '.') && !isP(tokens[j - 1], '?.')
+
+/** Whether the `{` at tokens[open] opens a block that runs or not by a condition, a loop or a try. */
+function conditionalBlock(tokens, match, open) {
+  const prev = tokens[open - 1]
+  if (prev?.k === 'id') return ['else', 'try', 'catch', 'finally', 'do'].includes(prev.v)
+  return isP(prev, ')') && (controlHead(tokens, match, open - 1) || tokens[match[open - 1] - 1]?.v === 'catch')
+}
+
 /**
  * Whether the call at tokens[i] is a statement of its own, run once where it stands (not after `if (...)`, `else`, `=>`,
  * ...). The repo leaves semicolons out, so a line break after a value ends the statement before it.
@@ -253,10 +269,7 @@ function ownStatement(tokens, match, i) {
   const prev = tokens[i - 1]
   if (!prev) return true
   if (isP(prev, ';') || isP(prev, '{') || isP(prev, '}')) return true
-  if (isP(prev, ')')) {
-    const head = tokens[match[i - 1] - 1]
-    return !(head?.k === 'id' && CONTROL.has(head.v))
-  }
+  if (isP(prev, ')')) return !controlHead(tokens, match, i - 1)
   if (!tokens[i].nl) return false
   // A type's closing `>` and a non-null `!` end a TypeScript line too; read as operators, they'd still run the call once.
   return isP(prev, ']') || isP(prev, '>') || isP(prev, '!') || ['str', 'num', 'tpl', 're'].includes(prev.k) || (prev.k === 'id' && !LEADING_WORDS.has(prev.v))
@@ -304,9 +317,16 @@ export function testCalls(text) {
   const match = brackets(tokens)
   const calls = []
   const walk = (from, to, ctx) => {
+    // A return or a throw at this level, or one in a block that may run, can end the body before a later call runs.
+    let exited = null
+    const EXITED = 'it comes after a return or a throw that can end its body first'
     for (let k = from; k < to; k++) {
       const call = readCall(tokens, match, k)
       if (!call) {
+        if (isExit(tokens, k)) exited = EXITED
+        if (isP(tokens[k], '{') && conditionalBlock(tokens, match, k)) {
+          for (let j = k + 1; j < match[k]; j++) if (isExit(tokens, j)) exited = EXITED
+        }
         if (tokens[k].k === 'p' && CLOSER[tokens[k].v]) {
           walk(k + 1, match[k], { ...ctx, notPlain: ctx.notPlain ?? 'it is inside a function, a loop, a condition or an object' })
           k = match[k]
@@ -317,7 +337,7 @@ export function testCalls(text) {
       const title = call.titled ? titleOf(tokens, call.args[0], each) : null
       const sources = title ? [...ctx.sources, title.source] : ctx.sources
       const keys = title ? [...ctx.keys, title.key] : ctx.keys
-      let notPlain = ctx.notPlain ?? (ownStatement(tokens, match, k) ? null : 'it is not a statement of its own (after an if, a loop head or an arrow)')
+      let notPlain = ctx.notPlain ?? exited ?? (ownStatement(tokens, match, k) ? null : 'it is not a statement of its own (after an if, a loop head or an arrow)')
       if (call.kind === 'describe') {
         const fn = call.args.at(-1)
         const brace = topLevel(tokens, match, fn, '{')

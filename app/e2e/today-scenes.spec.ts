@@ -234,6 +234,27 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
+// A tool an Admin switched off for the check has one row at the foot of the receipt, and none of its checks are counted.
+test("Clear day with a tool switched off for the check: the receipt says it's off, and its checks aren't counted", async ({ fx, page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await fx.seedSaved({ scenario: 'Quiet day', theme: 'dark', demo: { ambient: 'Off' } }, { settings: { 't:check_off': 'gorgias' } })
+  await page.goto('/?demo#/today')
+  const receipt = page.locator('[data-scene-card=clear]')
+  // Without it: 16 of the 18 checks, across 5 of the 6 tools.
+  await expect(receipt.getByRole('heading', { level: 2 })).toHaveText('I ran 16 checks across 5 tools. None need you.')
+  await expect(receipt.locator('[data-receipt-tool]')).toHaveCount(5)
+  await expect(receipt.locator('[data-receipt-tool=gorgias]')).toHaveCount(0)
+  const off = receipt.locator('[data-receipt-off]')
+  await expect(off).toHaveCount(1)
+  await expect(off).toHaveAttribute('data-receipt-off', 'gorgias')
+  await expect(off).toHaveText(/^Gorgias\s*Off for this check$/)
+  // It reads as a line, with nothing to open.
+  await expect(off.getByRole('button')).toHaveCount(0)
+  // It comes after the tools that were read.
+  const last = receipt.locator('[data-receipt-tool]').last()
+  await expect.poll(async () => (await off.boundingBox())!.y - (await last.boundingBox())!.y, { message: 'the off line sits below the last tool' }).toBeGreaterThan(0)
+})
+
 test('First check due: the store step is done and the team is the step to do', async ({ fx, page }) => {
   await open(page, fx, 'First check due')
   const setup = page.locator('[data-setup]')

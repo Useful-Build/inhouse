@@ -64,10 +64,10 @@
     {
       "at": "-3d 06:00",
       "kind": "read",
-      "text": "Morning check: read 5 tools, found 3 things",
+      "text": "Morning check: read 3 tools, found 3 things",
       "who": "Read only",
       "why": "Scheduled routine, every weekday at 6:00 AM.",
-      "result": "Meta Ads was connected later that day, so it was not read. Nothing was changed in any tool.",
+      "result": "Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning",
       "run": { "routine": "Morning check", "run": 1 }
@@ -85,7 +85,7 @@
     {
       "at": "-4d 06:00",
       "kind": "read",
-      "text": "Morning check: read 4 tools, found 4 things",
+      "text": "Morning check: read 2 tools, found 4 things",
       "who": "Read only",
       "why": "Scheduled routine, every weekday at 6:00 AM.",
       "result": "Gorgias was connected later that day, so it was not read. Nothing was changed in any tool.",

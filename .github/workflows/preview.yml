@@ -56,17 +56,26 @@ jobs:
           # if-no-files-found: error), so a listed pr-meta means both are there. GitHub lists an artifact once its upload
           # ends, while the run goes on. Wait for it until the run ends (a docs-only PR's ci builds nothing) or a job
           # fails first (a run already red never deployed). Every 15 s; artifacts and jobs only once the run has started.
+          # A GitHub API error is asked again at the next poll (they come and go); 8 in a row (2 minutes) fail the job.
           started=$SECONDS
+          api_errors=0
+          again() {
+            api_errors=$((api_errors + 1))
+            [ "$api_errors" -lt 8 ] || { echo "::error::GitHub's API failed 8 times in a row (above)."; exit 1; }
+            echo "::warning::A GitHub API call failed (above); asking again in 15 s."
+            sleep 15
+          }
           while :; do
-            status=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .status)
+            status=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .status) || { again; continue; }
             if [ "$status" = in_progress ] || [ "$status" = completed ]; then
-              names=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name')
+              names=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name') || { again; continue; }
               grep -qx pr-meta <<< "$names" && break
               [ "$status" != completed ] || none "ci run $RUN_ID ended without a pr-meta (a docs-only PR builds nothing)."
               failed=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
-                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name')
+                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name') || { again; continue; }
               [ -z "$failed" ] || none "ci run $RUN_ID has a failed job before its build landed: $(paste -sd, - <<< "$failed")."
             fi
+            api_errors=0
             sleep 15
           done
           echo "ci run $RUN_ID listed its build $((SECONDS - started)) s after this step started."

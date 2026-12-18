@@ -166,13 +166,15 @@ describe('the tools the picks ask about (failure 6)', () => {
     expect((await rows()).map(r => r.slot_key)).toEqual([s.key])
   })
 
-  it('an overtaken run asks for no connection list (it stores nothing)', async () => {
+  it('an overtaken run asks for the connection list once, for its report, and stores no picks', async () => {
     const morning = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     const manual = await addSlot({ claimed: at('2026-06-01T14:00:00Z'), kind: 'manual' })
     await deliver(manual, result(), at('2026-06-01T14:02:00Z'))
+    const before = await rows()
     let asked = 0
     await deliver(morning, result(), at('2026-06-01T14:05:00Z'), {}, SHOPIFY, db, { ...NONE, listConnections: async () => { asked++; return { ok: true, value: [] } } })
-    expect(asked).toBe(0)
+    expect(asked).toBe(1)
+    expect(await rows()).toEqual(before)
   })
 })
 

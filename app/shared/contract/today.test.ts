@@ -2,10 +2,14 @@
 //  1. the wire schema keeps a keyword the API's constrained decoding refuses (maxLength, minItems, pattern, format, ...),
 //     so the first real run is rejected; or drops a limit instead of moving it into the field's description;
 //  2. the wire schema is over the SDK's cap (16 KiB, 64 levels) and is refused at parse;
-//  3. the largest valid result is over R3's 64 KiB `structuredOutput` cap (the test holds it under 60 KiB).
+//  3. the largest result the wire allows (ITEMS_MAX items, every text at its wire limit) is over R3's 64 KiB
+//     `structuredOutput` cap (the test holds it under 60 KiB), or a wire limit is looser than the server's, so a result
+//     the model was allowed to write doesn't parse;
+//  4. a full result at the lengths real checks write is under the cap in English and over it in another script, where a
+//     character takes two or three bytes.
 import { describe, expect, it } from 'vitest'
-import { OutputFormat } from '../protocol/index.ts'
-import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, WIRE_ITEMS_MAX, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
+import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
 import { LEAD_KINDS } from './picks.ts'
 import { LEADS } from '../picks.ts'
 
@@ -85,12 +89,21 @@ describe('the wire schema', () => {
   })
 
   it("moves each maximum into the field's description", () => {
-    const item = (wire.properties as { items: { items: { properties: Record<string, { description?: string }> } } }).items
-    expect(item.items.properties.title.description).toBe('at most 120 characters; at least 1 character')
-    expect(item.items.properties.found.description).toBe('at most 6 items')
-    expect((wire.properties as { items: { description?: string } }).items.description).toBe('at most 10 items')
-    expect(WIRE_ITEMS_MAX).toBeLessThan(ITEMS_MAX)
+    type Described = { description?: string; items: { description?: string; items: { description?: string }; properties: Record<string, Described> }; properties: Record<string, Described> }
+    const item = (wire.properties as { items: Described }).items
+    expect(item.items.properties.title!.description).toBe('at most 120 characters; at least 1 character')
+    expect(item.items.properties.found!.description).toBe('at most 6 items')
     expect(item.items.properties.since).toMatchObject({ description: 'at most 40 characters' })
+  })
+
+  it("tells the model the server's item cap, and the wire's own limits for a found cell and a source's text", () => {
+    type Node = { description?: string; items: Node; properties: Record<string, Node> }
+    const items = (wire.properties as { items: Node }).items
+    expect(items.description).toBe(`at most ${ITEMS_MAX} items`)
+    expect(items.items.properties.found!.items.items.description).toBe(`at most ${WIRE_CELL_MAX} characters`)
+    expect(items.items.properties.sources!.description).toBe('at most 10 items')
+    expect(items.items.properties.sources!.items.properties.n!.description).toBe('at most 40 characters; at least 1 character')
+    expect(items.items.properties.sources!.items.properties.text!.description).toBe(`at most ${WIRE_SOURCE_TEXT_MAX} characters`)
   })
 
   it('passes the SDK caps (16 KiB, 64 levels) as P3 checks them', () => {
@@ -124,17 +137,86 @@ describe('the wire schema', () => {
   })
 })
 
+// The largest result the wire allows: ITEMS_MAX items, every text at its wire limit.
 describe('the largest valid result', () => {
   const s = (n: number) => 'a'.repeat(n)
   const longest = <T extends string>(xs: readonly T[]): T => xs.reduce((a, b) => (b.length > a.length ? b : a))
-  const item = () => ({
+  /** An item with every text at its limit: the wire's for a found cell and a source's text, or the given ones. */
+  const item = (cell: number, sourceText: number) => ({
     key: longest(KIND_KEYS), sev: SEVERITIES[0], area: longest(AREAS), title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
-    costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })), since: s(40),
+    costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(cell), s(cell)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(sourceText) })), since: s(40),
   })
+  const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
+  const result = (n: number, cell: number, sourceText: number) => ({ coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: n }, () => item(cell, sourceText)), leads })
+  const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
+
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
-    const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
-    const big = { coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: WIRE_ITEMS_MAX }, item), leads }
+    const big = result(ITEMS_MAX, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX)
+    expect(MorningCheckWireResultSchema.safeParse(big).success).toBe(true)
     expect(MorningCheckResultSchema.safeParse(big).success).toBe(true)
-    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(60 * 1024)
+    expect(bytes(big)).toBeLessThan(60 * 1024)
+    expect(60 * 1024).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+
+  it('takes no item, found cell or source text past its limit, each of which the server still reads', () => {
+    const wireTakes = (v: unknown) => MorningCheckWireResultSchema.safeParse(v).success
+    expect(wireTakes(result(ITEMS_MAX + 1, 1, 1))).toBe(false)
+    expect(wireTakes(result(1, WIRE_CELL_MAX + 1, 1))).toBe(false)
+    expect(wireTakes(result(1, 1, WIRE_SOURCE_TEXT_MAX + 1))).toBe(false)
+    // What earlier results stored, and what the normaliser cuts to: the server's own limits are wider.
+    expect(MorningCheckResultSchema.safeParse(result(1, 160, 160)).success).toBe(true)
+  })
+
+  it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
+    const wide = result(ITEMS_MAX, 160, 160)
+    expect(MorningCheckResultSchema.safeParse(wide).success).toBe(true)
+    expect(bytes(wide)).toBeGreaterThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+})
+
+// A full result at the lengths real checks write (about 0.8 KB an item in English, as the graded busy day's cards are),
+// in scripts whose characters take more bytes. Every text at its limit in three-byte characters can't fit the cap at
+// any useful length, so this holds what brands write, not the limits.
+describe('a full result at realistic lengths, in other scripts', () => {
+  const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
+  const ACCENTED: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', n: 'ñ', c: 'ç', A: 'Á', E: 'É', O: 'Ó' }
+  /** Every vowel accented (two bytes each): more accents than any Latin-script language writes. */
+  const accented = (t: string) => t.replace(/[aeiouncAEO]/g, ch => ACCENTED[ch])
+  /** Every letter a three-byte character, at the English length: CJK text says the same in fewer characters, so this is over what it takes. */
+  const cjk = (t: string) => t.replace(/[A-Za-z]/g, '検')
+  const item = (text: (t: string) => string) => ({
+    key: 'dispute-deadline', sev: SEVERITIES[0], area: 'Money',
+    title: text('3 disputes need evidence before Thursday'),
+    sub: text('Stripe has 3 open disputes worth $412.50 with evidence due in the next 4 days. One of them closes tomorrow at 5 PM.'),
+    cost: { minor: 41250, currency: 'USD' }, costNote: text('The disputed amount if all three are lost'),
+    next: text('Open each dispute in Stripe and upload the delivery proof and the order emails'),
+    found: [['Open disputes', '3'], ['Earliest deadline', 'June 2, 5:00 PM'], ['Total disputed', '$412.50'], ['Reason given most', 'Product not received']].map(row => row.map(text)),
+    sources: [
+      { n: 'dp_1PqR8x2eZvKY', text: text('Dispute for order #1042, $189.00, due June 2') },
+      { n: 'dp_1PqT3m7aWcLN', text: text('Dispute for order #1067, $134.50, due June 4') },
+      { n: 'dp_1PqV9k4bXdMP', text: text('Dispute for order #1071, $89.00, due June 5') },
+    ],
+    since: '2026-05-28T14:10:00Z',
+  })
+  const full = (text: (t: string) => string) => ({
+    coverage: 'incomplete', gaps: [...GAPS].slice(0, 3), items: Array.from({ length: ITEMS_MAX }, () => item(text)),
+    leads: [...LEAD_KINDS].slice(0, LEADS_MAX).map(kind => ({ kind, tool: CHECK_TOOLS[0], fact: text('Sales are up on last week, mostly from the two new mugs'), value: kind === 'sales-change' ? '12.4%' : null })),
+  })
+
+  it('an item in English is the size real cards are, about 0.8 KB', () => {
+    const one = bytes(item(t => t))
+    expect(one).toBeGreaterThan(700)
+    expect(one).toBeLessThan(1000)
+  })
+
+  it.each([['English', (t: string) => t], ['accented Latin', accented], ['CJK', cjk]] as const)('%s: valid, and under the structured-output cap', (_name, text) => {
+    const result = full(text)
+    expect(MorningCheckWireResultSchema.safeParse(result).success).toBe(true)
+    expect(bytes(result)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+
+  it('the other scripts do take more bytes: the test measures bytes, not characters', () => {
+    expect(bytes(full(accented))).toBeGreaterThan(bytes(full(t => t)) * 1.15)
+    expect(bytes(full(cjk))).toBeGreaterThan(bytes(full(t => t)) * 1.5)
   })
 })

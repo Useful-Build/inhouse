@@ -1,6 +1,6 @@
-// The defer hook: defers a `question_ask` or `connect_propose` call only when it is the main agent's only tool call in
-// its turn, so the run ends waiting for the person's answer (a connect card's is an Admin's click) and the SDK runs the
-// call again on the resume.
+// The defer hook: defers a `question_ask`, `connect_propose` or `library_delete` call only when it is the main agent's
+// only tool call in its turn, so the run ends waiting for the person's answer (a connect card's is an Admin's click, a
+// Library delete card's the person's Delete or Keep) and the SDK runs the call again on the resume.
 //
 // M1-E landed the seam (the hook's signature, its registration in options.ts before the audit hook, the run's
 // `loneToolCall` in src/session/core.ts); M2-Q fills the body. The hook waits (at most `DEFER_SEEN_WITHIN_MS`) for
@@ -14,8 +14,8 @@ import type { HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-
 import type { RunContext } from '../session/seam.ts'
 import { INHOUSE_MCP_SERVER } from './lists.ts'
 
-/** The tools the hook may defer: a question, and a connect card (the server decides whether it is shown). */
-export const DEFERRED_TOOLS: readonly string[] = [`mcp__${INHOUSE_MCP_SERVER}__question_ask`, `mcp__${INHOUSE_MCP_SERVER}__connect_propose`]
+/** The tools the hook may defer: a question, a connect card and a Library delete card (the server decides whether a card is shown). */
+export const DEFERRED_TOOLS: readonly string[] = [`mcp__${INHOUSE_MCP_SERVER}__question_ask`, `mcp__${INHOUSE_MCP_SERVER}__connect_propose`, `mcp__${INHOUSE_MCP_SERVER}__library_delete`]
 /** How long the hook waits for the run loop to have seen the call before it gives up and lets it run. */
 export const DEFER_SEEN_WITHIN_MS = 2_000
 

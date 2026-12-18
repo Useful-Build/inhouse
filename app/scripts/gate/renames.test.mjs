@@ -106,10 +106,33 @@ describe('only plain tests pair', () => {
       [`if (process.env.X) test('adds', () => {\n  expect(f(1)).toBe(1)\n})`, 'adds', 'it is not a statement of its own (after an if, a loop head or an arrow)'],
       [`const make = () => test('adds', () => {\n  expect(f(1)).toBe(1)\n})`, 'adds', 'it is not a statement of its own (after an if, a loop head or an arrow)'],
       [`if (process.env.X) {\n} else\n  test('adds', () => {\n    expect(f(1)).toBe(1)\n  })`, 'adds', 'it is not a statement of its own (after an if, a loop head or an arrow)'],
+      [`async function rows() { return [] }\nfor await (const n of rows()) test('adds', () => {\n  expect(f(1)).toBe(1)\n})`, 'adds', 'it is not a statement of its own (after an if, a loop head or an arrow)'],
     ]
     for (const [src, title, why] of cases) {
       expect(verdicts(file(src), file(src.replace(/`n |'adds'/, m => (m === "'adds'" ? "'adds again'" : '`n again '))), [title])).toEqual([`NO: its test at the base is not plain: ${why}`])
     }
+  })
+  test('a test after a return or a throw that can end its describe first is not plain', () => {
+    const WHY = 'NO: its test at the base is not plain: it comes after a return or a throw that can end its body first'
+    const bodies = [
+      'return',
+      "throw new Error('x')",
+      'if (!process.env.X) return',
+      'if (!process.env.X) {\n    return\n  }',
+      'if (process.env.X) {\n  } else {\n    return\n  }',
+      'for (const n of [1]) {\n    if (n) throw new Error(String(n))\n  }',
+      'while (process.env.X) {\n    return\n  }',
+      "try {\n    f(1)\n  } catch {\n    return\n  }",
+    ]
+    for (const stop of bodies) {
+      const before = file(suite('sums', t('first', 'expect(f(2)).toBe(2)'), `  ${stop}`, t('adds')))
+      expect(verdicts(before, before.replace("'adds'", "'adds again'"), ['sums > adds'])).toEqual([WHY])
+      // The test before the stop still runs every time, so it still pairs.
+      expect(verdicts(before, before.replace("'first'", "'first again'"), ['sums > first'])).toEqual(["'sums' > 'first again'"])
+    }
+    // A return inside a helper function's own body ends only the helper.
+    const helper = file(suite('sums', 'const one = () => {\n    return 1\n  }', t('adds')))
+    expect(verdicts(helper, helper.replace("'adds'", "'adds again'"), ['sums > adds'])).toEqual(["'sums' > 'adds again'"])
   })
   test('the repo leaves semicolons out: a test after a value on the line before is plain', () => {
     for (const head of ["const X = 'x'", 'const n = rows.length', 'const ok = (v: unknown) => v as Record<string, unknown>', 'const one = rows.find(r => r.id === 1)!', 'const re = /a\\/b/g']) {

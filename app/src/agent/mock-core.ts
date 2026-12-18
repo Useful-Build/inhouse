@@ -13,9 +13,9 @@ import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
-import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, checkToolsOff, MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, backgroundLoad } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, backgroundLoad, todayWithout, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
 import type { Made } from './mock-connections'
@@ -273,6 +273,7 @@ export class MockAgentCore {
     const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
+    const checkOff = checkToolsOff(this.state.settings[CHECK_OFF_SETTING])
     const details = Object.fromEntries(Object.entries({ ...base.tools.details, ...this.addedTools })
       .filter(([k]) => !this.removedTools.includes(k))
       .map(([k, d]) => {
@@ -280,10 +281,14 @@ export class MockAgentCore {
         const pause = this.server.toolPauses[k]
         return [k, { ...d, paused: true, ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: pause.at }) }]
       }))
+    const off = checkOff.length === 0 ? null : todayWithout(base, checkOff, connectedVendors({ ...base.tools, details }), tool => details[tool]?.name)
     return {
       ...base,
-      problems: this.slackPosts(base.problems),
+      problems: this.slackPosts(off?.problems ?? base.problems),
       tools: { ...base.tools, details },
+      // The demo has no next check to wait for: a tool an Admin switches off for the check shows as off on Today at once,
+      // and every check that needs it leaves the receipt, as it would have had the check run without it.
+      ...(off ? { todayScene: off.todayScene } : {}),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // When the person last opened each sample chat, as the demo's server keeps it.
       ...(Object.keys(chatsOpened).length === 0 ? {} : { chat: { ...base.chat, chats: base.chat.chats.map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
