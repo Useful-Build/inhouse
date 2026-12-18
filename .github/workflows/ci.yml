@@ -8,7 +8,7 @@
 # GitHub Team's 60 concurrent jobs.
 # Proof reuse (never test the same tree twice): a queue group, a push to fleet/** or a dispatch whose exact tree and base
 # tree already passed the whole suite in a run of this workflow skips the app's jobs, and ci passes naming that run (the
-# proof job below). Every whole-suite pass records its tree for that.
+# proof job below). Every whole-suite pass records its tree for that. A dispatch with full=true always runs everything.
 # Docs-only fast path (same policy): when every changed file is documentation (the changes job below says exactly
 # what counts), e2e, visual, unit, test-build, runner, hub, fast, ignore-scripts, inventory-lists and inventory skip, and ci
 # passes on that skip alone. pr-gates runs as always.
