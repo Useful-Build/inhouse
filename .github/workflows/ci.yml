@@ -14,9 +14,10 @@
 # container probes). ci doesn't listen to a base change (pull_request: edited), so a PR retargeted from fleet/** to main keeps its
 # fast-path ci: never retarget one (AGENTS.md, "How changes land here"). The whole suite
 # runs on every push to fleet/** (each merge into the phase branch; a newer merge cancels the run in progress, so a
-# burst of merges costs one run) until the branch has a ready, mergeable PR into main from this repo whose head is the
-# pushed commit (that PR's own run is then the proof, so the push skips the app's jobs), on every ready PR into main,
-# in the merge queue and on dispatch.
+# burst of merges costs one run) until the branch has a ready PR into main from this repo whose head is the pushed
+# commit and that GitHub calls MERGEABLE or UNKNOWN (UNKNOWN is what it reports right after the PR opens; a conflicting
+# PR still runs this push's suite) (that PR's own run is then the proof, so the push skips the app's jobs), on every
+# ready PR into main, in the merge queue and on dispatch.
 # Draft PRs (D7 = B, codebase health round CH-10, Wasim 2026-12-05): a draft PR into main runs the same fast set as a
 # fleet PR. Marking it ready for review (pull_request: ready_for_review, which cancels the draft's run in progress) and
 # every later push run the whole suite, and the merge queue always does. "Fast set" below means exactly:
@@ -82,11 +83,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A push to fleet/** whose branch has a ready PR into main, from this repo, with this commit as its head and no
-      # merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this commit
-      # merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and queueing
-      # both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so only a PR it
-      # calls MERGEABLE counts (UNKNOWN, still being worked out, doesn't). Every other event, a draft, a fork's PR, a PR
-      # whose head isn't this commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
+      # known merge conflict (Wasim, 2026-12-14): that PR's own run (pull_request: synchronize, the whole suite on this
+      # commit merged with main) is the proof, so this run skips the app's jobs instead of running the suite twice and
+      # queueing both behind GitHub's 20-job limit. GitHub runs no pull_request workflow on a PR with a conflict, so a PR
+      # it calls MERGEABLE or UNKNOWN counts (UNKNOWN is its answer while it works out mergeability right after a PR
+      # opens; CONFLICTING still runs this push). Every other event, a draft, a fork's PR, a PR whose head isn't this
+      # commit, or an answer GitHub can't give: a full run. Always says exactly true or false.
       # The skipped run's ci posts green on the same commit before the PR's run ends; the merge queue's own full run
       # stays the backstop for main.
       - name: A ready PR into main covers this push
@@ -101,10 +103,10 @@ jobs:
           covers() { echo "pr_covers=$1" >> "$GITHUB_OUTPUT"; echo "pr covers: $1 ($2)"; exit 0; }
           [ "$EVENT" = push ] || covers false "a $EVENT run"
           prs=$(gh pr list -R "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,headRefOid,isCrossRepository,mergeable \
-            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .mergeable == \"MERGEABLE\" and .headRefOid == \"$SHA\") | .number | tostring] | join(\",\")") ||
+            --jq "[.[] | select((.isDraft | not) and (.isCrossRepository | not) and .headRefOid == \"$SHA\" and (.mergeable == \"MERGEABLE\" or .mergeable == \"UNKNOWN\")) | \"#\(.number) (\(.mergeable))\" ] | join(\", \")") ||
             { echo "::warning::Couldn't list the open PRs from $BRANCH into main, so this push runs the whole suite."; covers false "GitHub didn't answer"; }
-          [ -n "$prs" ] || covers false "no ready, mergeable PR from $BRANCH into main has $SHA as its head"
-          covers true "PR #$prs into main runs the whole suite on $SHA"
+          [ -n "$prs" ] || covers false "no ready PR from $BRANCH into main has $SHA as its head and is MERGEABLE or UNKNOWN (CONFLICTING doesn't count)"
+          covers true "ready PR $prs from $BRANCH into main has $SHA as its head; its own run is the whole suite on this commit"
       - name: Docs-only or a full run
         id: diff
         env:
@@ -142,6 +144,64 @@ jobs:
             [ "$rc" = 1 ] || verdict false "git grep for $f failed (exit $rc)"
           done <<< "$files"
           verdict true "every changed file is documentation"
+      # The changed-files test-removal check (app/scripts/pre-push.mjs --removed): the same fast check the local
+      # pre-push hook runs, so a forgotten app/test-removals.txt line fails here at once instead of waiting for
+      # inventory, which stays the full proof. The range is the change's own files: a PR's base...head, a queue entry's
+      # base...head, a push's before...sha (or the branch against main when before isn't usable), and a dispatch against
+      # main. Only ids in changed test files are compared. Listing Playwright specs needs the app install, so packages
+      # are installed only when a changed Playwright spec needs listing.
+      - name: Changed-files test removal target
+        id: removals
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+          mb() { git merge-base "$1" "$2" 2>/dev/null || true; }
+          zero=0000000000000000000000000000000000000000
+          skip() { echo "::warning::Test removal check skipped: $1"; exit 0; }
+          base=""; head=""
+          case "$EVENT" in
+            pull_request)
+              sha "$PR_BASE" && sha "$PR_HEAD" && base="$PR_BASE" && head="$PR_HEAD" ;;
+            merge_group)
+              if sha "$MQ_BASE" && sha "$MQ_HEAD" && git cat-file -e "$MQ_BASE^{commit}" 2>/dev/null; then base="$MQ_BASE"; head="$MQ_HEAD"
+              elif sha "$MQ_HEAD" && git rev-parse --verify -q origin/main >/dev/null; then echo "::warning::No usable queue base; checking the queue head against origin/main."; base=$(mb origin/main "$MQ_HEAD"); head="$MQ_HEAD"; fi ;;
+            push)
+              if sha "$PUSH_BEFORE" && [ "$PUSH_BEFORE" != "$zero" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null && sha "$SHA"; then base="$PUSH_BEFORE"; head="$SHA"
+              elif sha "$SHA" && git rev-parse --verify -q origin/main >/dev/null; then echo "::warning::No usable push before commit ($PUSH_BEFORE); checking the pushed commit against origin/main."; base=$(mb origin/main "$SHA"); head="$SHA"; fi ;;
+            workflow_dispatch)
+              if sha "$SHA" && git rev-parse --verify -q origin/main >/dev/null; then base=$(mb origin/main "$SHA"); head="$SHA"; fi ;;
+          esac
+          [ -n "$base" ] && [ -n "$head" ] || skip "no base and head commits to compare for a $EVENT run"
+          git cat-file -e "$base^{commit}" 2>/dev/null || skip "base $base isn't in this checkout"
+          git cat-file -e "$head^{commit}" 2>/dev/null || skip "head $head isn't in this checkout"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          files=$(git -c core.quotepath=off diff --no-renames --name-only "$base...$head" -- app) || skip "git diff $base...$head failed"
+          if printf '%s\n' "$files" | grep -qE '^app/e2e/.*\.spec\.ts$'; then echo "playwright=true" >> "$GITHUB_OUTPUT"; else echo "playwright=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Changed test files are checked between $base and $head"
+      - name: Node for Playwright listing
+        if: ${{ steps.removals.outputs.playwright == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+      - name: Install app packages for Playwright listing
+        if: ${{ steps.removals.outputs.playwright == 'true' }}
+        working-directory: app
+        run: npm ci
+      - name: No test removed from changed test files without a declaration
+        env:
+          BASE: ${{ steps.removals.outputs.base }}
+          HEAD: ${{ steps.removals.outputs.head }}
+        run: |
+          [ -n "$BASE" ] && [ -n "$HEAD" ] || exit 0
+          node app/scripts/pre-push.mjs --removed "$BASE" "$HEAD"
       # The feature map's index and area files stay true (app/scripts/check-feature-map.mjs says what it checks). A
       # whole-tree check, so it runs here, on every event: a docs-only PR that edits the map is still checked, and the
       # merge queue checks the tree two PRs make together (each can pass alone). Same command on a laptop, from the root.
