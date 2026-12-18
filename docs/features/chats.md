@@ -405,7 +405,8 @@ Chat: a connected tool's pictures and videos are kept
             dropped; a failed save never fails the tool's answer, and the agent is told to say so; a file's signed
             address is never a clickable link (a tool's links are only its app's pages, `linkHosts`: higgsfield.ai for
             Higgsfield); a run restores videos last, so they are what its restore budget leaves out
-  Covered:  server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
+  Covered:  e2e/ship/media-links.spec.ts (the ship reel: the demo's tool picture and videos, the viewer, the
+            check-back and the toasts), server/egress/media.property.test.ts (host, redirect, size and type properties on the real D1 and R2; a
             repeat poll, two reads at once, 8 a read, one failure among several, bad or stalled files ahead of good
             ones, a host that never answers, a turn that is over), server/egress/hub-media.test.ts (the saved names
             beside the answer, a failed save still answers the read and says so), server/do/brand-agent/core.test.ts
