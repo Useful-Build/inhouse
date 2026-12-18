@@ -31,6 +31,15 @@ describe('summarizeRun', () => {
     expect(summarizeRun(run(3, 'pull_request', 'success'), docs).kind).toBe('docs')
     expect(summarizeRun(run(4, 'pull_request', 'failure'), [job('changes', 0, 0, 0.3, 'failure')]).kind).toBe('other')
   })
+  test('a proven run (its proof job carried an earlier run\'s test ids) is proven, not docs', () => {
+    const suiteSkipped = ['e2e (1/8)', 'visual', 'unit (1/4)', 'test-build (api)', 'fast', 'hub'].map(skipped)
+    const proof = carried => job('proof', 0, 0, 0.3, 'success', [{ name: "Carry the proving run's test ids", conclusion: carried ? 'success' : 'skipped' }])
+    const jobs = carried => [job('changes', 0, 0, 0.3), proof(carried), ...suiteSkipped, job('ci', 0.4, 0.5, 0.6)]
+    expect(summarizeRun(run(10, 'merge_group', 'success'), jobs(true)).kind).toBe('proven')
+    expect(summarizeRun(run(11, 'pull_request', 'success'), jobs(false)).kind).toBe('docs')
+    const card = scorecard([summarizeRun(run(12, 'merge_group', 'success'), jobs(true))])
+    expect(card.merge_group).toMatchObject({ provenRuns: 1, provenGreenP50: 0.6, greenFullRuns: 0 })
+  })
   test('the unit suite in shards: still a full or a fast run, and the unit step is the longest shard\'s', () => {
     const shards = [5, 7, 4, 6].map((end, i) => job(`unit (${i + 1}/4)`, 0.3, 0.5, end, 'success', [{ name: `Run node --version && npm run test:unit -- --shard=${i + 1}/4`, conclusion: 'success', started_at: at(1), completed_at: at(end) }]))
     const full = [...fullJobs().filter(j => j.name !== 'unit'), ...shards]
