@@ -542,7 +542,9 @@ function checkRange(root, base, head, label, scripts) {
   if (runNode(root, scripts.commentIds, [base, head]) !== 0) failed.push('comment ids')
   if (runNode(root, scripts.scratchFiles, [base, head]) !== 0) failed.push('scratch files')
 
-  const removals = changedRemovals({ root, base, head, log: (...a) => console.error(...a) })
+  // Against main, as CI's inventory reads it, not the pushed range: a test this branch added and then renamed or moved
+  // in a later push never reached main, so it is no removal.
+  const removals = changedRemovals({ root, base: 'refs/remotes/origin/main', head, log: (...a) => console.error(...a) })
   if (removals.removed.length) failed.push('test removals')
   else console.log(`Test removal check: no undeclared removals in ${removals.checkedFiles} changed test file(s)`)
   return failed
