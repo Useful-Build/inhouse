@@ -8,6 +8,8 @@ import type { APIRequestContext } from '@playwright/test'
 import { caseFor } from './cases.ts'
 import { actor, appOrigin, call, expectError, isPublicRow, matrixRows, me, rowKey, sampleValue, someKey } from './kit.ts'
 import type { CallOptions, Row, Who } from './kit.ts'
+import { writeSql } from './db.ts'
+import { needsLocalD1, retireRoutines, seedFailedRun, seedRoutine } from './watch-kit.ts'
 
 // The matrix POSTs /api/pause (route 36): resume after this file so the test build's agent isn't left paused for later
 // specs (#153 round 1, L7; approved exception to the orchestrator-owned specs, this hook only).
@@ -45,8 +47,9 @@ async function sweep(request: APIRequestContext, row: Row, who: Principal): Prom
     return expectError(r, 401, 'unauthorized')
   }
   const v = verdict(row, who)
-  if (v.allowed) expect([c.passes, ...(c.alsoPasses ?? [])], `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toContain(r.status)
-  else expectError(r, 403, 'forbidden', v.reason)
+  if (!v.allowed) return expectError(r, 403, 'forbidden', v.reason)
+  if (c.passesWhen && r.status === c.passesWhen.status) return expect(c.passesWhen.holds(r.json), `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toBeNull()
+  expect([c.passes, ...(c.alsoPasses ?? [])], `${who} ${rowKey(row)}: ${r.status} ${r.text}`).toContain(r.status)
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -67,6 +70,22 @@ test.describe('every row, every principal', () => {
 })
 
 test.describe('what the rows alone do not say', () => {
+  test('GET /api/health as monitor still passes with a failed routine run another spec left in this build', async ({ request }) => {
+    needsLocalD1()
+    const id = seedRoutine({ creatorId: (await me(request, actor('memberA'))).memberId, hour: 6, minute: 0, instruction: 'scenario:hello E2E matrix health', need: 0 })
+    try {
+      writeSql('UPDATE routines SET enabled = 0 WHERE id = ?', id)
+      seedFailedRun(id)
+      const health = await call(request, actor('monitor'), 'GET', '/api/health')
+      expect(health.status, `the planted failure turns health red: ${health.text}`).toBe(503)
+      const row = rows.find(r => rowKey(r) === 'GET /api/health')
+      expect(row, 'the matrix has a GET /api/health row').toBeDefined()
+      await sweep(request, row!, 'monitor')
+    } finally {
+      retireRoutines()
+    }
+  })
+
   test('two Members with the same role are strangers to each other\'s personal settings', async ({ request }) => {
     const a = actor('memberA')
     const b = actor('memberB')
