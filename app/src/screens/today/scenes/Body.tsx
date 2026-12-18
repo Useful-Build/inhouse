@@ -9,7 +9,7 @@ import { vendorTools } from '../../../state/derive'
 import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
 import { checkStatus, listWords, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
-import { checkClock, minutesIn, skippedTools, toolName, toolNotices } from '../../../state/today-day'
+import { checkClock, minutesIn, offTools, skippedTools, toolName, toolNotices } from '../../../state/today-day'
 import { checkDay, checkingTools, receiptGroups, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
 import { runCheck, runFix, viewRoutine as openRoutine } from '../fix'
 import { lastFullOf, nextCheckLabel, storeNameOf, useSceneMeter } from '../use-scene'
@@ -66,7 +66,7 @@ export function SceneBody(p: SceneProps) {
     return (
       <div {...scene_}>
         <Clear groups={groups} title={lastAt ? `The ${checkClock(ctx, lastAt, d)} check` : 'The store check'} took={durationMs ? `Took ${Math.max(1, Math.round(durationMs / 60_000))} min` : null}
-          notices={toolNotices(ctx, d, admin)} onFix={runFix}
+          notices={toolNotices(ctx, d, admin)} off={offTools(ctx)} onFix={runFix}
           next={routine && routine.next.ms > now ? nextCheckLabel(ctx, now, d) : null} nextWhen={routine && routine.next.ms > now ? nextText(routine.next, now, d) : null} summary={summary}
           leads={worthALook(picks, 3, !!summary?.sales?.previous)} onAsk={p.onCompose} now={now} d={d} />
       </div>

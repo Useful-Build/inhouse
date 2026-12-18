@@ -277,6 +277,41 @@ export const STATES: UiState[] = [
     },
   },
   {
+    // The built-in check's sheet as it opens: "Reads" folded to one line (the read tools' logos and "1 off"), Last runs in view.
+    name: 'act-routine-reads', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Morning check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Morning check' })
+      await expect(sheet.getByRole('button', { name: /^Reads\s*1 off$/ })).toHaveAttribute('aria-expanded', 'false')
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
+    // The same sheet with "Reads" opened: the store always read, then one tool switched off and one on.
+    name: 'act-routine-reads-open', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Morning check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Morning check' })
+      await sheet.getByRole('button', { name: /^Reads\s*1 off$/ }).click()
+      await expect(sheet.getByRole('list', { name: 'Tools this check reads' }).getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
+    // Today's clear day with a tool switched off for the check: its row at the foot of the receipt, its checks not counted.
+    name: 'act-quiet-day-off', scenario: 'Quiet day', hash: '#/today', ready: 'None need you.', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      const off = page.locator('[data-receipt-off=gorgias]')
+      await expect(off).toContainText('Off for this check')
+      // The row is at the foot of the receipt, below the first screen: bring it into the shot.
+      await off.scrollIntoViewIfNeeded()
+      await pointerAway(page)
+    },
+  },
+  {
     // Select mode in the Library: two files picked, the selection bar with its red Delete.
     name: 'act-library-select', scenario: 'Normal', hash: '#/library', ready: 'All files', a11y: true,
     act: async page => {

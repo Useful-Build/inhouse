@@ -1,19 +1,20 @@
-// The morning check prompt (v3; the first block's titles are from v2, whose terms for the store v3 keeps). Ways it can
-// fail, written first: a problem kind's key, area or severity drifts from the graded sets' oracles or the kinds table;
+// The morning check prompt (v4; the first block's titles are from v2, whose terms for the store v3 and v4 keep, and the
+// second's from v3, which v4 changes only in how many items a result holds). Ways it can fail, written first: the item
+// cap in the prompt, the wire schema and the server drift apart, or the prompt stops asking for the red items first; a problem kind's key, area or severity drifts from the graded sets' oracles or the kinds table;
 // the coverage rule loses "incomplete on any failed read" or a tool's gap names; the placeholder comes back; the routine
 // preamble (no person, no questions) goes missing; a lead kind the schema takes isn't defined (or one it doesn't take
 // is), the leads lose "only from what you read" or the strongest-first order, or `found` loses its order; a tool's text
 // can reach another tool's call, a write tool, or a card.
 import { describe, expect, it } from 'vitest'
-import { MORNING_CHECK_PROMPT_V3, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V4, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
-import { GAP_AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, WIRE_ITEMS_MAX } from '../../../../shared/contract/today.ts'
+import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
 import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V3
+const PROMPT = MORNING_CHECK_PROMPT_V4
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
@@ -23,7 +24,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(3)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(4)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -146,7 +147,6 @@ describe('the morning check prompt v3', () => {
       for (const tool of PROBLEM_KINDS[key].tools) expect(named, `${key} ${tool}`).toContain(CHECK_TOOL_NAMES[tool])
     }
     expect(PROMPT).toContain('A cross-tool item never replaces a single-tool one: when both rules hold, return both.')
-    expect(PROMPT).toContain(`Return at most ${WIRE_ITEMS_MAX} items in all`)
   })
 
   it('reads only connected tools, and names every gap a run can have', () => {
@@ -177,5 +177,23 @@ describe('the morning check prompt v3', () => {
       if (LEADS[k].tool !== 'shopify') expect(line!, k).toContain(`- ${k}: (${LEADS[k].tool}) `)
       else expect(line!, k).not.toMatch(/^- [a-z-]+: \(/)
     }
+  })
+})
+
+describe('the morning check prompt v4', () => {
+  it('holds as many items as the server stores, told once in the prompt and once in the wire schema, both from the constant', () => {
+    expect(PROMPT).toContain(`Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one.`)
+    expect(PROMPT.match(/at most \d+ items/g)).toEqual([`at most ${ITEMS_MAX} items`])
+    expect((morningCheckWireSchema().properties as { items: { description: string } }).items.description).toBe(`at most ${ITEMS_MAX} items`)
+    // The server's own cap is the same number: a result of exactly that many items parses, one more doesn't.
+    const item = (key: string) => ({ key, sev: PROBLEM_KINDS[key as (typeof KIND_KEYS)[number]].sevs[0], area: PROBLEM_KINDS[key as (typeof KIND_KEYS)[number]].area, title: 't', sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null })
+    const result = (n: number) => ({ coverage: 'complete', gaps: [], leads: [], items: KIND_KEYS.slice(0, n).map(item) })
+    expect(KIND_KEYS.length).toBeGreaterThan(ITEMS_MAX)
+    expect(MorningCheckResultSchema.safeParse(result(ITEMS_MAX)).success).toBe(true)
+    expect(MorningCheckResultSchema.safeParse(result(ITEMS_MAX + 1)).success).toBe(false)
+  })
+
+  it('still asks for one item per kind', () => {
+    expect(PROMPT).toContain('Return at most one item per kind, and only for a kind whose every tool is connected.')
   })
 })

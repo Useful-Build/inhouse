@@ -14,6 +14,11 @@ export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './toda
 /** A stored item's key: a kind, or (on rows saved before the kinds were enforced) any slug the old schema took. */
 const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
 
+/** The most `found` rows and sources one item holds, on the wire and stored. */
+const FOUND_MAX = 6
+const SOURCES_MAX = 10
+const SourceShape = z.strictObject({ n: z.string().min(1).max(40), text: z.string().max(160) })
+
 export const MorningCheckItemSchema = z.strictObject({
   key: z.enum(KIND_KEYS),
   sev: z.enum(SEVERITIES),
@@ -23,8 +28,8 @@ export const MorningCheckItemSchema = z.strictObject({
   cost: MoneySchema.nullable(),
   costNote: z.string().max(100),
   next: z.string().min(1).max(140),
-  found: z.array(z.array(z.string().max(160)).length(2)).max(6),
-  sources: z.array(z.strictObject({ n: z.string().min(1).max(40), text: z.string().max(160) })).max(10),
+  found: z.array(z.array(z.string().max(160)).length(2)).max(FOUND_MAX),
+  sources: z.array(SourceShape).max(SOURCES_MAX),
   since: z.string().max(40).nullable(),
 })
 
@@ -134,6 +139,9 @@ export const TodayProgressSourceSchema = z.strictObject({
 })
 export type TodayProgressSource = z.infer<typeof TodayProgressSourceSchema>
 
+/** Tools an Admin had switched off for one run of the check (the routine sheet's "Reads" list), by key and name, in `CHECK_TOOLS` order. */
+const OffToolsSchema = z.array(z.strictObject({ tool: z.string(), name: z.string() }))
+
 /**
  * The check that is running now: when it started, its sources in reading order, and how many problems it found so far
  * (null when the check can't say until it ends: the store check returns its finds all at once).
@@ -142,6 +150,8 @@ export const TodayProgressSchema = z.strictObject({
   startedAt: InstantSchema,
   sources: z.array(TodayProgressSourceSchema),
   found: z.number().int().nonnegative().nullable(),
+  /** The tools the running check was made to leave out; absent from an older server. */
+  offTools: OffToolsSchema.optional(),
 })
 export type TodayProgress = z.infer<typeof TodayProgressSchema>
 
@@ -195,10 +205,18 @@ export const TodaySceneSchema = z.strictObject({
   skippedTool: z.string().nullable(),
   /** Every tool the run couldn't read at all, in `CHECK_TOOLS` order; `skippedTool` is the first, for older tabs. */
   skippedTools: z.array(TodaySkippedToolSchema).optional(),
+  /**
+   * The tools an Admin had switched off for the shown run: it never tried to read them, so they are no gap and no
+   * skipped tool. A running or stopped check carries its own (`progress`, `stoppedMeta`).
+   */
+  offTools: OffToolsSchema.optional(),
   /** How long the shown run took, from its claim to its end; null with no shown run. */
   durationMs: z.number().int().nonnegative().nullable().optional(),
-  /** With a `failed` status card: the step that failed and the areas read before it, once the run records them. */
-  stoppedMeta: z.strictObject({ failedStep: z.string().nullable(), readAreas: z.array(z.string()) }).nullable().optional(),
+  /**
+   * With a `failed` status card: the step that failed and the areas read before it, once the run records them, and the
+   * tools that run was made to leave out (absent from an older server).
+   */
+  stoppedMeta: z.strictObject({ failedStep: z.string().nullable(), readAreas: z.array(z.string()), offTools: OffToolsSchema.optional() }).nullable().optional(),
   /** The day's picked questions (New Task, the clear day's "Worth a look"), built after the check; null until built. */
   picks: PicksSchema.nullable(),
 })
@@ -270,17 +288,25 @@ export function reduceSchema(node: Json): Json {
 }
 
 /**
- * The most items the model is told a result holds. The server takes up to `ITEMS_MAX`, but the largest result the wire
- * allows must stay under the run's structured-output cap (STRUCTURED_OUTPUT_MAX_BYTES): ten items at every limit fit,
- * fifteen don't.
+ * The text limits the model is told, tighter than the ones the server takes (`MorningCheckItemSchema`, which still reads
+ * what earlier results stored): a result of `ITEMS_MAX` items at every limit below must stay under the run's
+ * structured-output cap (STRUCTURED_OUTPUT_MAX_BYTES), and at the server's limits it is over it. A card shows a `found`
+ * row as a short label and value and a source's text as one line, and the longest the house's checks wrote were 29 and
+ * 49 characters, so neither limit cuts anything a card shows.
  */
-export const WIRE_ITEMS_MAX = 10
+export const WIRE_CELL_MAX = 80
+export const WIRE_SOURCE_TEXT_MAX = 100
+
+const MorningCheckWireItemSchema = MorningCheckItemSchema.extend({
+  found: z.array(z.array(z.string().max(WIRE_CELL_MAX)).length(2)).max(FOUND_MAX),
+  sources: z.array(SourceShape.extend({ text: z.string().max(WIRE_SOURCE_TEXT_MAX) })).max(SOURCES_MAX),
+})
 
 /**
- * The result as prompt v3 is told it: every tool's kinds, areas, gaps and leads, as the server parses them, with the
- * wire's item cap.
+ * The result as the prompt is told it: every tool's kinds, areas, gaps and leads and the item cap, as the server parses
+ * them, with the wire's text limits. A result that fits it always parses as a `MorningCheckResult`.
  */
-const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckItemSchema).max(WIRE_ITEMS_MAX) })
+export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX) })
 
-/** The wire schema of the morning check's result (`outputFormat.schema`): prompt v3's. */
+/** The wire schema of the morning check's result (`outputFormat.schema`). */
 export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckWireResultSchema, { target: 'draft-7', io: 'input' }) as Json)

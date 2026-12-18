@@ -234,12 +234,14 @@ describe('the pages kept in memory', () => {
     open[0]!.answer()
     await settle()
     expect(Object.keys(l.ui().history)).toContain(l.ids[0]!)
-    // The reader's place in a chat (view-memory.ts) is the person's too.
+    // The reader's place in a chat and its row keys (view-memory.ts) are the person's too.
     const views = await import('../ui/agent/view-memory')
     views.keepPlace(l.ids[0]!, { row: 'm1', offset: 12 })
+    views.rowKeysIn(l.ids[0]!).set('m1', 'turn:top:m1')
     l.ui().dropKeptChats()
     expect(l.ui().history).toEqual({})
     expect(views.placeOf(l.ids[0]!), "the reader's place goes with the kept chats").toBeNull()
+    expect(views.rowKeysIn(l.ids[0]!).size, 'and its row keys').toBe(0)
     open[1]!.answer()
     await settle()
     expect(l.ui().history, 'a read that began before the drop never lands').toEqual({})

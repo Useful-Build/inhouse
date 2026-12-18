@@ -4,6 +4,7 @@ import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
+import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
@@ -12,8 +13,8 @@ import { NO_TODAY_CHECK, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
- * "longChat"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer turns (`#/chats/long-thread`,
- * the oldest chat). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
+ * "longChat"?: number, "longChatParts"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer
+ * turns (`#/chats/long-thread`, the oldest chat), each answer that many messages (1 by default). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
  */
 export const DATA_OVERRIDE_KEY = 'inhouse.demo.data.v1'
 const override = (() => {
@@ -24,12 +25,15 @@ const override = (() => {
       brandName: typeof raw.brandName === 'string' && raw.brandName ? raw.brandName : undefined,
       channels: raw.channels === false ? false as const : undefined,
       longChat: typeof raw.longChat === 'number' && Number.isInteger(raw.longChat) && raw.longChat >= 1 && raw.longChat <= 1000 ? raw.longChat : undefined,
+      longChatParts: typeof raw.longChatParts === 'number' && Number.isInteger(raw.longChatParts) && raw.longChatParts >= 1 && raw.longChatParts <= 5 ? raw.longChatParts : 1,
     }
-  } catch { return { brandName: undefined, channels: undefined, longChat: undefined } }
+  } catch { return { brandName: undefined, channels: undefined, longChat: undefined, longChatParts: 1 } }
 })()
 /** The hook's long chat: its id, and how many question-and-answer turns it has (undefined: no such chat). Its messages are built by mock-long-thread.ts. */
 export const LONG_THREAD_ID = 'long-thread'
 export const longChatTurns = override.longChat
+/** How many messages each of the long chat's answers is: more than 1 cuts its pages part way into a turn. */
+export const longChatParts = override.longChatParts
 /** True when the brand or channels came from the override: they were built at load, so only a reload drops them. */
 export const dataOverrideActive = !!override.brandName || override.channels === false || !!override.longChat
 // ---------- People by member id. The sample data names people by name and by ids like "sam"; the mock converts at load. ----------
@@ -364,7 +368,25 @@ export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
 let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
 /** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
 export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
+let checkWithoutOff: typeof import('./sample-scenes').checkWithout | undefined
+/**
+ * The tools Today and the Reads list count as the brand's: the sample Tools page's built-in tools and the vendors of its
+ * connections by address.
+ */
+export const connectedVendors = (t: ToolsData): string[] => [...t.connected, ...Object.values(t.details).flatMap(d => (d.connection?.logo === undefined ? [] : [d.connection.logo]))]
+/**
+ * Today's data with the tools switched off for the check left out (sample-scenes.ts `checkWithout`). A scene with a
+ * receipt or skipped tools is built only once the scenes have loaded, so only one with neither can come before.
+ */
+export function todayWithout<T extends { todayScene: TodayScene; problems: Problem[] }>(data: T, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): { todayScene: TodayScene; problems: Problem[] } {
+  if (checkWithoutOff) return checkWithoutOff(data, off, connected, nameOf)
+  const { todayScene: scene } = data
+  if (scene.receipt !== null || scene.skippedTools !== undefined) throw new Error('Sample data: a scene with a receipt was served before the scenes loaded.')
+  const named = off.filter(t => connected.includes(t))
+  return { todayScene: named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }, problems: data.problems }
+}
 export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
+  checkWithoutOff = m.checkWithout
   const built = m.buildScenes()
   Object.assign(SCENES, built.data)
   sceneProblems = built.problems

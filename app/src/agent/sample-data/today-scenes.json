@@ -145,7 +145,45 @@
           "durationMs": 118000,
           "trace": "morning",
           "quiet": true,
-          "report": "I made 18 checks across Shopify, Stripe, Gorgias, ShipBob, Loop and Triple Whale. None of them need you today.\n\nKlaviyo needs reconnecting, so email checks were skipped. Nothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "Gorgias",
+              "ShipBob",
+              "Loop",
+              "Triple Whale"
+            ],
+            "cards": [],
+            "skipped": [
+              {
+                "name": "Klaviyo",
+                "note": "Needs someone to sign in again"
+              }
+            ],
+            "leads": [
+              {
+                "kind": "sales-change",
+                "fact": "$18,420 this week against $16,390 last week.",
+                "value": "12.4%"
+              },
+              {
+                "kind": "orders-waiting",
+                "fact": "3 orders waiting, the oldest paid yesterday.",
+                "value": null
+              },
+              {
+                "kind": "sell-out-soon",
+                "fact": "Canvas Day Pack has 9 days of stock left.",
+                "value": null
+              },
+              {
+                "kind": "refunds-rising",
+                "fact": "Summit Fleece: 9 refunds this week against 4 last week.",
+                "value": null
+              }
+            ]
+          }
         }
       ],
       "tookSeconds": 118
@@ -176,7 +214,10 @@
           "outcome": "failed",
           "result": "It stopped before it finished",
           "durationMs": 180000,
-          "report": "I read Shopify, Stripe and Gorgias. Then ShipBob stopped answering while I was reading shipments, so I stopped.\n\nNothing from this check was saved. The cards from Friday's check still count."
+          "report": {
+            "stopped": "didnt_finish",
+            "reading": "ShipBob shipments"
+          }
         },
         {
           "at": "-3d 18:00",
@@ -184,7 +225,20 @@
           "result": "found 3 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read every connected tool and found 3 things for Today.\n\n- **A chargeback on #1042** needs a reply.\n- **11 returns** are open with no progress.\n- **Summit Fleece** refunds are rising."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "openreturns",
+              "refunds"
+            ]
+          }
         }
       ]
     },
@@ -562,7 +616,23 @@
           "result": "found 6 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
         },
         {
           "at": "-1d 18:03",
@@ -570,7 +640,21 @@
           "result": "found 5 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read Shopify, Stripe, ShipBob and Loop and found 5 things for Today.\n\n- **A chargeback on #1042** is due in 2 days.\n- **8 paid orders** have waited over 3 days to ship.\n- **Trail Rain Jacket** shows -4 available.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19.\n\nNothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns"
+            ]
+          }
         }
       ]
     },
@@ -595,7 +679,27 @@
           "result": "found 5 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I found 5 things for Today, but I couldn't read Stripe.\n\n- **8 paid orders** have waited over 3 days to ship.\n- **Trail Rain Jacket** shows -4 available.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19.\n- **Summit Fleece** had 9 refunds this week against 4 last week.\n\nStripe didn't answer, so disputes, payouts and failed payments weren't checked. I'll try it again at the next check."
+          "report": {
+            "checked": [
+              "Shopify",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ],
+            "skipped": [
+              {
+                "name": "Stripe",
+                "note": null
+              }
+            ]
+          }
         }
       ]
     },
@@ -662,7 +766,9 @@
           "at": "0d 07:30",
           "outcome": "running",
           "result": "It's still going",
-          "report": "I've read Shopify and Stripe. ShipBob is next, then Loop and Triple Whale. Gorgias is skipped until its sign-in is renewed."
+          "report": {
+            "running": true
+          }
         },
         {
           "at": "-1d 07:30",
@@ -670,7 +776,23 @@
           "result": "found 6 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
         }
       ]
     },
@@ -720,7 +842,23 @@
           "result": "found 6 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
         }
       ]
     },
@@ -740,7 +878,23 @@
           "result": "found 6 things",
           "durationMs": 118000,
           "trace": "morning",
-          "report": "I read Shopify, Stripe, ShipBob, Loop and Gorgias and found 6 things for Today.\n\n- **A chargeback on #1042** is due in 2 days. The carrier shows it delivered on Nov 28.\n- **8 paid orders** have waited over 3 days to ship. The oldest is #1001.\n- **Trail Rain Jacket** shows -4 available, with 4 open orders.\n- **Canvas Day Pack** runs out in about 4 days.\n- **11 returns** have been open since Nov 19 in Shopify and Loop.\n- **Summit Fleece** had 9 refunds this week against 4 last week. Gorgias tickets say it fits small.\n\nThe chargeback comes first: it has a deadline. I only read your tools. Nothing was changed."
+          "report": {
+            "checked": [
+              "Shopify",
+              "Stripe",
+              "ShipBob",
+              "Loop",
+              "Gorgias"
+            ],
+            "cards": [
+              "dispute",
+              "unshipped",
+              "negative",
+              "runout",
+              "openreturns",
+              "refunds"
+            ]
+          }
         }
       ]
     },

@@ -1,30 +1,34 @@
 // A routine's side sheet, opened from its row or a link to it (#/routines/<id>): its schedule and switch, Run now, its
 // last runs (quiet ones folded, private ones locked, a question named by who it waits on), and a run's report in its
 // place (#/routines/<id>/runs/<chatId>). A file the report saved opens a preview column beside it, the sheet widening.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
 import type { RoutineHistoryRun, RoutineRunOutcome } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
-import { STAGE_TAGS, userName } from '../state/derive'
+import { checkOffValue, checkReads, STAGE_TAGS, userName } from '../state/derive'
+import type { CheckRead } from '../state/derive'
+import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table'
 import { fmtNextRun } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { useChanged } from '../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, MenuItem, StageTag, Switch } from '../ui'
+import { Button, Icon, IconButton, LogoTile, MenuItem, StageTag, Switch } from '../ui'
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { tell } from './settings/write'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
-import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip } from './routine-lines'
+import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip, toolsOf } from './routine-lines'
 import type { Actions, Item, RunRow } from './routine-lines'
 
 
@@ -178,6 +182,8 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
                   </div>
                 )}
 
+                {r.builtIn && !locked && <CheckReads r={r} />}
+
                 <div className="mt-7.5 mb-1 flex items-baseline gap-3">
                   <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
                   {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
@@ -217,6 +223,60 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/**
+ * The built-in check's "Reads" section: the store, always read, then each connected tool the check can leave out (the
+ * brand's `t:check_off` setting). It opens folded to one line (the logos its routine row shows, and how many switches
+ * are off), so a brand with many tools still sees Last runs without scrolling, and it folds again each time the
+ * routine's view shows. An Admin switches a tool; a Member reads where each stands,
+ * with no control to try. A change counts from the check's next run, which is what the toast says.
+ */
+function CheckReads({ r }: { r: RoutineDef }) {
+  const ctx = useCtx()
+  const showToast = useUi(s => s.showToast)
+  const mayChange = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editBrandSettings === true)
+  const rows = checkReads(ctx)
+  if (rows.length === 0) return null
+  const off = rows.filter(t => !t.on).length
+  const { logos } = toolsOf(ctx, r)
+  const flip = (t: CheckRead) => {
+    tell(agent.setSetting(CHECK_OFF_SETTING, checkOffValue(ctx.agent.settings[CHECK_OFF_SETTING], t.tool, !t.on)).then(() => {
+      showToast(t.on ? `This check stops reading ${t.name} at its next run.` : `This check reads ${t.name} again at its next run.`)
+    }))
+  }
+  return (
+    <Collapsible data-check-reads className="mt-5">
+      <h3 className="m-0">
+        <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg text-left">
+          <span className="text-sm font-semibold">Reads</span>
+          {/* The routine's row shows these same logos. Open, the rows below name the tools, so the logos step out. */}
+          <span aria-hidden="true" data-check-reads-logos className="flex min-w-0 flex-1 items-center group-aria-expanded:invisible">
+            {logos.slice(0, 7).map((k, i) => <LogoTile key={`${k}-${i}`} k={k} size="sm" className={cn(i > 0 && '-ml-1.5 ring-2 ring-window-surface')} />)}
+          </span>
+          {/* Only the switches count here, so a folded section still says a tool is left out and never argues with the routine's row. */}
+          {off > 0 && <span data-check-reads-off className="text-sm font-normal text-muted-foreground tabular-nums">{off} off</span>}
+          <Icon name="expand_more" size={18} className="flex-none text-muted-foreground transition group-hover:text-foreground group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent>
+        <p className="mb-1.5 text-sm text-pretty text-muted-foreground">
+          {mayChange ? 'Switch a tool off and this check stops reading it. Tasks can still use it.' : 'Only admins can change what this check reads.'}
+        </p>
+        <ul aria-label="Tools this check reads" className="m-0 list-none p-0">
+          {rows.map((t, i) => (
+            <li key={t.tool} data-check-read={t.tool} data-read={t.on ? 'on' : 'off'} className={cn('flex min-h-11 items-center gap-3 py-2.25', i > 0 && 'border-t border-divider')}>
+              <LogoTile k={t.tool} size="row" />
+              <span className={cn('min-w-0 flex-1 text-base font-medium', !t.on && 'text-foreground-3')}>{t.name}</span>
+              {t.always ? <span className="text-sm text-muted-foreground">Always read</span>
+                : mayChange ? <Switch on={t.on} label={`Read ${t.name} in this check`} onChange={() => flip(t)} />
+                  : <span className="text-sm text-muted-foreground">{t.on ? 'Read' : 'Off'}</span>}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

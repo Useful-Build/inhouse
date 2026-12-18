@@ -70,8 +70,11 @@
 // which made Rollup split the agent client out of the store chunk and the step words out of chat-codes (+2 KB of
 // chunk overhead, 337.2 KB; 339.6 KB once the composer's rest states landed), and the plain step words, the helper
 // finding's contract and the helper rows still land. Tightens to measured + 1 KB on the fleet PR into main.
-// Raised to 345 on 2026-12-17 (Wasim's OK, Media and links from connected tools): the chat's video card and the paging
-// between an answer's pictures and videos load with Today, at 343.2 KB in CI (the lightbox library loads on the first
+// Set to 344.6 on 2026-12-18 (Wasim's standing OK for "Routines that catch real problems"): the store check's run
+// report, its switched-off tools (Today's filter, the setting's rule, the receipt's off rows and each run's own list)
+// and the Library delete card's helpers load with Today. The fleet's final fixes measured 343.6 KB in CI, plus 1 KB.
+// Raised to 345 (Wasim's OK of 2026-12-17, Media and links from connected tools, on its own base): the chat's video card
+// and the paging between an answer's pictures and videos load with Today, at 343.2 KB in CI on that base (the lightbox library loads on the first
 // open, outside it), and the clickable tool links add about 0.5 KB. Tightens to measured + 1 KB on the fleet PR into main.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
