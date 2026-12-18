@@ -413,7 +413,7 @@
         "server/do/runner/pool.test.ts",
         "server/do/runner/runner.test.ts",
         "server/egress/taint.test.ts",
-        "server/outbox/write-safety.property.test.ts",
+        "server/outbox/write-safety.harness.ts",
         "shared/answer-links.test.ts",
         "shared/answer-links.ts",
         "src/agent/contract/agent.contract.test.ts",
