@@ -15,6 +15,7 @@
 import { readD1Migrations } from '@cloudflare/vitest-plugin'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Nearest-rank percentile; undefined for no values. */
@@ -140,6 +141,7 @@ export default class UnitMetricsReporter {
       const d = mod.diagnostic()
       return {
         project: mod.project.name || '(default)',
+        file: path.relative(this.vitest.config.root, mod.moduleId).split(path.sep).join('/'),
         setup: d.setupDuration, environment: d.environmentSetupDuration, prepare: d.prepareDuration, collect: d.collectDuration, tests: d.duration,
         start: this.starts.get(mod.moduleId), end: this.ends.get(mod.moduleId), worker: d.concurrencyId,
       }
@@ -153,7 +155,9 @@ export default class UnitMetricsReporter {
       memory: this.memory,
       sql: { migrations: migrations.length, statements: sum(migrations.map(m => m.queries.length)) },
     })
-    writeFileSync(this.out, JSON.stringify(metrics, null, 2) + '\n')
+    // Each file's own time, for the next runs' unit shards (scripts/unit-shards.mjs balances them by it).
+    const fileTimes = files.map(f => ({ project: f.project, file: f.file, ms: Math.round(sum([f.setup, f.environment, f.prepare, f.collect, f.tests].map(x => x ?? 0))) }))
+    writeFileSync(this.out, JSON.stringify({ ...metrics, fileTimes }, null, 2) + '\n')
     const md = metricsMarkdown(metrics)
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
     process.stdout.write(`\n${md}\n`)
