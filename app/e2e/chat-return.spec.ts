@@ -112,7 +112,7 @@ test('on an answer a page had cut, its steps open: back from another chat, the r
   await back(page)
   await still(page)
   // Soft, so a failure says whether the place, the steps or both were lost.
-  expect.soft(Math.abs(await answerTop() - left), "the reader's row where they left it").toBeLessThanOrEqual(ROW_PX)
+  await expect.configure({ soft: true }).poll(async () => Math.abs(await answerTop() - left), { message: "the reader's row where they left it" }).toBeLessThanOrEqual(ROW_PX)
   await expect(steps, 'the steps they opened are open').toHaveAttribute('aria-expanded', 'true')
 })
 

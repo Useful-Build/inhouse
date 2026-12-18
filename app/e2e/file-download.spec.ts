@@ -148,6 +148,8 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   await expect(page.locator('[data-side-panel]')).toHaveCount(0)
 
   // The WebM clip plays in place with the browser's own controls. It asks for its opening only, on a real first frame.
+  // Its player mounts only once its card is near the screen (FileChip's `useNear`), so the card comes into view first.
+  await log.locator('[data-output-figure]').filter({ hasText: 'brightframe-c05b82409c.webm' }).scrollIntoViewIfNeeded()
   const clip = log.locator('[data-output-video][aria-label="brightframe-c05b82409c.webm"]')
   await clip.scrollIntoViewIfNeeded()
   await expect(clip).toHaveAttribute('preload', 'metadata')

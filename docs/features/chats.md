@@ -424,7 +424,9 @@ Chat: a connected tool's pictures and videos are kept
             tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
             nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
             the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
-            `jobs_wait`
+            `jobs_wait`; a save follows the job the agent reads, not who started it, so on a shared connection a
+            teammate's job read by its id is saved to this chat (every member can already see the shared account's
+            generations)
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
