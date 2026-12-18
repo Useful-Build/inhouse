@@ -231,6 +231,14 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     const d = await decide('merge_group', want(), { ...fake([], []), read: async () => { throw new Error('GET x: 502') } })
     expect(d).toEqual({ run: null, why: 'the lookup failed (GET x: 502)', warn: true })
   })
+  test('a stalled record download ends the lookup as one warned miss, trying no other candidate', async () => {
+    const f = fake([art(6, want().tree), art(5, want().tree)], [ghRun(5), ghRun(6)])
+    const read = []
+    const readRecord = async id => { read.push(id); throw Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' }) }
+    const d = await decide('merge_group', want(), { ...f, readRecord })
+    expect(d).toMatchObject({ run: null, warn: true })
+    expect(read).toEqual([6])
+  })
 })
 
 // ci.yml's jobs by display name (`name:`, its matrix suffix cut, else the job id), with each job's `if:`.

@@ -142,6 +142,8 @@ async function refusal(run, event, want, deps) {
   try {
     t = await tested(run, deps)
   } catch (e) {
+    // A stall ends the whole lookup (one warned miss): trying the next candidate could run past the job's time limit.
+    if (e.name === 'TimeoutError' || e.code === 'ETIMEDOUT') throw e
     return `what it tested can't be worked out: ${e.message}`
   }
   if (t.tree !== want.tree) return `it tested tree ${t.tree}`
@@ -176,8 +178,12 @@ export async function decide(event, want, deps, { full = false } = {}) {
   }
 }
 
-function sh(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+// A hung connection must end as a miss before the job's own time limit turns the queue red.
+const FETCH_MS = 20_000
+const DOWNLOAD_MS = 60_000
+
+function sh(cmd, args, cwd, timeout) {
+  return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout }).trim()
 }
 
 /** git, read-only, in the checkout at `cwd`. Nothing is fetched: a commit the checkout lacks is refused. */
@@ -196,6 +202,7 @@ export const gitAt = cwd => ({
 async function api(route) {
   const res = await fetch(`${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, {
     headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+    signal: AbortSignal.timeout(FETCH_MS),
   })
   if (!res.ok) throw new Error(`GET ${route}: ${res.status} ${(await res.text()).slice(0, 200)}`)
   return res.json()
@@ -210,16 +217,19 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   appendFileSync(out, `tree=${t.tree}\nbase=${t.base}\n`)
   const readRecord = async id => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-proof-'))
-    sh('gh', ['run', 'download', String(id), '-R', repo, '-n', artifactName(t.tree), '-D', dir])
+    sh('gh', ['run', 'download', String(id), '-R', repo, '-n', artifactName(t.tree), '-D', dir], undefined, DOWNLOAD_MS)
     return { token: readFileSync(join(dir, 'oidc.jwt'), 'utf8') }
   }
   const jwks = async () => {
-    const res = await fetch(`${OIDC_ISSUER}/.well-known/jwks`)
+    const res = await fetch(`${OIDC_ISSUER}/.well-known/jwks`, { signal: AbortSignal.timeout(FETCH_MS) })
     if (!res.ok) throw new Error(`GET ${OIDC_ISSUER}/.well-known/jwks: ${res.status}`)
     return res.json()
   }
   const deps = { repo, read: api, git, readRecord, jwks }
   const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full: process.env.FULL === 'true' })
-  console.log(run ? `Proven: ${why}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${why}.`)
+  // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow
+  // command, and no `##[` (the runner finds that legacy form anywhere in a line).
+  const line = why.replace(/\s+/g, ' ').replaceAll('##[', '## [')
+  console.log(run ? `Proven: ${line}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${line}.`)
   appendFileSync(out, `proven=${run ? 'true' : 'false'}\nrun=${run?.id ?? ''}\nrun_url=${run?.html_url ?? ''}\n`)
 }

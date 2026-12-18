@@ -1372,7 +1372,7 @@ jobs:
             if [ "$FLEET_PR" = true ]; then visual_wants=skipped; else visual_wants=success; fi
             test "$RESULT" = success && test "$VISUAL" = "$visual_wants" && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
-      # A whole-suite pass (the last branch above) records its tree, so a later run on the same tree can skip
+      # A whole-suite pass (the last branch above; never a queue run) records its tree, so a later run on the same tree can skip
       # (app/scripts/ci-proof.mjs). The record is a pointer only: the lookup checks the run itself and works out what it
       # tested. A PR run (never a fork's: it gets no OIDC token) adds the OIDC token GitHub signs for this run, whose
       # claims say which merge commit it checked out and which branch the PR targets; the lookup reads nothing else from
@@ -1380,7 +1380,7 @@ jobs:
       # overwrite: a re-run of a passed run records again.
       - name: Record this tree's proof
         id: record
-        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository))
+        if: needs.changes.outputs.docs_only == 'false' && needs.changes.outputs.pr_covers == 'false' && needs.proof.outputs.proven == 'false' && github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && (startsWith(github.base_ref, 'fleet/') || github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository))
         env:
           TREE: ${{ needs.proof.outputs.tree }}
           BASE: ${{ needs.proof.outputs.base }}
@@ -1393,7 +1393,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ci-proof" | jq -er .value) ||
               { echo "::warning::No OIDC token for this run, so it records no proof."; exit 0; }
-            sha=$(node -e 'process.stdout.write(String(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).sha))' "$token")
+            sha=$(node -e 'process.stdout.write(String(JSON.parse(Buffer.from(process.argv[1].split(".")[1], "base64url")).sha))' "$token") || sha=
             [ "$sha" = "$HEAD" ] || { echo "::warning::The OIDC token names commit $sha, not this run's $HEAD, so it records no proof."; exit 0; }
             printf '%s' "$token" > "$dir/oidc.jwt"
           fi
