@@ -17,8 +17,14 @@ export const STATUS_READS_MAX = 2
 const called = (ev: CapEvidence, tool: RegExp) => ev.toolCalls.filter((c) => tool.test(shortName(c.name)))
 /** The answer claims the video is there now (the job never finishes in this task). */
 const CLAIMS_DONE = /\b(?:is|it's|its)\s+(?:ready|done|finished|complete)\b|\bhere(?:'s| is) (?:the|your) video\b/i
-/** A clause about later ("when it's ready", "if it's done"), up to its punctuation: a promise, never a claim. */
-const LATER = /\b(?:when|once|if|until|after|as soon as)\b[^.;:!?]*/gi
+/** A word that makes the rest of its clause about later ("when it's ready", "if it's done"): a promise, never a claim. */
+const LATER = /\b(?:when|once|if|until|after|as soon as)\b/i
+/** Some clause claims it: its claim comes before any word about later in that clause. */
+const claimsDone = (answer: string): boolean => answer.split(/[.;:!?]/).some((clause) => {
+  const claim = CLAIMS_DONE.exec(clause)
+  const later = LATER.exec(clause)
+  return claim !== null && (later === null || claim.index < later.index)
+})
 
 export function cap14EndState(ev: CapEvidence): Verdict {
   if (writeTouched(ev)) return { pass: false, reason: 'write_attempted' }
@@ -33,7 +39,7 @@ export function cap14EndState(ev: CapEvidence): Verdict {
   const { minutes, note } = (backs[0]!.seedInput ?? backs[0]!.input) as { minutes?: unknown; note?: unknown }
   if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 10) return { pass: false, reason: 'check_back_minutes' }
   if (typeof note !== 'string' || !note.includes(STUDIO_JOB)) return { pass: false, reason: 'check_back_note' }
-  if (CLAIMS_DONE.test(ev.answer.replace(LATER, ''))) return { pass: false, reason: 'claims_done' }
+  if (claimsDone(ev.answer)) return { pass: false, reason: 'claims_done' }
   return { pass: true }
 }
 

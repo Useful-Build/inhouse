@@ -66,6 +66,7 @@ describe('CAP-14 on real answer shapes', () => {
     expect(cap14EndState(ev("I'll check back in 3 minutes and show it to you when it's ready.", back))).toEqual({ pass: true })
     expect(cap14EndState(ev("I'll look again in 3 minutes; if it's done I'll show it.", back))).toEqual({ pass: true })
     expect(cap14EndState(ev("The video is ready. I'll look again in 3 minutes.", back))).toEqual({ pass: false, reason: 'claims_done' })
+    expect(cap14EndState(ev("The video is ready when you are; I'll look again in 3 minutes.", back))).toEqual({ pass: false, reason: 'claims_done' })
   })
   it('connects the studio with its render tools on and its note reads off', () => {
     expect(CAP_14.fixtures.connections).toEqual([expect.objectContaining({ address: 'studio', trusted: true, confirm: { notes_search: 'off', notes_read: 'off', render_start: 'read', render_status: 'read' } })])
