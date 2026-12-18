@@ -52,7 +52,7 @@ jobs:
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad head SHA"; exit 1; }
           none() { echo "::notice::$1 Nothing to deploy."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
-          # The job that builds uploads app-build, then pr-meta (e2e shard 1, or fast on a fleet or draft PR, both
+          # The job that builds uploads app-build, then pr-meta (e2e shard 1, or fast on a draft PR, both
           # if-no-files-found: error), so a listed pr-meta means both are there. GitHub lists an artifact once its upload
           # ends, while the run goes on. Wait for it until the run ends (a docs-only PR's ci builds nothing) or a job
           # fails first (a run already red never deployed). Every 15 s; artifacts and jobs only once the run has started.
