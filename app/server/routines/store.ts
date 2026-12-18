@@ -14,7 +14,7 @@ import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
 import { CLIENT_KEY, manualSlotKey, newRoutineId } from './keys.ts'
-import { renderSlot } from './render.ts'
+import { renderSlot, toolsOffNow } from './render.ts'
 import { slotInsert } from './rows.ts'
 import type { StoredSchedule } from './schedule.ts'
 import type { RoutineRow, SlotRow } from './rows.ts'
@@ -266,7 +266,7 @@ export async function runNow(db: D1Database, routineId: string, clientKey: strin
   const slot = await renderSlot(r, settings, {
     slot_key: key, kind: 'manual', local_date: intlZone(brand.tz)(at.nowMs).date, local_time: null, tz: brand.tz,
     due_at_ms: at.nowMs, deadline_ms: at.nowMs + ON_TIME_MS, state: 'claimed', reason: null, requested_by: at.actorId, claimed_at_ms: at.nowMs,
-  })
+  }, await toolsOffNow(db, r.kind))
   await db.batch([
     slotInsert(db, slot, { sql: 'EXISTS (SELECT 1 FROM routines WHERE id = ? AND deleted_at_ms IS NULL)', params: [routineId] }),
     routineAudit(db, at, { action: 'routine.run_now', routineId, slotKey: key }, routineId, {
@@ -498,20 +498,26 @@ export function routineStore({ db }: { db: D1Database }) {
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
     routineRunCreator: (id: string) => routineRunCreator(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
-    isRunChat: (id: string, chatId: string, viewerId: string) => isRunChat(db, id, chatId, viewerId),
+    runOfChat: (id: string, chatId: string, viewerId: string) => runOfChat(db, id, chatId, viewerId),
   }
 }
 export type RoutineStore = ReturnType<typeof routineStore>
 
+/** The run whose chat route 175 reads: its routine's kind and what its report is read from. */
+export type ChatRun = Pick<SlotRow, 'state' | 'run_id' | 'turn_id' | 'started_at_ms' | 'ended_at_ms' | 'claimed_at_ms' | 'report_text' | 'result_text' | 'failure' | 'failed_step'>
+  & { routine_kind: string }
+
 /**
- * Whether `chatId` is the chat of a run of routine `id` (not deleted) that started and `viewerId` may read: route 175
+ * The run of routine `id` (not deleted) that started in chat `chatId` and that `viewerId` may read, else null: route 175
  * reads only such a chat. The chat itself is the system member's (tick.ts makes it), never a person's. Anyone but the
  * creator reads it only while the creator holds no personal connection (`CREATOR_PERSONAL`), Admins included.
  */
-export async function isRunChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<boolean> {
-  return (await db.prepare(
-    `SELECT 1 AS ok FROM routine_slots s JOIN routines r ON r.id = s.routine_id
+export async function runOfChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<ChatRun | null> {
+  return db.prepare(
+    `SELECT s.state, s.run_id, s.turn_id, s.started_at_ms, s.ended_at_ms, s.claimed_at_ms, s.report_text, s.result_text, s.failure, s.failed_step,
+        r.kind AS routine_kind
+      FROM routine_slots s JOIN routines r ON r.id = s.routine_id
       WHERE s.routine_id = ? AND s.chat_id = ? AND s.turn_id IS NOT NULL AND r.deleted_at_ms IS NULL
         AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}) LIMIT 1`,
-  ).bind(id, chatId, viewerId).first()) !== null
+  ).bind(id, chatId, viewerId).first<ChatRun>()
 }

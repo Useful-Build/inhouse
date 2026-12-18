@@ -51,7 +51,7 @@
 // minute.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
@@ -580,35 +580,45 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
 // ---------- S5 to S7: opening chats ----------
 
 const READ_NOTE = 'open_read_ms and earlier_reads_ms are the page reads in the browser\'s resource timing, request to last byte (the network and the Worker, not the drawing)'
-const EARLIER_NOTE = 'earlier_pages_ms sums each page\'s click to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
+const EARLIER_NOTE = 'earlier_pages_ms sums each scrolled page\'s scroll to the top (a click of the button before 2026-12-17, when pages began to load on scroll) to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
 
 /**
- * One earlier page, timed in the page: from the button's click to the first frame painted after the thread holds more
- * rows than `had` (a frame, then a task, as the app's `painted` marks are). Both ends on the page's own clock, so neither
- * Playwright's round trips nor a poll's interval is in it.
+ * One earlier page, timed on the page's own clock from the scroll to the thread's top (the page loads by itself as the top
+ * comes near) to the first frame painted after the thread holds more rows (a frame, then a task, as the app's `painted`
+ * marks are). A read the thread started by itself (a first page shorter than two views) lands first, untimed. Null: none left.
  */
-async function earlierPage(page: Page, more: Locator, had: number): Promise<number> {
-  await more.evaluate((button, h) => {
-    const t = { clicked: -1, painted: -1 }
-    ;(window as unknown as Win).__speed.earlier = t
-    button.addEventListener('click', () => { t.clicked = performance.now() }, { capture: true, once: true })
-    const grew = new MutationObserver(() => {
-      if (document.querySelectorAll('[data-chat-msg]').length <= h) return
-      grew.disconnect()
-      // A task after the next frame, as the app's `painted` marks wait (a message, not a timer).
-      const after = new MessageChannel()
-      after.port1.onmessage = () => { t.painted = performance.now() }
-      requestAnimationFrame(() => after.port2.postMessage(null))
+async function earlierPage(page: Page): Promise<number | null> {
+  for (;;) {
+    await page.waitForFunction(() => !document.querySelector('[data-earlier-pages] [role="status"]'), undefined, { timeout: MINUTE })
+    // Looked at and scrolled in one task, so a page can't land between the look and the scroll.
+    const started = await page.evaluate(() => {
+      const slot = document.querySelector('[data-earlier-pages]')
+      if (!slot || slot.querySelector('[role="status"]')) return slot ? 'busy' : 'done'
+      const h = document.querySelectorAll('[data-chat-msg]').length
+      const t = { clicked: performance.now(), painted: -1 }
+      ;(window as unknown as Win).__speed.earlier = t
+      const grew = new MutationObserver(() => {
+        if (document.querySelectorAll('[data-chat-msg]').length <= h) return
+        grew.disconnect()
+        // A task after the next frame, as the app's `painted` marks wait (a message, not a timer).
+        const after = new MessageChannel()
+        after.port1.onmessage = () => { t.painted = performance.now() }
+        requestAnimationFrame(() => after.port2.postMessage(null))
+      })
+      grew.observe(document.body, { childList: true, subtree: true })
+      ;(document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement).scrollTop = 0
+      return 'scrolled'
     })
-    grew.observe(document.body, { childList: true, subtree: true })
-  }, had)
-  await more.click()
-  const took = await page.waitForFunction(() => {
-    const t = (window as unknown as Win).__speed.earlier
-    return t !== undefined && t.clicked >= 0 && t.painted >= 0 ? t.painted - t.clicked : null
-  }, undefined, { timeout: MINUTE })
-  return (await took.jsonValue()) as number
+    if (started === 'done') return null
+    if (started === 'busy') continue
+    const took = await page.waitForFunction(() => { const e = (window as unknown as Win).__speed.earlier; return e !== undefined && e.painted >= 0 ? e.painted - e.clicked : null }, undefined, { timeout: MINUTE })
+    return (await took.jsonValue()) as number
+  }
 }
+
+/** Every earlier page's read (scrolled or started by itself), request to last byte, from the page's resource timing. */
+const earlierReads = (page: Page, chatId: string): Promise<number[]> => page.evaluate(id => (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+  .filter(r => { const u = new URL(r.name); return u.pathname === `/api/chats/${id}` && u.searchParams.has('cursor') }).map(r => r.responseEnd - r.startTime), chatId)
 
 test('S5 open a chat of 20 messages from the sidebar', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
@@ -663,27 +673,22 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
       await hasMark(page, 'app-ready', MINUTE)
       await openFromSidebar(page, chat.title)
       const opened = { ...await openMetrics(page), ...defined({ open_read_ms: await readMs(page, chat.id, false) }) }
-      // Every earlier page: the button that asks for the next one, until there is none.
-      const more = page.getByRole('button', { name: 'Show earlier messages' })
-      const rows = page.locator('[data-chat-msg]')
+      // Every earlier page by scrolling to the top; those a short first page read by itself count as pages, not as scrolls.
       const each: number[] = []
-      let readsMs = 0
-      while (await more.isVisible()) {
-        each.push(await earlierPage(page, more, await rows.count()))
-        const read = await readMs(page, chat.id, true)
-        if (read === undefined) throw new Error('an earlier page painted with no read of it in the page\'s resource timing')
-        readsMs += read
-      }
+      for (let ms = await earlierPage(page); ms !== null; ms = await earlierPage(page)) each.push(ms)
+      const reads = await earlierReads(page, chat.id)
+      if (reads.length < each.length) throw new Error('an earlier page painted with no read of it in the page\'s resource timing')
+      const readsMs = reads.reduce((a, b) => a + b, 0)
       const m = await marksOf(page)
       runs.push({
-        ...opened, earlier_pages: each.length, earlier_pages_ms: each.reduce((a, b) => a + b, 0), earlier_page_worst_ms: Math.max(0, ...each),
+        ...opened, earlier_pages: reads.length, earlier_pages_scrolled: each.length, earlier_pages_ms: each.reduce((a, b) => a + b, 0), earlier_page_worst_ms: Math.max(0, ...each),
         earlier_reads_ms: readsMs, longest_task_open_and_load_ms: m['chat-open'] === undefined ? 0 : await longestTask(page, m['chat-open']),
       })
       colos.push(await coloOf(page))
     })
   }
   report('S7', 'open a chat of 500 messages, then load every earlier page', runs, [
-    'earlier pages are asked for with the "Show earlier messages" button, one click per page',
+    'earlier pages load as the thread is scrolled to its top, one scroll per page; a first page shorter than two views reads the next by itself, so earlier_pages counts every read and earlier_pages_scrolled the timed ones',
     EARLIER_NOTE,
     READ_NOTE,
     'the chat is 25 questions each answered in 19 text blocks (500 stored messages), not 250 one-line pairs: a 250-turn chat could not be built on this code',

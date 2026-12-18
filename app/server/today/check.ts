@@ -19,14 +19,18 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../rou
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
-import { checkedTools, everyGap, isKindTool, keepRead, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead } from './result.ts'
+import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
 import { checkedWords, fixedWords, incompleteSummary, thingsWords } from './words.ts'
-import { unitOf } from '../../shared/contract/today-kinds.ts'
+import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
+import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table.ts'
+import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
+import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 
@@ -53,7 +57,7 @@ const storeGone = (db: D1Database): D1PreparedStatement[] => [db.prepare('DELETE
  */
 const storeCleared = (db: D1Database): D1PreparedStatement[] => [...storeGone(db), db.prepare('DELETE FROM today_picks')]
 const notConnected = (db: D1Database): ResultOutput => ({
-  statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true,
+  statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true, report: stoppedReport('not_connected'),
 })
 
 /** The hub's tools, by name and connector: none when it says nothing is set up; any other hub error throws, so the end is retried. */
@@ -72,6 +76,13 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // now. With neither, nothing ran that Today could show.
   const tools = await hubTools(ctx, slot)
   const shopify = tools.some(t => t.connector === SHOPIFY)
+  // The tools an Admin switched off for the check, as the slot was made with them: the turn couldn't list or call their
+  // connections, so here they stand as if never connected (no read, no gap, no skipped tool, and no earlier card kept).
+  // The day's picks still ask about them: a person's own task reads them as before.
+  const off = new Set(slot.toolsOff ?? [])
+  const inCheck = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  /** The switched-off tools the brand has connected: the ones a report says were left out. */
+  const offNamed = (all: readonly BrandConnection[]) => KIND_TOOLS.filter(t => off.has(t) && all.some(c => c.logo === t))
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
   // When Shopify isn't listed as readable, distinguish paused (keep its figures and open cards, report it skipped) from
   // disconnected (clear its figures). Fail loud if the hub can't answer, so the end retries.
@@ -81,14 +92,14 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     if (!answer.ok) throw new Error(`morning check: the hub's account list failed (${answer.error.code})`)
     return answer.value.some(a => a.connector === SHOPIFY && a.configured && a.status.paused)
   }
-  // With the store connected the check runs whatever else is, so an overtaken run (which stores nothing) never asks for
-  // the connections; without it, they decide whether there is anything to read at all.
+  // With the store connected the check runs whatever else is, so the connections are asked for only once the turn's
+  // result is in; without it, they decide whether there is anything to read at all.
   let connections: BrandConnection[] | null = shopify ? null : await listConnections()
   // A paused store keeps its figures and open cards and is reported skipped, so it takes the check's paused path even
   // when nothing else is readable; only a disconnected store or a brand with no readable check tool has nothing to run.
   const shopifyPaused = await isShopifyPaused()
-  if (!shopify && !shopifyPaused && !readableOf(connections!).some(c => isKindTool(c.logo))) {
-    const skipped = skippedTools({ shopify: false, connections: connections!, read: new Set(), gaps: [] })
+  if (!shopify && !shopifyPaused && !readableOf(inCheck(connections!)).some(c => isKindTool(c.logo))) {
+    const skipped = skippedTools({ shopify: false, connections: inCheck(connections!), read: new Set(), gaps: [] })
     if (skipped.length === 0) return notConnected(ctx.db)
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
     // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
@@ -99,6 +110,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       failure: 'incomplete',
       noFigures: true,
       meta: { failedStep: null, readAreas: null, skippedTools: skipped },
+      report: resultReport({ cards: [], checked: [], gaps, skipped, off: offNamed(connections!), leads: [], overtaken: false }),
     }
   }
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
@@ -117,14 +129,17 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })
   /** A run that saved nothing: what it was reading when it stopped, and the store's figures gone if the store is. */
-  const failed = async (summary: string, failure: string, finished: boolean): Promise<ResultOutput> => {
-    const a = account(connections ??= await listConnections(), [])
-    return { ...storeOff, summary, failure, meta: metaOf(a.skipped, stoppedStepsOf(calls, a.plan, finished)) }
+  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean): Promise<ResultOutput> => {
+    const a = account(inCheck(connections ??= await listConnections()), [])
+    const stopped = stoppedStepsOf(calls, a.plan, finished)
+    return { ...storeOff, summary, failure, meta: metaOf(a.skipped, stopped), report: stoppedReport(failure === 'invalid_result' ? 'invalid' : 'didnt_finish', stopped.failedStep) }
   }
   // 1. A turn that didn't finish (stopped, interrupted, cancelled, failed), or ended with no structured output.
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
     return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null)
   }
+  // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
+  console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
   // 2. Normalise cosmetic overruns, then check. A structural error saves nothing.
   const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
   if ('invalid' in checked) return failed("didn't give a valid result", 'invalid_result', true)
@@ -132,12 +147,15 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 3a. Dedupe rule 7's reads first: which of the result's ids the date already holds, whether this is a later check,
   // and whether a newer-claimed valid run of the day has already ended (this run is overtaken).
   const { stored, laterCheck, overtaken } = await earlierFinds(ctx.db, slot, await Promise.all(result.items.map(i => itemId(i.key, slot.local_date))))
-  // An overtaken run stores nothing, so with the store connected it doesn't ask for the connections: only the store's own tools are named.
-  const conns = connections ?? (overtaken ? [] : await listConnections())
+  // An overtaken run stores nothing on Today, but its report is kept on its slot and names every tool it read, so it
+  // asks for the connections as any run does.
+  const everyConnection = connections ?? await listConnections()
+  const conns = inCheck(everyConnection)
   // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
   // read a gap, and its leads go whatever it claimed (a figure from no read is no figure).
-  let coverage = result.coverage
-  let gaps: string[] = result.gaps
+  // A gap the turn names in a switched-off tool is no gap: it wasn't there to read. A run incomplete only for such gaps is complete.
+  let gaps: string[] = result.gaps.filter(g => { const u = unitOf(g); return u === null || !off.has(unitParts(u).tool) })
+  let coverage = result.coverage === 'incomplete' && result.gaps.length > 0 && gaps.length === 0 ? 'complete' : result.coverage
   let leads = result.leads
   if (coverage === 'complete' || leads.length > 0) {
     if (!calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
@@ -181,7 +199,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // The readable tools: the built-in ones the tool list names (Shopify), and those connected by address, by vendor;
   // and the connections no starter table names, each with its saved name.
   if (!overtaken) {
-    const readable = readableOf(conns)
+    const readable = readableOf(everyConnection)
     const custom = await customTools(ctx.db, readable)
     const picks = dayPicks({ leads, skipAreas, readable: [...tools.map(t => t.connector), ...starterToolsOf(readable)], custom, fromRun: slot.slot_key })
     if (picks !== null) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
@@ -196,15 +214,17 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
-  // An overtaken run records no account of its read: it read the connections only in part (or not at all), and Today never shows it.
+  // An overtaken run records no account of its read on its slot: Today never shows it.
   const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures ? { noFigures: true as const } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
   const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread })
+  // The run's report, from the cards it stored (an overtaken run's stay off Today, and its report says so).
+  const report = resultReport({ cards: items, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, overtaken })
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
-  if (coverage === 'incomplete') return { ...base, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
-  return { ...base, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
+  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
+  return { ...base, report, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
 }
 
 /**
@@ -220,7 +240,15 @@ async function withSalesChange(db: D1Database, slot: EndSlot, leads: readonly Mo
   return (at < 0 ? [...rest, sales] : [...rest.slice(0, at), sales, ...rest.slice(at)]).slice(0, LEADS_MAX)
 }
 
+/** The tools an Admin switched off for the check now (`t:check_off`, the routine sheet's "Reads" list): none when unset or reset. */
+export async function checkToolsOffNow(db: D1Database): Promise<CheckOffTool[]> {
+  const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = ?").bind(CHECK_OFF_SETTING).first<{ value_json: string }>()
+  return checkToolsOff(row ? JSON.parse(row.value_json) : null)
+}
+
 export const morningCheckHandler: ResultHandler = {
   outputFormat: { type: 'json_schema', schema: morningCheckWireSchema() },
   run: morningCheck,
+  report: checkRunReport,
+  toolsOff: checkToolsOffNow,
 }

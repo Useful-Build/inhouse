@@ -214,14 +214,6 @@
           "detail": "Read 2,184 orders and 312 products"
         },
         {
-          "label": "Amazon · orders and settlements",
-          "kind": "tool",
-          "startSeconds": 1.2,
-          "endSeconds": 22,
-          "depth": 1,
-          "detail": "Read 1 settlement and 640 orders"
-        },
-        {
           "label": "ShipBob · inventory and shipments",
           "kind": "tool",
           "startSeconds": 1.4,
@@ -230,28 +222,12 @@
           "detail": "Read 3 warehouses"
         },
         {
-          "label": "Xero · expected payouts",
-          "kind": "tool",
-          "startSeconds": 1.6,
-          "endSeconds": 9,
-          "depth": 1,
-          "detail": "Read 12 invoices and 4 payouts"
-        },
-        {
           "label": "Gorgias · new tickets",
           "kind": "tool",
           "startSeconds": 1.8,
           "endSeconds": 16,
           "depth": 1,
           "detail": "Read 86 tickets"
-        },
-        {
-          "label": "Meta Ads · spend and results",
-          "kind": "tool",
-          "startSeconds": 2,
-          "endSeconds": 7,
-          "depth": 1,
-          "detail": "Read 9 campaigns"
         },
         {
           "label": "Found 6 things that need you",

@@ -21,6 +21,7 @@ import { expect, test } from '@playwright/test'
 import { wranglerRunner } from '../../evals/targets/door.ts'
 import { refuseSharedEvalDb } from '../../evals/morning-check/args.ts'
 import { createMorningDoor, type MorningDoor } from '../../evals/morning-check/door.ts'
+import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines.ts'
 import { AMBER, META } from '../../evals/morning-check/expected.ts'
 import { ensureDefaultModel, remoteEnv, type ApiCall } from '../../evals/morning-check/remote.ts'
 import { ROUTINE_ID, runAll } from '../../evals/morning-check/runner.ts'
@@ -107,4 +108,15 @@ test('the morning-check set runs remotely: the outage shop passes graded, a work
   expect(outage!.observed).toMatchObject({ ok: true, coverage: 'incomplete', items: [] })
   expect(outage!.observed.calls).toContain('mcp__apps__orders_search')
   expect(working!.observed, JSON.stringify(working!.observed)).toMatchObject({ ok: true, coverage: 'complete', gaps: [], items: [{ key: 'late-orders', sev: AMBER, sources: ['#1001'] }] })
+
+  // The working shop's run was the last: its chat opens with the report written from the card it stored, as one
+  // message, though the turn itself answered with cards and no words.
+  const runs = RoutineRunHistorySchema.parse((await call(request, leo, 'GET', `/api/routines/${ROUTINE_ID}/runs`)).json).runs
+  const newest = runs.find(r => r.chatId !== undefined)
+  expect(newest, JSON.stringify(runs)).toBeDefined()
+  const chat = RoutineRunChatSchema.parse((await call(request, leo, 'GET', `/api/routines/${ROUTINE_ID}/runs/${newest!.chatId}`)).json)
+  const words = chat.messages.flatMap(m => (m.role === 'agent' && m.part.type === 'text' ? [m.part.text] : []))
+  expect(words, JSON.stringify(chat.messages)).toHaveLength(1)
+  expect(words[0]).toContain('found 1 thing for Today')
+  expect(words[0]).toContain('**Orders waiting to ship**')
 })

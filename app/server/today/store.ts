@@ -20,7 +20,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
 import { isKindTool, toolOwners } from './coverage.ts'
-import { byNewest, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
+import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, ProgressPlan, RoutineFacts, SlotFacts } from './view.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -64,7 +64,7 @@ interface Shown {
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
-  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'durationMs' | 'stoppedMeta'>
+  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'offTools' | 'durationMs' | 'stoppedMeta'>
   /** The shown run's items a later check of today found red after an earlier one found them amber. */
   escalated: Set<string>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
@@ -93,7 +93,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
    * The tools a running check can read, from the hub's lists, as the end reads them (check.ts). The card's sources are
    * cosmetic: a hub that can't answer now leaves the store's sources alone, logged, rather than failing Today.
    */
-  async function progressPlan(turnId: string): Promise<ProgressPlan | undefined> {
+  async function progressPlan(turnId: string, off: readonly string[]): Promise<ProgressPlan | undefined> {
     if (hub === undefined) return undefined
     try {
       const requestId = await hashId('tdp_', turnId)
@@ -103,7 +103,8 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
         console.error({ event: 'today_progress_hub_failed', code: tools.error.code })
         return undefined
       }
-      const readable = readableOf(await brandConnections(hub.connections, requestId))
+      // A tool switched off for this run isn't one it reads: it never shows as waiting.
+      const readable = readableOf(await brandConnections(hub.connections, requestId)).filter(c => c.logo === null || !off.includes(c.logo))
       const store = listed.some(t => t.connector === 'shopify')
       return { owners: toolOwners(listed, readable), tools: [...(store ? ['shopify' as const] : []), ...readable.flatMap(c => (isKindTool(c.logo) ? [c.logo] : []))] }
     } catch (e) {
@@ -137,7 +138,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     }
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, started_at_ms, ended_at_ms, turn_id,
-          failed_step, read_areas_json, skipped_tools_json FROM routine_slots
+          failed_step, read_areas_json, skipped_tools_json, submit_json FROM routine_slots
         WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, dayBefore(today),
     ))
     const view = todayView({ nowMs, tz, routine, slots })
@@ -166,20 +167,25 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     const newestToday = [...slots].filter(sl => sl.local_date === today).sort(byNewest)[0]
     const runningTurn = newestToday && (newestToday.state === 'claimed' || newestToday.state === 'started') ? newestToday.turn_id ?? null : null
     const calls = runningTurn === null ? [] : await all<CallFacts>(db, stmt('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n', runningTurn))
-    const plan = runningTurn === null ? undefined : await progressPlan(runningTurn)
+    const runningOff = offToolsOf(newestToday ?? null)
+    const plan = runningTurn === null ? undefined : await progressPlan(runningTurn, runningOff.map(t => t.tool))
+    const progress = progressOf(slots, today, calls, plan)
     // The tools the shown run recorded it couldn't read, from the hub's word and its calls; a run from before it
     // recorded them names those its gaps cover.
     const skipped = (view.shown === null ? null : storedSkippedTools(view.shown.skipped_tools_json, endedAt(view.shown))) ?? skippedToolsOf(view.cards)
     // A failed card's run: the step it stopped on and what it read before, when it recorded them.
     const failedCard = view.cards.find(c => c.cause === 'failed')
     const stoppedSlot = failedCard === undefined ? undefined : slots.find(sl => sl.slot_key === failedCard.hashed)
+    const stopped = stoppedSlot === undefined ? null : storedStoppedMeta(stoppedSlot)
     const scene = {
-      progress: progressOf(slots, today, calls, plan),
+      // A running or stopped check names what it left out itself: `offTools` below is the last finished run's.
+      progress: progress && { ...progress, offTools: runningOff },
       receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key)), skipped),
       skippedTool: skipped[0]?.tool ?? null,
       skippedTools: skipped,
+      offTools: offToolsOf(view.shown),
       durationMs: durationOf(view.shown),
-      stoppedMeta: stoppedSlot === undefined ? null : storedStoppedMeta(stoppedSlot),
+      stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.

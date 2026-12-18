@@ -15,6 +15,7 @@ import { CASES } from '../../../test/upstreams/morning-check/cases'
 import { DAY, HOUR, fixtureStore, healthy } from '../../../test/upstreams/morning-check/datasets'
 import { expectedFindings } from '../../../test/upstreams/morning-check/oracle'
 import { MORNING_CHECK_UPSTREAMS, hostOf, lazyUpstream, morningCheckUpstreams, upstreamFor, withFault } from '../../../test/upstreams/morning-check/upstreams'
+import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
 import { shopifyConnector } from './route'
@@ -25,8 +26,9 @@ const FROM = { createdFrom: '2026-01-01T00:00:00Z' }
 const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 
 describe('the cases', () => {
+  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 13 are graded.
   it('has 12 graded, 3 clean and 3 outage cases, with unique ids and hosts', () => {
-    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(12)
+    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(13)
     expect(CASES.filter(c => c.group === 'clean')).toHaveLength(3)
     expect(CASES.filter(c => c.group === 'outage')).toHaveLength(3)
     expect(new Set(CASES.map(c => c.id)).size).toBe(CASES.length)
@@ -55,6 +57,14 @@ describe('the cases', () => {
       for (const shift of [-90 * DAY, -3 * HOUR, 5 * HOUR + 17 * 60_000, 11 * DAY, 400 * DAY + 7 * HOUR]) expect(keys(NOW + shift), `${c.id} at ${shift}`).toEqual(base)
     })
   }
+
+  it("the busy day holds every one of the store's eight kinds, four of them red", () => {
+    const found = expectedFindings(CASES.find(c => c.id === 'busy-day')!.build(NOW), NOW)
+    expect(found.map(f => f.key)).toEqual([...PROBLEM_KEYS])
+    expect(found.filter(f => f.sev === 'red').map(f => f.key)).toEqual(['late-orders', 'refund-spike', 'out-of-stock', 'oversold'])
+    // The stock kinds read only the variants planted for them: no planted order sold one.
+    expect(found.filter(f => ['low-stock', 'out-of-stock', 'oversold'].includes(f.key)).map(f => f.sources)).toEqual([['MC-LOW'], ['MC-OUT'], ['MC-NEG']])
+  })
 
   it('the clean stores and the healthy store have no findings', () => {
     for (const c of CASES.filter(x => x.group === 'clean')) expect(expectedFindings(c.build(NOW), NOW), c.id).toEqual([])

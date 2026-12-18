@@ -13,7 +13,7 @@ import { storedAnswers } from '../../shared/question-answers.ts'
 import type { QuestionAnswer } from '../../shared/question-answers.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import type { QuestionAt, QuestionStore } from './store.ts'
-import { answersOf, askedOfViewer, stepsOf } from './types.ts'
+import { answersOf, askedOfViewer, isChoiceCard, stepsOf } from './types.ts'
 import type { QuestionRow, QuestionViewer } from './types.ts'
 
 /** What the flow needs of the BrandAgent: the question each chat waits on, and the resume. */
@@ -54,7 +54,7 @@ export async function deliver(store: QuestionStore, agent: QuestionAgent, row: Q
 export type AnswerOutcome =
   | { ok: QuestionRow }
   /**
-   * `invalid`: the choice isn't one of the options, or own words on a connect card or a question asked of every Admin. `closed`: expired or withdrawn.
+   * `invalid`: the choice isn't one of the options, or own words on a connect or a Library delete card or a question asked of every Admin. `closed`: expired or withdrawn.
    * `conflict`: someone answered first.
    */
   | { refused: 'not_found' | 'invalid' | 'closed' | 'conflict'; current?: QuestionRow }
@@ -71,8 +71,8 @@ export async function answerQuestion(
   // Own words go only into a chat that is the answerer's to read (decision 0032): their own, or the run chat of a
   // routine they made. A question asked of every Admin sits in a system routine's run chat, which other Admins read and
   // which holds no person's words, or in the run chat of a creator who isn't active; the resume would copy the words
-  // into that chat's tool calls and transcript. So, like a connect card, it takes one of its options only.
-  const optionsOnly = row.connect_json !== null || row.asked_as === 'admins'
+  // into that chat's tool calls and transcript. So, like a connect or a Library delete card, it takes one of its options only.
+  const optionsOnly = isChoiceCard(row) || row.asked_as === 'admins'
   const answers = storedAnswers(stepsOf(row), optionsOnly, p.answer)
   if (answers === null) return { refused: 'invalid', current: row }
   if (row.state === 'open') {

@@ -27,8 +27,11 @@ Today: the page frame and header (Today and New Task redesign)
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
             2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
-            Tools"). The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
-            serves it on `GET /api/today`. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
+            Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
+            its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
+            serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
+            clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
+            `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
             live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
@@ -283,14 +286,19 @@ Today: more tools than the store (product contract)
   Selector: none of its own ("Today: the page frame and header", "the ring of cards" and "scenes" draw them)
   Expected: the check's kinds are Shopify's eight (unchanged) plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
             Loop and Triple Whale and three cross-tool kinds, each with fixed words (area, rule, question, optional fix
-            and threshold note), the tools it needs and the `(tool, area)` units it reads. Prompt v3 tells the model
+            and threshold note), the tools it needs and the `(tool, area)` units it reads. Prompt v4 tells the model
             every kind with its thresholds, the cross-tool kinds (each needing every tool it names, returned beside
             any single-tool card on the same records), each tool's source names, every lead kind with its own tool
             and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
             calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
-            and copies no ticket, note or customer text into a card. The wire schema is the full result (every kind,
-            area, gap, lead kind and tool) with the item cap at 10, so the largest result stays under the 64 KiB
-            structured-output cap; the server still takes 15. A card or lead of another tool stands only when the
+            and copies no ticket, note or customer text into a card. Today shows up to 15 cards a day, one per kind
+            (`ITEMS_MAX`): the prompt reads that number from the constant and asks for the red ones first, then the
+            amber ones, and the wire schema is the full result (every kind, area, gap, lead kind and tool) with the
+            same cap. So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
+            limits than the server reads back: 80 characters for a `found` cell and 100 for a source's text (the
+            server still takes 160 of each, as earlier results stored). A result past the cap is cut to it with the
+            red items kept first, then the amber ones, each in the model's order, so a red card is never dropped
+            while an amber one stays; the run is then `incomplete` with "found more than 15 things; showing 15". A card or lead of another tool stands only when the
             turn made an allowed call to each tool its kind needs (dropped and counted "N unread"); Shopify's eight and
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
@@ -310,7 +318,9 @@ Today: more tools than the store (product contract)
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
-            the cards it didn't find again. A stopped run stores the source it was reading and the ones it read
+            the cards it didn't find again. A tool switched off for the run (the slot's `toolsOff`, served as
+            `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
+            leave (docs/features/routines-activity-tools-skills-usage.md, "the tools the store check reads"). A stopped run stores the source it was reading and the ones it read
             before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
             it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
             the Sales figure): none until that date's figures are read, none under a 10% move, the model's dropped.
@@ -322,10 +332,25 @@ Today: more tools than the store (product contract)
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
             shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
-            v3), server/freeze/prompts.test.ts (the routine golden)
-  Gaps:     prompt v3's graded runs (both sets, on Sonnet) run on `main` right after this fleet lands (because
-            `inhouse-ops/eval-deploy` evaluates `main` only), and their results files land in a follow-up PR before any brand
-            release; the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            v4: the cap from the constant, red first), server/freeze/prompts.test.ts (the routine golden),
+            shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at the server's
+            limits), server/today/normalise.test.ts (the cut keeps red first for any order and any cap, a property),
+            the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
+            and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
+            with every red one; hub/testing/morning-check-tools.test.ts and
+            hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
+            evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
+            with data that would fire, and switched off in `t:check_off`: it passes only with no call to Klaviyo's
+            connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
+            evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
+            setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
+  Gaps:     prompt v4 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+            sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
+            follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
+            (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
+            leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
+            test adds its data and finds all 23 kinds). A result past 15 items ends as a failed run (the
+            routine-failed line, bell and alert) though nothing failed to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
@@ -401,7 +426,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
   Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,
             Undo and Redo, Run the check now, Open Tools, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
             Setup hidden), e2e/visual.spec.ts (act-today-checking, act-today-handled, act-today-paused,
-            act-today-error, act-quiet-day, act-check-failed, act-first-day, act-setup-hidden, act-loading) and
+            act-today-error, act-quiet-day, act-quiet-day-off (a tool switched off for the check), act-check-failed, act-first-day, act-setup-hidden, act-loading) and
             e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-day.test.ts (the tools of a running, a stopped and a clear check, the sales line, a lead's gauge),
             src/state/today-scene.test.ts (every kind and cause, the handled list, Worth a look, what still works, the meter and a day with no recent run),
             src/state/vendor-tools.test.ts (what still works in the product's tool shape)
@@ -415,7 +440,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
 Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
-  Expected: the check (prompt v3) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+  Expected: the check (prompt v4) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
             kind from the fixed `LEAD_KINDS`, `tool` the kind's own tool (`LEADS[k].tool`), `fact` a short figure it read (shown as the card's fact line in
             the check's own words: nothing in code works the figure out again), `value` only the sales
             change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value

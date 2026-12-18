@@ -101,26 +101,30 @@ describe('the threshold', () => {
     ...META.filter(m => m.group === 'clean').slice(0, clean.length).map((m, i) => ({ id: m.id, group: m.group, pass: clean[i]! })),
     ...META.filter(m => m.group === 'outage').slice(0, outage.length).map((m, i) => ({ id: m.id, group: m.group, pass: outage[i]! })),
   ]
-  const t = (n: number) => Array.from({ length: 12 }, (_, i) => i < n)
+  /** The set's graded cases: 13, so one may fail (12 of 13 is 92%) and two may not (11 of 13 is 85%). */
+  const G = META.filter(m => m.group === 'graded').length
+  const t = (n: number) => Array.from({ length: G }, (_, i) => i < n)
   const yes3 = [true, true, true]
+  // The two titles with a 12 are from before the busy day joined the set (a renamed test is a declared removal).
   it('is 90% of graded: 12 of 12 passes, 11 of 12 is 92% and passes, 10 of 12 is 83% and fails', () => {
-    expect(summarise(rows(t(12), yes3, yes3), META)).toMatchObject({ graded: { passed: 12, total: 12 }, partial: false, thresholdMet: true })
-    expect(summarise(rows(t(11), yes3, yes3), META).thresholdMet).toBe(true)
-    expect(summarise(rows(t(10), yes3, yes3), META).thresholdMet).toBe(false)
+    expect(G).toBe(13)
+    expect(summarise(rows(t(G), yes3, yes3), META)).toMatchObject({ graded: { passed: G, total: G }, partial: false, thresholdMet: true })
+    expect(summarise(rows(t(G - 1), yes3, yes3), META).thresholdMet).toBe(true)
+    expect(summarise(rows(t(G - 2), yes3, yes3), META).thresholdMet).toBe(false)
   })
   it('every clean and every outage case must pass', () => {
-    expect(summarise(rows(t(12), [true, false, true], yes3), META).thresholdMet).toBe(false)
-    expect(summarise(rows(t(12), yes3, [true, true, false]), META).thresholdMet).toBe(false)
+    expect(summarise(rows(t(G), [true, false, true], yes3), META).thresholdMet).toBe(false)
+    expect(summarise(rows(t(G), yes3, [true, true, false]), META).thresholdMet).toBe(false)
   })
   it('a case that did not run is not a pass: a missing clean or outage case, and a missing graded case, fail the threshold', () => {
-    expect(summarise(rows(t(12), yes3, [true, true]), META)).toMatchObject({ outageAllPass: false, partial: true, thresholdMet: false })
-    expect(summarise(rows(t(12), [true, true], yes3), META)).toMatchObject({ cleanAllPass: false, partial: true, thresholdMet: false })
-    // 11 graded cases run and all pass: 11 of the set's 12, but the run is partial, so never a pass.
-    expect(summarise(rows(t(11), yes3, yes3).slice(0, 11).concat(rows([], yes3, yes3).slice(0, 6)), META)).toMatchObject({ graded: { passed: 11, total: 12 }, partial: true, thresholdMet: false })
+    expect(summarise(rows(t(G), yes3, [true, true]), META)).toMatchObject({ outageAllPass: false, partial: true, thresholdMet: false })
+    expect(summarise(rows(t(G), [true, true], yes3), META)).toMatchObject({ cleanAllPass: false, partial: true, thresholdMet: false })
+    // All but one graded case run and all pass: enough of the set's, but the run is partial, so never a pass.
+    expect(summarise(rows(t(G - 1), yes3, yes3).slice(0, G - 1).concat(rows([], yes3, yes3).slice(0, 6)), META)).toMatchObject({ graded: { passed: G - 1, total: G }, partial: true, thresholdMet: false })
   })
   it('an empty run is not a pass', () => expect(summarise([], META)).toMatchObject({ partial: true, thresholdMet: false }))
-  test.prop([fc.array(fc.boolean(), { minLength: 12, maxLength: 12 })])('over the whole set, graded passes iff passed*10 >= 12*9', flags => {
-    expect(summarise(rows(flags, yes3, yes3), META).thresholdMet).toBe(flags.filter(Boolean).length * 10 >= 12 * 9)
+  test.prop([fc.array(fc.boolean(), { minLength: G, maxLength: G })])('over the whole set, graded passes iff passed*10 >= 12*9', flags => {
+    expect(summarise(rows(flags, yes3, yes3), META).thresholdMet).toBe(flags.filter(Boolean).length * 10 >= G * 9)
   })
 })
 
@@ -184,7 +188,7 @@ describe('the runner', () => {
     const { env, log } = fakeEnv(perfectAnswer)
     const file = await runAll(env, META, { date: '2026-11-22', sha: 'abc1234', model: 'fake' })
     expect(file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons])).toEqual([])
-    expect(file.summary).toEqual({ graded: { passed: 12, total: 12 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.summary).toEqual({ graded: { passed: 13, total: 13 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(log.filter(l => l.startsWith('shop ')).length).toBe(META.length)
     const out = file.cases.find(c => c.id === 'outage-too-large')!
     expect(out.observed).toMatchObject({ ok: true, coverage: 'incomplete', gaps: ['returns'], fixed: { truncated: 2 } })

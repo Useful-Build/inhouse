@@ -98,6 +98,11 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
       }
       return row
     },
+    async report(slotKey) {
+      if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
+      const rows = await run(`SELECT report_text FROM routine_slots WHERE slot_key = ${sqlString(slotKey)}`)
+      return rows.length === 0 ? null : strOrNull(rows[0]!.report_text, 'report')
+    },
     async model(slotKey) {
       if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
       const rows = await run(`SELECT submit_json FROM routine_slots WHERE slot_key = ${sqlString(slotKey)}`)
