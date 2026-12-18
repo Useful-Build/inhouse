@@ -1372,7 +1372,7 @@ jobs:
             if [ "$FLEET_PR" = true ]; then visual_wants=skipped; else visual_wants=success; fi
             test "$RESULT" = success && test "$VISUAL" = "$visual_wants" && test "$UNIT" = success && test "$TEST_BUILD" = success && test "$RUNNER" = success && test "$HUB" = success && test "$FAST" = skipped && test "$IGNORE_SCRIPTS" = success && test "$INVENTORY_LISTS" = success && test "$INVENTORY" = success
           fi
-      # A whole-suite pass (the last branch above) records its tree, so a later run on the same tree can skip
+      # A whole-suite pass (the last branch above; never a queue run) records its tree, so a later run on the same tree can skip
       # (app/scripts/ci-proof.mjs). The record is a pointer only: the lookup checks the run itself and works out what it
       # tested. A PR run (never a fork's: it gets no OIDC token) adds the OIDC token GitHub signs for this run, whose
       # claims say which merge commit it checked out and which branch the PR targets; the lookup reads nothing else from

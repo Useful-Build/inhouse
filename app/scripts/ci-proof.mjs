@@ -142,6 +142,8 @@ async function refusal(run, event, want, deps) {
   try {
     t = await tested(run, deps)
   } catch (e) {
+    // A stall ends the whole lookup (one warned miss): trying the next candidate could run past the job's time limit.
+    if (e.name === 'TimeoutError' || e.code === 'ETIMEDOUT') throw e
     return `what it tested can't be worked out: ${e.message}`
   }
   if (t.tree !== want.tree) return `it tested tree ${t.tree}`
@@ -225,8 +227,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   const deps = { repo, read: api, git, readRecord, jwks }
   const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full: process.env.FULL === 'true' })
-  // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow command.
-  const line = why.replace(/\s+/g, ' ')
+  // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow
+  // command, and no `##[` (the runner finds that legacy form anywhere in a line).
+  const line = why.replace(/\s+/g, ' ').replaceAll('##[', '## [')
   console.log(run ? `Proven: ${line}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${line}.`)
   appendFileSync(out, `proven=${run ? 'true' : 'false'}\nrun=${run?.id ?? ''}\nrun_url=${run?.html_url ?? ''}\n`)
 }
