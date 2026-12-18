@@ -196,7 +196,7 @@ export function OutputMedia({ files }: { files: readonly SavedFile[] }) {
   )
 }
 
-/** One saved picture on its own (a routine run's file row): `OutputMedia` for the one file. */
+/** One saved picture or video on its own (a routine run's file row): `OutputMedia` for the one file. */
 export function OutputImage({ fileId, name, contentType }: SavedFile) {
   return <OutputMedia files={[{ fileId, name, contentType }]} />
 }
