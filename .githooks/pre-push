@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the pr-gates checks from ci.yml (PR size, Verified trailer, comment ids, scratch files) and the
 # changed-test-file removal check against the pushed range (app/scripts/pre-push.mjs). Refuses the push on any
-# failure; `git push --no-verify` is the normal skip. Installed by app's `prepare` script (core.hooksPath). After its
+# failure; agents never skip it (the rules forbid `git push --no-verify`). Installed by app's `prepare` script (core.hooksPath). After its
 # check passes it chains to the global and the repo's own pre-push hooks (chain.sh), feeding them the same ref updates.
 . "$(dirname "$0")/chain.sh"
 tmp=$(mktemp) || exit 1
