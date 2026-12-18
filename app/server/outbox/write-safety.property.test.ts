@@ -1,13 +1,13 @@
 // The write-safety gate: its M2 properties and its fixed examples, and the M3 fixed cases. The harness, and what the
-// gate proves, are in write-safety.harness.ts; the random M3 properties are in write-safety.m3.property.test.ts and
+// gate proves, are in write-safety/test-support.ts; the random M3 properties are in write-safety.m3.property.test.ts and
 // write-safety.batch-send.property.test.ts, so the unit shards run them side by side.
 import { fc } from '@fast-check/vitest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runs as tierRuns } from '../../shared/testing/prop-runs.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
-import { CONNECTION, HUB_DEADLINE_MS, MAIN_FLOOR, MAIN_FLOOR_RUNS, MCP_TOOL, PER_DAY_MAX, SEND, SEND_PATH_FLOOR, SEND_PATH_FLOOR_RUNS, STALE_TICK, allow, answer, askFor, atLeast, batchSendPrefix, db, itemsOf, m3StepArb, runSequence, stepArb, useHub, writeSafetyFile } from './write-safety.harness.ts'
-import type { Paths, SendOpts, Step, Who } from './write-safety.harness.ts'
+import { CONNECTION, HUB_DEADLINE_MS, MAIN_FLOOR, MAIN_FLOOR_RUNS, MCP_TOOL, PER_DAY_MAX, SEND, SEND_PATH_FLOOR, SEND_PATH_FLOOR_RUNS, STALE_TICK, allow, answer, askFor, atLeast, batchSendPrefix, db, itemsOf, m3StepArb, runSequence, stepArb, useHub, writeSafetyFile } from './write-safety/test-support.ts'
+import type { Paths, SendOpts, Step, Who } from './write-safety/test-support.ts'
 
 writeSafetyFile('server/outbox/write-safety.property.test.ts')
 

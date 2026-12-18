@@ -1,10 +1,10 @@
 // The write-safety gate's random M3 properties: every M3 step, and a script's proposals. The harness, and what the gate
-// proves, are in write-safety.harness.ts; the fixed examples and the M2 properties are in write-safety.property.test.ts.
+// proves, are in write-safety/test-support.ts; the fixed examples and the M2 properties are in write-safety.property.test.ts.
 import { fc } from '@fast-check/vitest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runs as tierRuns } from '../../shared/testing/prop-runs.ts'
-import { M3_FLOOR, M3_FLOOR_RUNS, PER_DAY_MAX, W, addPaths, allow, askFor, atLeast, m3StepArb, noPaths, runSequence, scriptStep, useHub, writeSafetyFile } from './write-safety.harness.ts'
-import type { Step } from './write-safety.harness.ts'
+import { M3_FLOOR, M3_FLOOR_RUNS, PER_DAY_MAX, W, addPaths, allow, askFor, atLeast, m3StepArb, noPaths, runSequence, scriptStep, useHub, writeSafetyFile } from './write-safety/test-support.ts'
+import type { Step } from './write-safety/test-support.ts'
 
 writeSafetyFile('server/outbox/write-safety.m3.property.test.ts')
 

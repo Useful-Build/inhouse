@@ -17,7 +17,7 @@ import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table.ts'
 const BINDING = ['HUB', 'WRITE'].join('_')
 
 const sources = {
-  ...import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../**/test-support.ts', '!../**/*.d.ts'], { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>(['../../shared/**/*.ts', '!../../shared/**/*.test.ts'], { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>(['../../src/**/*.{ts,tsx}', '!../../src/**/*.test.ts'], { query: '?raw', import: 'default', eager: true }),
   ...import.meta.glob<string>(['../../worker/**/*.ts', '!../../worker/**/*.test.ts'], { query: '?raw', import: 'default', eager: true }),

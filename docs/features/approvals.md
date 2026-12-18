@@ -449,7 +449,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             `mcp.tool.call`. The prompt (v14) says how each mode works
   Covered:  server/outbox/switch.test.ts (S1 to S6), server/permissions/decide.property.test.ts (I20 to I22),
             server/permissions/decide.table.test.ts, server/permissions/claim-guard.property.test.ts (D7, D9: the SQL
-            guard and decideCore agree on the sets and the switch), server/outbox/write-safety.property.test.ts,
+            guard and decideCore agree on the sets and the switch), server/outbox/write-safety.property.test.ts (and its
+            .m3 and .batch-send siblings),
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
             result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and

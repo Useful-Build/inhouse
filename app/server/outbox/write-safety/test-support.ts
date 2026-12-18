@@ -98,41 +98,41 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { expect } from 'vitest'
-import type { AccountStatus, HubError, HubErrorCode, HubResult, SlackChannel, WriteGateway, WriteRequest, WriteResult } from '../../hub/index/contract.ts'
+import type { AccountStatus, HubError, HubErrorCode, HubResult, SlackChannel, WriteGateway, WriteRequest, WriteResult } from '../../../hub/index/contract.ts'
 import {
   FakeShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET,
-} from '../../test/upstreams/shopify/write/server.ts'
-import type { ShopifyWriteCallLog, WriteFault } from '../../test/upstreams/shopify/write/server.ts'
-import type { MemberRole } from '../../shared/contract/members.ts'
-import type { AnswerFrom } from '../../shared/contract/actions.ts'
-import { auditInsert } from '../db/audit.ts'
-import { connectorAccountStore } from '../db/connector-accounts.ts'
-import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { notifyDeps } from '../mcp/tools/notifications/deps.ts'
-import type { NotifyAdmitted } from '../mcp/tools/notifications/deps.ts'
-import { NotificationSendInput, notificationSend } from '../mcp/tools/notifications/send.ts'
-import { memberStore } from '../db/members.ts'
-import { runBatch } from '../db/sql.ts'
-import { setCeilingStmt } from '../permissions/ceiling.ts'
-import { permissionStore } from '../permissions/grants.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
-import { ceiling as forgeCeiling, channel } from '../permissions/test-support.ts'
-import { isCeilingOperation } from '../../shared/packs/installed.ts'
-import { notifyChannelStore } from '../notify-slack/channels.ts'
-import type { CeilingOperationKey, WriteOperationKey } from '../permissions/types.ts'
-import { PERMIT_RESULT_MARGIN_MS, sendAction } from './dispatch.ts'
-import { outboxFacts } from './facts.ts'
-import { syncGate } from './gate.ts'
-import { OPERATIONS } from './operations/index.ts'
-import { holdOutbox, releaseHoldStmts } from './restore-hold.ts'
-import { openOutbox, proposalKey } from './store.ts'
-import { sweepOutbox } from './sweep.ts'
-import { fresh, notices, resetOutbox } from './test-support.ts'
-import { timing } from './timing.ts'
-import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from './types.ts'
-import { floorAt } from '../../shared/testing/prop-runs.ts'
-import { plantFault } from '../testing/planted-faults.ts'
-import { seedRandom, seededRandomForFile } from '../testing/seeded-random.ts'
+} from '../../../test/upstreams/shopify/write/server.ts'
+import type { ShopifyWriteCallLog, WriteFault } from '../../../test/upstreams/shopify/write/server.ts'
+import type { MemberRole } from '../../../shared/contract/members.ts'
+import type { AnswerFrom } from '../../../shared/contract/actions.ts'
+import { auditInsert } from '../../db/audit.ts'
+import { connectorAccountStore } from '../../db/connector-accounts.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { notifyDeps } from '../../mcp/tools/notifications/deps.ts'
+import type { NotifyAdmitted } from '../../mcp/tools/notifications/deps.ts'
+import { NotificationSendInput, notificationSend } from '../../mcp/tools/notifications/send.ts'
+import { memberStore } from '../../db/members.ts'
+import { runBatch } from '../../db/sql.ts'
+import { setCeilingStmt } from '../../permissions/ceiling.ts'
+import { permissionStore } from '../../permissions/grants.ts'
+import { POLICY_REV } from '../../permissions/policy.ts'
+import { ceiling as forgeCeiling, channel } from '../../permissions/test-support.ts'
+import { isCeilingOperation } from '../../../shared/packs/installed.ts'
+import { notifyChannelStore } from '../../notify-slack/channels.ts'
+import type { CeilingOperationKey, WriteOperationKey } from '../../permissions/types.ts'
+import { PERMIT_RESULT_MARGIN_MS, sendAction } from '../dispatch.ts'
+import { outboxFacts } from '../facts.ts'
+import { syncGate } from '../gate.ts'
+import { OPERATIONS } from '../operations/index.ts'
+import { holdOutbox, releaseHoldStmts } from '../restore-hold.ts'
+import { openOutbox, proposalKey } from '../store.ts'
+import { sweepOutbox } from '../sweep.ts'
+import { fresh, notices, resetOutbox } from '../test-support.ts'
+import { timing } from '../timing.ts'
+import type { OutboxActionRow, OutboxGateRow, OutboxInvocation, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
+import { floorAt } from '../../../shared/testing/prop-runs.ts'
+import { plantFault } from '../../testing/planted-faults.ts'
+import { seedRandom, seededRandomForFile } from '../../testing/seeded-random.ts'
 
 // The hub's compile-time test switch (hub/globals.d.ts; wrangler's `define` in the hub's own builds): off here, as in
 // the hub's deployable build, so its log lines go straight to the console.
@@ -145,34 +145,34 @@ globalThis.__INHOUSE_HUB_TEST__ = false
 // Loaded at run time: the app's TypeScript project resolves imports as Node does (`nodenext`) and the hub's own imports
 // are extensionless (it builds with `bundler` resolution), so a static import would pull the hub's files into the app's
 // typecheck. The shapes they're used at are written here against the hub's contract types.
-export type Upstream = (req: Request) => Promise<Response>
-export interface ShopConfig { shop: string; clientId: string; clientSecret: string }
-export interface WriteInput { accountId: string; expect: { connectedAtMs: number; shop?: string }; args: unknown; idempotencyKey?: string }
+type Upstream = (req: Request) => Promise<Response>
+interface ShopConfig { shop: string; clientId: string; clientSecret: string }
+interface WriteInput { accountId: string; expect: { connectedAtMs: number; shop?: string }; args: unknown; idempotencyKey?: string }
 /** hub/packs/ecommerce-shopify/write/provider.ts `MutationDoc`, `MutationAnswer`. */
-export interface MutationDoc { query: string; variables: Record<string, unknown> }
-export type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
+interface MutationDoc { query: string; variables: Record<string, unknown> }
+type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false; result: WriteResult }
 /** hub/packs/ecommerce-shopify/write/ops/types.ts `PreparedShopifyWriteOp`. */
 /** Stage 1 M3-S2: a call's steps, an optional lookup query and the mutation built from its answer (`PreparedCall`). */
-export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult }
-export interface ShopOp {
+type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult }
+interface ShopOp {
   prepare(args: unknown, idempotencyKey: string | undefined):
     | { ok: true; call: { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null): MutationStep } }
     | { ok: false; path: string }
 }
 /** Stage 1 M4-W2: hub/connections/write-call.ts `McpWriteInput`, what the WriteGateway passes on for one MCP write. */
-export interface McpInput { accountId: string; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number } }
+interface McpInput { accountId: string; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number } }
 /** hub/outbox-entry/gateway.ts `WriteGatewayDeps`. */
-export interface WriteDeps {
+interface WriteDeps {
   shopifyWrite(input: WriteInput & { operation: string }): Promise<WriteResult>; slackChannelPost(input: WriteInput): Promise<WriteResult>
   mcpToolCall(input: McpInput): Promise<WriteResult>
 }
 /** hub/connectors/slack/outbox.ts `SlackOutboxStub`. */
-export interface SlackStub {
+interface SlackStub {
   slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
   slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>>
   slackPost(accountId: string, req: { channelId: string; title: string; text: string }, expect?: { connectedAtMs: number }): Promise<HubResult<{ ts: string }>>
 }
-export interface HubCode {
+interface HubCode {
   /** The write entry's logic (hub/outbox-entry/gateway.ts): the strict request schema, then the operation. */
   runWriteAction(deps: WriteDeps, req: WriteRequest): Promise<WriteResult>
   /** hub/packs/ecommerce-shopify/write/provider.ts: the one mutation document, its deadline and its sure or unsure answer. */
@@ -187,14 +187,14 @@ export interface HubCode {
   requestGrant(upstream: Upstream, config: ShopConfig, nowMs: () => number): Promise<{ ok: true; accessToken: string } | { ok: false; code: HubErrorCode }>
   hubError(code: HubErrorCode, detail?: string): HubError
 }
-export const HUB_FILES = [
-  '../../hub/outbox-entry/gateway.ts', '../../hub/packs/ecommerce-shopify/write/provider.ts', '../../hub/packs/ecommerce-shopify/write/ops/index.ts', '../../hub/connectors/slack/outbox.ts',
-  '../../hub/packs/ecommerce-shopify/signin/provider.ts', '../../hub/index/errors.ts',
+const HUB_FILES = [
+  '../../../hub/outbox-entry/gateway.ts', '../../../hub/packs/ecommerce-shopify/write/provider.ts', '../../../hub/packs/ecommerce-shopify/write/ops/index.ts', '../../../hub/connectors/slack/outbox.ts',
+  '../../../hub/packs/ecommerce-shopify/signin/provider.ts', '../../../hub/index/errors.ts',
 ]
-export const HUB_NAMES: readonly (keyof HubCode)[] = [
+const HUB_NAMES: readonly (keyof HubCode)[] = [
   'runWriteAction', 'postMutation', 'SHOPIFY_WRITE_OPS', 'SHOPIFY_WRITE_ACCOUNT', 'writeErr', 'postSlackOutboxAction', 'requestGrant', 'hubError',
 ]
-export async function loadHub(): Promise<HubCode> {
+async function loadHub(): Promise<HubCode> {
   const mods = await Promise.all(HUB_FILES.map(f => import(/* @vite-ignore */ f) as Promise<Record<string, unknown>>))
   const code = Object.assign({}, ...mods) as Record<string, unknown>
   for (const name of HUB_NAMES) if (!(name in code)) throw new Error(`the hub no longer exports ${name}`)
@@ -217,42 +217,42 @@ export function writeSafetyFile(key: string): void {
 export async function useHub(): Promise<void> {
   hubCode = await loadHub()
 }
-export const T0 = 1_800_000_000_000
-export const SHOP = 'shopify:store'
-export const SLACK = 'mcp:teamslack'
-export const CHANNEL_ID = 'C0WSOPS001'
+const T0 = 1_800_000_000_000
+const SHOP = 'shopify:store'
+const SLACK = 'mcp:teamslack'
+const CHANNEL_ID = 'C0WSOPS001'
 /** The permit's deadline after the claim (dispatch.ts `permitBy`): the 150 s stale mark, less the 90 s hub limit and 5 s margin. */
-export const PERMIT_MS = timing().staleSendingMs - timing().hubTimeoutMs - PERMIT_RESULT_MARGIN_MS
+const PERMIT_MS = timing().staleSendingMs - timing().hubTimeoutMs - PERMIT_RESULT_MARGIN_MS
 /** A tick just past the stale mark (`staleSendingMs`): a `sending` row is the sweep's to make a check. */
 export const STALE_TICK = timing().staleSendingMs + 1_000
 /** The hub's own write deadline in the stand-in (the real one is 90 s); the dispatcher's own limit is longer. */
 export const HUB_DEADLINE_MS = 40
-export const DISPATCH_TIMEOUT_MS = 120
+const DISPATCH_TIMEOUT_MS = 120
 /** A detached send hands its task back this long into its call, well before the call's own limit. */
-export const DETACH_AFTER_MS = 30
+const DETACH_AFTER_MS = 30
 /** The notices' run (the audit line of an unlisted channel names it, so it has a real run id's shape). */
-export const NOTICE_RUN = 'r_wsNoticeRun00000000000'
+const NOTICE_RUN = 'r_wsNoticeRun00000000000'
 
-export const PEOPLE = ['m_ws_a', 'm_ws_b', 'm_ws_d', 'm_ws_e'] as const
-export const INHOUSE = 'm_ws_ih'
-export type Person = (typeof PEOPLE)[number]
-export const START_ROLE: Record<Person, MemberRole> = { m_ws_a: 'member', m_ws_b: 'member', m_ws_d: 'admin', m_ws_e: 'admin' }
-export const emailOf = (id: string) => `${id.replaceAll('_', '-')}@example.test`
-export const subjectOf = (id: string) => `sub-${id}`
+const PEOPLE = ['m_ws_a', 'm_ws_b', 'm_ws_d', 'm_ws_e'] as const
+const INHOUSE = 'm_ws_ih'
+type Person = (typeof PEOPLE)[number]
+const START_ROLE: Record<Person, MemberRole> = { m_ws_a: 'member', m_ws_b: 'member', m_ws_d: 'admin', m_ws_e: 'admin' }
+const emailOf = (id: string) => `${id.replaceAll('_', '-')}@example.test`
+const subjectOf = (id: string) => `sub-${id}`
 
 // ---------- the stand-in for the HUB_WRITE binding ----------
 
 export type SlackFault = 'succeed' | 'refuse' | 'throw'
 export type BindingFault = 'ok' | 'throw' | 'hang'
-export interface HubAccount { paused: boolean; connectedAtMs: number | null }
+interface HubAccount { paused: boolean; connectedAtMs: number | null }
 
 /** What one upstream write did, by the store's own answer (or the Slack SignIn's). */
-export type Verdict = 'ran' | 'refused' | 'throttled' | 'replayed' | 'unclear'
+type Verdict = 'ran' | 'refused' | 'throttled' | 'replayed' | 'unclear'
 /** The binding's answer to one call, as the dispatcher would read it. */
-export type CallAnswer = 'ok' | 'no' | 'throttled' | 'unknown' | 'threw' | null
+type CallAnswer = 'ok' | 'no' | 'throttled' | 'unknown' | 'threw' | null
 
 /** One call that reached the binding, what the oracle saw at that moment, and every upstream write made inside it. */
-export interface Call {
+interface Call {
   actionId: string
   /** The batch item's position (null for a single action). */
   n: number | null
@@ -270,7 +270,7 @@ export interface Call {
  * One upstream write as it arrived: a Shopify mutation's variables, a Slack post, or (Stage 1 M4-W2) a connected tool's
  * `tools/call` with the connection's state at that moment (W10).
  */
-export type Sent =
+type Sent =
   | { kind: 'shop'; operation: string; variables: Record<string, unknown> } | { kind: 'slack'; channelId: string; text: string }
   | { kind: 'mcp'; accountId: string; tool: string; arguments: unknown; at: ConnState }
 
@@ -279,7 +279,7 @@ export type Sent =
  * revision (bumped by a trust flip, a pause, a confirm), the confirmed hash of its one write tool, and pause. The test's
  * own model, never the product's.
  */
-export interface ConnState { generation: number; policyRev: number; defHash: string; paused: boolean; trusted: boolean }
+interface ConnState { generation: number; policyRev: number; defHash: string; paused: boolean; trusted: boolean }
 export const CONNECTION = 'mcp:wsnotes'
 export const MCP_TOOL = 'notes_write'
 /**
@@ -287,15 +287,15 @@ export const MCP_TOOL = 'notes_write'
  * hub answers as sent, marked (`error_text`); an `isError` answer with nothing to hand on, which stays a refusal with
  * `sent: 'unknown'` (`error`); or none in time.
  */
-export type McpFault = 'succeed' | 'error_text' | 'error' | 'timeout'
+type McpFault = 'succeed' | 'error_text' | 'error' | 'timeout'
 
 /** `Symbol.dispose`, as the runtime has it (this project's TypeScript lib doesn't name it yet). */
-export const DISPOSE = (Symbol as unknown as { dispose: symbol }).dispose
+const DISPOSE = (Symbol as unknown as { dispose: symbol }).dispose
 
-export const SHOP_CONFIG = { shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
+const SHOP_CONFIG = { shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
 
 /** The store's own answer to one mutation, read as what happened. */
-export async function shopVerdict(log: ShopifyWriteCallLog, res: Response | null): Promise<Verdict> {
+async function shopVerdict(log: ShopifyWriteCallLog, res: Response | null): Promise<Verdict> {
   if (log.outcome === 'throttle') return 'throttled'
   if (log.replayed) return 'replayed'
   if (log.outcome === 'timeout' || log.outcome === 'broken_body' || res === null) return 'unclear'
@@ -524,15 +524,15 @@ class HubStandIn {
 // ---------- a D1 that the test can watch and crash ----------
 
 class Crash extends Error {}
-export const isCrash = (err: unknown): boolean => err instanceof Crash || (err instanceof Error && err.cause instanceof Crash)
+const isCrash = (err: unknown): boolean => err instanceof Crash || (err instanceof Error && err.cause instanceof Crash)
 
-export interface Tap {
+interface Tap {
   before?: (n: number, sqls: readonly string[]) => void | Promise<void>
   after?: (n: number, sqls: readonly string[]) => void | Promise<void>
 }
 
 /** `db`, numbering each call (a statement's run, first, all or raw, or a batch) and running the tap around it. */
-export function tapped(target: D1Database, t: Tap): D1Database {
+function tapped(target: D1Database, t: Tap): D1Database {
   let n = 0
   const sqlOf = new WeakMap<object, string>()
   const real = new WeakMap<object, D1PreparedStatement>()
@@ -573,26 +573,26 @@ export function tapped(target: D1Database, t: Tap): D1Database {
 // ---------- the steps ----------
 
 export type Who = 0 | 1 | 2 | 3
-export type Target = 'own' | Who
+type Target = 'own' | Who
 /**
  * The operations: `shop` is M2's `tag_add` (its name kept so M2's steps read as they did); the rest are M3's, and
  * (Stage 1 M4-W2) `mcp`, a connected tool's write.
  */
 export type Op = 'shop' | 'slack' | 'untag' | 'draft' | 'restock' | 'reduce' | 'refund' | 'mcp'
 /** The operations that collect (N22: `coalesces: true`). */
-export type CollectOp = 'shop' | 'untag' | 'draft' | 'restock'
+type CollectOp = 'shop' | 'untag' | 'draft' | 'restock'
 /** An account the `account` step moves. */
-export type AccountOp = 'shop' | 'slack'
+type AccountOp = 'shop' | 'slack'
 /**
  * A request's size: one record (`one`), a few (at or under the bulk threshold: `few`), more than the threshold (`many`),
  * past a grant's or the ceiling's largest call (`large`, `huge`), or with an argument the store refuses (`bad`).
  */
-export type Size = 'one' | 'few' | 'many' | 'large' | 'huge' | 'bad' | 'dozen' | 'four'
+type Size = 'one' | 'few' | 'many' | 'large' | 'huge' | 'bad' | 'dozen' | 'four'
 /** A rule that changes inside a call (M3-W): a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume. */
 export type Disturb = 'none' | 'revoke' | 'lower' | 'demote' | 'flip' | 'restore'
 /** How one send goes: a crash, a fast Pause and Resume, a permit reached late, a binding that throws or hangs. */
 export interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean; detach?: boolean }
-export interface CeilingStep { k: 'ceiling'; op: Op; enabled: boolean; perDayMax: number; unitsMax?: number; bulkThreshold?: number; batchMax?: number }
+interface CeilingStep { k: 'ceiling'; op: Op; enabled: boolean; perDayMax: number; unitsMax?: number; bulkThreshold?: number; batchMax?: number }
 export type Step =
   | { k: 'request'; who: Who | 'system'; origin: 'chat' | 'job' | 'routine'; op: Op; mode: 'tool' | 'ask_only'; replay: 'none' | 'same' | 'other'; size?: Size }
   | { k: 'burst'; who: Who; op: CollectOp; n: number }
@@ -624,15 +624,15 @@ export type Step =
   /** Stage 1 M4-K3: one admitted script's proposals; `crashAfter`: stopped after that many, then all asked again. */
   | { k: 'script'; who: Who | 'system'; origin: 'chat' | 'job'; ops: { op: Op; size: Size }[]; crashAfter: number | null }
 
-export const who = fc.constantFrom<Who>(0, 1, 2, 3)
+const who = fc.constantFrom<Who>(0, 1, 2, 3)
 export const target = fc.oneof({ weight: 3, arbitrary: fc.constant('own' as const) }, { weight: 1, arbitrary: who })
 export const idx = fc.nat({ max: 9 })
-export const op = fc.constantFrom<Op>('shop', 'shop', 'slack')
+const op = fc.constantFrom<Op>('shop', 'shop', 'slack')
 export const W = <T>(weight: number, arbitrary: fc.Arbitrary<T>) => ({ weight, arbitrary })
 // flipAt: a fast Pause then Resume (hooks not run) at the dispatcher's n-th read of the object's pause state (1 before
 // the claim, 2 at the claim, 3 and 4 at the permit), 5 inside the hub call (after the permit), 6 and up as its
 // (n - 5)-th D1 call settles; 0 never. crash: the process dies before or after its n-th D1 call.
-export const sendOpts: fc.Arbitrary<SendOpts> = fc.record({
+const sendOpts: fc.Arbitrary<SendOpts> = fc.record({
   crash: fc.oneof(W(3, fc.constant(null)), W(1, fc.record({ at: fc.oneof(W(3, fc.integer({ min: 2, max: 4 })), W(1, fc.integer({ min: 1, max: 7 }))), when: fc.constantFrom('before' as const, 'after' as const) }))),
   flipAt: fc.oneof(W(8, fc.constant(0)), W(1, fc.integer({ min: 1, max: 12 }))),
   latePermit: fc.constantFrom(false, false, false, false, false, false, true),
@@ -688,11 +688,11 @@ export const stepArb: fc.Arbitrary<Step> = fc.oneof(
 
 // ---------- M3-W's steps ----------
 
-export const m3Op = fc.constantFrom<Op>('shop', 'shop', 'shop', 'untag', 'draft', 'restock', 'restock', 'reduce', 'refund', 'refund', 'slack', 'mcp', 'mcp')
-export const m3Size = fc.constantFrom<Size>('one', 'one', 'one', 'few', 'few', 'many', 'many', 'many', 'large', 'huge', 'bad')
+const m3Op = fc.constantFrom<Op>('shop', 'shop', 'shop', 'untag', 'draft', 'restock', 'restock', 'reduce', 'refund', 'refund', 'slack', 'mcp', 'mcp')
+const m3Size = fc.constantFrom<Size>('one', 'one', 'one', 'few', 'few', 'many', 'many', 'many', 'large', 'huge', 'bad')
 // A send in an M3 world: a crash at any of a batch pass's D1 calls, a fast Pause and Resume there, and a rule that
 // changes inside the first call.
-export const m3SendOpts: fc.Arbitrary<SendOpts> = fc.record({
+const m3SendOpts: fc.Arbitrary<SendOpts> = fc.record({
   crash: fc.oneof(W(4, fc.constant(null)), W(1, fc.record({ at: fc.oneof(W(2, fc.integer({ min: 1, max: 8 })), W(2, fc.integer({ min: 9, max: 40 }))), when: fc.constantFrom('before' as const, 'after' as const) }))),
   flipAt: fc.oneof(W(10, fc.constant(0)), W(1, fc.integer({ min: 1, max: 30 }))),
   latePermit: fc.constantFrom(false, false, false, false, false, false, false, false, true),
@@ -701,12 +701,12 @@ export const m3SendOpts: fc.Arbitrary<SendOpts> = fc.record({
   crashOnResult: fc.constantFrom(false, false, false, false, false, false, false, true),
 })
 /** A call's result being stored (dispatch.ts `storeResult`, batch/send.ts `storeItem`). */
-export const RESULT_SQL = /^UPDATE outbox_(actions SET state = '(sent|failed|needs_check)'|items SET (state = '(sent|failed|needs_check)'|throttles))/
-export const m3Ceiling: fc.Arbitrary<Step> = fc.record({
+const RESULT_SQL = /^UPDATE outbox_(actions SET state = '(sent|failed|needs_check)'|items SET (state = '(sent|failed|needs_check)'|throttles))/
+const m3Ceiling: fc.Arbitrary<Step> = fc.record({
   k: fc.constant('ceiling' as const), op: m3Op, enabled: fc.constantFrom(true, true, true, true, false), perDayMax: fc.constantFrom(1, 2, 5, 50, 200),
   unitsMax: fc.constantFrom(1, 3, 60, 500, 50_000), bulkThreshold: fc.constantFrom(1, 3, 3, 5), batchMax: fc.constantFrom(2, 6, 6, 500),
 })
-export const asker = fc.oneof(W(5, fc.constant<Who>(0)), W(2, fc.constant<Who>(2)), W(2, fc.constant<Who>(1)), W(1, fc.constant('system' as const)))
+const asker = fc.oneof(W(5, fc.constant<Who>(0)), W(2, fc.constant<Who>(2)), W(2, fc.constant<Who>(1)), W(1, fc.constant('system' as const)))
 
 /** Stage 1 M4-K3: one admitted script's proposals (mostly tags, so a kind passes the threshold of 3 and collects). */
 export const scriptStep: fc.Arbitrary<Step> = fc.record({
@@ -777,16 +777,16 @@ export const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
 
 // ---------- the world ----------
 
-export interface MemberRow { id: string; role: MemberRole; status: string; kind: string; rev: number }
-export interface GrantRow {
+interface MemberRow { id: string; role: MemberRole; status: string; kind: string; rev: number }
+interface GrantRow {
   id: string; rev: number; holder: string; holder_member: string | null; account_id: string; account_gen: number; operation: string; scope_key: string
   per_day: number; units_max: number; policy_rev: number; granted_role: MemberRole; ceiling_rev: number; revoked_at_ms: number | null
 }
-export interface UseRow { id: string; action_id: string; action_rev: number; grant_id: string; day: string; units: number; released_at_ms: number | null }
-export interface CeilingRow { enabled: number; per_day_max: number; units_max: number; bulk_threshold: number; batch_max: number; lowered_rev: number }
+interface UseRow { id: string; action_id: string; action_rev: number; grant_id: string; day: string; units: number; released_at_ms: number | null }
+interface CeilingRow { enabled: number; per_day_max: number; units_max: number; bulk_threshold: number; batch_max: number; lowered_rev: number }
 
 /** The ceiling limits an M3 world starts with (N24's, made small enough to reach: a bulk threshold of 3, batches of 6). */
-export const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }> = {
+const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }> = {
   'shopify.order.tag_add': { perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
   'shopify.order.tag_remove': { perDayMax: 50, unitsMax: 100, bulkThreshold: 3, batchMax: 6 },
   'shopify.draft_order.create': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
@@ -796,7 +796,7 @@ export const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsM
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
-export async function setup(o: World): Promise<void> {
+async function setup(o: World): Promise<void> {
   await resetOutbox(db)
   await db.batch(PEOPLE.map(id => db.prepare(
     `INSERT INTO members (id, kind, role, status, name, email_norm, subject, created_at_ms) VALUES (?, 'person', ?, 'active', 'Test person', ?, ?, 1)
@@ -830,23 +830,23 @@ export async function setup(o: World): Promise<void> {
  * operation of the M3 write set on, under `M3_CEILING`.
  */
 /** `dispatchTimeoutMs`: the dispatcher's own limit on a hub call (DISPATCH_TIMEOUT_MS unless set). */
-export interface World { ceiling: boolean; perDayMax?: number; m3?: boolean; dispatchTimeoutMs?: number }
+interface World { ceiling: boolean; perDayMax?: number; m3?: boolean; dispatchTimeoutMs?: number }
 
-export const OPERATION: Record<Op, WriteOperationKey> = {
+const OPERATION: Record<Op, WriteOperationKey> = {
   shop: 'shopify.order.tag_add', slack: 'slack.channel.post', untag: 'shopify.order.tag_remove', draft: 'shopify.draft_order.create',
   restock: 'shopify.inventory.restock', reduce: 'shopify.inventory.reduce', refund: 'shopify.refund.create', mcp: 'mcp.tool.call',
 }
-export const ACCOUNT: Record<AccountOp, string> = { shop: SHOP, slack: SLACK }
-export const CONNECTOR: Record<AccountOp, string> = { shop: 'shopify', slack: 'slack' }
+const ACCOUNT: Record<AccountOp, string> = { shop: SHOP, slack: SLACK }
+const CONNECTOR: Record<AccountOp, string> = { shop: 'shopify', slack: 'slack' }
 
-export const ORDER = (k: number) => `gid://shopify/Order/${9001 + (k % 3)}`
+const ORDER = (k: number) => `gid://shopify/Order/${9001 + (k % 3)}`
 
 /**
  * A request's arguments, in the test's own words. Draft orders carry the request's own tag; tag calls name the fake
  * store's three orders (and past them orders it doesn't have: "Order not found", a refusal) and one tag, the same for
  * every call (Stage 2 A4: a grant covers one exact tag set, so later calls share it for a grant to cover them).
  */
-export function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
+function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
   const t = `ws${n}`
   switch (o) {
     case 'shop':
@@ -882,7 +882,7 @@ export function argsFor(o: Op, n: number, size: Size): Record<string, unknown> {
 }
 
 /** A call's items as the test splits it itself (N21: tags, one item per order; anything else one item, the call). */
-export function splitOf(operation: WriteOperationKey, args: Record<string, unknown>): Record<string, unknown>[] {
+function splitOf(operation: WriteOperationKey, args: Record<string, unknown>): Record<string, unknown>[] {
   if (operation === 'shopify.order.tag_add' || operation === 'shopify.order.tag_remove') {
     return (args.orderIds as string[]).map(id => ({ orderIds: [id], tags: args.tags }))
   }
@@ -890,12 +890,12 @@ export function splitOf(operation: WriteOperationKey, args: Record<string, unkno
 }
 
 /** JSON with object keys sorted, so two values compare as data. */
-export const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x !== null && typeof x === 'object' && !Array.isArray(x)
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x !== null && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
   : x))
 
 /** "5.00" (a Shopify decimal string) in minor units; NaN when it isn't one. */
-export const cents = (v: unknown): number => {
+const cents = (v: unknown): number => {
   const m = typeof v === 'string' ? /^(\d+)(?:\.(\d{1,2}))?$/.exec(v) : null
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : Number.NaN
 }
@@ -905,7 +905,7 @@ export const cents = (v: unknown): number => {
  * from each logged write to its action, by its tag or text and now its idempotency key, kept and widened to every
  * operation). Returns what differs, or null.
  */
-export function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Record<string, unknown> }, key: string): string | null {
+function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Record<string, unknown> }, key: string): string | null {
   const a = want.args
   if (sent.kind === 'slack') return want.operation !== 'slack.channel.post' ? 'a post for a Shopify request' : sent.channelId !== CHANNEL_ID ? 'the channel' : sent.text !== a.text ? 'the text' : null
   if (sent.kind === 'mcp') {
@@ -947,20 +947,20 @@ export function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; a
   }
 }
 
-export const rowOf = (id: string) => db.prepare('SELECT * FROM outbox_actions WHERE id = ?').bind(id).first<OutboxActionRow>()
-export const memberOf = (id: string) => db.prepare('SELECT id, role, status, kind, rev FROM members WHERE id = ?').bind(id).first<MemberRow>()
+const rowOf = (id: string) => db.prepare('SELECT * FROM outbox_actions WHERE id = ?').bind(id).first<OutboxActionRow>()
+const memberOf = (id: string) => db.prepare('SELECT id, role, status, kind, rev FROM members WHERE id = ?').bind(id).first<MemberRow>()
 export const itemsOf = async (actionId: string) => (await db.prepare('SELECT * FROM outbox_items WHERE action_id = ? ORDER BY n').bind(actionId).all<OutboxItemRow>()).results
-export const isEffectful = (operation: string) => {
+const isEffectful = (operation: string) => {
   const e = OPERATIONS[operation as WriteOperationKey]
   return e !== undefined && Object.values(e.effects).some(Boolean)
 }
-export const memberMay = (operation: string) => OPERATIONS[operation as WriteOperationKey]?.memberMay ?? false
+const memberMay = (operation: string) => OPERATIONS[operation as WriteOperationKey]?.memberMay ?? false
 /** Restore ids have the backup's shape (`YYYYMMDDTHHMMSSmmmZ-<8 hex>`). */
-export let restores = 0
-export const restoreId = () => `20271115T010203004Z-${(++restores).toString(16).padStart(8, '0')}`
+let restores = 0
+const restoreId = () => `20271115T010203004Z-${(++restores).toString(16).padStart(8, '0')}`
 
 /** What one sequence did, for the oracle. */
-export interface Outcome {
+interface Outcome {
   /** Write requests that reached an upstream (whatever the store did with them). */
   effects: number
   /** Of those, the writes of an operation on the ceiling (shop and Slack; never the connected tools' write). */
@@ -978,7 +978,7 @@ export interface Outcome {
 }
 
 /** One winning claim (a single action's, or a batch item's), with the oracle's faults at that moment. */
-export interface Claim {
+interface Claim {
   faults: string[]
   limit: number | null
   /** The operation's daily maximum for the brand at the claim (Stage 2 A5-L2). */
@@ -997,7 +997,7 @@ export interface Claim {
 }
 
 /** An approval the test saw given: by a person (their id), or by a grant at the request; for a batch, what it covered. */
-export interface Approval {
+interface Approval {
   rev: number; by: string; era: number; upTo?: number; shown?: Map<number, { itemId: string; args: string }>
   /** When it was given, by the test's clock: its hold runs from here (CH-30: the row's own send time can be wrong). */
   atMs: number
