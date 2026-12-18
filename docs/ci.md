@@ -22,6 +22,7 @@ The `proof` job runs beside `changes` on every event (`app/scripts/ci-proof.mjs`
 - The record is only a pointer. A candidate counts only if GitHub's record of it says: a run of `.github/workflows/ci.yml`, in this repository, from this repository's code (never a fork's), completed and passed, every suite job in its latest attempt passed (a re-run that failed, or one still going, doesn't count), with its `test-ids` artifact; and git, in this checkout, says it tested this tree on this base tree. For a push or dispatch run, that is its head commit's tree and its merge base with `main`. For a PR run, the script merges the run's head (GitHub's record) into the base the run recorded, which must be on `main`, and compares the result: the tree is computed, never read. A merge-queue run is never a proof.
 - Any doubt is a miss and the whole suite runs: no record, a refused candidate (the log says why, run by run), or an API error (a `::warning::`). The proof job failing makes `ci` red.
 - There is no switch to force a full run on a proven tree: change the tree.
+- Renaming or adding a job the proof skips: update `FULL_JOBS` in `app/scripts/ci-proof.mjs` (by display name). Its tests fail until it names every such job in `ci.yml`, since a name it doesn't know would stop every hit, and a job it doesn't check could let a run that skipped it count as a whole-suite pass.
 
 ## Sandbox deploy
 
