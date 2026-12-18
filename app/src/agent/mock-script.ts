@@ -344,10 +344,23 @@ const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
 
-/** Asked for product shots, the agent saves a picture and a short clip (demo-files.ts): the answer shows the picture and plays the clip in place. */
+/**
+ * Asked for product shots, the agent has a connected image and video tool (the invented Brightframe, connected by its
+ * address) make a picture and a short clip, and Inhouse saves what the tool hands back (demo-files.ts): the answer shows
+ * the picture and plays the clip in place, and gives the project's own link in that tool, which the chat draws as a tool
+ * link with its host (the server's stamp, `toolLinks`). The link ends its line, so nothing touches it.
+ */
 const MEDIA_ASK = /\bproduct shots?\b/i
-const MEDIA_FILES: ReadonlySet<string> = new Set(['trail-shell-jacket.png', 'trail-shell-jacket-colours.mp4', 'trail-shell-jacket-colours.webm'])
-const MEDIA_ANSWER = 'I made a product shot of the Trail Shell Jacket and a six-second clip of its three colours, saved as an MP4 and a WebM.'
+export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
+export const MEDIA_ANSWER = [
+  'I had Brightframe make a product shot of the Trail Shell Jacket and a six-second clip of its three colours. ' +
+    "They're saved below: the picture as brightframe-81f17b6dcb.png and the clip as brightframe-455835fc45.mp4 and brightframe-c05b82409c.webm.",
+  '',
+  `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
+].join('\n')
+/** The steps of the product shots: the tool's generate call, then its wait for the job (a connection by address keeps the plain words). */
+export const MEDIA_STEPS: readonly string[] = ['ToolSearch', 'mcp__apps__brightframe_generate', 'mcp__apps__brightframe_jobs_wait']
 
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */
 const DIAGRAM_ASK = /\b(diagram|flowchart)\b/i
@@ -844,7 +857,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
   }
   if (MEDIA_ASK.test(q)) {
-    return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(MEDIA_ANSWER)], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
+    return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
   }
   if (SLIDES_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SLIDES_ANSWER)], files: DEMO_FILES.filter(f => f.name === SLIDES_FILE) }
