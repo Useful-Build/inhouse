@@ -2,16 +2,21 @@
 import { Suspense, lazy, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LibraryFile, LibraryLink, LibraryPlace } from '../../agent'
+import { agent } from '../../agent'
 import { memberFor, userName } from '../../state/derive'
 import { fmtWeekdayTime } from '../../lib/format'
 import { display } from '../../state/display'
+import { panelFileOf } from '../../state/side-panel'
 import { useAgentData, useAgentState, useUi } from '../../state/store'
 import { Avatar, Button, DetailList, Icon, IconButton, Window } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { cn } from '@/lib/utils'
-import { CodeBlock, DocPage, MediaFace, PageFrame, Sheet } from './Previews'
+import { CodeBlock, DocPage, MediaFace, PageFrame, PreviewLoading, Sheet } from './Previews'
 import { OPEN, openSource } from './source'
 import type { LargeMedia } from '../chat/ImageWindow'
+
+/** The chat side panel's views: their own chunks, loaded with the first real file the viewer opens. */
+const PanelView = lazy(() => import('../chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
 
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
@@ -19,7 +24,7 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 
-function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
+export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
   // A video or a recording plays here with the browser's own controls, from the file's own address (the file routes
   // answer byte ranges, so it starts and seeks without the whole file). One with no bytes to play shows its still face.
   if (file.media) {
@@ -35,6 +40,15 @@ function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
   if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} />
   if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-100 max-w-full'}`}><DocPage doc={file.doc} /></div>
   if (file.table) return <Sheet table={file.table} />
+  // The demo keeps no bytes for its Library files, so only a real file opens in the chat side panel's views.
+  const panel = agent.fileDownloadUrl(file.id) === null ? null : panelFileOf(file)
+  if (panel) {
+    return (
+      <div className="flex h-viewer-image min-h-0 w-full flex-col">
+        <Suspense fallback={<PreviewLoading />}><PanelView file={panel} /></Suspense>
+      </div>
+    )
+  }
   if (file.entries) {
     return (
       <ul className="m-0 list-none rounded-xl border border-border bg-card px-3.5 py-1">
