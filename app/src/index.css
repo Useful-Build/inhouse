@@ -386,6 +386,222 @@
   --app-cove-shadow: rgba(0, 0, 0, .78);
 }
 
+/* Chart data colours (src/charts/palette.ts): categorical palettes in a fixed slot order that is never cycled, named
+ * colours chosen per series, a one-hue sequential ramp and a blue to red diverging triple. Every categorical slot sits
+ * in the mode's lightness band with chroma at or above the floor, adjacent slots stay far enough apart in OKLab for
+ * normal and colour-blind vision, and no two slots of one palette come close anywhere in the order, since a legend puts
+ * them side by side whatever their slots. `mono` is a one-hue ramp, judged as an ordinal ramp (monotone lightness,
+ * visible step gaps): six steps of one hue cannot also sit 15 apart inside the dark band. Named colours keep the hue
+ * their name promises, so the light ones (sky, lime, yellow, orange, pink) sit under 3:1 on white and lean on the
+ * chart's labels and table view, as the data palette's light slots do. The sequential ramp starts at the surface's end
+ * (light in light, dark in dark) so a small value recedes, and the diverging midpoint is a near-surface grey so zero
+ * reads as nothing. Chart chrome reuses existing tokens: the grid hairline is --border, an axis is --border-strong and
+ * secondary ink (tick labels) is --muted-foreground. */
+:root {
+  --app-chart-brand-1: #2d3bea;
+  --app-chart-brand-2: #f47230;
+  --app-chart-brand-3: #00b894;
+  --app-chart-brand-4: #f2a600;
+  --app-chart-brand-5: #ee7fac;
+  --app-chart-brand-6: #008a17;
+  --app-chart-brand-7: #0e9bd8;
+  --app-chart-brand-8: #ec4647;
+  --app-chart-vivid-1: #144efb;
+  --app-chart-vivid-2: #f87100;
+  --app-chart-vivid-3: #d005a7;
+  --app-chart-vivid-4: #dcb000;
+  --app-chart-vivid-5: #00c1f2;
+  --app-chart-vivid-6: #cd0542;
+  --app-chart-vivid-7: #7a16e0;
+  --app-chart-vivid-8: #03a23f;
+  --app-chart-soft-1: #308cc8;
+  --app-chart-soft-2: #d79f57;
+  --app-chart-soft-3: #418f4e;
+  --app-chart-soft-4: #e48096;
+  --app-chart-soft-5: #8868ba;
+  --app-chart-soft-6: #04b5b5;
+  --app-chart-warm-1: #c4042c;
+  --app-chart-warm-2: #e7a203;
+  --app-chart-warm-3: #c52091;
+  --app-chart-warm-4: #d06b07;
+  --app-chart-warm-5: #fe8eaa;
+  --app-chart-warm-6: #824704;
+  --app-chart-cool-1: #0371d5;
+  --app-chart-cool-2: #02b298;
+  --app-chart-cool-3: #943dd3;
+  --app-chart-cool-4: #1a9403;
+  --app-chart-cool-5: #3fc0fe;
+  --app-chart-cool-6: #442ac4;
+  --app-chart-mono-1: #8facf1;
+  --app-chart-mono-2: #7296ed;
+  --app-chart-mono-3: #567fea;
+  --app-chart-mono-4: #3b66e6;
+  --app-chart-mono-5: #2248e3;
+  --app-chart-mono-6: #152fcd;
+  --app-chart-blue: #066be3;
+  --app-chart-indigo: #4641b0;
+  --app-chart-sky: #3bb9ed;
+  --app-chart-teal: #009f8c;
+  --app-chart-green: #258826;
+  --app-chart-lime: #78c224;
+  --app-chart-yellow: #d7b302;
+  --app-chart-amber: #bd8205;
+  --app-chart-orange: #ff8640;
+  --app-chart-coral: #d16462;
+  --app-chart-red: #c9092e;
+  --app-chart-pink: #ea85bc;
+  --app-chart-magenta: #a734a9;
+  --app-chart-violet: #9d72dd;
+  --app-chart-brown: #7d4200;
+  --app-chart-grey: #7a7a7a;
+  --app-chart-seq-1: #9db7f1;
+  --app-chart-seq-2: #82a2ed;
+  --app-chart-seq-3: #678cea;
+  --app-chart-seq-4: #4c76e6;
+  --app-chart-seq-5: #335de2;
+  --app-chart-seq-6: #1d40de;
+  --app-chart-seq-7: #142ebf;
+  --app-chart-div-negative: #375ecf;
+  --app-chart-div-mid: #efefef;
+  --app-chart-div-positive: #bd1f3d;
+}
+.dark {
+  --app-chart-brand-1: #7880ff;
+  --app-chart-brand-2: #e76624;
+  --app-chart-brand-3: #00a888;
+  --app-chart-brand-4: #d28e05;
+  --app-chart-brand-5: #e24d8b;
+  --app-chart-brand-6: #0aac23;
+  --app-chart-brand-7: #3aa6e0;
+  --app-chart-brand-8: #eb6263;
+  --app-chart-vivid-1: #448cff;
+  --app-chart-vivid-2: #e66904;
+  --app-chart-vivid-3: #e015b4;
+  --app-chart-vivid-4: #b89006;
+  --app-chart-vivid-5: #019eb9;
+  --app-chart-vivid-6: #eb0534;
+  --app-chart-vivid-7: #8e37f6;
+  --app-chart-vivid-8: #09b75f;
+  --app-chart-soft-1: #4691d4;
+  --app-chart-soft-2: #cd8f38;
+  --app-chart-soft-3: #328959;
+  --app-chart-soft-4: #da7999;
+  --app-chart-soft-5: #8069bc;
+  --app-chart-soft-6: #03afa9;
+  --app-chart-warm-1: #df1e39;
+  --app-chart-warm-2: #c89306;
+  --app-chart-warm-3: #de43b1;
+  --app-chart-warm-4: #d06603;
+  --app-chart-warm-5: #ff5485;
+  --app-chart-warm-6: #925003;
+  --app-chart-cool-1: #347cff;
+  --app-chart-cool-2: #06a58d;
+  --app-chart-cool-3: #9b52ea;
+  --app-chart-cool-4: #22a900;
+  --app-chart-cool-5: #0caae6;
+  --app-chart-cool-6: #4d44db;
+  --app-chart-mono-1: #aec4f5;
+  --app-chart-mono-2: #8facf1;
+  --app-chart-mono-3: #7094ed;
+  --app-chart-mono-4: #527be9;
+  --app-chart-mono-5: #355fe6;
+  --app-chart-mono-6: #1d40de;
+  --app-chart-blue: #407dfc;
+  --app-chart-indigo: #5d58c9;
+  --app-chart-sky: #36a9e1;
+  --app-chart-teal: #008f7e;
+  --app-chart-green: #239944;
+  --app-chart-lime: #74b005;
+  --app-chart-yellow: #b39d03;
+  --app-chart-amber: #b67703;
+  --app-chart-orange: #ec6a16;
+  --app-chart-coral: #d45756;
+  --app-chart-red: #ca194c;
+  --app-chart-pink: #dd76a6;
+  --app-chart-magenta: #b343b8;
+  --app-chart-violet: #9275e2;
+  --app-chart-brown: #a25002;
+  --app-chart-grey: #8c8c8c;
+  --app-chart-seq-1: #1a3ad9;
+  --app-chart-seq-2: #2e58e1;
+  --app-chart-seq-3: #4972e5;
+  --app-chart-seq-4: #648ae9;
+  --app-chart-seq-5: #80a1ed;
+  --app-chart-seq-6: #9db7f1;
+  --app-chart-seq-7: #baccf5;
+  --app-chart-div-negative: #5078e5;
+  --app-chart-div-mid: #383838;
+  --app-chart-div-positive: #d64556;
+}
+@theme inline {
+  --color-chart-brand-1: var(--app-chart-brand-1);
+  --color-chart-brand-2: var(--app-chart-brand-2);
+  --color-chart-brand-3: var(--app-chart-brand-3);
+  --color-chart-brand-4: var(--app-chart-brand-4);
+  --color-chart-brand-5: var(--app-chart-brand-5);
+  --color-chart-brand-6: var(--app-chart-brand-6);
+  --color-chart-brand-7: var(--app-chart-brand-7);
+  --color-chart-brand-8: var(--app-chart-brand-8);
+  --color-chart-vivid-1: var(--app-chart-vivid-1);
+  --color-chart-vivid-2: var(--app-chart-vivid-2);
+  --color-chart-vivid-3: var(--app-chart-vivid-3);
+  --color-chart-vivid-4: var(--app-chart-vivid-4);
+  --color-chart-vivid-5: var(--app-chart-vivid-5);
+  --color-chart-vivid-6: var(--app-chart-vivid-6);
+  --color-chart-vivid-7: var(--app-chart-vivid-7);
+  --color-chart-vivid-8: var(--app-chart-vivid-8);
+  --color-chart-soft-1: var(--app-chart-soft-1);
+  --color-chart-soft-2: var(--app-chart-soft-2);
+  --color-chart-soft-3: var(--app-chart-soft-3);
+  --color-chart-soft-4: var(--app-chart-soft-4);
+  --color-chart-soft-5: var(--app-chart-soft-5);
+  --color-chart-soft-6: var(--app-chart-soft-6);
+  --color-chart-warm-1: var(--app-chart-warm-1);
+  --color-chart-warm-2: var(--app-chart-warm-2);
+  --color-chart-warm-3: var(--app-chart-warm-3);
+  --color-chart-warm-4: var(--app-chart-warm-4);
+  --color-chart-warm-5: var(--app-chart-warm-5);
+  --color-chart-warm-6: var(--app-chart-warm-6);
+  --color-chart-cool-1: var(--app-chart-cool-1);
+  --color-chart-cool-2: var(--app-chart-cool-2);
+  --color-chart-cool-3: var(--app-chart-cool-3);
+  --color-chart-cool-4: var(--app-chart-cool-4);
+  --color-chart-cool-5: var(--app-chart-cool-5);
+  --color-chart-cool-6: var(--app-chart-cool-6);
+  --color-chart-mono-1: var(--app-chart-mono-1);
+  --color-chart-mono-2: var(--app-chart-mono-2);
+  --color-chart-mono-3: var(--app-chart-mono-3);
+  --color-chart-mono-4: var(--app-chart-mono-4);
+  --color-chart-mono-5: var(--app-chart-mono-5);
+  --color-chart-mono-6: var(--app-chart-mono-6);
+  --color-chart-blue: var(--app-chart-blue);
+  --color-chart-indigo: var(--app-chart-indigo);
+  --color-chart-sky: var(--app-chart-sky);
+  --color-chart-teal: var(--app-chart-teal);
+  --color-chart-green: var(--app-chart-green);
+  --color-chart-lime: var(--app-chart-lime);
+  --color-chart-yellow: var(--app-chart-yellow);
+  --color-chart-amber: var(--app-chart-amber);
+  --color-chart-orange: var(--app-chart-orange);
+  --color-chart-coral: var(--app-chart-coral);
+  --color-chart-red: var(--app-chart-red);
+  --color-chart-pink: var(--app-chart-pink);
+  --color-chart-magenta: var(--app-chart-magenta);
+  --color-chart-violet: var(--app-chart-violet);
+  --color-chart-brown: var(--app-chart-brown);
+  --color-chart-grey: var(--app-chart-grey);
+  --color-chart-seq-1: var(--app-chart-seq-1);
+  --color-chart-seq-2: var(--app-chart-seq-2);
+  --color-chart-seq-3: var(--app-chart-seq-3);
+  --color-chart-seq-4: var(--app-chart-seq-4);
+  --color-chart-seq-5: var(--app-chart-seq-5);
+  --color-chart-seq-6: var(--app-chart-seq-6);
+  --color-chart-seq-7: var(--app-chart-seq-7);
+  --color-chart-div-negative: var(--app-chart-div-negative);
+  --color-chart-div-mid: var(--app-chart-div-mid);
+  --color-chart-div-positive: var(--app-chart-div-positive);
+}
+
 /* A menu or pop-up (the command palette too) is lifted in dark, so the soft fills inside it (icon tiles, chips, soft
  * buttons) lift with it. In light the tokens are the card's own, so nothing changes. */
 :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"],
