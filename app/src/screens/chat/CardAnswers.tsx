@@ -85,7 +85,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
               onClick={e => onPress(a, e)}
-              aria-label={labelOf?.(a)} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
+              aria-label={labelOf?.(a)} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
               {!a.primary && <span aria-hidden="true" data-answer-tint />}
               {a.label}
               {a.primary && <span aria-hidden="true" data-answer-arrow><span data-answer-stem /><span data-answer-head /></span>}

@@ -740,7 +740,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
         </div>
       ) : showAnswers && (
         <div className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
-          <div className="-mx-3.5 min-h-0 overflow-hidden px-3.5 pb-1">
+          {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
+          <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
             <CardAnswers card={drawn?.card ?? card} answers={answers} place="card" busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}

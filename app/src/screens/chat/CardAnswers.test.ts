@@ -74,6 +74,7 @@ describe('the caption', () => {
   test('Check each change has its own', () => {
     show(card({ state: 'needs_check', can: { ...NONE, resolve: true } }), { answers: [CHECK_EACH] })
     expect(caption()).toBe('Opens every change, to say for each whether it went out.')
+    expect(answer('Check each change').getAttribute('aria-haspopup')).toBe('dialog')
   })
 })
 
