@@ -1,0 +1,161 @@
+/* The approval card, final: the Sentence card with Ink answers. Type does the work; one ink button is the main answer. */
+.t-dark .se{--tint:rgba(255,255,255,.065);--prih:#ffffff;--good:#55b886;--bad:#ee8f7d;--amber:#e8be7d}
+.t-light .se{--tint:rgba(0,0,0,.045);--prih:#2e2e33;--good:#1e6b45;--bad:#a83a26;--amber:#7a4d08}
+.se{position:relative;width:520px;max-width:100%;background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:18px 22px 20px;text-align:left}
+.se :where(p,h3,ul){margin:0}
+/* Meta: the tool's logo and name, then where the card is, in quieter words. No dot between them. */
+.se-meta{display:flex;align-items:center;gap:6px;min-height:18px;font-size:12.5px;color:var(--mfg)}
+.se-lg{display:grid;place-items:center;width:16px;height:16px;flex:none}
+.se-lg img{width:14px;height:14px;display:block}
+.se-tn{color:var(--fg2);font-weight:500;margin-right:4px;white-space:nowrap}
+.se-roll{display:inline-grid;height:18px;overflow:hidden;min-width:0}
+.se-roll span{grid-area:1/1;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateY(100%);opacity:0;transition:transform .42s var(--spring),opacity .2s ease,color .3s ease}
+.ph-wait .r0,.ph-going .r1,.ph-done .r2{transform:none;opacity:1}
+.ph-going .r0,.ph-done .r0,.ph-done .r1{transform:translateY(-100%);opacity:0}
+.is-gone .r0,.is-gone .r1{transform:translateY(-100%);opacity:0}.is-gone .r2{transform:none;opacity:1}
+/* Gone overrides the phase: no progress, no outcome. */
+.is-gone .se-line span{opacity:0;transition:none}
+.k-good .r2{color:var(--good)}.k-bad .r2{color:var(--bad)}.k-part .r2{color:var(--amber)}.k-warn .r2{color:var(--amber);font-weight:500}
+.se-time{margin-left:auto;padding-left:10px;font-size:11.5px;color:var(--mfg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.se-open{display:inline-flex;align-items:center;gap:1px;height:24px;margin:-3px -6px -3px 4px;padding:0 4px 0 8px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:500;color:var(--fg2)!important;transition:background-color .16s ease}
+.se-open img{width:14px;height:14px}
+.se-open:hover{background:var(--tint)}
+/* The ask, set large. */
+.se-t{margin-top:12px!important;font-size:22px;font-weight:600;letter-spacing:-.024em;line-height:1.25;text-wrap:balance;overflow-wrap:anywhere;outline:none}
+/* No: a line is drawn through the ask, left to right, across every line it wraps to. */
+.se-strike{background:linear-gradient(currentColor,currentColor) 0 58%/0% 2px no-repeat;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .56s var(--e-io),color .3s ease}
+.is-no .se-strike{background-size:100% 2px;color:var(--mfg)}
+.is-mute .se-t,.is-gone .se-t{color:var(--fg3)}
+/* While it goes out, a hairline under the ask creeps toward the end: sending has no set length, so it never claims
+   to be done. When it lands, it completes and fades. */
+.se-line{position:relative;height:1px;margin-top:12px;background:var(--div);overflow:hidden}
+.se-line span{position:absolute;inset:0;background:var(--brand);transform:scaleX(0);transform-origin:left;transition:transform .2s var(--e-out),opacity .3s ease}
+.ph-going .se-line span{transform:scaleX(.85);transition:transform 8s cubic-bezier(.1,.7,.2,1)}
+.ph-done .se-line span{transform:scaleX(1);opacity:0;transition:transform .24s var(--e-out),opacity .4s ease .5s}
+.is-yes .se-line span{background:var(--good)}
+/* What the card says under the ask. */
+.se-rt{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:0;border:0;background:transparent;font-size:13px;color:var(--fg3)!important;text-align:left}
+.se-rt img{width:15px;height:15px;flex:none}
+.se-rt:hover{color:var(--fg)!important}
+.se-says{margin-top:10px!important;font-size:14px;line-height:1.55;color:var(--fg2)}
+.se-n{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--fg3)}
+/* Rows, two at most: the record quiet in mono, who or what, its amount on the right (ItemRow). */
+.se-rows{list-style:none;padding:0;margin-top:8px!important}
+.se-row,.se-hd{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--div);font-size:13.5px;color:var(--fg2)}
+.se-row:last-child{border-bottom:0}
+.se-hd{padding:4px 0 6px;font-size:11.5px;font-weight:500;color:var(--mfg)}
+.se-row .rf,.se-hd .rf{flex:none;min-width:48px;font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;color:var(--mfg)}
+.se-hd .rf{font-family:inherit;font-size:11.5px}
+.se-row .lb{flex:none;width:112px;font-size:12.5px;color:var(--mfg)}
+.se-row .mn,.se-hd .mn{flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere}
+.se-row .sb{display:block;margin-top:1px;font-size:12px;color:var(--mfg)}
+.se-row .am,.se-hd .am{flex:none;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums}
+.se-hd .am{color:var(--mfg)}
+/* A custom tool's input shows in full: a long one folds at six lines behind "Show all" (ArgValue in AskCard.tsx), never cut. */
+.is-args .se-row .mn{white-space:pre-wrap}
+.se-more{display:flex;align-items:baseline;gap:10px;margin-top:2px!important;font-size:13px;color:var(--mfg)}
+.se-lk{padding:0;border:0;background:transparent;font-size:13px;font-weight:500;color:var(--fg2)!important;text-decoration:underline;text-decoration-color:var(--bd2);text-underline-offset:3px;transition:text-decoration-color .16s ease}
+.se-lk:hover{text-decoration-color:currentColor}
+.se-risk{margin-top:10px!important;font-size:12.5px;font-weight:500;color:var(--amber)}
+.se-lapse{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--amber)}
+.se-gone{margin-top:8px!important;font-size:13.5px;color:var(--fg3)}
+.se-left{margin-top:8px!important;font-size:13px;line-height:1.5;color:var(--fg3)}
+.is-out .se-rows,.is-out .se-more,.is-out .se-risk,.is-out .se-says,.is-out .se-n,.is-out .se-rt{opacity:.6;transition:opacity .3s ease}
+/* The outcome: the app's words, word by word. The in-flight line and the final one lie on top of each other. */
+.se-out{display:grid;font-size:14px;font-weight:500;color:var(--fg)}
+.se-out .oa,.se-out .ob{grid-area:1/1}
+.ph-going .se-out,.ph-done .se-out{margin-top:12px}
+.se-w{display:inline-block;white-space:pre;transform:translateY(6px);opacity:0;filter:blur(4px);transition:transform .34s var(--e-out),opacity .26s ease,filter .3s ease;transition-delay:calc(var(--i) * 22ms)}
+.ph-going .oa .se-w,.ph-done .ob .se-w{transform:none;opacity:1;filter:none;transition-delay:calc(80ms + var(--i) * 22ms)}
+.ph-done .oa .se-w{transform:translateY(-6px);transition-delay:0s}
+/* The answers fold away once there is nothing left to press. */
+.se-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--e-dr),opacity .24s ease}
+.se-fold>div{min-height:0;overflow:hidden;margin:0 -14px;padding:0 14px 4px}
+.ph-done:not(.k-warn) .se-fold{grid-template-rows:0fr;opacity:0}
+.se-btns{display:flex;flex-wrap:wrap;align-items:center;gap:4px;row-gap:6px;padding-top:16px}
+/* ---- Answers. The main one is a solid ink button; the rest are quiet, and a soft tint marks the one you're on. When
+   you move, the old tint clips away toward where you went and the new one arrives from where you came, 70ms later. ---- */
+.se-b2{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border:0;border-radius:10px;background:transparent;font-size:14px;font-weight:500;white-space:nowrap;color:var(--fg2)!important;outline:none;-webkit-tap-highlight-color:transparent;transition:color .18s ease,opacity .3s ease,transform .16s var(--e-out),background-color .18s ease}
+.se-b2:active{transform:scale(.97)}
+.se-b2.cur{color:var(--fg)!important}
+.se-b2.p{background:var(--pri);color:var(--prifg)!important;font-weight:600;padding:0 16px;box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.12)}
+.se-b2.p.cur{background:var(--prih)}
+.se-b2:first-child:not(.p){margin-left:-14px}
+.se-k{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint);clip-path:inset(0 100% 0 0 round 10px);transition:clip-path .2s cubic-bezier(.5,0,.75,0)}
+.se-b2.p .se-k{display:none}
+.se-b2.or .se-k{clip-path:inset(0 0 0 100% round 10px)}
+.se-b2.cur .se-k{clip-path:inset(0 0 0 0 round 10px);transition:clip-path .32s var(--e-out) 70ms}
+/* Focus is the app's own outline (ui-base :focus-visible, 2px at 2px offset); .kb draws it for the stage's Tab step. */
+.se .se-b2:focus-visible,.se .se-b2.kb{outline:2px solid var(--brand);outline-offset:2px}
+/* The main answer's chevron grows a stem and leans 3px when you're on it, and stays that way while it goes out. */
+.se-ar{position:relative;width:14px;height:14px;flex:none;margin-right:-3px}
+.se-as{position:absolute;left:1px;top:50%;width:11px;height:1.6px;margin-top:-.8px;border-radius:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .2s var(--e-out)}
+.se-ah{position:absolute;left:1.5px;top:50%;width:6.5px;height:6.5px;margin-top:-3.25px;border-top:1.6px solid currentColor;border-right:1.6px solid currentColor;border-radius:0 1.5px 0 0;transform:rotate(45deg);transition:transform .2s var(--e-out)}
+.se-b2.hv .se-as,.se-b2.ch .se-as{transform:scaleX(1)}
+.se-b2.hv .se-ah,.se-b2.ch .se-ah{transform:translateX(3px) rotate(45deg)}
+/* Once pressed, the pressed answer stays and the others step back; nothing can be pressed twice. */
+.ph-going .se-b2,.is-busy .se-b2{pointer-events:none}
+.ph-going .se-b2:not(.ch),.is-busy .se-b2:not(.ch){opacity:.3}
+.is-busy .se-b2.ch{opacity:.6}
+/* One line under the answers says what the one you're on will do. The old line goes first and fast, the new one
+   follows 60ms later, so two sentences never sit on top of each other. */
+.se-cap{display:grid;margin-top:10px!important;min-height:20px;max-height:80px;overflow:hidden;transition:max-height .4s var(--e-dr),margin .4s var(--e-dr),opacity .2s ease;font-size:12.5px;line-height:1.5;color:var(--mfg);text-wrap:pretty}
+.se-cap b{font-weight:600;color:var(--fg3)}
+.se-c{grid-area:1/1;opacity:0;filter:blur(3px);transform:translateY(2px);transition:opacity .1s ease,filter .12s ease,transform .12s ease}
+.se-c.on{opacity:1;filter:none;transform:none;transition:opacity .2s ease 60ms,filter .24s ease 60ms,transform .24s var(--e-out) 60ms}
+/* While it goes out the caption steps aside: the outcome line above says what is happening. */
+.ph-going .se-cap{opacity:0;max-height:0;min-height:0;margin-top:0!important}
+.se-ref{margin-top:10px!important;font-size:13px;line-height:1.5;color:var(--bad)}
+.se-held{display:flex;align-items:center;gap:12px;padding-top:16px;font-size:13px;color:var(--bad)}
+.se-held .se-b2,.se-lf .se-b2{height:32px;margin:0;box-shadow:inset 0 0 0 1px var(--bd2);color:var(--fg)!important}
+/* Loading and a failed first read hold a usual card's height (about 320px with the padding), so the rows under it
+   barely move when the card lands (ACTION_CARD_LOADING's min-h-80 today). Words sit at the top. */
+.se-load{display:grid;align-content:start;gap:10px;min-height:282px}
+.sk{display:block;height:12px;border-radius:6px;background:var(--fill);animation:skp 1.4s ease-in-out infinite}
+.sk1{width:34%}.sk2{width:72%;height:20px;margin-top:4px}.sk3{width:52%}
+@keyframes skp{50%{opacity:.55}}
+.se-lt{font-size:13px;color:var(--mfg)}
+.se-lf{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;min-height:282px;gap:12px;font-size:13.5px;color:var(--bad)}
+/* In chat, a settled card leaves the thread for the turn's steps row (today's row, unchanged). */
+.cf{display:grid;grid-template-rows:1fr;transition:grid-template-rows .5s var(--e-dr),opacity .3s ease}
+.cf>div{min-height:0;overflow:hidden;padding:2px 6px 34px;margin:-2px -6px -34px}
+.fr{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .5s var(--e-dr),opacity .3s ease .15s}
+.fr>div{min-height:0;overflow:hidden}
+.is-folded .cf{grid-template-rows:0fr;opacity:0}
+.is-folded .fr{grid-template-rows:1fr;opacity:1}
+.fr-in{display:flex;gap:10px;padding:4px 2px}
+.fr-in img{width:16px;height:16px;margin-top:2px;flex:none}
+.fr-a{font-size:13.5px;color:var(--fg2)}
+.fr-b{margin-top:2px!important;font-size:12.5px;color:var(--mfg)}
+@media (prefers-reduced-motion: reduce){.ap *{animation:none!important;transition-duration:1ms!important;transition-delay:0s!important}}
+/* ---- Boards around the card ---- */
+.stl{font-size:12.5px;color:var(--mfg);padding-left:2px}
+.grid2{display:grid;grid-template-columns:repeat(2,520px);justify-content:center;gap:40px 64px;align-items:start}
+.cell .why{max-width:520px}
+.pg{max-width:640px;margin:0 auto}
+.pg-h>h2{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0}
+.pg-h>p{margin:6px 0 0;font-size:14px;color:var(--fg3)}
+.pg-s{margin-top:30px}
+.pg-s>h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;font-weight:600}
+.pg-s>h3>span{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--fill);font-size:11.5px;color:var(--fg3)}
+.pg-l{display:grid;gap:12px}
+.pg-l .se{width:100%}
+.run{display:flex;justify-content:center}
+.run-sheet{width:540px;background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:24px}
+.run-h>h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em}
+.run-h>p{margin:4px 0 0;font-size:13px;color:var(--mfg)}
+.chips{display:flex;gap:6px;margin-top:12px}
+.chips span{height:24px;padding:0 10px;border-radius:12px;background:var(--fill);font-size:12px;line-height:24px;color:var(--fg2)}
+.run-sec{margin-top:24px}
+.run-sec>h3{margin:0;font-size:14px;font-weight:600}
+.run-sub{margin:2px 0 12px;font-size:12.5px;color:var(--mfg)}
+.run-sec .se{width:100%;box-shadow:0 0 0 1px var(--bd)}
+.dr{list-style:none;margin:0;padding:0}
+.dr-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--div)}
+.dr-row:last-child{border-bottom:0}
+.dr-m{flex:1;min-width:0}
+.dr-t{margin:0;font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.dr-k{display:flex;margin:2px 0 0;font-size:12.5px;color:var(--mfg)}
+.dr-row.k-good .dr-s{color:var(--good)}.dr-row.k-part .dr-s{color:var(--amber)}.dr-row.k-mute .dr-s{color:var(--mfg)}
+.dr-row .se-lg{align-self:flex-start;margin-top:3px}
+.t-dark .dr-row{--good:#55b886}.t-light .dr-row{--good:#1e6b45}

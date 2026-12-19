@@ -3,7 +3,8 @@
 // truth: a chat's page carries the cards it asks for (route 24 `cards`, `seedCards`), so each is known before the thread
 // draws it; a card the page didn't carry is read once by its id (an action's card, a question's settled read, which has
 // none while it is open); and the cards the thread shows tell this what they read after that (AskCard's every newer card,
-// QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload. A question
+// QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload (an action's card
+// that settled while shown first holds `SHOWN_SETTLE_MS`, so its last words show). A question
 // settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time a
 // thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
 // read, so a thread drawn again looks as it did. Like traces.ts, readers render through `useCardFolds()`. An action's card
@@ -181,13 +182,81 @@ export function cardWaitOf(part: MessagePart): Exclude<CardWait, 'answer'> | nul
   return state === 'approved' || state === 'sending' ? 'sending' : 'carrying'
 }
 
-/** An action's card as its card in the thread read it (AskCard's every newer card), or as a chat's page carried it. */
+/**
+ * How long a card that settled while the person watched it (their press, or an answer landing while it showed) stays in the
+ * thread before it folds into the steps row: long enough for its last words to arrive and be read, the boards' fold beat.
+ */
+export const SHOWN_SETTLE_MS = 1500
+const folding = new Map<string, ReturnType<typeof setTimeout>>()
+
+/**
+ * Holds a card that settled before the person's eyes open for `SHOWN_SETTLE_MS`, then folds it as last known, unless a read
+ * came meanwhile (that read's card stands).
+ */
+function hold(key: string, card: ActionCard): void {
+  revs.set(key, card.rev)
+  const mine = ++n
+  reads.set(key, mine)
+  set(key, { at: 'open', card })
+  clearTimeout(folding.get(key))
+  folding.set(key, setTimeout(() => {
+    folding.delete(key)
+    const k = known.get(key)
+    if (reads.get(key) === mine && k?.at === 'open' && k.card) set(key, actionKnown(k.card))
+  }, SHOWN_SETTLE_MS))
+}
+
+/** A card open here that's still waiting on someone, going out or needing a check: one that settles now does so in view. */
+const openHere = (k: Known | undefined): boolean => k?.at === 'open' && (k.card === undefined || staysOf(k.card))
+
+/** The action cards in a thread now, by key: how many places draw each (a part drawn twice in a moment counts twice). */
+const shown = new Map<string, number>()
+/** Marks an action's card as in the thread until the returned call: one settling while drawn holds its beat. */
+export function showCard(actionId: string): () => void {
+  const key = keyOf('a', actionId)
+  shown.set(key, (shown.get(key) ?? 0) + 1)
+  return () => {
+    const left = (shown.get(key) ?? 1) - 1
+    if (left > 0) shown.set(key, left)
+    else shown.delete(key)
+  }
+}
+
+/**
+ * An action's card as its card in the thread read it (AskCard's every newer card), or as a chat's page carried it. A card
+ * open here that settles while the thread draws it, or while a press of it is out, holds, whichever word lands first (the
+ * page read again as the agent goes on can land before the card's own read); a settled card told while one holds updates
+ * it without ending the beat.
+ */
 export function noteAction(card: ActionCard): void {
   const key = keyOf('a', card.id)
   if (card.rev < (revs.get(key) ?? 0)) return
+  const k = known.get(key)
+  if (!staysOf(card) && k?.at === 'open' && folding.has(key)) {
+    revs.set(key, card.rev)
+    set(key, { at: 'open', card })
+    return
+  }
+  if (!staysOf(card) && (presses.has(card.id) || shown.has(key)) && openHere(k)) {
+    hold(key, card)
+    return
+  }
+  // Any other card ends a beat still running (one that stays now, or no longer open here): a later settling starts its own.
+  clearTimeout(folding.get(key))
+  folding.delete(key)
   revs.set(key, card.rev)
   reads.set(key, ++n)
   set(key, actionKnown(card))
+}
+
+/**
+ * An action's card as its card in the thread read it (AskCard's every newer card). One that was open here and settled now
+ * holds (`hold`); any other is told as `noteAction` tells it.
+ */
+export function noteShownAction(card: ActionCard): void {
+  const key = keyOf('a', card.id)
+  if (!staysOf(card) && !folding.has(key) && card.rev >= (revs.get(key) ?? 0) && openHere(known.get(key))) hold(key, card)
+  else noteAction(card)
 }
 
 /**
@@ -254,7 +323,8 @@ const isFresh = (key: string): boolean => {
  * just read (a chat's page read as the thread mounts).
  */
 export function recheckOpenCards(): void {
-  for (const [key, k] of known) if (k.at === 'open' && !isFresh(key)) stale.add(key)
+  // A card holding its fold beat was just read: it folds when the beat ends, with no read again.
+  for (const [key, k] of known) if (k.at === 'open' && !isFresh(key) && !folding.has(key)) stale.add(key)
 }
 
 /** Once per thread mount, before its first render: `recheckOpenCards`. */
@@ -277,7 +347,10 @@ export function useFoldFocus(part: MessagePart) {
   useLayoutEffect(() => { partRef.current = part })
   useLayoutEffect(() => {
     const el = ref.current
+    const p = partRef.current
+    const hide = p.type === 'ask' && p.actionId !== '' ? showCard(p.actionId) : null
     return () => {
+      hide?.()
       if (el?.contains(document.activeElement) && cardFoldOf(partRef.current)) document.querySelector<HTMLElement>('[data-composer] textarea')?.focus()
     }
   }, [])

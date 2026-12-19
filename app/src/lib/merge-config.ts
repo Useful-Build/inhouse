@@ -7,11 +7,12 @@ import type { ConfigExtension } from 'tailwind-merge'
 export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
-      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice'],
-      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front'],
-      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick'],
+      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small'],
+      shadow: ['page-xs', 'page-sm', 'page-md', 'page-lg', 'page-xl', 'composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front', 'answer'],
+      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick', 'approval-title'],
       leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick'],
-      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile'],
+      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile', 'approval-open'],
+      ease: ['drawer', 'in-out-strong', 'spring'],
       animate: ['ih-wind', 'mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
       container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-default', 'page-wide', 'page-detail', 'detail-rail', 'reading-measure',
@@ -22,7 +23,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'window-steps', 'list-cap',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
-      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall',
+      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall', 'primary-hover', 'answer-tint',
         /* chart data colours (index.css) */ 'chart-brand-1', 'chart-brand-2', 'chart-brand-3', 'chart-brand-4', 'chart-brand-5', 'chart-brand-6', 'chart-brand-7', 'chart-brand-8',
         'chart-vivid-1', 'chart-vivid-2', 'chart-vivid-3', 'chart-vivid-4', 'chart-vivid-5', 'chart-vivid-6', 'chart-vivid-7', 'chart-vivid-8',
         'chart-soft-1', 'chart-soft-2', 'chart-soft-3', 'chart-soft-4', 'chart-soft-5', 'chart-soft-6',

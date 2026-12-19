@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { AgentPart } from './Parts'
 
 vi.mock('../../state/store', () => ({
+  useAgentData: () => ({ tools: { details: {} } }),
   useCtx: () => ({ agent: { settings: { 't:webfetch': 'api.example.test\ndocs.example.test' } } }),
   useUi: () => undefined,
 }))

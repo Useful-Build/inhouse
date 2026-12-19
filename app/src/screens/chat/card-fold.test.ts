@@ -84,6 +84,126 @@ describe('cardFoldOf', () => {
     expect(cardFoldOf(part)).toMatchObject({ card: { state: 'sent' } })
   })
 
+  it('a card that settles while shown stays for the fold beat, then folds; one first read settled folds at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      noteShownAction(card('sent', 2))
+      expect(cardFoldOf(part)).toBeNull()
+      // Told again mid-beat (a re-read of the same card, the chat's page read again): it holds, and the beat isn't started over.
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 100)
+      noteShownAction(card('sent', 2))
+      noteAction(card('sent', 2))
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(100)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+      // A newer card that stays, landing mid-beat, wins: the beat's end folds nothing.
+      noteAction(card('waiting', 3))
+      noteShownAction(card('sent', 4))
+      noteShownAction({ ...card('sent', 5), batch: { itemCount: 12, failedCount: 3 } } as ActionCard)
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS)
+      expect(cardFoldOf(part)).toBeNull()
+      // Settled, then a card that stays, then settled again within the beat: the last settling holds a beat of its own.
+      noteShownAction(card('sent', 6))
+      noteShownAction({ ...card('sent', 7), batch: { itemCount: 12, failedCount: 3 } } as ActionCard)
+      noteShownAction(card('sent', 8))
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { rev: 8 } })
+      // Never seen open here: no beat to show, so it folds on the card's first word.
+      const fresh = await load()
+      vi.spyOn(fresh.agent, 'action').mockReturnValue(new Promise(() => {}))
+      fresh.noteShownAction(card('denied', 3))
+      expect(fresh.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("a card answered here that the chat's page carries settled before its own answer lands holds its beat too", async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, notePress, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      notePress(A, 'denied')
+      // The page read again as the agent goes on lands first, then the card's answer, then the press ends.
+      noteAction(card('denied', 2))
+      expect(cardFoldOf(part)).toBeNull()
+      noteShownAction(card('denied', 2))
+      notePress(A, null)
+      // The page again, its card newer (the agent went on): the beat runs on, and folds that card.
+      noteAction(card('denied', 3))
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied', rev: 3 } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("a card the thread draws holds its beat when the chat's page tells its settling first, with no press out; one not drawn folds at once", async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, showCard, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      const hide = showCard(A)
+      noteAction(card('waiting', 1))
+      noteAction(card('approved', 2))
+      noteAction(card('sent', 3))
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+      hide()
+      const again = await load()
+      vi.spyOn(again.agent, 'action').mockReturnValue(new Promise(() => {}))
+      again.noteAction(card('waiting', 1))
+      again.noteAction(card('sent', 2))
+      expect(again.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a press out for a card never seen open here folds its settled card at once', async () => {
+    const { agent, cardFoldOf, noteAction, notePress } = await load()
+    vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+    notePress(A, 'denied')
+    noteAction(card('denied', 2))
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+  })
+
+  it('a card holding its beat is not read again on a thread mount, and the same card told after the beat folds at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, noteShownAction, recheckOpenCards, SHOWN_SETTLE_MS } = await load()
+      const read = vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      noteShownAction(card('denied', 2))
+      vi.advanceTimersByTime(1000)
+      // The chat left and opened again mid-beat.
+      recheckOpenCards()
+      expect(cardFoldOf(part)).toBeNull()
+      expect(read).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1000)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+      // Its beat over and already folded, the same card told again starts no new one.
+      noteShownAction(card('denied', 2))
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a question folds once it is answered, and one that can\'t be read stays as its card', async () => {
     const { agent, cardFoldOf, noteQuestion } = await load()
     vi.spyOn(agent, 'settledQuestion').mockResolvedValue(null)
