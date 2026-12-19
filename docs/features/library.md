@@ -20,7 +20,8 @@ Library: gallery cards
             it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
             a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
-            "# Friday email"; the viewer shows the file as written), CSV a table (header and first rows) with
+            "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
+            written), CSV a table (header and first rows) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
@@ -62,10 +63,12 @@ Library: viewer
             still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
             media viewer over the file window (the chat's: zoom for a picture, the browser's controls for a video from
             the second it had reached, Download, Close; Escape or a click outside closes it alone, the arrow keys stay
-            with it, and focus goes back to Enlarge); a text, Markdown, CSV or JSON file over 16 KB previews its first
-            16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a
-            shorter one shows whole with no note
-            (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
+            with it, and focus goes back to Enlarge); a real file (product build) opens in the chat side panel's own
+            view from its bytes, after the app's loading look: a PDF its pages (up to 50; over 32 MB points to
+            Download), a deck its PDF preview (a deck with none says so), an Excel workbook its sheets (over 8 MB
+            points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
+            panel's own cap with its note; the demo's sample files have no bytes and keep their document page, table
+            or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
@@ -73,7 +76,9 @@ Library: viewer
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
-            range on the download)
+            range on the download), src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
+            JSON and deck open in the side panel's view; a demo file keeps its doc and table),
+            e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
             live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
