@@ -14,7 +14,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile'],
       animate: ['ih-wind', 'mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
-      container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'page-narrow', 'page-default', 'page-wide', 'page-detail', 'detail-rail', 'reading-measure',
+      container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-default', 'page-wide', 'page-detail', 'detail-rail', 'reading-measure',
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'run-panel-wide', 'activity-panel',
         'window-sm', 'window-md', 'window-lg', 'window-xl', 'toast', /* PR 5 */ 'prose-measure', 'bubble-measure', 'answer-measure'],
       spacing: ['select-height', 'notifications-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'chat-empty-top',

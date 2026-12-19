@@ -6,12 +6,12 @@
 //    a box that was already open;
 //  - a blank New Task's box (held open) closes at all;
 //  - the box isn't the board's 56px pill, 110px open or 146px with a card chip, or the rows over the field don't add
-//    their height on top of the open box;
+//    their height on top of the open box, or the open field's extra growth grows it past the 8-line cap;
 //  - the placeholder or the open tools label ran under the model picker when its name is longer than the board's "Fast".
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs'
-import { composerHeight, composerOpen, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
+import { composerHeight, composerOpen, FIELD_GROWTH_MAX, flexRoom, OPEN_HEIGHT, REST_HEIGHT, type OpenHolds } from './composer-open'
 
 const params = { numRuns: runs('default') }
 const holds = fc.record({
@@ -80,21 +80,39 @@ describe('composerOpen', () => {
 
 describe('composerHeight', () => {
   test('the board: a 56px pill, 110px open, 146px open with a card chip (28px and its 10px gap)', () => {
-    expect(composerHeight(false, 0)).toBe(56)
-    expect(composerHeight(true, 0)).toBe(110)
-    expect(composerHeight(true, 38)).toBe(146)
+    expect(composerHeight(false, 0, 0)).toBe(56)
+    expect(composerHeight(true, 0, 0)).toBe(110)
+    expect(composerHeight(true, 38, 0)).toBe(146)
   })
 
-  test.prop([fc.boolean(), fc.integer({ min: 0, max: 400 })], params)('closed is always the pill; open grows by the rows over the field, never below 110', (open, above) => {
-    const h = composerHeight(open, above)
-    if (!open) expect(h).toBe(REST_HEIGHT)
-    else {
-      expect(h).toBeGreaterThanOrEqual(OPEN_HEIGHT)
-      expect(composerHeight(true, above + 1)).toBeGreaterThanOrEqual(h)
-      // A real row (an attached card, a file) is taller than the 2px the open box spares: it adds its whole height.
-      if (above >= 2) expect(composerHeight(true, above + 1) - h).toBe(1)
-    }
+  test('the open field grows the box 1:1 up to the 8-line cap and no further', () => {
+    expect(composerHeight(true, 0, 10)).toBe(118)
+    expect(composerHeight(true, 38, 10)).toBe(156)
+    expect(composerHeight(true, 0, FIELD_GROWTH_MAX)).toBe(250)
+    expect(composerHeight(true, 0, FIELD_GROWTH_MAX + 100)).toBe(250)
+    expect(composerHeight(true, 38, FIELD_GROWTH_MAX + 100)).toBe(288)
+    expect(composerHeight(true, 0, -10)).toBe(OPEN_HEIGHT)
+    expect(composerHeight(false, 0, 10)).toBe(REST_HEIGHT)
   })
+
+  test.prop([fc.boolean(), fc.integer({ min: 0, max: 400 }), fc.integer({ min: -100, max: 400 })], params)(
+    'closed is always the pill; open grows by the rows over the field, never below 110',
+    (open, above, rawExtra) => {
+      const h = composerHeight(open, above, rawExtra)
+      if (!open) expect(h).toBe(REST_HEIGHT)
+      else {
+        expect(h).toBeGreaterThanOrEqual(OPEN_HEIGHT)
+        const extra = Math.min(Math.max(rawExtra, 0), FIELD_GROWTH_MAX)
+        expect(composerHeight(true, above + 1, rawExtra)).toBeGreaterThanOrEqual(h)
+        expect(composerHeight(true, above, extra + 1)).toBeGreaterThanOrEqual(h)
+        // A real row (an attached card, a file) or field growth is taller than the 2px the open box spares: it adds its whole height.
+        if (above >= 2) expect(composerHeight(true, above + 1, rawExtra) - h).toBe(1)
+        if (extra < FIELD_GROWTH_MAX && above + extra >= 2) expect(composerHeight(true, above, extra + 1) - h).toBe(1)
+        // Past the cap the field scrolls instead of growing the box.
+        expect(h).toBeLessThanOrEqual(composerHeight(true, above, FIELD_GROWTH_MAX))
+        if (rawExtra >= FIELD_GROWTH_MAX) expect(h).toBe(composerHeight(true, above, FIELD_GROWTH_MAX))
+      }
+    })
 })
 
 describe('flexRoom', () => {

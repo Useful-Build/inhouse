@@ -11,7 +11,8 @@ Chat: ask a question
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
             was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
-            it keeps its look
+            it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
+            with its top fade; the composer is one 720px column (`--app-composer-width`), centred under the 880px messages
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -815,10 +816,13 @@ Chat: New Task's composer
   Selector: `[data-composer][data-composer-flex="open"]`, the field "Message Inhouse"
   Expected: on a computer, the box that opens (today.md "Today: the composer that opens"), held open: 110px, radius 24,
             + outlined, the tools stack the agent reads (none when it reads none), and focus leaving or Escape never closes
-            it; as wide as Today's box (720px at 1440), even when the picked cards widen the column; the reload frame is the
-            same 110px box. Its first send turns it into the chat's box (the same element,
-            focus kept). An open chat keeps the chat's box; the phone keeps its box (decision 0031)
-  Covered:  e2e/composer-flex.spec.ts, e2e/new-chat-reload-layout.spec.ts
+            it; one 720px composer width (`--app-composer-width`) on Today, a blank New Task and a started chat, centred
+            under the chat's 880px message column (which keeps its width), even when the picked cards widen the column;
+            the field grows with its text to the same 8-line cap as the chat's field, past the cap scrolling with the
+            fade; the reload frame is the same 110px box. Its first send turns it into the chat's box (the same element,
+            focus kept). An open chat keeps the chat's box (720px); the phone keeps its box (decision 0031)
+  Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
+            e2e/new-chat-reload-layout.spec.ts
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
@@ -1310,7 +1314,7 @@ Chat: steps, sources and the answer's own cards
             (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
             Today and blank New Task (with its composer, the card fan on a computer or the stacked prompt cards on the
             phone, all in place from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
-            an active chat; the chat column is 880px
+            an active chat; the chat's message column is 880px and its composer 720px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
