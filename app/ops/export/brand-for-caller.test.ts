@@ -193,20 +193,6 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     })
     expect(x.lines.at(-1)).toEqual({ end: true, counts: x.plan.counts })
   })
-
-  it('draws an answer without the job engine\'s done line, and leaves the stored row as it is', async () => {
-    const me = seeded.members.admin
-    const mark = `DONE${token()}`
-    const id = `msg_${token()}`
-    const part = { type: 'text', text: `${mark} answer\nTask complete.` }
-    await db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, author_id, text, part_json, at_ms) VALUES (?, ?, 'r_1', ?, 1, 'agent', ?, '', ?, ?)")
-      .bind(id, own[me].chat, `t_${token()}`, me, JSON.stringify(part), BASE).run()
-    const x = await exportFor({ kind: 'person', memberId: me })
-    const row = x.rows('chat_messages').find(r => r.id === id)
-    expect(JSON.parse(row!.part_json as string)).toEqual({ type: 'text', text: `${mark} answer` })
-    const stored = await db.prepare('SELECT part_json FROM chat_messages WHERE id = ?').bind(id).first<{ part_json: string }>()
-    expect(JSON.parse(stored!.part_json).text).toBe(part.text)
-  })
 })
 
 // One door: an Admin's export carries the brand's facts (who spent what, which cards, which questions, which routines)

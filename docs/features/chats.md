@@ -1586,7 +1586,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
             such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
             without its final done line in the chat (words still being written keep theirs until the turn is
-            final) and an export draws an answer without it, while the stored text keeps it for the engine
+            final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
             rules); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
@@ -1599,8 +1599,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  shared/job-done-line.property.test.ts (only a final done line goes, never mid-text, steady),
-            src/screens/chat/parts.test.ts (a stored answer draws without the line), ops/export/brand-for-caller.test.ts
-            (an export draws an answer without it, the stored row unchanged),
+            src/screens/chat/parts.test.ts (a stored answer draws without the line),
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
