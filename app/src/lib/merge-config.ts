@@ -22,7 +22,16 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'window-steps', 'list-cap',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
-      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall'],
+      color: ['done', 'destructive-solid', 'on-destructive', 'stop', 'stop-hover', 'on-stop', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', 'toast-error', /* PR 5 */ 'bubble', 'side-hover', 'count', 'tile', 'tile-hover', 'paper', 'paper-head', 'paper-rule', 'ring-dock', 'ring-well', 'today-wall',
+        /* chart data colours (index.css) */ 'chart-brand-1', 'chart-brand-2', 'chart-brand-3', 'chart-brand-4', 'chart-brand-5', 'chart-brand-6', 'chart-brand-7', 'chart-brand-8',
+        'chart-vivid-1', 'chart-vivid-2', 'chart-vivid-3', 'chart-vivid-4', 'chart-vivid-5', 'chart-vivid-6', 'chart-vivid-7', 'chart-vivid-8',
+        'chart-soft-1', 'chart-soft-2', 'chart-soft-3', 'chart-soft-4', 'chart-soft-5', 'chart-soft-6',
+        'chart-warm-1', 'chart-warm-2', 'chart-warm-3', 'chart-warm-4', 'chart-warm-5', 'chart-warm-6',
+        'chart-cool-1', 'chart-cool-2', 'chart-cool-3', 'chart-cool-4', 'chart-cool-5', 'chart-cool-6',
+        'chart-mono-1', 'chart-mono-2', 'chart-mono-3', 'chart-mono-4', 'chart-mono-5', 'chart-mono-6',
+        'chart-blue', 'chart-indigo', 'chart-sky', 'chart-teal', 'chart-green', 'chart-lime', 'chart-yellow', 'chart-amber', 'chart-orange', 'chart-coral', 'chart-red', 'chart-pink', 'chart-magenta', 'chart-violet', 'chart-brown', 'chart-grey',
+        'chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5', 'chart-seq-6', 'chart-seq-7',
+        'chart-div-negative', 'chart-div-mid', 'chart-div-positive'],
     },
     // Groups whose names aren't theme scales in tailwind-merge. Without these, bg-dot-grid reads as a color and
     // border-hairline as a border color, and cn() drops one of two classes that don't conflict.
