@@ -304,6 +304,11 @@ export const CHECK_EACH: Answer = { kind: 'list', label: 'Check each change', pr
 /** Whether a card's answers may still be pressed: only while it waits or needs a check. Every other state keeps them disabled. */
 export const answerable = (card: Pick<ActionCard, 'state'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK
 
+/** Where a card is, which its looks follow: waiting for an answer, going out (approved or sending), or done (every other state). */
+export type Phase = 'wait' | 'going' | 'done'
+export const phaseOf = (card: Pick<ActionCard, 'state'>): Phase =>
+  card.state === 'waiting' ? 'wait' : card.state === 'approved' || card.state === 'sending' ? 'going' : 'done'
+
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so

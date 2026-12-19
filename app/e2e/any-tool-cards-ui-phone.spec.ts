@@ -26,7 +26,7 @@ async function checked(page: Page, name: string) {
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
   // A word or a label that runs past its own box is clipped (a long host, an argument's value, a button's words).
-  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-subtitle], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
+  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-tool], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
     .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
     .map(el => `${el.tagName} ${(el.textContent ?? '').slice(0, 40)}`))
   expect(clipped, `${name} has clipped text`).toEqual([])
@@ -112,7 +112,8 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await expect(panel).toHaveCount(0)
   const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
   await expect(card).toBeVisible()
-  await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
+  await expect(card.locator('[data-card-tool]')).toHaveText('Larkdesk')
+  await expect(card.locator('[data-card-kicker]')).toHaveText('Needs your approval')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
   await inside(page, '[data-action-card], [data-action-card] button')
   await checked(page, 'demo-unreviewed-card-member-phone')

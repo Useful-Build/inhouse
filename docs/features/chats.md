@@ -369,8 +369,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
             the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
             composer or on Approvals folds into its turn's steps)
-  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
-            whose state is sent but some of whose items failed folds like any sent card
+  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
 
 Chat: a connected tool's pictures and videos are kept
   Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
@@ -1552,8 +1551,18 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
             outside Today's first load); an approval given here (Allow once, Always allow, Approve, Approve all, Always
             allow this tool) goes out at once, as one on Approvals does: no countdown and no Undo (#1570, 2026-12-11; the
-            route still accepts an old tab's `from` and ignores it)
-  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
+            route still accepts an old tab's `from` and ignores it). The approval card redesign (Dec 18): a meta line (the
+            tool's logo and name, the kicker in its state's colour, when it was asked on the server's clock, Open), a title
+            that never changes after an answer (struck through on a No or a take back), a hairline `[data-card-line]` that
+            fills while the card goes out and completes once it's done, the outcome in its own line `[data-card-outcome]`
+            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to .6 once done
+            (`data-out`), and the answers (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert); the answer
+            pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
+            out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place
+            (`[data-card-actions="failed"]`); before its first read the card is three pulsing bars and "Loading the
+            action." (`CardSkeleton`, the same in the chat's stand-in); reduced motion makes every change instant
+  Covered:  src/screens/chat/AskCard.test.ts, src/screens/chat/AskCard.instant.test.ts (the pressed answer, the fold,
+            the refusal after it, the unread look), src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
             goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
             e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once, Always allow, It didn't go

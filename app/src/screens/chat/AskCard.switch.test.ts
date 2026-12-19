@@ -27,6 +27,7 @@ vi.mock('../../agent', () => ({
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
 vi.mock('../../state/store', () => ({
+  useAgentData: () => ({ tools: { details: {} } }),
   useUi: Object.assign((pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }), { getState: () => ({ scenario: 'Normal' }) }),
 }))
 const { AskPart } = await import('./AskCard')

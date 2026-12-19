@@ -33,12 +33,7 @@ import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
 const orderRef = (n: number) => `#${n}`
 
 const fake = vi.hoisted(() => ({
-  action: vi.fn(),
-  answerAction: vi.fn(),
-    resolveAction: vi.fn(),
-  withdrawAction: vi.fn(),
-  actionItems: vi.fn(),
-  actions: vi.fn(),
+  action: vi.fn(), answerAction: vi.fn(), resolveAction: vi.fn(), withdrawAction: vi.fn(), actionItems: vi.fn(), actions: vi.fn(),
   listeners: new Set<(u: { actionId: string; rev: number }) => void>(),
   approvals: new Set<() => void>(),
   toasts: [] as string[],
@@ -59,7 +54,7 @@ const badge = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++ } }))
 // The fold store and the kept cards key by the demo's scenario, which this test's store doesn't have (the fold's word: below).
 vi.mock('./card-fold', () => ({ noteAction: fake.noted, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined }))
-vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
 const { AskCard, AskPart } = await import('./AskCard')
 const { settleDelayMs } = await import('./ask-card')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -98,6 +93,8 @@ const show = async (props: Parameters<typeof AskCard>[0]) => {
 /** Each button's visible words (an icon's ligature text left out). */
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
+const enabled = () => [...host.querySelectorAll('button')].filter(b => !b.disabled).map(label)
+const meta = () => [host.querySelector('[data-card-tool]')?.textContent, host.querySelector('[data-card-kicker]')?.textContent]
 const tick = async (ms: number) => { for (let i = 0; i < ms / 1000; i++) await act(async () => { vi.advanceTimersByTime(1000) }) }
 const press = async (name: string) => {
   const b = [...host.querySelectorAll('button')].find(x => label(x) === name)
@@ -114,34 +111,35 @@ describe('what the card offers', () => {
     expect(text()).toContain('Your Inhouse agent asks first')
     expect(text()).toContain('Tag: vip')
   })
-  // Stage 2 A4 (design 4B): the button stays "Always allow"; the server's words for what it covers sit one line above
-  // the buttons, the button described by them. No line where Always allow isn't offered, or the server said nothing.
-  test('says what Always allow covers in one line above the buttons, only while it is offered', async () => {
+  // The server's words for what Always allow covers are the caption under the answers by default, the button described by
+  // them. Without them the caption says what the main answer does; with no answers there's no caption.
+  test('says what Always allow covers in one line under the answers, only while it is offered', async () => {
     const covers = 'tagging orders VIP, up to 50 a day. Other tags still ask.'
     await show({ actionId: AC, initial: card({ alwaysCovers: covers }) })
-    const line = host.querySelector('[data-card-always]')!
+    const line = host.querySelector('[data-card-caption]')!
     expect(line.textContent).toBe(`Always allow covers ${covers}`)
-    expect(line.querySelector('b')?.textContent).toBe('Always allow')
-    expect(line.compareDocumentPosition(host.querySelector('[data-card-actions]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(line.querySelector('b')?.textContent).toBe('Always allow covers ')
+    expect(host.querySelector('[data-card-actions]')!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!
     expect(always.getAttribute('aria-describedby')).toBe(line.id)
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    // Someone who may not answer, an approved card, or no words from the server: no line.
+    // Someone who may not answer, or an approved card: no answers, no caption.
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', alwaysCovers: covers, can: NONE }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')).toBeNull()
     await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', alwaysCovers: covers, state: 'approved', sendAt: instant(NOW), can: NONE }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')).toBeNull()
     await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Just this one. It asks again next time.')
+    expect([...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!.hasAttribute('aria-describedby')).toBe(false)
   })
   // Stage 2 S-41: a routine's card offers "Always allow for this routine", and the line above names it the same way.
   test("a routine's card offers Always allow for this routine, and the line says what it covers", async () => {
     const covers = 'tagging orders “vip”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.'
     await show({ actionId: AC, initial: card({ alwaysCovers: covers, alwaysForRoutine: true }) })
     expect(buttons()).toEqual(['Allow once', 'Always allow for this routine', 'No'])
-    const line = host.querySelector('[data-card-always]')!
+    const line = host.querySelector('[data-card-caption]')!
     expect(line.textContent).toBe(`Always allow for this routine covers ${covers}`)
-    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine')
+    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine covers ')
     const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow for this routine')!
     expect(always.getAttribute('aria-describedby')).toBe(line.id)
   })
@@ -180,7 +178,8 @@ describe('answering', () => {
     expect(badge.reads).toBeGreaterThan(0)
     expect(text()).toContain("It's going out now.")
     expect(host.querySelector('[role="timer"]')).toBeNull()
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
+    expect(host.querySelector('[data-pressed]')?.textContent).toBe('Allow once')
   })
   test('an approved card offers no Undo, even when its can says so (a server from before the release)', async () => {
     await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }) })
@@ -255,7 +254,7 @@ describe('answering', () => {
     await press('Always allow')
     expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time."])
     expect(text()).toContain("It's going out now.")
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
   })
   test('Approve on an exact card says it is going out, with no seconds named', async () => {
     fake.answerAction.mockResolvedValueOnce(card({ kind: 'exact', rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -272,6 +271,7 @@ describe('answering', () => {
     expect(text()).toContain("No longer there")
     expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('gone')
     expect(text()).toContain("This isn't there any more.")
+    expect([host.querySelector('[data-action-card]')?.getAttribute('data-phase'), host.querySelector('[data-card-outcome]')?.textContent]).toEqual(['gone', ''])
     expect(text()).not.toContain('going out')
     expect(text()).not.toContain('Going out')
     expect(buttons()).toEqual([])
@@ -440,7 +440,7 @@ describe('batches (Stage 1 M3-U)', () => {
   test('a quiet summary: the title, one line under it, 2 rows, "and N more" with See all, and Approve all', async () => {
     await show({ actionId: AC, initial: batch(450) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers all 450')
+    expect(meta()).toEqual(['Shopify', 'One approval covers all 450'])
     expect(rowTexts()).toEqual([3901, 3902].map(n => `${orderRef(n)}add VIP`))
     expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 448 moreSee all 450')
     expect(buttons()).toEqual(['See all 450', 'Approve all 450', 'No'])
@@ -452,19 +452,19 @@ describe('batches (Stage 1 M3-U)', () => {
   test('a batch whose calls hold several orders each names what every count counts, so 150 calls are never read as 150 of the 450 orders', async () => {
     await show({ actionId: AC, initial: batch(450, { batch: { itemCount: 150, firstLines: LINES, firstRows: ROWS, totals: { records: 450, units: 450, unitsLabel: 'orders' } } }) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 450 orders in 150 changes')
+    expect(meta()).toEqual(['Shopify', 'One approval covers 450 orders in 150 changes'])
     expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 148 more changesSee all 150 changes')
     expect(buttons()).toEqual(['See all 150 changes', 'Approve all 150 changes', 'No'])
   })
   test('a stock batch (the server sends column heads) is a table, its total once in the header, 2 rows under the heads', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({ ref: `Item ${8001 + i}`, change: 'Location 601 · restock', amount: `+${10 * (i + 1)}` }))
     await show({ actionId: AC, initial: batch(12, { title: 'Restock 12 items', batch: { itemCount: 12, firstLines: LINES, firstRows: rows, heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' }, totals: { records: 12, units: 900, unitsLabel: 'stock units' } } }) })
-    expect(host.querySelector('[data-card-total]')?.textContent).toBe('12 changes · 900 stock units')
+    // The total once, in the meta line beside the tool.
+    expect(meta()).toEqual(['Shopify', '12 changes, 900 stock units'])
     expect([...host.querySelectorAll('th')].map(t => t.textContent)).toEqual(['Item', 'Where and why', 'Stock'])
     expect(host.querySelectorAll('tbody tr')).toHaveLength(2)
     expect(host.querySelector('tbody tr')?.textContent).toBe('Item 8001Location 601 · restock+10')
-    // The total once, in the header: the line under the title is the tool alone.
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify')
+    expect(text().match(/900 stock units/g)).toHaveLength(1)
     expect(buttons()).toEqual(['See all 12', 'Approve all 12', 'No'])
   })
   test('a tag batch whose rows carry amounts (richer rows) stays a list: the table is chosen by the operation', async () => {
@@ -476,7 +476,7 @@ describe('batches (Stage 1 M3-U)', () => {
   test('one item: a plain Approve, and the subtitle names what it covers', async () => {
     await show({ actionId: AC, initial: batch(1, { lines: LINES.slice(0, 1), batch: { itemCount: 1, firstLines: LINES.slice(0, 1), firstRows: ROWS.slice(0, 1), totals: { records: 1, units: 1, unitsLabel: 'orders' } } }) })
     expect(buttons()).toEqual(['Approve', 'No'])
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 1 order')
+    expect(meta()).toEqual(['Shopify', 'One approval covers 1 order'])
   })
   test('Approve sends the count and totals on the card; No does too', async () => {
     fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -581,7 +581,7 @@ describe('admins cards (Stage 1 M3-U, N25)', () => {
     expect(fake.withdrawAction).toHaveBeenCalledWith(AC, 1)
     expect(fake.toasts).toEqual(['Withdrawn. Nothing goes out.'])
     expect(text()).toContain('It was withdrawn. Nothing went out.')
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
   })
   test('an admin who may answer it is told who asked; a No reads as not approved, never "you said no"', async () => {
     fake.answerAction.mockResolvedValueOnce(refund({ rev: 2, state: 'denied', chatId: null, can: NONE }))
@@ -638,7 +638,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   test('it names the tool, says it is unreviewed and lists every argument by name and value, in full', async () => {
     await show({ actionId: AC, initial: write() })
     expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe("Kestrel Desk · Needs an admin's approval")
+    expect(meta()).toEqual(['Kestrel Desk', "Needs an admin's approval"])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.")
     // Two rows on the card, the other two behind "Show 2 more" (the side panel).
     expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved']])
@@ -657,7 +657,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   // asker answers: still exact, every argument, and its sentence says each use needs its own OK, never that an admin approves.
   test('a card its asker answers says each use needs its own OK, with Approve and No', async () => {
     await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Kestrel Desk · Needs your approval')
+    expect(meta()).toEqual(['Kestrel Desk', 'Needs your approval'])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.")
     expect(args()).toHaveLength(2)
     expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])

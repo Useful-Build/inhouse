@@ -4,9 +4,8 @@
 // directly, decided once per mount (as lazy-route.tsx). A module Vite's preload-error handling left undefined never settles:
 // the stand-in stays until the reload.
 import { Suspense, lazy, useState } from 'react'
-import { cn } from '@/lib/utils'
 import { useFoldFocus } from './card-fold'
-import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
+import { CardSkeleton } from './CardSkeleton'
 import { cardCode as card } from './card-code'
 
 const Lazy = lazy(async () => {
@@ -27,7 +26,7 @@ export function AskPart({ actionId }: { actionId: string }) {
   return (
     <div ref={place} className="contents">
       {Ready ? <Ready actionId={actionId} /> : (
-        <Suspense fallback={<div className={cn(ACTION_CARD, ACTION_CARD_LOADING)} data-action-card="loading" role="status"><span className="min-w-0 flex-1">Loading the action.</span></div>}>
+        <Suspense fallback={<CardSkeleton />}>
           <Lazy actionId={actionId} />
         </Suspense>
       )}
