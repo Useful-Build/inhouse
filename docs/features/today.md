@@ -40,8 +40,10 @@ Today: the page frame and header (Today and New Task redesign)
             and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
             while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
-            combined scale at or above 0.76 (at that floor, 1280 x 720 with the composer open, the room under the dock may scroll a
-            little, but the card's actions show without scrolling); lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
+            combined scale at or above 0.76, and the lift is capped to the room above the switch so the switch stays visible
+            and nothing scrolls under the dock (1280 x 720 open fits at the floor); handled lists and scenes keep their
+            readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
+            visible and the composer stays at the foot. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -56,8 +58,9 @@ Today: the page frame and header (Today and New Task redesign)
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
             e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
-            and scroll below its floor, the open composer composes its lift with the fit scale, the header's 44px insets on
-            a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
+            and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the
+            switch visible, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
+            insets on a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
             whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
@@ -124,16 +127,18 @@ Today: the ring of cards (Today and New Task redesign)
             doesn't ride along. The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow
             keys.", and the Undo line after a set-aside ("Today: To do and Handled today"). Setting the last card aside
             hands over to the day's list with the composer in place.
-            While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
-            from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
-            and the cards never changes; the switch and a scene lift together by -12px, the scene at scale .96. With reduced motion nothing
+            While the composer is open the switch and the ring lift together (translateY -14px capped to the room above
+            the switch, the ring at scale .94 from its top, 0.45s) and the hint folds away, so nothing overlaps at
+            1440 x 900 and the gap between the switch and the cards never changes; the switch and a list or scene lift
+            together by -12px, the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
             motion), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
-            (`act-today-busy`, `act-today-partly`, `act-today-ask`), src/screens/today/ring.property.test.ts (the
+            (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
+            visual.spec.ts), src/screens/today/ring.property.test.ts (the
             shortest turn, the wrap's nearest angle, the veil, the drag snap)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
             (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the

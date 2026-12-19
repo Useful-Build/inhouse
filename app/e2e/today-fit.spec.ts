@@ -37,6 +37,28 @@ const scaleOf = (page: Page) => frame(page).evaluate(el => parseFloat(getCompute
 
 const box = async (loc: Locator) => (await loc.boundingBox())!
 
+/** The header, middle and dock stack without overlapping, and nothing scrolls the outer page. */
+async function stacked(page: Page, label: string) {
+  const head = await box(header(page))
+  const view = await box(middle(page))
+  const docked = await box(page.locator('[data-today-frame] > [data-bottom-dock]'))
+  expect(head.y + head.height, `header overlaps the middle at ${label}`).toBeLessThanOrEqual(view.y + 0.5)
+  expect(view.y + view.height, `middle overlaps the dock at ${label}`).toBeLessThanOrEqual(docked.y + 0.5)
+  const pill = await box(composer(page))
+  const foot = await box(frame(page))
+  const gap = foot.y + foot.height - (pill.y + pill.height)
+  expect(gap, `composer leaves the foot at ${label}`).toBeGreaterThanOrEqual(0)
+  expect(gap, `composer floats above the foot at ${label}`).toBeLessThan(40)
+}
+
+/** The switch sits inside the middle's visible area and above whatever it labels. */
+async function switchVisible(page: Page, label: string) {
+  const sw = await box(switchBox(page))
+  const view = await box(middle(page))
+  expect(sw.y, `switch clipped above the middle at ${label}`).toBeGreaterThanOrEqual(view.y - 0.5)
+  expect(sw.y + sw.height, `switch clipped below the middle at ${label}`).toBeLessThanOrEqual(view.y + view.height + 0.5)
+}
+
 /** Every part of the ring sits fully above the composer, and the middle has no scroll of its own. */
 async function fits(page: Page, label: string) {
   const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
@@ -156,9 +178,11 @@ test('Opening the composer at 1280 x 720 keeps the combined ring scale above its
   const actions = await box(dock(page))
   const pill = await box(composer(page))
   expect(actions.y + actions.height).toBeLessThanOrEqual(pill.y + 0.5)
-  // At the floor the room under the dock may scroll a little, but the card's actions show without scrolling.
   const view = await box(middle(page))
-  expect(actions.y + actions.height).toBeLessThanOrEqual(view.y + view.height + 0.5)
+  const sw = await box(switchBox(page))
+  expect(sw.y, 'switch clipped above the middle').toBeGreaterThanOrEqual(view.y - 0.5)
+  const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(sizes.scroll, 'the middle scrolls under the dock at the 720 open floor').toBeLessThanOrEqual(sizes.client)
 })
 
 test('Opening the composer keeps the gap between the switch and the front card', async ({ fx, page }) => {
@@ -179,6 +203,55 @@ test('Opening the composer keeps the gap between the switch and the front card',
   const opened = await gap()
   expect(Math.abs(opened - rested)).toBeLessThanOrEqual(2)
 })
+
+for (const viewport of [{ width: 1100, height: 800 }, { width: 1440, height: 800 }, { width: 2560, height: 1440 }]) {
+  const label = `${viewport.width} x ${viewport.height}`
+  test(`At ${label} the ring fits with the switch and composer in place`, async ({ fx, page }) => {
+    await open(page, fx, 'Busy morning', viewport)
+    await expect(frontCard(page)).toBeVisible()
+    await atRest(page)
+    const scale = await scaleOf(page)
+    expect(scale).toBeGreaterThanOrEqual(MIN_SCALE)
+    expect(scale).toBeLessThanOrEqual(1)
+    if (viewport.height >= 900) expect(scale).toBe(1)
+    else expect(scale).toBeLessThan(1)
+    await fits(page, label)
+    await stacked(page, label)
+    await switchVisible(page, label)
+    const sw = await box(switchBox(page))
+    const card = await box(frontCard(page))
+    expect(card.y - (sw.y + sw.height), `the switch touches the front card at ${label}`).toBeGreaterThan(0)
+  })
+
+  test(`At ${label} the handled list keeps its gap, the switch and the composer at the foot`, async ({ fx, page }) => {
+    await open(page, fx, 'All handled', viewport)
+    await expect(page.locator('[data-scene-card=handled]')).toBeVisible()
+    await atRest(page)
+    await stacked(page, label)
+    await switchVisible(page, label)
+    const sw = await box(switchBox(page))
+    const slab = await box(page.locator('[data-scene-card=handled]'))
+    const gap = slab.y - (sw.y + sw.height)
+    expect(gap, `handled list gap at ${label}`).toBeGreaterThanOrEqual(7)
+    expect(gap, `handled list gap at ${label}`).toBeLessThanOrEqual(9)
+    expect(await frame(page).evaluate(el => el.style.getPropertyValue('--today-scale')), `handled list scaled at ${label}`).toBe('')
+  })
+
+  test(`At ${label} a scene stays inside the middle, clears the dock and keeps the composer at the foot`, async ({ fx, page }) => {
+    await open(page, fx, 'Quiet day', viewport)
+    await expect(page.locator('[data-scene=clear]')).toBeVisible()
+    await expect(page.locator('[data-scene-card=clear]')).toBeVisible()
+    await atRest(page)
+    await stacked(page, label)
+    const card = await box(page.locator('[data-scene-card=clear]'))
+    const view = await box(middle(page))
+    expect(card.y, `scene starts above the middle at ${label}`).toBeGreaterThanOrEqual(view.y - 0.5)
+    // A tall scene scrolls inside its panel below the switch, never the page or the middle's frame.
+    const mid = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+    expect(mid.scroll, `middle scrolls outside its panel at ${label}`).toBeLessThanOrEqual(mid.client)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollTop + document.body.scrollTop)).toBe(0)
+  })
+}
 
 test('The day\'s handled list keeps a gap below the switch and fits a short window', async ({ fx, page }) => {
   await open(page, fx, 'All handled', { width: 1280, height: 720 })
