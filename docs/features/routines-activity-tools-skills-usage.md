@@ -930,7 +930,9 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             connect finishes, and Approvals lists it under "Questions for you" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
             "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
-            connect card today); a settled card offers nothing and drops its way back. Leaving
+            connect card today); a settled card offers nothing and drops its way back. When its buttons leave as the
+            card settles, a keyboard that was on one of them moves to its settled line (or the card's heading), never
+            the page, and a keyboard elsewhere stays put. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
   Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, every open entry
@@ -940,7 +942,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
             src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, the demo, settled
-            cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
+            cards, an address card, the keyboard staying on the card when it settles), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to
             Tools"), build-support/about-inhouse-skill.test.ts (the skill's words), evals/about-inhouse/cases.ts (AI07:

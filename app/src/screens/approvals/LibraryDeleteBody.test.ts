@@ -4,7 +4,8 @@
 //  - it shows the raw option buttons, or a box for the person's own words, where only Delete or Keep may answer;
 //  - a press answers with anything but the card's own Delete or Keep, or answers twice;
 //  - a settled card still offers Delete;
-//  - folded into its turn's steps, it no longer says which files it was about.
+//  - folded into its turn's steps, it no longer says which files it was about;
+//  - its buttons leaving drops the keyboard to the page, or steals it from somewhere else.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -28,6 +29,7 @@ vi.mock('../../state/store', () => {
 vi.mock('../chat/card-fold', () => ({ cardFoldOf: () => ({ kind: 'question', question: fake.folded }) }))
 vi.mock('../chat/AskCard', () => ({ SettledCardDetails: () => null }))
 const { QuestionCard } = await import('./QuestionCard')
+const { LibraryDeleteBody } = await import('./LibraryDeleteBody')
 const { CardSteps } = await import('../chat/CardSteps')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -91,6 +93,36 @@ describe('a Library delete card', () => {
     await show(q)
     await press('Keep them')
     expect(fake.answerQuestion.mock.calls).toEqual([[q.id, 'Keep']])
+  })
+
+  // The body on its own: in the full card QuestionCard's own heading focus would mask a body that drops it.
+  test('settling with the keyboard on Delete keeps it on the card, not the page', async () => {
+    const body = (open: boolean) => createElement(LibraryDeleteBody, { card: { files: FILES }, open, busy: false, onAnswer: () => undefined })
+    await act(async () => root.render(body(true)))
+    await flush()
+    const del = [...host.querySelectorAll('button')].find(b => b.textContent === 'Delete 2 files')!
+    del.focus()
+    expect(document.activeElement).toBe(del)
+    await act(async () => root.render(body(false)))
+    await flush()
+    const settled = host.querySelector('[data-library-delete]')!
+    expect(settled.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(settled)
+  })
+
+  test('settling while the keyboard is elsewhere leaves it there', async () => {
+    const elsewhere = document.createElement('button')
+    elsewhere.textContent = 'Elsewhere'
+    document.body.append(elsewhere)
+    try {
+      const body = (open: boolean) => createElement(LibraryDeleteBody, { card: { files: FILES }, open, busy: false, onAnswer: () => undefined })
+      await act(async () => root.render(body(true)))
+      await flush()
+      elsewhere.focus()
+      await act(async () => root.render(body(false)))
+      await flush()
+      expect(document.activeElement).toBe(elsewhere)
+    } finally { elsewhere.remove() }
   })
 
   test.each(['answered', 'expired', 'closed'] as const)('a card that is %s still lists its files and offers nothing to press', async state => {

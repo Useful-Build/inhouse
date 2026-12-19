@@ -73,6 +73,18 @@ test('Chat: Keep on the delete card deletes nothing', async ({ page }) => {
   await expect(await inLibrary(page)).toHaveCount(1)
 })
 
+test('Chat: answering the delete card from the keyboard keeps the keyboard in the task, not the page', async ({ page }) => {
+  const card = await askToDelete(page)
+  const del = card.getByRole('button', { name: 'Delete file' })
+  await del.focus()
+  await expect(del).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.clock.runFor(30_000)
+  await expect(page.getByText(`Done. I deleted ${FILE} from the Library.`)).toBeVisible()
+  // The card folded into its turn's steps as it settled: the keyboard lands on the composer, never the page.
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeFocused()
+})
+
 test('Chat: the delete card left unanswered deletes nothing', async ({ page }) => {
   await askToDelete(page)
   await expect(await inLibrary(page)).toHaveCount(1)
