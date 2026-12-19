@@ -1,11 +1,34 @@
-// A chart block (shared/chart-block.ts, already read and checked) as what the drawings take. Pie and funnel draw one
-// series per slice or stage, so each row becomes a series of one value; the others draw one series per column. Colours
-// come from the block's palette and named colours, and a slice called "Other" is always the grey a remainder takes.
-import { CHART_PIE_OTHER_LABEL, type ChartBlock } from '../../shared/chart-block'
-import type { ChartModel, ChartSeries } from './model'
+// A chart block (shared/chart-block.ts, already read and checked) as what the drawings and the table take. Pie and
+// funnel draw one series per slice or stage, so each row becomes a series of one value; the others draw one series per
+// column. Colours come from the block's palette and named colours, and a slice called "Other" is always the grey a
+// remainder takes. The words live here, in the charts' own chunk, so the answer's first load never carries them.
+import { CHART_PIE_OTHER_LABEL, type ChartBlock, type ChartUnit, type ChartXKind } from '../../shared/chart-block'
+import { fmtCount, fmtMonth, fmtMoney, fmtWeekday, moneyOf } from '@/lib/format'
+import { display } from '../state/display'
+import { type ChartModel, type ChartSeries, xTime } from './model'
 import { CHART_OTHER_COLOR, seriesColors } from './palette'
 
-export function modelOfBlock(block: ChartBlock, format: (n: number) => string): ChartModel {
+/**
+ * A value as the axis, tooltip, labels and table show it: money in its currency ("$1,190", "$12.50"), a share ("12.5%")
+ * or a number ("1,314"). A unit word ("orders") isn't repeated on every value: the title says it.
+ */
+export function valueFormat(unit: ChartUnit | undefined): (n: number) => string {
+  const d = display()
+  if (unit?.kind === 'currency') return n => fmtMoney(moneyOf(n, unit.code), d)
+  if (unit?.kind === 'percent') return n => `${fmtCount(n, d)}%`
+  return n => fmtCount(n, d)
+}
+
+/** An x value as the tooltip names it: "Mon, Nov 17", "Nov 2026", or the category as written. */
+export function xText(kind: ChartXKind, x: string): string {
+  if (kind === 'category') return x
+  const d = { timeZone: 'UTC', locale: display().locale }
+  const ms = xTime(kind, x)
+  return kind === 'date' ? fmtWeekday(ms, d) : fmtMonth(ms, d, true)
+}
+
+export function modelOfBlock(block: ChartBlock): ChartModel {
+  const format = valueFormat(block.unit)
   if (block.type === 'pie' || block.type === 'funnel') {
     const isOther = (name: string) => block.type === 'pie' && name === CHART_PIE_OTHER_LABEL
     // The palette's slots go to the named slices in order, so "Other" never takes a colour a real slice could have.

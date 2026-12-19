@@ -15,6 +15,7 @@ import { Pie } from './pie'
 
 export type { ChartModel, ChartSeries } from './model'
 export { modelOfBlock } from './block-model'
+export { ChartTable } from './table'
 
 /** The drawing's height; the legend, when there is one, sits above it. Fixed, so the card never jumps as it draws. */
 export const CHART_HEIGHT = 260

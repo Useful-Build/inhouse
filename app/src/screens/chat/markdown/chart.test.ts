@@ -14,7 +14,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Markdown } from './renderer'
 import { CHART_BODY_PX } from './chart'
 import { chartFileName } from './chart-export'
-import { chartXText, peekChartText } from './chart-text'
+import { peekChartText } from './chart-text'
+import { xText as chartXText } from '../../../charts/block-model'
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean

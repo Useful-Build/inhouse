@@ -12,14 +12,12 @@ import type { ComponentType, ReactNode } from 'react'
 import { chartBlockCsv, readChartBlock } from '../../../../shared/chart-block'
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
-import { fmtChartValue } from '@/lib/format'
 import { saveBlob } from '@/lib/save-file'
-import { display } from '../../../state/display'
 import { Button, Segmented, Window, WindowHeader } from '../../../ui'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { chartFileName, chartPng } from './chart-export'
-import { chartXText, peekChartText } from './chart-text'
+import { peekChartText } from './chart-text'
 import { OpenFenceContext } from './open-fence'
 
 /** The chart's area under the header, legend included: the streaming box and the drawn chart both take it. */
@@ -29,17 +27,17 @@ const WINDOW_BODY_PX = 480
 /** One row of a legend (its buttons at the area's 16px line height, and the gap under it). */
 const LEGEND_PX = 28
 
+// The drawings and the table load together, with the first chart: one chunk, src/charts/.
+const charts = () => import('../../../charts')
 const Drawing = lazy(async () => {
-  const charts = await import('../../../charts')
+  const { default: Chart, modelOfBlock } = await charts()
   function BlockDrawing({ block, height, drawn }: { block: ChartBlock; height: number; drawn: boolean }) {
-    const model = useMemo(() => {
-      const d = display()
-      return charts.modelOfBlock(block, n => fmtChartValue(n, block.unit, d))
-    }, [block])
-    return <charts.default model={model} height={height} drawn={drawn} />
+    const model = useMemo(() => modelOfBlock(block), [block])
+    return <Chart model={model} height={height} drawn={drawn} />
   }
   return { default: BlockDrawing }
 })
+const Table = lazy(async () => ({ default: (await charts()).ChartTable }))
 
 // The blocks drawn in this page, so an answer mounted again (a chat opened again, its notes folded into the steps row)
 // shows its chart in place: the entrance plays once, when a finished chart first draws. Oldest out first.
@@ -155,37 +153,6 @@ function ChartArea({ block, height, drawn }: { block: ChartBlock; height: number
   )
 }
 
-function ChartTable({ block, label }: { block: ChartBlock; label: string }) {
-  const format = useMemo(() => {
-    const d = display()
-    return (n: number) => fmtChartValue(n, block.unit, d)
-  }, [block.unit])
-  return (
-    // Focusable so a keyboard can scroll a long or wide table.
-    <div role="region" aria-label={label} tabIndex={0} data-chart-table className="absolute inset-0 overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <table className="w-full border-collapse text-sm tabular-nums">
-        <thead className="sticky top-0 bg-card">
-          <tr className="border-b border-divider">
-            {[block.xColumn, ...block.columns].map((h, i) => (
-              <th key={i} scope="col" className={cn('px-3 py-2 font-medium whitespace-nowrap text-foreground-3', i === 0 ? 'text-left' : 'text-right')}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row, r) => (
-            <tr key={r} className="border-b border-divider last:border-b-0">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal wrap-anywhere">{chartXText(block.xKind, row.x)}</th>
-              {row.values.map((v, c) => (
-                <td key={c} className={cn('px-3 py-1.5 text-right whitespace-nowrap', v === null && 'text-foreground-3')}>{v === null ? 'No data' : format(v)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 function ChartCard({ block, source, Source }: { block: ChartBlock; source: string; Source: ChartSource }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [code, setCode] = useState(false)
@@ -215,7 +182,7 @@ function ChartCard({ block, source, Source }: { block: ChartBlock; source: strin
         <div data-chart-area className={cn(view === 'table' && 'invisible')}>
           <ChartArea block={block} height={CHART_BODY_PX} drawn={drawn} />
         </div>
-        {view === 'table' && <div data-chart-skip className="absolute inset-x-4 inset-y-0"><ChartTable block={block} label={`${name}, table`} /></div>}
+        {view === 'table' && <div data-chart-skip className="absolute inset-x-4 inset-y-0"><Suspense fallback={null}><Table block={block} label={`${name}, table`} /></Suspense></div>}
       </div>
       <div className={FOOT}>
         {block.source !== undefined && <span data-chart-source className="min-w-0 flex-1 text-xs text-foreground-3 wrap-anywhere"><Source text={block.source} /></span>}

@@ -99,12 +99,14 @@ test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card',
 
   // Enlarge, by keyboard: a window with the chart larger; Escape closes it and focus goes back to Enlarge.
   const enlarge = bar.getByRole('button', { name: 'Enlarge' })
+  // Measured first: the open window hides the rest of the page from the accessibility tree, the log included.
+  const small = (await bar.locator('[data-chart="bar"]').boundingBox())!
   await enlarge.focus()
   await page.keyboard.press('Enter')
   const big = page.getByRole('dialog', { name: BAR })
   await expect(big.locator('[data-chart-enlarged] [data-chart="bar"] svg').first()).toBeVisible()
-  const [small, large] = await Promise.all([bar.locator('[data-chart="bar"]').boundingBox(), big.locator('[data-chart="bar"]').boundingBox()])
-  expect(large!.height).toBeGreaterThan(small!.height)
+  const large = (await big.locator('[data-chart="bar"]').boundingBox())!
+  expect(large.height).toBeGreaterThan(small.height)
   await page.keyboard.press('Escape')
   await expect(big).toHaveCount(0)
   await expect(enlarge).toBeFocused()

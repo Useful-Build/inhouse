@@ -1,9 +1,5 @@
-// The chart card's words that need no React: what a still-open block's header lines have said, and an x value as the
-// chart's tooltip names it (the table's first column).
+// What a still-open chart block's header lines have said so far: the chart card shows them while the block streams.
 import { CHART_MAX_TEXT_LENGTH } from '../../../../shared/chart-block'
-import type { ChartXKind } from '../../../../shared/chart-block'
-import { fmtMonth, fmtWeekday } from '@/lib/format'
-import { display } from '../../../state/display'
 
 /**
  * The header lines a still-open block has finished so far: its title, subtitle and source show while it streams. Only
@@ -22,13 +18,4 @@ export function peekChartText(source: string): { title?: string; subtitle?: stri
     if (key === 'title' || key === 'subtitle' || key === 'source') out[key] = value
   }
   return out
-}
-
-/** An x value as the chart's tooltip names it: "Mon, Nov 17", "Nov 2026", or the category as written. */
-export function chartXText(kind: ChartXKind, x: string): string {
-  if (kind === 'category') return x
-  const [year, month, day] = x.split('-').map(Number)
-  const ms = Date.UTC(year!, month! - 1, day ?? 1)
-  const d = { timeZone: 'UTC', locale: display().locale }
-  return kind === 'date' ? fmtWeekday(ms, d) : fmtMonth(ms, d, true)
 }
