@@ -637,6 +637,56 @@
   --radius-approval-open: var(--app-radius-approval-open);
 }
 
+/* The approval card's answers (screens/chat/CardAnswers.tsx): their motion and the looks that follow where the pointer
+ * or the keyboard is. Numbers from the approved boards (reference/source/card.css). */
+[data-answer] {
+  transition: color .18s ease, opacity .3s ease, transform .16s var(--ease-out), background-color .18s ease;
+  &:active:not(:disabled) { transform: scale(.97); }
+  /* A quiet first answer lines its words up with the card's text. */
+  &:first-child:not([data-primary]) { margin-left: -14px; }
+  &[data-cur] { color: var(--foreground); }
+  &[data-primary][data-cur] { background-color: var(--app-primary-hover); }
+}
+/* The tint marks the quiet answer you're on: it leaves toward where you went and arrives from where you came, 70ms later. */
+[data-answer-tint] {
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--app-answer-tint);
+  clip-path: inset(0 100% 0 0 round 10px); transition: clip-path .2s cubic-bezier(.5, 0, .75, 0);
+  [data-from-end] > & { clip-path: inset(0 0 0 100% round 10px); }
+  [data-cur] > & { clip-path: inset(0 0 0 0 round 10px); transition: clip-path .32s var(--ease-out) 70ms; }
+}
+/* The main answer's chevron grows a stem and leans 3px when you're on it, and stays so while it goes out. */
+[data-answer-arrow] { position: relative; width: 14px; height: 14px; flex: none; margin-right: -3px; }
+[data-answer-stem] {
+  position: absolute; left: 1px; top: 50%; width: 11px; height: 1.6px; margin-top: -.8px; border-radius: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: left; transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: scaleX(1); }
+}
+[data-answer-head] {
+  position: absolute; left: 1.5px; top: 50%; width: 6.5px; height: 6.5px; margin-top: -3.25px;
+  border-top: 1.6px solid currentColor; border-right: 1.6px solid currentColor; border-radius: 0 1.5px 0 0;
+  transform: rotate(45deg); transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: translateX(3px) rotate(45deg); }
+}
+/* Once pressed the pressed answer stays and the others step back; a card not read yet holds every answer at .5. */
+[data-answers][data-busy] [data-answer]:not([data-pressed]), [data-answers][data-going] [data-answer]:not([data-pressed]) { opacity: .3; }
+[data-answers][data-busy] [data-answer][data-pressed] { opacity: .6; }
+[data-answers][data-unread] [data-answer] { opacity: .5; }
+/* One sentence under the answers: the old one goes first and fast, the new one follows 60ms later, so two never overlap. */
+[data-answer-captions] {
+  max-height: 80px; overflow: hidden; transition: max-height .4s var(--app-ease-drawer), margin .4s var(--app-ease-drawer), opacity .2s ease;
+  /* While the card goes out the caption steps aside: the outcome line says what is happening. */
+  &[data-going] { max-height: 0; min-height: 0; margin-top: 0; opacity: 0; }
+}
+[data-caption-line] {
+  grid-area: 1 / 1; opacity: 0; filter: blur(3px); transform: translateY(2px); transition: opacity .1s ease, filter .12s ease, transform .12s ease;
+  &[data-on] { opacity: 1; filter: none; transform: none; transition: opacity .2s ease 60ms, filter .24s ease 60ms, transform .24s var(--ease-out) 60ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-answer], [data-answer-tint], [data-answer-stem], [data-answer-head], [data-answer-captions], [data-caption-line]) {
+    transition-duration: 1ms !important; transition-delay: 0s !important;
+  }
+}
+
 /* The opening composer (Today and a blank New Task on a computer, Composer.tsx `flex`) and the slab card face that Today's
  * ring cards and New Task's cards share (src/ui `CardFace`). Numbers from the approved boards. */
 :root {

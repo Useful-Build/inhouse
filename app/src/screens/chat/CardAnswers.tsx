@@ -1,0 +1,108 @@
+// An approval's answers (the approval card redesign, spec 4): the one main answer as a solid ink button with a small
+// arrow, the others quiet, with a soft tint that follows the pointer and the keyboard between them, and one caption under
+// them that says what the answer you're on does. The card (AskCard), its side panel (CardSheet) and a batch's full list
+// (BatchSheet) draw the same answers. Which answers show, and what pressing one sends, is the caller's: this draws them.
+// The looks and their motion are in index.css (`[data-answers]`), keyed on the data attributes set here.
+import { useEffect, useId, useRef, useState } from 'react'
+import type { HTMLAttributes, MouseEvent } from 'react'
+import type { ActionCard } from '../../agent/types'
+import { cn } from '@/lib/utils'
+import { alwaysCoversOf, captionOf } from './ask-card'
+import type { Answer, CardButton } from './ask-card'
+
+/** Leaving an answer only counts after this long, so moving across the row goes straight from one to the next. */
+const LEAVE_GRACE_MS = 60
+
+export interface CardAnswersProps {
+  /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). */
+  card: ActionCard
+  answers: readonly Answer[]
+  /** Where the row sits: on the card (16px under what's above it, `data-card-actions`) or at a panel's foot (`data-sheet-actions`). */
+  place: 'card' | 'sheet'
+  /** A press is out: the pressed answer stays at .6, the others step back to .3, and none takes a press. */
+  busy: boolean
+  /** The card is drawn from what this tab saw last and not read yet: every answer at .5, none takes a press. */
+  unread?: boolean
+  /** The card left waiting (and needs no check): every answer it still draws is disabled, from the keyboard too. */
+  kept: boolean
+  /** The answer pressed here, held while `busy`, or kept with its arrow out while the card goes out (`going`). */
+  pressed: string | null
+  /** The card goes out after a press here: the pressed answer stays, the others step back and the caption steps aside. */
+  going?: boolean
+  onPress: (a: Answer, e: MouseEvent<HTMLButtonElement>) => void
+  /** Where a press begins, so an answer names the words that were on screen then (AskCard's `pressStart`). */
+  pressStart?: (key: string) => HTMLAttributes<HTMLButtonElement>
+  /** An answer's accessible name when its words alone don't say enough (the tool's level, Withdraw and the checks). */
+  labelOf?: (a: Answer) => string | undefined
+}
+
+export function CardAnswers({ card, answers, place, busy, unread = false, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+  const coversId = useId()
+  // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
+  // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
+  const [on, setOn] = useState<{ cur: string | null; was: string | null }>({ cur: null, was: null })
+  const leave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (leave.current) clearTimeout(leave.current) }, [])
+  const enter = (key: string) => {
+    if (leave.current) clearTimeout(leave.current)
+    setOn(o => (o.cur === key ? o : { cur: key, was: o.cur ?? key }))
+  }
+  const away = () => {
+    if (leave.current) clearTimeout(leave.current)
+    leave.current = setTimeout(() => setOn(o => (o.cur === null ? o : { cur: null, was: o.cur })), LEAVE_GRACE_MS)
+  }
+
+  const held = busy || unread || going
+  const keys = answers.map(a => a.key)
+  // Pressed here: the pressed answer is the one marked; otherwise the one the pointer or keyboard is on.
+  const cur = going || busy ? pressed : unread ? null : on.cur
+  const was = unread ? null : on.was
+  const step = keys.indexOf(cur ?? '') - keys.indexOf(was ?? cur ?? '')
+  const covers = alwaysCoversOf(card, answers.filter((a): a is CardButton => a.kind !== 'list'))
+  const main = answers.find(a => a.primary) ?? answers[0]
+  // With nothing hovered the caption explains Always allow when it's offered (its covers line), else the main answer.
+  const shown = !unread && on.cur !== null ? on.cur : covers !== null ? 'always' : main?.key
+  return (
+    <>
+      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-unread={unread || undefined}
+        data-going={going || undefined} {...(place === 'card' ? { 'data-card-actions': '' } : { 'data-sheet-actions': '' })}>
+        {answers.map(a => {
+          const isCur = a.key === cur
+          // The tint grows from the side you came from, and the one you left shrinks toward the side you went.
+          const fromEnd = (isCur && step < 0) || (a.key === was && !isCur && step > 0)
+          const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === on.cur)
+          return (
+            <button key={a.key} type="button" disabled={held || kept} data-answer data-primary={a.primary || undefined}
+              data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
+              data-pressed={((going || busy) && a.key === pressed) || undefined}
+              className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
+                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer')}
+              {...pressStart?.(a.key)}
+              onPointerEnter={() => enter(a.key)} onPointerLeave={away}
+              onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
+              onClick={e => onPress(a, e)}
+              aria-label={labelOf?.(a)} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
+              {!a.primary && <span aria-hidden="true" data-answer-tint />}
+              {a.label}
+              {a.primary && <span aria-hidden="true" data-answer-arrow><span data-answer-stem /><span data-answer-head /></span>}
+            </button>
+          )
+        })}
+      </div>
+      {/* Visual help, one sentence for the answer you're on: only Always allow's covers line is read, as its description. */}
+      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty text-muted-foreground" data-answer-captions
+        data-going={going || undefined}>
+        {answers.map(a => {
+          const c = captionOf(card, a.key)
+          const isOn = a.key === shown
+          return (
+            <span key={a.key} id={a.key === 'always' && covers !== null ? coversId : undefined} data-caption-line
+              data-on={isOn || undefined} data-card-caption={isOn ? '' : undefined}>
+              {c.lead && <b className="font-semibold text-foreground-3">{c.lead}</b>}{c.text}
+            </span>
+          )
+        })}
+      </p>
+    </>
+  )
+}

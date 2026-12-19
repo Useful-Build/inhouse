@@ -21,9 +21,10 @@ import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
+import { answerable, buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
+import { CardAnswers } from './CardAnswers'
 import { detailWords } from './item-detail'
 import { CARD_SHEET } from './ask-look'
 
@@ -81,6 +82,8 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
   const [read, setRead] = useState<Read>(START)
   const [query, setQuery] = useState('')
   const [atEnd, setAtEnd] = useState(false)
+  // The answer pressed here: held at .6 while its press is out.
+  const [pressed, setPressed] = useState<string | null>(null)
   const onSaw = useRef(onSawTip)
   useEffect(() => { onSaw.current = onSawTip })
   const gen = useRef(0)
@@ -206,11 +209,9 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           {past > 0 && waiting && <p className="m-0 mb-3 text-sm text-muted-foreground" data-more-arrived>{moreArrivedText(past)}</p>}
           {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
           {answers.length > 0 && (
-            <div data-sheet-actions className="flex gap-2">
-              {answers.map(b => (
-                <Button key={b.key} size="lg" variant={b.primary ? 'primary' : 'outline'} className={cn(b.primary && 'flex-1', tap)} disabled={busy} onClick={() => onAnswer(b)}>{b.label}</Button>
-              ))}
-            </div>
+            // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
+            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} kept={!answerable(card)} pressed={pressed}
+              onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); setPressed(b.key); onAnswer(b) }} />
           )}
         </div>}
       </SheetContent>
