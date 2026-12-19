@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { LibraryFile } from '../../agent'
+import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
 import { GalleryCard } from './GalleryCard'
 import { PageFrame } from './Previews'
 
@@ -25,6 +26,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const loader = () => host.querySelector('[data-preview-loading]')
@@ -59,7 +61,7 @@ describe('an HTML preview', () => {
 })
 
 describe('an HTML gallery card', () => {
-  test('asks for its page once, through its frame, and keeps that frame when the list is read again', () => {
+  const stubObservers = () => {
     vi.stubGlobal('ResizeObserver', class {
       private readonly cb: ResizeObserverCallback
       constructor(cb: ResizeObserverCallback) { this.cb = cb }
@@ -72,17 +74,22 @@ describe('an HTML gallery card', () => {
       observe(el: Element) { this.cb([{ target: el, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
       disconnect() {}
     })
+  }
+  const fileAt = (id: string) => ({
+    id, rev: 1, name: `${id}.html`, type: 'HTML', size: '2 KB', at: 0, from: 'You', frame: `/api/library/${id}/preview`,
+  }) as unknown as LibraryFile
+  const renderCards = (list: LibraryFile[]) => act(() => root.render(createElement(TooltipProvider, null,
+    list.map(f => createElement(GalleryCard, { key: f.id, file: f, selecting: false, on: false, onClick: () => {}, menu: null })))))
+  const frames = () => [...host.querySelectorAll('iframe')]
+  // The HTML type's icon, as IconFace draws it.
+  const htmlIcon = () => [...host.querySelectorAll('span')].some(el => el.textContent === 'web_asset')
+
+  test('asks for its page once, through its frame, and keeps that frame when the list is read again', () => {
+    stubObservers()
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
-    const fileAt = (id: string) => ({
-      id, rev: 1, name: `${id}.html`, type: 'HTML', size: '2 KB', at: 0, from: 'You', frame: `/api/library/${id}/preview`,
-    }) as unknown as LibraryFile
-    const files = [fileAt('page-a'), fileAt('page-b')]
-    const renderCards = (list: LibraryFile[]) => act(() => root.render(createElement(TooltipProvider, null,
-      list.map(f => createElement(GalleryCard, { key: f.id, file: f, selecting: false, on: false, onClick: () => {}, menu: null })))))
-    const frames = () => [...host.querySelectorAll('iframe')]
 
-    renderCards(files)
+    renderCards([fileAt('page-a'), fileAt('page-b')])
     const first = frames()
     expect(first.map(f => f.getAttribute('src'))).toEqual(['/api/library/page-a/preview', '/api/library/page-b/preview'])
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -93,5 +100,55 @@ describe('an HTML gallery card', () => {
     expect(again.every((f, i) => f === first[i])).toBe(true)
     expect(again.map(f => f.getAttribute('src'))).toEqual(['/api/library/page-a/preview', '/api/library/page-b/preview'])
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('shows the HTML type\'s icon face when its frame never loads by the deadline', () => {
+    vi.useFakeTimers()
+    stubObservers()
+    vi.stubGlobal('fetch', vi.fn())
+    renderCards([fileAt('page-a')])
+    expect(frames()).toHaveLength(1)
+    expect(loader()).not.toBeNull()
+    expect(htmlIcon()).toBe(false)
+
+    act(() => { vi.advanceTimersByTime(PANEL_READ_DEADLINE_MS - 1) })
+    expect(frames()).toHaveLength(1)
+    expect(loader()).not.toBeNull()
+
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(frames()).toHaveLength(0)
+    expect(loader()).toBeNull()
+    expect(htmlIcon()).toBe(true)
+  })
+
+  test('keeps its miniature when its frame loads in time', () => {
+    vi.useFakeTimers()
+    stubObservers()
+    vi.stubGlobal('fetch', vi.fn())
+    renderCards([fileAt('page-a')])
+    const frame = frames()[0]
+    expect(frame).toBeDefined()
+
+    act(() => { frame!.dispatchEvent(new Event('load')) })
+    expect(loader()).toBeNull()
+    expect(frame!.classList.contains('invisible')).toBe(false)
+
+    act(() => { vi.advanceTimersByTime(PANEL_READ_DEADLINE_MS) })
+    expect(frames()[0]).toBe(frame)
+    expect(htmlIcon()).toBe(false)
+  })
+
+  test('shows the HTML type\'s icon face when its frame reports an error', () => {
+    vi.useFakeTimers()
+    stubObservers()
+    vi.stubGlobal('fetch', vi.fn())
+    renderCards([fileAt('page-a')])
+    const frame = frames()[0]
+    expect(frame).toBeDefined()
+
+    act(() => { frame!.dispatchEvent(new Event('error')) })
+    expect(frames()).toHaveLength(0)
+    expect(loader()).toBeNull()
+    expect(htmlIcon()).toBe(true)
   })
 })
