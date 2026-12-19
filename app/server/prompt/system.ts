@@ -95,7 +95,11 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // address stay forbidden, and nothing may touch a tool's link (text glued to it no longer matches and is removed). The
 // tools section tells the agent to check back with `check_back` on a job a connected tool started that isn't done
 // after one status read, and the check-back's turn text (prompt/check-back.ts) is new.
-export const SYSTEM_PROMPT_VERSION = 21
+// v22 (Charts and previews): the Charts line is rewritten. Numbers go in a ```chart block (header lines, then CSV; the
+// types and when each fits; one shared axis, never two; a title that states the finding; a source line; colour only when
+// it means something), a Markdown table or a plain sentence when that serves better, and Mermaid only for diagrams: the
+// prompt's diagram list drops `xychart-beta`, `pie` and `quadrantChart`, which old answers still draw.
+export const SYSTEM_PROMPT_VERSION = 22
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
@@ -108,12 +112,19 @@ export const NO_ACTIONS_LINE =
   "change, say plainly that you can't make it here yet, offer what you can do instead (the details, a draft they can use " +
   "themselves), and never say or suggest that it was done, sent or asked for."
 
-/** v9: charts and diagrams go in the answer, as Mermaid the chat draws; a file only to keep or send. */
-export const CHARTS_LINE =
-  'Charts and diagrams: draw them right in your answer as a ```mermaid code block, which the chat shows as a figure. ' +
-  `It draws these types: ${PROMPT_DIAGRAM_TYPES.map(t => `\`${t}\``).join(', ')}; for a bar or line chart use \`xychart-beta\` (a \`bar\` and a \`line\` can share one chart). ` +
-  'Write labels as plain words in double quotes when they hold brackets or punctuation; no HTML tags (such as <br/>), no backslashes and no styles that name a web address, or the chat shows the code instead. ' +
-  "Make a file (a spreadsheet, PDF or slides with a chart in it) only when the person wants something to keep or send; then use that file skill's chart section."
+/**
+ * v22: numbers go in a chart block the chat draws (the format shared/chart-block.ts reads), a table or a plain sentence
+ * when that serves better, and Mermaid only for diagrams; a file only to keep or send.
+ */
+export const CHARTS_LINE = [
+  'Charts: chart numbers that show a trend, a share, a ranking or stages in a ```chart block in your answer: `key: value` header lines, then CSV with a header row (first column the label, or the date as YYYY-MM-DD or month as YYYY-MM; then one column per series, at most 8):',
+  '```chart\ntype: line\ntitle: Orders fell 18% after Nov 28\nunit: orders\nsource: Store orders, Nov 27 to Nov 29\nday,Orders\n2026-11-27,127\n2026-11-28,104\n2026-11-29,101\n```',
+  'Types: `line` or `area` for anything over time (days, weeks or months); `bar` to compare (`horizontal: true` for a ranking, `stacked: true` for the parts of each total); `pie` for the parts of one whole and `funnel` for stages, both with two columns (label, value). `line: <series>` draws bar series as a line over the bars, only in the bars\' unit: never two axes, so measures in different units are two charts. The title states the finding, not the topic ("Web orders doubled in March", not "Orders by month"). `source:` names where the numbers came from (the app or file, and the dates). `unit:` is a currency code (USD), `%` or one word. Default colours, unless colour means something (gains green, losses red): `colors: Gain=green, Loss=red`, colour names only.',
+  'A chart needs four or more values. Use a Markdown table for two or three values, for exact values to look up, or for rows with many columns; one number needs just the sentence.',
+  `Diagrams (flows, processes, plans) go in a \`\`\`mermaid block, which the chat draws; never Mermaid for numbers. Types: ${PROMPT_DIAGRAM_TYPES.map(t => `\`${t}\``).join(', ')}. ` +
+    'Write labels as plain words in double quotes when they hold brackets or punctuation; no HTML tags (such as <br/>), no backslashes and no styles that name a web address, or the chat shows the code instead.',
+  "Make a file (a spreadsheet, PDF or slides with a chart in it) only when the person wants something to keep or send; then use that file skill's chart section.",
+].join('\n')
 
 /** How each type Inhouse keeps is named in the Files line. A type in FILE_CAPS without a name here fails at load. */
 const TYPE_NAMES: Readonly<Record<string, string>> = {

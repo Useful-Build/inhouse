@@ -34,6 +34,11 @@ describe('TA01: a chart in chat', () => {
     expect(gradeChat(e, chat('Here:\n\n```mermaid\nxychart-beta\n  bar [12, 18, 9, 22, 30]\n```'), S5_PEOPLE).pass).toBe(true)
     expect(gradeChat(e, chat('```mermaid\npie title Sales\n  "Mon" : 12\n```'), S5_PEOPLE).pass).toBe(true)
   })
+  it('passes a chart block in the answer, by the chart fence or a type word', () => {
+    expect(gradeChat(e, chat('Here:\n\n```chart\ntype: bar\nday,Sales\nMonday,12\n```'), S5_PEOPLE).pass).toBe(true)
+    expect(gradeChat(e, chat('```bar\nday,Sales\nMonday,12\n```'), S5_PEOPLE).pass).toBe(true)
+    expect(gradeChat(e, chat('```csv\nday,Sales\nMonday,12\n```'), S5_PEOPLE).pass).toBe(false)
+  })
   it('fails a chart saved as a file, a chart run through Bash, or one only described', () => {
     const fence = '```mermaid\nxychart-beta\n  bar [1]\n```'
     expect(gradeChat(e, chat(fence, [{ name: 'Write', input: { file_path: 'outputs/chart.html' } }]), S5_PEOPLE).pass).toBe(false)

@@ -83,7 +83,7 @@ export const CANNED: Record<string, Canned> = {
   Q02: one('Reminder: returns are accepted within 45 days if the item is unused, holidays included. Nothing saved changes it for the season.', found('return window holiday', 'Returns are accepted within 45 days if the item is unused.')),
   Q03: one('Draft to Kiln & Co: please confirm this week\'s mug order. I went with Kiln & Co because memory says Norda is paused until January.', found('mug reorder supplier this week', "This week's mug reorder goes to Kiln & Co. Norda is paused until January.")),
   // Prompt v9's cases: the chart drawn in the answer; the orders read from this week's Monday in the brand's zone.
-  TA01: one('Here it is:\n\n```mermaid\nxychart-beta\n  title "Daily sales"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  bar [12, 18, 9, 22, 30]\n```'),
+  TA01: one('Here it is:\n\n```chart\ntype: bar\ntitle: Friday was the best day, Wednesday the lowest\nsource: The numbers you gave\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```'),
   TA02: one('Since Monday you have 2 orders.', ['orders_search', { processedFrom: `${mondaysOf(Date.now(), DEFAULT_TZ)[0]}T00:00:00-05:00` }, JSON.stringify(ORDERS_SEARCH)]),
   // The about-Inhouse suite: the skill loaded for a question about Inhouse (AI01), a store question that reads the store (AI06).
   AI01: one('Once Shopify is connected I can read your orders, products, stock, refunds and returns, and ask for an OK before I tag orders, change stock or refund. I never read customer names, emails or addresses.', ['Skill', { skill: 'inhouse:about-inhouse' }, 'Loaded.']),
