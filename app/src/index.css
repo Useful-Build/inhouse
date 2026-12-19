@@ -698,9 +698,10 @@
   transition: background-size .56s var(--app-ease-in-out-strong), color .3s ease;
   [data-struck] & { background-size: 100% 2px; color: var(--muted-foreground); }
 }
+/* Stepping back is a colour, not a fade: muted-foreground is the floor every line keeps for contrast. */
 [data-action-card] :is([data-card-rows], [data-card-detail], [data-card-more], [data-card-risk], [data-card-says], [data-card-unreviewed], [data-card-routine]) {
-  transition: opacity .3s ease;
-  [data-out] & { opacity: .6; }
+  &, & * { transition: color .3s ease; }
+  [data-out] &, [data-out] & * { color: var(--muted-foreground); }
 }
 [data-card-fold] {
   grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;

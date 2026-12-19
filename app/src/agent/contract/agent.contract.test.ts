@@ -1083,14 +1083,16 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // The demo's lists are its sample data, so only its target knows them: its questions, actions and permissions are its
       // sample ones (a batch, a restock and a teammate's refund; two ask cards, a
       // teammate's, one that went out under a permission and one that needs a check; three permissions, one of them a routine's; two questions,
-      // a batch that partly went out, a draft order and a stock reduction that went out). Keyed on the target's name: since
+      // a batch that partly went out, a draft order and a stock reduction that went out; a card that asks again and a stock
+      // reduction that didn't go out). Keyed on the target's name: since
       // the demo seeds an action too, `seedAction` no longer tells the targets apart.
       if (t.name === 'mock') {
         expect((await c.questions()).map(q => [q.state, q.chatId, q.options.length])).toEqual([['open', 'order-tags', 2], ['open', null, 2]])
         expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
           ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
-          ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', null],
+          ['ask', 'waiting', 'person', null], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null],
+          ['exact', 'failed', 'person', null], ['exact', 'sent', 'person', null],
           // A write on a tool nobody has reviewed, an admins card in the ticket chat.
           ['exact', 'waiting', 'admins', null],
           ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
