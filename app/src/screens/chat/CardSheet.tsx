@@ -5,7 +5,7 @@
 import { useId, useRef } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { ActionCard } from '../../agent/types'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
 import { Button, IconButton } from '../../ui'
 import { TAP } from '../../ui/fields'

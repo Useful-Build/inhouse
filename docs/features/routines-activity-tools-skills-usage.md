@@ -240,7 +240,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
             can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
             loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
-            above the routine sheet, and Escape, Close or a click outside closes only the picture and returns focus to
+            above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
+            shape), and Escape, Close or a click outside closes only the picture and returns focus to
             its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
             shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
@@ -258,7 +259,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer with focus back on Enlarge, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order, each scrim one below its layer, and the sheet and the
+            media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed

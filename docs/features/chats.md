@@ -456,7 +456,10 @@ Chat: what the agent made (S-50, S-51)
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
             picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
-            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order and the media viewer on its own layer over a sheet or a
+            window),
             server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
