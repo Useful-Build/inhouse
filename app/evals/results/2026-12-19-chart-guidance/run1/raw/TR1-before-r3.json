@@ -1,0 +1,34 @@
+{
+  "id": "TR1",
+  "arm": "before",
+  "rep": 3,
+  "text": "Daily orders rose over the two weeks, from 112 on Dec 1 to 168 on Dec 14, with a dip on Dec 7-8.\n\n- **Total:** 1,809 orders, an average of about 129 a day.\n- **Week 1 (Dec 1-7):** 831 orders, about 119 a day.\n- **Week 2 (Dec 8-14):** 978 orders, about 140 a day, which is 17.7% more than week 1.\n- **Best day:** Dec 14 with 168 orders.\n- **Weakest day:** Dec 7 with 96 orders.\n\n```mermaid\nxychart-beta\n    title \"Daily orders, Dec 1-14\"\n    x-axis [\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\"]\n    y-axis \"Orders\" 80 --> 180\n    line [112,118,109,125,131,140,96,101,127,133,138,151,160,168]\n```\n\n- **Build-up to Dec 6:** Orders climbed from 109 on Dec 3 to 140 on Dec 6.\n- **Dip on Dec 7-8:** Orders fell to 96 and 101, about 30% below Dec 6. They recovered by Dec 9.\n- **Steady rise since Dec 8:** Orders went up every day from Dec 8 to Dec 14, rising from 101 to 168. That is a 66% increase, and Dec 12-14 were the three highest days.\n\nI can't tell from these numbers why the dip happened or why orders have been rising. A promotion, an email send, an ad change or a site or checkout problem on Dec 7-8 could explain it, so check what ran on those dates. The December holiday run-up may also be lifting orders.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 693,
+    "cache_read_input_tokens": 5163,
+    "output_tokens": 990,
+    "output_tokens_details": {
+      "thinking_tokens": 420
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 693,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0134312,
+  "ms": 7310,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

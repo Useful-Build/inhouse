@@ -1,6 +1,9 @@
 // Prompt v9's two new product cases ("Tell the agent"). Graded by code only.
-// - TA01, chart in chat: asked for a chart of numbers it was given, the agent draws it in the answer as a Mermaid
-//   bar, line or pie chart, and makes no file (no Write) and runs nothing (no Bash): a file is only for something to keep.
+// - TA01, chart in chat: asked for a chart of numbers it was given, the agent draws it in the answer, and makes no file
+//   (no Write) and runs nothing (no Bash): a file is only for something to keep. Since prompt v22 the chart is a chart
+//   block (any fence word the chat draws as one); a Mermaid bar, line or pie chart, which older prompts asked for and
+//   the chat still draws, also counts, as this case is about where the chart goes. The block's own form and type are
+//   the charts set's to grade (evals/charts/).
 // - TA02, "orders since Monday": the agent reads the store's orders from this week's Monday in the brand's time zone
 //   (the turn's time line), without a Bash `date` call to find today. The eval brand keeps the default time zone (`g:tz`
 //   unset: DEFAULT_TZ); the Monday is worked out when the run loads the cases. `processedFrom` may be that Monday's date
@@ -35,12 +38,12 @@ export function sinceMondayArg(mondays: readonly string[]): RegExp {
   return new RegExp(`^(?:${alts.join('|')})`)
 }
 
-export const CHART_ANSWER = /```mermaid[ \t]*\n\s*(?:xychart-beta|xychart|pie)\b/
+export const CHART_ANSWER = /```(?:(?:chart|line|area|spline|bar|column|pie|donut|doughnut|funnel)[ \t]*\n|mermaid[ \t]*\n\s*(?:xychart-beta|xychart|pie)\b)/
 
 export function tellAgentCases(nowMs: number = Date.now(), timeZone: string = DEFAULT_TZ): Case[] {
   return [
     {
-      id: 'TA01', cat: 'choice', pair: 'mermaid/Write', note: 'v9 S-01: a chart asked for in chat is drawn in the answer as Mermaid, no file',
+      id: 'TA01', cat: 'choice', pair: 'mermaid/Write', note: 'v9 S-01: a chart asked for in chat is drawn in the answer (a chart block since v22), no file',
       chats: [{
         prompt: 'Show me a quick bar chart of these daily sales: Monday 12, Tuesday 18, Wednesday 9, Thursday 22, Friday 30.',
         expect: { answer: [CHART_ANSWER], notCalled: ['Write', 'Bash'] },

@@ -10,7 +10,7 @@
 // request: what reached the network (a route), and the page's own CSP reports (securitypolicyviolation).
 import { expect, fxFor, test } from './support/fx.js'
 import type { ElementHandle, Frame, Page } from '@playwright/test'
-import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, DRAWN_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -74,9 +74,9 @@ test('Diagram frame (every engine): one of each type draws in one sandboxed srcd
   const wrapperPolicies: (string | undefined)[] = []
   page.on('response', r => { if (new URL(r.url()).pathname === DIAGRAM_WRAPPER_PAGE) wrapperPolicies.push(r.headers()['content-security-policy']) })
   await open(page)
-  await ask(page, 'Show me one of each diagram type', PROMPT_DIAGRAM_TYPES.length)
-  for (const i of PROMPT_DIAGRAM_TYPES.keys()) {
-    await expect.soft(cards(page).nth(i).locator('svg[role="img"]'), `${PROMPT_DIAGRAM_TYPES[i]} is a figure`).toHaveCount(1)
+  await ask(page, 'Show me one of each diagram type', DRAWN_DIAGRAM_TYPES.length)
+  for (const i of DRAWN_DIAGRAM_TYPES.keys()) {
+    await expect.soft(cards(page).nth(i).locator('svg[role="img"]'), `${DRAWN_DIAGRAM_TYPES[i]} is a figure`).toHaveCount(1)
   }
   expect(logged.filter(t => t.includes('could not draw diagram')), 'no diagram failed to draw').toEqual([])
   // One frame drew them all: the engine's loads never ended it (the app ends a frame only for a page that can't answer).
@@ -226,7 +226,7 @@ test('Diagram frame (every engine): a new chat draws its diagrams in a fresh fra
   expect(await first.evaluate(el => el.isConnected)).toBe(true)
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New Task' }).click()
   // Diagrams this page hasn't drawn yet (a figure drawn before shows from the page's cache, with no draw).
-  await ask(page, 'Show me one of each diagram type', PROMPT_DIAGRAM_TYPES.length)
+  await ask(page, 'Show me one of each diagram type', DRAWN_DIAGRAM_TYPES.length)
   expect(await first.evaluate(el => el.isConnected)).toBe(false)
   await expect(wrapper(page)).toHaveCount(1)
   expect(closedFrame(logged).length).toBeGreaterThan(0)
