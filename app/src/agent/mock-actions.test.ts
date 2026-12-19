@@ -344,6 +344,10 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     const card = byTitle(a, WHOLESALE)
     const always = a.answer(card.id, card.rev, 'always')
     const made = a.permissions().find(p => p.id === always.permissionId)!
+    // Its going out is told as a change (as action.updated); the removal after it tells none.
+    expect(a.get(card.id)).toMatchObject({ state: 'sent' })
+    expect(changed).toEqual([{ actionId: card.id, rev: a.get(card.id).rev }])
+    changed.length = 0
     a.removePermission(made.id, made.rev)
     expect(a.get(card.id)).toMatchObject({ state: 'sent' })
     expect(a.permissions().some(p => p.id === made.id)).toBe(false)
@@ -449,7 +453,8 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     pause(true)
     a.pause()
     expect(a.get(post.id).state).toBe('sent')
-    expect(changed).toEqual([])
+    // Only its going out is told (as action.updated): the pause sends nothing back.
+    expect(changed).toEqual([{ actionId: post.id, rev: a.get(post.id).rev }])
     expect(sentBack).toEqual([])
     const card = byTitle(a, WHOLESALE)
     expect(refused(() => a.answer(card.id, card.rev, 'once'))).toMatchObject({ code: 'conflict', reason: 'paused' })
