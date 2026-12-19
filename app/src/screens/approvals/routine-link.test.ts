@@ -19,7 +19,7 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => {} }))
-vi.mock('../chat/card-fold', () => ({ noteAction: () => undefined, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined }))
+vi.mock('../chat/card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined }))
 vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => {} }) }))
 vi.mock('../routine-route', () => ({ goRoutine: fake.goRoutine }))
 const { setNow, setBrandZone } = await import('../../state/display')

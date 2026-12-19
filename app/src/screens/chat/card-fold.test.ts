@@ -84,6 +84,30 @@ describe('cardFoldOf', () => {
     expect(cardFoldOf(part)).toMatchObject({ card: { state: 'sent' } })
   })
 
+  it('a card that settles while shown stays for the fold beat, then folds; one first read settled folds at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      noteShownAction(card('sent', 2))
+      expect(cardFoldOf(part)).toBeNull()
+      // Told again mid-beat (a re-read of the same card): the beat isn't started over.
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 100)
+      noteShownAction(card('sent', 2))
+      vi.advanceTimersByTime(100)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+      // Never seen open here: no beat to show, so it folds on the card's first word.
+      const fresh = await load()
+      vi.spyOn(fresh.agent, 'action').mockReturnValue(new Promise(() => {}))
+      fresh.noteShownAction(card('denied', 3))
+      expect(fresh.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a question folds once it is answered, and one that can\'t be read stays as its card', async () => {
     const { agent, cardFoldOf, noteQuestion } = await load()
     vi.spyOn(agent, 'settledQuestion').mockResolvedValue(null)

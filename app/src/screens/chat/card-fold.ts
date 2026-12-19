@@ -191,6 +191,37 @@ export function noteAction(card: ActionCard): void {
 }
 
 /**
+ * How long a card that settled while the person watched it (their press, or an answer landing while it showed) stays in the
+ * thread before it folds into the steps row: long enough for its last words to arrive and be read, the boards' fold beat.
+ */
+export const SHOWN_SETTLE_MS = 1500
+const folding = new Map<string, ReturnType<typeof setTimeout>>()
+
+/**
+ * An action's card as its card in the thread read it (AskCard's every newer card). One that was open here and settled now
+ * stays open for `SHOWN_SETTLE_MS`, then folds, unless a newer card or read came meanwhile; any other folds or stays at once.
+ */
+export function noteShownAction(card: ActionCard): void {
+  const key = keyOf('a', card.id)
+  const was = known.get(key)
+  // The same settled card told again while it holds (a re-read): its beat runs on as it started.
+  if (was?.at === 'open' && folding.has(key) && was.card?.rev === card.rev) return
+  if (was?.at !== 'open' || staysOf(card) || card.rev < (revs.get(key) ?? 0)) {
+    noteAction(card)
+    return
+  }
+  revs.set(key, card.rev)
+  const mine = ++n
+  reads.set(key, mine)
+  set(key, { at: 'open', card })
+  clearTimeout(folding.get(key))
+  folding.set(key, setTimeout(() => {
+    folding.delete(key)
+    if (reads.get(key) === mine) set(key, actionKnown(card))
+  }, SHOWN_SETTLE_MS))
+}
+
+/**
  * The cards a chat's page carried (route 24 `cards`), read with it: known before the thread draws the page, so each card
  * shows in its first frame, folded or open. A question the page asks that `cards` holds no settled read of is open. A
  * page from a server before `cards` (none) leaves each card to read itself. `leftAt`: when the page's read left (epoch

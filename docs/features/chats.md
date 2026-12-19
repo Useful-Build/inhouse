@@ -323,7 +323,9 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
             where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
-            said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
+            said no to, taken back, withdrawn) it leaves the thread, live or ended (an approval that settles while
+            shown, by a press here or an answer landing, first stays 1.5 s so its last words show; one read already
+            settled leaves at once), and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
@@ -350,7 +352,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
-            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat, a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
             landed dropped once a change is heard; a page's carried cards known before any read, an older one never
             replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
