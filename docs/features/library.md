@@ -25,7 +25,8 @@ Library: gallery cards
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
-            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
+            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
+            for its page once, with no separate status read),
             a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
             with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
             time across the page, read once per card (the list read again doesn't cut a read on its way and start it over) and kept for the visit, the drawn page handed to the card as a data:image/png picture
@@ -38,6 +39,8 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+            src/screens/library/Previews.test.ts (an HTML card asks for its page once, through its frame, and a list
+            read again keeps the same frame),
             src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
             again keeps the card's one fetch),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
@@ -47,7 +50,7 @@ Library: gallery cards
             cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
             sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
             tile has no assertion of its own (the visual baselines show it only if a run focuses a card); an HTML miniature that can't load
-            shows the viewer's "Couldn't load" words drawn tiny; Word text isn't extracted (the fallback sheet)
+            keeps its loading look (it skips the status read so the page is asked for once); Word text isn't extracted (the fallback sheet)
 
 Library: viewer
   Path:     Library -> open a file
@@ -109,7 +112,7 @@ Library: HTML and SVG files (S-20)
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
             demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way (the demo's sample
             pages are kept in the preview's form, under the same headers)
-  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
+  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads; a gallery miniature asks for its page once),
             e2e/real/html-preview-sandbox.spec.ts (storage in memory, a confirm() that shows no dialog, a fetch to a listed CDN blocked;
             and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
