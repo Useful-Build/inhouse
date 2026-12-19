@@ -106,6 +106,14 @@ describe('cardFoldOf', () => {
       noteShownAction({ ...card('sent', 5), batch: { itemCount: 12, failedCount: 3 } } as ActionCard)
       vi.advanceTimersByTime(SHOWN_SETTLE_MS)
       expect(cardFoldOf(part)).toBeNull()
+      // Settled, then a card that stays, then settled again within the beat: the last settling holds a beat of its own.
+      noteShownAction(card('sent', 6))
+      noteShownAction({ ...card('sent', 7), batch: { itemCount: 12, failedCount: 3 } } as ActionCard)
+      noteShownAction(card('sent', 8))
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { rev: 8 } })
       // Never seen open here: no beat to show, so it folds on the card's first word.
       const fresh = await load()
       vi.spyOn(fresh.agent, 'action').mockReturnValue(new Promise(() => {}))
@@ -139,6 +147,14 @@ describe('cardFoldOf', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('a press out for a card never seen open here folds its settled card at once', async () => {
+    const { agent, cardFoldOf, noteAction, notePress } = await load()
+    vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+    notePress(A, 'denied')
+    noteAction(card('denied', 2))
+    expect(cardFoldOf({ type: 'ask', actionId: A })).toMatchObject({ kind: 'action', card: { state: 'denied' } })
   })
 
   it('a card holding its beat is not read again on a thread mount, and the same card told after the beat folds at once', async () => {

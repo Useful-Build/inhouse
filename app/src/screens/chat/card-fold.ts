@@ -227,6 +227,9 @@ export function noteAction(card: ActionCard): void {
     hold(key, card)
     return
   }
+  // Any other card ends a beat still running (one that stays now, or no longer open here): a later settling starts its own.
+  clearTimeout(folding.get(key))
+  folding.delete(key)
   revs.set(key, card.rev)
   reads.set(key, ++n)
   set(key, actionKnown(card))
