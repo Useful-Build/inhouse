@@ -304,20 +304,20 @@ export class HttpAgentReads extends HttpAgentBase {
     await this.loadPause()
   }
 
-  private async loadMembers() {
+  private async loadMembers(refresh = false) {
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
       const items = page.items.map(this.newest)
       items.forEach(this.confirmMember)
       this.patch({ members: items, membersNext: page.nextCursor, res: { ...this.s.res, members: { status: 'ready' } } })
-    } catch (e) { this.failStatus('members', e) }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
   }
 
-  private async loadAudit() {
+  private async loadAudit(refresh = false) {
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/audit', schema: 'audit' })
       this.patch({ audit: page.items, auditNext: page.nextCursor, res: { ...this.s.res, audit: { status: 'ready' } } })
-    } catch (e) { this.failStatus('audit', e) }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the audit log'); this.failStatus('audit', e) }
   }
 
   private refreshing: Promise<void> | null = null
@@ -591,15 +591,15 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /** Route 38. */
-  private async loadModels() {
-    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { this.failStatus('models', e) }
+  private async loadModels(refresh = false) {
+    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the models'); this.failStatus('models', e) }
   }
   /** Route 42: this month and each month the server lists. */
-  private async loadUsage() {
+  private async loadUsage(refresh = false) {
     try {
       const { usage, usageMonths } = await readUsageMonths(this.http)
       this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
-    } catch (e) { this.failStatus('usage', e) }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the spending'); this.failStatus('usage', e) }
   }
   /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
   protected async refreshUsage() {
@@ -632,15 +632,15 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /**
-   * Reads a resource again after its read failed. The ones with nothing to read resolve at once. A retry while one for
-   * the same resource is under way joins it, so two clicks make one read and a late answer can't undo an earlier one.
+   * Reads a resource again after its read failed (nothing to read resolves at once; a retry under way joins it). A list already held ready stays ready, its failure handled as a failed refresh's, so its rows never flash to loading; `meta` reloads in full.
    */
   retry = (resource: ResourceKey): Promise<void> => {
-    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(), audit: () => this.loadAudit(), memory: () => this.loadMemory(), usage: () => this.loadUsage(), models: () => this.loadModels(), chat: () => this.loadChats(), activity: () => this.loadActivity(), notifications: () => this.loadNotifications(), library: () => this.loadLibrary(), routines: () => this.loadRoutines(), skills: () => this.loadSkills(true), problems: () => this.loadProblems(), tools: () => this.loadTools() }[resource as Loaded] as (() => Promise<unknown>) | undefined
+    const held = resource !== 'meta' && this.s.res[resource].status === 'ready'
+    const load = { meta: () => this.reloadMeta(), members: () => this.loadMembers(held), audit: () => this.loadAudit(held), memory: () => this.loadMemory(held), usage: () => this.loadUsage(held), models: () => this.loadModels(held), chat: () => this.loadChats(held), activity: () => this.loadActivity(held), notifications: () => this.loadNotifications(held), library: () => this.loadLibrary(held), routines: () => this.loadRoutines(held), skills: () => this.loadSkills(true, held), problems: () => this.loadProblems(held), tools: () => this.loadTools(held) }[resource as Loaded] as (() => Promise<unknown>) | undefined
     if (!load) return Promise.resolve()
     const running = this.retrying.get(resource)
     if (running) return running
-    this.setStatus(resource, { status: 'loading' })
+    if (!held) this.setStatus(resource, { status: 'loading' })
     const p = load().then(() => undefined).finally(() => { this.retrying.delete(resource) })
     this.retrying.set(resource, p)
     return p
