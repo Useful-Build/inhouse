@@ -48,7 +48,7 @@ import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-
 import { CardAnswers } from './CardAnswers'
 import { CardLogo } from './card-logo'
 import { CardSkeleton } from './CardSkeleton'
-import { actionRead, lastCard, noteAction, notePress } from './card-fold'
+import { actionRead, lastCard, noteShownAction, notePress } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -257,7 +257,7 @@ export function AskPart({ actionId }: { actionId: string }) {
   const { people } = useAgentData()
   const whoseOf = (card: ActionCard) => whoseCard(card, agent.me()?.memberId, id => people.members.find(m => m.id === id)?.name)
   return (
-    <AskCard key={actionId} actionId={actionId} onChange={noteAction} seen={last && { card: last, at: 0 }} whoseOf={whoseOf}
+    <AskCard key={actionId} actionId={actionId} onChange={noteShownAction} seen={last && { card: last, at: 0 }} whoseOf={whoseOf}
       initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
