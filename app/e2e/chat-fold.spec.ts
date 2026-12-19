@@ -74,9 +74,9 @@ test('an approval said No to in chat shows how it ended before it folds: struck,
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
-  // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   try {
+    // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await card.getByRole('button', { name: 'No', exact: true }).click()
     // A second on, the card still shows its ending where it was asked (the fold waits the boards' beat).
     await page.clock.runFor(1000)
@@ -97,9 +97,9 @@ test('an approval allowed once in chat shows it went out before it folds: Done, 
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
-  // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
   try {
+    // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await card.getByRole('button', { name: 'Allow once', exact: true }).click()
     // The demo sends it a moment later: step the clock until the card says it went out.
     for (let t = 0; t < 8000 && !(await card.getAttribute('data-sent')); t += 250) await page.clock.runFor(250)
