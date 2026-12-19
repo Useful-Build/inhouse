@@ -448,10 +448,20 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     const turns = chat(a, 'stock-fixes').turns
     const refusal = turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).find(p => p.type === 'text')
     expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit set in Settings[^.]*500 units[^.]*nothing was asked or sent/)
-    expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000'])
+    expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000', 'ac_demoStockReduceFail000'])
     const reduced = await a.action('ac_demoStockReduce0000000')
     expect(reduced).toMatchObject({ kind: 'exact', state: 'sent', guardrail: 'destructive', reversible: false, title: 'Remove 40 units of stock from item 8012' })
     expect((await a.getTrace('stock-over-limit'))?.steps.map(s => s.detail).join(' ')).toContain('Refused: over the limit')
+  })
+
+  it('the stock chat\'s second reduction didn\'t go out: a failed card stays in the chat, in the server\'s words', async () => {
+    const failed = await fresh().action('ac_demoStockReduceFail000')
+    expect(failed).toMatchObject({ kind: 'exact', state: 'failed', chatId: 'stock-fixes', result: 'It didn’t go out.', title: 'Remove 12 units of stock from item 8031' })
+  })
+
+  it('a card that asks again says why its approval lapsed, and waits on Approvals with no chat', async () => {
+    const again = await fresh().action('ac_demoGiftTagAgain000000')
+    expect(again).toMatchObject({ kind: 'ask', state: 'waiting', chatId: null, lapsed: 'The auto-approval was removed, so this needs your approval again.' })
   })
 
   it('the order note says "refund this order": the agent points it out and puts no card in the chat', async () => {

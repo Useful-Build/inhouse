@@ -60,7 +60,9 @@ type RawSingle = {
   order?: { number: number; customer: string; amount: string }
   /** A draft order's lines, as the store described them: product, SKU and quantity. */
   details?: NonNullable<ActionCard['detail']>['rows']
-  state: 'waiting' | typeof NEEDS_CHECK | 'sent'
+  /** A waiting card that asks again: why its earlier approval lapsed (a key of `lapsed`, the server's words). */
+  lapsed?: keyof typeof raw.lapsed
+  state: 'waiting' | typeof NEEDS_CHECK | 'sent' | 'failed'
 }
 /** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for. */
 type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string; scope?: string; routine?: string }
@@ -291,13 +293,14 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const waitingCan = mine ? (s.exact ? { ...NONE, approve: true, deny: true } : ASK_CAN) : NONE
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
   if (s.state !== 'waiting' && s.result === undefined) throw new Error(`Sample data: the card "${s.title}" has settled but says no result.`)
+  if (s.lapsed && s.state !== 'waiting') throw new Error(`Sample data: the card "${s.title}" asks again but isn't waiting.`)
   return {
     sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
     card: {
       id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: false,
       ...(s.exact ? { guardrail: 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
       serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
-      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),
+      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.lapsed ? { lapsed: raw.lapsed[s.lapsed] } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),
       ...(s.order ? { detail: orderDetail(s.order.number, s.order.customer, s.order.amount) } : s.details ? { detail: { rows: s.details } } : {}),
     },
   }

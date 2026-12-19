@@ -254,6 +254,9 @@ M3-S1, M3-S2)
   Expected: the batch says "Sent. 447 of 450 went out. 3 didn’t go out." (under "Partly done", and stays in view in its chat) and its full list marks the 3 items that
             didn't with "It didn’t go out."; the draft order is "Create a draft order of 12 items" with its note and
             tags, and the stock reduction "Remove 40 units of stock from item 8012" is an exact card that went out; the
+            second, "Remove 12 units of stock from item 8031", didn't go out ("It didn’t go out.", and it stays in its
+            chat); on Approvals, "Add a tag to order 4466" asks again, its lapse line "The auto-approval was removed, so
+            this needs your approval again." (it has no chat, so no Open); the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the
             order note that says "Refund this order." is pointed out as the order's own text, acted on by no one, with
             no card; the draft order's trace has a "Using one of your tools" step for the teammate lookup (`member_find`, labelled
