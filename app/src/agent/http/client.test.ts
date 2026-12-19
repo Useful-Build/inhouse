@@ -263,6 +263,56 @@ describe('reads', () => {
     expect(heard).toBeGreaterThanOrEqual(1)
     await expect(agent.retry('library')).resolves.toBeUndefined()
   })
+
+  test('a retry over a list already held keeps it ready, with its rows, until the new answer lands', async () => {
+    let n = 0
+    const { agent } = await loaded({ ...reads(), 'GET /api/tools': () => { n += 1; return { body: n === 1 ? TOOLS : { ...TOOLS, connected: [], beingConnected: ['slack'] } } } })
+    const p = agent.retry('tools')
+    // While the re-read is out the held list stays ready and drawn: no loading status for the page to skeleton on.
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+    expect(agent.read().tools.connected).toEqual(['slack'])
+    await p
+    expect(n).toBe(2)
+    expect(agent.read().tools.beingConnected).toEqual(['slack'])
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+  })
+
+  test('a retry with nothing held goes back to loading, as a first load does', async () => {
+    let fail = true
+    const r = reads()
+    const { agent } = await loaded({ ...r, 'GET /api/members': () => (fail ? refusal(503, 'unavailable') : r['GET /api/members']) })
+    expect(agent.read().resources.members).toEqual({ status: 'error', error: 'unavailable' })
+    fail = false
+    const p = agent.retry('members')
+    expect(agent.read().resources.members).toEqual({ status: 'loading' })
+    await p
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
+    expect(agent.read().people.members).toHaveLength(2)
+  })
+
+  test('a failed re-read over a list already held keeps the list, still ready, told like a failed refresh', async () => {
+    let fail = false
+    const { agent } = await loaded({ ...reads(), 'GET /api/tools': () => (fail ? refusal(503, 'unavailable') : { body: TOOLS }) })
+    const before = agent.read().tools
+    fail = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let calls: unknown[][] = []
+    try { await agent.retry('tools'); calls = warn.mock.calls } finally { warn.mockRestore() }
+    expect(calls).toEqual([['Inhouse: could not read the tools again.', expect.anything()]])
+    expect(agent.read().resources.tools).toEqual({ status: 'ready' })
+    expect(agent.read().tools).toEqual(before)
+  })
+
+  test('a failed retry over the held team list keeps it ready too', async () => {
+    let fail = false
+    const r = reads()
+    const { agent } = await loaded({ ...r, 'GET /api/members': () => (fail ? refusal(503, 'unavailable') : r['GET /api/members']) })
+    fail = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try { await agent.retry('members') } finally { warn.mockRestore() }
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
+    expect(agent.read().people.members).toHaveLength(2)
+  })
 })
 
 describe('refusals become AgentErrors', () => {
@@ -1089,7 +1139,8 @@ describe('leaving the team is the signed-out state, whichever request meets it',
     gone = true
     await agent.retry('members')
     expect(agent.read().resources.meta).toEqual({ status: 'error', error: 'forbidden', reason: 'removed' })
-    expect(agent.read().resources.members).toMatchObject({ status: 'error', error: 'forbidden' })
+    // The held list itself stays ready (as after a failed refresh): `meta` carries the signed-out state that is shown.
+    expect(agent.read().resources.members).toEqual({ status: 'ready' })
   })
 })
 

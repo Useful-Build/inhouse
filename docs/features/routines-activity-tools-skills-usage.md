@@ -409,8 +409,10 @@ Tools: list and pages
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
-            reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
-            alike; connected tools with no recorded `lastRead`
+            reads the tools again in place without the drawn rows flashing to skeletons (a re-read over a list already
+            held keeps it ready until the answer lands, and a failed re-read leaves the rows as they are)); pausing or
+            disconnecting changes the count, the tool page (its reads, Access) and the composer alike; connected tools
+            with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
@@ -425,7 +427,9 @@ Tools: list and pages
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
   Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
-            src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back),
+            src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
+            the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
