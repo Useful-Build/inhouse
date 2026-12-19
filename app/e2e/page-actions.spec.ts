@@ -15,9 +15,10 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 /**
  * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
  * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
- * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
+ * (Stage 1 M4-U2b), and a tag card that asks again because its permission was removed. A teammate's own ask isn't Sam's
+ * to answer.
  */
-const ASKS = 9
+const ASKS = 10
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
 // The demo's drafts wait under Needs your approval with the agent's cards; each has its About row.

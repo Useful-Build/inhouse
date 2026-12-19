@@ -69,8 +69,9 @@ describe('the demo actions', () => {
     const { a, hide } = world()
     expect(a.list().map(c => [c.title, c.approverKind, c.batch?.itemCount ?? null, c.state])).toEqual([
       ['Tag 450 orders as “VIP”', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
-      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], [SENT, 'person', null, 'sent'], ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'],
-      [DRAFT, 'person', null, 'sent'], [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
+      ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], ['Add a tag to order 4466', 'person', null, 'waiting'], [SENT, 'person', null, 'sent'],
+      ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'], [DRAFT, 'person', null, 'sent'], ['Remove 12 units of stock from item 8031', 'person', null, 'failed'],
+      [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
     ])
     for (const c of a.list()) ActionCardSchema.parse(c)
@@ -126,7 +127,7 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
   })
   test('the admins card: an admin answers it; a stale rev is a conflict with the card as it is now', () => {
     const { a } = world()
