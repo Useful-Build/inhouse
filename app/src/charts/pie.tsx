@@ -1,0 +1,132 @@
+// A pie, drawn as a donut with its total in the middle and a list of its slices beside it. Adapted from bklit-ui's
+// arc-path.ts, pie-chart.tsx, pie-slice.tsx, pie-center.tsx and chart-legend.tsx (MIT, see LICENSE-bklit-ui): one shared
+// arc generator fed per call, slices that sweep in one after another (bklit's 0.1 s + 0.08 s a slice), a hovered slice
+// that steps out along its middle, rounded ends with a small gap between slices, and the legend as a list of name and
+// value. Changed from bklit: slices stay in the order given (a list ordered by the writer reads in that order), the list
+// turns a slice off and on, and each slice is a focus stop with its own tooltip.
+import { pie, type PieArcDatum } from 'd3-shape'
+import { useTransform } from 'motion/react'
+import * as m from 'motion/react-m'
+import { useId, useMemo, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { arcPath, generator } from './geometry'
+import type { ChartModel, ChartSeries } from './model'
+import { sliceDelay, useEnterProgress } from './motion'
+import { ChartTooltip, Swatch, type Tip } from './tooltip'
+
+const HOVER_OFFSET = 6
+const PAD_ANGLE = 0.02
+const CORNER = 4
+/** The donut's hole, as a share of its radius. */
+const HOLE = 0.64
+
+const share = (v: number, total: number) => (total > 0 ? `${Math.round((v / total) * 100)}%` : '0%')
+
+function Slice({ datum, index, r, focused, still, label, onShow, onHide }: {
+  datum: PieArcDatum<ChartSeries>
+  index: number
+  r: number
+  focused: boolean
+  still: boolean
+  label: string
+  onShow: () => void
+  onHide: () => void
+}) {
+  const [progress, done] = useEnterProgress(sliceDelay(index), still)
+  const { startAngle, endAngle } = datum
+  const sweep = useTransform(progress, p => arcPath(r * HOLE, r, startAngle, startAngle + (endAngle - startAngle) * p, CORNER, PAD_ANGLE))
+  const d = done ? arcPath(r * HOLE, r, startAngle, endAngle, CORNER, PAD_ANGLE) : sweep
+  const mid = (startAngle + endAngle) / 2
+  return (
+    <m.g animate={focused ? { x: Math.sin(mid) * HOVER_OFFSET, y: -Math.cos(mid) * HOVER_OFFSET } : { x: 0, y: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 30 }}>
+      <m.path
+        d={d}
+        fill={datum.data.color}
+        tabIndex={0}
+        role="img"
+        aria-label={label}
+        className="outline-none focus-visible:stroke-foreground"
+        strokeWidth={2}
+        onPointerEnter={onShow}
+        onPointerLeave={onHide}
+        onFocus={onShow}
+        onBlur={onHide}
+        data-chart-slice={datum.data.name}
+      />
+    </m.g>
+  )
+}
+
+export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
+  model: ChartModel
+  shown: ChartSeries[]
+  hidden: ReadonlySet<string>
+  onToggle: (name: string) => void
+  width: number
+  height: number
+  still: boolean
+}) {
+  const tipId = useId()
+  const [active, setActive] = useState<string | null>(null)
+  const value = (s: ChartSeries) => s.values[0] ?? 0
+  const total = shown.reduce((t, s) => t + value(s), 0)
+  const arcs = useMemo(() => pie<ChartSeries>().sort(null).value(s => s.values[0] ?? 0)(shown), [shown])
+  const size = Math.max(40, Math.min(height - 16, width * 0.45))
+  const r = size / 2 - HOVER_OFFSET
+  const c = size / 2
+  const shownCount = shown.length
+  const activeArc = arcs.find(a => a.data.name === active)
+  const tip: Tip | null = activeArc ? (() => {
+    const [ax, ay] = generator.centroid({ innerRadius: r * HOLE, outerRadius: r, startAngle: activeArc.startAngle, endAngle: activeArc.endAngle, cornerRadius: 0, padAngle: 0 })
+    const s = activeArc.data
+    // The svg is centred in the plot's height.
+    return { x: c + ax, y: (height - size) / 2 + c + ay - 24, title: s.name, rows: [{ name: model.format(value(s)), color: s.color, value: share(value(s), total) }] }
+  })() : null
+
+  return (
+    <div className="flex h-full items-center gap-6">
+      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, total ${model.format(total)}`} aria-describedby={tip ? tipId : undefined}>
+        <g transform={`translate(${c},${c})`}>
+          {arcs.map((a, i) => (
+            <Slice
+              key={a.data.name}
+              datum={a}
+              index={i}
+              r={r}
+              focused={active === a.data.name}
+              still={still}
+              label={`${a.data.name}: ${model.format(value(a.data))}, ${share(value(a.data), total)}`}
+              onShow={() => setActive(a.data.name)}
+              onHide={() => setActive(n => (n === a.data.name ? null : n))}
+            />
+          ))}
+          <text y={-2} textAnchor="middle" className="fill-foreground text-xl font-semibold tabular-nums" data-chart-total>{model.format(total)}</text>
+          <text y={18} textAnchor="middle" className="fill-foreground-3 text-xs">Total</text>
+        </g>
+      </svg>
+      <ul className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm" data-chart-legend>
+        {model.series.map(s => {
+          const off = hidden.has(s.name)
+          const last = !off && shownCount === 1
+          return (
+            <li key={s.name}>
+              <button
+                type="button"
+                aria-pressed={!off}
+                aria-disabled={last || undefined}
+                onClick={() => { if (!last) onToggle(s.name) }}
+                className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring', last && 'cursor-default hover:bg-transparent')}
+              >
+                <Swatch color={s.color} off={off} />
+                <span className={cn('min-w-0 flex-1 truncate', off ? 'text-faint' : 'text-foreground-2')}>{s.name}</span>
+                <span className={cn('font-semibold tabular-nums', off ? 'text-faint' : 'text-foreground')}>{s.values[0] === null ? 'No data' : model.format(s.values[0])}</span>
+                <span className="w-10 text-right text-xs tabular-nums text-foreground-3">{off ? '' : share(value(s), total)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <ChartTooltip tip={tip} width={width} id={tipId} />
+    </div>
+  )
+}

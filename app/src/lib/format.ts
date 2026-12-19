@@ -111,6 +111,12 @@ export const fmtDay = (at: At, d: Display): string => {
   const c = calendarOf(at, d)
   return `${namesOf(d.locale).months[c.month - 1]} ${c.day}`
 }
+/** "Nov", or "Nov 2026" with the year: a month on a chart's axis */
+export const fmtMonth = (at: At, d: Display, withYear: boolean): string => {
+  const c = calendarOf(at, d)
+  const month = namesOf(d.locale).months[c.month - 1]
+  return withYear ? `${month} ${c.year}` : month
+}
 /** "Mon, Nov 16" */
 export const fmtWeekday = (at: At, d: Display): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d)}`
 /** "Monday, December 14": the day Today's header names, in full. */
