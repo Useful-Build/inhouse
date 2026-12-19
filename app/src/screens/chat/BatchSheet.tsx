@@ -21,9 +21,10 @@ import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
+import { answerable, buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
+import { CardAnswers } from './CardAnswers'
 import { detailWords } from './item-detail'
 import { CARD_SHEET } from './ask-look'
 
@@ -34,6 +35,8 @@ export interface BatchSheetProps {
   opened: ActionCard
   whose: Whose
   busy: boolean
+  /** Drawn from what this tab saw last and not read yet: nothing here sends until it is. */
+  unread?: boolean
   /** The last answer's refusal, in words (shown here while the sheet is open). */
   refusal: string | null
   onClose: () => void
@@ -61,7 +64,7 @@ function merged(items: readonly ActionItem[], page: readonly ActionItem[]): Acti
 /** A search over a row's own words: its record, its change, its amount, its full line and the store's facts on it (#578). */
 const matches = (it: ActionItem, q: string) => [it.row.ref, it.row.change, it.row.amount ?? '', it.line, ...detailWords(it.detail)].some(t => t.toLowerCase().includes(q))
 
-export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawTip, onAnswer, onResolve }: BatchSheetProps) {
+export function BatchSheet({ card, opened, whose, busy, unread = false, refusal, onClose, onSawTip, onAnswer, onResolve }: BatchSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   const before = useRef<HTMLElement | null>(null)
@@ -81,6 +84,8 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
   const [read, setRead] = useState<Read>(START)
   const [query, setQuery] = useState('')
   const [atEnd, setAtEnd] = useState(false)
+  // The answer pressed here: held at .6 while its press is out.
+  const [pressed, setPressed] = useState<string | null>(null)
   const onSaw = useRef(onSawTip)
   useEffect(() => { onSaw.current = onSawTip })
   const gen = useRef(0)
@@ -183,8 +188,8 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
                   )}
                   {resolving && it.state === NEEDS_CHECK && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" className={tap} disabled={busy} aria-label={`It went out: ${it.row.ref || it.line}`} onClick={() => onResolve('sent', it.n)}>It went out</Button>
-                      <Button variant="outline" size="sm" className={tap} disabled={busy} aria-label={`It didn't go out: ${it.row.ref || it.line}`} onClick={() => onResolve('failed', it.n)}>{"It didn't go out"}</Button>
+                      <Button variant="outline" size="sm" className={tap} disabled={busy || unread} aria-label={`It went out: ${it.row.ref || it.line}`} onClick={() => onResolve('sent', it.n)}>It went out</Button>
+                      <Button variant="outline" size="sm" className={tap} disabled={busy || unread} aria-label={`It didn't go out: ${it.row.ref || it.line}`} onClick={() => onResolve('failed', it.n)}>{"It didn't go out"}</Button>
                     </div>
                   )}
                 </ItemRowView>
@@ -206,11 +211,9 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           {past > 0 && waiting && <p className="m-0 mb-3 text-sm text-muted-foreground" data-more-arrived>{moreArrivedText(past)}</p>}
           {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
           {answers.length > 0 && (
-            <div data-sheet-actions className="flex gap-2">
-              {answers.map(b => (
-                <Button key={b.key} size="lg" variant={b.primary ? 'primary' : 'outline'} className={cn(b.primary && 'flex-1', tap)} disabled={busy} onClick={() => onAnswer(b)}>{b.label}</Button>
-              ))}
-            </div>
+            // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
+            <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed}
+              onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); setPressed(b.key); onAnswer(b) }} />
           )}
         </div>}
       </SheetContent>

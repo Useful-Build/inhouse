@@ -295,6 +295,15 @@ export function logoKeyOf(accountId: string): string {
 /** The key of a needs-a-check batch's one answer, "Check each change": it opens the full list (not a `buttonsOf` answer). */
 export const CHECK_EACH_KEY = 'list'
 
+/** An answer the card's row draws: one of its buttons, or a batch's Check each change (it opens the full list). */
+export type Answer = CardButton | { kind: 'list'; label: string; primary: true; key: typeof CHECK_EACH_KEY }
+
+/** A batch's one answer once some of its items need a check: it opens the full list, where each is settled. */
+export const CHECK_EACH: Answer = { kind: 'list', label: 'Check each change', primary: true, key: CHECK_EACH_KEY }
+
+/** Whether a card's answers may still be pressed: only while it waits or needs a check. Every other state keeps them disabled. */
+export const answerable = (card: Pick<ActionCard, 'state'>): boolean => card.state === 'waiting' || card.state === NEEDS_CHECK
+
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so

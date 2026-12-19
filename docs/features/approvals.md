@@ -204,8 +204,10 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             title; side panel on desktop, bottom sheet on a phone): subtitle "Shopify · 450 orders", close, the
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
             item (`data-item-state`; no row numbers; its outcome under the change once it has one), a footer always in
-            view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (a full-width "Approve all
-            450" and "No"; when one call holds several orders, so the items and the orders differ, every item count says
+            view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (the card's own answers,
+            `CardAnswers`: the ink "Approve all 450" with its arrow, then a quiet "No", and the caption
+            `[data-card-caption]` for the answer you're on, from the card it opened on: "Sends the 450 on this card. Any
+            that arrive later wait for their own approval."; when one call holds several orders, so the items and the orders differ, every item count says
             "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
             "Approve all 150 changes"); after an answer `[data-left-over]`
   Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
@@ -308,7 +310,8 @@ demo's Larkdesk ticket chat)
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its title, its subtitle and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own buttons, with the same "Always allow covers" line. The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its title, its subtitle and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
+            (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
