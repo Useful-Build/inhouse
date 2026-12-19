@@ -37,6 +37,8 @@ superseded.
 
 A milestone is its GitHub issues, a GitHub milestone and one tracking issue (waves and PRs). There are no plan files; the old plans, specs and trackers are in [history/](history/). Read them for why, not for what's current. [M4 acceptance evidence](m4-acceptance-evidence.md) is the proof M4 shipped. The open work is in the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
 
+Design handoffs for a milestone sit in history/ too, with their reference boards beside them. Being built now: the [approval card](history/2026-12-18-approval-card.md) (fleet `fleet/approval-card`, its [kickoff](history/2026-12-18-approval-card/KICKOFF.md)).
+
 ## Evals
 
 [app/evals/results/](../app/evals/results/): one write-up per run, never rewritten. Suites and their READMEs live in
