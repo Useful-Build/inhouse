@@ -92,7 +92,9 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
   const openChat = useUi(s => s.openChat)
   if (asks.state === 'error') return <LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} />
   const { questions, mine, team, whose, onBatchChange } = asks
-  // The count is what this person can act on now: their own card that's waiting on someone else (no `can`) is listed, not counted.
+  // The count is what this person can act on now: their own card that's waiting on someone else (no `can`) is listed, not
+  // counted. The section shows while it lists anything, so such a card alone still tells its asker it waits (never a
+  // blank page), with no count.
   const ok = mine.filter(a => Object.values(a.can).some(Boolean)).length + draftCount
   return (
     <>
@@ -104,9 +106,9 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
           </div>
         </section>
       )}
-      {ok > 0 && (
+      {mine.length + draftCount > 0 && (
         <section aria-labelledby="agent-actions">
-          <SectionHeader id="agent-actions" title="Needs your approval" count={ok} className="mt-7.5 mb-3" actions={okActions} />
+          <SectionHeader id="agent-actions" title="Needs your approval" count={ok > 0 ? ok : undefined} className="mt-7.5 mb-3" actions={okActions} />
           <div className="flex flex-col gap-3">
             {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" />)}
             {drafts}

@@ -5,7 +5,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { agent } from '../agent'
-import type { ActionCard, ActionState, StoredMessage } from '../agent/types'
+import type { ActionCard, StoredMessage } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SheetTitle } from '@/ui/sheet'
@@ -13,10 +13,14 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
 import { useChanged } from '../state/store-hooks'
-import { useUi } from '../state/store'
+import { useCtx, useUi } from '../state/store'
 import { panelKindOf } from '../state/side-panel'
 import { Button, Icon, IconButton } from '../ui'
 import { AgentPart } from './chat/Parts'
+import { kickerOf, kickerTone, whoseCard } from './chat/ask-card'
+import type { Whose } from './chat/ask-card'
+import { KICKER_TONE } from './chat/ask-look'
+import { CardLogo } from './chat/card-logo'
 import { ComposerAsksContext } from './chat/composer-asks'
 import { INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputImage, downloadSaved } from './chat/FileChip'
 import { reportParts, reportQuote, withNewestPage } from './routine-run'
@@ -66,20 +70,6 @@ function useRunChat(routineId: string, chatId: string, attempt: number) {
   return { page, older, more }
 }
 
-/** A drafted approval's status, as its chip says it, and the chip's tone. */
-const STATUS: Record<ActionState, [string, string]> = {
-  waiting: ['Waiting', 'bg-brand-tint text-brand-text'],
-  approved: ['Approved', 'bg-success-tint text-success-text'],
-  sending: ['Sending', 'bg-success-tint text-success-text'],
-  sent: ['Sent', 'bg-success-tint text-success-text'],
-  failed: ["Didn't send", 'bg-warning-tint text-warning-text'],
-  needs_check: ['Needs a check', 'bg-warning-tint text-warning-text'],
-  undone: ['Undone', 'bg-muted text-foreground-3'],
-  denied: ['Denied', 'bg-muted text-foreground-3'],
-  withdrawn: ['Withdrawn', 'bg-muted text-foreground-3'],
-  expired: ['Expired', 'bg-muted text-foreground-3'],
-}
-
 /** Whether a saved file opens into the preview column: only a kind the chat's side panel shows; pictures enlarge inline. */
 const previewable = (f: Pick<TurnFile, 'contentType' | 'previewPages'>): boolean => panelKindOf(f) !== null
 
@@ -106,21 +96,26 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
   )
 }
 
-function DraftedApproval({ card, tap }: { card: ActionCard; tap?: string }) {
-  const [word, tone] = STATUS[card.state]
+/**
+ * A drafted approval as one compact row: its tool's mark, its title, and the tool with where the card got to, in the card's
+ * own words and colour (`kickerOf`). The run is the team's, so a teammate's card says whose it is ("Waiting for Dana Kim").
+ */
+function DraftedApproval({ card, whose, tap }: { card: ActionCard; whose: Whose; tap?: string }) {
   const go = useUi(s => s.go)
   return (
-    <li data-run-approval className="rounded-2xl border border-border px-4 pt-3.5 pb-3">
-      <div className="flex items-start gap-2.5">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-md font-semibold wrap-anywhere">{card.title}</span>
-          {card.lines[0] && <span className="mt-0.5 text-sm text-muted-foreground wrap-anywhere">{card.lines[0]}</span>}
+    <li data-run-approval className="flex items-center gap-2.5 border-b border-divider py-3 last:border-b-0">
+      <CardLogo accountId={card.tool.accountId} className="mt-0.75 self-start" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-approval-run-title font-semibold tracking-card wrap-anywhere">{card.title}</span>
+        <span className="mt-0.5 flex min-w-0 gap-1 text-approval-meta text-muted-foreground">
+          <span className="flex-none font-medium text-foreground-2">{card.tool.label}</span>
+          <span className={cn('min-w-0 truncate', KICKER_TONE[kickerTone(card)])} data-run-approval-kicker>{kickerOf(card, whose)}</span>
         </span>
-        <Badge variant="secondary" className={cn('flex-none font-semibold', tone)}>{word}</Badge>
-      </div>
-      <div className="mt-1.5 flex justify-end">
-        <Button variant="ghost" size="sm" className={cn('-mr-2', tap)} onClick={() => go('approvals')}>Open in Approvals<Icon name="chevron_right" size={16} /></Button>
-      </div>
+      </span>
+      <button type="button" onClick={() => go('approvals')}
+        className={cn('-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 text-approval-meta font-medium text-foreground-2 transition-colors hover:bg-answer-tint', tap)}>
+        Open in Approvals<Icon name="chevron_right" size={14} />
+      </button>
     </li>
   )
 }
@@ -164,6 +159,12 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
   const quote = reportQuote(parts)
   const files = page && page !== 'failed' ? page.files : []
   const approvals = page && page !== 'failed' ? page.approvals : []
+  // A card the report draws in full (an ask part of the run's chat) isn't listed again as a row: it's answered there.
+  const inReport = new Set(parts.flatMap(p => (p.part.type === 'ask' ? [p.part.actionId] : [])))
+  const rows = approvals.filter(a => !inReport.has(a.id))
+  const { data } = useCtx()
+  const meId = agent.me()?.memberId
+  const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
   const chips = runChips(approvals.length, files.length)
   return (
     <>
@@ -228,14 +229,14 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
               </section>
             )}
 
-            {approvals.length > 0 && (
+            {rows.length > 0 && (
               <section aria-labelledby="run-approvals" className="mt-7">
                 <div className="flex items-baseline gap-3 px-0.5">
                   <h3 id="run-approvals" className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">Drafted approvals</h3>
                   <span className="text-sm text-muted-foreground">Nothing is sent until someone approves</span>
                 </div>
-                <ul className="m-0 mt-2.5 flex list-none flex-col gap-2 p-0">
-                  {approvals.map(a => <DraftedApproval key={a.id} card={a} tap={tap} />)}
+                <ul className="m-0 mt-3 list-none p-0">
+                  {rows.map(a => <DraftedApproval key={a.id} card={a} whose={whose(a)} tap={tap} />)}
                 </ul>
               </section>
             )}

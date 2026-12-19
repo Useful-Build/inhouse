@@ -2,17 +2,18 @@
 // full list uses (BatchSheet), a bottom sheet on a phone. The person can approve or decline from it, with the same buttons as
 // the card. The card's rows arrive as `children`, drawn by the card (AskCard) so the panel and the card never read apart.
 // Loaded with its first opening, outside Today's first load.
-import { useId, useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { ActionCard } from '../../agent/types'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, IconButton } from '../../ui'
+import { IconButton } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { useUi } from '../../state/store'
-import { alwaysLabel, subtitleOf } from './ask-card'
+import { answerable, subtitleOf } from './ask-card'
+import { CardAnswers } from './CardAnswers'
 import type { CardButton, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
 import { cardTitle } from './item-detail'
@@ -22,21 +23,25 @@ export interface CardSheetProps {
   card: ActionCard
   whose: Whose
   busy: boolean
+  /** Drawn from what this tab saw last and not read yet: the answers wait, at .5. */
+  unread?: boolean
   refusal: string | null
   onClose: () => void
   onAnswer: (b: CardButton) => void
-  /** The card's own buttons (none when it is gone), its "Always allow covers" line and that line's id, so the panel reads as the card does. */
+  /** The card's own buttons (none when it is gone), drawn as the card draws them, with the same caption. */
   buttons: readonly CardButton[]
+  /** What Always allow covers: the card's own line, which its caption shows (kept so the panel's props stay the card's). */
   always: string | null
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
   pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, buttons, always, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, buttons, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
-  const alwaysId = useId() // its own: the card's line stays mounted behind the panel
   const tap = phone ? TAP : undefined
+  // The answer pressed here: held at .6 while its press is out.
+  const [pressed, setPressed] = useState<string | null>(null)
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const sub = subtitleOf(card, whose)
@@ -67,18 +72,9 @@ export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, butto
         {(refusal || buttons.length > 0) && (
           <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
-            {always && (
-              <p id={alwaysId} className="m-0 mb-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
-                <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
-              </p>
-            )}
             {buttons.length > 0 && (
-              <div data-sheet-actions className="flex flex-wrap gap-2">
-                {buttons.map(b => (
-                  <Button key={b.key} size="lg" variant={b.primary ? 'primary' : 'outline'} className={cn(b.primary && 'flex-1', tap)} disabled={busy} {...pressStart(b.key)} onClick={() => onAnswer(b)}
-                    aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
-                ))}
-              </div>
+              <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
+                onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); setPressed(b.key); onAnswer(b) }} />
             )}
           </div>
         )}

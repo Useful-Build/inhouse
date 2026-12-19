@@ -102,7 +102,8 @@ test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Appr
   const card = batchCard(page)
   await expect(card).toBeVisible()
   await expect(card.getByRole('heading', { name: 'Add tags to 450 orders' })).toBeVisible()
-  await expect(card.locator('[data-card-subtitle]')).toHaveText('Shopify · One approval covers all 450')
+  await expect(card.locator('[data-card-tool]')).toHaveText('Shopify')
+  await expect(card.locator('[data-card-kicker]')).toHaveText('One approval covers all 450')
   const rows = card.locator('[data-card-rows] [data-row]')
   await expect(rows).toHaveCount(2)
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.

@@ -100,9 +100,9 @@ test('Allow once goes out at once, with no countdown and no Undo', async ({ page
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Your Inhouse agent asks first')
   await expect(answers(card)).toHaveText(['Allow once', 'Always allow', 'No'])
-  // Stage 2 A4 (design 4B): the server's words for what Always allow covers, one line above the buttons (the hook's
-  // ceiling takes one order a call, under the grant's 5).
-  await expect(card.locator('[data-card-always]')).toHaveText(`Always allow covers tagging orders “${tag}”, up to 50 a day, 1 order at a time. Other tags still ask.`)
+  // The server's words for what Always allow covers, the caption under the answers (the hook's ceiling takes one order a
+  // call, under the grant's 5).
+  await expect(card.locator('[data-card-caption]')).toHaveText(`Always allow covers tagging orders “${tag}”, up to 50 a day, 1 order at a time. Other tags still ask.`)
   await checkBothThemes(page, 'approvals-waiting')
   // The sidebar's Approvals badge counts the card (on a phone the sidebar is a closed drawer, so desktop only).
   const badge = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Approvals/ }).locator('[data-slot=badge]')
@@ -213,7 +213,7 @@ test('A send whose result is unclear comes back as "Needs a check", and "It didn
 // Stage 2 S-41 (review 1, #912): a routine's card, made as the routine engine makes it: the hook's `routine` option makes
 // a team routine and a run of it, and the ask comes from that run (`ask_only`), so the server words the card itself
 // (nothing is stubbed in the browser). "Always allow for this routine" is then answered for real: it makes the grant.
-test("A routine's card offers Always allow for this routine, with its line above the buttons, in light, dark and on a phone", async ({ page, context, request }) => {
+test("A routine's card offers Always allow for this routine, with its line under the answers, in light, dark and on a phone", async ({ page, context, request }) => {
   const { memberId } = await me(request, actor('admin'))
   await setCeiling(request, OPERATION, true)
   const tag = `e2e-${test.info().project.name}-${Date.now().toString(36)}`
@@ -224,12 +224,12 @@ test("A routine's card offers Always allow for this routine, with its line above
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
   await expect(answers(card)).toHaveText(['Allow once', 'Always allow for this routine', 'No'])
-  const line = card.locator('[data-card-always]')
+  const line = card.locator('[data-card-caption]')
   await expect(line).toHaveText(new RegExp(`^Always allow for this routine covers ${covers.source.slice(1)}`))
-  // The line sits above the buttons, and every button's label fits inside it and inside the card (it wraps, never clips).
+  // The line sits under the answers, and every answer's label fits inside it and inside the card (it wraps, never clips).
   const lineBox = (await line.boundingBox())!
   const actionsBox = (await card.locator('[data-card-actions]').boundingBox())!
-  expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(actionsBox.y)
+  expect(actionsBox.y + actionsBox.height).toBeLessThanOrEqual(lineBox.y)
   const cardBox = (await card.boundingBox())!
   for (const b of await answers(card).all()) {
     const box = (await b.boundingBox())!

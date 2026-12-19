@@ -1,0 +1,58 @@
+<div class="ap t-{{theme}}">
+  <div class="hd"><div><div class="eyebrow">{{eyebrow}}</div><h1>{{h1}}</h1><p>{{pitch}}</p></div><button class="replay" onClick="{{replay}}">Reset</button></div>
+  <sc-if value="{{isStage}}" hint-placeholder-val="{{ true }}">
+    <div class="stage">
+      <div class="chat">
+        <div class="ub">{{askLine}}</div>
+        <div class="ag">{{agentLine}}</div>
+        <sc-for list="{{stageCards}}" as="c" hint-placeholder-count="2">
+__CARD__
+        </sc-for>
+        <div class="stl">{{statusLine}}</div>
+      </div>
+      <div class="steps">
+        <div class="steps-h"><b>Every step, in order</b><button class="sbtn" onClick="{{replay}}">Reset</button><button class="sbtn p" onClick="{{play}}">Play</button></div>
+        <sc-for list="{{steps}}" as="s" hint-placeholder-count="7"><div class="step {{s.cls}}" onClick="{{s.go}}"><span class="sn">{{s.n}}</span><span class="st">{{s.name}}</span><span class="sw">{{s.what}}</span><span class="ss">{{s.spec}}</span></div></sc-for>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isGrid}}" hint-placeholder-val="{{ false }}">
+    <div class="grid2">
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+        <div class="cell"><div class="cap"><span class="n">{{c.n}}</span>{{c.capText}}</div><div class="why">{{c.why}}</div>
+__CARD__
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{isApprovals}}" hint-placeholder-val="{{ false }}">
+    <div class="pg">
+      <div class="pg-h"><h2>Approvals</h2><p>Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes.</p></div>
+      <div class="pg-s"><h3>Needs your approval <span>{{mineCount}}</span></h3>
+        <div class="pg-l"><sc-for list="{{mineCards}}" as="c" hint-placeholder-count="3">
+__CARD__
+        </sc-for></div>
+      </div>
+      <div class="pg-s"><h3>Waiting on your team <span>{{teamCount}}</span></h3>
+        <div class="pg-l"><sc-for list="{{teamCards}}" as="c" hint-placeholder-count="1">
+__CARD__
+        </sc-for></div>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isRun}}" hint-placeholder-val="{{ false }}">
+    <div class="run">
+      <div class="run-sheet">
+        <div class="run-h"><h2>Monday reorder list</h2><p>Ran today at 7:30 AM</p><div class="chips"><span>Drafted 3 approvals</span></div></div>
+        <div class="run-sec"><h3>Drafted approvals</h3><p class="run-sub">Nothing is sent until someone approves.</p>
+          <ul class="dr"><sc-for list="{{runRows}}" as="d" hint-placeholder-count="3"><li class="dr-row {{d.cls}}"><span class="se-lg"><img src="{{d.logo}}" alt="" /></span><div class="dr-m"><p class="dr-t">{{d.title}}</p><p class="dr-k"><span class="se-tn">{{d.tool}}</span><span class="dr-s">{{d.kicker}}</span></p></div><button class="se-open">Open in Approvals<img src="{{d.chev}}" alt="" /></button></li></sc-for></ul>
+        </div>
+        <div class="run-sec"><h3>In the report</h3><p class="run-sub">An approval the run asked for, drawn as the same card.</p>
+          <sc-for list="{{runCards}}" as="c" hint-placeholder-count="1">
+__CARD__
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>

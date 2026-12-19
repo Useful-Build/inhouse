@@ -14,9 +14,10 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 /**
  * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
  * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
- * (Stage 1 M4-U2b). A teammate's own ask isn't Sam's to answer.
+ * (Stage 1 M4-U2b), and a tag card that asks again because its permission was removed. A teammate's own ask isn't Sam's
+ * to answer.
  */
-const ASKS = 9
+const ASKS = 10
 // Drafts are on Approvals since the Today redesign (build 1): each names the finding it fixes on its About row.
 const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
 /** Approvals' Approved today list: an approval that went says what it did and "sent". */

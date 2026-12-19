@@ -27,8 +27,8 @@ vi.mock('../../agent', () => ({
 }))
 vi.mock('../approvals/open-questions', () => ({ openActions: fake.open }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('./card-fold', () => ({ noteAction: () => undefined, notePress: () => undefined, actionRead: fake.out, lastCard: (id: string) => (fake.last(id) as { card: ActionCard } | undefined)?.card }))
-vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
+vi.mock('./card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: () => undefined, actionRead: fake.out, lastCard: (id: string) => (fake.last(id) as { card: ActionCard } | undefined)?.card }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
 const { AskPart, CARD_ACTIONS_ROW } = await import('./AskCard')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -70,7 +70,9 @@ describe("the chat's action card drawn again", () => {
     expect(fake.action).toHaveBeenCalledTimes(1)
     await act(async () => { land(card({ rev: 2, state: 'denied', can: NONE })) })
     await flush()
-    expect(buttons()).toEqual([])
+    // Decided elsewhere: the answers it drew fold away, out of reach, as a press's do.
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(disabled()).toEqual([true, true, true])
   })
 
   test('a read again that lands lets its buttons send; one that fails says so where they were, with Try again', async () => {
@@ -149,20 +151,45 @@ describe("the chat's action card drawn again", () => {
     fake.action.mockRejectedValueOnce(new AgentError('offline', 'offline')).mockResolvedValueOnce(covers)
     await act(async () => root.render(part()))
     await flush()
-    const always = host.querySelector('[data-card-always]')
-    expect(always).not.toBeNull()
-    expect(always!.classList.contains('invisible')).toBe(true)
+    // The answers and their caption give way to the failure, which stands in their place.
     const failedRow = host.querySelector('[data-card-actions="failed"]')!
-    const classes = (el: Element) => [...el.classList].sort()
-    expect(classes(failedRow)).toEqual([...CARD_ACTIONS_ROW.split(' '), 'items-center'].sort())
+    expect([...failedRow.classList].sort()).toEqual(CARD_ACTIONS_ROW.split(' ').sort())
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')).toBeNull()
     const retry = failedRow.querySelector('button')!
     await act(async () => { retry.click() })
     await flush()
-    const row = host.querySelector('[data-card-actions]:not([data-card-actions="failed"])')!
-    expect(classes(row)).toEqual(CARD_ACTIONS_ROW.split(' ').sort())
-    // Try again is a button of the same size as the card's own.
-    const sized = (b: Element) => [...b.classList].filter(c => /^h-/.test(c))
-    expect(sized(retry)).toEqual(sized(row.querySelector('button')!))
-    expect(host.querySelector('[data-card-always]')!.classList.contains('invisible')).toBe(false)
+    expect(host.querySelector('[data-card-actions="failed"]')).toBeNull()
+    expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
+    expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Always allow covers every tag change on Shopify.')
+  })
+
+  test('a card that needed a check, settled elsewhere, folds its answers away as a press here does', async () => {
+    const check = card({ state: 'needs_check', result: 'It may not have gone out.', can: { ...NONE, resolve: true } })
+    fake.last.mockReturnValue({ card: check, at: Date.now() })
+    let land: (c: ActionCard) => void = () => {}
+    fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
+    act(() => { root.render(part()) })
+    expect(buttons()).toEqual(['It went out', "It didn't go out"])
+    await flush()
+    await act(async () => { land(card({ rev: 2, state: 'sent', result: 'Tagged order 9001.', can: NONE })) })
+    await flush()
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(disabled()).toEqual([true, true])
+  })
+
+  test("a batch that needed a check, settled elsewhere, folds Check each change away", async () => {
+    const lines = ['Order 9001: add VIP', 'Order 9002: add VIP']
+    const batch = { itemCount: 2, firstLines: lines, firstRows: lines.map((_, i) => ({ ref: `Order ${9001 + i}`, change: 'add VIP' })), totals: { records: 2, units: 2, unitsLabel: 'orders' } }
+    fake.last.mockReturnValue({ card: card({ state: 'needs_check', batch, records: 2, can: { ...NONE, resolve: true } }), at: Date.now() })
+    let land: (c: ActionCard) => void = () => {}
+    fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
+    act(() => { root.render(part()) })
+    expect([...host.querySelectorAll('[data-card-answer]')].map(b => b.textContent)).toEqual(['Check each change'])
+    await flush()
+    await act(async () => { land(card({ rev: 2, state: 'sent', batch, records: 2, can: NONE })) })
+    await flush()
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].map(b => [b.textContent, b.disabled])).toEqual([['Check each change', true]])
   })
 })
