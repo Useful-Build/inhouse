@@ -205,6 +205,9 @@ const inputsText = (n: number): string => `${fmtCount(n, display())} ${n === 1 ?
 const GONE_KICKER = 'No longer there'
 const GONE_TEXT = "This isn't there any more."
 
+/** How long the answers take to fold away (index.css `[data-card-fold]`), after which they leave the card. */
+const FOLD_MS = 520
+
 /** A card as read, and when (on the browser's clock). */
 interface Read { card: ActionCard; at: number }
 
@@ -401,6 +404,14 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     }, BATCH_REFRESH_MS)
     return () => clearTimeout(t)
   }, [growing, load, polls])
+
+  // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
+  const foldsNow = card !== null && pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && phaseOf(card) === 'done'
+  useEffect(() => {
+    if (!foldsNow) return
+    const t = setTimeout(() => setPressed(null), FOLD_MS)
+    return () => clearTimeout(t)
+  }, [foldsNow])
 
   if (!card) {
     if (failed === null) return <CardSkeleton className={className} />

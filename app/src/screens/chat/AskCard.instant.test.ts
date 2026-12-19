@@ -142,13 +142,13 @@ test('the pressed answer stays drawn, marked and disabled while the card goes ou
     expect(host.querySelector('[data-pressed]')?.textContent).toBe('Approve')
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('open')
     expect(host.querySelector('[data-action-card]')?.getAttribute('data-phase')).toBe('going')
-    // Its settling read finds it sent: the answers fold away, out of reach.
-    await act(async () => { vi.advanceTimersByTime(5000) })
-    await flush()
-    expect(text()).toContain('Tagged order 9001.')
+    // Its settling read finds it sent: the answers fold away, out of reach, then leave the card.
+    for (let i = 0; i < 50 && !text().includes('Tagged order 9001.'); i++) { await act(async () => { vi.advanceTimersByTime(100) }); await flush() }
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
     expect(host.querySelector('[data-card-fold]')?.hasAttribute('inert')).toBe(true)
     expect(enabled()).toEqual([])
+    await act(async () => { vi.advanceTimersByTime(520) })
+    expect(host.querySelector('[data-answer]')).toBeNull()
     // The same card read cold (another tab, a reload) while it goes out draws no answers at all.
     await show(card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', rev: 2, state: 'sending', can: NONE }))
     expect(host.querySelector('[data-answer]')).toBeNull()
