@@ -595,6 +595,48 @@
   --background-image-sheet-fade: var(--app-sheet-fade);
 }
 
+/* The approval card (screens/chat/AskCard.tsx, CardAnswers.tsx, the run report's Drafted approvals): the ink main answer,
+ * the tint that follows you between the quiet answers, the card's own type and its motion curves. Numbers from the
+ * approved boards (docs/history/2026-12-18-approval-card.md, sections 3, 4, 7 and 8). */
+:root {
+  --app-primary-hover: #2e2e33;               /* the main answer on hover, focus and press */
+  --app-answer-tint: rgba(0, 0, 0, .045);     /* a quiet answer's highlight, and Open's hover */
+  --app-shadow-answer: 0 1px 2px rgba(0, 0, 0, .12), inset 0 1px 0 rgba(255, 255, 255, .12); /* the main answer's lift */
+  --app-ease-drawer: cubic-bezier(.32, .72, 0, 1);       /* folds and collapses */
+  --app-ease-in-out-strong: cubic-bezier(.77, 0, .175, 1); /* the strike through a title */
+  /* the kicker's roll: a spring that overshoots a little and settles */
+  --app-spring: linear(0.000 0.0%, 0.045 2.9%, 0.154 5.9%, 0.296 8.8%, 0.446 11.8%, 0.589 14.7%, 0.716 17.6%, 0.821 20.6%,
+    0.904 23.5%, 0.966 26.5%, 1.008 29.4%, 1.035 32.4%, 1.049 35.3%, 1.054 38.2%, 1.053 41.2%, 1.048 44.1%, 1.040 47.1%,
+    1.032 50.0%, 1.024 52.9%, 1.017 55.9%, 1.011 58.8%, 1.006 61.8%, 1.003 64.7%, 1.000 67.6%, 0.998 70.6%, 0.997 73.5%,
+    0.997 76.5%, 0.997 79.4%, 0.997 82.4%, 0.998 85.3%, 0.998 88.2%, 0.999 91.2%, 0.999 94.1%, 0.999 97.1%, 1.000 100.0%);
+  --app-text-approval-title: 22px;            /* the ask, the largest thing on the card */
+  --app-text-approval-meta: 12.5px;           /* the meta line, the caption, the risk line, an input's label */
+  --app-text-approval-row: 13.5px;            /* a row, the couldn't-load words */
+  --app-text-approval-run-title: 14.5px;      /* a Drafted approvals row's title in a run report */
+  --app-text-approval-small: 11.5px;          /* the time, a table's head row */
+  --app-tracking-approval-title: -0.024em;
+  --app-radius-approval-open: 7px;            /* the card's Open */
+}
+.dark {
+  --app-primary-hover: #ffffff;
+  --app-answer-tint: rgba(255, 255, 255, .065);
+}
+@theme inline {
+  --color-primary-hover: var(--app-primary-hover);
+  --color-answer-tint: var(--app-answer-tint);
+  --shadow-answer: var(--app-shadow-answer);
+  --ease-drawer: var(--app-ease-drawer);
+  --ease-in-out-strong: var(--app-ease-in-out-strong);
+  --ease-spring: var(--app-spring);
+  --text-approval-title: var(--app-text-approval-title);
+  --text-approval-meta: var(--app-text-approval-meta);
+  --text-approval-row: var(--app-text-approval-row);
+  --text-approval-run-title: var(--app-text-approval-run-title);
+  --text-approval-small: var(--app-text-approval-small);
+  --tracking-approval-title: var(--app-tracking-approval-title);
+  --radius-approval-open: var(--app-radius-approval-open);
+}
+
 /* The opening composer (Today and a blank New Task on a computer, Composer.tsx `flex`) and the slab card face that Today's
  * ring cards and New Task's cards share (src/ui `CardFace`). Numbers from the approved boards. */
 :root {
