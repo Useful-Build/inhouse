@@ -6,6 +6,7 @@
 //  - the floor at 1280 x 620 didn't hold and scroll, or focusing a dock button didn't bring it into view;
 //  - drag or the pointer tilt stopped tracking the pointer once the ring was scaled down;
 //  - the open composer didn't compose its 0.94 lift with the fit scale or the dock fell under the open box;
+//  - opening the composer ate the gap between the switch and the front card;
 //  - the handled list touched the switch, kept a fit scale, or the composer left the foot;
 //  - the header's date or right side sat more than 44px from main's edges at 1920, or moved off centre;
 //  - the Paused pill overlapped the money, ring or band dots on any of the three window sizes.
@@ -158,6 +159,25 @@ test('Opening the composer at 1280 x 720 keeps the combined ring scale above its
   // At the floor the room under the dock may scroll a little, but the card's actions show without scrolling.
   const view = await box(middle(page))
   expect(actions.y + actions.height).toBeLessThanOrEqual(view.y + view.height + 0.5)
+})
+
+test('Opening the composer keeps the gap between the switch and the front card', async ({ fx, page }) => {
+  await open(page, fx, 'Busy morning', { width: 1440, height: 900 })
+  await expect(frontCard(page)).toBeVisible()
+  await atRest(page)
+  const gap = async () => {
+    const sw = await box(switchBox(page))
+    const card = await box(frontCard(page))
+    return card.y - (sw.y + sw.height)
+  }
+  const rested = await gap()
+  await page.getByRole('textbox', { name: 'Ask Inhouse' }).click()
+  await expect(composer(page)).toHaveAttribute('data-composer-flex', 'open')
+  await atRest(page)
+  // The ring scales from its own top as it lifts, so the card's inset under that top shrinks by about a pixel and a half;
+  // the lift itself takes nothing from the gap, where lifting only the cards took about 14px.
+  const opened = await gap()
+  expect(Math.abs(opened - rested)).toBeLessThanOrEqual(2)
 })
 
 test('The day\'s handled list keeps a gap below the switch and fits a short window', async ({ fx, page }) => {

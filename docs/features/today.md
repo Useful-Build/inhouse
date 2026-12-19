@@ -71,7 +71,8 @@ Today: To do and Handled today (Wave 4)
             `[data-today-view="todo|handled|list|scene"]`, `[data-ring-hint]` with `[data-ring-undo]` and
             `[data-undo-count]`, `[data-dock-note]`, `[data-ring-back-to-do]`, the list `[data-scene=handled]` with
             `[data-handled][data-reason]` and `[data-back-banner]`
-  Expected: the switch is centred above the ring; the arrow keys, Home and End move between its tabs, and Handled today
+  Expected: the switch is centred above the ring, and opening the composer lifts the switch and the cards together, so
+            the gap between them is the same open or at rest; the arrow keys, Home and End move between its tabs, and Handled today
             is disabled at 0. Its count bumps once as a card joins (not under reduced motion). Done, Tomorrow and Not a
             problem move the front card to Handled today, newest first, with its state and time. Sending an Ask Inhouse
             question does too ("Asked Inhouse", with its task); opening the composer, or taking the card out of it, doesn't.
@@ -88,7 +89,8 @@ Today: To do and Handled today (Wave 4)
   Covered:  src/screens/today/today-page.test.ts (the page over the demo's agent: the switch, Undo by button and keys, the
             list, an asked card, what a member gets), src/state/today-visit.test.ts (the history, refusals, an asked card's
             task), src/state/today-day.test.ts (every card in exactly one list), e2e/today-ring.spec.ts,
-            e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch)
+            e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch, the switch to front
+            card gap the same with the composer open)
   Gaps:     the server has no "asked" reason, so an asked card is saved as done: Activity and everyone else read "Done",
             and only the browser that asked knows its task (`inhouse.ui.todayAsked.v1`, three days)
 
@@ -122,8 +124,9 @@ Today: the ring of cards (Today and New Task redesign)
             doesn't ride along. The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow
             keys.", and the Undo line after a set-aside ("Today: To do and Handled today"). Setting the last card aside
             hands over to the day's list with the composer in place.
-            While the composer is open the ring lifts (translateY -14px, scale .94, from the top, 0.45s) and the hint
-            folds away, so nothing overlaps at 1440 x 900; a scene lifts -12px at scale .96. With reduced motion nothing
+            While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
+            from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
+            and the cards never changes; the switch and a scene lift together by -12px, the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action

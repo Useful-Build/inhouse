@@ -334,23 +334,26 @@ function DeskToday() {
       <div data-today-middle className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pb-1">
         <div className="my-auto w-full">
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
-          {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
-          <div ref={panel} tabIndex={-1} data-today-view={shown} className="outline-none" {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
-            {shown === 'handled' ? (
-              <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
-                dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
-            ) : shown === 'todo' ? (
-              <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
-                hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
-            ) : (
-              <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}>
-                {shown === 'list'
-                  ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
-                  : scene && <TodayScene {...scene} />}
-              </div>
-            )}
+          {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
+          <div className={cn('origin-top today-lift', composing && (shown === 'todo' || shown === 'handled' ? '-translate-y-3.5' : '-translate-y-3'))}>
+            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
+            <div ref={panel} tabIndex={-1} data-today-view={shown} className="outline-none" {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+              {shown === 'handled' ? (
+                <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
+                  dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
+                  hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
+              ) : shown === 'todo' ? (
+                <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
+                  dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
+                  hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
+              ) : (
+                <div className={cn('origin-top today-lift', composing && 'scale-96')}>
+                  {shown === 'list'
+                    ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
+                    : scene && <TodayScene {...scene} />}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

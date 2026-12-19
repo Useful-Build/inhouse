@@ -84,7 +84,7 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
 
   return (
     <>
-      <div data-today-ring data-composing={composing || undefined} className={cn('origin-top today-lift', composing && '-translate-y-3.5')}>
+      <div data-today-ring data-composing={composing || undefined} className="origin-top today-lift">
         <div ref={stage} tabIndex={0} role="group" aria-label={`${handled ? 'Handled cards' : 'Findings'} ring. Use the left and right arrow keys to turn it.`} data-ring-stage onKeyDown={onKey} {...pointer}
           className={cn('group/stage relative h-113 touch-pan-y orbit-stage select-none focus-visible:outline-none', ring.dragging ? 'cursor-grabbing' : 'cursor-grab')}>
           <div aria-hidden="true" className="pointer-events-none absolute top-98 left-1/2 h-19 w-230 -translate-x-1/2 orbit-floor" />
