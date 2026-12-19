@@ -154,13 +154,13 @@ describe("the chat's action card drawn again", () => {
     // The answers and their caption give way to the failure, which stands in their place.
     const failedRow = host.querySelector('[data-card-actions="failed"]')!
     expect([...failedRow.classList].sort()).toEqual(CARD_ACTIONS_ROW.split(' ').sort())
-    expect(host.querySelector('[data-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
     expect(host.querySelector('[data-card-caption]')).toBeNull()
     const retry = failedRow.querySelector('button')!
     await act(async () => { retry.click() })
     await flush()
     expect(host.querySelector('[data-card-actions="failed"]')).toBeNull()
-    expect(host.querySelectorAll('[data-answer]')).toHaveLength(3)
+    expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
     expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Always allow covers every tag change on Shopify.')
   })
 })

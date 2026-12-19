@@ -68,7 +68,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
   const shown = !unread && onCur !== null ? onCur : covers !== null ? 'always' : main?.key
   return (
     <>
-      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-unread={unread || undefined}
+      <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-card-unread={unread || undefined}
         data-going={going || undefined} {...(place === 'card' ? { 'data-card-actions': '' } : { 'data-sheet-actions': '' })}>
         {answers.map(a => {
           const isCur = a.key === cur
@@ -76,7 +76,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
           const fromEnd = (isCur && step < 0) || (a.key === was && !isCur && step > 0)
           const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === onCur)
           return (
-            <button key={a.key} type="button" disabled={held || kept} data-answer data-primary={a.primary || undefined}
+            <button key={a.key} type="button" disabled={held || kept} data-card-answer data-primary={a.primary || undefined}
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
@@ -86,15 +86,15 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
               onClick={e => onPress(a, e)}
               aria-label={labelOf?.(a)} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
-              {!a.primary && <span aria-hidden="true" data-answer-tint />}
+              {!a.primary && <span aria-hidden="true" data-card-answer-tint />}
               {a.label}
-              {a.primary && <span aria-hidden="true" data-answer-arrow><span data-answer-stem /><span data-answer-head /></span>}
+              {a.primary && <span aria-hidden="true" data-card-answer-arrow><span data-card-answer-stem /><span data-card-answer-head /></span>}
             </button>
           )
         })}
       </div>
       {/* Visual help, one sentence for the answer you're on: only Always allow's covers line is read, as its description. */}
-      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-answer-captions
+      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-card-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
           const c = captionOf(card, a.key)

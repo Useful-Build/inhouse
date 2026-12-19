@@ -150,10 +150,10 @@ test('the pressed answer stays drawn, marked and disabled while the card goes ou
     expect(host.querySelector('[data-card-fold]')?.hasAttribute('inert')).toBe(true)
     expect(enabled()).toEqual([])
     await act(async () => { vi.advanceTimersByTime(520) })
-    expect(host.querySelector('[data-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
     // The same card read cold (another tab, a reload) while it goes out draws no answers at all.
     await show(card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', rev: 2, state: 'sending', can: NONE }))
-    expect(host.querySelector('[data-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
     expect(text()).toContain("It's going out now.")
   } finally {
     vi.useRealTimers()
@@ -176,14 +176,14 @@ test('a card drawn from what this tab saw, not read yet, holds its answers at .5
   const seen = card({ kind: 'ask', can: { ...NONE, allowOnce: true, alwaysAllow: true, deny: true }, alwaysCovers: 'every tag change on Shopify.' })
   await act(async () => root.render(createElement(AskCard, { actionId: AC, seen: { card: seen, at: Date.now() }, key: AC })))
   await flush()
-  expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(true)
+  expect(host.querySelector('[data-answers]')?.hasAttribute('data-card-unread')).toBe(true)
   expect(enabled()).toEqual([])
   const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!
   act(() => { always.focus() })
   expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Always allow covers every tag change on Shopify.')
   await act(async () => { read(seen) })
   await flush()
-  expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(false)
+  expect(host.querySelector('[data-answers]')?.hasAttribute('data-card-unread')).toBe(false)
   expect(enabled()).toEqual(['Allow once', 'Always allow', 'No'])
 })
 
@@ -268,7 +268,7 @@ test('a press whose card came to need a check leaves nothing behind once the car
     await act(async () => { for (const l of fake.updated) l({ actionId: AC, rev: 3 }) })
     await flush()
     expect(text()).toContain('Tagged order 9001.')
-    expect(host.querySelector('[data-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
     expect(host.querySelector('[data-card-fold]')).toBeNull()
   } finally {
     vi.useRealTimers()
