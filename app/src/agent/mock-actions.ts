@@ -1,19 +1,18 @@
-// The demo's agent actions and permissions: what the real agent's cards and
-// its Always allowed list look like, on the invented data in sample-data/actions.json. A 450-change batch in a chat of
-// the signed-in admin's, a 12-item restock past their Add stock permission (a table with its total), a teammate's refund
-// that only an admin may approve (an admins card), two ask cards (Allow once, Always allow, No; one nudged to Always
-// allow), a card that needs a check, a teammate's card the admin can only watch (Waiting on your team), and one that
-// went out yesterday under a permission. They show in the Normal scenario (the demo has no stages, as the product); in the
-// other scenarios the lists are empty and every answer is refused (not found), as before. Answers follow the outbox's
-// rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card showed them,
-// Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold, no
-// Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
-// answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
-// is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
-// stock reduction that went out, the Inhouse ceiling's seven rows (an admin edits them, as the product serves it),
-// the alerts channel's standing permission (an admin's mark gives it), and the "View as" switch: a Member sees only their
-// own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
-// and `restore`) and cleared by Reset demo.
+// The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on the invented
+// data in sample-data/actions.json. A 450-change batch in a chat of the signed-in admin's, a 12-item restock past their Add
+// stock permission (a table with its total), a teammate's refund that only an admin may approve (an admins card), two ask cards
+// (Allow once, Always allow, No; one nudged to Always allow), a card that needs a check, a teammate's card the admin can only
+// watch (Waiting on your team), and one that went out yesterday under a permission. They show in the Normal scenario (the demo
+// has no stages, as the product); in the other scenarios the lists are empty and every answer is refused (not found). Answers
+// follow the outbox's rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card
+// showed them, Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold,
+// no Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Needs your answer", an answer
+// closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked is settled
+// (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a stock reduction that
+// went out, a stock reduction that failed, a card asking again after its permission was removed, the Inhouse ceiling's seven
+// rows (an admin edits them, as the product serves it), the alerts channel's standing permission (an admin's mark gives it),
+// and the "View as" switch: a Member sees only their own cards, and an admins card of theirs waits for an admin until they
+// withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot` and `restore`) and cleared by Reset demo.
 import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
@@ -60,8 +59,7 @@ type RawSingle = {
   order?: { number: number; customer: string; amount: string }
   /** A draft order's lines, as the store described them: product, SKU and quantity. */
   details?: NonNullable<ActionCard['detail']>['rows']
-  /** A waiting card that asks again: why its earlier approval lapsed (a key of `lapsed`, the server's words). */
-  lapsed?: keyof typeof raw.lapsed
+  /** A waiting card that asks again: why its earlier approval lapsed (a key of `lapsed`, the server's words). */ lapsed?: keyof typeof raw.lapsed
   state: 'waiting' | typeof NEEDS_CHECK | 'sent' | 'failed'
 }
 /** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for. */
@@ -292,8 +290,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   // operation that is always exact (a stock reduction: it can't be undone) offers Approve and No, never Always allow.
   const waitingCan = mine ? (s.exact ? { ...NONE, approve: true, deny: true } : ASK_CAN) : NONE
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
-  if (s.state !== 'waiting' && s.result === undefined) throw new Error(`Sample data: the card "${s.title}" has settled but says no result.`)
-  if (s.lapsed && s.state !== 'waiting') throw new Error(`Sample data: the card "${s.title}" asks again but isn't waiting.`)
+  if (s.state !== 'waiting' && (s.result === undefined || s.lapsed)) throw new Error(`Sample data: the card "${s.title}" has settled but ${s.lapsed ? 'asks again' : 'says no result'}.`)
   return {
     sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
     card: {
