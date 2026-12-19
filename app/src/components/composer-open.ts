@@ -63,14 +63,18 @@ export function flexRoom(model: number): { fieldRest: number; toolsEnd: number }
   return { fieldRest: (model > 0 ? 88 + model : 84) + 2, toolsEnd: (model > 0 ? 90 + model : 86) + 4 }
 }
 
-/** A textarea's content height at `height` (auto for the chat fallback, or the open field's base) so shrinking text or a
- *  narrower field measures fresh; its scroll position kept. */
-export function fieldContentHeight(el: HTMLTextAreaElement, height: number | 'auto' = 'auto'): number {
-  const prev = el.style.height
+/** A textarea's content height at `height` (auto for the chat fallback, or the open field's base), and at `width` when
+ *  given (the open box's final field width, so a morph still animating its sides never wraps the text at the resting
+ *  width), so shrinking text or a narrower field measures fresh; its scroll position kept. */
+export function fieldContentHeight(el: HTMLTextAreaElement, height: number | 'auto' = 'auto', width = 0): number {
+  const prevHeight = el.style.height
+  const prevWidth = el.style.width
   const top = el.scrollTop
   el.style.height = height === 'auto' ? 'auto' : `${height}px`
+  if (width > 0) el.style.width = `${width}px`
   const measured = el.scrollHeight
-  el.style.height = prev
+  el.style.height = prevHeight
+  el.style.width = prevWidth
   el.scrollTop = top
   return measured
 }
