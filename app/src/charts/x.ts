@@ -9,6 +9,12 @@ export const CHAR_W = 6.6
 /** The longest a category label runs on an axis before it's cut (the tooltip and table give it whole). */
 const AXIS_LABEL_CHARS = 18
 
+/** `s` cut with "…" to what `px` of text-xs holds (one character at least). Words only: a number is never cut. */
+export function fit(s: string, px: number): string {
+  const chars = Math.max(1, Math.floor(px / CHAR_W))
+  return s.length > chars ? `${s.slice(0, Math.max(1, chars - 1))}…` : s
+}
+
 export interface XWords {
   /** A position per x value: epoch ms on a date or month axis (so a missing day leaves its gap), else the index. */
   at: number[]
@@ -47,4 +53,16 @@ export function spacedLabels(xs: number[], labels: string[], gap = 12): number[]
     if (x - half >= right + gap) { kept.push(i); right = x + half }
   })
   return kept
+}
+
+/** Rows a label needs down a sideways axis, for text-xs. */
+const ROW_PX = 14
+
+/**
+ * Which labels fit down an axis of rows `step` px apart: every k-th, from the first, so the kept ones stay evenly spaced
+ * and never overlap.
+ */
+export function spacedRows(count: number, step: number): number[] {
+  const k = Math.max(1, Math.ceil(ROW_PX / step))
+  return Array.from({ length: Math.ceil(count / k) }, (_, j) => j * k)
 }

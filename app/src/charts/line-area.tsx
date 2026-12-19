@@ -9,14 +9,18 @@ import { area, curveMonotoneX, line } from 'd3-shape'
 import * as m from 'motion/react-m'
 import { type PointerEvent, useId, useMemo, useState } from 'react'
 import { PlotSvg, ValueGrid, XLabels } from './axes'
-import { type Bands, bandsOf, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD } from './geometry'
+import { allIntegers, type Bands, bandsOf, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD } from './geometry'
 import type { ChartModel, ChartSeries } from './model'
-import { ENTER } from './motion'
+import { ENTER, SNAP, useEntered } from './motion'
 import { valueAxis } from './ticks'
 import { ChartTooltip } from './tooltip'
-import { CHAR_W, xWords } from './x'
+import { CHAR_W, fit, xWords } from './x'
 
 const LABEL_GAP = 14
+/** From a line's end to its name: the name's 8 px offset and room to the svg's right edge. */
+const NAME_PAD = 14
+/** The most of the width the series names at the line ends may take; past it they're cut (the legend has them whole). */
+const MAX_NAME_SHARE = 0.25
 
 /** Spreads label centres at least LABEL_GAP apart, in order, keeping them inside the plot. */
 function spread(ys: number[], innerH: number): number[] {
@@ -28,8 +32,11 @@ function spread(ys: number[], innerH: number): number[] {
   return out.map(y => Math.max(0, y - over))
 }
 
-/** A line that draws itself in from the left; with reduced motion, there from the start. */
-export function LinePath({ d, color, delay, still }: { d: string; color: string; delay: number; still: boolean }) {
+/**
+ * A line that draws itself in from the left when `enter` (the chart's first render, with motion on); otherwise there
+ * from the start. Its shape is a plain attribute, so a resize moves it at once.
+ */
+export function LinePath({ d, color, delay, enter }: { d: string; color: string; delay: number; enter: boolean }) {
   return (
     <m.path
       d={d}
@@ -39,7 +46,7 @@ export function LinePath({ d, color, delay, still }: { d: string; color: string;
       strokeLinecap="round"
       strokeLinejoin="round"
       data-chart-line
-      initial={still ? false : { pathLength: 0, opacity: 0 }}
+      initial={enter ? { pathLength: 0, opacity: 0 } : false}
       animate={{ pathLength: 1, opacity: 1 }}
       transition={{ pathLength: { ...ENTER, delay }, opacity: { duration: 0.15, delay } }}
     />
@@ -60,16 +67,20 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
   const tipId = useId()
   const clipId = useId()
   const gradId = useId()
+  const entered = useEntered()
+  const enter = !still && !entered
   const [active, setActive] = useState<number | null>(null)
   const words = useMemo(() => xWords(model), [model])
   const n = model.x.values.length
   const isArea = model.type === 'area'
   const stacked = isArea && !!model.stacked && shown.length > 1
   const bands = useMemo(() => bandsOf(shown, n, stacked), [shown, n, stacked])
-  const axis = useMemo(() => valueAxis(...extentOf(bands, isArea), isArea), [bands, isArea])
+  const integer = useMemo(() => allIntegers(shown), [shown])
+  const axis = useMemo(() => valueAxis(...extentOf(bands, isArea), isArea, integer), [bands, isArea, integer])
   const labelled = shown.length <= MAX_DIRECT_LABELS
-  // Two or more series are named at their line ends, so the plot leaves room on the right for the longest name.
-  const right = labelled && shown.length > 1 ? Math.ceil(Math.max(...shown.map(s => s.name.length)) * CHAR_W) + 14 : PAD.right
+  // Two or more series are named at their line ends, so the plot leaves room on the right for the longest name, up to
+  // its share of the width: a long name is cut rather than squeezing the plot to a sliver.
+  const right = labelled && shown.length > 1 ? Math.min(Math.ceil(Math.max(...shown.map(s => s.name.length)) * CHAR_W) + NAME_PAD, Math.round(width * MAX_NAME_SHARE)) : PAD.right
   const frame: Frame = frameOf(width, height, leftFor(axis.ticks.map(model.format)), right)
   const y = scaleLinear().domain(axis.domain).range([frame.innerH, 0])
   const [x0, x1] = [Math.min(...words.at), Math.max(...words.at)]
@@ -88,6 +99,11 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
     }).filter(e => e !== null)
     : []
   const endYs = spread(ends.map(e => e.y), frame.innerH)
+  // A point with no neighbour (a lone value, or one between gaps) makes no segment, so a line or area shows nothing
+  // there: it gets a dot.
+  const dots = shown.flatMap((s, k) => bands[k].flatMap((p, i) => (p && !bands[k][i - 1] && !bands[k][i + 1]
+    ? [<circle key={`${s.name}:${i}`} cx={xs[i]} cy={y(p[1])} r={3} fill={s.color} data-chart-dot />]
+    : [])))
 
   const move = (e: PointerEvent<SVGRectElement>) => {
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left
@@ -116,7 +132,7 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
         {isArea && (
           <defs>
             <clipPath id={clipId}>
-              <m.rect x={-4} y={-4} height={frame.innerH + 8} initial={still ? false : { width: 0 }} animate={{ width: frame.innerW + 8 }} transition={ENTER} data-chart-reveal />
+              <m.rect x={-4} y={-4} height={frame.innerH + 8} initial={enter ? { width: 0 } : false} animate={{ width: frame.innerW + 8 }} transition={enter ? ENTER : SNAP} data-chart-reveal />
             </clipPath>
             {!stacked && shown.map((s, k) => (
               <linearGradient key={s.name} id={`${gradId}-${k}`} x1={0} x2={0} y1={0} y2={1}>
@@ -130,15 +146,19 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
           <g clipPath={`url(#${clipId})`}>
             {shown.map((s, k) => <path key={s.name} d={fill(bands[k])} fill={stacked ? s.color : `url(#${gradId}-${k})`} fillOpacity={stacked ? 0.55 : 1} data-chart-area />)}
             {shown.map((s, k) => <path key={s.name} d={top(bands[k])} fill="none" stroke={s.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" data-chart-line />)}
+            {dots}
           </g>
         ) : (
-          shown.map((s, k) => <LinePath key={s.name} d={top(bands[k])} color={s.color} delay={0} still={still} />)
+          <>
+            {shown.map((s, k) => <LinePath key={s.name} d={top(bands[k])} color={s.color} delay={0} enter={enter} />)}
+            {dots}
+          </>
         )}
         {ends.map((e, j) => {
           const s = shown[e.k]
           return shown.length === 1
             ? <text key={s.name} x={xs[e.i] - 4} y={Math.max(10, endYs[j] - 10)} textAnchor="end" className="fill-foreground text-xs font-semibold tabular-nums" data-chart-label>{model.format(s.values[e.i]!)}</text>
-            : <text key={s.name} x={xs[e.i] + 8} y={endYs[j]} dy="0.32em" className="fill-foreground-2 text-xs" data-chart-label>{s.name}</text>
+            : <text key={s.name} x={xs[e.i] + 8} y={endYs[j]} dy="0.32em" className="fill-foreground-2 text-xs" data-chart-label>{fit(s.name, frame.innerW + right - xs[e.i] - NAME_PAD)}</text>
         })}
         {active !== null && (
           <Crosshair

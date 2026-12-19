@@ -1,9 +1,11 @@
 // The charts' entry motion. Timings adapted from bklit-ui's animation.ts, bar.tsx, pie-slice.tsx and funnel-chart.tsx
 // (MIT, see LICENSE-bklit-ui), tuned to the approved mockup: bars grow from the baseline with a short stagger, a line
 // draws in, an area reveals left to right, donut slices sweep in one after another, funnel stages grow in turn.
-// With reduced motion every mark starts where it ends: nothing moves.
+// The entrance plays once, when the chart mounts. Later geometry (a resize, a legend toggle, new data) snaps into place:
+// replaying the stagger on every resize tick leaves the marks trailing their own axis. With reduced motion every mark
+// starts where it ends and snaps too: nothing moves.
 import { animate, type MotionValue, type Transition, useMotionValue, useReducedMotion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** bklit's enter ease: slow out of rest, quick through the middle, slow into place. */
 const ENTER_EASE = [0.85, 0, 0.15, 1] as const
@@ -20,6 +22,20 @@ export const stageDelay = (index: number): number => index * 0.12
 
 /** True when the person asked for reduced motion: marks render in place. */
 export const useStill = (): boolean => useReducedMotion() === true
+
+/** Straight to the new geometry, in Motion's next frame. */
+export const SNAP: Transition = { duration: 0 }
+
+/**
+ * Whether the chart's first render has committed. Read during a render, it's false only in the first one, so a mark
+ * plays its entrance then, while a later change, or a mark that mounts later (a series turned back on), snaps instead.
+ * A ref, not state: flipping it must not re-render every mark.
+ */
+export function useEntered(): boolean {
+  const entered = useRef(false)
+  useEffect(() => { entered.current = true }, [])
+  return entered.current
+}
 
 /**
  * 0 to 1 over the entry, after `delay` seconds, for geometry Motion can't tween itself (an arc's sweep), and whether it

@@ -4,7 +4,7 @@
 import type { ScaleLinear } from 'd3-scale'
 import type { ReactNode } from 'react'
 import { type Frame, PAD } from './geometry'
-import { CHAR_W, spacedLabels } from './x'
+import { CHAR_W, fit, spacedLabels, spacedRows } from './x'
 
 /** From a label's centre line to its baseline, for text-xs. */
 const DY = '0.32em'
@@ -49,11 +49,14 @@ export function XLabels({ frame, xs, labels }: { frame: Frame; xs: number[]; lab
   )
 }
 
-/** Category labels left of sideways bars, centred on each bar's band. */
-export function YLabels({ ys, labels }: { ys: number[]; labels: string[] }) {
+/**
+ * Category labels left of sideways bars, centred on each bar's band: as many as fit down the axis (`step` px a row),
+ * each cut to the `room` px of the column so none runs off the svg.
+ */
+export function YLabels({ ys, labels, step, room }: { ys: number[]; labels: string[]; step: number; room: number }) {
   return (
     <g aria-hidden>
-      {labels.map((l, i) => <text key={i} x={-8} y={ys[i]} dy={DY} textAnchor="end" className="fill-foreground-3 text-xs" data-chart-x>{l}</text>)}
+      {spacedRows(labels.length, step).map(i => <text key={i} x={-8} y={ys[i]} dy={DY} textAnchor="end" className="fill-foreground-3 text-xs" data-chart-x>{fit(labels[i], room)}</text>)}
     </g>
   )
 }

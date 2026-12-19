@@ -2,7 +2,7 @@
 // The charts with reduced motion asked for. Its own file because Motion reads the setting once per page. Ways it could
 // break, written first: a bar still starts flat and grows, a slice still sweeps from nothing, a line still draws in, an
 // area or funnel stage still waits behind a closed clip, so a person who asked for stillness sees the motion anyway or a
-// blank first frame.
+// blank first frame; a resize or a legend toggle still glides the marks to their new place.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, test, vi } from 'vitest'
@@ -13,12 +13,15 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+let cardWidth = 640
+let observers: (() => void)[] = []
 beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb) } observe() {} disconnect() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('prefers-reduced-motion'), media: query,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
   }))
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 640 })
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => cardWidth })
 })
 afterAll(() => {
   vi.unstubAllGlobals()
@@ -28,6 +31,8 @@ afterAll(() => {
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
+  cardWidth = 640
+  observers = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -41,6 +46,10 @@ const draw = (model: ChartModel) => act(() => root.render(createElement(Chart, {
 const all = (sel: string) => [...host.querySelectorAll(sel)]
 const ys = (d: string) => [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => Number(m[2]))
 const fmt = (n: number) => String(n)
+const resizeTo = (px: number) => { cardWidth = px; act(() => { for (const cb of observers) cb() }) }
+/** One of Motion's frames: a tween has barely started in it. */
+const frame = () => act(() => new Promise<void>(r => requestAnimationFrame(() => r())))
+const attrs = (sel: string, attr: string) => all(sel).map(el => el.getAttribute(attr))
 const series = [{ name: 'Web', values: [120, 131, 90], color: 'var(--s1)' }, { name: 'App', values: [80, 82, 79], color: 'var(--s2)' }]
 const x = { kind: 'category' as const, values: ['A', 'B', 'C'] }
 
@@ -71,6 +80,40 @@ describe('with reduced motion', () => {
     expect(Number.parseFloat(host.querySelector('[data-chart-reveal]')!.getAttribute('width')!)).toBeGreaterThan(500)
     act(() => root.render(createElement(Chart, { model: { type: 'funnel', x: { kind: 'category', values: ['Visitors'] }, series: [{ name: 'In', values: [10], color: 'var(--s1)' }, { name: 'Out', values: [4], color: 'var(--s2)' }], format: fmt } })))
     for (const r of all('[data-chart-reveal]')) expect(Number.parseFloat(r.getAttribute('width')!)).toBeGreaterThan(200)
+  })
+
+  test('a resize or a legend toggle puts the marks in their new place with no glide', async () => {
+    const bars = { type: 'bar' as const, x, series, format: fmt }
+    const funnel: ChartModel = { type: 'funnel', x: { kind: 'category', values: ['Visitors'] }, series: [{ name: 'In', values: [10], color: 'var(--s1)' }, { name: 'Out', values: [4], color: 'var(--s2)' }], format: fmt }
+    // What each chart draws when it first appears at 400 px, or with App off: where the marks must land.
+    cardWidth = 400
+    draw(bars)
+    const narrow = attrs('[data-chart-bar]', 'd')
+    draw({ ...bars, series: [series[0]] })
+    const webOnly = attrs('[data-chart-bar]', 'd')
+    draw({ type: 'area', x, series, format: fmt })
+    const reveal = attrs('[data-chart-reveal]', 'width')
+    draw(funnel)
+    const stages = attrs('[data-chart-reveal]', 'width')
+    act(() => root.render(null))
+
+    cardWidth = 640
+    draw(bars)
+    resizeTo(400)
+    await frame()
+    expect(attrs('[data-chart-bar]', 'd')).toEqual(narrow)
+    act(() => (all('[data-chart-legend] button')[1] as HTMLButtonElement).click())
+    await frame()
+    expect(attrs('[data-chart-bar]', 'd')).toEqual(webOnly)
+    act(() => root.render(null))
+    for (const [model, want] of [[{ type: 'area', x, series, format: fmt } as ChartModel, reveal], [funnel, stages]] as const) {
+      cardWidth = 640
+      draw(model)
+      resizeTo(400)
+      await frame()
+      expect(attrs('[data-chart-reveal]', 'width')).toEqual(want)
+      act(() => root.render(null))
+    }
   })
 
   test('donut slices are whole from the first frame', () => {

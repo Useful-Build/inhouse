@@ -17,7 +17,7 @@ export function Swatch({ color, line, off = false }: { color: string; line?: boo
     <span
       aria-hidden
       className={cn('inline-block shrink-0', line ? 'h-0.5 w-3 rounded-full' : 'size-2.5 rounded-xs', off && 'opacity-30')}
-      style={{ background: color }}
+      style={{ backgroundColor: color }}
     />
   )
 }

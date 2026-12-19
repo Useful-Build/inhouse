@@ -39,6 +39,9 @@ export function bandsOf(shown: ChartSeries[], n: number, stacked: boolean): Band
   return layers.map((layer, k) => layer.map((p: SeriesPoint<number>, i) => (shown[k].values[i] === null ? null : [p[0], p[1]])))
 }
 
+/** Whether every value shown is a whole number (a count), so the value axis keeps whole ticks. */
+export const allIntegers = (shown: ChartSeries[]): boolean => shown.every(s => s.values.every(v => v === null || Number.isInteger(v)))
+
 /** The extent of every band end, or 0 to 0 when every value is a gap. */
 export function extentOf(bands: Bands[], zero: boolean): [number, number] {
   let lo = Infinity, hi = -Infinity
