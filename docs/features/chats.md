@@ -1555,8 +1555,11 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             tool's logo and name, the kicker in its state's colour, when it was asked on the server's clock, Open), a title
             that never changes after an answer (struck through on a No or a take back), a hairline `[data-card-line]` that
             fills while the card goes out and completes once it's done, the outcome in its own line `[data-card-outcome]`
-            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to .6 once done
-            (`data-out`), and the answers (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert); the answer
+            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
+            done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
+            (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
+            card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its
+            light tile (DESIGN_APP's logo rule); a teammate's card in a run report says whose it is; the answer
             pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
             out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place
             (`[data-card-actions="failed"]`); before its first read the card is three pulsing bars and "Loading the

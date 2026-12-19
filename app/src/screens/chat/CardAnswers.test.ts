@@ -39,7 +39,7 @@ const show = (c: ActionCard, o: Partial<CardAnswersProps> = {}) => act(() => roo
   card: c, answers: buttonsOf(c), place: 'card', busy: false, kept: !answerable(c), pressed: null, onPress: (a: Answer) => { pressed.push(a.key) }, ...o,
 })))
 const caption = () => host.querySelector('[data-card-caption]')?.textContent
-const answer = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-answer]')].find(b => b.textContent === label)!
+const answer = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].find(b => b.textContent === label)!
 const hover = (label: string) => act(() => { answer(label).dispatchEvent(new PointerEvent('pointerover', { bubbles: true })) })
 const leave = (label: string) => act(() => { answer(label).dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })) })
 
@@ -74,10 +74,17 @@ describe('the caption', () => {
   test('Check each change has its own', () => {
     show(card({ state: 'needs_check', can: { ...NONE, resolve: true } }), { answers: [CHECK_EACH] })
     expect(caption()).toBe('Opens every change, to say for each whether it went out.')
+    expect(answer('Check each change').getAttribute('aria-haspopup')).toBe('dialog')
   })
 })
 
 describe('what can be pressed', () => {
+  test("its attributes are the card's own: a chat's answer rows and the sidebar's unread dot own data-answer and data-unread", () => {
+    show(card(), { unread: true })
+    expect(host.querySelectorAll('[data-card-answer]').length).toBeGreaterThan(0)
+    expect(host.querySelector('[data-answer], [data-unread]')).toBeNull()
+  })
+
   test('a waiting card presses; a card that left waiting keeps every answer it still draws disabled', () => {
     const waiting = card()
     show(waiting)
@@ -85,16 +92,16 @@ describe('what can be pressed', () => {
     expect(pressed).toEqual(['once'])
     for (const state of ['approved', 'sending', 'sent', 'failed', 'denied'] as const) {
       show({ ...waiting, state }, { answers: buttonsOf(waiting), pressed: 'once', going: state === 'approved' || state === 'sending' })
-      expect([...host.querySelectorAll<HTMLButtonElement>('[data-answer]')].every(b => b.disabled)).toBe(true)
+      expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].every(b => b.disabled)).toBe(true)
     }
   })
   test('a needs-a-check card still presses its answers', () => {
     show(card({ state: 'needs_check', can: { ...NONE, resolve: true } }))
-    expect([...host.querySelectorAll<HTMLButtonElement>('[data-answer]')].map(b => [b.textContent, b.disabled])).toEqual([['It went out', false], ["It didn't go out", false]])
+    expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].map(b => [b.textContent, b.disabled])).toEqual([['It went out', false], ["It didn't go out", false]])
   })
   test('while a press is out the pressed answer is marked and none takes a press', () => {
     show(card(), { busy: true, pressed: 'deny' })
-    expect([...host.querySelectorAll<HTMLButtonElement>('[data-answer]')].map(b => [b.disabled, b.hasAttribute('data-pressed')]))
+    expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].map(b => [b.disabled, b.hasAttribute('data-pressed')]))
       .toEqual([[true, false], [true, false], [true, true]])
   })
   test('a card not read yet takes no press, and the pointer leaves its caption on the default', () => {
@@ -122,13 +129,13 @@ describe('answers that change, and the one going out', () => {
     expect(host.querySelector('[data-answers]')?.hasAttribute('data-going')).toBe(true)
     expect(host.querySelector('[data-pressed]')?.textContent).toBe('Approve')
     expect(answer('Approve').hasAttribute('data-arrow')).toBe(true)
-    expect(host.querySelector('[data-answer-captions]')?.hasAttribute('data-going')).toBe(true)
+    expect(host.querySelector('[data-card-answer-captions]')?.hasAttribute('data-going')).toBe(true)
     for (const label of ['Approve', 'No']) act(() => answer(label).click())
     expect(pressed).toEqual([])
   })
   test('unread and busy are two looks: unread holds every answer with no mark, busy marks the pressed one', () => {
     show(card(), { unread: true })
-    expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(true)
+    expect(host.querySelector('[data-answers]')?.hasAttribute('data-card-unread')).toBe(true)
     expect(host.querySelector('[data-answers]')?.hasAttribute('data-busy')).toBe(false)
     hover('No')
     expect(host.querySelector('[data-cur]')).toBeNull()
