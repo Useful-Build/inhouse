@@ -26,7 +26,7 @@ describe("the demo's diagram answers", () => {
 
   // The Mermaid chart answer and the one-of-each answer the e2e draw test asks for. Parsing here catches a sample
   // typo at once; drawing (which needs a browser's layout) is e2e/diagram-types.spec.ts.
-  it('the Mermaid chart answer holds a bar and line chart and a pie, each passing the address check and parsing', async () => {
+  it('the chart answer holds a bar and line chart and a pie, each passing the address check and parsing', async () => {
     const mermaid = (await import('mermaid')).default
     mermaid.initialize({ ...MERMAID_CONFIG })
     const fences = [...MERMAID_CHART_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)

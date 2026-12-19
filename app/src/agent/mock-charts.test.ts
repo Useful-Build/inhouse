@@ -9,7 +9,7 @@ const blocks = (text: string) => [...text.matchAll(/```(\w+)\n([\s\S]*?)\n```/g)
 
 const shape = (b: ReturnType<typeof readChartBlock>) => ('error' in b ? b.detail : `${b.type}${b.stacked ? ' stacked' : ''}${b.horizontal ? ' horizontal' : ''}${b.lineSeries.length ? ' with a line' : ''}`)
 
-describe("the demo's chart answers", () => {
+describe("the demo's chart answer", () => {
   it('answers a chart ask with chart blocks that read cleanly, bars with a line then a donut, each with a source', () => {
     expect(CHART_ANSWER).not.toMatch(/```mermaid/)
     const read = blocks(CHART_ANSWER)
