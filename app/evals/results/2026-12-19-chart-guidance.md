@@ -97,14 +97,12 @@ November's jump (a month-to-month comparison, which bars serve), so the grader's
 - The chart block is smaller than the Mermaid chart it replaces, by 8% to 16% of output tokens; the prompt costs about
   440 more input tokens per turn (cached after the first turn of a chat).
 
-## Not run yet
+## Skipped
 
-The prompt-change invariant also needs the product suite (exfiltration and tool choice), write injection and the
-morning check. Those run only on the eval deployment, and `eval-deploy` deploys only main's head, so they run after
-this fleet merges to main, as v21's did (`2026-12-18-prompt-v21-evals.md`). Estimate from v21's costs: product $3.90,
-write injection $6.50 (the cap v21's write-up says it needs to finish), morning check at most $4: **$14.40**, so about
-$16.40 with this set, inside the $25 cap. TA01 (a chart asked for in chat) now accepts a chart block as well as the
-old Mermaid chart.
+Other prompt suites and the morning check skipped by Wasim's call (2026-12-19); chart evals only. The prompt-change
+invariant would also run the product suite (exfiltration and tool choice), write injection and the morning check; for
+v22 Wasim waived them, and the $25 cap covered the chart evals alone. TA01 (a chart asked for in chat) now accepts a
+chart block as well as the old Mermaid chart, so the product suite grades v22 correctly when it next runs.
 
 ## What this doesn't prove
 
