@@ -310,20 +310,14 @@ export class HttpAgentReads extends HttpAgentBase {
       const items = page.items.map(this.newest)
       items.forEach(this.confirmMember)
       this.patch({ members: items, membersNext: page.nextCursor, res: { ...this.s.res, members: { status: 'ready' } } })
-    } catch (e) {
-      if (refresh) return this.afterRefreshFailed(e, 'the team')
-      this.failStatus('members', e)
-    }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
   }
 
   private async loadAudit(refresh = false) {
     try {
       const page = await this.http.call({ method: 'GET', path: '/api/audit', schema: 'audit' })
       this.patch({ audit: page.items, auditNext: page.nextCursor, res: { ...this.s.res, audit: { status: 'ready' } } })
-    } catch (e) {
-      if (refresh) return this.afterRefreshFailed(e, 'the audit log')
-      this.failStatus('audit', e)
-    }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the audit log'); this.failStatus('audit', e) }
   }
 
   private refreshing: Promise<void> | null = null
@@ -598,20 +592,14 @@ export class HttpAgentReads extends HttpAgentBase {
 
   /** Route 38. */
   private async loadModels(refresh = false) {
-    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) {
-      if (refresh) return this.afterRefreshFailed(e, 'the models')
-      this.failStatus('models', e)
-    }
+    try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the models'); this.failStatus('models', e) }
   }
   /** Route 42: this month and each month the server lists. */
   private async loadUsage(refresh = false) {
     try {
       const { usage, usageMonths } = await readUsageMonths(this.http)
       this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
-    } catch (e) {
-      if (refresh) return this.afterRefreshFailed(e, 'the spending')
-      this.failStatus('usage', e)
-    }
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the spending'); this.failStatus('usage', e) }
   }
   /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
   protected async refreshUsage() {
@@ -644,11 +632,7 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /**
-   * Reads a resource again after its read failed. The ones with nothing to read resolve at once. A retry while one for
-   * the same resource is under way joins it, so two clicks make one read and a late answer can't undo an earlier one.
-   * A resource already held ready stays ready while its re-read is out (its rows stay on screen, and a failure is a
-   * failed refresh's: what is shown stays), so a Retry over a drawn list never flashes it back to loading. `meta` is
-   * the exception: reloading it reloads sign-in with every list, and its failure is the signed-out/load-error screen.
+   * Reads a resource again after its read failed (nothing to read resolves at once; a retry under way joins it). A list already held ready stays ready, its failure handled as a failed refresh's, so its rows never flash to loading; `meta` reloads in full.
    */
   retry = (resource: ResourceKey): Promise<void> => {
     const held = resource !== 'meta' && this.s.res[resource].status === 'ready'
