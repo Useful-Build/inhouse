@@ -177,4 +177,19 @@ describe("the chat's action card drawn again", () => {
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
     expect(disabled()).toEqual([true, true])
   })
+
+  test("a batch that needed a check, settled elsewhere, folds Check each change away", async () => {
+    const lines = ['Order 9001: add VIP', 'Order 9002: add VIP']
+    const batch = { itemCount: 2, firstLines: lines, firstRows: lines.map((_, i) => ({ ref: `Order ${9001 + i}`, change: 'add VIP' })), totals: { records: 2, units: 2, unitsLabel: 'orders' } }
+    fake.last.mockReturnValue({ card: card({ state: 'needs_check', batch, records: 2, can: { ...NONE, resolve: true } }), at: Date.now() })
+    let land: (c: ActionCard) => void = () => {}
+    fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
+    act(() => { root.render(part()) })
+    expect([...host.querySelectorAll('[data-card-answer]')].map(b => b.textContent)).toEqual(['Check each change'])
+    await flush()
+    await act(async () => { land(card({ rev: 2, state: 'sent', batch, records: 2, can: NONE })) })
+    await flush()
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].map(b => [b.textContent, b.disabled])).toEqual([['Check each change', true]])
+  })
 })
