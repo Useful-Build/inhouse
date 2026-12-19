@@ -1,106 +1,129 @@
 // The chart block reader and writer (shared/chart-block.ts) as properties. Ways they could fail:
 //  1. an input string makes the reader throw;
-//  2. an accepted block breaks a hard limit, or a palette or colour name isn't one of ours;
+//  2. an accepted block breaks a hard limit or a rule the chart components rely on (a known palette and colour name, a
+//     real calendar date, a line series that isn't every series, no negative slice);
 //  3. writing a block and reading it back gives a different block (a label altered, a number rounded, a colour lost);
-//  4. an alias word doesn't map to its type, or a formatted number doesn't read back as the number it came from;
+//  4. an alias word doesn't map to its type, or a number cell is read as a number it doesn't spell;
 //  5. a label is decoded as HTML or Markdown instead of being kept as plain text.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
 import {
-  CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS, CHART_MAX_SERIES, CHART_TYPES, CHART_TYPE_ALIASES,
-  COLOR_NAMES, PALETTE_NAMES, readChartBlock, writeChartBlock,
+  CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
+  CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES, readChartBlock,
+  writeChartBlock,
 } from './chart-block.ts'
-import type { ChartBlock, ChartBlockErrorCode, ChartType, ChartUnit, ChartXKind, ColorName } from './chart-block.ts'
+import type { ChartBlock, ChartType, ChartUnit, ChartXKind, ColorName } from './chart-block.ts'
 
-const ERROR_CODES: ChartBlockErrorCode[] = [
-  'empty', 'too_large', 'unknown_type', 'no_rows', 'too_many_rows', 'too_many_series', 'not_a_number', 'bad_header',
-  'label_too_long', 'bad_option',
-]
-const CONTROL_IN_TEXT = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/
-const DATE_OR_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?$/
-const ALPHABET = [...'abXY_ 012-,.:;=/"\'!?&*[]()<>#é😀\t']
+// eslint-disable-next-line no-control-regex -- the oracle looks for control characters
+const CONTROL = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u2028\u2029]/
+// Lone surrogates, a BOM, quotes, commas, colons, equals signs, markup and a tab: every character the CSV, the option
+// lists and the header-line rule treat specially, plus what an HTML or Markdown decoder would change.
+const ALPHABET = [...'abXY_ 012-,.:;=/"\'!?&*[]()<>#%$€é😀\t', '\uD800', '\uDC00', '\uFEFF', '\u00A0', '\u202F', '&amp;', '**']
 const pad = (n: number): string => String(n).padStart(2, '0')
 const quoteCsv = (cell: string): string => `"${cell.replaceAll('"', '""')}"`
+const charCount = (text: string): number => [...text].length
 
-const baseText = (minLength: number) => fc.array(fc.constantFrom(...ALPHABET), { minLength, maxLength: CHART_MAX_LABEL_LENGTH })
+/** An independent calendar check: the day survives a round trip through Date. */
+const realDate = (text: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (!match || Number(match[1]) < 1000) return false
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return date.toISOString().slice(0, 10) === text
+}
+
+const baseText = (minLength: number, maxLength: number) => fc.array(fc.constantFrom(...ALPHABET), { minLength, maxLength })
   .map(chars => chars.join('').trim())
-const labelArb = baseText(0)
-const seriesNameArb = baseText(0).map(name => (name === '' ? 'x' : name))
-const optionalTextArb = fc.option(baseText(1).map(text => (text === '' ? 'x' : text)), { nil: undefined })
+  .filter(text => charCount(text) <= maxLength)
+const labelArb = baseText(0, CHART_MAX_LABEL_LENGTH)
+// Series named like Object.prototype keys: a colour lookup on a plain object would find a function there.
+const seriesNameArb = fc.oneof(
+  labelArb.map(name => (name === '' ? 'x' : name)),
+  fc.constantFrom('constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'),
+)
+const optionalTextArb = fc.option(baseText(1, CHART_MAX_TEXT_LENGTH).map(text => (text === '' ? 'x' : text)), { nil: undefined })
 
-const dateLabelArb = fc.tuple(
-  fc.integer({ min: 2020, max: 2030 }), fc.integer({ min: 1, max: 12 }), fc.integer({ min: 1, max: 28 }),
-).map(([year, month, day]) => `${year}-${pad(month)}-${pad(day)}`)
-const monthLabelArb = fc.tuple(fc.integer({ min: 2020, max: 2030 }), fc.integer({ min: 1, max: 12 }))
+const dateLabelArb = fc.date({ min: new Date('1000-01-01T00:00:00Z'), max: new Date('9999-12-31T00:00:00Z'), noInvalidDate: true })
+  .map(date => date.toISOString().slice(0, 10))
+const monthLabelArb = fc.tuple(fc.integer({ min: 1000, max: 9999 }), fc.integer({ min: 1, max: 12 }))
   .map(([year, month]) => `${year}-${pad(month)}`)
-const categoryLabelArb = labelArb.map(label => (label === '' || DATE_OR_MONTH.test(label) ? `x${label}` : label))
+const categoryLabelArb = labelArb.map(label => (label === '' || /^\d{4}-\d{2}(-\d{2})?$/.test(label) ? `x${label}` : label))
 
 const finiteNumberArb = fc.oneof(
   fc.integer({ min: -1_000_000, max: 1_000_000 }),
-  fc.double({ min: -1_000_000, max: 1_000_000, noNaN: true, noDefaultInfinity: true }),
+  fc.double({ min: -1e12, max: 1e12, noNaN: true, noDefaultInfinity: true }),
+  fc.double({ min: -1e-6, max: 1e-6, noNaN: true, noDefaultInfinity: true }),
 ).map(n => (n === 0 ? 0 : n))
-const valueArb: fc.Arbitrary<number | null> = fc.oneof(fc.constant(null), finiteNumberArb)
 const unitArb: fc.Arbitrary<ChartUnit | undefined> = fc.option(
   fc.oneof(
-    fc.constantFrom('USD', 'EUR', 'JPY', 'GBP').map(code => ({ kind: 'currency' as const, code })),
+    fc.constantFrom('USD', 'EUR', 'JPY', 'GBP', 'KWD').map(code => ({ kind: 'currency' as const, code })),
     fc.constant({ kind: 'percent' as const }),
-    fc.constantFrom('orders', 'visitors', 'per_day').map(word => ({ kind: 'word' as const, word })),
+    fc.constantFrom('orders', 'visitors', 'per_day', 'Besuche').map(word => ({ kind: 'word' as const, word })),
   ),
   { nil: undefined },
 )
 
 const blockArb: fc.Arbitrary<ChartBlock> = fc.constantFrom(...CHART_TYPES).chain(type => {
-  const columnsArb: fc.Arbitrary<string[]> = type === 'pie' || type === 'funnel'
+  const twoColumn = type === 'pie' || type === 'funnel'
+  const columnsArb: fc.Arbitrary<string[]> = twoColumn
     ? seriesNameArb.map(name => [name])
     : fc.uniqueArray(seriesNameArb, { minLength: 1, maxLength: CHART_MAX_SERIES })
   return columnsArb.chain(columns => {
+    const valueArb: fc.Arbitrary<number | null> = fc.oneof(
+      fc.constant(null),
+      twoColumn ? finiteNumberArb.map(Math.abs) : finiteNumberArb,
+    )
     const rowsArb = fc.constantFrom<ChartXKind>('category', 'date', 'month').chain(xKind => {
       const xArb = xKind === 'date' ? dateLabelArb : xKind === 'month' ? monthLabelArb : categoryLabelArb
       const rowArb = fc.tuple(xArb, fc.array(valueArb, { minLength: columns.length, maxLength: columns.length }))
         .map(([x, values]) => ({ x, values }))
-      const maxRows = type === 'pie' ? CHART_MAX_PIE_SLICES : 12
-      return fc.array(rowArb, { minLength: 1, maxLength: maxRows }).map(rows => ({ rows, xKind }))
+      return fc.array(rowArb, { minLength: 1, maxLength: type === 'pie' ? CHART_MAX_PIE_SLICES : 12 })
+        .map(rows => ({ rows, xKind }))
     })
-    const colorsArb: fc.Arbitrary<Record<string, ColorName>> = fc.array(
+    const colorsArb: fc.Arbitrary<Partial<Record<string, ColorName>>> = fc.array(
       fc.tuple(fc.constantFrom(...columns), fc.constantFrom(...COLOR_NAMES)),
       { maxLength: columns.length },
-    ).map(entries => Object.fromEntries(entries) as Record<string, ColorName>)
-    const lineSeriesArb: fc.Arbitrary<string[]> = type === 'bar'
-      ? fc.array(fc.constantFrom(...columns), { maxLength: columns.length }).map(names => [...new Set(names)])
-      : fc.constant([] as string[])
-    const flagsArb = type === 'bar'
-      ? fc.record({ stacked: fc.boolean(), horizontal: fc.boolean() })
-      : fc.constant({ stacked: false, horizontal: false })
+    ).map(entries => Object.fromEntries(entries))
+    const barArb = fc.record({
+      stacked: fc.boolean(),
+      horizontal: fc.boolean(),
+      lineSeries: fc.subarray(columns, { maxLength: columns.length - 1 }),
+    }).map(bar => (bar.horizontal ? { ...bar, lineSeries: [] } : bar))
+    const optionsArb = type === 'bar' ? barArb : fc.constant({ stacked: false, horizontal: false, lineSeries: [] as string[] })
     const headArb = fc.record({
       title: optionalTextArb,
       subtitle: optionalTextArb,
       unit: unitArb,
       source: optionalTextArb,
       palette: fc.constantFrom(...PALETTE_NAMES),
+      xColumn: fc.oneof(labelArb, fc.constantFrom('Time: UTC', 'type: bar', 'day')),
     })
-    return fc.tuple(headArb, rowsArb, colorsArb, lineSeriesArb, flagsArb).map(([head, rowSet, colors, lineSeries, flags]) => ({
+    return fc.tuple(headArb, rowsArb, colorsArb, optionsArb).map(([head, rowSet, colors, options]) => ({
       type,
-      ...(head.title !== undefined ? { title: head.title } : {}),
-      ...(head.subtitle !== undefined ? { subtitle: head.subtitle } : {}),
-      ...(head.unit !== undefined ? { unit: head.unit } : {}),
-      ...(head.source !== undefined ? { source: head.source } : {}),
-      stacked: flags.stacked,
-      horizontal: flags.horizontal,
+      ...head.title !== undefined ? { title: head.title } : {},
+      ...head.subtitle !== undefined ? { subtitle: head.subtitle } : {},
+      ...head.unit !== undefined ? { unit: head.unit } : {},
+      ...head.source !== undefined ? { source: head.source } : {},
+      stacked: options.stacked,
+      horizontal: options.horizontal,
       palette: head.palette,
       colors,
-      lineSeries,
+      lineSeries: options.lineSeries,
       xKind: rowSet.xKind,
+      xColumn: head.xColumn,
       columns,
       rows: rowSet.rows,
     }))
   })
 })
 
-const cellArb = fc.constantFrom('1', '-2.5', '', '$1,234', '12%', 'abc', '2026-01-02', '2026-01', '(3)')
+const cellArb = fc.constantFrom(
+  '1', '-2.5', '', '$1,234', '12%', 'abc', '2026-01-02', '2026-02-30', '2025-02-29', '2026-01', '(3)', '1,5', '-0',
+  'constructor', 'Other',
+)
 const simpleSourceArb = fc.tuple(
   fc.option(fc.constantFrom(...CHART_TYPES), { nil: undefined }),
-  fc.array(fc.array(cellArb, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }),
+  fc.array(fc.array(cellArb, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 12 }),
 ).map(([type, rows]) => {
   const width = rows[0]!.length
   const header = ['label', ...Array.from({ length: Math.max(0, width - 1) }, (_, i) => `s${i}`)].join(',')
@@ -108,80 +131,96 @@ const simpleSourceArb = fc.tuple(
   return `${type ? `type: ${type}\n` : ''}${header}\n${body}\n`
 })
 
+// A near-valid block with edits at random places: what a model's slip or a hostile tool result looks like, and where a
+// parser's edge cases live (a quote opened mid-cell, a CR, a NUL, a lone surrogate, a cut-off line).
+const NASTY = ['"', ',', '\n', '\r', '\r\n', '\u0000', '\u0085', '\uFEFF', '\uD800', ':', '=', '%', '$', '(', ')', '-', '.', ' ', '\t', '1,5', 'type: pie\n', 'line: a\n', 'horizontal: true\n']
+const mutatedArb = fc.tuple(
+  fc.oneof(blockArb.map(writeChartBlock), simpleSourceArb),
+  fc.array(fc.tuple(fc.nat(), fc.nat({ max: 6 }), fc.constantFrom(...NASTY)), { minLength: 1, maxLength: 6 }),
+).map(([source, edits]) => edits.reduce((text, [at, cut, insert]) => {
+  const index = text.length === 0 ? 0 : at % text.length
+  return text.slice(0, index) + insert + text.slice(index + cut)
+}, source))
+
 const sourceArb = fc.oneof(
   fc.string({ unit: 'binary', maxLength: 300 }),
-  fc.string({ maxLength: 200 }),
+  fc.string({ unit: fc.constantFrom(...ALPHABET, '\n', '\r'), maxLength: 300 }),
   blockArb.map(writeChartBlock),
   simpleSourceArb,
+  mutatedArb,
 )
-const fenceArb = fc.option(fc.constantFrom('chart', ...CHART_TYPES, ...Object.keys(CHART_TYPE_ALIASES)), { nil: undefined })
+const fenceArb = fc.option(fc.constantFrom('chart', 'radar', ...CHART_TYPES, ...Object.keys(CHART_TYPE_ALIASES)), { nil: undefined })
 
 function checkAccepted(block: ChartBlock): void {
   expect(CHART_TYPES).toContain(block.type)
   expect(PALETTE_NAMES).toContain(block.palette)
-  for (const colour of Object.values(block.colors)) expect(COLOR_NAMES).toContain(colour)
   expect(block.columns.length).toBeGreaterThanOrEqual(1)
   expect(block.columns.length).toBeLessThanOrEqual(CHART_MAX_SERIES)
-  if (block.type === 'pie' || block.type === 'funnel') expect(block.columns).toHaveLength(1)
+  expect(new Set(block.columns).size).toBe(block.columns.length)
+  const twoColumn = block.type === 'pie' || block.type === 'funnel'
+  if (twoColumn) expect(block.columns).toHaveLength(1)
   expect(block.rows.length).toBeGreaterThanOrEqual(1)
-  expect(block.rows.length).toBeLessThanOrEqual(CHART_MAX_ROWS)
-  if (block.type === 'pie') expect(block.rows.length).toBeLessThanOrEqual(CHART_MAX_PIE_SLICES)
+  expect(block.rows.length).toBeLessThanOrEqual(block.type === 'pie' ? CHART_MAX_PIE_SLICES : CHART_MAX_ROWS)
+  for (const label of [block.xColumn, ...block.columns, ...block.rows.map(row => row.x)]) {
+    expect(charCount(label)).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
+    expect(label).not.toMatch(CONTROL)
+    expect(label).toBe(label.trim())
+  }
   for (const column of block.columns) {
-    expect([...column].length).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
-    expect(column).not.toMatch(CONTROL_IN_TEXT)
-    expect(block.colors[column] === undefined || COLOR_NAMES.includes(block.colors[column])).toBe(true)
+    expect(column).not.toBe('')
+    const colour = block.colors[column]
+    expect(colour === undefined || (COLOR_NAMES as readonly string[]).includes(colour)).toBe(true)
   }
   for (const key of Object.keys(block.colors)) expect(block.columns).toContain(key)
   for (const row of block.rows) {
     expect(row.values).toHaveLength(block.columns.length)
-    expect([...row.x].length).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
-    expect(row.x).not.toMatch(CONTROL_IN_TEXT)
-    for (const value of row.values) if (value !== null) expect(Number.isFinite(value)).toBe(true)
+    for (const value of row.values) {
+      if (value === null) continue
+      expect(Number.isFinite(value)).toBe(true)
+      expect(Object.is(value, -0)).toBe(false)
+      if (twoColumn) expect(value).toBeGreaterThanOrEqual(0)
+    }
   }
-  if (block.lineSeries.length > 0) expect(block.type).toBe('bar')
+  if (block.xKind === 'date') for (const row of block.rows) expect(realDate(row.x)).toBe(true)
+  if (block.xKind === 'month') for (const row of block.rows) expect(realDate(`${row.x}-01`)).toBe(true)
+  if (block.type !== 'bar') expect([block.stacked, block.horizontal, block.lineSeries.length]).toEqual([false, false, 0])
+  if (block.horizontal) expect(block.lineSeries).toEqual([])
+  expect(block.lineSeries.length).toBeLessThan(block.columns.length)
   for (const series of block.lineSeries) expect(block.columns).toContain(series)
   for (const text of [block.title, block.subtitle, block.source]) {
     if (text === undefined) continue
-    expect([...text].length).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
-    expect(text).not.toMatch(CONTROL_IN_TEXT)
+    expect(text).not.toBe('')
+    expect(charCount(text)).toBeLessThanOrEqual(CHART_MAX_TEXT_LENGTH)
+    expect(text).not.toMatch(CONTROL)
   }
-  if (block.unit?.kind === 'word') expect([...block.unit.word].length).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
+  if (block.unit?.kind === 'word') expect(charCount(block.unit.word)).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
 }
 
 describe('readChartBlock properties', () => {
-  it.prop([fc.string({ unit: 'binary', maxLength: 400 }), fc.option(fc.string({ maxLength: 8 }), { nil: undefined })], { numRuns: runs('default') })(
-    'never throws on any string, and returns a chart or a known error with a detail (failure 1)', (source, fence) => {
+  it.prop([sourceArb, fenceArb], { numRuns: runs('default') })(
+    'never throws, and returns a chart within every limit or a known error with a one-sentence detail (failures 1, 2)', (source, fence) => {
       const result = readChartBlock(source, fence)
       if ('error' in result) {
-        expect(ERROR_CODES).toContain(result.error)
-        expect(typeof result.detail).toBe('string')
-        expect(result.detail.length).toBeGreaterThan(0)
+        expect(CHART_BLOCK_ERROR_CODES).toContain(result.error)
+        expect(result.detail).toMatch(/^[A-Z"].*\.$/s)
+        expect(result.detail.length).toBeLessThanOrEqual(200)
       } else {
-        expect(CHART_TYPES).toContain(result.type)
+        checkAccepted(result)
       }
     },
   )
 
-  it.prop([sourceArb, fenceArb], { numRuns: runs('default') })(
-    'every accepted block is within every hard limit, with only known palette and colour names (failure 2)', (source, fence) => {
-      const result = readChartBlock(source, fence)
-      if (!('error' in result)) checkAccepted(result)
+  it.prop([fc.string({ unit: 'binary', maxLength: 2000 }), fc.nat({ max: 4 })], { numRuns: runs('default') })(
+    'never throws on a long string or one past the size limit (failure 1)', (text, copies) => {
+      const source = text.repeat(Math.ceil(CHART_BLOCK_MAX_BYTES / Math.max(1, text.length)) * copies)
+      expect(() => readChartBlock(source, 'chart')).not.toThrow()
     },
   )
 })
 
 describe('writeChartBlock properties', () => {
   it.prop([blockArb], { numRuns: runs('default') })('writing a block and reading it back gives the same block (failure 3)', block => {
-    const written = writeChartBlock(block)
-    expect(readChartBlock(written)).toEqual(block)
-  })
-
-  it.prop([blockArb], { numRuns: runs('default') })('everything it writes satisfies the reader limits and known names', block => {
-    const written = writeChartBlock(block)
-    expect(written.length).toBeLessThanOrEqual(64 * 1024)
-    const result = readChartBlock(written)
-    expect('error' in result).toBe(false)
-    if (!('error' in result)) checkAccepted(result)
+    expect(readChartBlock(writeChartBlock(block))).toEqual(block)
   })
 })
 
@@ -192,18 +231,25 @@ const typeOf = (source: string, fence?: string): ChartType => {
 }
 
 describe('type aliases (failure 4)', () => {
-  it('maps every alias to its type in the type line and as a fence word, in any case', () => {
-    for (const [alias, type] of Object.entries(CHART_TYPE_ALIASES)) {
-      for (const word of [alias, alias.toUpperCase(), alias[0]!.toUpperCase() + alias.slice(1)]) {
-        expect(typeOf(`type: ${word}\nlabel,value\nrow,1\n`)).toBe(type)
-        expect(typeOf('label,value\nrow,1\n', word)).toBe(type)
-      }
-    }
-    for (const type of CHART_TYPES) {
-      expect(typeOf(`type: ${type}\nlabel,value\nrow,1\n`)).toBe(type)
-      expect(typeOf('label,value\nrow,1\n', type)).toBe(type)
-    }
-  })
+  it.prop([fc.constantFrom(...CHART_TYPES, ...Object.keys(CHART_TYPE_ALIASES)), fc.array(fc.boolean(), { maxLength: 8 }), fc.constantFrom('', ' ', '\t')], { numRuns: runs('default') })(
+    'maps every type and alias in any letter case, in the type line and as the fence word', (word, upper, space) => {
+      const cased = [...word].map((ch, i) => (upper[i] ? ch.toUpperCase() : ch)).join('')
+      const expected = (CHART_TYPE_ALIASES as Record<string, ChartType>)[word] ?? (word as ChartType)
+      expect(typeOf(`type:${space}${cased}${space}\nlabel,value\nrow,1\n`)).toBe(expected)
+      expect(typeOf('label,value\nrow,1\n', cased)).toBe(expected)
+    },
+  )
+})
+
+describe('x kind (failure 2)', () => {
+  const dayShapedArb = fc.tuple(fc.integer({ min: 0, max: 9999 }), fc.integer({ min: 0, max: 13 }), fc.integer({ min: 0, max: 32 }))
+    .map(([year, month, day]) => `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`)
+  it.prop([fc.array(fc.oneof(dayShapedArb, dateLabelArb), { minLength: 1, maxLength: 6 })], { numRuns: runs('default') })(
+    'is date exactly when every x value is a real calendar day, checked against Date', xs => {
+      const result = readChartBlock(`type: line\nx,v\n${xs.map(x => `${x},1`).join('\n')}\n`)
+      expect(result).toMatchObject({ xKind: xs.every(realDate) ? 'date' : 'category' })
+    },
+  )
 })
 
 describe('label text (failure 5)', () => {
@@ -219,26 +265,39 @@ const formattedNumberArb = fc.record({
   whole: fc.integer({ min: 0, max: 999_999_999 }).map(String),
   frac: fc.option(fc.integer({ min: 0, max: 999 }).map(n => String(n).padStart(3, '0')), { nil: undefined }),
   negative: fc.boolean(),
-  separator: fc.constantFrom(',', ' ', '\u00A0', '\u2009'),
-  prefix: fc.constantFrom('', '$', '€ ', '£', '¥', 'USD ', 'EUR '),
-  suffix: fc.constantFrom('', '%', ' USD', '€', ' JPY'),
+  separator: fc.constantFrom('', ',', ' ', '\u00A0', '\u2009', '\u202F'),
+  prefix: fc.constantFrom('', '$', '€ ', '£', '¥', 'USD ', 'EUR'),
+  suffix: fc.constantFrom('', '%', ' %', ' USD', '€', ' JPY'),
   parenthesized: fc.boolean(),
   plus: fc.boolean(),
-})
+}).map(input => (input.prefix === '' ? input : { ...input, suffix: '' }))
 
 describe('numbers (failure 4)', () => {
   it.prop([formattedNumberArb], { numRuns: runs('default') })('reads a formatted number back as the number it was formatted from', input => {
     const grouped = thousands(input.whole, input.separator)
-    const numberText = input.frac === undefined ? grouped : `${grouped}.${input.frac}`
-    const body = `${input.prefix}${numberText}${input.suffix}`
+    const body = `${input.prefix}${input.frac === undefined ? grouped : `${grouped}.${input.frac}`}${input.suffix}`
     const cell = input.negative
       ? input.parenthesized ? `(${body})` : `-${body}`
       : input.plus ? `+${body}` : body
-    const plain = `${input.negative ? '-' : ''}${input.whole}${input.frac === undefined ? '' : `.${input.frac}`}`
-    let expected = Number(plain)
-    if (expected === 0) expected = 0
+    const expected = Number(`${input.negative ? '-' : ''}${input.whole}${input.frac === undefined ? '' : `.${input.frac}`}`) || 0
+    expect(readChartBlock(`type: line\nx,v\nrow,${quoteCsv(cell)}\n`)).toMatchObject({ rows: [{ values: [expected] }] })
+  })
+
+  const numberCellArb = fc.string({ unit: fc.constantFrom(...'0123456789.,  -+()$€%eE', 'USD', 'NaN', 'Infinity'), maxLength: 16 })
+  it.prop([numberCellArb], { numRuns: runs('default') })('reads any cell as a gap, a refusal, or exactly the digits it spells', cell => {
     const result = readChartBlock(`type: line\nx,v\nrow,${quoteCsv(cell)}\n`)
-    expect('error' in result).toBe(false)
-    if (!('error' in result)) expect(result.rows[0]!.values[0]).toBe(expected)
+    if ('error' in result) {
+      expect(result.error).toBe('not_a_number')
+      return
+    }
+    const value = result.rows[0]!.values[0]!
+    if (value === null) {
+      expect(cell.trim()).toBe('')
+      return
+    }
+    // Every digit and the one dot, in order, and nothing else: a comma or space is never a decimal point, and no
+    // letter (an exponent, NaN, Infinity) adds to the value.
+    const spelled = cell.replace(/[^0-9.]/g, '')
+    expect(Math.abs(value)).toBe(Number(spelled.startsWith('.') ? `0${spelled}` : spelled))
   })
 })

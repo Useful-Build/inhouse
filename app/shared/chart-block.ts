@@ -1,6 +1,10 @@
 // The chart block reader: one pure function that reads a chart fence's text into a typed chart or a typed error.
-// The block is untrusted text from an answer: no HTML, no Markdown, no network, hard limits, and every accepted value
-// is plain text. `writeChartBlock` writes a block back out (Copy uses it) and `readChartBlock` reads it as the same block.
+// The block is untrusted text the model wrote into an answer: no HTML, no Markdown, no network, hard limits checked
+// before the heavy work, and every accepted value is plain text the chart components can draw without another check.
+// `writeChartBlock` writes a block back out (Copy uses it) and `readChartBlock` reads that text as the same block.
+//
+// Every scan here is linear in the source: a block is read on the page's main thread, so one regex that backtracks on
+// a crafted 64 KiB cell would freeze the chat. Regexes are anchored with bounded work per position, or not used.
 import { currencyDigits } from './currency-digits.ts'
 
 export const CHART_TYPES = ['line', 'area', 'bar', 'pie', 'funnel'] as const
@@ -26,7 +30,10 @@ export type ColorName = (typeof COLOR_NAMES)[number]
 export const CHART_BLOCK_MAX_BYTES = 64 * 1024
 export const CHART_MAX_ROWS = 1000
 export const CHART_MAX_SERIES = 8
+/** Labels: x values, column names and a unit word. */
 export const CHART_MAX_LABEL_LENGTH = 80
+/** Title, subtitle and source line: a title states the finding, so it gets a sentence's room, not a label's. */
+export const CHART_MAX_TEXT_LENGTH = 200
 export const CHART_MAX_PIE_SLICES = 8
 export const CHART_PIE_OTHER_LABEL = 'Other'
 
@@ -35,6 +42,7 @@ export type ChartUnit =
   | { kind: 'percent' }
   | { kind: 'word'; word: string }
 
+/** `date` x values are real `YYYY-MM-DD` calendar days and `month` ones `YYYY-MM`, years 1000 to 9999. */
 export type ChartXKind = 'category' | 'date' | 'month'
 
 export interface ChartRow {
@@ -51,25 +59,28 @@ export interface ChartBlock {
   stacked: boolean
   horizontal: boolean
   palette: PaletteName
-  colors: Record<string, ColorName>
+  /**
+   * A named colour per series that has one. A null-prototype object, so a series named `constructor` or `toString`
+   * looks up `undefined` here rather than an `Object.prototype` function.
+   */
+  colors: Partial<Record<string, ColorName>>
+  /** Bar charts only: series drawn as a line over the bars. Never every series, never with `horizontal`. */
   lineSeries: string[]
   xKind: ChartXKind
+  /** The first column's name (the Table view's first header). */
+  xColumn: string
+  /** The series' names, in column order. Pie and funnel have exactly one. */
   columns: string[]
   rows: ChartRow[]
 }
 
-export type ChartBlockErrorCode =
-  | 'empty'
-  | 'too_large'
-  | 'unknown_type'
-  | 'no_rows'
-  | 'too_many_rows'
-  | 'too_many_series'
-  | 'not_a_number'
-  | 'bad_header'
-  | 'label_too_long'
-  | 'bad_option'
+export const CHART_BLOCK_ERROR_CODES = [
+  'empty', 'too_large', 'unknown_type', 'bad_option', 'bad_text', 'label_too_long', 'bad_csv', 'bad_header',
+  'no_rows', 'too_many_rows', 'too_many_series', 'not_a_number', 'bad_value',
+] as const
+export type ChartBlockErrorCode = (typeof CHART_BLOCK_ERROR_CODES)[number]
 
+/** `detail` is one plain sentence a person can act on; the chart card shows it under "Couldn't draw this chart". */
 export type ChartBlockError = { error: ChartBlockErrorCode; detail: string }
 
 const TYPE_WORDS: ReadonlyMap<string, ChartType> = new Map([
@@ -78,16 +89,20 @@ const TYPE_WORDS: ReadonlyMap<string, ChartType> = new Map([
 ])
 const PALETTE_SET: ReadonlySet<string> = new Set(PALETTE_NAMES)
 const COLOR_SET: ReadonlySet<string> = new Set(COLOR_NAMES)
+const TYPE_HINT = 'Use line, area, bar, pie or funnel.'
 
 const toChartType = (word: string): ChartType | null => TYPE_WORDS.get(word.trim().toLowerCase()) ?? null
+const fail = (error: ChartBlockErrorCode, detail: string): ChartBlockError => ({ error, detail })
 
-/** Control characters allowed nowhere in the source after CRLF is normalized: C0 except tab and line feed, DEL, C1. */
-const CONTROL_ANYWHERE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/
-/** Control characters refused in chart text: C0 except tab (a quoted cell can carry a line feed here). */
-const CONTROL_IN_TEXT = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/
-const HEADER_LINE = /^([A-Za-z][A-Za-z0-9_-]*)\s*:(.*)$/
-const DATE_SHAPE = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/
-const MONTH_SHAPE = /^\d{4}-(?:0[1-9]|1[0-2])$/
+/**
+ * C0 except tab and line feed, DEL, C1, and the Unicode line and paragraph separators: refused anywhere in the source
+ * once line endings are normalized, so every label is one line of plain text.
+ */
+// eslint-disable-next-line no-control-regex -- the refusal list is control characters by design
+const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029]/
+const HEADER_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/
+const UNIT_WORD = /^\p{L}[\p{L}\p{N}_-]*$/u
+const ISO_CODE = /^[A-Za-z]{3}$/
 
 function utf8Length(text: string): number {
   let bytes = 0
@@ -103,26 +118,28 @@ function utf8Length(text: string): number {
   return bytes
 }
 
-function previewText(text: string): string {
-  const chars = [...text]
-  const shown = chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : text
-  return JSON.stringify(shown)
+/** A value as it appears in a detail: quoted, and cut to 40 characters so one huge cell can't flood the card. */
+function quote(text: string): string {
+  const chars = [...text.slice(0, 200)]
+  return JSON.stringify(chars.length > 40 ? `${chars.slice(0, 40).join('')}…` : text)
 }
 
-function controlError(text: string, pattern: RegExp): ChartBlockError | null {
-  const match = pattern.exec(text)
-  if (!match) return null
-  const code = match[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')
-  return { error: 'bad_header', detail: `The chart text contains a control character (U+${code}).` }
+const charCount = (text: string): number => {
+  let count = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0xdc00 || code > 0xdfff || i === 0 || (text.charCodeAt(i - 1) & 0xfc00) !== 0xd800) count++
+  }
+  return count
 }
 
-function checkText(value: string, what: string): ChartBlockError | null {
-  if (CONTROL_IN_TEXT.test(value)) return { error: 'label_too_long', detail: `${what} contains a control character.` }
-  if ([...value].length > CHART_MAX_LABEL_LENGTH) return { error: 'label_too_long', detail: `${what} is longer than ${CHART_MAX_LABEL_LENGTH} characters.` }
-  return null
+function tooLong(value: string, what: string, max: number): ChartBlockError | null {
+  return charCount(value) > max ? fail('label_too_long', `${what} is longer than ${max} characters; shorten it.`) : null
 }
 
-/** Split a comma-separated list on commas outside double quotes; the pieces keep their quotes. */
+const isKnownCurrency = (code: string): boolean => ISO_CODE.test(code) && currencyDigits(code.toUpperCase()) !== undefined
+
+/** Split a comma-separated option on commas outside double quotes; null when a quote never closes. */
 function splitOnCommas(raw: string): string[] | null {
   const parts: string[] = []
   let start = 0
@@ -144,50 +161,51 @@ function splitOnCommas(raw: string): string[] | null {
 
 /** One double-quoted item at the start of text, with doubled quotes unescaped; rest is what follows its closing quote. */
 function readQuoted(text: string): { value: string; rest: string } | null {
-  if (text[0] !== '"') return null
   let value = ''
-  let i = 1
-  while (i < text.length) {
-    const ch = text[i]
-    if (ch === '"') {
-      if (text[i + 1] === '"') { value += '"'; i += 2; continue }
-      return { value, rest: text.slice(i + 1) }
-    }
-    value += ch
+  for (let i = 1; i < text.length; i++) {
+    if (text[i] !== '"') { value += text[i]; continue }
+    if (text[i + 1] !== '"') return { value, rest: text.slice(i + 1) }
+    value += '"'
     i++
   }
   return null
 }
 
-const badColors = (): ChartBlockError => ({ error: 'bad_option', detail: 'Colors are written Series=name, like Web=teal.' })
-const badLineList = (): ChartBlockError => ({ error: 'bad_option', detail: 'The line option lists series names separated by commas.' })
+/** A series name in an option list: bare, or double-quoted when it holds a comma, quote or equals sign. */
+function listName(part: string): { name: string; rest: string } | null {
+  if (part.startsWith('"')) {
+    const quoted = readQuoted(part)
+    return quoted && quoted.value !== '' ? { name: quoted.value, rest: quoted.rest.trim() } : null
+  }
+  return part === '' || part.includes('"') ? null : { name: part, rest: '' }
+}
+
+const COLORS_HINT = 'Write colors as Series=colour pairs, like colors: Web=teal, App=coral.'
+const LINE_HINT = 'Write line as series names separated by commas, like line: 7-day average.'
 
 function parseColorsOption(raw: string): Map<string, ColorName> | ChartBlockError {
   const entries = new Map<string, ColorName>()
-  const value = raw.trim()
-  if (value === '') return entries
-  const parts = splitOnCommas(value)
-  if (!parts) return badColors()
+  if (raw === '') return entries
+  const parts = splitOnCommas(raw)
+  if (!parts) return fail('bad_option', COLORS_HINT)
   for (const rawPart of parts) {
     const part = rawPart.trim()
-    if (part === '') return badColors()
     let series: string
     let colour: string
     if (part.startsWith('"')) {
-      const quoted = readQuoted(part)
-      if (!quoted) return badColors()
-      const after = quoted.rest.trimStart()
-      if (!after.startsWith('=')) return badColors()
-      series = quoted.value
-      colour = after.slice(1).trim()
+      const item = listName(part)
+      if (!item || !item.rest.startsWith('=')) return fail('bad_option', COLORS_HINT)
+      series = item.name
+      colour = item.rest.slice(1).trim()
     } else {
       const eq = part.indexOf('=')
-      if (eq < 0) return badColors()
-      series = part.slice(0, eq).trim()
+      const item = eq < 0 ? null : listName(part.slice(0, eq).trim())
+      if (!item) return fail('bad_option', COLORS_HINT)
+      series = item.name
       colour = part.slice(eq + 1).trim()
-      if (series.includes('"')) return badColors()
     }
-    if (series === '' || colour === '') return badColors()
+    if (colour === '') return fail('bad_option', COLORS_HINT)
+    // An unknown colour word falls back to the palette's slot: never an error, never carried into the block.
     const name = colour.toLowerCase()
     if (COLOR_SET.has(name)) entries.set(series, name as ColorName)
   }
@@ -195,316 +213,275 @@ function parseColorsOption(raw: string): Map<string, ColorName> | ChartBlockErro
 }
 
 function parseLineOption(raw: string): string[] | ChartBlockError {
-  const value = raw.trim()
-  if (value === '') return []
-  const parts = splitOnCommas(value)
-  if (!parts) return badLineList()
-  const series: string[] = []
-  for (const rawPart of parts) {
-    const part = rawPart.trim()
-    if (part === '') return badLineList()
-    let name: string
-    if (part.startsWith('"')) {
-      const quoted = readQuoted(part)
-      if (!quoted || quoted.rest.trim() !== '') return badLineList()
-      name = quoted.value
-    } else {
-      if (part.includes('"')) return badLineList()
-      name = part
-    }
-    if (name === '') return badLineList()
-    series.push(name)
+  if (raw === '') return []
+  const parts = splitOnCommas(raw)
+  if (!parts) return fail('bad_option', LINE_HINT)
+  const names: string[] = []
+  for (const part of parts) {
+    const item = listName(part.trim())
+    if (!item || item.rest !== '') return fail('bad_option', LINE_HINT)
+    names.push(item.name)
   }
-  return series
+  return names
 }
 
 function parseUnit(value: string): ChartUnit | ChartBlockError {
-  if (value === '') return { error: 'bad_option', detail: 'The unit is empty; use a currency code, %, or a word.' }
   if (value === '%') return { kind: 'percent' }
-  if (/^[A-Za-z]{3}$/.test(value) && currencyDigits(value.toUpperCase()) !== undefined) return { kind: 'currency', code: value.toUpperCase() }
-  if (/^[\p{L}][\p{L}\p{N}_-]*$/u.test(value)) {
-    const problem = checkText(value, 'The unit')
-    return problem ?? { kind: 'word', word: value }
-  }
-  return { error: 'bad_option', detail: `The unit ${previewText(value)} isn't a currency code, %, or a word.` }
+  if (isKnownCurrency(value)) return { kind: 'currency', code: value.toUpperCase() }
+  if (UNIT_WORD.test(value)) return tooLong(value, 'The unit', CHART_MAX_LABEL_LENGTH) ?? { kind: 'word', word: value }
+  return fail('bad_option', `The unit ${quote(value)} isn't a currency code (like USD), % or one word (like orders).`)
 }
 
 function parseBoolean(value: string, key: string): boolean | ChartBlockError {
   const lower = value.toLowerCase()
   if (lower === 'true') return true
   if (lower === 'false') return false
-  return { error: 'bad_option', detail: `${key} must be true or false, not ${previewText(value)}.` }
+  return fail('bad_option', `The ${key} option must be true or false, not ${quote(value)}.`)
 }
 
-const INVALID_NUMBER = Symbol('invalid number')
-type ParsedNumber = number | null | typeof INVALID_NUMBER
+// Forgiving numbers. A cell may carry one currency marker ($ € £ ¥ or an ISO code, before or after) or a trailing %,
+// a leading + or -, or parentheses for a negative; `,`, space, no-break and thin spaces group thousands, one kind per
+// number, in groups of exactly three. A comma is never a decimal point: `1,500` is 1500 (the spec's grouping), and
+// `1,5` or `1.234,56` are refused with a hint to write `1.5`, never silently read as 15 or 1.234. No exponents, no
+// Infinity or NaN, nothing that overflows to Infinity.
+type NumberCell = number | null | 'not_a_number' | 'decimal_comma'
 
-const isDigit = (ch: string): boolean => ch >= '0' && ch <= '9'
-const isSeparator = (ch: string): boolean => ch === ',' || ch === ' ' || ch === '\u00A0' || ch === '\u2009' || ch === '\u202F'
+const CURRENCY_SYMBOLS = '$€£¥'
+const GROUP_SEPARATORS = ',\u0020\u00A0\u2009\u202F'
+const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9'
+const isLetter = (ch: string | undefined): boolean => ch !== undefined && /^[A-Za-z]$/.test(ch)
 const allDigits = (text: string): boolean => {
-  for (let i = 0; i < text.length; i++) if (!isDigit(text[i]!)) return false
+  for (let i = 0; i < text.length; i++) if (!isDigit(text[i])) return false
   return text.length > 0
 }
 
-function isIntegerShape(text: string): boolean {
-  if (text === '') return false
-  if (allDigits(text)) return true
-  let i = 0
-  let digits = 0
-  while (i < text.length && isDigit(text[i]!)) { digits++; i++ }
-  if (digits < 1 || digits > 3) return false
-  while (i < text.length) {
-    if (!isSeparator(text[i]!)) return false
-    for (let k = 1; k <= 3; k++) {
-      const next = text[i + k]
-      if (next === undefined || !isDigit(next)) return false
-    }
-    i += 4
+/** The digits of a whole part, with its thousands separators checked and dropped; null when it isn't one. */
+function wholeDigits(text: string): string | null {
+  if (allDigits(text)) return text
+  let lead = 0
+  while (isDigit(text[lead])) lead++
+  const separator = text[lead]!
+  if (lead < 1 || lead > 3 || !GROUP_SEPARATORS.includes(separator)) return null
+  let digits = text.slice(0, lead)
+  for (let i = lead; i < text.length; i += 4) {
+    const group = text.slice(i + 1, i + 4)
+    if (text[i] !== separator || group.length !== 3 || !allDigits(group)) return null
+    digits += group
   }
-  return true
+  return digits
 }
 
-function isNumberShape(text: string): boolean {
+function plainNumber(text: string): string | null {
   const dot = text.indexOf('.')
-  if (dot < 0) return isIntegerShape(text)
-  if (text.indexOf('.', dot + 1) >= 0) return false
+  if (dot < 0) return wholeDigits(text)
   const fraction = text.slice(dot + 1)
-  if (!allDigits(fraction)) return false
-  const whole = text.slice(0, dot)
-  return whole === '' ? true : isIntegerShape(whole)
+  if (!allDigits(fraction)) return null
+  const whole = dot === 0 ? '0' : wholeDigits(text.slice(0, dot))
+  return whole === null ? null : `${whole}.${fraction}`
 }
 
-const PREFIX_SYMBOL = /^[$€£¥]\s*/
-const SUFFIX_SYMBOL = /[$€£¥]\s*$/
-const TRAILING_PERCENT = /\s*%$/
-const THOUSANDS_SEPARATORS = /[,\u00A0\u2009\u202F ]/g
-
-function stripPrefixCurrency(text: string): string {
-  const symbol = text.replace(PREFIX_SYMBOL, '')
-  if (symbol !== text) return symbol
-  if (text.length >= 3) {
-    const code = text.slice(0, 3)
-    if (/^[A-Za-z]{3}$/.test(code) && currencyDigits(code.toUpperCase()) !== undefined) {
-      const next = text[3]
-      if (next === undefined || isSeparator(next) || next === '\t' || next === '+' || next === '-' || next === '.' || next === '(' || /[$€£¥]/.test(next)) {
-        return text.slice(3).trimStart()
-      }
-    }
-  }
-  return text
-}
-
-function stripSuffixCurrency(text: string): string {
-  const symbol = text.replace(SUFFIX_SYMBOL, '').trimEnd()
-  if (symbol !== text) return symbol
-  if (text.length >= 3) {
-    const code = text.slice(-3)
-    if (/^[A-Za-z]{3}$/.test(code) && currencyDigits(code.toUpperCase()) !== undefined) {
-      const before = text[text.length - 4]
-      if (before === undefined || isSeparator(before) || before === '\t' || isDigit(before) || before === '.' || before === ')' || before === '%') {
-        return text.slice(0, -3).trimEnd()
-      }
-    }
-  }
-  return text
-}
-
-function parseNumberCell(raw: string): ParsedNumber {
+function parseNumberCell(raw: string): NumberCell {
   let text = raw.trim()
   if (text === '') return null
-  let parenthesized = false
-  if (text.startsWith('(') && text.endsWith(')') && text.length >= 2) {
-    parenthesized = true
+  let negative = false
+  let signAllowed = true
+  const takeSign = () => {
+    if (!signAllowed || (text[0] !== '+' && text[0] !== '-')) return
+    negative = text[0] === '-'
+    signAllowed = false
+    text = text.slice(1).trimStart()
+  }
+  if (text.length >= 2 && text.startsWith('(') && text.endsWith(')')) {
+    negative = true
+    signAllowed = false
     text = text.slice(1, -1).trim()
   }
-  let signSeen = false
-  let signNegative = false
-  const takeSign = (): boolean => {
-    const ch = text[0]
-    if (ch !== '+' && ch !== '-') return true
-    if (parenthesized || signSeen) return false
-    signSeen = true
-    if (ch === '-') signNegative = true
+  takeSign()
+  let marked = false
+  if (CURRENCY_SYMBOLS.includes(text[0] ?? '')) {
     text = text.slice(1).trimStart()
-    return true
+    marked = true
+  } else if (isKnownCurrency(text.slice(0, 3)) && !isLetter(text[3])) {
+    text = text.slice(3).trimStart()
+    marked = true
   }
-  if (!takeSign()) return INVALID_NUMBER
-  const beforePrefix = text
-  text = stripPrefixCurrency(text)
-  if (text !== beforePrefix && !takeSign()) return INVALID_NUMBER
-  text = text.replace(TRAILING_PERCENT, '').trimEnd()
-  text = stripSuffixCurrency(text)
-  if (text === '' || !isNumberShape(text)) return INVALID_NUMBER
-  const value = Number(text.replace(THOUSANDS_SEPARATORS, ''))
-  if (!Number.isFinite(value)) return INVALID_NUMBER
-  let signed = parenthesized || signNegative ? -value : value
-  if (signed === 0) signed = 0
-  return signed
+  if (marked) takeSign()
+  if (!marked && text.endsWith('%')) {
+    text = text.slice(0, -1).trimEnd()
+    marked = true
+  }
+  if (!marked && CURRENCY_SYMBOLS.includes(text.at(-1) ?? '')) {
+    text = text.slice(0, -1).trimEnd()
+  } else if (!marked && text.length > 3 && isKnownCurrency(text.slice(-3)) && !isLetter(text.at(-4))) {
+    text = text.slice(0, -3).trimEnd()
+  }
+  const plain = plainNumber(text)
+  if (plain === null) return /,\d{1,2}$/.test(text) ? 'decimal_comma' : 'not_a_number'
+  const value = Number(plain)
+  if (!Number.isFinite(value)) return 'not_a_number'
+  return negative && value !== 0 ? -value : value
 }
 
-function parseCsv(text: string): { records: string[][] } | { error: ChartBlockError } {
+const DATE_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/
+const MONTH_SHAPE = /^(\d{4})-(\d{2})$/
+
+/** A real calendar day: 2026-02-30 and 2025-02-29 are not. Years below 1000 stay categories (Date.UTC reads 0099 as 1999). */
+function isCalendarDate(text: string): boolean {
+  const match = DATE_SHAPE.exec(text)
+  if (!match) return false
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  if (year < 1000 || month < 1 || month > 12 || day < 1) return false
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
+  return day <= days
+}
+
+function isCalendarMonth(text: string): boolean {
+  const match = MONTH_SHAPE.exec(text)
+  return match !== null && Number(match[1]) >= 1000 && Number(match[2]) >= 1 && Number(match[2]) <= 12
+}
+
+function xKindOf(rows: readonly ChartRow[]): ChartXKind {
+  if (rows.every(row => isCalendarDate(row.x))) return 'date'
+  if (rows.every(row => isCalendarMonth(row.x))) return 'month'
+  return 'category'
+}
+
+/** Where a CSV record sits, for a detail: the header row, or data row N (1-based, blank lines not counted). */
+const rowName = (record: number): string => (record === 0 ? 'The header row' : `Row ${record}`)
+
+/**
+ * RFC 4180 records, cells trimmed, blank lines skipped. A quoted cell may hold commas and doubled quotes but not a line
+ * break: chart text is one line per label.
+ */
+function parseCsv(text: string): string[][] | ChartBlockError {
   const records: string[][] = []
-  const length = text.length
   let i = 0
-  while (i < length) {
+  while (i < text.length) {
     const newline = text.indexOf('\n', i)
-    const lineEnd = newline < 0 ? length : newline
+    const lineEnd = newline < 0 ? text.length : newline
     if (text.slice(i, lineEnd).trim() === '') {
-      i = newline < 0 ? length : newline + 1
+      i = lineEnd + 1
       continue
     }
+    const where = rowName(records.length)
     const record: string[] = []
     for (;;) {
       let cell = ''
-      while (i < length && (text[i] === ' ' || text[i] === '\t')) i++
+      while (text[i] === ' ' || text[i] === '\t') i++
       if (text[i] === '"') {
-        i++
-        let closed = false
-        while (i < length) {
-          const ch = text[i]!
-          if (ch === '"') {
-            if (text[i + 1] === '"') { cell += '"'; i += 2; continue }
-            i++
-            closed = true
-            break
-          }
-          cell += ch
-          i++
-        }
-        if (!closed) return { error: { error: 'bad_header', detail: 'The CSV has a quote that never closes.' } }
-        while (i < length && (text[i] === ' ' || text[i] === '\t')) i++
-        const next = text[i]
-        if (next !== undefined && next !== ',' && next !== '\n') {
-          return { error: { error: 'bad_header', detail: 'The CSV has a stray character after a closing quote.' } }
+        const close = closingQuote(text, i + 1)
+        if (close === 'line_break') return fail('bad_text', `${where} has a line break inside a quoted cell; keep each label on one line.`)
+        if (close === 'open') return fail('bad_csv', `${where} has a quote that never closes.`)
+        cell = text.slice(i + 1, close).replaceAll('""', '"')
+        i = close + 1
+        while (text[i] === ' ' || text[i] === '\t') i++
+        if (i < text.length && text[i] !== ',' && text[i] !== '\n') {
+          return fail('bad_csv', `${where} has text after a closing quote in cell ${record.length + 1}; put the whole cell inside the quotes.`)
         }
       } else {
-        while (i < length && text[i] !== ',' && text[i] !== '\n') {
-          if (text[i] === '"') return { error: { error: 'bad_header', detail: 'The CSV has a quote inside an unquoted cell.' } }
-          cell += text[i]!
+        const start = i
+        while (i < text.length && text[i] !== ',' && text[i] !== '\n') {
+          if (text[i] === '"') return fail('bad_csv', `${where} has a quote inside cell ${record.length + 1}; wrap the whole cell in quotes and double the inner quote.`)
           i++
         }
+        cell = text.slice(start, i)
       }
-      const control = controlError(cell, CONTROL_IN_TEXT)
-      if (control) return { error: control }
       record.push(cell.trim())
-      if (i < length && text[i] === ',') { i++; continue }
-      if (i < length && text[i] === '\n') i++
+      if (text[i] === ',') { i++; continue }
+      i++
       break
     }
     records.push(record)
   }
-  return { records }
+  return records
 }
 
-const notANumber = (rowNumber: number, column: string, cell: string): ChartBlockError => ({
-  error: 'not_a_number',
-  detail: `Row ${rowNumber} has a word where a number goes: ${previewText(cell)} in ${column}.`,
-})
-
-function xKindOf(rows: readonly ChartRow[]): ChartXKind {
-  if (rows.every(row => DATE_SHAPE.test(row.x))) return 'date'
-  if (rows.every(row => MONTH_SHAPE.test(row.x))) return 'month'
-  return 'category'
+/** The index of the quote that closes a quoted cell opened before `from`, or why there is none. */
+function closingQuote(text: string, from: number): number | 'open' | 'line_break' {
+  let lineBreak = false
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '\n') lineBreak = true
+    if (text[i] !== '"') continue
+    if (text[i + 1] !== '"') return lineBreak ? 'line_break' : i
+    i++
+  }
+  return 'open'
 }
 
 function foldPieSlices(rows: ChartRow[]): ChartRow[] | ChartBlockError {
   if (rows.length <= CHART_MAX_PIE_SLICES) return rows
-  const ranked = rows.map((row, index) => ({ index, value: row.values[0] ?? -Infinity }))
-    .sort((a, b) => {
-      if (a.value === b.value) return a.index - b.index
-      return b.value > a.value ? 1 : -1
-    })
-  const keptIndexes = new Set(ranked.slice(0, CHART_MAX_PIE_SLICES - 1).map(entry => entry.index))
-  const kept = rows.filter((_, index) => keptIndexes.has(index))
-  const rest = rows.filter((_, index) => !keptIndexes.has(index))
-  let total: number | null = null
-  for (const row of rest) {
-    const value = row.values[0]
-    if (value !== null && value !== undefined) total = (total ?? 0) + value
+  // The 7 largest named slices stay, ties in their written order; a gap ranks below every number. A slice the block
+  // already calls Other joins the folded one rather than taking a named slice's place.
+  const ranked = [...rows.entries()]
+    .filter(([, row]) => row.x !== CHART_PIE_OTHER_LABEL)
+    .map(([index, row]) => ({ index, value: row.values[0] ?? -Infinity }))
+    .sort((a, b) => (a.value === b.value ? a.index - b.index : b.value - a.value))
+  const kept = new Set(ranked.slice(0, CHART_MAX_PIE_SLICES - 1).map(entry => entry.index))
+  let other: number | null = null
+  const slices: ChartRow[] = []
+  for (const [index, row] of rows.entries()) {
+    const value = row.values[0] ?? null
+    if (kept.has(index)) slices.push(row)
+    else if (value !== null) other = (other ?? 0) + value
   }
-  if (total !== null && !Number.isFinite(total)) {
-    return { error: 'not_a_number', detail: 'The Other slice adds up to a number too large to draw.' }
-  }
-  const existing = kept.findIndex(row => row.x === CHART_PIE_OTHER_LABEL)
-  if (existing >= 0) {
-    const current = kept[existing]!.values[0]
-    const sum = total === null ? current ?? null : (current ?? 0) + total
-    if (sum !== null && !Number.isFinite(sum)) {
-      return { error: 'not_a_number', detail: 'The Other slice adds up to a number too large to draw.' }
-    }
-    kept[existing] = { x: CHART_PIE_OTHER_LABEL, values: [sum] }
-  } else {
-    kept.push({ x: CHART_PIE_OTHER_LABEL, values: [total] })
-  }
-  return kept
+  if (other !== null && !Number.isFinite(other)) return fail('bad_value', 'The Other slice adds up to a number too large to draw.')
+  slices.push({ x: CHART_PIE_OTHER_LABEL, values: [other] })
+  return slices
 }
 
 export function readChartBlock(source: string, fenceWord?: string): ChartBlock | ChartBlockError {
   if (source.length > CHART_BLOCK_MAX_BYTES || utf8Length(source) > CHART_BLOCK_MAX_BYTES) {
-    return { error: 'too_large', detail: 'The chart block is larger than 64 KiB.' }
+    return fail('too_large', 'The chart block is larger than 64 KiB; chart fewer rows or split it into two charts.')
   }
-  const text = source.replace(/\r\n/g, '\n')
-  const control = controlError(text, CONTROL_ANYWHERE)
-  if (control) return control
-  if (text.trim() === '') return { error: 'empty', detail: 'The chart block is empty.' }
+  const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const control = CONTROL.exec(text)
+  if (control) {
+    const line = text.slice(0, control.index).split('\n').length
+    const code = control[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')
+    return fail('bad_text', `Line ${line} has a control character (U+${code}); remove it.`)
+  }
+  if (text.trim() === '') return fail('empty', 'The chart block is empty.')
 
-  const fenceType = fenceWord === undefined ? null : toChartType(fenceWord)
   let explicitType: ChartType | null = null
-  let title: string | undefined
-  let subtitle: string | undefined
+  const texts: { title?: string; subtitle?: string; source?: string } = {}
   let unit: ChartUnit | undefined
-  let sourceLine: string | undefined
   const flags = { stacked: false, horizontal: false }
   let palette: PaletteName = 'brand'
   let colorsMap = new Map<string, ColorName>()
   let lineNames: string[] = []
 
+  // Header lines run until the first line that isn't `key: value`; that line is the CSV header row.
   let i = 0
-  let csvStart = text.length
   while (i < text.length) {
     const newline = text.indexOf('\n', i)
     const end = newline < 0 ? text.length : newline
-    const line = text.slice(i, end)
-    const trimmed = line.trim()
-    if (trimmed === '') {
-      i = end + 1
-      continue
-    }
-    const match = HEADER_LINE.exec(trimmed)
-    if (!match) {
-      csvStart = i
-      break
-    }
+    const line = text.slice(i, end).trim()
+    const colon = line.indexOf(':')
+    const key = colon < 0 ? '' : line.slice(0, colon).trimEnd()
+    if (line !== '' && !HEADER_KEY.test(key)) break
     i = end + 1
-    const key = match[1]!.toLowerCase()
-    const value = match[2]!.trim()
-    switch (key) {
+    if (line === '') continue
+    const value = line.slice(colon + 1).trim()
+    const name = key.toLowerCase()
+    switch (name) {
       case 'type': {
-        if (value !== '') {
-          const type = toChartType(value)
-          if (!type) return { error: 'unknown_type', detail: `Unknown chart type ${previewText(value)}. Use line, area, bar, pie or funnel.` }
-          explicitType = type
-        }
+        if (value === '') break
+        explicitType = toChartType(value)
+        if (!explicitType) return fail('unknown_type', `${quote(value)} isn't a chart type. ${TYPE_HINT}`)
         break
       }
       case 'title':
       case 'subtitle':
       case 'source': {
-        const what = key === 'title' ? 'The title' : key === 'subtitle' ? 'The subtitle' : 'The source'
-        if (value === '') {
-          if (key === 'title') title = undefined
-          else if (key === 'subtitle') subtitle = undefined
-          else sourceLine = undefined
-          break
-        }
-        const problem = checkText(value, what)
+        const problem = tooLong(value, `The ${name}`, CHART_MAX_TEXT_LENGTH)
         if (problem) return problem
-        if (key === 'title') title = value
-        else if (key === 'subtitle') subtitle = value
-        else sourceLine = value
+        if (value === '') delete texts[name]
+        else texts[name] = value
         break
       }
       case 'unit': {
+        if (value === '') { unit = undefined; break }
         const parsed = parseUnit(value)
         if ('error' in parsed) return parsed
         unit = parsed
@@ -512,26 +489,26 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
       }
       case 'stacked':
       case 'horizontal': {
-        const parsed = parseBoolean(value, key)
+        const parsed = parseBoolean(value, name)
         if (typeof parsed !== 'boolean') return parsed
-        flags[key] = parsed
+        flags[name] = parsed
         break
       }
       case 'palette': {
-        const name = value.toLowerCase()
-        palette = PALETTE_SET.has(name) ? (name as PaletteName) : 'brand'
+        const lower = value.toLowerCase()
+        palette = PALETTE_SET.has(lower) ? (lower as PaletteName) : 'brand'
         break
       }
       case 'colors': {
         const parsed = parseColorsOption(value)
-        if (parsed instanceof Map) colorsMap = parsed
-        else return parsed
+        if (!(parsed instanceof Map)) return parsed
+        colorsMap = parsed
         break
       }
       case 'line': {
         const parsed = parseLineOption(value)
-        if (Array.isArray(parsed)) lineNames = parsed
-        else return parsed
+        if (!Array.isArray(parsed)) return parsed
+        lineNames = parsed
         break
       }
       default:
@@ -539,155 +516,128 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
     }
   }
 
-  const type = explicitType ?? fenceType
-  if (!type) return { error: 'unknown_type', detail: 'No chart type is set. Use line, area, bar, pie or funnel.' }
-  if (flags.stacked && type !== 'bar') return { error: 'bad_option', detail: 'stacked only works with a bar chart.' }
-  if (flags.horizontal && type !== 'bar') return { error: 'bad_option', detail: 'horizontal only works with a bar chart.' }
-  if (lineNames.length > 0 && type !== 'bar') return { error: 'bad_option', detail: 'line only works with a bar chart.' }
+  const type = explicitType ?? (fenceWord === undefined ? null : toChartType(fenceWord))
+  if (!type) return fail('unknown_type', `The block has no chart type; add a type line. ${TYPE_HINT}`)
+  for (const [option, set] of [['stacked', flags.stacked], ['horizontal', flags.horizontal], ['line', lineNames.length > 0]] as const) {
+    if (set && type !== 'bar') return fail('bad_option', `The ${option} option only works with a bar chart, and this is a ${type} chart.`)
+  }
+  if (flags.horizontal && lineNames.length > 0) return fail('bad_option', 'A line series can\'t go over horizontal bars; drop horizontal or line.')
 
-  const parsedCsv = parseCsv(text.slice(csvStart))
-  if ('error' in parsedCsv) return parsedCsv.error
-  const records = parsedCsv.records
-  if (records.length < 2) return { error: 'no_rows', detail: 'The chart has no data rows.' }
+  const records = parseCsv(text.slice(i))
+  if (!Array.isArray(records)) return records
+  if (records.length === 0) return fail('no_rows', 'The chart has no header row or data rows.')
+  if (records.length === 1) return fail('no_rows', 'The chart has a header row but no data rows.')
 
   const header = records[0]!
   const data = records.slice(1)
+  const twoColumn = type === 'pie' || type === 'funnel'
+  if (twoColumn && header.length !== 2) return fail('bad_header', `A ${type} chart needs exactly two columns, label and value; the header row has ${header.length}.`)
+  if (header.length < 2) return fail('bad_header', 'The header row needs a label column and at least one series column.')
+  if (header.length - 1 > CHART_MAX_SERIES) return fail('too_many_series', `The chart has ${header.length - 1} series; the most is ${CHART_MAX_SERIES}, so split it into two charts.`)
+  const xColumn = header[0]!
+  const columns = header.slice(1)
+  const xProblem = tooLong(xColumn, 'The first column\'s name', CHART_MAX_LABEL_LENGTH)
+  if (xProblem) return xProblem
+  const seen = new Set<string>()
+  for (const [index, column] of columns.entries()) {
+    if (column === '') return fail('bad_header', `Column ${index + 2} in the header row has no name.`)
+    const problem = tooLong(column, `The column name ${quote(column)}`, CHART_MAX_LABEL_LENGTH)
+    if (problem) return problem
+    if (seen.has(column)) return fail('bad_header', `The header row names ${quote(column)} twice; each series needs its own name.`)
+    seen.add(column)
+  }
+  if (data.length > CHART_MAX_ROWS) return fail('too_many_rows', `The chart has ${data.length} rows; the most is ${CHART_MAX_ROWS}.`)
+
   const rows: ChartRow[] = []
-  let columns: string[]
-  const labelHeaderProblem = checkText(header[0]!, 'The label column name')
-  if (labelHeaderProblem) return labelHeaderProblem
-
-  if (type === 'pie' || type === 'funnel') {
-    if (header.length !== 2) return { error: 'bad_header', detail: `${type === 'pie' ? 'A pie chart' : 'A funnel chart'} needs exactly two columns: label,value.` }
-    const column = header[1]!
-    if (column === '') return { error: 'bad_header', detail: 'Every series column needs a name.' }
-    const nameProblem = checkText(column, `The series name ${previewText(column)}`)
-    if (nameProblem) return nameProblem
-    columns = [column]
-    if (data.length > CHART_MAX_ROWS) return { error: 'too_many_rows', detail: `The chart has more than ${CHART_MAX_ROWS} rows.` }
-    for (let r = 0; r < data.length; r++) {
-      const cells = data[r]!
-      const rowNumber = r + 1
-      if (cells.length !== 2) return { error: 'bad_header', detail: `Row ${rowNumber} has ${cells.length} cells; the header has 2.` }
-      const x = cells[0]!
-      const labelProblem = checkText(x, `Row ${rowNumber}'s label`)
-      if (labelProblem) return labelProblem
-      const value = parseNumberCell(cells[1]!)
-      if (value === INVALID_NUMBER) return notANumber(rowNumber, column, cells[1]!)
-      rows.push({ x, values: [value] })
+  for (const [r, cells] of data.entries()) {
+    const where = `Row ${r + 1}`
+    if (cells.length !== header.length) return fail('bad_csv', `${where} has ${cells.length} cells but the header row has ${header.length}.`)
+    const x = cells[0]!
+    const xLong = tooLong(x, `${where}'s label`, CHART_MAX_LABEL_LENGTH)
+    if (xLong) return xLong
+    const values: (number | null)[] = []
+    for (const [c, column] of columns.entries()) {
+      const cell = cells[c + 1]!
+      const value = parseNumberCell(cell)
+      if (value === 'decimal_comma') return fail('not_a_number', `${where}, ${column}: ${quote(cell)} uses a comma for decimals; write it with a dot, like 1.5.`)
+      if (value === 'not_a_number') return fail('not_a_number', `${where}, ${column}: ${quote(cell)} isn't a number.`)
+      if (twoColumn && value !== null && value < 0) return fail('bad_value', `${where}, ${column}: a ${type} chart can't show a negative value (${quote(cell)}).`)
+      values.push(value)
     }
-  } else {
-    if (header.length < 2) return { error: 'bad_header', detail: 'The header row needs a label column and at least one series.' }
-    if (header.length - 1 > CHART_MAX_SERIES) return { error: 'too_many_series', detail: `The chart has more than ${CHART_MAX_SERIES} series.` }
-    columns = header.slice(1)
-    const seenColumns = new Set<string>()
-    for (const column of columns) {
-      if (column === '') return { error: 'bad_header', detail: 'Every series column needs a name.' }
-      const nameProblem = checkText(column, `The series name ${previewText(column)}`)
-      if (nameProblem) return nameProblem
-      if (seenColumns.has(column)) return { error: 'bad_header', detail: `The series name ${previewText(column)} appears twice.` }
-      seenColumns.add(column)
-    }
-    if (data.length > CHART_MAX_ROWS) return { error: 'too_many_rows', detail: `The chart has more than ${CHART_MAX_ROWS} rows.` }
-    for (let r = 0; r < data.length; r++) {
-      const cells = data[r]!
-      const rowNumber = r + 1
-      if (cells.length !== header.length) return { error: 'bad_header', detail: `Row ${rowNumber} has ${cells.length} cells; the header has ${header.length}.` }
-      const x = cells[0]!
-      const labelProblem = checkText(x, `Row ${rowNumber}'s label`)
-      if (labelProblem) return labelProblem
-      const values: (number | null)[] = []
-      for (let c = 0; c < columns.length; c++) {
-        const cell = cells[c + 1]!
-        const value = parseNumberCell(cell)
-        if (value === INVALID_NUMBER) return notANumber(rowNumber, columns[c]!, cell)
-        values.push(value)
-      }
-      rows.push({ x, values })
-    }
+    rows.push({ x, values })
   }
 
-  const columnSet = new Set(columns)
-  const lineSeries: string[] = []
-  const seenLine = new Set<string>()
-  for (const name of lineNames) {
-    if (!columnSet.has(name)) return { error: 'bad_option', detail: `The line series ${previewText(name)} isn't a column.` }
-    if (!seenLine.has(name)) { seenLine.add(name); lineSeries.push(name) }
+  const lineSeries = [...new Set(lineNames)]
+  for (const name of lineSeries) {
+    if (!seen.has(name)) return fail('bad_option', `The line option names ${quote(name)}, which isn't a column.`)
   }
+  if (lineSeries.length > 0 && lineSeries.length === columns.length) {
+    return fail('bad_option', 'The line option names every series; leave at least one series as bars.')
+  }
+  const colors: Partial<Record<string, ColorName>> = Object.create(null) as Partial<Record<string, ColorName>>
+  for (const [series, colour] of colorsMap) if (seen.has(series)) colors[series] = colour
 
-  const colors: Record<string, ColorName> = Object.fromEntries([...colorsMap].filter(([series]) => columnSet.has(series)))
   let finalRows = rows
   if (type === 'pie') {
     const folded = foldPieSlices(rows)
-    if ('error' in folded) return folded
+    if (!Array.isArray(folded)) return folded
     finalRows = folded
   }
 
-  const block: ChartBlock = {
+  return {
     type,
-    ...(title !== undefined ? { title } : {}),
-    ...(subtitle !== undefined ? { subtitle } : {}),
-    ...(unit !== undefined ? { unit } : {}),
-    ...(sourceLine !== undefined ? { source: sourceLine } : {}),
+    ...texts.title !== undefined ? { title: texts.title } : {},
+    ...texts.subtitle !== undefined ? { subtitle: texts.subtitle } : {},
+    ...unit !== undefined ? { unit } : {},
+    ...texts.source !== undefined ? { source: texts.source } : {},
     stacked: flags.stacked,
     horizontal: flags.horizontal,
     palette,
     colors,
     lineSeries,
     xKind: xKindOf(finalRows),
+    xColumn,
     columns,
     rows: finalRows,
   }
-  return block
 }
 
+/** A finite number in plain decimal: `String` writes 1e21 and 1e-7 with exponents, which the reader refuses. */
 function formatNumber(value: number): string {
-  if (value === 0) return '0'
   const text = String(value)
-  if (!/[eE]/.test(text)) return text
-  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i.exec(text)
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
   if (!match) return text
-  const sign = match[1]!
-  const whole = match[2]!
-  const fraction = match[3] ?? ''
-  const exponent = Number(match[4]!)
-  const digits = whole + fraction
-  const point = whole.length + exponent
-  let expanded: string
-  if (point <= 0) expanded = `0.${'0'.repeat(-point)}${digits}`
-  else if (point >= digits.length) expanded = `${digits}${'0'.repeat(point - digits.length)}`
-  else expanded = `${digits.slice(0, point)}.${digits.slice(point)}`
-  return sign + expanded
+  const [, sign, whole, fraction = '', exponent] = match
+  const digits = whole! + fraction
+  const point = whole!.length + Number(exponent)
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  if (point >= digits.length) return `${sign}${digits}${'0'.repeat(point - digits.length)}`
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
-function csvCell(text: string): string {
-  return /[",\n\r]/.test(text) || text.trim() !== text ? `"${text.replaceAll('"', '""')}"` : text
-}
+const quoted = (text: string): string => `"${text.replaceAll('"', '""')}"`
+const csvCell = (text: string): string => (/[",\n]/.test(text) || text.trim() !== text ? quoted(text) : text)
+const listToken = (text: string): string => (/[,"=]/.test(text) || text.trim() !== text ? quoted(text) : text)
 
-function listToken(text: string): string {
-  return /[,"=]/.test(text) || text !== text.trim() ? `"${text.replaceAll('"', '""')}"` : text
-}
-
+/** The block as chart text. The first header cell is quoted when it would read as a `key: value` line. */
 export function writeChartBlock(block: ChartBlock): string {
-  const lines: string[] = [`type: ${block.type}`]
-  if (block.title !== undefined && block.title !== '') lines.push(`title: ${block.title}`)
-  if (block.subtitle !== undefined && block.subtitle !== '') lines.push(`subtitle: ${block.subtitle}`)
+  const lines = [`type: ${block.type}`]
+  if (block.title !== undefined) lines.push(`title: ${block.title}`)
+  if (block.subtitle !== undefined) lines.push(`subtitle: ${block.subtitle}`)
   if (block.unit !== undefined) {
-    if (block.unit.kind === 'currency') lines.push(`unit: ${block.unit.code}`)
-    else if (block.unit.kind === 'percent') lines.push('unit: %')
-    else lines.push(`unit: ${block.unit.word}`)
+    lines.push(`unit: ${block.unit.kind === 'currency' ? block.unit.code : block.unit.kind === 'percent' ? '%' : block.unit.word}`)
   }
-  if (block.source !== undefined && block.source !== '') lines.push(`source: ${block.source}`)
+  if (block.source !== undefined) lines.push(`source: ${block.source}`)
   if (block.stacked) lines.push('stacked: true')
   if (block.horizontal) lines.push('horizontal: true')
   if (block.palette !== 'brand') lines.push(`palette: ${block.palette}`)
   const colorEntries = Object.entries(block.colors)
   if (colorEntries.length > 0) lines.push(`colors: ${colorEntries.map(([series, colour]) => `${listToken(series)}=${colour}`).join(', ')}`)
   if (block.lineSeries.length > 0) lines.push(`line: ${block.lineSeries.map(listToken).join(', ')}`)
-  lines.push(['label', ...block.columns].map(csvCell).join(','))
+  const xHeader = block.xColumn.includes(':') ? quoted(block.xColumn) : csvCell(block.xColumn)
+  lines.push([xHeader, ...block.columns.map(csvCell)].join(','))
   for (const row of block.rows) {
-    const cells = [csvCell(row.x), ...row.values.map(value => (value === null ? '' : formatNumber(value)))]
-    lines.push(cells.join(','))
+    lines.push([csvCell(row.x), ...row.values.map(value => (value === null ? '' : formatNumber(value)))].join(','))
   }
   return `${lines.join('\n')}\n`
 }
