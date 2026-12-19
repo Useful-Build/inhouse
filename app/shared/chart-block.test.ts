@@ -446,6 +446,10 @@ describe('readChartBlock: errors and hard limits', () => {
     expect(fail('type: line\nonlylabel\nrow\n').detail).toBe('The header row needs a label column and at least one series column.')
     expect(fail('type: line\nx,v,\nrow,1,2\n').detail).toBe('Column 3 in the header row has no name.')
     expect(fail('type: line\nx,v,v\nrow,1,2\n').detail).toBe('The header row names "v" twice; each series needs its own name.')
+    expect(fail('type: pie\nchannel,orders\nWeb,10\nApp,5\nWeb,20\n')).toEqual({ error: 'bad_csv', detail: 'Rows 1 and 3 are both labeled "Web"; give each slice its own label.' })
+    expect(fail('type: funnel\nstep,visitors\nVisited,100\nVisited,40\n').detail).toBe('Rows 1 and 2 are both labeled "Visited"; give each stage its own label.')
+    // Other types keep a repeated label: a bar or line row is a point on the axis, not a series of its own.
+    expect('error' in readChartBlock('type: bar\nx,v\nWeb,1\nWeb,2\n')).toBe(false)
     expect(fail('type: line\nx,v\nrow\n')).toEqual({ error: 'bad_csv', detail: 'Row 1 has 1 cells but the header row has 2.' })
     expect(fail('type: line\nx,v\na,1\nb,1,2\n').detail).toBe('Row 2 has 3 cells but the header row has 2.')
     expect(fail('type: line\nx,v\n"row,1\n')).toEqual({ error: 'bad_csv', detail: 'Row 1 has a quote that never closes.' })

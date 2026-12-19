@@ -3,11 +3,13 @@
 // Update the baselines on purpose with npm run test:visual:update; the image diff then shows in the PR.
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
-import { atRest, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
+import { atRest, chartsAnswered, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
 
 const TODAY_BUSY = STATES.find(s => s.name === 'act-today-busy')
 if (!TODAY_BUSY) throw new Error('The Today busy visual state is missing.')
+const CHARTS = STATES.find(s => s.name === 'act-chat-charts')
+if (!CHARTS) throw new Error('The chat charts visual state is missing.')
 
 // The app scrolls inside main (and, on desktop, inside the Settings page and the Library file list), not the
 // document, so a full-page shot alone stops at the fold. For page states, grow the viewport's height until those
@@ -74,6 +76,19 @@ for (const theme of THEMES) {
       await expect(page).toHaveScreenshot(`${theme}-act-today-busy-${viewport.width}x${viewport.height}.png`, { fullPage: true })
     })
   }
+}
+
+// Every chart card at once, each in its Chart view: act-chat-charts shows only the top of the chat at the window's
+// height, so here the chat grows to its whole height and the stacked bars, sideways bars, donut, funnel and failed card
+// all show. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · act-chat-charts-all`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The chart cards are pinned on a computer only (decision 0031).')
+    await openState(page, { ...CHARTS, act: chartsAnswered }, theme)
+    await growToContent(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-act-chat-charts-all.png`, { fullPage: true })
+  })
 }
 
 // U-02, chat bubbles option B, on the demo's "run out before Black Friday" answer (three notes, each before its step, then the

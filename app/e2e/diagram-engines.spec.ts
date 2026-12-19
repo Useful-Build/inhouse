@@ -113,7 +113,7 @@ for (const [where, target] of [['another site', `https://${NAV_PROBE_HOST}${NAV_
   test(`Diagram frame (every engine): script in the frame that navigates it to ${where} reaches no network, and diagrams still draw`, async ({ page }) => {
     const reached = await probes(page)
     await open(page)
-    await ask(page, 'Show me a chart of revenue by channel', 2)
+    await ask(page, 'Show me a chart of revenue by channel in Mermaid', 2)
     const frame = await drawingFrame(page)
     // A navigation starts after the script that asks for it returns, so this evaluate answers first.
     await frame.evaluate(url => { location.assign(url) }, target)
@@ -147,7 +147,7 @@ const reported = (reports: { directive: string; blocked: string }[], base: strin
 test('Diagram frame (every engine): a window, a srcdoc page or an about:blank page the frame makes loads nothing, each refused by the policy it inherited', async ({ page }) => {
   const reached = await probes(page)
   await open(page)
-  await ask(page, 'Show me a chart of revenue by channel', 2)
+  await ask(page, 'Show me a chart of revenue by channel in Mermaid', 2)
   const frame = await drawingFrame(page)
   const base = new URL(FETCH_PROBE_PATH, page.url()).href
   type Report = { directive: string; blocked: string }
@@ -219,7 +219,7 @@ test('Diagram frame (every engine): a window, a srcdoc page or an about:blank pa
 test('Diagram frame (every engine): a new chat draws its diagrams in a fresh frame, and the last chat\'s frame is gone', async ({ page }) => {
   const logged = errors(page)
   await open(page)
-  await ask(page, 'Show me a chart of revenue by channel', 2)
+  await ask(page, 'Show me a chart of revenue by channel in Mermaid', 2)
   const first: ElementHandle = (await wrapper(page).elementHandle())!
   // The same chat's next diagram draws in the same frame.
   await ask(page, 'Show me a diagram of how a refund moves through the team', 1)

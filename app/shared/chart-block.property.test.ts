@@ -1,7 +1,8 @@
 // The chart block reader and writer (shared/chart-block.ts) as properties. Ways they could fail:
 //  1. an input string makes the reader throw;
 //  2. an accepted block breaks a hard limit or a rule the chart components rely on (a known palette and colour name, a
-//     real calendar date, a line series that isn't every series, no negative slice);
+//     real calendar date, a line series that isn't every series, no negative slice, no two slices or stages with one
+//     label);
 //  3. writing a block and reading it back gives a different block (a label altered, a number rounded, a colour lost);
 //  4. an alias word doesn't map to its type, or a number cell is read as a number it doesn't spell;
 //  5. a label is decoded as HTML or Markdown instead of being kept as plain text.
@@ -80,7 +81,8 @@ const blockArb: fc.Arbitrary<ChartBlock> = fc.constantFrom(...CHART_TYPES).chain
       const xArb = xKind === 'date' ? dateLabelArb : xKind === 'month' ? monthLabelArb : categoryLabelArb
       const rowArb = fc.tuple(xArb, fc.array(valueArb, { minLength: columns.length, maxLength: columns.length }))
         .map(([x, values]) => ({ x, values }))
-      return fc.array(rowArb, { minLength: 1, maxLength: type === 'pie' ? CHART_MAX_PIE_SLICES : 12 })
+      const size = { minLength: 1, maxLength: type === 'pie' ? CHART_MAX_PIE_SLICES : 12 }
+      return (twoColumn ? fc.uniqueArray(rowArb, { ...size, selector: row => row.x }) : fc.array(rowArb, size))
         .map(rows => ({ rows, xKind }))
     })
     const colorsArb: fc.Arbitrary<Partial<Record<string, ColorName>>> = fc.array(
@@ -162,6 +164,7 @@ function checkAccepted(block: ChartBlock): void {
   expect(new Set(block.columns).size).toBe(block.columns.length)
   const twoColumn = block.type === 'pie' || block.type === 'funnel'
   if (twoColumn) expect(block.columns).toHaveLength(1)
+  if (twoColumn) expect(new Set(block.rows.map(row => row.x)).size).toBe(block.rows.length)
   expect(block.rows.length).toBeGreaterThanOrEqual(1)
   expect(block.rows.length).toBeLessThanOrEqual(block.type === 'pie' ? CHART_MAX_PIE_SLICES : CHART_MAX_ROWS)
   for (const label of [block.xColumn, ...block.columns, ...block.rows.map(row => row.x)]) {
@@ -210,6 +213,19 @@ describe('readChartBlock properties', () => {
       } else {
         checkAccepted(result)
       }
+    },
+  )
+
+  // A pie's slices and a funnel's stages are keyed by label, so a repeated one is refused, naming both rows.
+  it.prop([blockArb.filter(b => b.type === 'pie' || b.type === 'funnel'), fc.nat(), fc.nat()], { numRuns: runs('default') })(
+    'refuses a pie or funnel that repeats a row label, naming both rows (failure 2)', (block, from, at) => {
+      const copied = block.rows[from % block.rows.length]!
+      const index = at % (block.rows.length + 1)
+      const rows = [...block.rows.slice(0, index), { ...copied, values: [...copied.values] }, ...block.rows.slice(index)]
+      const result = readChartBlock(writeChartBlock({ ...block, rows }))
+      expect(result).toMatchObject({ error: 'bad_csv' })
+      const [first, second] = rows.map((row, i) => (row.x === copied.x ? i + 1 : 0)).filter(n => n > 0)
+      expect('error' in result && result.detail).toMatch(new RegExp(`^Rows ${first} and ${second} are both labeled `))
     },
   )
 

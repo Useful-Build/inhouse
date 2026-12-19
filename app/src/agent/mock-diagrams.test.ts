@@ -2,7 +2,7 @@
 // The demo's diagram answers against the real Mermaid parser: the E2E specs rely on the plain one drawing and the rough one
 // failing to parse (so its card shows "Couldn't draw this diagram." for a parse error, not for an address check).
 import { describe, expect, it } from 'vitest'
-import { BROKEN_DIAGRAM_ANSWER, CHART_ANSWER, DIAGRAM_ANSWER, DIAGRAM_SAMPLES, DIAGRAM_TYPES_ANSWER, FETCH_ATTACK_ANSWER } from './mock-script'
+import { BROKEN_DIAGRAM_ANSWER, DIAGRAM_ANSWER, DIAGRAM_SAMPLES, DIAGRAM_TYPES_ANSWER, FETCH_ATTACK_ANSWER, MERMAID_CHART_ANSWER } from './mock-script'
 import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES } from '../../shared/diagram-types'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
 import { checkSource } from '../screens/chat/markdown/diagram-svg'
@@ -24,12 +24,12 @@ describe("the demo's diagram answers", () => {
     await expect(mermaid.parse(source)).rejects.toThrow(/Parse error/)
   })
 
-  // The chart answer and the one-of-each answer the e2e draw test asks for. Parsing here catches a sample
+  // The Mermaid chart answer and the one-of-each answer the e2e draw test asks for. Parsing here catches a sample
   // typo at once; drawing (which needs a browser's layout) is e2e/diagram-types.spec.ts.
   it('the chart answer holds a bar and line chart and a pie, each passing the address check and parsing', async () => {
     const mermaid = (await import('mermaid')).default
     mermaid.initialize({ ...MERMAID_CONFIG })
-    const fences = [...CHART_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
+    const fences = [...MERMAID_CHART_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
     expect(fences.map(f => f.split(/\s/)[0])).toEqual(['xychart-beta', 'pie'])
     for (const f of fences) {
       expect(() => checkSource(f)).not.toThrow()

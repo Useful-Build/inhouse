@@ -127,7 +127,8 @@ function ChartWindow({ block, name, Source, onClose }: { block: ChartBlock; name
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
-    <Window onClose={onClose} label={name} size="xl" className="flex flex-col">
+    // The viewer layer, as the media viewer: a routine run's report draws charts inside its sheet, which sits over windows.
+    <Window onClose={onClose} label={name} size="xl" layer="viewer" className="flex flex-col">
       <WindowHeader title={name} description={block.subtitle} onClose={onClose} />
       <div data-chart-enlarged className="min-h-0 flex-1 overflow-auto px-6 pb-6 leading-4">
         <ChartArea block={block} height={WINDOW_BODY_PX} drawn />

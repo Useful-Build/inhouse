@@ -982,8 +982,9 @@ Chat: answer actions
             (`shared/diagram-types.ts`); the old Mermaid chart types (`xychart-beta`, `pie`, `quadrantChart`) are off
             the prompt's list but old answers holding them still draw (`DRAWN_DIAGRAM_TYPES`); a file only to keep or
             send (the charts eval set, `app/evals/charts/`, grades the agent's choice and its blocks with the chat's own
-            reader); in the demo, asking for a chart draws a bar and line chart and a pie, and "one of each diagram type"
-            draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
+            reader); in the demo, asking for a chart draws chart blocks (bars with a line, then a donut; "Chat: chart
+            cards"), asking for one "in Mermaid" draws the old Mermaid bar and line chart and pie, and "one of each
+            diagram type" draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
             half-written markdown (an open fence, a bold, a link) is closed while the answer is still coming; both
             builds make in-app hash routes and HTTPS destinations on exact hosts explicitly listed in the brand’s
             WebFetch setting clickable. An empty, missing or invalid list leaves all external destinations as text;
@@ -1302,7 +1303,8 @@ Chat: answer actions
             bold text costs extra checks (about 32 such citations fit the cap, #1000)
 
 Chat: chart cards
-  Path:     an answer with a chart block (demo: New Task -> "Show me one of each chart type")
+  Path:     an answer with a chart block (demo: New Task -> "Show me one of each chart type"; any other ask with "chart"
+            in it answers with bars and a line, then a donut)
   Selector: `[data-md-chart]` (`data-state` drawing, ready or failed; `role=figure` named by its title), `[data-chart]`
             (the drawing, its type), radio group "Show as" (Chart, Table), region "<title>, table" (`[data-chart-table]`),
             buttons Copy CSV, Save PNG, Enlarge, Code (`aria-pressed`), region "Chart source", dialog "<title>"
@@ -1328,14 +1330,18 @@ Chat: chart cards
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules),
-            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`), src/agent/mock-charts.test.ts (the
-            demo's blocks), e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming
-            height equals drawn height, table and back, Copy CSV on the clipboard, Code, Enlarge by keyboard, Save PNG's
-            name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y)
+            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
+            refused, also as a property), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
+            viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
+            demo's blocks, and its plain chart answer has no Mermaid fence), e2e/chart-card.spec.ts (every type draws,
+            the note's chart in the steps row, streaming height equals drawn height, table and back, Copy CSV on the
+            clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
+            the chat with the stacked bars as a table), e2e/visual.spec.ts `act-chat-charts-all` (light and dark,
+            desktop: the whole chat grown to its height, so the stacked bars with a line, sideways bars, donut, funnel and
+            failed card each have a baseline)
   Gaps:     a legend that wraps to a second row (many long series names in a narrow card) grows the card by that row
             when the chart draws (the streaming box holds one row); Save PNG's words are drawn by the canvas from each
-            word's place on the page, so a word the browser breaks mid-word over two lines comes out on one; visual
-            baselines for `act-chat-charts` are made on the fleet run
+            word's place on the page, so a word the browser breaks mid-word over two lines comes out on one
 
 Chat: steps, sources and the answer's own cards
   Path:     a finished answer in a chat (`#/chats/stuck`)
