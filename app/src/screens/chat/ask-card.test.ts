@@ -2,9 +2,12 @@
 //  - a sent batch with failed items says "Sent." and what went out, so the failure reads as a clean send;
 //  - a sent batch with none failed loses the server's words;
 //  - a batch that failed in part and was stopped part way says "3 of 12 didn't go out" and drops the items that moved to a new card.
+// And what the card's meta line, risk line and captions say. Ways they could break: the meta line drops the tool on an admins
+// card, a teammate's batch reads as the viewer's own ("One approval covers ..."), a table's total keeps its middle dot, the risk
+// line reads as a list instead of a sentence, an answer shows with no caption, or a connection's logo key loses its `mcp:`.
 import { describe, expect, it } from 'vitest'
-import type { ActionCard } from '../../agent/types'
-import { kickerOf, outcomeOf } from './ask-card'
+import type { ActionCard, ActionState } from '../../agent/types'
+import { CHECK_EACH_KEY, buttonsOf, captionOf, kickerOf, logoKeyOf, metaOf, outcomeOf, riskLine } from './ask-card'
 
 const sentBatch = (failedCount?: number, result = 'Sent. 9 of 12 went out') => ({
   state: 'sent', approverKind: 'person', result,
@@ -33,5 +36,93 @@ describe('kickerOf a sent card', () => {
   })
   it('says Done when all of it went out', () => {
     expect(kickerOf(sentBatch())).toBe('Done')
+  })
+})
+
+const STATES: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
+const NO = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
+const single = (over: Partial<ActionCard> = {}) => ({
+  id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: 'ask', state: 'waiting', title: 'Tag order 1042 VIP', lines: ['Tag: vip'],
+  tool: { accountId: 'shopify:northline-outdoor', label: 'Shopify' }, records: 1, reachesCustomer: false, reversible: true,
+  approverKind: 'person', askedBy: 'm_A', can: { ...NO, allowOnce: true, alwaysAllow: true, deny: true }, ...over,
+}) as unknown as ActionCard
+const batch = (heads?: { ref: string }) => single({
+  kind: 'exact', can: { ...NO, approve: true, deny: true },
+  batch: { itemCount: 12, firstLines: [], firstRows: [], totals: { records: 12, units: 2400, unitsLabel: 'stock units' }, ...(heads ? { heads } : {}) },
+} as Partial<ActionCard>)
+
+describe('metaOf', () => {
+  it('always names the tool, and after a wait says what kickerOf says, warning only on a check', () => {
+    for (const state of STATES) {
+      for (const whose of [null, 'Dana Kim']) {
+        for (const kind of ['ask', 'exact'] as const) {
+          const card = single({ state, kind })
+          const meta = metaOf(card, whose)
+          expect(meta.tool).toBe('Shopify')
+          expect(meta.kicker).toBe(kickerOf(card, whose))
+          expect(meta.warn).toBe(state === 'needs_check')
+        }
+      }
+    }
+  })
+  it('keeps the tool on an admins card an admin may answer', () => {
+    const admins = single({ approverKind: 'admins', can: { ...NO, approve: true, deny: true } })
+    expect(metaOf(admins, 'dana Kim')).toEqual({ tool: 'Shopify', kicker: 'Dana Kim asks an admin', warn: false })
+    expect(metaOf(admins, null)).toEqual({ tool: 'Shopify', kicker: "Needs an admin's approval", warn: false })
+  })
+  it('says what one approval covers on the viewer\'s own waiting batch, and a table\'s total with a comma', () => {
+    expect(metaOf(batch()).kicker).toBe('One approval covers 2,400 stock units')
+    expect(metaOf(batch({ ref: 'Item' })).kicker).toBe('12 changes, 2,400 stock units')
+  })
+  it('says whose a teammate\'s waiting batch is, never what it covers', () => {
+    expect(metaOf(batch(), 'Priya Shah').kicker).toBe('Waiting for Priya Shah')
+  })
+})
+
+describe('riskLine', () => {
+  it('reads the facts as one sentence, in the same order', () => {
+    const card = single({ guardrail: 'money', reachesCustomer: true, reversible: false })
+    expect(riskLine(card)).toBe("Reaches customers, can't be taken back, moves money.")
+    expect(riskLine(single({ guardrail: 'count' }))).toBe('Past an auto-approval limit.')
+  })
+  it('is null with no sensitive fact, and for a batch', () => {
+    expect(riskLine(single({ records: 30 }))).toBeNull()
+    expect(riskLine(batch())).toBeNull()
+  })
+})
+
+describe('captionOf', () => {
+  it('says what each answer does', () => {
+    const ask = single()
+    expect(captionOf(ask, 'once')).toEqual({ lead: '', text: 'Just this one. It asks again next time.' })
+    expect(captionOf(ask, 'always')).toEqual({ lead: '', text: "Your Inhouse agent won't ask next time." })
+    expect(captionOf(ask, 'deny').text).toBe('Nothing goes out.')
+    expect(captionOf(ask, 'withdraw').text).toBe('Takes your request back. Nothing goes out.')
+    expect(captionOf(ask, 'sent').text).toBe('Marks it as sent.')
+    expect(captionOf(ask, 'failed').text).toBe('Marks it as not sent.')
+    expect(captionOf(ask, CHECK_EACH_KEY).text).toBe('Opens every change, to say for each whether it went out.')
+    expect(captionOf(single({ kind: 'exact' }), 'approve').text).toBe('It goes out now, exactly as shown.')
+    expect(captionOf(batch(), 'approve').text).toBe('Sends the 12 on this card. Any that arrive later wait for their own approval.')
+    expect(captionOf(single({ kind: 'exact', levelTool: { name: 'create_issue', defHash: 'h' } } as Partial<ActionCard>), 'level').text)
+      .toBe('Approves this use and sets create_issue to Always allow.')
+  })
+  it('leads Always allow\'s caption with what it covers, in the server\'s words, with the routine\'s label', () => {
+    const covers = 'tagging orders VIP, up to 50 a day. Other tags still ask.'
+    expect(captionOf(single({ alwaysCovers: covers }), 'always')).toEqual({ lead: 'Always allow covers ', text: covers })
+    expect(captionOf(single({ alwaysCovers: covers, alwaysForRoutine: true }), 'always').lead).toBe('Always allow for this routine covers ')
+  })
+  it('refuses an answer it has no words for', () => {
+    expect(() => captionOf(single(), 'later')).toThrow()
+    expect(() => captionOf(single(), 'level')).toThrow()
+  })
+  it('has a caption for every answer an ordinary card offers', () => {
+    for (const b of buttonsOf(single())) expect(captionOf(single(), b.key).text).not.toBe('')
+  })
+})
+
+describe('logoKeyOf', () => {
+  it('is a built-in\'s key before the colon, and a connection\'s whole id', () => {
+    expect(logoKeyOf('shopify:northline-outdoor')).toBe('shopify')
+    expect(logoKeyOf('mcp:larkdesk')).toBe('mcp:larkdesk')
   })
 })

@@ -680,7 +680,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', guardrail: 'customer', reachesCustomer: true }) })
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
     expect(host.querySelector('[data-card-args]')).toBeNull()
-    expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back · Reaches customers")
+    expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back, reaches customers.")
   })
   // S-39. Ways it could break: a long value is cut (its text on the card isn't the whole value), a short one gets a pointless
   // "Show all", "Show all" doesn't open the value in place, or a value with a joiner shows no note (or one without a joiner does).
