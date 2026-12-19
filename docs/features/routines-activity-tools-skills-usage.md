@@ -896,7 +896,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's
-            deferred `connect_propose` -> the connect card in the thread (and under "Questions for you" on Approvals) ->
+            deferred `connect_propose` -> the connect card in the thread (and under "Needs your answer" on Approvals) ->
             Connect or Not now (route 141). A catalog tool signs in and comes back to the chat
             (`/tools/mcp?connected=1`, the chat kept in the session as `inhouse.connect-chat` beside
             `inhouse.connect-pending`); an address Inhouse doesn't know opens the connect dialog (`#/tools/connect`) with
@@ -932,7 +932,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             goes back to the chat, where the agent carries on (if the answer can't be sent, the page says the chat isn't
             waiting any more and keeps "Back to the chat"). The page's back link leads to that chat at every step, so a
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
-            connect finishes, and Approvals lists it under "Questions for you" until then. Not now answers Not now. A
+            connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
             "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
             connect card today); a settled card offers nothing and drops its way back. Leaving
