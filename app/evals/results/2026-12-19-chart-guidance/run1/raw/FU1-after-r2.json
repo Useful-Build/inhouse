@@ -1,0 +1,34 @@
+{
+  "id": "FU1",
+  "arm": "after",
+  "rep": 2,
+  "text": "You lose the most shoppers at two points: before they view a product, and between viewing a product and adding it to the cart. Overall, 3.98% of sessions end in a purchase (3,350 of 84,200).\n\n```chart\ntype: funnel\ntitle: Only 1 in 4 product viewers adds to cart\nunit: sessions\nsource: Store figures you gave, last 30 days\nstep,Sessions\nSessions,84200\nViewed a product,41300\nAdded to cart,9800\nReached checkout,5100\nBought,3350\n```\n\n| Step | Continue | Lost | Lost (%) |\n|---|---|---|---|\n| Landing → viewed a product | 49.1% | 42,900 | 50.9% |\n| Viewed → added to cart | 23.7% | 31,500 | 76.3% |\n| Cart → checkout | 52.0% | 4,700 | 48.0% |\n| Checkout → bought | 65.7% | 1,750 | 34.3% |\n\n- **Viewed → added to cart is the weakest step.** 76% of product viewers leave without adding anything. Product pages are the first place to look: price, photos, reviews, shipping info, size or variant clarity, and mobile layout.\n- **Landing → product view loses the most people in raw numbers.** Half of sessions never reach a product. That often points to traffic that doesn't match what you sell (ad targeting, weak landing pages) or a homepage and collection pages that don't lead people on.\n- **Cart → checkout loses almost half.** Shoppers who add to cart and then leave are often surprised by shipping cost or just saving items for later. Showing shipping costs early and sending cart-abandonment emails can help.\n- **Checkout → bought is the strongest step, but 1,750 people still dropped at the last stage.** Common causes are forced account creation, a limited choice of payment methods, and extra costs appearing at the end. These are the closest to buying, so each one recovered is worth more.\n\nOf everyone who added to cart, 34.2% bought, so about 66% abandoned. That is fairly normal for online stores, so the cart and checkout steps aren't unusually bad. The bigger room for improvement is earlier in the funnel.\n\nFixing the product-page step has the most effect: lifting view → cart from 23.7% to 28%, with the later steps unchanged, would add roughly 580 orders a month.\n\nThese numbers are the ones you gave me. I didn't pull them from the store. If you want the funnel split by device or traffic source, I can do that to see where the drop is worst.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 696,
+    "cache_read_input_tokens": 5468,
+    "output_tokens": 1173,
+    "output_tokens_details": {
+      "thinking_tokens": 339
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 696,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.015203200000000002,
+  "ms": 10204,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

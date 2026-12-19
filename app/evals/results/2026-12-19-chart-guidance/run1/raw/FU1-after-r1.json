@@ -1,0 +1,34 @@
+{
+  "id": "FU1",
+  "arm": "after",
+  "rep": 1,
+  "text": "You lose the most shoppers between viewing a product and adding it to the cart, where about 76% drop off. Of the 84,200 sessions, 3,350 bought, a 4.0% overall conversion rate.\n\n```chart\ntype: funnel\ntitle: Three in four product viewers never add to cart\nunit: sessions\nsource: Store sessions and orders, last 30 days\nstep,Sessions\nSessions,84200\nViewed a product,41300\nAdded to cart,9800\nReached checkout,5100\nBought,3350\n```\n\n| Step | Reached | Lost | Share lost |\n|---|---|---|---|\n| Landing → viewed a product | 41,300 | 42,900 | 51% |\n| Viewed → added to cart | 9,800 | 31,500 | 76% |\n| Cart → checkout | 5,100 | 4,700 | 48% |\n| Checkout → bought | 3,350 | 1,750 | 34% |\n\n- **Biggest leak: product page to cart.** 31,500 people looked at a product and didn't add it. A small gain here flows through the rest of the funnel. Lifting add-to-cart from 23.7% to 26% would bring in about 320 more orders a month (+10%), assuming the later steps hold.\n- **Biggest raw loss: landing to product view.** Half of sessions never see a product. That's often traffic quality (ads or social visitors who bounce) or a landing page that doesn't lead into the catalog. I can't tell which from these numbers.\n- **Cart to checkout loses nearly half.** 4,700 people added something and never started checkout. Common causes are shipping costs or delivery times that only show up late, and carts used as a wishlist.\n- **Checkout loses about a third.** 1,750 people started checkout and left. If completion rose from 65.7% to 70%, that would be about 220 more orders.\n\nTo find the cause, break each step down by traffic source and by device. If the product-to-cart drop is much worse on mobile or from one channel, that points to a page or traffic problem rather than pricing. I only have the five totals you gave, so I haven't done that split.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 949,
+    "cache_read_input_tokens": 5217,
+    "output_tokens": 1240,
+    "output_tokens_details": {
+      "thinking_tokens": 550
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 949,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0168601,
+  "ms": 10670,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

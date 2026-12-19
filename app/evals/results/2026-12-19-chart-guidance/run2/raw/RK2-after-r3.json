@@ -1,0 +1,34 @@
+{
+  "id": "RK2",
+  "arm": "after",
+  "rep": 3,
+  "text": "Google brand search led November, and Pinterest trailed.\n\n```chart\ntype: bar\ntitle: Google brand search led November ROAS at 6.3\nunit: ROAS\nhorizontal: true\nsource: November ROAS figures provided in chat\ncampaign,ROAS\nGoogle brand search,6.3\nMeta retargeting,4.8\nGoogle Shopping,3.9\nTikTok spark ads,2.2\nMeta prospecting,1.7\nPinterest,1.1\n```\n\n| Rank | Campaign | ROAS |\n|---|---|---|\n| 1 | Google brand search | 6.3 |\n| 2 | Meta retargeting | 4.8 |\n| 3 | Google Shopping | 3.9 |\n| 4 | TikTok spark ads | 2.2 |\n| 5 | Meta prospecting | 1.7 |\n| 6 | Pinterest | 1.1 |\n\n- **Top tier (3.9 and up):** Google brand search, Meta retargeting and Google Shopping. Brand search and retargeting mostly reach people who already know you, so their high returns partly reflect that.\n- **Weakest:** Pinterest at 1.1 is close to break-even on ad spend alone, and Meta prospecting at 1.7 is also low. Whether either is losing money depends on your margins, which these figures don't include.\n- **Not included:** I ranked on the ROAS numbers you gave me and didn't have spend per campaign, so I can't say how much revenue each one drove. A high ROAS on a small budget matters less than a mid ROAS on a large one.\n\nIf you share spend by campaign, I can add revenue and a blended ROAS for the month.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 695,
+    "cache_read_input_tokens": 5494,
+    "output_tokens": 549,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 695,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.008963,
+  "ms": 4165,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}
