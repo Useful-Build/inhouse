@@ -37,7 +37,7 @@ vi.mock('./chat/Parts', () => ({
 const DATA = vi.hoisted(() => ({ tools: { details: {} }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
 vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({ data: DATA }), useAgentData: () => DATA }))
 vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
-vi.mock('@/components/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
+vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
 

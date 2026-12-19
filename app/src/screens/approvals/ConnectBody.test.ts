@@ -4,7 +4,8 @@
 //  - a Member is offered Connect, or a card shows the raw option buttons instead of what it connects;
 //  - the card names a host other than the one its sign-in is at, or an address card hides that Inhouse doesn't know it;
 //  - Connect answers the question before the tool is connected, or the return from the sign-in starts another sign-in;
-//  - a settled card still offers Connect.
+//  - a settled card still offers Connect;
+//  - its buttons leaving drops the keyboard to the page, or steals it from somewhere else.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -33,6 +34,7 @@ vi.mock('../../state/store', () => {
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui) }
 })
 const { QuestionCard } = await import('./QuestionCard')
+const { ConnectBody } = await import('./ConnectBody')
 const { readChatConnect, rememberChatConnect, rememberConnected } = await import('../tools/connect/pending')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -185,6 +187,40 @@ describe('a catalog card', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("The sign-in didn't finish.")
     expect(fake.answerQuestion).not.toHaveBeenCalled()
     expect(buttons()).toContain('Connect')
+  })
+
+  // The body on its own: in the full card QuestionCard's own heading focus would mask a body that drops it.
+  test('settling with the keyboard on Connect puts it on the settled line, not the page', async () => {
+    rememberConnected({ questionId: Q, id: 'mcp:acmeops', name: 'Acme Ops', counts: { read: 8, write: 0, ask: 1, off: 3 } })
+    const settledQ = { ...addressCard(), state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) } as Question
+    const body = (open: boolean, question: Question) => createElement(ConnectBody, { question, connect: question.connect!, open, busy: false, onAnswer: () => undefined })
+    await act(async () => root.render(body(true, addressCard())))
+    await flush()
+    const connect = [...host.querySelectorAll('button')].find(b => b.textContent === 'Connect')!
+    connect.focus()
+    expect(document.activeElement).toBe(connect)
+    await act(async () => root.render(body(false, settledQ)))
+    await flush()
+    const status = host.querySelector('[role="status"]')!
+    expect(status.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(status)
+  })
+
+  test('settling while the keyboard is elsewhere leaves it there', async () => {
+    rememberConnected({ questionId: Q, id: 'mcp:acmeops', name: 'Acme Ops', counts: { read: 8, write: 0, ask: 1, off: 3 } })
+    const settledQ = { ...addressCard(), state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) } as Question
+    const elsewhere = document.createElement('button')
+    elsewhere.textContent = 'Elsewhere'
+    document.body.append(elsewhere)
+    try {
+      const body = (open: boolean, question: Question) => createElement(ConnectBody, { question, connect: question.connect!, open, busy: false, onAnswer: () => undefined })
+      await act(async () => root.render(body(true, addressCard())))
+      await flush()
+      elsewhere.focus()
+      await act(async () => root.render(body(false, settledQ)))
+      await flush()
+      expect(document.activeElement).toBe(elsewhere)
+    } finally { elsewhere.remove() }
   })
 
   test('Not now answers Not now and fetches nothing', async () => {

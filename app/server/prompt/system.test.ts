@@ -4,13 +4,14 @@
 import { describe, expect, it } from 'vitest'
 import { CHARTS_LINE, CONNECTED_APPS_LINE, FILES_LINE, HOW_YOU_WORK, HTML_PAGES_LINE, NOTES_FROM_INHOUSE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, TURN_LINES_RULE, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES, TYPE_EXTENSIONS } from '../files-io/caps.ts'
-import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
+import { DRAWN_DIAGRAM_TYPES, LEGACY_CHART_DIAGRAM_TYPES, PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
+import { COLOR_NAMES, readChartBlock } from '../../shared/chart-block.ts'
 import { NO_ACTIONS_LINE } from './actions.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(21)
+    expect(SYSTEM_PROMPT_VERSION).toBe(22)
     // v9: the Library tools, named once, with when to use them; v17 reads a file brought in like an attachment.
     expect(SYSTEM_PROMPT_V1).toContain('find it with `library_search` and bring it in with `library_get`, then read it in `inputs/` like an attachment')
     // v19: a delete the person asks for goes through the tool whose card does the asking.
@@ -100,12 +101,24 @@ describe('the system prompt v5', () => {
 // its role as a grant; the web line goes missing on a path, or is put where it changes the static fallback v2.
 describe('the system prompt v9', () => {
   it('tells the agent the chat draws Mermaid charts and diagrams, naming exactly the types the draw test passes', () => {
-    expect(CHARTS_LINE).toBe(
-      'Charts and diagrams: draw them right in your answer as a ```mermaid code block, which the chat shows as a figure. ' +
-      `It draws these types: ${PROMPT_DIAGRAM_TYPES.map(t => `\`${t}\``).join(', ')}; for a bar or line chart use \`xychart-beta\` (a \`bar\` and a \`line\` can share one chart). ` +
-      'Write labels as plain words in double quotes when they hold brackets or punctuation; no HTML tags (such as <br/>), no backslashes and no styles that name a web address, or the chat shows the code instead. ' +
-      "Make a file (a spreadsheet, PDF or slides with a chart in it) only when the person wants something to keep or send; then use that file skill's chart section.")
+    // v22: Mermaid only for diagrams; the old chart types stay drawn for old answers but the prompt no longer names them.
+    expect(CHARTS_LINE).toContain(`Types: ${PROMPT_DIAGRAM_TYPES.map(t => `\`${t}\``).join(', ')}. `)
+    for (const type of PROMPT_DIAGRAM_TYPES) expect(DRAWN_DIAGRAM_TYPES, type).toContain(type)
+    const diagrams = CHARTS_LINE.slice(CHARTS_LINE.indexOf('Diagrams'))
+    for (const type of LEGACY_CHART_DIAGRAM_TYPES) expect(diagrams, type).not.toContain(`\`${type}\``)
+    expect(CHARTS_LINE).toContain('never Mermaid for numbers')
     expect(SYSTEM_PROMPT_V1.split('\n\n')).toContain(CHARTS_LINE)
+  })
+
+  it('shows a chart block the chat reads, and names only options, types and colours the reader knows', () => {
+    const example = /```chart\n([\s\S]*?)\n```/.exec(CHARTS_LINE)
+    expect(example).not.toBeNull()
+    const block = readChartBlock(example![1]!)
+    expect(block).toMatchObject({ type: 'line', title: 'Orders fell 18% after Nov 28', source: 'Store orders, Nov 27 to Nov 29', xKind: 'date' })
+    for (const type of ['line', 'area', 'bar', 'pie', 'funnel']) expect(CHARTS_LINE, type).toContain(`\`${type}\``)
+    for (const option of ['horizontal: true', 'stacked: true', 'line: <series>', 'source:', 'unit:', 'colors: Gain=green, Loss=red']) expect(CHARTS_LINE, option).toContain(option)
+    expect(COLOR_NAMES).toEqual(expect.arrayContaining(['green', 'red']))
+    expect(CHARTS_LINE).toContain('never two axes')
   })
 
   it('builds the files line from FILE_CAPS: every allowed type with its extensions, the size and count caps, and what to do otherwise', () => {

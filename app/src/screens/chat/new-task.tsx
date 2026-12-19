@@ -13,7 +13,8 @@ import { FanSlots } from './fan-slots'
 export const threadColumn = (blank: boolean, fan = false) => cn('relative flex min-h-0 min-w-0 flex-1 flex-col', blank && 'overflow-auto', fan && 'overflow-x-hidden')
 /** The composer's dock and its column: on New Task under the title (26px under its line beside the fan), in a chat at the foot. */
 export const dockBox = (blank: boolean, fan = false) => cn('relative z-composer flex-none px-(--app-pad-x)', blank ? (fan ? 'pt-6.5' : 'pt-6') : 'pb-5')
-export const dockColumn = (blank: boolean, fan = false) => cn('relative mx-auto w-full', blank && !fan ? 'max-w-today-column' : 'max-w-chat-column')
+/** The composer's dock column: one width everywhere (--app-composer-width), under the chat's wider message column. */
+export const dockColumn = () => 'relative mx-auto w-full max-w-composer'
 
 /**
  * New Task is one group with fixed gaps: on the phone the title, 8px, its line, 24px (the dock's `pt-6`), the composer,
@@ -56,7 +57,7 @@ export function NewTaskLoadingPage() {
     <div className="flex min-h-0 flex-1">
       <div className={threadColumn(true, fan)}>
         <NewTaskHead fan={fan}>{fan && <NoLineYet />}</NewTaskHead>
-        <div className={dockBox(true, fan)}><div className={dockColumn(true, fan)}><ComposerFrame variant="chat" flex /></div></div>
+        <div className={dockBox(true, fan)}><div className={dockColumn()}><ComposerFrame variant="chat" flex /></div></div>
         <NewTaskBelow fan={fan}>
           {fan
             ? <FanSlots />

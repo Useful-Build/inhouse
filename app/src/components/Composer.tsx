@@ -30,7 +30,7 @@ import { ToolTile } from './ToolTile'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
-import { composerHeight, composerOpen, flexRoom } from './composer-open'
+import { composerHeight, composerOpen, fieldContentHeight, FIELD_GROWTH_MAX, flexRoom, OPEN_FIELD_HEIGHT, OPEN_FOOT } from './composer-open'
 import { attentionLabel, toolsNeedingAttention } from './tools-attention'
 import { ToolsAttention } from './ToolsAttention'
 
@@ -72,7 +72,7 @@ const STOP = 'bg-stop text-on-stop hover:bg-stop-hover'
 const NOTE_BAR = 'mb-2 -ml-1.5 w-auto cursor-default gap-2 rounded-lg bg-accent px-0 py-1.75 pr-2 pl-2.5 text-sm font-normal text-foreground-3'
 // The box, the field's height and the bar under it: shared with ComposerFrame, so the frame's box is the composer's size.
 const BOX = 'relative z-composer box-border h-auto w-full items-stretch rounded-2xl border-border bg-card pt-3 pb-2.5 pr-2.5 pl-4.5 text-left shadow-float'
-const VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto mb-safe-bottom max-w-chat-column' } as const
+const VARIANT_BOX = { today: 'max-w-composer', chat: 'mx-auto mb-safe-bottom max-w-composer' } as const
 const FIELD = 'block min-h-8.5 flex-none py-(--app-composer-input-pad-y) text-md'
 const BAR = 'relative mt-2.5 cursor-default gap-2 p-0 font-normal text-foreground'
 // The addons carry the box's padding on the box itself (our card look), so they add none, and a click on them focuses nothing:
@@ -84,9 +84,9 @@ const ADDON = { onClick: undefined } as const
 // 52px above the foot). Every part sits at its own place and moves there with the box (index.css `composer-morph`).
 // The rows above the field (an attached card, files, a note) stay in the flow, stacked up from 96px above the foot.
 const FLEX_BOX = 'relative z-composer box-border flex w-full flex-col items-stretch justify-end overflow-hidden border px-3.5 pt-0 text-left bg-card cursor-text composer-morph-box has-disabled:opacity-100'
-// A blank New Task's box is as wide as Today's, even where its column widens for the picked cards.
-const FLEX_VARIANT_BOX = { today: 'max-w-today-column', chat: 'mx-auto max-w-today-column' } as const
-const FLEX_FIELD = 'absolute m-0 block min-h-0 w-auto resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
+// One composer width on every screen (--app-composer-width): a blank New Task and a chat's box stay 720px.
+const FLEX_VARIANT_BOX = { today: 'max-w-composer', chat: 'mx-auto max-w-composer' } as const
+const FLEX_FIELD = 'absolute m-0 block max-h-composer-input min-h-0 w-auto resize-none rounded-none border-0 bg-transparent font-sans text-md leading-5.5 text-foreground shadow-none outline-0 field-sizing-fixed focus:shadow-none data-scrolled:mask-(--app-composer-fade) composer-morph'
 // Its right edge is set from the right group's width (`flexRoom`), so a longer model name never sits on the placeholder.
 const FLEX_FIELD_AT = { open: 'bottom-13 left-3.5 h-11 overflow-y-auto whitespace-normal px-1 py-1', rest: 'bottom-4 left-14 h-5.5 overflow-hidden whitespace-nowrap px-1 py-0' } as const
 // The button row: no box of its own, so each button is placed from the composer's foot and sides.
@@ -236,6 +236,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const [focused, setFocused] = useState(false)
   const [fieldFocused, setFieldFocused] = useState(false)
   const [above, setAbove] = useState(0)
+  const [extra, setExtra] = useState(0) // the open field's growth past 44px, capped at the chat field's 8 lines
   const [modelWidth, setModelWidth] = useState(0)
   const everyMode = thinkingModes(data, ctx.agent.settings)
   const modes = everyMode.filter(m => m.on)
@@ -343,22 +344,21 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (composerFocus && inputRef.current) focusAtEnd(inputRef.current)
   }, [composerFocus])
 
-  // No field-sizing: measure the field (its CSS max-height caps it at 8 lines), again when the window resizes or rotates.
+  // A chat's field grows with its text (field-sizing, or measured where missing) to its CSS max-height (8 lines). The box
+  // that opens fixes its field's height for the morph, so measure it the same way while open and grow field, rows and box by the extra, capped at 8 lines.
   useLayoutEffect(() => {
-    if (AUTO_SIZE) return
-    // The box that opens keeps its field at the board's fixed heights (it scrolls past two lines), so a height measured
-    // for a chat's box (New Task after a chat, or Today after a phone-width window) is dropped.
-    if (flexOn) { if (inputRef.current) inputRef.current.style.height = ''; return }
-    const fit = () => {
-      const el = inputRef.current
-      if (!el) return
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight}px`
+    const el = inputRef.current
+    if (!el) return
+    if (!flexOn) { setExtra(0); if (AUTO_SIZE) return }
+    else if (!open) { setExtra(0); el.style.height = ''; return }
+    const measure = () => {
+      if (flexOn) setExtra(Math.min(Math.max(fieldContentHeight(el, OPEN_FIELD_HEIGHT, (groupRef.current?.clientWidth ?? 0) - 2 * FLEX_FIELD_OPEN_SIDE) - OPEN_FIELD_HEIGHT, 0), FIELD_GROWTH_MAX))
+      else el.style.height = `${fieldContentHeight(el)}px`
     }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [draft, flexOn])
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [draft, flexOn, open])
 
   // A drag that ends anywhere (dropped elsewhere, Escape, the window losing focus) clears the drop state. (App keeps
   // a file dropped outside the composer from opening in the browser.)
@@ -456,13 +456,13 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const side = below ? 'bottom' : 'top'
   const menuProps = { side, sideOffset: 8, collisionPadding: 16 } as const
   const onOpen = (name: Exclude<Pop, null>) => (shown: boolean) => { if (!shown && pop === name) setClosingPop(true); setPop(shown ? name : p => (p === name ? null : p)) }
-  // The box that opens: where each part sits, at rest or open, and the box's height (the rows over the field included).
+  // The box that opens: each part's place at rest or open, and its height with the rows over the field and the field's extra.
   const at = open ? 'open' : 'rest'
-  const boxHeight = composerHeight(open, above)
-  const flexStyle = flexOn ? { height: boxHeight } : undefined
+  const boxHeight = composerHeight(open, above, extra)
+  const flexStyle = flexOn ? { height: boxHeight, paddingBottom: open ? OPEN_FOOT + extra : undefined } : undefined
   const room = flexRoom(modelWidth)
   const fieldRight = open ? FLEX_FIELD_OPEN_SIDE : room.fieldRest
-  const fieldStyle = flexOn ? { right: fieldRight } : undefined
+  const fieldStyle = flexOn ? { right: fieldRight, ...(open ? { height: OPEN_FIELD_HEIGHT + extra } : null) } : undefined
   const toolsMax = `calc(100% - ${FLEX_TOOLS_LEFT + room.toolsEnd}px)`
   const toolsStyle = flexOn ? { maxWidth: toolsMax } : undefined
   // At rest, files or dictation take the field's slot as one compact note; the full rows over the field show only open.

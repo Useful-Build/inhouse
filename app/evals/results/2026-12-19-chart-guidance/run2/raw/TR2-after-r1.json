@@ -1,0 +1,34 @@
+{
+  "id": "TR2",
+  "arm": "after",
+  "rep": 1,
+  "text": "Revenue climbed from $38,400 in January to $71,300 in November, up 86%, and most of that came in the last two months.\n\n```chart\ntype: bar\ntitle: Revenue jumped 35% in November after a steady climb\nunit: USD\nsource: Monthly Shopify revenue as you provided it, Jan to Nov 2026\nmonth,Revenue\n2026-01,38400\n2026-02,35100\n2026-03,41900\n2026-04,44200\n2026-05,47800\n2026-06,46300\n2026-07,43900\n2026-08,45600\n2026-09,49100\n2026-10,52700\n2026-11,71300\n```\n\n- **Year to date:** $516,300 over 11 months, an average of about $46,900 a month.\n- **Early dip:** February fell 8.6% from January to $35,100, the year's low.\n- **Spring growth:** March to May rose from $41,900 to $47,800.\n- **Summer dip:** June and July slipped to $43,900, 8.2% below May's level.\n- **Autumn recovery:** August through October climbed steadily to $52,700.\n- **November spike:** $71,300 was up $18,600 (35%) on October and about 60% above the Jan to Oct average of $44,500. It alone is 14% of the year's revenue so far.\n\nThese are the figures you gave me. I haven't checked them against the store, and December isn't included because the month isn't over. I can pull the November orders from Shopify to see what drove the spike, such as order count, average order value or a particular product or discount, if you want.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 996,
+    "cache_read_input_tokens": 5226,
+    "output_tokens": 878,
+    "output_tokens_details": {
+      "thinking_tokens": 382
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 996,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0134328,
+  "ms": 6657,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

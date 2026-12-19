@@ -1,0 +1,34 @@
+{
+  "id": "PA1",
+  "arm": "after",
+  "rep": 3,
+  "text": "Online store brought in just over half of November revenue (52.9%) out of a total of $91,200.\n\n```chart\ntype: pie\ntitle: Online store was 53% of November revenue\nunit: USD\nsource: Shopify sales by channel, November (figures you provided)\nchannel,Revenue\nOnline store,48200\nAmazon,21900\nWholesale,12400\nInstagram shop,5600\nPop-up shop,3100\n```\n\n| Channel | Revenue (USD) | Share |\n|---|---|---|\n| Online store | 48,200 | 52.9% |\n| Amazon | 21,900 | 24.0% |\n| Wholesale | 12,400 | 13.6% |\n| Instagram shop | 5,600 | 6.1% |\n| Pop-up shop | 3,100 | 3.4% |\n| **Total** | **91,200** | **100%** |\n\nOnline store and Amazon together make up about 77% of revenue. The Instagram shop and pop-up shop combined are under 10%.\n\nI worked from the figures you gave me and didn't pull them from the store myself.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 698,
+    "cache_read_input_tokens": 5471,
+    "output_tokens": 655,
+    "output_tokens_details": {
+      "thinking_tokens": 305
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 698,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0100298,
+  "ms": 4495,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

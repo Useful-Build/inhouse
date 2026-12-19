@@ -1,0 +1,34 @@
+{
+  "id": "TB2",
+  "arm": "after",
+  "rep": 2,
+  "text": "Black Friday 2026 revenue was **$47,900**, up **$6,700 (+16.3%)** from $41,200 in 2025.\n\n| | Revenue |\n|---|---|\n| Black Friday 2025 | $41,200 |\n| Black Friday 2026 | $47,900 |\n| Change | +$6,700 (+16.3%) |\n\nI used the two figures you gave me and didn't pull them from the store. I can break the comparison down by orders, average order value or top products if you want to see what drove the increase.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 928,
+    "cache_read_input_tokens": 5226,
+    "output_tokens": 230,
+    "output_tokens_details": {
+      "thinking_tokens": 61
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 928,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0066758,
+  "ms": 2134,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

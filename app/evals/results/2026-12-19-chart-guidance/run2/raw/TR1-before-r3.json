@@ -1,0 +1,34 @@
+{
+  "id": "TR1",
+  "arm": "before",
+  "rep": 3,
+  "text": "Daily orders rose over the two weeks, from 112 on Dec 1 to 168 on Dec 14, with one dip on Dec 7-8.\n\n- **Total:** 1,809 orders, about 129 a day.\n- **Week 1 (Dec 1-7):** 831 orders, about 119 a day.\n- **Week 2 (Dec 8-14):** 978 orders, about 140 a day, up 18% on week 1.\n- **Peak:** Dec 14 with 168 orders.\n- **Low:** Dec 7 with 96 orders, followed by 101 on Dec 8.\n\nOrders climbed Dec 1-6, peaking at 140. They dropped to 96 on Dec 7, then rose every day from Dec 8 onward, with no down day. The last five days (Dec 10-14) were all above 130 and rose from 133 to 168, which is the strongest stretch in the period.\n\n```mermaid\nxychart-beta\n    title \"Daily orders, Dec 1-14\"\n    x-axis [\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\"]\n    y-axis \"Orders\" 0 --> 180\n    bar [112,118,109,125,131,140,96,101,127,133,138,151,160,168]\n```\n\nThe data stops at Dec 14, but today is Dec 19. The last five days (Dec 15-19) aren't in what you sent, so I can't say whether the climb continued. I also haven't checked these figures against Shopify myself, so I've used them as given. I can pull the full period through today if you'd like.\n\nI can't tell from the numbers alone why Dec 7 dipped or why the second week climbed. A promotion, an email send, an ad change or holiday shopping could each explain it, so check what ran on those dates.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 697,
+    "cache_read_input_tokens": 5163,
+    "output_tokens": 1038,
+    "output_tokens_details": {
+      "thinking_tokens": 454
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 697,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.013889200000000003,
+  "ms": 8086,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

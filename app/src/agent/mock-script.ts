@@ -16,7 +16,7 @@ import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
-import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
+import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES, type DrawnDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
 
@@ -400,11 +400,52 @@ export const DIAGRAM_ANSWER = [
 ].join('\n')
 
 /**
- * Asked for a chart, the agent draws it in the answer as Mermaid: a bar and line chart, then a pie, on the brand's
- * chart colours. No file: the prompt says a file is only for something to keep or send.
+ * Asked for a chart, the agent draws it in the answer as chart blocks (shared/chart-block.ts): bars with a line on the
+ * same axis, then a donut. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
 export const CHART_ANSWER = [
+  "Here's revenue by channel for the last six weeks:",
+  '',
+  '```chart',
+  'type: bar',
+  'title: Revenue grew 43% in six weeks, and Shopify grew fastest',
+  'subtitle: All channels by week, with Shopify on its own',
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, weeks 40 to 45',
+  'line: Shopify',
+  'week,All channels,Shopify',
+  'W40,18200,9100',
+  'W41,19400,9800',
+  'W42,17800,9400',
+  'W43,21300,11200',
+  'W44,23900,12600',
+  'W45,26100,14300',
+  '```',
+  '',
+  'And the split for the latest week:',
+  '',
+  '```donut',
+  "title: Shopify brought in 55% of week 45's revenue",
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, week 45',
+  'channel,revenue',
+  'Shopify,14300',
+  'Amazon,7200',
+  'Wholesale,3100',
+  'Other,1500',
+  '```',
+  '',
+  'Wholesale held steady.',
+].join('\n')
+
+/**
+ * Asked for a chart in Mermaid, the agent answers the way it did before chart blocks: a Mermaid bar and line chart, then
+ * a pie. The prompt no longer offers these types, but old answers holding them still draw, so the diagram E2E specs use
+ * this answer to check they draw in the brand's chart colours.
+ */
+const MERMAID_CHART_ASK = /\bchart\b.*\bin mermaid\b/i
+export const MERMAID_CHART_ANSWER = [
   "Here's revenue by channel for the last six weeks:",
   '',
   '```mermaid',
@@ -430,10 +471,114 @@ export const CHART_ANSWER = [
 ].join('\n')
 
 /**
- * One small diagram of each type the prompt names (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
- * checks every one draws in a real browser, which is what lets the prompt name it.
+ * Asked for one of each chart type, the agent draws a chart block of every type (shared/chart-block.ts): the line chart in
+ * a note before its tool step (a chart written before a step draws like one in the answer), then area, stacked bars with
+ * a line on the same axis, sideways bars, a donut and a funnel, and one block it can't read (the failed card).
  */
-export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
+const CHART_TYPES_ASK = /\bone of each chart type\b/i
+export const CHART_TYPES_NOTE = [
+  'First, daily orders for the last week:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Web orders dipped midweek and recovered by Sunday',
+  'unit: orders',
+  'source: Shopify, Dec 7 to Dec 13',
+  'day,Web,App',
+  '2026-12-07,132,78',
+  '2026-12-08,126,81',
+  '2026-12-09,104,79',
+  '2026-12-10,98,84',
+  '2026-12-11,117,86',
+  '2026-12-12,129,88',
+  '2026-12-13,141,90',
+  '```',
+].join('\n')
+export const CHART_TYPES_ANSWER = [
+  "Here's one of each type with your recent numbers. The line chart of daily orders is in my steps above.",
+  '',
+  '```area',
+  'title: Returning customers grew every month this autumn',
+  'unit: %',
+  'source: Shopify, Aug to Nov',
+  'month,Returning share',
+  '2026-08,21.5',
+  '2026-09,23.8',
+  '2026-10,26.1',
+  '2026-11,29.4',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Orders fell 18% after Nov 28',
+  'subtitle: Web and app orders by week, with the 3-week average',
+  'unit: orders',
+  'source: Shopify, Nov 2 to Dec 13',
+  'stacked: true',
+  'colors: Web=blue, App=orange',
+  'line: 3-week average',
+  'week,Web,App,3-week average',
+  'Nov 2,820,410,1190',
+  'Nov 9,860,430,1243',
+  'Nov 16,910,450,1293',
+  'Nov 23,980,470,1370',
+  'Nov 30,790,390,1300',
+  'Dec 7,760,380,1227',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'horizontal: true',
+  'title: The Trail Shell Jacket sold the most in November',
+  'unit: USD',
+  'source: Shopify, Nov 1 to Nov 30',
+  'product,Revenue',
+  'Trail Shell Jacket,18400',
+  'Cairn Insulated Bottle,12650',
+  'Ridge Fleece,9900',
+  'Summit Beanie,4300',
+  'Camp Mug,2150',
+  '```',
+  '',
+  '```donut',
+  'title: Shopify brought in more than half of November revenue',
+  'unit: USD',
+  'source: Shopify and Amazon, Nov 1 to Nov 30',
+  'channel,revenue',
+  'Shopify,26100',
+  'Amazon,12800',
+  'Wholesale,5400',
+  'Other,1900',
+  '```',
+  '',
+  '```chart',
+  'type: funnel',
+  'title: One visitor in 40 bought something last week',
+  'source: Shopify, Dec 7 to Dec 13',
+  'step,visitors',
+  'Visited the store,48000',
+  'Viewed a product,19200',
+  'Added to cart,4100',
+  'Started checkout,2300',
+  'Paid,1200',
+  '```',
+  '',
+  'And one I wrote wrong on purpose, so you can see what a chart that can\'t be read looks like:',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Refunds by reason',
+  'reason,refunds',
+  'Too small,42',
+  'Damaged,n/a',
+  '```',
+].join('\n')
+
+/**
+ * One small diagram of each type the chat draws (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
+ * checks every one draws in a real browser, which is what lets the prompt name it and keeps old answers drawing.
+ */
+export const DIAGRAM_SAMPLES: Readonly<Record<DrawnDiagramType, string>> = {
   'xychart-beta': 'xychart-beta\n  title "Orders per day"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "Orders" 0 --> 40\n  bar [12, 18, 9, 22, 30]\n  line [10, 15, 12, 20, 28]',
   pie: 'pie title Returns by reason\n  "Too small" : 42\n  "Damaged" : 18\n  "Changed mind" : 25\n  "Other" : 15',
   quadrantChart: 'quadrantChart\n  title Products by margin and sales\n  x-axis Low sales --> High sales\n  y-axis Low margin --> High margin\n  quadrant-1 Stars\n  quadrant-2 Niche\n  quadrant-3 Review\n  quadrant-4 Volume\n  Bottle: [0.8, 0.4]\n  Fleece: [0.5, 0.7]\n  Shell: [0.3, 0.8]',
@@ -448,7 +593,7 @@ export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
 const DIAGRAM_TYPES_ASK = /\bone of each diagram type\b/i
 export const DIAGRAM_TYPES_ANSWER = [
   'One of each diagram type I can draw:',
-  ...PROMPT_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
+  ...DRAWN_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
 ].join('\n')
 
 /**
@@ -919,6 +1064,12 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
+  }
+  if (CHART_TYPES_ASK.test(q)) {
+    return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
+  }
+  if (MERMAID_CHART_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }
   }
   if (CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }

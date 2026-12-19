@@ -245,7 +245,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
             can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
             loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
-            above the routine sheet, and Escape, Close or a click outside closes only the picture and returns focus to
+            above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
+            shape), and Escape, Close or a click outside closes only the picture and returns focus to
             its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
             shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
@@ -263,7 +264,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/routine-run-files.spec.ts, e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer with focus back on Enlarge, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order, each scrim one below its layer, and the sheet and the
+            media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
@@ -414,8 +418,10 @@ Tools: list and pages
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
-            reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
-            alike; connected tools with no recorded `lastRead`
+            reads the tools again in place without the drawn rows flashing to skeletons (a re-read over a list already
+            held keeps it ready until the answer lands, and a failed re-read leaves the rows as they are)); pausing or
+            disconnecting changes the count, the tool page (its reads, Access) and the composer alike; connected tools
+            with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
@@ -430,7 +436,9 @@ Tools: list and pages
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
   Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
-            src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back),
+            src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
+            the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
@@ -935,7 +943,9 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
             "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
-            connect card today); a settled card offers nothing and drops its way back. Leaving
+            connect card today); a settled card offers nothing and drops its way back. When its buttons leave as the
+            card settles, a keyboard that was on one of them moves to its settled line (or the card's heading), never
+            the page, and a keyboard elsewhere stays put. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
   Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, every open entry
@@ -945,7 +955,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
             src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, the demo, settled
-            cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
+            cards, an address card, the keyboard staying on the card when it settles), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to
             Tools"), build-support/about-inhouse-skill.test.ts (the skill's words), evals/about-inhouse/cases.ts (AI07:

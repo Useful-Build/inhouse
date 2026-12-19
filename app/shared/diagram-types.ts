@@ -1,14 +1,23 @@
-// The Mermaid diagram types the agent is told the chat draws: the system prompt names exactly these
-// (server/prompt/system.ts CHARTS_LINE), and the demo's "one of each diagram type" answer (src/agent/mock-script.ts) draws
-// one of each, which e2e/diagram-types.spec.ts checks in a real browser under the app's CSP. A type goes on this list only
-// once that test draws it; one that fails there comes off, so the prompt never names a type the chat can't draw.
+// The Mermaid diagram types the chat draws. Each one is drawn by the demo's "one of each diagram type" answer
+// (src/agent/mock-script.ts), which e2e/diagram-types.spec.ts checks in a real browser under the app's CSP. A type goes on
+// these lists only once that test draws it; one that fails there comes off, so the prompt never names a type the chat
+// can't draw.
 
-/** Each type as its diagram's first word, in the order the prompt names them. Charts first. */
+/**
+ * Mermaid chart types the prompt no longer names (numbers go in a chart block: shared/chart-block.ts). Answers written
+ * before that still hold them, so the chat keeps drawing them and the draw test keeps proving it.
+ */
+export const LEGACY_CHART_DIAGRAM_TYPES = ['xychart-beta', 'pie', 'quadrantChart'] as const
+
+/** Each type the system prompt names (server/prompt/system.ts CHARTS_LINE), as its diagram's first word, in that order. */
 export const PROMPT_DIAGRAM_TYPES = [
-  'xychart-beta', 'pie', 'quadrantChart', 'flowchart', 'sequenceDiagram', 'stateDiagram-v2', 'erDiagram', 'gantt', 'timeline', 'journey',
+  'flowchart', 'sequenceDiagram', 'stateDiagram-v2', 'erDiagram', 'gantt', 'timeline', 'journey',
 ] as const
 
-export type PromptDiagramType = (typeof PROMPT_DIAGRAM_TYPES)[number]
+/** Every type the draw test proves the chat draws: the old chart types, then the prompt's. */
+export const DRAWN_DIAGRAM_TYPES = [...LEGACY_CHART_DIAGRAM_TYPES, ...PROMPT_DIAGRAM_TYPES] as const
+
+export type DrawnDiagramType = (typeof DRAWN_DIAGRAM_TYPES)[number]
 
 /**
  * The diagram frame's one script: Mermaid and the frame's own code, which build-support/diagram-frame.ts builds

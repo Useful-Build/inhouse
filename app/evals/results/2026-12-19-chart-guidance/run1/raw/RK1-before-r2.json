@@ -1,0 +1,34 @@
+{
+  "id": "RK1",
+  "arm": "before",
+  "rep": 2,
+  "text": "Top sellers in November, by units (from the figures you gave):\n\n1. Canvas Tote: 1,120\n2. Wool Socks (3-pack): 960\n3. Trail Bottle 1L: 842\n4. Camp Mug: 735\n5. Merino Beanie: 611\n6. Fleece Pullover: 398\n7. Daypack 20L: 287\n8. Ridge Shell Jacket: 214\n\n```mermaid\nxychart-beta\n    title \"November units sold\"\n    x-axis [\"Canvas Tote\", \"Wool Socks\", \"Trail Bottle\", \"Camp Mug\", \"Beanie\", \"Pullover\", \"Daypack\", \"Shell Jacket\"]\n    y-axis \"Units\" 0 --> 1200\n    bar [1120, 960, 842, 735, 611, 398, 287, 214]\n```\n\nThe Canvas Tote led, with Wool Socks (3-pack) and Trail Bottle 1L next. The three together sold 2,922 units, about 51% of the 5,167 total across these eight products. The jackets, daypacks and fleeces at the bottom are the higher-priced items, so units alone understate their share of revenue.\n\nI worked from the numbers you pasted, not a fresh pull from Shopify. If you want, I can check them against the store's November orders.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 694,
+    "cache_read_input_tokens": 5079,
+    "output_tokens": 429,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 694,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0078108000000000006,
+  "ms": 3807,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

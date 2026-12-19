@@ -11,7 +11,8 @@ Chat: ask a question
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
             was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
-            it keeps its look
+            it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
+            with its top fade; the composer is one 720px column (`--app-composer-width`), centred under the 880px messages
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -457,7 +458,10 @@ Chat: what the agent made (S-50, S-51)
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
             picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
-            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order and the media viewer on its own layer over a sheet or a
+            window),
             server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
@@ -813,10 +817,13 @@ Chat: New Task's composer
   Selector: `[data-composer][data-composer-flex="open"]`, the field "Message Inhouse"
   Expected: on a computer, the box that opens (today.md "Today: the composer that opens"), held open: 110px, radius 24,
             + outlined, the tools stack the agent reads (none when it reads none), and focus leaving or Escape never closes
-            it; as wide as Today's box (720px at 1440), even when the picked cards widen the column; the reload frame is the
-            same 110px box. Its first send turns it into the chat's box (the same element,
-            focus kept). An open chat keeps the chat's box; the phone keeps its box (decision 0031)
-  Covered:  e2e/composer-flex.spec.ts, e2e/new-chat-reload-layout.spec.ts
+            it; one 720px composer width (`--app-composer-width`) on Today, a blank New Task and a started chat, centred
+            under the chat's 880px message column (which keeps its width), even when the picked cards widen the column;
+            the field grows with its text to the same 8-line cap as the chat's field, past the cap scrolling with the
+            fade; the reload frame is the same 110px box. Its first send turns it into the chat's box (the same element,
+            focus kept). An open chat keeps the chat's box (720px); the phone keeps its box (decision 0031)
+  Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
+            e2e/new-chat-reload-layout.spec.ts
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
@@ -968,10 +975,16 @@ Chat: answer actions
             attributes; the figure holds no link (a linked node is kept, its link dropped), image, HTML, script,
             animation or address in its style or attributes, and a diagram's own config can't turn on HTML labels or
             change the theme or its CSS; drawn figures take the brand's chart colours (`--chart-1` to `--chart-5`) for
-            pie slices, bars and lines, in light and dark, and the agent is told (prompt v10, S-01) to answer a chart or
-            diagram in chat as a Mermaid block of the types in `shared/diagram-types.ts`, making a file only to keep or
-            send; in the demo, asking for a chart draws a bar and line chart and a pie, and "one of each diagram type"
-            draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
+            pie slices, bars and lines, in light and dark, and the agent is told (prompt v22) to chart numbers in chat as a
+            ` ```chart ` block (header lines then CSV, read by `shared/chart-block.ts`; the type that fits the question,
+            one shared axis, a title that states the finding and a `source:` line), a Markdown table or a plain sentence
+            when that serves better, and Mermaid only for diagrams, of the types in `PROMPT_DIAGRAM_TYPES`
+            (`shared/diagram-types.ts`); the old Mermaid chart types (`xychart-beta`, `pie`, `quadrantChart`) are off
+            the prompt's list but old answers holding them still draw (`DRAWN_DIAGRAM_TYPES`); a file only to keep or
+            send (the charts eval set, `app/evals/charts/`, grades the agent's choice and its blocks with the chat's own
+            reader); in the demo, asking for a chart draws chart blocks (bars with a line, then a donut; "Chat: chart
+            cards"), asking for one "in Mermaid" draws the old Mermaid bar and line chart and pie, and "one of each
+            diagram type" draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
             half-written markdown (an open fence, a bold, a link) is closed while the answer is still coming; both
             builds make in-app hash routes and HTTPS destinations on exact hosts explicitly listed in the brand’s
             WebFetch setting clickable. An empty, missing or invalid list leaves all external destinations as text;
@@ -1199,7 +1212,7 @@ Chat: answer actions
             stated residual); a new chat draws in a fresh frame), e2e/diagram-types.spec.ts (each figure's box is its
             natural width, shrunk to the card down to 70% of it, the card scrolls only past that, the drawing fills its
             box, and a second answer's diagrams are numbered on from the first's; every type in
-            `shared/diagram-types.ts` draws through the sandboxed frame with no failure line and no request but the
+            `DRAWN_DIAGRAM_TYPES` (`shared/diagram-types.ts`) draws through the sandboxed frame with no failure line and no request but the
             app's code and the frame's script and the wrapper page (each asked for once, at its exact address), the
             wrapper page at its address with no policy of its own in its markup, the frame policy and the locked policy
             in the drawing page, unable to read the app's page and with WebRTC off; each of `FETCH_ATTACK_SAMPLES`
@@ -1289,6 +1302,47 @@ Chat: answer actions
             through more than 16 nodes with no space is removed unread, and a citation followed by a footnote call or
             bold text costs extra checks (about 32 such citations fit the cap, #1000)
 
+Chat: chart cards
+  Path:     an answer with a chart block (demo: New Task -> "Show me one of each chart type"; any other ask with "chart"
+            in it answers with bars and a line, then a donut)
+  Selector: `[data-md-chart]` (`data-state` drawing, ready or failed; `role=figure` named by its title), `[data-chart]`
+            (the drawing, its type), radio group "Show as" (Chart, Table), region "<title>, table" (`[data-chart-table]`),
+            buttons Copy CSV, Save PNG, Enlarge, Code (`aria-pressed`), region "Chart source", dialog "<title>"
+            (`[data-chart-enlarged]`), `[data-chart-source]`
+  Expected: a ```` ```chart ```` fence, or one opened with a type word the reader takes (```` ```bar ````, `donut`, ...), is
+            read by `shared/chart-block.ts` and drawn as a card (mockup B): title and subtitle top left, a Chart / Table
+            switch top right, the chart (src/charts/, its own lazy chunk: nothing loads it, Motion or d3 up front), and a
+            foot with the source line and Copy CSV, Save PNG, Enlarge and Code; while the fence is still open the card is
+            the same frame at the same height with the header lines read so far and "Drawing chart…" where the chart
+            goes (no half-drawn chart, no error flash, no jump when it draws); the entrance plays once, when the finished
+            chart first draws (never again for that block in the page: a remount, the notes folding, the window), and
+            not at all with reduced motion; Table is a real table of the block's data (the first column's name heads
+            it, dates as the tooltip names them, values formatted as the chart's), and the chart stays drawn behind it;
+            Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
+            with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
+            source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
+            the page's own fonts and nothing fetched; Enlarge opens the chart larger in a window, Escape closes it and
+            focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
+            "Couldn't draw this chart." with the reader's one-sentence reason over the block's source; every label is
+            React text, and a source line that is one web address is a link only by the answer's own link rules
+            (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
+            code block's number
+  Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
+            drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
+            table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules),
+            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
+            refused, also as a property), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
+            viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
+            demo's blocks, and its plain chart answer has no Mermaid fence), e2e/chart-card.spec.ts (every type draws,
+            the note's chart in the steps row, streaming height equals drawn height, table and back, Copy CSV on the
+            clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
+            the chat with the stacked bars as a table), e2e/visual.spec.ts `act-chat-charts-all` (light and dark,
+            desktop: the whole chat grown to its height, so the stacked bars with a line, sideways bars, donut, funnel and
+            failed card each have a baseline)
+  Gaps:     a legend that wraps to a second row (many long series names in a narrow card) grows the card by that row
+            when the chart draws (the streaming box holds one row); Save PNG's words are drawn by the canvas from each
+            word's place on the page, so a word the browser breaks mid-word over two lines comes out on one
+
 Chat: steps, sources and the answer's own cards
   Path:     a finished answer in a chat (`#/chats/stuck`)
   Selector: `[data-steps]` (`TraceCollapsible` button, `aria-expanded`, and Details), `[data-steps-meta]`,
@@ -1308,7 +1362,7 @@ Chat: steps, sources and the answer's own cards
             (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
             Today and blank New Task (with its composer, the card fan on a computer or the stacked prompt cards on the
             phone, all in place from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
-            an active chat; the chat column is 880px
+            an active chat; the chat's message column is 880px and its composer 720px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
@@ -1601,7 +1655,11 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); the agent's history tools leave the server's
+            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            without its final done line in the chat (words still being written keep theirs until the turn is
+            final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
+            (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
+            rules); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1611,7 +1669,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
-  Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+  Covered:  shared/job-done-line.property.test.ts (only a final done line goes, never mid-text, steady),
+            src/screens/chat/parts.test.ts (a stored answer draws without the line),
+            src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
@@ -1622,8 +1682,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
-  Gaps:     the "Task complete." line shows at the end of a long job's answer (not hidden in the chat);
-            a job started from another tab while this one has the chat open and shows no job appears on the next open or
+  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 

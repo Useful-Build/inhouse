@@ -1,11 +1,11 @@
 // S-01, S-02, S-02b: every Mermaid type the system prompt names draws in the chat, in a real browser, through the
 // sandboxed diagram frame (Mermaid runs only there, under the frame's no-network policy; shared/diagram-types.ts: a type
-// goes on the prompt's list only once this test draws it), and a chart answer draws its pie slices and chart series in the
+// goes on the prompt's list only once this test draws it), and an old Mermaid chart answer draws its pie slices and chart series in the
 // brand's chart colours, in light and in dark. The parse of each sample is unit-tested (src/agent/mock-diagrams.test.ts);
 // the layout needs a browser, so drawing is here.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Frame, Locator, Page, Request } from '@playwright/test'
-import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES } from '../shared/diagram-types.ts'
 import { FETCH_PROBE_PATH, NAV_PROBE_HOST, NAV_PROBE_PATH, SCRIPT_PROBE_PARAM } from './support/csp-probes.js'
 import { strayRequests } from './support/frame-requests.js'
 
@@ -50,7 +50,7 @@ async function drawingFrame(page: Page): Promise<Frame> {
 }
 
 /** One word of label text from each type's sample (src/agent/mock-script.ts DIAGRAM_SAMPLES): its labels survive the sanitizer's allowlist. */
-const LABEL: Record<(typeof PROMPT_DIAGRAM_TYPES)[number], string> = {
+const LABEL: Record<(typeof DRAWN_DIAGRAM_TYPES)[number], string> = {
   'xychart-beta': 'Orders', pie: 'Damaged', quadrantChart: 'Stars', flowchart: 'Reshoot', sequenceDiagram: 'Customer',
   'stateDiagram-v2': 'Declined', erDiagram: 'PRODUCT', gantt: 'Photos', timeline: 'November', journey: 'parcel',
 }
@@ -70,9 +70,9 @@ test('Diagram types: one of each type the prompt names draws as a figure through
   let all: Request[] = []
   await ask(page, 'Show me one of each diagram type', 'light', p => { all = requests(p) })
   const cards = log(page).locator('[data-md-diagram]')
-  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
+  await expect(cards).toHaveCount(DRAWN_DIAGRAM_TYPES.length, { timeout: 30_000 })
   // Soft, so one run names every type that fails (the list in shared/diagram-types.ts then drops it).
-  for (const [i, type] of PROMPT_DIAGRAM_TYPES.entries()) {
+  for (const [i, type] of DRAWN_DIAGRAM_TYPES.entries()) {
     const card = cards.nth(i)
     await expect.soft(card, `${type} draws`).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect.soft(card.locator('svg[role="img"]'), `${type} is a figure`).toHaveCount(1)
@@ -175,9 +175,9 @@ async function probeControl(page: Page, reached: string[], target: string) {
   reached.length = 0
 }
 
-/** Asks for the demo's chart answer and waits for both its figures: the diagram frame is then open. */
+/** Asks for the demo's Mermaid chart answer and waits for both its figures: the diagram frame is then open. */
 async function twoFigures(page: Page, watch?: (page: Page) => void) {
-  await ask(page, 'Show me a chart of revenue by channel', 'light', watch)
+  await ask(page, 'Show me a chart of revenue by channel in Mermaid', 'light', watch)
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(2)
   for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
@@ -309,9 +309,9 @@ const KEEPS = 0.7
 test('Diagram cards: a figure is as wide as its natural size but never wider than the card, keeps 70% of it, and the card scrolls only past that; numbers run on down the chat', async ({ page }) => {
   await ask(page, 'Show me one of each diagram type')
   const cards = log(page).locator('[data-md-diagram]')
-  await expect(cards).toHaveCount(PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
+  await expect(cards).toHaveCount(DRAWN_DIAGRAM_TYPES.length, { timeout: 30_000 })
   let measured = 0
-  for (const [i, type] of PROMPT_DIAGRAM_TYPES.entries()) {
+  for (const [i, type] of DRAWN_DIAGRAM_TYPES.entries()) {
     const card = cards.nth(i)
     await expect(card, `${type} draws`).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     const m = await card.evaluate(el => {
@@ -344,8 +344,8 @@ test('Diagram cards: a figure is as wide as its natural size but never wider tha
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards).toHaveCount(2 * PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
-  for (let i = 0; i < 2 * PROMPT_DIAGRAM_TYPES.length; i++) {
+  await expect(cards).toHaveCount(2 * DRAWN_DIAGRAM_TYPES.length, { timeout: 30_000 })
+  for (let i = 0; i < 2 * DRAWN_DIAGRAM_TYPES.length; i++) {
     await expect(cards.nth(i).getByRole('region', { name: /^Diagram \d+$/ })).toHaveAttribute('aria-label', `Diagram ${i + 1}`, { timeout: 30_000 })
   }
 })
@@ -375,8 +375,8 @@ test('Diagram frame: a figure made to cover the page leaves the app controls nex
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each diagram type')
   await page.keyboard.press('Enter')
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-  await expect(cards).toHaveCount(2 + PROMPT_DIAGRAM_TYPES.length, { timeout: 30_000 })
-  for (let i = 2; i < 2 + PROMPT_DIAGRAM_TYPES.length; i++) {
+  await expect(cards).toHaveCount(2 + DRAWN_DIAGRAM_TYPES.length, { timeout: 30_000 })
+  for (let i = 2; i < 2 + DRAWN_DIAGRAM_TYPES.length; i++) {
     await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
     await expect(cards.nth(i).locator('svg[role="img"]')).toContainText('Cover')
   }
@@ -413,7 +413,7 @@ const fills = (figure: Locator, selector: string) => figure.locator(selector).ev
 
 for (const theme of ['light', 'dark'] as const) {
   test(`Chart in chat (${theme}): the bar and line chart and the pie take the brand's chart colours`, async ({ page }) => {
-    await ask(page, 'Show me a chart of revenue by channel', theme)
+    await ask(page, 'Show me a chart of revenue by channel in Mermaid', theme)
     const cards = log(page).locator('[data-md-diagram]')
     await expect(cards).toHaveCount(2)
     for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })

@@ -1,0 +1,34 @@
+{
+  "id": "CO1",
+  "arm": "after",
+  "rep": 3,
+  "text": "Daily orders rose from 112 on Dec 1 to 168 on Dec 14 (+50%), with a dip to 96 on Dec 7. The last two 7-day averages Shopify returned don't match the daily numbers, so I recalculated them.\n\n```chart\ntype: line\ntitle: Daily orders climbed 50% in two weeks, with a dip on Dec 7\nunit: orders\nsource: Shopify orders, Dec 1 to Dec 14 (7-day average recalculated from daily counts)\nday,Orders,7-day average\n2026-12-01,112,\n2026-12-02,118,\n2026-12-03,109,\n2026-12-04,125,\n2026-12-05,131,\n2026-12-06,140,\n2026-12-07,96,119\n2026-12-08,101,117\n2026-12-09,127,118\n2026-12-10,133,122\n2026-12-11,138,124\n2026-12-12,151,127\n2026-12-13,160,129\n2026-12-14,168,140\n```\n\n**Correction to the averages:**\n- The first six averages (Dec 7 to Dec 12) match the daily counts.\n- For Dec 13, the daily counts give 129 (906 ÷ 7), not the 135 you were given.\n- For Dec 14, they give 140 (978 ÷ 7), not 147.\n- I charted 129 and 140. If the 135 and 147 came from a different calculation, tell me how it was done and I'll redo it.\n\nThe average starts on Dec 7 because that's the first day with seven days of data.\n\nThe 14 days total 1,809 orders. The Dec 7 and Dec 8 dip (96 and 101) is the only break in the climb.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 700,
+    "cache_read_input_tokens": 5633,
+    "output_tokens": 1073,
+    "output_tokens_details": {
+      "thinking_tokens": 526
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 700,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0142503,
+  "ms": 7938,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

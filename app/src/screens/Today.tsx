@@ -326,31 +326,36 @@ function DeskToday() {
   const front = live[todoRing.front]
   const frontHandled = handled[handledRing.front]
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
+  // Lists and scenes keep their readable size and scroll inside the panel below the switch; the ring fits by scale.
+  const panelScrolls = shown === 'list' || shown === 'scene'
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
   return (
-    // The middle scrolls on its own when a state is taller than the room it has, so the composer never leaves the foot.
+    // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
     <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
       <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} notices={notices} onFix={runFix} />
-      <div data-today-middle className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pb-1">
-        <div className="my-auto w-full">
+      <div data-today-middle className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden pb-1', panelScrolls ? 'overflow-y-hidden' : 'overflow-y-auto')}>
+        <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
-          {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
-          <div ref={panel} tabIndex={-1} data-today-view={shown} className="outline-none" {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
-            {shown === 'handled' ? (
-              <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
-                dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
-            ) : shown === 'todo' ? (
-              <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
-                hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
-            ) : (
-              <div className={cn('origin-top today-lift', composing && '-translate-y-3 scale-96')}>
-                {shown === 'list'
-                  ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
-                  : scene && <TodayScene {...scene} />}
-              </div>
-            )}
+          {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
+          <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'))}>
+            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
+            <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+              {shown === 'handled' ? (
+                <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
+                  dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
+                  hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
+              ) : shown === 'todo' ? (
+                <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
+                  dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
+                  hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
+              ) : (
+                <div className={cn('origin-top today-lift', composing && 'scale-96')}>
+                  {shown === 'list'
+                    ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
+                    : scene && <TodayScene {...scene} />}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

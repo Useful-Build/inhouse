@@ -1,0 +1,34 @@
+{
+  "id": "CO1",
+  "arm": "before",
+  "rep": 1,
+  "text": "Here are the daily orders for Dec 1-14, then the 7-day average for Dec 7-14, which only exists from Dec 7 because it needs 7 days of data.\n\n```mermaid\nxychart-beta\n    title \"Daily orders, Dec 1-14\"\n    x-axis [\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\"]\n    y-axis \"Orders\" 0 --> 180\n    bar [112,118,109,125,131,140,96,101,127,133,138,151,160,168]\n```\n\n```mermaid\nxychart-beta\n    title \"Daily orders vs 7-day average, Dec 7-14\"\n    x-axis [\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\"]\n    y-axis \"Orders\" 0 --> 180\n    bar [96,101,127,133,138,151,160,168]\n    line [119,117,118,122,124,127,129,140]\n```\n\n**Two of the averages you sent don't match the daily counts.** I recomputed all eight from the daily numbers. The first six match (119, 117, 118, 122, 124, 127), but the last two differ:\n\n- Dec 13: you sent 135, but the daily numbers give 129 (906 orders over Dec 7-13).\n- Dec 14: you sent 147, but the daily numbers give 140 (978 orders over Dec 8-14).\n\nI charted the recomputed values. If Shopify really reported 135 and 147, one of those is probably built on a different window or different daily counts, so it's worth checking.\n\n**What the chart shows:**\n- Orders rose from about 110-140 a day in the first week to 150-168 by Dec 12-14, and Dec 14 was the peak at 168.\n- Dec 7 and 8 were the dip, at 96 and 101.\n- The 7-day average stayed flat around 117-127 through Dec 12, then climbed to 140 by Dec 14.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1113,
+    "cache_read_input_tokens": 4788,
+    "output_tokens": 1398,
+    "output_tokens_details": {
+      "thinking_tokens": 774
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 1113,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0190678,
+  "ms": 10900,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

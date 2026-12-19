@@ -1,0 +1,34 @@
+{
+  "id": "SZ1",
+  "arm": "after",
+  "rep": 3,
+  "text": "```chart\ntype: line\ntitle: Daily orders rose from 112 to 168 in Dec 1–14, with a dip on Dec 7\nunit: orders\nsource: Shopify orders, Dec 1 to Dec 14\nday,Orders\n2026-12-01,112\n2026-12-02,118\n2026-12-03,109\n2026-12-04,125\n2026-12-05,131\n2026-12-06,140\n2026-12-07,96\n2026-12-08,101\n2026-12-09,127\n2026-12-10,133\n2026-12-11,138\n2026-12-12,151\n2026-12-13,160\n2026-12-14,168\n```",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 695,
+    "cache_read_input_tokens": 5591,
+    "output_tokens": 208,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 695,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0056324,
+  "ms": 1939,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

@@ -39,5 +39,12 @@ test('a saved PDF\'s Library card shows its first page under the app CSP', async
   await expect(img).toHaveAttribute('src', /^data:image\/png/)
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0)
   await expect(card.locator('[data-tile]')).toContainText('2 pages')
+  // Opening the card shows the same PDF in the viewer, its pages drawn from its bytes.
+  await card.locator('[data-file]').click()
+  const viewer = page.getByRole('dialog', { name: `File: ${name}` })
+  await expect(viewer.getByRole('group', { name: `Page 1 of ${name}` })).toContainText('Weekly numbers')
+  await expect(viewer.locator('[data-pdf-page="1"] canvas')).toBeVisible()
+  await expect(viewer.locator('[data-pdf-page]')).toHaveCount(2)
+  await expect(viewer.locator('[data-panel-note]')).toHaveText('2 pages')
   expect(await page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations), 'no CSP violation on the Library page').toEqual([])
 })

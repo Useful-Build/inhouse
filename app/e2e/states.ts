@@ -44,6 +44,20 @@ const openFolded = (title: string) => async (page: Page) => {
   await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
 }
 
+/**
+ * A new chat asked for one of each chart type, with reduced motion so every chart is drawn in place, once the answer has
+ * ended with its five drawn cards and the failed one.
+ */
+export async function chartsAnswered(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each chart type')
+  await page.keyboard.press('Enter')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log.locator('[data-md-chart][data-state="failed"]')).toBeVisible({ timeout: 30_000 })
+  await expect(log).not.toHaveAttribute('aria-busy', 'true')
+  await expect(log.locator('[data-md-chart][data-state="ready"]')).toHaveCount(5)
+}
+
 /** New Task's ideas have landed (on a computer: the fan's label row says which set; the phone keeps its stacked cards). */
 async function ideasShown(page: Page, note: string) {
   if (page.viewportSize()!.width <= 760) return
@@ -166,6 +180,18 @@ export const STATES: UiState[] = [
       await expect(page.getByText('What should we work on today?')).toBeVisible()
       await ideasShown(page, 'Picked from your tools this week')
       // Off the sidebar's New Task row, so its hover keys don't show.
+      await pointerAway(page)
+    },
+  },
+  {
+    // The chart card (chart.tsx) and the stacked bars' Table view, at the window's height. Every card in its Chart view is
+    // visual.spec.ts's act-chat-charts-all.
+    name: 'act-chat-charts', scenario: 'Normal', hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
+    act: async page => {
+      await chartsAnswered(page)
+      const log = page.getByRole('log', { name: 'Conversation' })
+      await log.locator('[data-md-chart]').filter({ hasText: 'Orders fell 18% after Nov 28' }).getByRole('radio', { name: 'Table' }).click()
+      await expect(log.locator('[data-chart-table]')).toBeVisible()
       await pointerAway(page)
     },
   },
