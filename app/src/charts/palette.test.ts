@@ -3,7 +3,7 @@
 // enough apart in OKLab for normal and colour-blind vision, no two slots of a palette alike anywhere in the order, the
 // ramps monotone and one hue. The values are read by token name from index.css (the tokens palette.ts hands out), so
 // a changed hex is judged by the same rules here and needs no second copy to drift from.
-/// <reference types="node" />
+// @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet beside it.
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import {
