@@ -165,9 +165,9 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
 
     await open(page, 'dana', '#/approvals')
     const cardOf = (id: string) => page.locator(`[data-action-id="${id}"]`)
-    await expect(cardOf(mine.id).locator('[data-card-subtitle]')).toHaveText('Notes desk · Needs your approval')
+    await expect(cardOf(mine.id).locator('[data-card-meta]')).toContainText('Notes deskNeeds your approval')
     await expect(cardOf(mine.id).locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
-    await expect(cardOf(theirs.id).locator('[data-card-subtitle]')).toHaveText('Ops desk · Waiting for an admin')
+    await expect(cardOf(theirs.id).locator('[data-card-meta]')).toContainText('Ops deskWaiting for an admin')
     await expect(cardOf(theirs.id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     // The server refuses her Approve on the other tool's card, whatever the page shows.
     expect((await call(request, dana, 'POST', `/api/actions/${theirs.id}/answer`, { json: { choice: 'approve', ifRev: theirs.rev } })).status).toBe(403)
@@ -194,7 +194,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     const handed = await call(request, dana, 'GET', `/api/actions/${next.id}`)
     expect(handed.json).toMatchObject({ state: 'waiting', approverKind: 'admins', rev: next.rev + 1 })
     await page.reload()
-    await expect(cardOf(next.id).locator('[data-card-subtitle]')).toHaveText('Notes desk · Waiting for an admin')
+    await expect(cardOf(next.id).locator('[data-card-meta]')).toContainText('Notes deskWaiting for an admin')
     await expect(cardOf(next.id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     expect((await call(request, admin, 'POST', `/api/actions/${next.id}/answer`, { json: { choice: 'approve', ifRev: handed.json.rev } })).status).toBe(200)
     await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${next.id}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')

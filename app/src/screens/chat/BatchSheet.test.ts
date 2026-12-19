@@ -93,6 +93,8 @@ describe('the full list', () => {
     expect(rows()).toHaveLength(450)
     expect(sheet().querySelector('[data-more-arrived]')?.textContent).toBe('3 more arrived while you looked. They wait for their own approval.')
     expect(sheetButtons()).toEqual(['Approve all 450', 'No'])
+    // Its caption is the opened card's too: what its Approve sends.
+    expect(sheet().querySelector('[data-card-caption]')?.textContent).toBe('Sends the 450 on this card. Any that arrive later wait for their own approval.')
     await click('Approve all 450')
     expect(calls.answers).toEqual(['Approve all 450'])
     expect(calls.tips).toEqual([453])

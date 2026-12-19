@@ -12,7 +12,8 @@
 //  - a read before `me()` is in, and so a refusal banner, on any of these screens;
 //  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
-//    unseen (the list isn't read again), or the read drops the answered card from the page.
+//    unseen (the list isn't read again), or the read drops the answered card from the page;
+//  - a person whose only card is their own, with nothing they can press, sees a blank page (no section, no empty state).
 import { createElement, Fragment } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -44,7 +45,7 @@ vi.mock('../../state/store', () => {
   const ui = {
     showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
   }
-  return {
+  return { useAgentData: () => ({ tools: { details: {} } }),
     useUi: (pick: (s: typeof ui) => unknown) => pick(ui),
     useCtx: () => ({ data: { people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } } }),
   }
@@ -152,6 +153,12 @@ describe('Approvals: questions and actions', () => {
     await show(createElement(AgentAsks))
     expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
     expect(host.querySelector('[aria-labelledby="agent-actions"]')?.textContent).toContain('Tag order 8')
+  })
+  test('their own card with nothing to press, and nothing else waiting, still shows, with no count: never a blank page', async () => {
+    fake.actions.mockResolvedValue([card({ approverKind: 'admins', waitingFor: 'an admin', can: NONE })]); fake.questions.mockResolvedValue([])
+    await show(createElement(AgentAsks))
+    expect(host.querySelector('#agent-actions')?.textContent).toBe('Needs your approval')
+    expect(host.querySelector('[aria-labelledby="agent-actions"] [data-action-card]')).not.toBeNull()
   })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])

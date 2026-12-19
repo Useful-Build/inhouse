@@ -323,7 +323,9 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
             where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
-            said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
+            said no to, taken back, withdrawn) it leaves the thread, live or ended (an approval that settles while
+            shown, by a press here or an answer landing, first stays 1.5 s so its last words show; one read already
+            settled leaves at once), and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
@@ -350,7 +352,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
-            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat, a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
             landed dropped once a change is heard; a page's carried cards known before any read, an older one never
             replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
@@ -369,8 +371,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
             the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
             composer or on Approvals folds into its turn's steps)
-  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
-            whose state is sent but some of whose items failed folds like any sent card
+  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
 
 Chat: a connected tool's pictures and videos are kept
   Path:     a chat where the agent reads a connected image or video tool's result (Higgsfield, connected by its address:
@@ -1552,8 +1553,24 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
             outside Today's first load); an approval given here (Allow once, Always allow, Approve, Approve all, Always
             allow this tool) goes out at once, as one on Approvals does: no countdown and no Undo (#1570, 2026-12-11; the
-            route still accepts an old tab's `from` and ignores it)
-  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
+            route still accepts an old tab's `from` and ignores it). The approval card redesign (Dec 18): a meta line (the
+            tool's logo and name, the kicker in its state's colour, when it was asked on the server's clock, Open), a title
+            that never changes after an answer (struck through on a No or a take back), a hairline `[data-card-line]` that
+            fills while the card goes out and completes once it's done, the outcome in its own line `[data-card-outcome]`
+            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
+            done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
+            (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
+            card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its
+            light tile (DESIGN_APP's logo rule); a teammate's card in a run report says whose it is; the answer
+            pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
+            out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place
+            (`[data-card-actions="failed"]`); before its first read the card is three pulsing bars and "Loading the
+            action." (`CardSkeleton`, the same in the chat's stand-in); the kicker rolls between its three words by
+            phase (`[data-kicker-word]`, the shown one `[data-card-kicker]`) and the outcome arrives word by word
+            (`[data-word]` spans in one live line), the going line lifting away as it does; reduced motion makes every
+            change instant
+  Covered:  src/screens/chat/AskCard.test.ts, src/screens/chat/AskCard.instant.test.ts (the pressed answer, the fold,
+            the refusal after it, the unread look, the kicker's roll and the outcome's words), src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
             goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
             e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once, Always allow, It didn't go

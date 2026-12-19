@@ -69,6 +69,21 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await expect(details).toBeFocused()
 })
 
+test('an approval said No to in chat shows how it ended before it folds: struck, its words, then the steps row', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await card.getByRole('button', { name: 'No', exact: true }).click()
+  // A second on, the card still shows its ending where it was asked (the fold waits the boards' beat).
+  await page.clock.runFor(1000)
+  await expect(card).toHaveCount(1)
+  await expect(card).toHaveAttribute('data-struck')
+  await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
+  await page.clock.runFor(2000)
+  await expect(card).toHaveCount(0)
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+})
+
 test('an approval allowed goes out at once with no Undo, then folds once it is sent', async ({ page }) => {
   await start(page, '#/chats/order-tags', 1100)
   const card = cardOf(page, POST)

@@ -10,8 +10,13 @@
 // argument the tool will receive as a name and its value, in full (unreviewed.ts). Nothing from the tool's own words is on it.
 // S-39: a long value is folded behind "Show all" (its whole text stays on the card, only its height is clamped), and a card
 // whose values hold a joiner character says so in a note: the card holds exactly what is sent.
+// The approval card redesign (Dec 18): a meta line (logo, tool, kicker, time) over a title that never changes, a hairline
+// that fills while the card goes out, the outcome on its own line, and the answers (CardAnswers.tsx), which fold away once
+// it's done. Its states are data attributes the looks in index.css follow (`data-phase`, `data-out`, `data-struck`).
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { agent } from '../../agent'
+import { useAgentData } from '../../state/store'
 import type { ActionCard } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { AgentError } from '../../agent/types'
@@ -19,17 +24,17 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconTile } from '../../ui'
+import { Button, Icon } from '../../ui'
 import {
-  alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, isTable, itemsText, moreArrivedText, moreItemsText, outcomeOf, previewRows,
-  OPEN_STATES, refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
+  alwaysCoversOf, answerable, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
+  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, previewRows, refusalOf, riskLine, settleDelayMs, settling, showsFullList,
 } from './ask-card'
-import type { CardButton, Whose } from './ask-card'
-import { hasSettledDetails } from './ask-card'
+import type { Answer, CardButton, Whose } from './ask-card'
+import { hasSettledDetails, whoseCard } from './ask-card'
 import { readAsks } from '../../shell/asks-count'
 import { openActions } from '../approvals/open-questions'
 import { rememberTrigger } from '../../ui/dialogs'
-import { fmtCount } from '../../lib/format'
+import { fmtAskedAgo, fmtCount } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { goRoutine } from '../routine-route'
 import { fromRoutineWords } from '../routine-lines'
@@ -39,8 +44,11 @@ import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
-import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { actionRead, lastCard, noteAction, notePress } from './card-fold'
+import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
+import { CardAnswers } from './CardAnswers'
+import { CardLogo } from './card-logo'
+import { CardSkeleton } from './CardSkeleton'
+import { actionRead, lastCard, noteShownAction, notePress } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -67,7 +75,7 @@ const CardSheet = lazy(async () => {
 function ArgValue({ row }: { row: ArgRow }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const text = cn('whitespace-pre-wrap text-foreground wrap-anywhere', row.rawValue && 'font-mono text-xs leading-5')
+  const text = cn('whitespace-pre-wrap leading-body wrap-anywhere', row.rawValue && 'font-mono text-xs leading-5')
   if (!folds(row.value)) return <span className={cn('min-w-0 grow basis-48', text)} data-arg-value>{row.value}</span>
   return (
     <div className="min-w-0 grow basis-48">
@@ -86,7 +94,7 @@ function ArgValue({ row }: { row: ArgRow }) {
  * `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under them. The button stays (as "Show fewer
  * details") so focus never drops to the page.
  */
-function ArgList({ rows, limit }: { rows: ArgRow[]; limit?: number }) {
+function ArgList({ rows, limit, className }: { rows: ArgRow[]; limit?: number; className?: string }) {
   const id = useId()
   const [all, setAll] = useState(false)
   const compact = limit !== undefined
@@ -95,16 +103,16 @@ function ArgList({ rows, limit }: { rows: ArgRow[]; limit?: number }) {
   const labels = compact ? shortLabels(rows) : rows.map(r => r.label)
   return (
     <>
-      <ul id={id} className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
+      <ul id={id} className={cn('m-0 list-none p-0', className)} data-card-rows data-card-args>
         {shown.map((r, i) => (
-          <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
-            <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && labels[i] === r.label && 'font-mono text-xs leading-5')} data-arg-label>{labels[i]}</span>
+          <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-3 gap-y-0.5 border-b border-divider py-2 text-approval-row text-foreground-2 last:border-b-0" data-arg>
+            <span className={cn('w-28 shrink-0 text-approval-meta text-muted-foreground wrap-anywhere', r.rawLabel && labels[i] === r.label && 'font-mono text-xs leading-5')} data-arg-label>{labels[i]}</span>
             <ArgValue row={r} />
           </li>
         ))}
       </ul>
       {long && (
-        <Button variant="link" size="sm" className="mx-4.5 h-auto px-0 pt-2 text-brand-text" aria-expanded={all} aria-controls={id}
+        <Button variant="link" size="sm" className="h-auto self-start px-0 pt-2 text-brand-text" aria-expanded={all} aria-controls={id}
           onClick={() => setAll(a => !a)} data-args-show-all>
           {allArgsLabel(fmtCount(rows.length, display()), all)}
         </Button>
@@ -122,13 +130,13 @@ const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const
 /** A single card's panel under its title: its sentence, every row, and their notes. */
 function SheetDetails({ card, unreviewed, args }: { card: ActionCard; unreviewed: boolean; args: ArgRow[] | null }) {
   return (
-    <>
-      {card.says && <p className="m-0 mx-5 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
-      {unreviewed && <p className="m-0 mx-5 mt-3 mb-2.5 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
+    <div className="flex flex-col px-5">
+      {card.says && <p className="m-0 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
+      {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
       <SingleRows card={card} args={args} />
-      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-5 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
-      {card.detail?.note && <p className="m-0 mx-5 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
-    </>
+      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
+      {card.detail?.note && <p className="m-0 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
+    </div>
   )
 }
 
@@ -173,17 +181,19 @@ function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: number): { 
 function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
   const { facts } = singleRows(card, args)
   const { takeFacts, takeMain } = singleTake(card, args, limit)
+  // The facts and the rows read as one list: under the facts the rows start on a divider, not a gap.
+  const under = takeFacts > 0 ? 'border-t border-divider' : 'mt-2'
   return (
     <>
       {takeFacts > 0 && (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0" data-card-detail>
+        <ul className="m-0 mt-2 list-none p-0" data-card-detail>
           {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
         </ul>
       )}
-      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} />)
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} className={under} />)
         : takeMain > 0 && (
-          <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
-            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
+          <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
+            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
           </ul>
         )}
     </>
@@ -194,22 +204,35 @@ function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | 
 const inputsText = (n: number): string => `${fmtCount(n, display())} ${n === 1 ? 'input' : 'inputs'}`
 
 const GONE_KICKER = 'No longer there'
-const GONE_ICON = 'info'
 const GONE_TEXT = "This isn't there any more."
+
+/** How long the going line stays to lift away once the outcome arrives: its 340ms rise, and the outcome's first words. */
+const LEAVE_MS = 600
+
+/** A sentence as inline words with their spaces, each its own span, so it can arrive word by word and still read whole. */
+function Words({ text, on, past }: { text: string | null; on: boolean; past?: boolean }) {
+  if (!text) return null
+  return (
+    <span data-outcome-line data-on={on || undefined} data-past={past || undefined} aria-hidden={past ? true : undefined}>
+      {text.split(' ').map((w, i, all) => <span key={i} data-word>{i < all.length - 1 ? `${w} ` : w}</span>)}
+    </span>
+  )
+}
+
+/** How long the answers take to fold away (index.css `[data-card-fold]`), after which they leave the card. */
+const FOLD_MS = 520
 
 /** A card as read, and when (on the browser's clock). */
 interface Read { card: ActionCard; at: number }
 
-const ICON: Record<ActionCard['state'], string> = {
-  waiting: 'front_hand', approved: 'schedule', sending: 'schedule_send', sent: 'check_circle', failed: 'error', needs_check: 'info',
-  undone: 'undo', denied: 'block', withdrawn: 'block', expired: 'hourglass_empty',
-}
+/** The failure that stands where a card's answers were when it couldn't read itself again: why, and Try again. */
+export const CARD_ACTIONS_ROW = 'flex flex-wrap items-center gap-3 pt-4 text-sm text-destructive'
 
-/**
- * The row of a card's buttons, and the failure that stands in their place (a row of one line and one button of the same
- * size, at least a button high), so the card keeps its height when one gives way to the other.
- */
-export const CARD_ACTIONS_ROW = 'flex min-h-11.5 flex-wrap gap-2 px-4.5 pt-3.5'
+/** The line under the rows: how many more there are, then the link to them. */
+function MoreLine({ text, children }: { text: string; children?: ReactNode }) {
+  return <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 text-sm text-muted-foreground" data-card-more>{text && <span>{text}</span>}{children}</div>
+}
+const MORE_LINK = 'p-0 text-sm font-medium text-foreground-2 underline decoration-border-strong underline-offset-3 transition-colors hover:decoration-current'
 /** A batch whose unclear items are settled one at a time, in its full list ("Check each change"). */
 const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CHECK && card.can.resolve
 /** A card with something to press: its buttons, or Check each change. */
@@ -230,8 +253,11 @@ export function AskPart({ actionId }: { actionId: string }) {
   // row back in view) draws as it was at once and reads itself again.
   const thread = actionRead(actionId)
   const last = lastCard(actionId)
+  // A routine's run report shows its asks to the whole team: a teammate's card says whose it is, never "your approval".
+  const { people } = useAgentData()
+  const whoseOf = (card: ActionCard) => whoseCard(card, agent.me()?.memberId, id => people.members.find(m => m.id === id)?.name)
   return (
-    <AskCard key={actionId} actionId={actionId} onChange={noteAction} seen={last && { card: last, at: 0 }}
+    <AskCard key={actionId} actionId={actionId} onChange={noteShownAction} seen={last && { card: last, at: 0 }} whoseOf={whoseOf}
       initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
@@ -242,10 +268,12 @@ export function AskPart({ actionId }: { actionId: string }) {
  * is read again on every mount and its buttons wait for that read. `reading` is a read of the card already out, taken as
  * its first read. `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
- * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
+ * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`);
+ * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part).
  */
-export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose = null, className }: {
-  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string
+export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void
+  whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
   // The card it starts from (the caller's, or the one this tab read last).
@@ -266,6 +294,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // The answer pressed on this card, with the answers and the card it was pressed on: kept drawn (the pressed one marked)
+  // while its press is out and while the card goes out, then folded away. A card read cold as going out has none.
+  const [pressed, setPressed] = useState<{ key: string; answers: readonly Answer[]; card: ActionCard } | null>(null)
   // Set at once on a press (state lags a render), so a double click can't send twice.
   const pressing = useRef(false)
   // The card on screen when a press began on a button (pointer down, or Space or Enter down), bound to that button: a
@@ -281,7 +312,6 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const showToast = useUi(s => s.showToast)
   const dismissToast = useUi(s => s.dismissToast)
   const titleId = useId()
-  const alwaysId = useId()
   // The newest rev seen, so an older answer arriving late never replaces a newer card.
   const rev = useRef(first?.rev ?? 0)
   // An answer's guess is on screen until its press settles: a read at the guess's own rev left before the press reached
@@ -295,6 +325,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   useEffect(() => { onChangeRef.current = onChange })
 
   const state = useRef<ActionCard['state'] | null>(first?.state ?? null)
+  // The card as last read here (a press's guess aside), so a card that leaves waiting by itself folds the answers it had.
+  const latest = useRef<ActionCard | null>(first ?? null)
   // `fresh` is false for a read that left before a change was heard: drawn (it is still newer than what shows), but it
   // doesn't let held buttons send or clear a failure.
   const take = useCallback((card: ActionCard, fresh = true) => {
@@ -304,6 +336,13 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (state.current !== null && state.current !== card.state) void readAsks()
     state.current = card.state
     if (card.state === 'waiting' && card.batch) tipSeen.current = Math.max(tipSeen.current, card.batch.itemCount)
+    // Answered elsewhere (another tab, an Admin): the answers it showed fold away as a press's do, none marked.
+    const prev = latest.current
+    latest.current = card
+    const shown = prev && (prev.state === 'waiting' || prev.state === NEEDS_CHECK) ? (checksEach(prev) ? [CHECK_EACH] : buttonsOf(prev)) : []
+    if (prev && shown.length > 0 && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
+      setPressed(p => p ?? { key: '', answers: shown, card: prev })
+    }
     setRead({ card, at: Date.now() })
     if (fresh) {
       setFailed(null)
@@ -354,6 +393,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   }), [actionId, load])
 
   const card = read?.card ?? null
+  const whose = whoseGiven ?? (card !== null && whoseOf ? whoseOf(card) : null)
   // "Always allow this tool" was pressed: the tool's level, set once this use has settled (`now`, the card's state).
   // `key` is its toast's: that toast stays until the level is set (the set toast takes its place) or can't be.
   const pendingLevel = useRef<{ accountId: string; tool: LevelTool; key: string } | null>(null)
@@ -394,11 +434,57 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     return () => clearTimeout(t)
   }, [growing, load, polls])
 
+  // The card's time moves on between reads: the server's clock at the read, plus the time since on this one, redrawn
+  // each minute. A card drawn from what this tab saw before has no read time yet: its server time stands until it's read.
+  const [clock, setClock] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  const askedNow = read === null ? 0 : read.card.serverNow.ms + (read.at > 0 ? Math.max(0, clock - read.at) : 0)
+
+  // The going line ("It's going out now.") lifts away as the outcome's words arrive in its place, then leaves the card:
+  // it never reads on beside the outcome.
+  const phaseNow = card === null ? null : gone ? 'gone' : phaseOf(card)
+  const [phaseSeen, setPhaseSeen] = useState(phaseNow)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  // A line that arrives is drawn off first and turns on a frame later, so its words rise in (a transition needs a start).
+  // A card read already settled draws its words at once.
+  const [arriving, setArriving] = useState(false)
+  if (phaseSeen !== phaseNow) {
+    setPhaseSeen(phaseNow)
+    setArriving(phaseSeen !== null)
+    setLeaving(card !== null && phaseSeen === 'going' && phaseNow === 'done' ? outcomeOf({ ...card, state: 'approved' }, whose) : null)
+  }
+  useEffect(() => {
+    if (!arriving) return
+    let second = 0
+    const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => setArriving(false)) })
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
+  }, [arriving])
+  useEffect(() => {
+    if (leaving === null) return
+    const t = setTimeout(() => setLeaving(null), LEAVE_MS)
+    return () => clearTimeout(t)
+  }, [leaving])
+
+  // A card that came to need a check has its own answers: an earlier press's answers never come back after it settles.
+  if (card?.state === NEEDS_CHECK && pressed !== null && !busy) setPressed(null)
+  // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
+  const foldsNow = card !== null && pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && phaseOf(card) === 'done'
+  useEffect(() => {
+    if (!foldsNow) return
+    const t = setTimeout(() => setPressed(null), FOLD_MS)
+    return () => clearTimeout(t)
+  }, [foldsNow])
+
   if (!card) {
+    if (failed === null) return <CardSkeleton className={className} />
     return (
-      <div className={cn(ACTION_CARD, ACTION_CARD_LOADING, className)} data-action-card="loading" role="status">
-        <span className="min-w-0 flex-1">{failed ?? 'Loading the action.'}</span>
-        {failed !== null && <Button variant="outline" size="sm" onClick={() => { setFailed(null); void load() }}>Try again</Button>}
+      <div className={cn(ACTION_CARD, ACTION_CARD_LOADING, 'flex-row flex-wrap content-start items-center gap-3 text-approval-row text-destructive', className)}
+        data-action-card="loading" role="alert">
+        <span className="min-w-0">{failed}</span>
+        <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(null); void load() }}>Try again</Button>
       </div>
     )
   }
@@ -412,6 +498,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     pressing.current = true
     setBusy(true)
     setRefusal(null)
+    if (item === undefined) setPressed({ key: b.key, answers: buttonsOf(shown), card: shown })
     const covers = coversOf(shown)
     const sent = b.kind === 'level' ? approveForLevel(shown)
       : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
@@ -456,6 +543,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     }, (e: unknown) => {
       const r = refusalOf(e)
       guessing.current = false
+      setPressed(null)
       if (guess !== null) {
         setRead(r => ({ card: shown, at: r?.at ?? 0 }))
         notePress(shown.id, null)
@@ -492,26 +580,37 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   }
 
   const buttons = gone ? [] : buttonsOf(card)
-  // A press is out, or the card is drawn from `seen` and not read yet: its buttons wait.
-  const held = busy || unread
-  // Stage 2 A4 (design 4B): what Always allow covers, one line above the buttons; the button stays short.
-  const always = alwaysCoversOf(card, buttons)
+  const phase = phaseOf(card)
+  // Pressed here: the answers stay drawn (the pressed one marked) while the press is out and while the card goes out, then
+  // fold away once it's done. A card read cold as going out has none; a needs-a-check card keeps its own.
+  const drawn = pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && (busy || phase !== 'wait') ? pressed : null
+  const folded = drawn !== null && phase === 'done'
+  const answers: readonly Answer[] = drawn ? drawn.answers : checksEach(card) && !gone ? [CHECK_EACH] : buttons
+  const showAnswers = failed === null && answers.length > 0 && (drawn !== null || phase === 'wait' || card.state === NEEDS_CHECK)
   // A card gone from the server (not found on a read) no longer says where it was: it may have gone out or not.
-  const outcome = gone ? GONE_TEXT : outcomeOf(card, whose)
+  const outcome = gone ? null : outcomeOf(card, whose)
   const waitingLapse = card.state === 'waiting' && card.lapsed
   const batch = card.batch
   const fullList = !gone && showsFullList(card)
   const sheetProps: BatchSheetProps | null = sheet && sheet.batch ? {
-    card, opened: sheet, whose, busy: held, refusal,
+    card, opened: sheet, whose, busy, unread, refusal,
     onClose: () => setSheet(null),
     onSawTip: n => { tipSeen.current = Math.max(tipSeen.current, n) },
     onAnswer: b => send(b, sheet),
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card, whose, busy: held, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
+    card, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
   } : null
-  const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
+  const meta = metaOf(card, whose)
+  // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
+  const kickers = [
+    phase === 'wait' ? meta.kicker : metaOf({ ...(pressed?.card ?? card), state: 'waiting' }, whose).kicker,
+    phase === 'going' && !gone ? meta.kicker : 'Approved',
+    gone ? GONE_KICKER : phase === 'done' ? meta.kicker : '',
+  ]
+  const kickerAt = gone || phase === 'done' ? 2 : phase === 'going' ? 1 : 0
+  const tone = gone ? 'mute' : kickerTone(card)
   const title = cardTitle(card)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
@@ -530,116 +629,128 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const count = batch ? itemsText(batch) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).
   const openSheet = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(shownFor('see-all')) }
+  // After the outcome, what the card asked steps back; the title of a No (or a card taken back) is struck through.
+  const out = phase === 'done' && !gone
+  const struck = card.state === 'denied' || card.state === 'undone'
+  const pressAnswer = (a: Answer, e: MouseEvent<HTMLButtonElement>) => {
+    if (a.kind === 'list') { rememberTrigger(e.currentTarget); setSheet(card); return }
+    press(a)
+  }
+  // The level covers every use of the tool, not this one call: its title's count would mislead.
+  const labelOf = (a: Answer): string | undefined =>
+    a.kind === 'answer' || a.kind === 'list' ? undefined : a.kind === 'level' ? `${a.label} in ${card.tool.label}` : `${a.label}: ${title}`
   return (
     <div role="group" aria-labelledby={titleId} data-action-card={gone ? 'gone' : card.state} data-action-id={card.id}
+      data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={card.state === 'sent' || undefined}
       className={cn(ACTION_CARD, className)}>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4.5 pt-4 pb-3">
-        <IconTile icon={gone ? GONE_ICON : ICON[card.state]} size="md" tone="fill" iconSize={18} />
-        <div className="min-w-0 flex-1 basis-40">
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 text-md leading-card font-strong tracking-card wrap-anywhere outline-none">{title}</h3>
-          <p className={cn('m-0 mt-0.5 text-sm wrap-anywhere', sub.warn ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-card-subtitle>{sub.text}</p>
-          {/* A routine drafted it: the line opens that run's report (or the routine, for a run this person can't read). */}
-          {card.routineRun && (
-            <button type="button" data-card-routine onClick={() => goRoutine(card.routineRun!.routineId, card.routineRun!.runChatId ?? null)}
-              className="mt-1 flex items-center gap-1 text-left text-sm text-foreground-3 underline-offset-2 hover:text-foreground hover:underline">
-              <Icon name="event_repeat" size={15} className="flex-none" />{fromRoutineWords(card.routineRun, nowOf())}
-            </button>
-          )}
-        </div>
-        {table && batch && <p className="m-0 pt-0.5 text-sm text-foreground-2 tabular-nums" data-card-total>{tableTotal(batch)}</p>}
+      <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
+        <CardLogo accountId={card.tool.accountId} />
+        <span className="mr-1 font-medium whitespace-nowrap text-foreground-2" data-card-tool>{meta.tool}</span>
+        {/* The kicker rolls: what it waited for, then that it goes out, then where it got to, each up from below. */}
+        <span className="min-w-0" data-kicker-roll>
+          {kickers.map((k, i) => (
+            <span key={i} data-kicker-word data-on={i === kickerAt || undefined} data-past={i < kickerAt || undefined}
+              aria-hidden={i === kickerAt ? undefined : true} {...(i === kickerAt ? { 'data-card-kicker': '' } : {})} className={cn(i === 2 && KICKER_TONE[tone])}>
+              {k}
+            </span>
+          ))}
+        </span>
+        {/* Timed on the server's clock as it answered the read: a device's wrong clock never puts an ask in the future. */}
+        <span className="ml-auto pl-2.5 text-approval-small whitespace-nowrap tabular-nums" data-card-time>{fmtAskedAgo(card.askedAt, askedNow, display())}</span>
         {onOpenChat && card.chatId && (
           <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${title}`}
-            className="flex flex-none items-center gap-0.5 pt-0.5 text-sm text-foreground-3 hover:text-foreground">
-            Open<Icon name="chevron_right" size={17} />
+            className="-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 font-medium text-foreground-2 transition-colors hover:bg-answer-tint">
+            Open<Icon name="chevron_right" size={14} />
           </button>
         )}
       </div>
+      <h3 id={titleId} ref={headingRef} tabIndex={-1}
+        className={cn('m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere outline-none',
+          (gone || card.state === 'withdrawn' || card.state === 'expired') && 'text-foreground-3')}>
+        <span data-card-strike>{title}</span>
+      </h3>
+      {/* The line under the ask: it fills while the card goes out, never claiming it's done until the server says so. */}
+      <div aria-hidden="true" className="relative mt-3 h-px overflow-hidden bg-divider" data-card-line><span /></div>
+      {/* A routine drafted it: the line opens that run's report (or the routine, for a run this person can't read). */}
+      {card.routineRun && (
+        <button type="button" data-card-routine onClick={() => goRoutine(card.routineRun!.routineId, card.routineRun!.runChatId ?? null)}
+          className="mt-2.5 flex items-center gap-1.5 self-start text-left text-sm text-foreground-3 transition-colors hover:text-foreground">
+          <Icon name="event_repeat" size={15} className="flex-none" />{fromRoutineWords(card.routineRun, nowOf())}
+        </button>
+      )}
+      {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
+      {unreviewed && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
       {batch && rows.length > 0 && (table ? (
-        <div className="px-4.5">
-          <table className="w-full border-collapse text-sm" data-card-rows>
-            <thead>
-              <tr className="border-b border-divider text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-2 pr-3 font-medium">{batch.heads!.ref}</th>
-                <th scope="col" className="py-2 pr-3 font-medium">{batch.heads!.change}</th>
-                <th scope="col" className="py-2 text-right font-medium">{batch.heads!.amount}</th>
+        <table className="mt-2 w-full border-collapse text-approval-row text-foreground-2" data-card-rows>
+          <thead>
+            <tr className="border-b border-divider text-left text-approval-small text-muted-foreground">
+              <th scope="col" className="min-w-12 pt-1 pr-3 pb-1.5 font-medium">{batch.heads!.ref}</th>
+              <th scope="col" className="pt-1 pr-3 pb-1.5 font-medium">{batch.heads!.change}</th>
+              <th scope="col" className="pt-1 pb-1.5 text-right font-medium">{batch.heads!.amount}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className="border-b border-divider align-baseline last:border-b-0">
+                <td className="py-2 pr-3 font-mono text-xs whitespace-nowrap text-muted-foreground">{r.ref}</td>
+                <td className="py-2 pr-3 leading-body wrap-anywhere">{r.change}</td>
+                <td className="py-2 text-right whitespace-nowrap tabular-nums">{r.amount}</td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className="border-b border-divider align-baseline">
-                  <td className="py-2.25 pr-3 font-mono text-xs whitespace-nowrap text-muted-foreground">{r.ref}</td>
-                  <td className="py-2.25 pr-3 wrap-anywhere">{r.change}</td>
-                  <td className="py-2.25 text-right whitespace-nowrap text-foreground-2 tabular-nums">{r.amount}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       ) : (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0" data-card-rows>
+        <ul className="m-0 mt-2 list-none p-0" data-card-rows>
           {rows.map((r, i) => <ItemRowView key={i} row={r} detail={batch.firstDetails?.[i]} />)}
         </ul>
       ))}
-      {!gone && card.says && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-foreground wrap-anywhere" data-card-says>{card.says}</p>}
-      {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
       {!batch && <SingleRows card={card} args={args} limit={rowCap} />}
-      {cardJoiners && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
+      {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
-        <div className={CARD_MORE} data-card-more>
-          <span className="text-muted-foreground">{card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}</span>
-          <Button variant="link" size="sm" className="px-0 text-brand-text" onClick={openSingle} aria-haspopup="dialog"
+        <MoreLine text={card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
+          <button type="button" className={MORE_LINK} onClick={openSingle} aria-haspopup="dialog"
             aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
             {card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
-          </Button>
-        </div>
+          </button>
+        </MoreLine>
       )}
-      {!batch && card.detail?.note && <p className="m-0 mx-4.5 mt-2 text-sm text-muted-foreground" data-card-detail-note>{card.detail.note}</p>}
-      {batch && (more > 0 || fullList) && (
-        <div className={CARD_MORE} data-card-more>
-          <span className="text-muted-foreground">{more > 0 ? moreItemsText(batch, more) : ''}</span>
+      {!batch && card.detail?.note && <p className="m-0 mt-2.5 text-sm leading-normal text-foreground-3" data-card-detail-note>{card.detail.note}</p>}
+      {batch && !gone && (more > 0 || fullList) && (
+        <MoreLine text={more > 0 ? moreItemsText(batch, more) : ''}>
           {fullList && (
-            <Button variant="link" size="sm" className="px-0 text-brand-text" {...pressStart('see-all')} onClick={openSheet}
-              aria-haspopup="dialog" aria-label={`See all ${count}: ${title}`}>
+            <button type="button" className={MORE_LINK} {...pressStart('see-all')} onClick={openSheet} aria-haspopup="dialog" aria-label={`See all ${count}: ${title}`}>
               {`See all ${count}`}
-            </Button>
+            </button>
           )}
+        </MoreLine>
+      )}
+      {risk && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
+      {waitingLapse && <p className="m-0 mt-2.5 text-sm leading-normal text-warning-text">{card.lapsed}</p>}
+      {gone && <p className="m-0 mt-2 text-approval-row text-foreground-3">{GONE_TEXT}</p>}
+      {/* Animated word by word, the words still read as one sentence: inline spans with their spaces, in one live line. */}
+      <p aria-live="polite" className={cn('m-0 grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
+        <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going' && !arriving} past={phase !== 'going'} />
+        <Words text={phase === 'going' ? null : outcome} on={!arriving} />
+      </p>
+      {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mt-2 text-sm leading-normal text-foreground-3" data-left-over>{`${moreArrivedText(leftOver)} They're in Approvals.`}</p>}
+      {/* Read again and failed: said where its answers were, with Try again (they'd act on a card it couldn't check). */}
+      {failed !== null ? (
+        <div data-card-actions="failed" className={CARD_ACTIONS_ROW} role="alert">
+          <span className="min-w-0 flex-1">{failed}</span>
+          <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(null); void load() }}>Try again</Button>
+        </div>
+      ) : showAnswers && (
+        <div className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
+          {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
+          <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
+            {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
+            <CardAnswers card={drawn?.card ?? card} answers={answers} place="card" busy={busy && phase !== 'going'} unread={unread}
+              kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
+              onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
+          </div>
         </div>
       )}
-      {risk && <p className="m-0 mx-4.5 mt-2.5 text-sm text-muted-foreground" data-card-risk>{risk}</p>}
-      {waitingLapse && <p className="m-0 mx-4.5 mt-3 text-sm text-warning-text">{card.lapsed}</p>}
-      {outcome && <p className="m-0 mx-4.5 mt-3 text-sm font-strong text-foreground-2">{outcome}</p>}
-      {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mx-4.5 mt-1 text-sm text-foreground-2" data-left-over>{moreArrivedText(leftOver)} They're in Approvals.</p>}
-      {always && (
-        // Kept in place while the failure stands where the buttons were (its height stays), but unseen: no button it explains.
-        <p id={alwaysId} className={cn('m-0 mx-4.5 mt-3 text-sm text-pretty text-muted-foreground wrap-anywhere', failed !== null && 'invisible')} data-card-always>
-          <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
-        </p>
-      )}
-      {/* Read again and failed: said where its buttons were, with Try again (they'd act on a card it couldn't check). */}
-      {failed !== null && (
-        <div data-card-actions="failed" className={cn(CARD_ACTIONS_ROW, 'items-center')} role="alert">
-          <span className="min-w-0 flex-1 text-sm text-muted-foreground">{failed}</span>
-          <Button variant="outline" onClick={() => { setFailed(null); void load() }}>Try again</Button>
-        </div>
-      )}
-      {failed === null && buttons.length > 0 && (
-        <div data-card-actions className={CARD_ACTIONS_ROW}>
-          {buttons.map(b => (
-            <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={held} {...pressStart(b.key)} onClick={() => press(b)}
-              aria-label={b.kind === 'answer' ? undefined
-                // The tool's level covers every use of it, not this one call: its title's count would mislead.
-                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${title}`}
-              aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
-          ))}
-        </div>
-      )}
-      {/* A batch's unclear items are settled one at a time, in its full list. */}
-      {failed === null && buttons.length === 0 && checksEach(card) && !gone && (
-        <div data-card-actions className={CARD_ACTIONS_ROW}>
-          <Button variant="primary" onClick={e => { rememberTrigger(e.currentTarget); setSheet(card) }} aria-haspopup="dialog">Check each change</Button>
-        </div>
-      )}
-      {refusal && !sheet && <p role="alert" className="m-0 mx-4.5 mt-3 text-sm text-destructive-text">{refusal}</p>}
+      {refusal && !sheet && <p role="alert" className="m-0 mt-2.5 text-sm leading-normal text-destructive-text">{refusal}</p>}
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
