@@ -11,7 +11,9 @@ Approvals: sections and empty state (Today redesign, build 1)
             the team's cards; the counts are the sidebar badge's; a draft names the finding it fixes ("About: ...", the
             demo only: the product's actions carry no finding) and opens it; nothing waiting says "Nothing is waiting
             for you." with "Back to Today"; a failed read says so with Retry, never the empty words. Drafts show here
-            only, not on Today
+            only, not on Today. The count is what the person can act on now: their own card with nothing to press
+            (waiting on someone else, no Withdraw) is listed under "Needs your approval" but not counted, and when it's
+            all there is the section shows with no count, so the page is never blank (#2290)
   Covered:  e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/states.ts
             (act-approvals-empty), src/screens/approvals/agent-asks.test.ts
 
@@ -91,9 +93,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
   Path:     test build -> sign in -> Approvals (a card seeded through the fakes hook's `action` op; a question the agent
             asked with `question_ask`, routes 140 and 141); the demo -> Approvals (sample data, the Normal scenario: two
             ask cards, one nudged; a Needs a check; Priya's card under "Waiting on your team"; the batches and Dana's
-            refund; two questions under "Questions for you": one in the Wholesale and gift tags chat, one a routine
+            refund; two questions under "Needs your answer": one in the Wholesale and gift tags chat, one a routine
             asked its creator, which has no chat to open)
-  Selector: sections "Questions for you", "Actions for you" and, for an admin, "Waiting on your team" (members' cards;
+  Selector: sections "Needs your answer", "Needs your approval" and, for an admin, "Waiting on your team" (members' cards;
             each with its count) above the drafts; a card `[data-action-card="<state>"]` (`role="group"` named by its
             title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back",
             the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
@@ -271,10 +273,10 @@ Approvals: admins cards (Stage 1 M3-U, N25)
             the demo -> Approvals (Dana Kim's sample refund, as the admin), then the demo switches' "View as" Member
             (the same refund asked by the signed-in person: it waits for an admin and can be withdrawn)
   Selector: `[data-action-card]` with `[data-card-subtitle]` "Shopify · Waiting for an admin" and button "Withdraw"
-            (named "Withdraw: {title}") for its asker; "{Name} asks an admin" with Approve and No under "Actions for
-            you" for an admin; its facts as one quiet line `[data-card-risk]`
+            (named "Withdraw: {title}") for its asker; "{Name} asks an admin" with Approve and No under "Needs your
+            approval" for an admin; its facts as one quiet line `[data-card-risk]`
   Expected: the asker can't answer it and may withdraw it (route 126, at the rev read; toast "Withdrawn. Nothing goes
-            out."); any admin who may answer it finds it under "Actions for you" (not "Waiting on your team"), told who
+            out."); any admin who may answer it finds it under "Needs your approval" (not "Waiting on your team"), told who
             asked, with no way into the asker's chat; its outcome never says "you said no": "It wasn't approved. Nothing
             went out."; an admin's approval goes out at once, with no Undo
   Covered:  e2e/real/admin-card-ui.spec.ts (desktop and phone, axe and screenshots in light and dark),
