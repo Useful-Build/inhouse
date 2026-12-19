@@ -544,12 +544,20 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
   if (data.length > CHART_MAX_ROWS) return fail('too_many_rows', `The chart has ${data.length} rows; the most is ${CHART_MAX_ROWS}.`)
 
   const rows: ChartRow[] = []
+  // A pie's slices and a funnel's stages are each keyed by their label (colour, legend toggle, tooltip), so two rows with
+  // one label would draw as one thing twice.
+  const labelRows = new Map<string, number>()
   for (const [r, cells] of data.entries()) {
     const where = `Row ${r + 1}`
     if (cells.length !== header.length) return fail('bad_csv', `${where} has ${cells.length} cells but the header row has ${header.length}.`)
     const x = cells[0]!
     const xLong = tooLong(x, `${where}'s label`, CHART_MAX_LABEL_LENGTH)
     if (xLong) return xLong
+    if (twoColumn) {
+      const first = labelRows.get(x)
+      if (first !== undefined) return fail('bad_csv', `Rows ${first} and ${r + 1} are both labeled ${quote(x)}; give each ${type === 'pie' ? 'slice' : 'stage'} its own label.`)
+      labelRows.set(x, r + 1)
+    }
     const values: (number | null)[] = []
     for (const [c, column] of columns.entries()) {
       const cell = cells[c + 1]!

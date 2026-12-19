@@ -242,6 +242,7 @@ describe('the table, Copy CSV, Code and Enlarge', () => {
     await click(button('Enlarge'))
     const dialog = await vi.waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]')!)
     expect(dialog.getAttribute('aria-label')).toBe('Orders fell 18% after Nov 28')
+    expect(dialog.closest('[data-slot="dialog-content"]')?.className, 'over a routine run sheet: the viewer layer').toContain('z-viewer')
     await vi.waitFor(() => { if (!dialog.querySelector('[data-chart]')) throw new Error('not drawn yet') })
     const big = globalThis.chartDraws.filter(d => d.height > CHART_BODY_PX)
     expect(big.length).toBeGreaterThan(0)

@@ -197,7 +197,8 @@ function DiagramWindow({ n, svg, onClose }: { n: number; svg: string; onClose: (
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
-    <Window onClose={onClose} label={`Diagram ${n}`} size="xl" className="flex flex-col">
+    // The viewer layer, as the media viewer: a routine run's report draws diagrams inside its sheet, which sits over windows.
+    <Window onClose={onClose} label={`Diagram ${n}`} size="xl" layer="viewer" className="flex flex-col">
       <WindowHeader title={`Diagram ${n}`} onClose={onClose} />
       <div role="region" aria-label={`Diagram ${n}, full size`} tabIndex={0} data-diagram-expanded className="min-h-0 flex-1 overflow-auto px-6 pb-6">
         {/* figure-box, as in the card: the figure paints only inside it, so it can't cover Close. */}

@@ -2,7 +2,7 @@
 // The one stacking order (index.css), and that sheets and the media viewer sit on it. Ways it could break, written
 // first: a layer token is renumbered so a window opened from a sheet or a viewer slides under it; two layers share
 // a number, so DOM order decides; a scrim lands on another layer; the sheet falls back to the base file's hard-coded
-// z-50; the media viewer goes back to sharing the confirm layer.
+// z-50; the media viewer, or a chart or diagram card's enlarge window, goes back to a layer under the sheet.
 // @ts-expect-error node types are not in the app tsconfig; this test only reads the files beside it.
 import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
@@ -18,7 +18,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const read = (from: string) => readFileSync(new URL(from, import.meta.url), 'utf8')
 const css = read('../index.css')
-const SOURCES = { sheet: read('./sheet.tsx'), window: read('./index.tsx'), imageWindow: read('../screens/chat/ImageWindow.tsx') }
+const SOURCES = {
+  sheet: read('./sheet.tsx'),
+  window: read('./index.tsx'),
+  imageWindow: read('../screens/chat/ImageWindow.tsx'),
+  chart: read('../screens/chat/markdown/chart.tsx'),
+  diagram: read('../screens/chat/markdown/diagram.tsx'),
+}
 
 /** The `--app-z-*` values by layer name, failing loud rather than passing on a token nobody can find. */
 function layerValues(): Map<string, number> {
@@ -89,6 +95,9 @@ describe('the stacking layers', () => {
     expect(SOURCES.sheet, 'the sheet content uses z-sheet').toContain("'z-sheet'")
     expect(SOURCES.sheet, 'the sheet scrim uses z-sheet-scrim').toContain("'z-sheet-scrim'")
     expect(SOURCES.imageWindow, 'the media viewer opens on the viewer layer').toContain('layer="viewer"')
+    // A routine run's report draws through the chat's renderer inside its sheet, so the cards' enlarge windows sit over it too.
+    expect(SOURCES.chart, 'the chart card enlarges on the viewer layer').toContain('layer="viewer"')
+    expect(SOURCES.diagram, 'the diagram card enlarges on the viewer layer').toContain('layer="viewer"')
     expect(SOURCES.window, 'the viewer layer maps to z-viewer').toContain("viewer: 'z-viewer'")
     expect(SOURCES.window, 'the viewer scrim maps to z-viewer-scrim').toContain("viewer: 'z-viewer-scrim'")
   })
