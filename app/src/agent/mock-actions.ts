@@ -432,7 +432,7 @@ export class MockActions {
   /** Reset demo: every card waits again, and only the seeded permissions stand. */
   reset() { this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions(); this.granted = 0; this.ceilingEdits.clear() }
 
-  /** The row, sent once its hold has passed on the demo clock (the send itself takes no time here). */
+  /** The row, sent once its hold has passed on the demo clock (the send takes no time here), told as `action.updated` tells it. */
   private settled(row: Row): Row {
     if (row.card.id === raw.closeTicket.memberId && this.memberApproves(row)) return row
     if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
@@ -443,7 +443,7 @@ export class MockActions {
       const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
-      row.sendAtMs = null; this.h.followedUp()
+      row.sendAtMs = null; this.h.changed({ actionId: row.card.id, rev: row.card.rev }); this.h.followedUp()
     }
     return row
   }

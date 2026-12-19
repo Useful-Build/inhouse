@@ -102,7 +102,12 @@ test('an approval allowed once in chat shows it went out before it folds: Done, 
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     await card.getByRole('button', { name: 'Allow once', exact: true }).click()
     // The demo sends it a moment later: step the clock until the card says it went out.
-    for (let t = 0; t < 8000 && !(await card.getAttribute('data-sent')); t += 250) await page.clock.runFor(250)
+    for (let t = 0; t < 8000; t += 250) {
+      // A card that folds before it went out fails here, not on a wait for a card that's gone.
+      await expect(card).toHaveCount(1)
+      if (await card.getAttribute('data-sent')) break
+      await page.clock.runFor(250)
+    }
     await expect(card).toHaveAttribute('data-sent')
     await expect(card.locator('[data-card-kicker]')).toHaveText('Done')
     // Still in the thread for the beat after it went out, then folded.
