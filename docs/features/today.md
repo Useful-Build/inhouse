@@ -486,14 +486,18 @@ Today: the composer that opens
             "Chat: New Task's composer" in chats.md)
   Selector: `[data-composer][data-composer-flex="rest"|"open"]`, `[data-composer-rest-note]`, the field "Ask Inhouse",
             the card chip `[data-composer-about]` with "Remove the card from this question"
-  Expected: on a computer, at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one line
-            ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model, Dictate
-            and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and the
-            hidden stack is out of the tab order and the accessibility tree. Only the field opens the box (focus in the
+  Expected: on a computer, the composer is one 720px column on every screen (`--app-composer-width`, centred under a
+            chat's 880px messages); at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one
+            line ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model,
+            Dictate and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and
+            the hidden stack is out of the tab order and the accessibility tree. Only the field opens the box (focus in the
             textarea, or words in it), plus an attached card, a file dragged over it or the page's hold (a blank New Task):
-            it opens to 110px (146px with a card chip), radius 24, the field 44px tall 52px above the foot (it scrolls past
-            two lines), + 34px outlined with the tools stack (24px round logo tiles, +N) fading in beside it, its label
-            (some tools off or not read) truncating 4px short of the model. Attach + and its menu, the model picker,
+            it opens to 110px (146px with a card chip), radius 24, the field 44px tall 52px above the foot, + 34px
+            outlined with the tools stack (24px round logo tiles, +N) fading in beside it, its label (some tools off or not
+            read) truncating 4px short of the model. The field grows with its text up to the same 8-line cap as a chat's
+            field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
+            the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
+            scrolls with the top fade. Attach + and its menu, the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
@@ -520,7 +524,8 @@ Today: the composer that opens
             closing a menu from an open empty box keeping it open; a rejected rest chip dismissing alone; arrival at rest
             after a focus request by the sidebar, Approvals and Back; Attach files and the model picker by pointer and
             keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
-            model; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
+            model; a long paste growing the field to the same 8-line cap and the composer to one 720px width on Today, a
+            blank New Task and a started chat at 1280 and 1440; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
             transcribing, transcript and error all staying at rest under a MutationObserver),
             e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
             visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts

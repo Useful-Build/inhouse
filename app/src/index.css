@@ -135,8 +135,9 @@
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
   --app-settings-nav: 274px;
   --app-library-nav: 236px;
-  --app-today-column: 720px;      /* Today's column and its composer */
-  --app-chat-column: 880px;       /* a chat and its composer */
+  --app-today-column: 720px;      /* Today's column */
+  --app-chat-column: 880px;       /* a chat's message column */
+  --app-composer-width: 720px;    /* the composer's column on every screen */
   --app-page-narrow: 800px;       /* a Settings page's column, beside its menu */
   --app-page-default: 1040px;     /* page width steps (Page): every list page shares this one content edge */
   --app-page-wide: 1000px;        /* Today, Usage, the top banner */
@@ -456,6 +457,7 @@
   --container-library-nav: var(--app-library-nav);
   --container-today-column: var(--app-today-column);
   --container-chat-column: var(--app-chat-column);
+  --container-composer: var(--app-composer-width);
   --container-page-narrow: var(--app-page-narrow);
   --container-page-default: var(--app-page-default);
   --container-page-wide: var(--app-page-wide);
