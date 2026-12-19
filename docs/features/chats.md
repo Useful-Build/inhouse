@@ -1295,6 +1295,42 @@ Chat: answer actions
             through more than 16 nodes with no space is removed unread, and a citation followed by a footnote call or
             bold text costs extra checks (about 32 such citations fit the cap, #1000)
 
+Chat: chart cards
+  Path:     an answer with a chart block (demo: New Task -> "Show me one of each chart type")
+  Selector: `[data-md-chart]` (`data-state` drawing, ready or failed; `role=figure` named by its title), `[data-chart]`
+            (the drawing, its type), radio group "Show as" (Chart, Table), region "<title>, table" (`[data-chart-table]`),
+            buttons Copy CSV, Save PNG, Enlarge, Code (`aria-pressed`), region "Chart source", dialog "<title>"
+            (`[data-chart-enlarged]`), `[data-chart-source]`
+  Expected: a ```` ```chart ```` fence, or one opened with a type word the reader takes (```` ```bar ````, `donut`, ...), is
+            read by `shared/chart-block.ts` and drawn as a card (mockup B): title and subtitle top left, a Chart / Table
+            switch top right, the chart (src/charts/, its own lazy chunk: nothing loads it, Motion or d3 up front), and a
+            foot with the source line and Copy CSV, Save PNG, Enlarge and Code; while the fence is still open the card is
+            the same frame at the same height with the header lines read so far and "Drawing chart…" where the chart
+            goes (no half-drawn chart, no error flash, no jump when it draws); the entrance plays once, when the finished
+            chart first draws (never again for that block in the page: a remount, the notes folding, the window), and
+            not at all with reduced motion; Table is a real table of the block's data (the first column's name heads
+            it, dates as the tooltip names them, values formatted as the chart's), and the chart stays drawn behind it;
+            Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
+            with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
+            source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
+            the page's own fonts and nothing fetched; Enlarge opens the chart larger in a window, Escape closes it and
+            focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
+            "Couldn't draw this chart." with the reader's one-sentence reason over the block's source; every label is
+            React text, and a source line that is one web address is a link only by the answer's own link rules
+            (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
+            code block's number
+  Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
+            drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
+            table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules),
+            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`), src/agent/mock-charts.test.ts (the
+            demo's blocks), e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming
+            height equals drawn height, table and back, Copy CSV on the clipboard, Code, Enlarge by keyboard, Save PNG's
+            name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y)
+  Gaps:     a legend that wraps to a second row (many long series names in a narrow card) grows the card by that row
+            when the chart draws (the streaming box holds one row); Save PNG's words are drawn by the canvas from each
+            word's place on the page, so a word the browser breaks mid-word over two lines comes out on one; visual
+            baselines for `act-chat-charts` are made on the fleet run
+
 Chat: steps, sources and the answer's own cards
   Path:     a finished answer in a chat (`#/chats/stuck`)
   Selector: `[data-steps]` (`TraceCollapsible` button, `aria-expanded`, and Details), `[data-steps-meta]`,

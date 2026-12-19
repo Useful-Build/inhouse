@@ -87,6 +87,8 @@ const TYPE_WORDS: ReadonlyMap<string, ChartType> = new Map([
   ...CHART_TYPES.map(t => [t, t] as const),
   ...Object.entries(CHART_TYPE_ALIASES),
 ])
+/** The fence words an answer's chart block may open with: `chart`, or its type word itself (```` ```bar ````). */
+export const CHART_FENCE_WORDS: ReadonlySet<string> = new Set(['chart', ...TYPE_WORDS.keys()])
 const PALETTE_SET: ReadonlySet<string> = new Set(PALETTE_NAMES)
 const COLOR_SET: ReadonlySet<string> = new Set(COLOR_NAMES)
 const TYPE_HINT = 'Use line, area, bar, pie or funnel.'
@@ -623,6 +625,20 @@ function formatNumber(value: number): string {
 const quoted = (text: string): string => `"${text.replaceAll('"', '""')}"`
 const csvCell = (text: string): string => (/[",\n]/.test(text) || text.trim() !== text ? quoted(text) : text)
 const listToken = (text: string): string => (/[,"=]/.test(text) || text.trim() !== text ? quoted(text) : text)
+
+// A label that starts like a formula runs as one when the CSV is pasted into a spreadsheet; the leading `'` keeps it
+// text there (OWASP, CSV injection). Values are numbers this file writes itself, so a negative one is never touched.
+const FORMULA_START = /^[=+\-@\t]/
+const csvLabel = (text: string): string => csvCell(FORMULA_START.test(text) ? `'${text}` : text)
+
+/** The block's data as CSV (Copy CSV): the header row and the rows only, quoted as `writeChartBlock` quotes them. */
+export function chartBlockCsv(block: ChartBlock): string {
+  const lines = [[block.xColumn, ...block.columns].map(csvLabel).join(',')]
+  for (const row of block.rows) {
+    lines.push([csvLabel(row.x), ...row.values.map(value => (value === null ? '' : formatNumber(value)))].join(','))
+  }
+  return `${lines.join('\n')}\n`
+}
 
 /** The block as chart text. The first header cell is quoted when it would read as a `key: value` line. */
 export function writeChartBlock(block: ChartBlock): string {

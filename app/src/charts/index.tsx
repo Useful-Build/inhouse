@@ -14,15 +14,17 @@ import { useElementWidth } from './parent-size'
 import { Pie } from './pie'
 
 export type { ChartModel, ChartSeries } from './model'
+export { modelOfBlock } from './block-model'
 
 /** The drawing's height; the legend, when there is one, sits above it. Fixed, so the card never jumps as it draws. */
 export const CHART_HEIGHT = 260
 
-function Drawing({ model, height }: { model: ChartModel; height: number }) {
+function Drawing({ model, height, drawn }: { model: ChartModel; height: number; drawn: boolean }) {
   checkModel(model)
   const box = useRef<HTMLDivElement>(null)
   const width = useElementWidth(box)
-  const still = useStill()
+  const reduced = useStill()
+  const still = reduced || drawn
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
   const shown = useMemo(() => model.series.filter(s => !hidden.has(s.name)), [model, hidden])
   const toggle = (name: string) => setHidden(h => {
@@ -49,11 +51,15 @@ function Drawing({ model, height }: { model: ChartModel; height: number }) {
   )
 }
 
-export default function Chart({ model, height = CHART_HEIGHT }: { model: ChartModel; height?: number }) {
+/**
+ * `drawn`: this chart was drawn before in this page (an answer mounted again, the enlarged window), so it starts in
+ * place: the entrance plays once, when a finished chart first draws.
+ */
+export default function Chart({ model, height = CHART_HEIGHT, drawn = false }: { model: ChartModel; height?: number; drawn?: boolean }) {
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
-        <Drawing model={model} height={height} />
+        <Drawing model={model} height={height} drawn={drawn} />
       </MotionConfig>
     </LazyMotion>
   )

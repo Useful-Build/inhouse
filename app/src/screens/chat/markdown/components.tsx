@@ -7,6 +7,8 @@ import type { Components, ExtraProps } from 'streamdown'
 import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
+import { CHART_FENCE_WORDS } from '../../../../shared/chart-block'
+import { ChartFence } from './chart'
 import { Diagram } from './diagram'
 import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { numberLike } from './table-cells'
@@ -20,6 +22,8 @@ type Props<K extends keyof HTMLElementTagNameMap> = ComponentProps<K> & ExtraPro
 /** The text the renderer draws of a node and everything inside it (a picture as its words: policy.ts `textOf`). */
 const textOf = (node: HastNode | undefined): string => (node ? drawnText(node as never) : '')
 
+/** A chart's source line that is one web address and nothing else. */
+const SOURCE_ADDRESS = /^(?:https?:\/\/|www\.)\S+$/i
 const ANCHOR = 'font-medium underline underline-offset-2 hover:text-foreground-2'
 const HEADING_LOOK = ['text-xl font-semibold tracking-section', 'text-lg font-semibold', 'text-md font-semibold']
 
@@ -74,6 +78,21 @@ function build(look: Look): Components {
     if (tool && !inLink) return <ToolLink to={tool} picture>{words}</ToolLink>
     return url && !inLink ? <a href={url} target="_blank" rel="noreferrer" data-md-picture className={ANCHOR}>{words}</a> : <>{words}</>
   }
+  // A chart's source line: a web address and nothing else is a link when the answer's own link rules allow it (the
+  // `a` override's checks); anything else is its words.
+  function ChartSourceLine({ text }: { text: string }) {
+    const unchecked = useContext(UncheckedContext)
+    const hosts = useContext(LinkHostsContext)
+    const toolLinks = useContext(ToolLinksContext)
+    if (!SOURCE_ADDRESS.test(text)) return <>{text}</>
+    // GFM's autolink reads a bare `www.` address as http; `linkTarget` upgrades it as it does in an answer.
+    const href = /^www\./i.test(text) ? `http://${text}` : text
+    const tool = toolLinkTarget(href, look, toolLinks, text, unchecked)
+    const to = linkTarget(href, look, hosts, text, unchecked)
+    if (tool) return <ToolLink to={tool}>{text}</ToolLink>
+    if (!to) return <>{text}</>
+    return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}>{text}</a>
+  }
   // On a page, text keeps a readable measure while tables and code blocks use the full width.
   const measure = page && 'max-w-reading-measure'
   const heading = (level: number) => function Heading({ children }: Props<'h2'>) {
@@ -109,6 +128,8 @@ function build(look: Look): Components {
       // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own. While its words are
       // unchecked (live) it is the diagram's box, waiting: it draws once its stored, checked text takes over, in place.
       if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
+      // A chart block draws as a chart card (chart.tsx); its fence word may be its type (```bar).
+      if (CHART_FENCE_WORDS.has(lang.toLowerCase())) return <ChartFence source={text} word={lang.toLowerCase()} last={node?.properties?.dataMdLast === true} Source={ChartSourceLine} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
       return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },

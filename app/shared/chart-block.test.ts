@@ -8,8 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
-  CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES, readChartBlock,
-  writeChartBlock,
+  CHART_FENCE_WORDS, CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES,
+  chartBlockCsv, readChartBlock, writeChartBlock,
 } from './chart-block.ts'
 import type { ChartBlock, ChartBlockError, ChartBlockErrorCode } from './chart-block.ts'
 
@@ -522,5 +522,28 @@ day,Web,App,7-day average
       }
       expect(ok(writeChartBlock(block))).toEqual(block)
     }
+  })
+})
+
+describe('chartBlockCsv', () => {
+  it('is the block\'s header row and rows, cells quoted as writeChartBlock quotes them', () => {
+    const block = ok(SPEC_BLOCK)
+    expect(chartBlockCsv(block)).toBe('day,Web,App,7-day average\n2026-12-01,120,80,190\n')
+    expect(writeChartBlock(block).endsWith(chartBlockCsv(block))).toBe(true)
+    const quoted = ok('type: line\n"Time: UTC","v, 2"\n"say ""hi""",1000\nb,\n')
+    expect(chartBlockCsv(quoted)).toBe('Time: UTC,"v, 2"\n"say ""hi""",1000\nb,\n')
+    const tiny = ok('type: line\nx,v\na,0.0000001\n')
+    expect(chartBlockCsv(tiny)).toBe('x,v\na,0.0000001\n')
+  })
+
+  it('keeps a label that starts like a formula as text, and never touches a number', () => {
+    const block = ok('type: bar\nx,"=v"\n"@SUM(A1)",-3\n"+1",4\n"-2",(5)\n')
+    expect(chartBlockCsv(block)).toBe('x,\'=v\n\'@SUM(A1),-3\n\'+1,4\n\'-2,-5\n')
+  })
+})
+
+describe('CHART_FENCE_WORDS', () => {
+  it('is chart, every type and every alias', () => {
+    expect([...CHART_FENCE_WORDS].sort()).toEqual(['chart', ...CHART_TYPES, ...Object.keys(CHART_TYPE_ALIASES)].sort())
   })
 })

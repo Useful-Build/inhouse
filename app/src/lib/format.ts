@@ -7,6 +7,7 @@
 import type { ClockTime, Instant, Money, Prose } from '../../shared/contract/common'
 import { isValidTimeZone, timeZonePickerOptions } from '../../shared/contract/settings-table'
 import { currencyDigits } from '../../shared/currency-digits'
+import type { ChartUnit } from '../../shared/chart-block'
 
 export interface Display {
   /** An IANA time zone ("America/New_York"): the calendar day and time of day an instant shows as. */
@@ -222,6 +223,15 @@ export const fmtMoney = (m: Money, d: Display, o: MoneyOptions = {}): string => 
   const whole = m.minor % 10 ** digits === 0
   const frac = o.cents === 'always' || !whole ? digits : 0
   return nf(d.locale, { style: 'currency', currency: m.currency, minimumFractionDigits: frac, maximumFractionDigits: frac, useGrouping: o.grouping ?? true }).format(majorOf(m))
+}
+/**
+ * A chart's value as its axis, tooltip, labels and table show it: money in its currency ("$1,190", "$12.50"), a share
+ * ("12.5%") or a number ("1,314", "3.14"). A unit word ("orders") isn't repeated on every value: the title says it.
+ */
+export const fmtChartValue = (n: number, unit: ChartUnit | undefined, d: Display): string => {
+  if (unit?.kind === 'currency') return fmtMoney(moneyOf(n, unit.code), d)
+  const text = nf(d.locale, { maximumFractionDigits: 2 }).format(n)
+  return unit?.kind === 'percent' ? `${text}%` : text
 }
 /** An amount on the Usage page, from a figure in the major unit (the page's sums and averages are in dollars): cents always show ("$182.43"). */
 export const fmtUsageMoney = (major: number, currency: string, d: Display): string => fmtMoney(moneyOf(major, currency), d, { cents: 'always' })

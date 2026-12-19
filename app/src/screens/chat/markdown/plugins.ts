@@ -1,6 +1,7 @@
 // The small remark and rehype steps around Streamdown's own: what the old renderer did that GFM does not.
 // Structural types only (the trees are mdast and hast): no unified or unist import, none is a direct dependency.
 
+import { CHART_FENCE_WORDS } from '../../../../shared/chart-block'
 import { asRead, DIAGRAM_LANGUAGE, linkTarget, textOf, toolLinkTarget } from './policy'
 
 interface Node { type: string; value?: string; children?: Node[]; tagName?: string; properties?: Record<string, unknown>; align?: (string | null)[] }
@@ -99,7 +100,7 @@ function languageOf(pre: Node): string {
 /**
  * Numbers the code blocks and tables of the text in order (`dataMdN`), so each region and Copy button has its own name.
  * A diagram (a mermaid fence) has its own count, so "Diagram 1" does not take a code block's number; it goes on from the
- * diagrams of the chat's earlier texts (`diagramsBefore`). The last `pre` is
+ * diagrams of the chat's earlier texts (`diagramsBefore`); a chart block takes none. The last `pre` is
  * marked (`dataMdLast`): while an answer streams, it is the only one that can still be open.
  */
 export function rehypeNumberBlocks({ diagramsBefore = 0 }: { diagramsBefore?: number } = {}) {
@@ -108,7 +109,9 @@ export function rehypeNumberBlocks({ diagramsBefore = 0 }: { diagramsBefore?: nu
     let last: Node | undefined
     const walk = (node: Node) => {
       if (node.type === 'element' && (node.tagName === 'pre' || node.tagName === 'table')) {
-        const n = node.tagName === 'table' ? ++table : languageOf(node) === DIAGRAM_LANGUAGE ? ++diagram : ++code
+        const lang = node.tagName === 'pre' ? languageOf(node) : ''
+        // A chart card is named by its title, so it takes no code block's number.
+        const n = node.tagName === 'table' ? ++table : lang === DIAGRAM_LANGUAGE ? ++diagram : CHART_FENCE_WORDS.has(lang.toLowerCase()) ? 0 : ++code
         node.properties = { ...node.properties, dataMdN: n }
         if (node.tagName === 'pre') last = node
       }
