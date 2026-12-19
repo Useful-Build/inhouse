@@ -707,8 +707,9 @@
   grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;
   &[data-card-fold='folded'] { grid-template-rows: 0fr; opacity: 0; }
 }
-/* The kicker rolls: the old words go up and out as the new come up from below, one of three by phase. */
-[data-kicker-roll] { display: inline-grid; grid-template-columns: minmax(0, 1fr); height: 18px; overflow: hidden; }
+/* The kicker rolls: the old words go up and out as the new come up from below, one of three by phase. The words waiting
+ * above and below are hidden by a clip path, not overflow: they paint nowhere and leave no overflow to scroll. */
+[data-kicker-roll] { display: inline-grid; grid-template-columns: minmax(0, 1fr); height: 18px; clip-path: inset(0); }
 [data-kicker-word] {
   grid-area: 1 / 1; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateY(100%); opacity: 0;
   transition: transform .42s var(--app-spring), opacity .2s ease, color .3s ease;
