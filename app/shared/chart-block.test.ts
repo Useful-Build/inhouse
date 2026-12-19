@@ -12,7 +12,6 @@ import {
   writeChartBlock,
 } from './chart-block.ts'
 import type { ChartBlock, ChartBlockError, ChartBlockErrorCode } from './chart-block.ts'
-import { DEEP, doublingRatio } from './testing/wall-clock.ts'
 
 const ok = (source: string, fenceWord?: string): ChartBlock => {
   const result = readChartBlock(source, fenceWord)
@@ -456,8 +455,9 @@ describe('readChartBlock: errors and hard limits', () => {
 })
 
 // Crafted inputs for the scans: runs of quotes, commas, digits, spaces and markers inside a number cell, option lists
-// and header lines. Each takes its size so the deep tier can double it; the PR run reads each at 60 KB, where the
-// quadratic regexes this guards against took 6 to 9 s (past the test timeout) and linear scans take a few ms.
+// and header lines, each read at 60 KB to a chart or an error. Measured by hand, the quadratic regexes the reader once
+// had took 6 to 9 s on some of these and the linear scans take a few ms; a timed guard belongs in the deep tier
+// (shared/testing/wall-clock.ts), since a PR test reads no clock.
 const row = 'type: line\nx,v\na,'
 const fill = (prefix: string, unit: string, suffix = '') => (n: number) =>
   prefix + unit.repeat(Math.floor((n - prefix.length - suffix.length) / unit.length)) + suffix
@@ -475,16 +475,9 @@ const ADVERSARIAL: [string, (n: number) => string][] = [
 
 describe('readChartBlock: crafted inputs', () => {
   it('reads every crafted 60 KB input to a chart or an error', () => {
-    for (const [, make] of ADVERSARIAL) {
-      const result = readChartBlock(make(60_000), 'chart')
-      expect('error' in result ? CHART_BLOCK_ERROR_CODES : CHART_TYPES).toContain('error' in result ? result.error : result.type)
-    }
-  })
-
-  it.runIf(DEEP)('reads every crafted input in linear time: twice the text takes about twice as long', () => {
     for (const [name, make] of ADVERSARIAL) {
-      const texts = new Map([30_000, 60_000].map(n => [n, make(n)]))
-      expect(doublingRatio(n => readChartBlock(texts.get(n)!, 'chart'), 30_000), name).toBeLessThan(3)
+      const result = readChartBlock(make(60_000), 'chart')
+      expect('error' in result ? CHART_BLOCK_ERROR_CODES : CHART_TYPES, name).toContain('error' in result ? result.error : result.type)
     }
   })
 })

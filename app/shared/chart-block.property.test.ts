@@ -15,8 +15,11 @@ import {
 } from './chart-block.ts'
 import type { ChartBlock, ChartType, ChartUnit, ChartXKind, ColorName } from './chart-block.ts'
 
-// eslint-disable-next-line no-control-regex -- the oracle looks for control characters
-const CONTROL = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u2028\u2029]/
+/** A character no accepted text may hold: C0 (tab aside, line feed included), DEL, C1 and the Unicode line separators. */
+const hasControl = (text: string): boolean => [...text].some(ch => {
+  const code = ch.codePointAt(0)!
+  return (code < 0x20 && code !== 0x09) || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029
+})
 // Lone surrogates, a BOM, quotes, commas, colons, equals signs, markup and a tab: every character the CSV, the option
 // lists and the header-line rule treat specially, plus what an HTML or Markdown decoder would change.
 const ALPHABET = [...'abXY_ 012-,.:;=/"\'!?&*[]()<>#%$€é😀\t', '\uD800', '\uDC00', '\uFEFF', '\u00A0', '\u202F', '&amp;', '**']
@@ -163,7 +166,7 @@ function checkAccepted(block: ChartBlock): void {
   expect(block.rows.length).toBeLessThanOrEqual(block.type === 'pie' ? CHART_MAX_PIE_SLICES : CHART_MAX_ROWS)
   for (const label of [block.xColumn, ...block.columns, ...block.rows.map(row => row.x)]) {
     expect(charCount(label)).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
-    expect(label).not.toMatch(CONTROL)
+    expect(hasControl(label)).toBe(false)
     expect(label).toBe(label.trim())
   }
   for (const column of block.columns) {
@@ -191,7 +194,7 @@ function checkAccepted(block: ChartBlock): void {
     if (text === undefined) continue
     expect(text).not.toBe('')
     expect(charCount(text)).toBeLessThanOrEqual(CHART_MAX_TEXT_LENGTH)
-    expect(text).not.toMatch(CONTROL)
+    expect(hasControl(text)).toBe(false)
   }
   if (block.unit?.kind === 'word') expect(charCount(block.unit.word)).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
 }

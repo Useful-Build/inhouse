@@ -95,11 +95,16 @@ const toChartType = (word: string): ChartType | null => TYPE_WORDS.get(word.trim
 const fail = (error: ChartBlockErrorCode, detail: string): ChartBlockError => ({ error, detail })
 
 /**
- * C0 except tab and line feed, DEL, C1, and the Unicode line and paragraph separators: refused anywhere in the source
- * once line endings are normalized, so every label is one line of plain text.
+ * The first character refused anywhere in the source once line endings are normalized, or -1: C0 except tab and line
+ * feed, DEL, C1, and the Unicode line and paragraph separators, so every label is one line of plain text.
  */
-// eslint-disable-next-line no-control-regex -- the refusal list is control characters by design
-const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029]/
+function controlIndex(text: string): number {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if ((code < 0x20 && code !== 0x09 && code !== 0x0a) || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) return i
+  }
+  return -1
+}
 const HEADER_KEY = /^[A-Za-z][A-Za-z0-9_-]*$/
 const UNIT_WORD = /^\p{L}[\p{L}\p{N}_-]*$/u
 const ISO_CODE = /^[A-Za-z]{3}$/
@@ -435,10 +440,10 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
     return fail('too_large', 'The chart block is larger than 64 KiB; chart fewer rows or split it into two charts.')
   }
   const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const control = CONTROL.exec(text)
-  if (control) {
-    const line = text.slice(0, control.index).split('\n').length
-    const code = control[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')
+  const control = controlIndex(text)
+  if (control >= 0) {
+    const line = text.slice(0, control).split('\n').length
+    const code = text.charCodeAt(control).toString(16).toUpperCase().padStart(4, '0')
     return fail('bad_text', `Line ${line} has a control character (U+${code}); remove it.`)
   }
   if (text.trim() === '') return fail('empty', 'The chart block is empty.')
