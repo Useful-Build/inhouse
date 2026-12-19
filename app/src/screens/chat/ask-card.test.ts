@@ -7,7 +7,7 @@
 // line reads as a list instead of a sentence, an answer shows with no caption, or a connection's logo key loses its `mcp:`.
 import { describe, expect, it } from 'vitest'
 import type { ActionCard, ActionState } from '../../agent/types'
-import { CHECK_EACH_KEY, buttonsOf, captionOf, kickerOf, logoKeyOf, metaOf, outcomeOf, riskLine } from './ask-card'
+import { CHECK_EACH_KEY, buttonsOf, captionOf, kickerOf, logoKeyOf, metaOf, outcomeOf, phaseOf, riskLine } from './ask-card'
 
 const sentBatch = (failedCount?: number, result = 'Sent. 9 of 12 went out') => ({
   state: 'sent', approverKind: 'person', result,
@@ -124,5 +124,12 @@ describe('logoKeyOf', () => {
   it('is a built-in\'s key before the colon, and a connection\'s whole id', () => {
     expect(logoKeyOf('shopify:northline-outdoor')).toBe('shopify')
     expect(logoKeyOf('mcp:larkdesk')).toBe('mcp:larkdesk')
+  })
+})
+
+describe('phaseOf', () => {
+  it('waits only while waiting, goes out while approved or sending, and is done in every other state', () => {
+    const all: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
+    expect(all.map(state => phaseOf({ state }))).toEqual(['wait', 'going', 'going', 'done', 'done', 'done', 'done', 'done', 'done', 'done'])
   })
 })

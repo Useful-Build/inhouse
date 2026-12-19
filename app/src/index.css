@@ -682,9 +682,38 @@
   grid-area: 1 / 1; opacity: 0; filter: blur(3px); transform: translateY(2px); transition: opacity .1s ease, filter .12s ease, transform .12s ease;
   &[data-on] { opacity: 1; filter: none; transform: none; transition: opacity .2s ease 60ms, filter .24s ease 60ms, transform .24s var(--ease-out) 60ms; }
 }
+/* The card itself (screens/chat/AskCard.tsx), keyed on `data-phase`, `data-out`, `data-struck` and `data-sent`: the hairline
+ * fills while the card goes out (slowing, never finishing by itself), completes and fades once it's done; the title of a
+ * No is struck through; what it asked steps back after the outcome; the answers fold away. */
+[data-card-line] > span {
+  position: absolute; inset: 0; background: var(--brand); transform: scaleX(0); transform-origin: left;
+  transition: transform .2s var(--ease-out), opacity .3s ease;
+  [data-phase='going'] & { transform: scaleX(.85); transition: transform 8s cubic-bezier(.1, .7, .2, 1); }
+  [data-phase='done'] & { transform: scaleX(1); opacity: 0; transition: transform .24s var(--ease-out), opacity .4s ease .5s; }
+  [data-sent] & { background: var(--app-success); }
+  [data-phase='gone'] & { opacity: 0; transition: none; }
+}
+[data-card-strike] {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size .56s var(--app-ease-in-out-strong), color .3s ease;
+  [data-struck] & { background-size: 100% 2px; color: var(--muted-foreground); }
+}
+[data-action-card] :is([data-card-rows], [data-card-detail], [data-card-more], [data-card-risk], [data-card-says], [data-card-unreviewed], [data-card-routine]) {
+  transition: opacity .3s ease;
+  [data-out] & { opacity: .6; }
+}
+[data-card-fold] {
+  grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;
+  &[data-card-fold='folded'] { grid-template-rows: 0fr; opacity: 0; }
+}
+/* A card before its first read: quiet bars that pulse where its words will come. */
+@utility card-skeleton { display: block; border-radius: var(--radius-sm); background: var(--fill); animation: card-skeleton 1.4s ease-in-out infinite; }
+@keyframes card-skeleton { 50% { opacity: .55; } }
+/* Reduced motion: every change is near instant and nothing pulses; the words carry every state. */
 @media (prefers-reduced-motion: reduce) {
-  :is([data-answer], [data-answer-tint], [data-answer-stem], [data-answer-head], [data-answer-captions], [data-caption-line]) {
-    transition-duration: 1ms !important; transition-delay: 0s !important;
+  :is([data-answer], [data-answer-tint], [data-answer-stem], [data-answer-head], [data-answer-captions], [data-caption-line],
+    [data-action-card], [data-action-card] *) {
+    transition-duration: 1ms !important; transition-delay: 0s !important; animation: none !important;
   }
 }
 
