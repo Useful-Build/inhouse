@@ -219,6 +219,8 @@ Library: the agent deletes Library files, on the person's Delete
             type and size, as the Library lists them when the card is made). Every id must be a live Library file then
             (a deleted or superseded file, a chat's attachment or an unknown id: no card, the ids named, nothing
             deleted). Only Delete or Keep answers the card (no own words, no other option), and only its own person can.
+            When its buttons leave as the card settles, a keyboard that was on one of them moves to the card's heading
+            (never the page), and a keyboard elsewhere stays put.
             Delete removes exactly the card's files, all or none, as that person, through the Library's own soft delete
             (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
             deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
@@ -238,7 +240,8 @@ Library: the agent deletes Library files, on the person's Delete
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
-            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered),
+            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered, the
+            keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
   Gaps:     the Library page has no view of deleted files (the API lists them, `deleted=1`): Undo is offered only on
