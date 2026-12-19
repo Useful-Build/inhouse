@@ -750,8 +750,8 @@
   transition: translate var(--app-today-lift) var(--app-composer-ease), scale var(--app-today-lift) var(--app-composer-ease), margin var(--app-today-lift) var(--app-composer-ease);
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
-/* The open composer lifts the switch and the panel together, but never past the room above the switch: fit.ts caps
- * --today-lift-room to that room, so a fitted ring or a scrolling panel keeps the switch visible. */
+/* The open composer lifts the switch and the panel together; fit.ts caps a scrolling panel's lift to the room above the
+ * switch (--today-lift-room) so the switch stays visible. */
 [data-today-lift] {
   --today-lift-request: 0px;
   translate: 0 max(var(--today-lift-request), var(--today-lift-room, var(--today-lift-request)));
@@ -763,7 +763,7 @@
  * composer composes its own 0.94 lift on top. */
 [data-today-ring] {
   scale: calc(var(--today-scale, 1) * var(--today-lift-scale, 1));
-  margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px));
+  margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px) + var(--today-fit-room, 0px));
 }
 [data-today-ring][data-composing] {
   --today-lift-scale: .94;

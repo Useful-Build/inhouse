@@ -40,10 +40,12 @@ export function fitScale({ avail, natural, fixed, min = TODAY_SCALE_MIN }: FitSc
 }
 
 /**
- * Fits the ring to `[data-today-middle]` with one ResizeObserver, writing `--today-scale` and the ring wrapper's natural
- * height (`--today-fit-height`) straight on the frame. The scale is rounded down to 0.005 at the source, and the
- * wrapper's negative margin reads the same variable, so a resize never re-renders React and never feeds back through
- * the observer (the middle's own box doesn't change with the margin).
+ * Fits the ring to `[data-today-middle]` with one ResizeObserver, writing `--today-scale`, the ring wrapper's natural
+ * height (`--today-fit-height`) and, at its floor, the room its margin gives back (`--today-fit-room`) straight on the
+ * frame. The scale is rounded down to 0.005 at the source, and the wrapper's negative margin reads the same variables,
+ * so a resize never re-renders React and never feeds back through the observer (the middle's own box doesn't change with
+ * the margin). Lists and scenes don't scale: the hook also caps their composer lift to the room above the switch, so
+ * their panel can scroll while the switch stays visible.
  */
 export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
   const frame = useRef<HTMLDivElement>(null)
@@ -55,49 +57,46 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const ring = middle.querySelector<HTMLElement>('[data-today-ring]')
       const inner = middle.firstElementChild instanceof HTMLElement ? middle.firstElementChild : null
       if (!inner) return
-      const lift = middle.querySelector<HTMLElement>('[data-today-lift]')
-      const switchEl = middle.querySelector<HTMLElement>('[data-today-switch]')
-      const middleRect = middle.getBoundingClientRect()
-      const innerRect = inner.getBoundingClientRect()
-      // The lift's own translate moves its rects; subtracting it leaves the layout offsets used to cap the lift.
-      const applied = lift ? translateY(lift) : 0
-      const liftTop = lift ? lift.getBoundingClientRect().top - applied : innerRect.top
-      const switchTop = switchEl ? switchEl.getBoundingClientRect().top - applied : liftTop
-      const switchOffset = switchTop - innerRect.top
-      const prev = lift?.previousElementSibling
-      const floorOffset = prev instanceof HTMLElement ? Math.max(0, prev.getBoundingClientRect().bottom - innerRect.top) : 0
-
       const css = getComputedStyle(middle)
       const padTop = parseFloat(css.paddingTop)
       const padBottom = parseFloat(css.paddingBottom)
       if (!Number.isFinite(padTop) || !Number.isFinite(padBottom)) throw new Error('Today fit: the middle needs pixel padding.')
+      const middleRect = middle.getBoundingClientRect()
       // Fractional boxes here: rounding to whole pixels could make a scale just above a 0.005 step overflow.
       const avail = Math.min(middle.clientHeight, middleRect.height) - padTop - padBottom
       if (!(avail > 0)) return
 
-      const clear = () => {
-        el.style.removeProperty('--today-scale')
-        el.style.removeProperty('--today-fit-height')
-        el.style.removeProperty('--today-lift-room')
-      }
       if (!ring) {
         el.style.removeProperty('--today-scale')
         el.style.removeProperty('--today-fit-height')
-        if (!lift) { el.style.removeProperty('--today-lift-room'); return }
-        if (!composing) { el.style.removeProperty('--today-lift-room'); return }
+        el.style.removeProperty('--today-fit-room')
+        const lift = middle.querySelector<HTMLElement>('[data-today-lift]')
+        const switchEl = middle.querySelector<HTMLElement>('[data-today-switch]')
+        if (!lift || !composing) { el.style.removeProperty('--today-lift-room'); return }
+        const applied = translateY(lift)
+        const switchTop = switchEl ? switchEl.getBoundingClientRect().top - applied : lift.getBoundingClientRect().top - applied
+        const prev = lift.previousElementSibling
         const floor = Math.max(middleRect.top, prev instanceof HTMLElement ? prev.getBoundingClientRect().bottom : -Infinity)
         const allowed = Math.max(0, switchTop - floor)
         el.style.setProperty('--today-lift-room', `${-allowed}px`)
         return
       }
+
+      el.style.removeProperty('--today-lift-room')
       // jsdom has no layout; in a browser the stage has its fixed height from the first layout.
       const scalable = ring.offsetHeight
-      if (scalable <= 0) { clear(); return }
+      if (scalable <= 0) {
+        el.style.removeProperty('--today-scale')
+        el.style.removeProperty('--today-fit-height')
+        el.style.removeProperty('--today-fit-room')
+        return
+      }
       // The wrapper's transform doesn't change inner's own box; its margin-bottom is the room the current scale frees.
       const margin = parseFloat(getComputedStyle(ring).marginBottom)
       if (!Number.isFinite(margin)) throw new Error('Today fit: the ring wrapper needs a pixel margin-bottom.')
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
       if (!Number.isFinite(rem)) throw new Error('Today fit: the root needs a pixel font size.')
+      const innerRect = inner.getBoundingClientRect()
       const hint = middle.querySelector<HTMLElement>('[data-ring-hint]')
       const hintNow = hint?.getBoundingClientRect().height ?? 0
       const hintSettled = hint ? (composing ? 0 : HINT_REM * rem) : 0
@@ -107,26 +106,20 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const liftScale = composing ? LIFT_SCALE : 1
       const fixed = natural - scalable + (composing ? -LIFT_MARGIN_REM * rem : 0)
       const min = TODAY_SCALE_MIN / liftScale
-      const { scale: fit } = fitScale({ avail, natural: fixed + scalable, fixed, min })
-      // With the switch pinned at the middle's top edge, the ring must also fit visually inside the middle. Its lift
-      // can only move up by the room above the switch, so a fitted scale that would push the ring's bottom past the
-      // composer stops at the visual bound instead.
-      const ringOffset = ring.getBoundingClientRect().top - applied - innerRect.top
-      const visualBase = ringOffset - switchOffset + floorOffset
-      const visualScale = (middleRect.height - visualBase) / (scalable * liftScale)
-      const bounded = Number.isFinite(visualScale) ? Math.max(min, Math.min(fit, visualScale)) : fit
-      const rounded = Math.max(min, Math.min(1, Math.floor((bounded + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
+      const { scale } = fitScale({ avail, natural: fixed + scalable, fixed, min })
+      const rounded = Math.max(min, Math.min(1, Math.floor((scale + 1e-9) / TODAY_SCALE_STEP) * TODAY_SCALE_STEP))
       const nextScale = String(rounded)
       const nextHeight = `${scalable}px`
       if (el.style.getPropertyValue('--today-fit-height') !== nextHeight) el.style.setProperty('--today-fit-height', nextHeight)
       if (el.style.getPropertyValue('--today-scale') !== nextScale) el.style.setProperty('--today-scale', nextScale)
-      if (!lift) return
-      if (!composing) { el.style.removeProperty('--today-lift-room'); return }
-      const flow = fixed + scalable * rounded
-      const autoTop = Math.max(0, (avail - flow) / 2)
-      const floor = prev instanceof HTMLElement ? floorOffset : -Infinity
-      const allowed = Math.max(0, prev instanceof HTMLElement ? switchOffset - floor : autoTop + switchOffset)
-      el.style.setProperty('--today-lift-room', `${-allowed}px`)
+      // At the floor the readable ring can still be a few pixels taller than the room; the comma-free negative margin
+      // absorbs the overhang from the open lift, so nothing scrolls under the dock while the scale holds.
+      const overflow = fixed + scalable * rounded - avail
+      const nextRoom = overflow > 0 && composing ? `${-overflow}px` : ''
+      if (el.style.getPropertyValue('--today-fit-room') !== nextRoom) {
+        if (nextRoom) el.style.setProperty('--today-fit-room', nextRoom)
+        else el.style.removeProperty('--today-fit-room')
+      }
     }
     measure()
     const observer = new ResizeObserver(measure)

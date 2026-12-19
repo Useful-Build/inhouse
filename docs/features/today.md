@@ -40,10 +40,10 @@ Today: the page frame and header (Today and New Task redesign)
             and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
             while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
-            combined scale at or above 0.76, and the lift is capped to the room above the switch so the switch stays visible
-            and nothing scrolls under the dock (1280 x 720 open fits at the floor); handled lists and scenes keep their
+            combined scale at or above 0.76, and nothing scrolls under the dock (1280 x 720 open fits at the floor with its
+            margin giving back the last few pixels); handled lists and scenes keep their
             readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
-            visible and the composer stays at the foot. The composer is docked at the foot in every state (cards, scenes, loading,
+            visible and the composer stays at the foot, their composer lift capped to the room above the switch. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -127,10 +127,10 @@ Today: the ring of cards (Today and New Task redesign)
             doesn't ride along. The hint line (`aria-live="polite"`) reads "N of M. Drag to spin, or use the arrow
             keys.", and the Undo line after a set-aside ("Today: To do and Handled today"). Setting the last card aside
             hands over to the day's list with the composer in place.
-            While the composer is open the switch and the ring lift together (translateY -14px capped to the room above
-            the switch, the ring at scale .94 from its top, 0.45s) and the hint folds away, so nothing overlaps at
-            1440 x 900 and the gap between the switch and the cards never changes; the switch and a list or scene lift
-            together by -12px, the scene at scale .96. With reduced motion nothing
+            While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
+            from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
+            and the cards never changes; the switch and a list or scene lift together by -12px (capped to the room above
+            the switch), the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
