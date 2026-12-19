@@ -205,6 +205,19 @@ const inputsText = (n: number): string => `${fmtCount(n, display())} ${n === 1 ?
 const GONE_KICKER = 'No longer there'
 const GONE_TEXT = "This isn't there any more."
 
+/** How long the going line stays to lift away once the outcome arrives: its 340ms rise, and the outcome's first words. */
+const LEAVE_MS = 600
+
+/** A sentence as inline words with their spaces, each its own span, so it can arrive word by word and still read whole. */
+function Words({ text, on, past }: { text: string | null; on: boolean; past?: boolean }) {
+  if (!text) return null
+  return (
+    <span data-outcome-line data-on={on || undefined} data-past={past || undefined} aria-hidden={on ? undefined : true}>
+      {text.split(' ').map((w, i, all) => <span key={i} data-word>{i < all.length - 1 ? `${w} ` : w}</span>)}
+    </span>
+  )
+}
+
 /** How long the answers take to fold away (index.css `[data-card-fold]`), after which they leave the card. */
 const FOLD_MS = 520
 
@@ -405,6 +418,21 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     return () => clearTimeout(t)
   }, [growing, load, polls])
 
+  // The going line ("It's going out now.") lifts away as the outcome's words arrive in its place, then leaves the card:
+  // it never reads on beside the outcome.
+  const phaseNow = card === null ? null : gone ? 'gone' : phaseOf(card)
+  const [phaseSeen, setPhaseSeen] = useState(phaseNow)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  if (phaseSeen !== phaseNow) {
+    setPhaseSeen(phaseNow)
+    setLeaving(card !== null && phaseSeen === 'going' && phaseNow === 'done' ? outcomeOf({ ...card, state: 'approved' }, whose) : null)
+  }
+  useEffect(() => {
+    if (leaving === null) return
+    const t = setTimeout(() => setLeaving(null), LEAVE_MS)
+    return () => clearTimeout(t)
+  }, [leaving])
+
   // A card that came to need a check has its own answers: an earlier press's answers never come back after it settles.
   if (card?.state === NEEDS_CHECK && pressed !== null && !busy) setPressed(null)
   // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
@@ -540,7 +568,13 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     card, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
   } : null
   const meta = metaOf(card, whose)
-  const kicker = gone ? GONE_KICKER : meta.kicker
+  // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
+  const kickers = [
+    phase === 'wait' ? meta.kicker : metaOf({ ...(pressed?.card ?? card), state: 'waiting' }, whose).kicker,
+    phase === 'going' && !gone ? meta.kicker : 'Approved',
+    gone ? GONE_KICKER : phase === 'done' ? meta.kicker : '',
+  ]
+  const kickerAt = gone || phase === 'done' ? 2 : phase === 'going' ? 1 : 0
   const tone = gone ? 'mute' : kickerTone(card)
   const title = cardTitle(card)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
@@ -577,7 +611,15 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
         <CardLogo accountId={card.tool.accountId} />
         <span className="mr-1 font-medium whitespace-nowrap text-foreground-2" data-card-tool>{meta.tool}</span>
-        <span className={cn('min-w-0 truncate', KICKER_TONE[tone])} data-card-kicker>{kicker}</span>
+        {/* The kicker rolls: what it waited for, then that it goes out, then where it got to, each up from below. */}
+        <span className="min-w-0" data-kicker-roll>
+          {kickers.map((k, i) => (
+            <span key={i} data-kicker-word data-on={i === kickerAt || undefined} data-past={i < kickerAt || undefined}
+              aria-hidden={i === kickerAt ? undefined : true} {...(i === kickerAt ? { 'data-card-kicker': '' } : {})} className={cn(i === 2 && KICKER_TONE[tone])}>
+              {k}
+            </span>
+          ))}
+        </span>
         {/* Timed on the server's clock as it answered the read: a device's wrong clock never puts an ask in the future. */}
         <span className="ml-auto pl-2.5 text-approval-small whitespace-nowrap tabular-nums" data-card-time>{fmtAskedAgo(card.askedAt, card.serverNow, display())}</span>
         {onOpenChat && card.chatId && (
@@ -650,7 +692,11 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       {risk && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
       {waitingLapse && <p className="m-0 mt-2.5 text-sm leading-normal text-warning-text">{card.lapsed}</p>}
       {gone && <p className="m-0 mt-2 text-approval-row text-foreground-3">{GONE_TEXT}</p>}
-      <p aria-live="polite" className={cn('m-0 text-base font-medium text-foreground', outcome && 'mt-3')} data-card-outcome>{outcome}</p>
+      {/* Animated word by word, the words still read as one sentence: inline spans with their spaces, in one live line. */}
+      <p aria-live="polite" className={cn('m-0 grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
+        <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going'} past={phase !== 'going'} />
+        <Words text={phase === 'going' ? null : outcome} on />
+      </p>
       {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mt-2 text-sm leading-normal text-foreground-3" data-left-over>{`${moreArrivedText(leftOver)} They're in Approvals.`}</p>}
       {/* Read again and failed: said where its answers were, with Try again (they'd act on a card it couldn't check). */}
       {failed !== null ? (

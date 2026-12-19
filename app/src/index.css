@@ -707,6 +707,27 @@
   grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;
   &[data-card-fold='folded'] { grid-template-rows: 0fr; opacity: 0; }
 }
+/* The kicker rolls: the old words go up and out as the new come up from below, one of three by phase. The words waiting
+ * above and below are hidden by a clip path, not overflow: they paint nowhere and leave no overflow to scroll. */
+[data-kicker-roll] { display: inline-grid; grid-template-columns: minmax(0, 1fr); height: 18px; clip-path: inset(0); }
+[data-kicker-word] {
+  grid-area: 1 / 1; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateY(100%); opacity: 0;
+  transition: transform .42s var(--app-spring), opacity .2s ease, color .3s ease;
+  &[data-on] { transform: none; opacity: 1; }
+  &[data-past] { transform: translateY(-100%); opacity: 0; }
+}
+/* The outcome, word by word: each rises 6px out of a 4px blur, 22ms apart, 80ms in; the going line lifts away as the
+ * outcome's words arrive in its place. */
+[data-outcome-line] { grid-area: 1 / 1; }
+[data-word] {
+  --word: 0; display: inline-block; white-space: pre; transform: translateY(6px); opacity: 0; filter: blur(4px);
+  transition: transform .34s var(--ease-out), opacity .26s ease, filter .3s ease; transition-delay: calc(var(--word) * 22ms);
+  [data-outcome-line][data-on] > & { transform: none; opacity: 1; filter: none; transition-delay: calc(80ms + var(--word) * 22ms); }
+  [data-outcome-line][data-past] > & { transform: translateY(-6px); transition-delay: 0s; }
+}
+[data-word]:nth-child(2) { --word: 1; } [data-word]:nth-child(3) { --word: 2; } [data-word]:nth-child(4) { --word: 3; } [data-word]:nth-child(5) { --word: 4; }
+[data-word]:nth-child(6) { --word: 5; } [data-word]:nth-child(7) { --word: 6; } [data-word]:nth-child(8) { --word: 7; } [data-word]:nth-child(9) { --word: 8; }
+[data-word]:nth-child(10) { --word: 9; } [data-word]:nth-child(11) { --word: 10; } [data-word]:nth-child(12) { --word: 11; } [data-word]:nth-child(n + 13) { --word: 12; }
 /* A card before its first read: quiet bars that pulse where its words will come. */
 @utility card-skeleton { display: block; border-radius: var(--radius-sm); background: var(--fill); animation: card-skeleton 1.4s ease-in-out infinite; }
 @keyframes card-skeleton { 50% { opacity: .55; } }

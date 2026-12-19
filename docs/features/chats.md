@@ -1560,9 +1560,12 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             pressed here stays drawn and disabled, its arrow out, while the card goes out, and a card read cold as going
             out draws none; a refusal stays in view after the fold; a failed read again stands in the answers' place
             (`[data-card-actions="failed"]`); before its first read the card is three pulsing bars and "Loading the
-            action." (`CardSkeleton`, the same in the chat's stand-in); reduced motion makes every change instant
+            action." (`CardSkeleton`, the same in the chat's stand-in); the kicker rolls between its three words by
+            phase (`[data-kicker-word]`, the shown one `[data-card-kicker]`) and the outcome arrives word by word
+            (`[data-word]` spans in one live line), the going line lifting away as it does; reduced motion makes every
+            change instant
   Covered:  src/screens/chat/AskCard.test.ts, src/screens/chat/AskCard.instant.test.ts (the pressed answer, the fold,
-            the refusal after it, the unread look), src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
+            the refusal after it, the unread look, the kicker's roll and the outcome's words), src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (an approval
             goes out at once, single and batch, and the route's `from` changes nothing), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
             e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once, Always allow, It didn't go
