@@ -98,11 +98,40 @@ describe('cardFoldOf', () => {
       noteShownAction(card('sent', 2))
       vi.advanceTimersByTime(100)
       expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+      // A newer card that stays, landing mid-beat, wins: the beat's end folds nothing.
+      noteAction(card('waiting', 3))
+      noteShownAction(card('sent', 4))
+      noteShownAction({ ...card('sent', 5), batch: { itemCount: 12, failedCount: 3 } } as ActionCard)
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS)
+      expect(cardFoldOf(part)).toBeNull()
       // Never seen open here: no beat to show, so it folds on the card's first word.
       const fresh = await load()
       vi.spyOn(fresh.agent, 'action').mockReturnValue(new Promise(() => {}))
       fresh.noteShownAction(card('denied', 3))
       expect(fresh.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a card holding its beat is not read again on a thread mount, and the same card told after the beat folds at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, noteShownAction, recheckOpenCards, SHOWN_SETTLE_MS } = await load()
+      const read = vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      noteShownAction(card('denied', 2))
+      vi.advanceTimersByTime(1000)
+      // The chat left and opened again mid-beat.
+      recheckOpenCards()
+      expect(cardFoldOf(part)).toBeNull()
+      expect(read).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1000)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+      // Its beat over and already folded, the same card told again starts no new one.
+      noteShownAction(card('denied', 2))
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
     } finally {
       vi.useRealTimers()
     }

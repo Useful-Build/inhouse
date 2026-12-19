@@ -3,7 +3,8 @@
 // truth: a chat's page carries the cards it asks for (route 24 `cards`, `seedCards`), so each is known before the thread
 // draws it; a card the page didn't carry is read once by its id (an action's card, a question's settled read, which has
 // none while it is open); and the cards the thread shows tell this what they read after that (AskCard's every newer card,
-// QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload. A question
+// QuestionCard's answer), so a card folds the moment its own read says it settled, live or after a reload (an action's card
+// that settled while shown first holds `SHOWN_SETTLE_MS`, so its last words show). A question
 // settled elsewhere is read again on its `question.updated`, and a card open when last read is read again each time a
 // thread mounts (it may have settled while no thread was listening); until that read lands it is drawn as it was last
 // read, so a thread drawn again looks as it did. Like traces.ts, readers render through `useCardFolds()`. An action's card
@@ -204,8 +205,11 @@ const folding = new Map<string, ReturnType<typeof setTimeout>>()
 export function noteShownAction(card: ActionCard): void {
   const key = keyOf('a', card.id)
   const was = known.get(key)
-  // The same settled card told again while it holds (a re-read): its beat runs on as it started.
-  if (was?.at === 'open' && folding.has(key) && was.card?.rev === card.rev) return
+  // The same settled card told again (a re-read): a beat still running runs on as it started; one already over folds now.
+  if (was?.at === 'open' && was.card?.rev === card.rev && !staysOf(card)) {
+    if (!folding.has(key)) noteAction(card)
+    return
+  }
   if (was?.at !== 'open' || staysOf(card) || card.rev < (revs.get(key) ?? 0)) {
     noteAction(card)
     return
@@ -285,7 +289,8 @@ const isFresh = (key: string): boolean => {
  * just read (a chat's page read as the thread mounts).
  */
 export function recheckOpenCards(): void {
-  for (const [key, k] of known) if (k.at === 'open' && !isFresh(key)) stale.add(key)
+  // A card holding its fold beat was just read: it folds when the beat ends, with no read again.
+  for (const [key, k] of known) if (k.at === 'open' && !isFresh(key) && !folding.has(key)) stale.add(key)
 }
 
 /** Once per thread mount, before its first render: `recheckOpenCards`. */
