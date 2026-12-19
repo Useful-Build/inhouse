@@ -5,6 +5,7 @@
 import { useContext, useEffect, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
+import { withoutJobDoneLine } from '../../../shared/job-done-line'
 import { draftView } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
@@ -91,7 +92,9 @@ export type LiveBlock = { turnId: string; block: number }
  */
 function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; toolLinks?: readonly string[]; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const liveText = useLiveBlock(live === undefined ? undefined : chat, live?.turnId, live?.block)
-  const words = live === undefined ? text : liveText ?? ''
+  // A stored answer's trailing done line is the job engine's signal, not words for the person: it is drawn
+  // without it (the stored text keeps it). Words still being written keep theirs: the turn is not final yet.
+  const words = live === undefined ? withoutJobDoneLine(text) : liveText ?? ''
   const { shown, done } = useRevealed(words, animate, chat === undefined ? undefined : { chat, id })
   // The speed marks (lib/marks.ts): the first words of a turn this tab saw running (or written live) are on screen, and its
   // last stored text is whole.

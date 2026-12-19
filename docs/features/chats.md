@@ -1587,7 +1587,11 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); the agent's history tools leave the server's
+            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            without its final done line in the chat (words still being written keep theirs until the turn is
+            final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
+            (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
+            rules); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1597,7 +1601,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
-  Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+  Covered:  shared/job-done-line.property.test.ts (only a final done line goes, never mid-text, steady),
+            src/screens/chat/parts.test.ts (a stored answer draws without the line),
+            src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
@@ -1608,8 +1614,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
-  Gaps:     the "Task complete." line shows at the end of a long job's answer (not hidden in the chat);
-            a job started from another tab while this one has the chat open and shows no job appears on the next open or
+  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 

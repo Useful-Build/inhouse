@@ -11,6 +11,7 @@ import { PDF_OPTIONS } from './pdfjs'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
+import type { PanelSource } from './download'
 import { withDeadline } from './early-read'
 import { PDF_PAGES_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
@@ -19,8 +20,8 @@ import { PreviewLoading } from '../../library/Previews'
 const WIDTH_STEP = 40
 
 /** The file as a Blob: PDF.js reads a fresh copy each time it loads (an ArrayBuffer handed to its worker is gone after). */
-async function readPdf(fileId: string): Promise<Blob> {
-  return (await panelDownload(fileId)).blob
+async function readPdf(fileId: string, _signal: AbortSignal, source: PanelSource): Promise<Blob> {
+  return (await panelDownload(fileId, source)).blob
 }
 
 /** A deck's PDF preview (route 174), as a Blob for the same reason. */
@@ -65,8 +66,8 @@ function Blank({ width, ratio }: { width: number; ratio: number }) {
   return <svg aria-hidden="true" width={width} height={Math.round(width * ratio)} className="block" />
 }
 
-export default function PdfView({ fileId, name, preview = false }: { fileId: string; name: string; preview?: boolean }) {
-  const file = useRead(fileId, preview ? readPreview : readPdf)
+export default function PdfView({ fileId, name, preview = false, source }: { fileId: string; name: string; preview?: boolean; source: PanelSource }) {
+  const file = useRead(fileId, preview ? readPreview : readPdf, source)
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
