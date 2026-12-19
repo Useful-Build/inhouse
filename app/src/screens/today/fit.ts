@@ -11,6 +11,8 @@ export const TODAY_SCALE_STEP = 0.005
 const LIFT_SCALE = 0.94
 const LIFT_MARGIN_REM = 2.125
 const HINT_REM = 2
+/** The open ring's lift (`.today-lift-ring` in index.css): the most of an overhang the lift itself hides. */
+export const LIFT_ROOM = 14
 
 export interface FitScaleInput {
   /** The middle's content height (its client height less padding). */
@@ -40,11 +42,21 @@ export function fitScale({ avail, natural, fixed, min = TODAY_SCALE_MIN }: FitSc
 }
 
 /**
+ * The room the open ring's negative margin gives back at its floor: the overhang `laid - avail`, at most `cap` (the
+ * lift's own room, which carries the ring up by as much). A taller overhang, as a long draft grows the composer, stays
+ * in the middle's scroll height, so the front card's actions scroll into view instead of being cut under the dock.
+ */
+export function fitRoom(laid: number, avail: number, composing: boolean, cap = LIFT_ROOM): number {
+  return composing ? Math.min(Math.max(laid - avail, 0), cap) : 0
+}
+
+/**
  * Fits the ring to `[data-today-middle]` with one ResizeObserver, writing `--today-scale`, the ring wrapper's natural
  * height (`--today-fit-height`) and, at its floor, the room its margin gives back (`--today-fit-room`) straight on the
  * frame. The scale is rounded down to 0.005 at the source, and the wrapper's negative margin reads the same variables,
  * so a resize never re-renders React and never feeds back through the observer (the middle's own box doesn't change with
- * the margin). Lists and scenes don't scale: the hook also caps their composer lift to the room above the switch, so
+ * the margin). While composing, a middle that overflows is kept scrolled to its end, so the front card's actions stay
+ * above a composer a long draft has grown. Lists and scenes don't scale: the hook also caps their composer lift to the room above the switch, so
  * their panel can scroll while the switch stays visible.
  */
 export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
@@ -112,14 +124,17 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const nextHeight = `${scalable}px`
       if (el.style.getPropertyValue('--today-fit-height') !== nextHeight) el.style.setProperty('--today-fit-height', nextHeight)
       if (el.style.getPropertyValue('--today-scale') !== nextScale) el.style.setProperty('--today-scale', nextScale)
-      // At the floor the readable ring can still be a few pixels taller than the room; the comma-free negative margin
-      // absorbs the overhang from the open lift, so nothing scrolls under the dock while the scale holds.
-      const overflow = fixed + scalable * rounded - avail
-      const nextRoom = overflow > 0 && composing ? `${-overflow}px` : ''
+      // At the floor the open ring can still be a few pixels taller than the room; the negative margin absorbs up to
+      // the lift's own room, so nothing scrolls under the dock for those, and a taller overhang scrolls the middle.
+      const room = fitRoom(fixed + scalable * rounded, avail, composing)
+      const nextRoom = room > 0 ? `${-room}px` : ''
       if (el.style.getPropertyValue('--today-fit-room') !== nextRoom) {
         if (nextRoom) el.style.setProperty('--today-fit-room', nextRoom)
         else el.style.removeProperty('--today-fit-room')
       }
+      // A long draft can grow the composer past what even the floor needs: keep the front card's actions in view above
+      // it. Only a resize runs this, so a scroll back up while composing stays until the next line grows the box.
+      if (composing && middle.scrollHeight > middle.clientHeight) middle.scrollTop = middle.scrollHeight - middle.clientHeight
     }
     measure()
     const observer = new ResizeObserver(measure)

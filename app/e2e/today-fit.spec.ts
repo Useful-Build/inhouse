@@ -7,6 +7,7 @@
 //  - drag or the pointer tilt stopped tracking the pointer once the ring was scaled down;
 //  - the open composer didn't compose its 0.94 lift with the fit scale or the dock fell under the open box;
 //  - opening the composer ate the gap between the switch and the front card;
+//  - a long draft grew the composer over the front card's actions, cutting them with nothing to scroll;
 //  - the handled list touched the switch, kept a fit scale, or the composer left the foot;
 //  - the header's date or right side sat more than 44px from main's edges at 1920, or moved off centre;
 //  - the Paused pill overlapped the money, ring or band dots on any of the three window sizes.
@@ -181,6 +182,37 @@ test('Opening the composer at 1280 x 720 keeps the combined ring scale above its
   const sizes = await middle(page).evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }))
   expect(sizes.scroll, 'the middle scrolls under the dock at the 720 open floor').toBeLessThanOrEqual(sizes.client)
 })
+
+const LONG_DRAFT = Array.from({ length: 12 }, (_, i) => `Draft line ${i + 1}: which late orders should ship first?`).join('\n')
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+  const label = `${viewport.width} x ${viewport.height}`
+  test(`At ${label} a long pasted draft grows the composer and the front card's actions stay in view above it`, async ({ fx, page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await open(page, fx, 'Busy morning', viewport)
+    await expect(frontCard(page)).toBeVisible()
+    const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+    await field.click()
+    await page.evaluate(t => navigator.clipboard.writeText(t), LONG_DRAFT)
+    await page.keyboard.press('ControlOrMeta+V')
+    await expect(field).toHaveValue(LONG_DRAFT)
+    // The box reaches the field's 8-line cap: 110px open plus the field's growth.
+    await expect.poll(async () => (await box(composer(page))).height).toBeGreaterThan(240)
+    await atRest(page)
+    // The ring refits down to its floor, never below it.
+    expect((await scaleOf(page)) * 0.94).toBeGreaterThanOrEqual(MIN_SCALE - 0.001)
+    await stacked(page, `${label} with a long draft`)
+    const pill = await box(composer(page))
+    const view = await box(middle(page))
+    const actions = await box(dock(page))
+    expect(actions.y, `the actions sit above the middle's view at ${label}`).toBeGreaterThanOrEqual(view.y - 0.5)
+    expect(actions.y + actions.height, `the actions are cut by the middle at ${label}`).toBeLessThanOrEqual(view.y + view.height + 0.5)
+    expect(actions.y + actions.height, `the actions fall under the composer at ${label}`).toBeLessThanOrEqual(pill.y + 0.5)
+    const card = await box(frontCard(page))
+    expect(card.y + card.height, `the front card falls under the composer at ${label}`).toBeLessThanOrEqual(pill.y + 0.5)
+    await expect(dock(page).getByRole('button', { name: 'Ask Inhouse', exact: true })).toBeInViewport({ ratio: 1 })
+  })
+}
 
 test('Opening the composer keeps the gap between the switch and the front card', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning', { width: 1440, height: 900 })

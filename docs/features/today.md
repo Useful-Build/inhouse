@@ -41,7 +41,10 @@ Today: the page frame and header (Today and New Task redesign)
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
             while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
             combined scale at or above 0.76, and nothing scrolls under the dock (1280 x 720 open fits at the floor with its
-            margin giving back the last few pixels); handled lists and scenes keep their
+            margin giving back the last few pixels, at most the lift's 14px). As a long draft grows the composer (to its
+            8-line cap) the middle gets what's left and the ring refits down to its floor; past that the middle scrolls,
+            kept at its end while composing, so the front card's actions stay in view above the composer and nothing is
+            cut under it; handled lists and scenes keep their
             readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
             visible and the composer stays at the foot, their composer lift capped to the room above the switch. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
@@ -59,10 +62,11 @@ Today: the page frame and header (Today and New Task redesign)
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
             e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
             and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the
-            switch visible, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
+            switch visible, a 12-line pasted draft at 1440 x 900 and 1280 x 800 keeping the front card's actions in view
+            above the grown composer, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
             insets on a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
-            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
+            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale and the open margin's cap), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which

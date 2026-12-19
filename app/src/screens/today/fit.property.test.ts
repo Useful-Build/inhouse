@@ -1,11 +1,12 @@
 // Today's ring fit. Ways it could fail, written first:
 //  - the scale leaves the readable range [min, 1];
 //  - a window with room to spare still shrinks the ring;
-//  - making the window shorter makes the ring bigger, or the scale jumps instead of following the room.
+//  - making the window shorter makes the ring bigger, or the scale jumps instead of following the room;
+//  - the open ring's margin hides more overhang than its lift carries up, so a long draft cuts the actions with no scroll.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
-import { fitScale, TODAY_SCALE_MIN } from './fit'
+import { fitRoom, fitScale, LIFT_ROOM, TODAY_SCALE_MIN } from './fit'
 
 const params = { numRuns: runs('default') }
 const room = fc.record({
@@ -40,5 +41,28 @@ describe('fitScale', () => {
     expect(fitScale({ avail: 576, natural: 576, fixed: 70 })).toEqual({ scale: 1, scroll: false })
     expect(fitScale({ avail: 388, natural: 576, fixed: 70 })).toEqual({ scale: TODAY_SCALE_MIN, scroll: true })
     expect(fitScale({ avail: 550, natural: 576, fixed: 70 }).scale).toBeCloseTo((550 - 70) / (576 - 70))
+  })
+})
+
+describe('fitRoom', () => {
+  const sizes = fc.record({
+    laid: fc.double({ min: 0, max: 3000, noNaN: true }),
+    avail: fc.double({ min: 0, max: 3000, noNaN: true }),
+    composing: fc.boolean(),
+  })
+
+  test.prop([sizes], params)('gives back only an open overhang, at most the lift, and leaves the rest to scroll', ({ laid, avail, composing }) => {
+    const room = fitRoom(laid, avail, composing)
+    expect(room).toBeGreaterThanOrEqual(0)
+    expect(room).toBeLessThanOrEqual(LIFT_ROOM)
+    if (!composing || laid <= avail) expect(room).toBe(0)
+    // What the margin doesn't absorb is exactly the scroll the middle keeps.
+    else expect(laid - room - avail).toBeCloseTo(Math.max(laid - avail - LIFT_ROOM, 0))
+  })
+
+  test('absorbs the open floor\'s few pixels, and a grown composer\'s overhang scrolls past the lift', () => {
+    expect(fitRoom(512, 506, true)).toBe(6)
+    expect(fitRoom(512, 372, true)).toBe(LIFT_ROOM)
+    expect(fitRoom(512, 372, false)).toBe(0)
   })
 })
