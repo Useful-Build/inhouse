@@ -13,6 +13,7 @@
 //
 // Chats: a person's own only (routes 22 and 24 are personal: they give a person their own chats). Other members'
 // photos stay out too, though route 15 serves them one at a time.
+import { withoutJobDoneLine } from '../../shared/job-done-line.ts'
 import { memberRecord } from '../../server/db/members.ts'
 import type { MemberRow } from '../../server/db/members.ts'
 import type { SqlValue } from '../../server/db/sql.ts'
@@ -58,6 +59,17 @@ const answerless = (row: Record<string, unknown>): Record<string, unknown> => {
   if (typeof row.result_json !== 'string') return row
   const { result: _answer, ...rest } = JSON.parse(row.result_json) as Record<string, unknown>
   return { ...row, result_json: JSON.stringify(rest) }
+}
+/**
+ * An answer without the job engine's done line: the stored text keeps it (the engine judges it), but it is a
+ * signal to the engine, not words for the person, so an export drawn for a person leaves it out, as the chat does.
+ */
+const withoutDoneLine = (row: Record<string, unknown>): Record<string, unknown> => {
+  if (row.role !== 'agent' || typeof row.part_json !== 'string') return row
+  const part = JSON.parse(row.part_json) as { type?: unknown; text?: unknown }
+  if (part.type !== 'text' || typeof part.text !== 'string') return row
+  const text = withoutJobDoneLine(part.text)
+  return text === part.text ? row : { ...row, part_json: JSON.stringify({ ...part, text }) }
 }
 /**
  * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
@@ -109,7 +121,12 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "routes 22 and 24 (personal): the caller's own chats",
     where: c => ({ where: 'owner_id = ?', params: [c.memberId] }),
   },
-  chat_messages: { kind: 'rows', why: "the caller's own chats' messages", where: ownChatRows('chat_id') },
+  chat_messages: {
+    kind: 'rows',
+    why: "the caller's own chats' messages; an answer drawn without the job engine's done line",
+    where: ownChatRows('chat_id'),
+    project: withoutDoneLine,
+  },
   tool_calls: { kind: 'rows', why: "the caller's own chats' tool calls", where: ownChatRows('chat_id') },
   chat_files: { kind: 'rows', why: "the caller's own chats' files", where: ownChatRows('chat_id') },
   'files/': { kind: 'own_chat_files', why: "the caller's own chats' file bytes" },
