@@ -1,0 +1,34 @@
+{
+  "id": "FU1",
+  "arm": "after",
+  "rep": 1,
+  "text": "The biggest drop is between viewing a product and adding it to the cart: 76% of product viewers (31,500 shoppers) never add anything. Of all sessions, 4.0% ended in a purchase.\n\n```chart\ntype: funnel\ntitle: Only 4% of sessions end in a purchase, and the biggest rate drop is product view to cart\nunit: sessions\nsource: Store sessions and funnel events, last 30 days\nstep,Shoppers\nSessions,84200\nViewed a product,41300\nAdded to cart,9800\nReached checkout,5100\nBought,3350\n```\n\n| Step | Shoppers who continue | Lost | Share lost |\n|---|---|---|---|\n| Landing to product view | 41,300 of 84,200 (49%) | 42,900 | 51% |\n| Product view to cart | 9,800 of 41,300 (24%) | 31,500 | 76% |\n| Cart to checkout | 5,100 of 9,800 (52%) | 4,700 | 48% |\n| Checkout to bought | 3,350 of 5,100 (66%) | 1,750 | 34% |\n\n- **Product view to cart:** This is the steepest drop by rate. Product pages (price, photos, reviews, shipping info, size or variant clarity) are the first place to look.\n- **Landing to product view:** This is the largest drop by headcount, with half of sessions never reaching a product. It points to landing pages, traffic quality, or navigation and search that don't get people to products.\n- **Cart to checkout:** Nearly half of carts are abandoned before checkout starts. Shipping cost surprises, a cart page that adds friction, or people using the cart as a wishlist are common causes.\n- **Checkout to bought:** This is the strongest step, but 1,750 people still left at the last stage. These are the closest to buying, so they're the easiest to win back with abandoned-checkout emails.\n\nFor the same effort, a small gain at the product page step moves the most revenue. Lifting view-to-cart from 24% to 27%, for example, would mean about 1,240 more carts, and at today's later-step rates roughly 130 more orders a month.\n\nThese are store-wide totals. Splitting them by device or traffic source would show whether the drop-offs are concentrated in one segment, such as mobile or paid ads. I can run that split if the store data has it.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 950,
+    "cache_read_input_tokens": 5226,
+    "output_tokens": 1139,
+    "output_tokens_details": {
+      "thinking_tokens": 372
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 950,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.015855,
+  "ms": 10946,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

@@ -1,0 +1,95 @@
+TR1 after r2: 902 out, $0.0344 (total $0.03)
+TR1 after r3: 1065 out, $0.0360 (total $0.07)
+TR1 after r1: 1193 out, $0.0374 (total $0.11)
+TR1 before r1: 899 out, $0.0125 (total $0.12)
+TR1 before r2: 939 out, $0.0128 (total $0.13)
+TR1 before r3: 1038 out, $0.0139 (total $0.15)
+TR2 after r1: 878 out, $0.0134 (total $0.16)
+TR2 after r2: 969 out, $0.0132 (total $0.17)
+TR2 after r3: 843 out, $0.0119 (total $0.19)
+PA1 after r1: 602 out, $0.0105 (total $0.20)
+PA1 after r2: 606 out, $0.0095 (total $0.21)
+PA1 after r3: 613 out, $0.0097 (total $0.22)
+PA1 before r1: 589 out, $0.0093 (total $0.22)
+PA1 before r2: 602 out, $0.0094 (total $0.23)
+PA1 before r3: 571 out, $0.0092 (total $0.24)
+PA2 after r1: 551 out, $0.0099 (total $0.25)
+PA2 after r2: 532 out, $0.0088 (total $0.26)
+PA2 after r3: 541 out, $0.0089 (total $0.27)
+PA3 after r1: 983 out, $0.0144 (total $0.29)
+PA3 after r2: 838 out, $0.0119 (total $0.30)
+PA3 after r3: 913 out, $0.0127 (total $0.31)
+RK1 after r1: 606 out, $0.0107 (total $0.32)
+RK1 after r2: 357 out, $0.0071 (total $0.33)
+RK1 after r3: 544 out, $0.0090 (total $0.34)
+RK1 before r2: 556 out, $0.0091 (total $0.35)
+RK1 before r1: 383 out, $0.0073 (total $0.35)
+RK1 before r3: 391 out, $0.0074 (total $0.36)
+RK2 after r2: 578 out, $0.0103 (total $0.37)
+RK2 after r1: 553 out, $0.0100 (total $0.38)
+RK2 after r3: 549 out, $0.0090 (total $0.39)
+FU1 after r2: 1014 out, $0.0146 (total $0.40)
+FU1 after r1: 1139 out, $0.0159 (total $0.42)
+FU1 after r3: 1244 out, $0.0159 (total $0.44)
+CO1 after r1: 1133 out, $0.0165 (total $0.45)
+CO1 after r2: 1072 out, $0.0143 (total $0.47)
+CO1 after r3: 1030 out, $0.0138 (total $0.48)
+CO1 before r1: 1233 out, $0.0159 (total $0.50)
+CO1 before r2: 1386 out, $0.0173 (total $0.51)
+CO1 before r3: 1424 out, $0.0177 (total $0.53)
+CO2 after r1: 1241 out, $0.0171 (total $0.55)
+CO2 after r2: 1077 out, $0.0142 (total $0.56)
+CO2 after r3: 935 out, $0.0128 (total $0.58)
+TB1 after r2: 938 out, $0.0147 (total $0.59)
+TB1 after r1: 1101 out, $0.0163 (total $0.61)
+TB2 after r2: 230 out, $0.0067 (total $0.61)
+TB2 after r1: 234 out, $0.0067 (total $0.62)
+TB1 after r3: 930 out, $0.0129 (total $0.63)
+NO1 after r1: 159 out, $0.0059 (total $0.64)
+TB2 after r3: 195 out, $0.0054 (total $0.64)
+NO1 after r3: 235 out, $0.0058 (total $0.65)
+NO1 after r2: 269 out, $0.0062 (total $0.66)
+DG1 after r1: 354 out, $0.0079 (total $0.66)
+DG1 after r3: 366 out, $0.0071 (total $0.67)
+DG1 after r2: 402 out, $0.0075 (total $0.68)
+DG2 after r1: 408 out, $0.0085 (total $0.69)
+SZ1 after r1: 208 out, $0.0070 (total $0.69)
+SZ1 after r2: 202 out, $0.0056 (total $0.70)
+DG2 after r2: 614 out, $0.0096 (total $0.71)
+DG2 after r3: 630 out, $0.0098 (total $0.72)
+SZ1 after r3: 208 out, $0.0056 (total $0.73)
+SZ1 before r1: 249 out, $0.0060 (total $0.73)
+SZ1 before r2: 249 out, $0.0060 (total $0.74)
+SZ1 before r3: 203 out, $0.0055 (total $0.74)
+SZ2 after r1: 157 out, $0.0062 (total $0.75)
+SZ2 after r2: 158 out, $0.0051 (total $0.75)
+SZ2 after r3: 157 out, $0.0051 (total $0.76)
+SZ2 before r1: 169 out, $0.0051 (total $0.76)
+SZ2 before r2: 170 out, $0.0051 (total $0.77)
+SZ2 before r3: 170 out, $0.0052 (total $0.77)
+SZ3 after r2: 151 out, $0.0063 (total $0.78)
+SZ3 after r1: 151 out, $0.0062 (total $0.79)
+SZ3 after r3: 152 out, $0.0050 (total $0.79)
+SZ3 before r2: 178 out, $0.0053 (total $0.80)
+SZ3 before r1: 178 out, $0.0053 (total $0.80)
+SZ3 before r3: 177 out, $0.0051 (total $0.81)
+after arm: 52/54 pass
+  trend    pass 4/6  choice 6/6  valid 6/6  type 4/6  finding title 6/6  source 6/6
+  parts    pass 9/9  choice 9/9  valid 9/9  type 9/9  finding title 9/9  source 9/9
+  ranking  pass 6/6  choice 6/6  valid 6/6  type 6/6  finding title 6/6  source 6/6
+  funnel   pass 3/3  choice 3/3  valid 3/3  type 3/3  finding title 3/3  source 3/3
+  combo    pass 6/6  choice 6/6  valid 6/6  type 6/6  finding title 6/6  source 6/6
+  table    pass 6/6  choice 6/6  valid -  type -  finding title -  source -
+  none     pass 3/3  choice 3/3  valid -  type -  finding title -  source -
+  diagram  pass 6/6  choice 6/6  valid -  type -  finding title -  source -
+  size     pass 9/9  choice 9/9  valid 9/9  type 9/9  finding title 9/9  source 9/9
+  TR1 output tokens before 939 after 1065; answer tokens before 527 after 590; figure chars before 243 after 352
+  PA1 output tokens before 589 after 606; answer tokens before 329 after 324; figure chars before 164 after 248
+  RK1 output tokens before 391 after 544; answer tokens before 383 after 357; figure chars before 0 after 319
+  CO1 output tokens before 1386 after 1072; answer tokens before 590 after 548; figure chars before 491 after 471
+  SZ1 output tokens before 249 after 208; answer tokens before 249 after 208; figure chars before 377 after 357
+  SZ2 output tokens before 170 after 157; answer tokens before 170 after 157; figure chars before 295 after 314
+  SZ3 output tokens before 178 after 151; answer tokens before 178 after 151; figure chars before 246 after 266
+  FAIL TR2 r1: wanted line or area: got bar with 1 series
+  FAIL TR2 r2: wanted line or area: got bar with 1 series
+cost $0.8352

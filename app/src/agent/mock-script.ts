@@ -16,7 +16,7 @@ import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
 import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
-import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
+import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES, type DrawnDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
 
@@ -534,10 +534,10 @@ export const CHART_TYPES_ANSWER = [
 ].join('\n')
 
 /**
- * One small diagram of each type the prompt names (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
- * checks every one draws in a real browser, which is what lets the prompt name it.
+ * One small diagram of each type the chat draws (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
+ * checks every one draws in a real browser, which is what lets the prompt name it and keeps old answers drawing.
  */
-export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
+export const DIAGRAM_SAMPLES: Readonly<Record<DrawnDiagramType, string>> = {
   'xychart-beta': 'xychart-beta\n  title "Orders per day"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "Orders" 0 --> 40\n  bar [12, 18, 9, 22, 30]\n  line [10, 15, 12, 20, 28]',
   pie: 'pie title Returns by reason\n  "Too small" : 42\n  "Damaged" : 18\n  "Changed mind" : 25\n  "Other" : 15',
   quadrantChart: 'quadrantChart\n  title Products by margin and sales\n  x-axis Low sales --> High sales\n  y-axis Low margin --> High margin\n  quadrant-1 Stars\n  quadrant-2 Niche\n  quadrant-3 Review\n  quadrant-4 Volume\n  Bottle: [0.8, 0.4]\n  Fleece: [0.5, 0.7]\n  Shell: [0.3, 0.8]',
@@ -552,7 +552,7 @@ export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
 const DIAGRAM_TYPES_ASK = /\bone of each diagram type\b/i
 export const DIAGRAM_TYPES_ANSWER = [
   'One of each diagram type I can draw:',
-  ...PROMPT_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
+  ...DRAWN_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
 ].join('\n')
 
 /**

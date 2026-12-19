@@ -974,9 +974,14 @@ Chat: answer actions
             attributes; the figure holds no link (a linked node is kept, its link dropped), image, HTML, script,
             animation or address in its style or attributes, and a diagram's own config can't turn on HTML labels or
             change the theme or its CSS; drawn figures take the brand's chart colours (`--chart-1` to `--chart-5`) for
-            pie slices, bars and lines, in light and dark, and the agent is told (prompt v10, S-01) to answer a chart or
-            diagram in chat as a Mermaid block of the types in `shared/diagram-types.ts`, making a file only to keep or
-            send; in the demo, asking for a chart draws a bar and line chart and a pie, and "one of each diagram type"
+            pie slices, bars and lines, in light and dark, and the agent is told (prompt v22) to chart numbers in chat as a
+            ` ```chart ` block (header lines then CSV, read by `shared/chart-block.ts`; the type that fits the question,
+            one shared axis, a title that states the finding and a `source:` line), a Markdown table or a plain sentence
+            when that serves better, and Mermaid only for diagrams, of the types in `PROMPT_DIAGRAM_TYPES`
+            (`shared/diagram-types.ts`); the old Mermaid chart types (`xychart-beta`, `pie`, `quadrantChart`) are off
+            the prompt's list but old answers holding them still draw (`DRAWN_DIAGRAM_TYPES`); a file only to keep or
+            send (the charts eval set, `app/evals/charts/`, grades the agent's choice and its blocks with the chat's own
+            reader); in the demo, asking for a chart draws a bar and line chart and a pie, and "one of each diagram type"
             draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
             half-written markdown (an open fence, a bold, a link) is closed while the answer is still coming; both
             builds make in-app hash routes and HTTPS destinations on exact hosts explicitly listed in the brand’s
@@ -1205,7 +1210,7 @@ Chat: answer actions
             stated residual); a new chat draws in a fresh frame), e2e/diagram-types.spec.ts (each figure's box is its
             natural width, shrunk to the card down to 70% of it, the card scrolls only past that, the drawing fills its
             box, and a second answer's diagrams are numbered on from the first's; every type in
-            `shared/diagram-types.ts` draws through the sandboxed frame with no failure line and no request but the
+            `DRAWN_DIAGRAM_TYPES` (`shared/diagram-types.ts`) draws through the sandboxed frame with no failure line and no request but the
             app's code and the frame's script and the wrapper page (each asked for once, at its exact address), the
             wrapper page at its address with no policy of its own in its markup, the frame policy and the locked policy
             in the drawing page, unable to read the app's page and with WebRTC off; each of `FETCH_ATTACK_SAMPLES`

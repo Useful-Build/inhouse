@@ -1,0 +1,34 @@
+{
+  "id": "TB2",
+  "arm": "after",
+  "rep": 1,
+  "text": "Black Friday 2026 revenue was **$47,900**, up **$6,700 (+16.3%)** from $41,200 in 2025.\n\n```chart\ntype: bar\ntitle: Black Friday revenue rose 16% year over year\nunit: USD\nsource: Shopify, Black Friday 2025 and 2026 (figures as you provided)\nyear,Revenue\n2025,41200\n2026,47900\n```\n\nThese are the figures you gave me, not numbers I pulled from the store. I also don't know whether they cover the same window (just the day itself, or the whole weekend) or whether they're before or after refunds, so check that both years are measured the same way before you quote the growth rate. If you'd like, I can pull both years' orders from Shopify to confirm the totals and see whether the lift came from more orders or bigger baskets.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 922,
+    "cache_read_input_tokens": 5217,
+    "output_tokens": 264,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 922,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0069908999999999995,
+  "ms": 2825,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

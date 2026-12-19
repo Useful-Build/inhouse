@@ -3,7 +3,7 @@
 // failing to parse (so its card shows "Couldn't draw this diagram." for a parse error, not for an address check).
 import { describe, expect, it } from 'vitest'
 import { BROKEN_DIAGRAM_ANSWER, CHART_ANSWER, DIAGRAM_ANSWER, DIAGRAM_SAMPLES, DIAGRAM_TYPES_ANSWER, FETCH_ATTACK_ANSWER } from './mock-script'
-import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types'
+import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES } from '../../shared/diagram-types'
 import { MERMAID_CONFIG } from '../screens/chat/markdown/diagram-theme'
 import { checkSource } from '../screens/chat/markdown/diagram-svg'
 
@@ -40,10 +40,10 @@ describe("the demo's diagram answers", () => {
   it('has one sample per type the prompt names, in its order, each its own type, passing the address check and parsing', async () => {
     const mermaid = (await import('mermaid')).default
     mermaid.initialize({ ...MERMAID_CONFIG })
-    expect(Object.keys(DIAGRAM_SAMPLES)).toEqual([...PROMPT_DIAGRAM_TYPES])
+    expect(Object.keys(DIAGRAM_SAMPLES)).toEqual([...DRAWN_DIAGRAM_TYPES])
     const fences = [...DIAGRAM_TYPES_ANSWER.matchAll(/```mermaid\n([\s\S]*?)\n```/g)].map(m => m[1]!)
-    expect(fences).toEqual(PROMPT_DIAGRAM_TYPES.map(t => DIAGRAM_SAMPLES[t]))
-    for (const type of PROMPT_DIAGRAM_TYPES) {
+    expect(fences).toEqual(DRAWN_DIAGRAM_TYPES.map(t => DIAGRAM_SAMPLES[t]))
+    for (const type of DRAWN_DIAGRAM_TYPES) {
       const source = DIAGRAM_SAMPLES[type]
       expect(source.split(/\s/)[0], type).toBe(type)
       expect(() => checkSource(source), type).not.toThrow()

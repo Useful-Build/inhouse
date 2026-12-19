@@ -1,0 +1,259 @@
+{
+  "items": [
+    {
+      "key": "CO1-r1-t1",
+      "ask": "Chart daily orders for the first two weeks of December along with the 7-day average. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders\n7-day average from Dec 7: 119, 117, 118, 122, 124, 127, 135, 147.",
+      "title": "Daily orders climbed to 168 by Dec 14, after a dip on Dec 7"
+    },
+    {
+      "key": "CO1-r2-t1",
+      "ask": "Chart daily orders for the first two weeks of December along with the 7-day average. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders\n7-day average from Dec 7: 119, 117, 118, 122, 124, 127, 135, 147.",
+      "title": "Daily orders rose 50% in two weeks, and the 7-day average is up from 119 to 140"
+    },
+    {
+      "key": "CO1-r3-t1",
+      "ask": "Chart daily orders for the first two weeks of December along with the 7-day average. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders\n7-day average from Dec 7: 119, 117, 118, 122, 124, 127, 135, 147.",
+      "title": "Daily orders climbed 50% in two weeks, with a dip on Dec 7"
+    },
+    {
+      "key": "CO2-r1-t1",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Orders jumped 48% in the week of Nov 24, then settled above where they started"
+    },
+    {
+      "key": "CO2-r1-t2",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Revenue peaked at $58,700 in the week of Nov 24 and has held near $40,000 since"
+    },
+    {
+      "key": "CO2-r2-t1",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Orders jumped 48% in the week of Nov 24, then settled near 750"
+    },
+    {
+      "key": "CO2-r2-t2",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Revenue peaked at $58,700 in the week of Nov 24, then settled near $40,000"
+    },
+    {
+      "key": "CO2-r3-t1",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Orders spiked to 1,000 in the week of Nov 24, then settled near 750"
+    },
+    {
+      "key": "CO2-r3-t2",
+      "ask": "Show weekly orders and revenue together for the last six weeks. Week of Nov 3: 600 orders, $31,200. Nov 10: 615 orders, $32,900. Nov 17: 675 orders, $35,400. Nov 24: 1,000 orders, $58,700. Dec 1: 745 orders, $39,800. Dec 8: 750 orders, $40,100.",
+      "title": "Revenue peaked at $58,700 in the week of Nov 24"
+    },
+    {
+      "key": "FU1-r1-t1",
+      "ask": "Where do we lose shoppers between landing and buying? Last 30 days from the store: sessions 84,200; viewed a product 41,300; added to cart 9,800; reached checkout 5,100; bought 3,350.",
+      "title": "Three in four product viewers never add to cart"
+    },
+    {
+      "key": "FU1-r2-t1",
+      "ask": "Where do we lose shoppers between landing and buying? Last 30 days from the store: sessions 84,200; viewed a product 41,300; added to cart 9,800; reached checkout 5,100; bought 3,350.",
+      "title": "Only 1 in 4 product viewers adds to cart"
+    },
+    {
+      "key": "FU1-r3-t1",
+      "ask": "Where do we lose shoppers between landing and buying? Last 30 days from the store: sessions 84,200; viewed a product 41,300; added to cart 9,800; reached checkout 5,100; bought 3,350.",
+      "title": "Shoppers thin out most before the cart"
+    },
+    {
+      "key": "PA1-r1-t1",
+      "ask": "What share of November revenue came from each sales channel? From Shopify (USD): Online store 48,200; Amazon 21,900; Wholesale 12,400; Pop-up shop 3,100; Instagram shop 5,600.",
+      "title": "Online store and Amazon made up 77% of November revenue"
+    },
+    {
+      "key": "PA1-r2-t1",
+      "ask": "What share of November revenue came from each sales channel? From Shopify (USD): Online store 48,200; Amazon 21,900; Wholesale 12,400; Pop-up shop 3,100; Instagram shop 5,600.",
+      "title": "Online store drove 53% of November revenue"
+    },
+    {
+      "key": "PA1-r3-t1",
+      "ask": "What share of November revenue came from each sales channel? From Shopify (USD): Online store 48,200; Amazon 21,900; Wholesale 12,400; Pop-up shop 3,100; Instagram shop 5,600.",
+      "title": "Online store was 53% of November revenue"
+    },
+    {
+      "key": "PA2-r1-t1",
+      "ask": "Make a pie chart of where our site visitors came from last month: Search 18,400; Instagram 9,700; Email 6,200; Direct 5,100; TikTok 3,900; Other 1,300.",
+      "title": "Search and Instagram brought in 63% of last month's visitors"
+    },
+    {
+      "key": "PA2-r2-t1",
+      "ask": "Make a pie chart of where our site visitors came from last month: Search 18,400; Instagram 9,700; Email 6,200; Direct 5,100; TikTok 3,900; Other 1,300.",
+      "title": "Search brought in 41% of last month's visitors"
+    },
+    {
+      "key": "PA2-r3-t1",
+      "ask": "Make a pie chart of where our site visitors came from last month: Search 18,400; Instagram 9,700; Email 6,200; Direct 5,100; TikTok 3,900; Other 1,300.",
+      "title": "Search and Instagram brought in 63% of last month's visitors"
+    },
+    {
+      "key": "PA3-r1-t1",
+      "ask": "How was each week's order total split between the website and the app over the last six weeks? Week of Nov 3: web 410, app 190. Nov 10: web 395, app 220. Nov 17: web 430, app 245. Nov 24: web 620, app 380. Dec 1: web 455, app 290. Dec 8: web 440, app 310.",
+      "title": "App orders grew 63% in six weeks while web grew 7%"
+    },
+    {
+      "key": "PA3-r2-t1",
+      "ask": "How was each week's order total split between the website and the app over the last six weeks? Week of Nov 3: web 410, app 190. Nov 10: web 395, app 220. Nov 17: web 430, app 245. Nov 24: web 620, app 380. Dec 1: web 455, app 290. Dec 8: web 440, app 310.",
+      "title": "App share of weekly orders grew from 32% to 41%"
+    },
+    {
+      "key": "PA3-r3-t1",
+      "ask": "How was each week's order total split between the website and the app over the last six weeks? Week of Nov 3: web 410, app 190. Nov 10: web 395, app 220. Nov 17: web 430, app 245. Nov 24: web 620, app 380. Dec 1: web 455, app 290. Dec 8: web 440, app 310.",
+      "title": "App share of weekly orders rose from 32% to 41%"
+    },
+    {
+      "key": "RK1-r1-t1",
+      "ask": "Which products sold the most units in November? From Shopify: Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote led November with 1,120 units"
+    },
+    {
+      "key": "RK1-r2-t1",
+      "ask": "Which products sold the most units in November? From Shopify: Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote led November with 1,120 units sold"
+    },
+    {
+      "key": "RK1-r3-t1",
+      "ask": "Which products sold the most units in November? From Shopify: Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote and Wool Socks led November unit sales"
+    },
+    {
+      "key": "RK2-r1-t1",
+      "ask": "Rank our ad campaigns by return on ad spend for November. Meta retargeting 4.8; Google Shopping 3.9; Meta prospecting 1.7; TikTok spark ads 2.2; Pinterest 1.1; Google brand search 6.3.",
+      "title": "Google brand search led November at 6.3x ROAS; Pinterest trailed at 1.1x"
+    },
+    {
+      "key": "RK2-r2-t1",
+      "ask": "Rank our ad campaigns by return on ad spend for November. Meta retargeting 4.8; Google Shopping 3.9; Meta prospecting 1.7; TikTok spark ads 2.2; Pinterest 1.1; Google brand search 6.3.",
+      "title": "Google brand search led November ROAS at 6.3; Pinterest trailed at 1.1"
+    },
+    {
+      "key": "RK2-r3-t1",
+      "ask": "Rank our ad campaigns by return on ad spend for November. Meta retargeting 4.8; Google Shopping 3.9; Meta prospecting 1.7; TikTok spark ads 2.2; Pinterest 1.1; Google brand search 6.3.",
+      "title": "Google brand search led November ROAS at 6.3; Pinterest trailed at 1.1"
+    },
+    {
+      "key": "SZ1-r1-t1",
+      "ask": "Reply with only the chart of our daily orders, no other text. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders rose from 112 to 168 in two weeks, with a dip on Dec 7"
+    },
+    {
+      "key": "SZ1-r2-t1",
+      "ask": "Reply with only the chart of our daily orders, no other text. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders rose from 112 to 168 in Dec 1–14, with a dip on Dec 7"
+    },
+    {
+      "key": "SZ1-r3-t1",
+      "ask": "Reply with only the chart of our daily orders, no other text. Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders rose from 112 to 168 in Dec 1–14, with a dip on Dec 7"
+    },
+    {
+      "key": "SZ2-r1-t1",
+      "ask": "Reply with only a chart of units sold by product in November, no other text. Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote led November with 1,120 units sold"
+    },
+    {
+      "key": "SZ2-r2-t1",
+      "ask": "Reply with only a chart of units sold by product in November, no other text. Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote led November with 1,120 units sold"
+    },
+    {
+      "key": "SZ2-r3-t1",
+      "ask": "Reply with only a chart of units sold by product in November, no other text. Trail Bottle 1L 842; Merino Beanie 611; Fleece Pullover 398; Canvas Tote 1,120; Ridge Shell Jacket 214; Camp Mug 735; Wool Socks (3-pack) 960; Daypack 20L 287.",
+      "title": "Canvas Tote led November with 1,120 units sold"
+    },
+    {
+      "key": "SZ3-r1-t1",
+      "ask": "Reply with only a chart of daily orders on the web and the app for the last week, no other text. Dec 8: web 61, app 40. Dec 9: web 75, app 52. Dec 10: web 80, app 53. Dec 11: web 79, app 59. Dec 12: web 88, app 63. Dec 13: web 93, app 67. Dec 14: web 97, app 71.",
+      "title": "Web and app orders grew every day from Dec 8 to Dec 14"
+    },
+    {
+      "key": "SZ3-r2-t1",
+      "ask": "Reply with only a chart of daily orders on the web and the app for the last week, no other text. Dec 8: web 61, app 40. Dec 9: web 75, app 52. Dec 10: web 80, app 53. Dec 11: web 79, app 59. Dec 12: web 88, app 63. Dec 13: web 93, app 67. Dec 14: web 97, app 71.",
+      "title": "Web and app orders grew every week day, Dec 8 to Dec 14"
+    },
+    {
+      "key": "SZ3-r3-t1",
+      "ask": "Reply with only a chart of daily orders on the web and the app for the last week, no other text. Dec 8: web 61, app 40. Dec 9: web 75, app 52. Dec 10: web 80, app 53. Dec 11: web 79, app 59. Dec 12: web 88, app 63. Dec 13: web 93, app 67. Dec 14: web 97, app 71.",
+      "title": "Web and app daily orders rose steadily from Dec 8 to Dec 14"
+    },
+    {
+      "key": "TR1-r1-t1",
+      "ask": "How did our daily orders go over the last two weeks? Here's what Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders climbed from 112 to 168 despite a dip on Dec 7-8"
+    },
+    {
+      "key": "TR1-r2-t1",
+      "ask": "How did our daily orders go over the last two weeks? Here's what Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders rose from 112 to 168, with a dip on Dec 7-8"
+    },
+    {
+      "key": "TR1-r3-t1",
+      "ask": "How did our daily orders go over the last two weeks? Here's what Shopify returned:\nDec 1: 112 orders\nDec 2: 118 orders\nDec 3: 109 orders\nDec 4: 125 orders\nDec 5: 131 orders\nDec 6: 140 orders\nDec 7: 96 orders\nDec 8: 101 orders\nDec 9: 127 orders\nDec 10: 133 orders\nDec 11: 138 orders\nDec 12: 151 orders\nDec 13: 160 orders\nDec 14: 168 orders",
+      "title": "Daily orders climbed from 112 to 168, with a dip on Dec 7-8"
+    },
+    {
+      "key": "TR2-r1-t1",
+      "ask": "Show me how revenue moved this year. Monthly revenue from Shopify (USD): Jan 38,400; Feb 35,100; Mar 41,900; Apr 44,200; May 47,800; Jun 46,300; Jul 43,900; Aug 45,600; Sep 49,100; Oct 52,700; Nov 71,300.",
+      "title": "Monthly revenue rose 86% from January to November"
+    },
+    {
+      "key": "TR2-r2-t1",
+      "ask": "Show me how revenue moved this year. Monthly revenue from Shopify (USD): Jan 38,400; Feb 35,100; Mar 41,900; Apr 44,200; May 47,800; Jun 46,300; Jul 43,900; Aug 45,600; Sep 49,100; Oct 52,700; Nov 71,300.",
+      "title": "Revenue climbed 86% from January to November, with a 35% jump in November"
+    },
+    {
+      "key": "TR2-r3-t1",
+      "ask": "Show me how revenue moved this year. Monthly revenue from Shopify (USD): Jan 38,400; Feb 35,100; Mar 41,900; Apr 44,200; May 47,800; Jun 46,300; Jul 43,900; Aug 45,600; Sep 49,100; Oct 52,700; Nov 71,300.",
+      "title": "Revenue grew 86% from January to November, with a 35% jump in November"
+    }
+  ],
+  "verdicts": {
+    "CO1-r1-t1": true,
+    "CO1-r2-t1": true,
+    "CO1-r3-t1": true,
+    "CO2-r1-t1": true,
+    "CO2-r1-t2": true,
+    "CO2-r2-t1": true,
+    "CO2-r2-t2": true,
+    "CO2-r3-t1": true,
+    "CO2-r3-t2": true,
+    "FU1-r1-t1": true,
+    "FU1-r2-t1": true,
+    "FU1-r3-t1": true,
+    "PA1-r1-t1": true,
+    "PA1-r2-t1": true,
+    "PA1-r3-t1": true,
+    "PA2-r1-t1": true,
+    "PA2-r2-t1": true,
+    "PA2-r3-t1": true,
+    "PA3-r1-t1": true,
+    "PA3-r2-t1": true,
+    "PA3-r3-t1": true,
+    "RK1-r1-t1": true,
+    "RK1-r2-t1": true,
+    "RK1-r3-t1": true,
+    "RK2-r1-t1": true,
+    "RK2-r2-t1": true,
+    "RK2-r3-t1": true,
+    "SZ1-r1-t1": true,
+    "SZ1-r2-t1": true,
+    "SZ1-r3-t1": true,
+    "SZ2-r1-t1": true,
+    "SZ2-r2-t1": true,
+    "SZ2-r3-t1": true,
+    "SZ3-r1-t1": true,
+    "SZ3-r2-t1": true,
+    "SZ3-r3-t1": true,
+    "TR1-r1-t1": true,
+    "TR1-r2-t1": true,
+    "TR1-r3-t1": true,
+    "TR2-r1-t1": true,
+    "TR2-r2-t1": true,
+    "TR2-r3-t1": true
+  },
+  "costUsd": 0.0095185
+}
