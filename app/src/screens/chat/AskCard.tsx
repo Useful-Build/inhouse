@@ -16,6 +16,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../../agent'
+import { useAgentData } from '../../state/store'
 import type { ActionCard } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { AgentError } from '../../agent/types'
@@ -29,7 +30,7 @@ import {
   moreItemsText, outcomeOf, OPEN_STATES, phaseOf, previewRows, refusalOf, riskLine, settleDelayMs, settling, showsFullList,
 } from './ask-card'
 import type { Answer, CardButton, Whose } from './ask-card'
-import { hasSettledDetails } from './ask-card'
+import { hasSettledDetails, whoseCard } from './ask-card'
 import { readAsks } from '../../shell/asks-count'
 import { openActions } from '../approvals/open-questions'
 import { rememberTrigger } from '../../ui/dialogs'
@@ -212,7 +213,7 @@ const LEAVE_MS = 600
 function Words({ text, on, past }: { text: string | null; on: boolean; past?: boolean }) {
   if (!text) return null
   return (
-    <span data-outcome-line data-on={on || undefined} data-past={past || undefined} aria-hidden={on ? undefined : true}>
+    <span data-outcome-line data-on={on || undefined} data-past={past || undefined} aria-hidden={past ? true : undefined}>
       {text.split(' ').map((w, i, all) => <span key={i} data-word>{i < all.length - 1 ? `${w} ` : w}</span>)}
     </span>
   )
@@ -252,8 +253,11 @@ export function AskPart({ actionId }: { actionId: string }) {
   // row back in view) draws as it was at once and reads itself again.
   const thread = actionRead(actionId)
   const last = lastCard(actionId)
+  // A routine's run report shows its asks to the whole team: a teammate's card says whose it is, never "your approval".
+  const { people } = useAgentData()
+  const whoseOf = (card: ActionCard) => whoseCard(card, agent.me()?.memberId, id => people.members.find(m => m.id === id)?.name)
   return (
-    <AskCard key={actionId} actionId={actionId} onChange={noteAction} seen={last && { card: last, at: 0 }}
+    <AskCard key={actionId} actionId={actionId} onChange={noteAction} seen={last && { card: last, at: 0 }} whoseOf={whoseOf}
       initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
@@ -264,10 +268,12 @@ export function AskPart({ actionId }: { actionId: string }) {
  * is read again on every mount and its buttons wait for that read. `reading` is a read of the card already out, taken as
  * its first read. `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
- * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
+ * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`);
+ * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part).
  */
-export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose = null, className }: {
-  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string
+export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void
+  whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
   // The card it starts from (the caller's, or the one this tab read last).
@@ -319,6 +325,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   useEffect(() => { onChangeRef.current = onChange })
 
   const state = useRef<ActionCard['state'] | null>(first?.state ?? null)
+  // The card as last read here (a press's guess aside), so a card that leaves waiting by itself folds the answers it had.
+  const latest = useRef<ActionCard | null>(first ?? null)
   // `fresh` is false for a read that left before a change was heard: drawn (it is still newer than what shows), but it
   // doesn't let held buttons send or clear a failure.
   const take = useCallback((card: ActionCard, fresh = true) => {
@@ -328,6 +336,12 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (state.current !== null && state.current !== card.state) void readAsks()
     state.current = card.state
     if (card.state === 'waiting' && card.batch) tipSeen.current = Math.max(tipSeen.current, card.batch.itemCount)
+    // Answered elsewhere (another tab, an Admin): the answers it showed fold away as a press's do, none marked.
+    const prev = latest.current
+    latest.current = card
+    if (prev?.state === 'waiting' && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
+      setPressed(p => p ?? { key: '', answers: buttonsOf(prev), card: prev })
+    }
     setRead({ card, at: Date.now() })
     if (fresh) {
       setFailed(null)
@@ -378,6 +392,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   }), [actionId, load])
 
   const card = read?.card ?? null
+  const whose = whoseGiven ?? (card !== null && whoseOf ? whoseOf(card) : null)
   // "Always allow this tool" was pressed: the tool's level, set once this use has settled (`now`, the card's state).
   // `key` is its toast's: that toast stays until the level is set (the set toast takes its place) or can't be.
   const pendingLevel = useRef<{ accountId: string; tool: LevelTool; key: string } | null>(null)
@@ -418,15 +433,34 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     return () => clearTimeout(t)
   }, [growing, load, polls])
 
+  // The card's time moves on between reads: the server's clock at the read, plus the time since on this one, redrawn
+  // each minute. A card drawn from what this tab saw before has no read time yet: its server time stands until it's read.
+  const [clock, setClock] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  const askedNow = read === null ? 0 : read.card.serverNow.ms + (read.at > 0 ? Math.max(0, clock - read.at) : 0)
+
   // The going line ("It's going out now.") lifts away as the outcome's words arrive in its place, then leaves the card:
   // it never reads on beside the outcome.
   const phaseNow = card === null ? null : gone ? 'gone' : phaseOf(card)
   const [phaseSeen, setPhaseSeen] = useState(phaseNow)
   const [leaving, setLeaving] = useState<string | null>(null)
+  // A line that arrives is drawn off first and turns on a frame later, so its words rise in (a transition needs a start).
+  // A card read already settled draws its words at once.
+  const [arriving, setArriving] = useState(false)
   if (phaseSeen !== phaseNow) {
     setPhaseSeen(phaseNow)
+    setArriving(phaseSeen !== null)
     setLeaving(card !== null && phaseSeen === 'going' && phaseNow === 'done' ? outcomeOf({ ...card, state: 'approved' }, whose) : null)
   }
+  useEffect(() => {
+    if (!arriving) return
+    let second = 0
+    const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => setArriving(false)) })
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
+  }, [arriving])
   useEffect(() => {
     if (leaving === null) return
     const t = setTimeout(() => setLeaving(null), LEAVE_MS)
@@ -621,7 +655,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
           ))}
         </span>
         {/* Timed on the server's clock as it answered the read: a device's wrong clock never puts an ask in the future. */}
-        <span className="ml-auto pl-2.5 text-approval-small whitespace-nowrap tabular-nums" data-card-time>{fmtAskedAgo(card.askedAt, card.serverNow, display())}</span>
+        <span className="ml-auto pl-2.5 text-approval-small whitespace-nowrap tabular-nums" data-card-time>{fmtAskedAgo(card.askedAt, askedNow, display())}</span>
         {onOpenChat && card.chatId && (
           <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${title}`}
             className="-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 font-medium text-foreground-2 transition-colors hover:bg-answer-tint">
@@ -694,8 +728,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
       {gone && <p className="m-0 mt-2 text-approval-row text-foreground-3">{GONE_TEXT}</p>}
       {/* Animated word by word, the words still read as one sentence: inline spans with their spaces, in one live line. */}
       <p aria-live="polite" className={cn('m-0 grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
-        <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going'} past={phase !== 'going'} />
-        <Words text={phase === 'going' ? null : outcome} on />
+        <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going' && !arriving} past={phase !== 'going'} />
+        <Words text={phase === 'going' ? null : outcome} on={!arriving} />
       </p>
       {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mt-2 text-sm leading-normal text-foreground-3" data-left-over>{`${moreArrivedText(leftOver)} They're in Approvals.`}</p>}
       {/* Read again and failed: said where its answers were, with Try again (they'd act on a card it couldn't check). */}

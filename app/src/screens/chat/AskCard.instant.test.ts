@@ -190,7 +190,7 @@ test('a card drawn from what this tab saw, not read yet, holds its answers at .5
 // The card's motion, as the attributes its looks follow: the kicker's three words roll by phase, and the outcome arrives
 // word by word in one live line that still reads as a sentence, the going line leaving once the outcome is in.
 test('the kicker rolls from waiting to going out to done, and the outcome arrives word by word in place of the going line', async () => {
-  vi.useFakeTimers()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'] })
   try {
     fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'sending', can: NONE }))
     fake.action.mockResolvedValue(card({ rev: 3, state: 'sent', result: 'Tagged order 9001.', can: NONE }))
@@ -203,12 +203,18 @@ test('the kicker rolls from waiting to going out to done, and the outcome arrive
     const outcome = () => host.querySelector('[data-card-outcome]')!
     expect(outcome().textContent).toBe("It's going out now.")
     expect([...outcome().querySelectorAll('[data-word]')].map(w => w.textContent)).toEqual(["It's ", 'going ', 'out ', 'now.'])
+    // A line that arrives is drawn off first and rises in a frame later (a transition needs somewhere to start).
+    const goingOn = () => outcome().querySelector('[data-outcome-line]')?.hasAttribute('data-on')
+    expect(goingOn()).toBe(false)
+    await act(async () => { vi.advanceTimersByTime(50) })
+    expect(goingOn()).toBe(true)
     await act(async () => { vi.advanceTimersByTime(5000) })
     await flush()
     expect(words()).toEqual([['Needs your approval', false, true], ['Approved', false, true], ['Done', true, false]])
     expect(host.querySelector('[data-card-kicker]')?.textContent).toBe('Done')
     // The going line lifts away (hidden from screen readers) as the outcome's words come in, then leaves the card.
     const lines = () => [...outcome().querySelectorAll('[data-outcome-line]')].map(l => [l.textContent, l.hasAttribute('data-on'), l.getAttribute('aria-hidden')])
+    await act(async () => { vi.advanceTimersByTime(50) })
     expect(lines()).toEqual([["It's going out now.", false, 'true'], ['Tagged order 9001.', true, null]])
     await act(async () => { vi.advanceTimersByTime(600) })
     expect(outcome().textContent).toBe('Tagged order 9001.')
@@ -264,6 +270,19 @@ test('a press whose card came to need a check leaves nothing behind once the car
     expect(text()).toContain('Tagged order 9001.')
     expect(host.querySelector('[data-answer]')).toBeNull()
     expect(host.querySelector('[data-card-fold]')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('the card\'s time moves on each minute with no new read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  try {
+    await show(card())
+    expect(host.querySelector('[data-card-time]')?.textContent).toBe('now')
+    act(() => { vi.advanceTimersByTime(120_000) })
+    expect(host.querySelector('[data-card-time]')?.textContent).toBe('2 min ago')
+    expect(fake.action).not.toHaveBeenCalled()
   } finally {
     vi.useRealTimers()
   }

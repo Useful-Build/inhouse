@@ -70,7 +70,9 @@ describe("the chat's action card drawn again", () => {
     expect(fake.action).toHaveBeenCalledTimes(1)
     await act(async () => { land(card({ rev: 2, state: 'denied', can: NONE })) })
     await flush()
-    expect(buttons()).toEqual([])
+    // Decided elsewhere: the answers it drew fold away, out of reach, as a press's do.
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(disabled()).toEqual([true, true, true])
   })
 
   test('a read again that lands lets its buttons send; one that fails says so where they were, with Try again', async () => {
