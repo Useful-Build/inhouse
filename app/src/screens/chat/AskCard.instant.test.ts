@@ -184,3 +184,33 @@ test('a card drawn from what this tab saw, not read yet, holds its answers at .5
   expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(false)
   expect(enabled()).toEqual(['Allow once', 'Always allow', 'No'])
 })
+
+// The card's motion, as the attributes its looks follow: the kicker's three words roll by phase, and the outcome arrives
+// word by word in one live line that still reads as a sentence, the going line leaving once the outcome is in.
+test('the kicker rolls from waiting to going out to done, and the outcome arrives word by word in place of the going line', async () => {
+  vi.useFakeTimers()
+  try {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'sending', can: NONE }))
+    fake.action.mockResolvedValue(card({ rev: 3, state: 'sent', result: 'Tagged order 9001.', can: NONE }))
+    await show(card())
+    const words = () => [...host.querySelectorAll('[data-kicker-word]')].map(w => [w.textContent, w.hasAttribute('data-on'), w.hasAttribute('data-past')])
+    expect(words()).toEqual([['Needs your approval', true, false], ['Approved', false, false], ['', false, false]])
+    click('Approve')
+    await flush()
+    expect(words()).toEqual([['Needs your approval', false, true], ['Going out now', true, false], ['', false, false]])
+    const outcome = () => host.querySelector('[data-card-outcome]')!
+    expect(outcome().textContent).toBe("It's going out now.")
+    expect([...outcome().querySelectorAll('[data-word]')].map(w => w.textContent)).toEqual(["It's ", 'going ', 'out ', 'now.'])
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    await flush()
+    expect(words()).toEqual([['Needs your approval', false, true], ['Approved', false, true], ['Done', true, false]])
+    expect(host.querySelector('[data-card-kicker]')?.textContent).toBe('Done')
+    // The going line lifts away (hidden from screen readers) as the outcome's words come in, then leaves the card.
+    const lines = () => [...outcome().querySelectorAll('[data-outcome-line]')].map(l => [l.textContent, l.hasAttribute('data-on'), l.getAttribute('aria-hidden')])
+    expect(lines()).toEqual([["It's going out now.", false, 'true'], ['Tagged order 9001.', true, null]])
+    await act(async () => { vi.advanceTimersByTime(600) })
+    expect(outcome().textContent).toBe('Tagged order 9001.')
+  } finally {
+    vi.useRealTimers()
+  }
+})
