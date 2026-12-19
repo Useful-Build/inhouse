@@ -502,14 +502,14 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const batch = card.batch
   const fullList = !gone && showsFullList(card)
   const sheetProps: BatchSheetProps | null = sheet && sheet.batch ? {
-    card, opened: sheet, whose, busy: held, refusal,
+    card, opened: sheet, whose, busy, unread, refusal,
     onClose: () => setSheet(null),
     onSawTip: n => { tipSeen.current = Math.max(tipSeen.current, n) },
     onAnswer: b => send(b, sheet),
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card, whose, busy: held, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
+    card, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
   } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
   const title = cardTitle(card)
