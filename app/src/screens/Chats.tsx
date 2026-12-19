@@ -745,7 +745,7 @@ function Thread() {
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}
       <div data-bottom-dock={!isBlank ? '' : undefined} className={dockBox(isBlank, fan)}>
-        <div className={dockColumn(isBlank, fan)}>
+        <div className={dockColumn()}>
           {queue.length > 0 && (
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
