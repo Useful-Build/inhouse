@@ -96,7 +96,7 @@ describe('composerHeight', () => {
   })
 
   test.prop([fc.boolean(), fc.integer({ min: 0, max: 400 }), fc.integer({ min: -100, max: 400 })], params)(
-    'closed is always the pill; open grows by the rows over the field and the field extra, never below 110 or past the 8-line cap',
+    'closed is always the pill; open grows by the rows over the field, never below 110',
     (open, above, rawExtra) => {
       const h = composerHeight(open, above, rawExtra)
       if (!open) expect(h).toBe(REST_HEIGHT)
