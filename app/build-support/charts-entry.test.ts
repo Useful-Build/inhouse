@@ -24,6 +24,17 @@ describe('the charts are a chunk of their own', () => {
     }
   })
 
+  it("the renderer loads the chart card and the chart block reader only with a chart, never up front", () => {
+    // components.tsx and plugins.ts are in the renderer the chat prefetches: they may know the fence words
+    // (shared/chart-fence.ts), but the card (markdown/chart.tsx) and the reader (shared/chart-block.ts) load with
+    // `import()` from chart-frame.tsx.
+    for (const path of ['screens/chat/markdown/components.tsx', 'screens/chat/markdown/plugins.ts', 'screens/chat/markdown/chart-frame.tsx', 'screens/chat/markdown/chart-text.ts']) {
+      for (const i of runtimeImports(readFileSync(new URL(path, SRC), 'utf8'))) {
+        expect(/\/chart$|chart-block/.test(i), `${path} imports ${i} up front`).toBe(false)
+      }
+    }
+  })
+
   it('the probe catches an up-front import and lets a lazy one and a type through', () => {
     const imports = runtimeImports("import Chart from '../../charts'\nimport { m } from 'motion/react'\nimport type { ChartModel } from '../charts/model'\nconst C = lazy(() => import('../charts'))\n")
     expect(imports).toEqual(['../../charts', 'motion/react'])

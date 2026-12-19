@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Markdown } from './renderer'
-import { CHART_BODY_PX } from './chart'
+import { CHART_BODY_PX } from './chart-frame'
 import { chartFileName } from './chart-export'
 import { peekChartText } from './chart-text'
 import { xText as chartXText } from '../../../charts/block-model'
@@ -66,6 +66,8 @@ const render = (text: string, o: { live?: boolean; linkHosts?: string[]; uncheck
   act(() => root.render(createElement(TooltipProvider, null, createElement(Markdown, { text, ...o }))))
 const card = () => host.querySelector<HTMLElement>('[data-md-chart]')
 const state = () => card()?.getAttribute('data-state')
+/** Once the card's own code has loaded and the card shows `want` (it is the streaming frame until then). */
+const settled = (want: 'ready' | 'failed') => vi.waitFor(() => { if (state() !== want) throw new Error(`still ${state()}`) }, { timeout: 5000 })
 /** Once the lazy drawings have loaded and drawn. */
 const drawn = () => vi.waitFor(() => { if (!host.querySelector('[data-chart]')) throw new Error('not drawn yet') }, { timeout: 5000 })
 const button = (name: string) => [...host.querySelectorAll('button')].find(b => b.textContent === name)!
@@ -173,7 +175,7 @@ describe("a chart that can't be drawn", () => {
   it('says so with the reader\'s reason, over the block\'s source', async () => {
     const body = 'type: bar\ntitle: Orders\nday,Web\n2026-12-01,n/a'
     await render(fence(body))
-    expect(state()).toBe('failed')
+    await settled('failed')
     expect(card()!.textContent).toContain("Couldn't draw this chart.")
     expect(card()!.textContent).toContain('Row 1, Web: "n/a" isn\'t a number.')
     expect(card()!.querySelector('[role="region"][aria-label="Chart source"]')!.textContent).toBe(body)
@@ -268,6 +270,7 @@ describe('the source line', () => {
 
   it('links a web address on a listed host, as an answer\'s link would', async () => {
     await render(withSource('https://shop.example.test/report'), { linkHosts: ['shop.example.test'] })
+    await settled('ready')
     expect(link()!.getAttribute('href')).toBe('https://shop.example.test/report')
     expect(link()!.getAttribute('rel')).toBe('noreferrer')
   })
@@ -279,6 +282,7 @@ describe('the source line', () => {
     ['unchecked words', 'https://shop.example.test/report', { unchecked: true }],
   ])('keeps %s as text', async (_, source, o) => {
     await render(withSource(source), { linkHosts: ['shop.example.test'], ...o })
+    await settled('ready')
     expect(link()).toBeNull()
     expect(card()!.querySelector('[data-chart-source]')!.textContent).toBe(source)
   })

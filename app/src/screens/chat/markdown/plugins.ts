@@ -1,7 +1,7 @@
 // The small remark and rehype steps around Streamdown's own: what the old renderer did that GFM does not.
 // Structural types only (the trees are mdast and hast): no unified or unist import, none is a direct dependency.
 
-import { CHART_FENCE_WORDS } from '../../../../shared/chart-block'
+import { CHART_FENCE_WORDS } from '../../../../shared/chart-fence'
 import { asRead, DIAGRAM_LANGUAGE, linkTarget, textOf, toolLinkTarget } from './policy'
 
 interface Node { type: string; value?: string; children?: Node[]; tagName?: string; properties?: Record<string, unknown>; align?: (string | null)[] }

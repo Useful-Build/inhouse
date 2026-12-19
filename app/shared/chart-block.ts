@@ -6,17 +6,9 @@
 // Every scan here is linear in the source: a block is read on the page's main thread, so one regex that backtracks on
 // a crafted 64 KiB cell would freeze the chat. Regexes are anchored with bounded work per position, or not used.
 import { currencyDigits } from './currency-digits.ts'
+import { CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
-export const CHART_TYPES = ['line', 'area', 'bar', 'pie', 'funnel'] as const
-export type ChartType = (typeof CHART_TYPES)[number]
-
-/** Type words accepted besides `CHART_TYPES`, each mapping to its type. */
-export const CHART_TYPE_ALIASES = {
-  column: 'bar',
-  donut: 'pie',
-  doughnut: 'pie',
-  spline: 'line',
-} as const satisfies Record<string, ChartType>
+export { CHART_FENCE_WORDS, CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
 export const PALETTE_NAMES = ['brand', 'vivid', 'soft', 'warm', 'cool', 'mono'] as const
 export type PaletteName = (typeof PALETTE_NAMES)[number]
@@ -32,8 +24,6 @@ export const CHART_MAX_ROWS = 1000
 export const CHART_MAX_SERIES = 8
 /** Labels: x values, column names and a unit word. */
 export const CHART_MAX_LABEL_LENGTH = 80
-/** Title, subtitle and source line: a title states the finding, so it gets a sentence's room, not a label's. */
-export const CHART_MAX_TEXT_LENGTH = 200
 export const CHART_MAX_PIE_SLICES = 8
 export const CHART_PIE_OTHER_LABEL = 'Other'
 
@@ -87,8 +77,6 @@ const TYPE_WORDS: ReadonlyMap<string, ChartType> = new Map([
   ...CHART_TYPES.map(t => [t, t] as const),
   ...Object.entries(CHART_TYPE_ALIASES),
 ])
-/** The fence words an answer's chart block may open with: `chart`, or its type word itself (```` ```bar ````). */
-export const CHART_FENCE_WORDS: ReadonlySet<string> = new Set(['chart', ...TYPE_WORDS.keys()])
 const PALETTE_SET: ReadonlySet<string> = new Set(PALETTE_NAMES)
 const COLOR_SET: ReadonlySet<string> = new Set(COLOR_NAMES)
 const TYPE_HINT = 'Use line, area, bar, pie or funnel.'

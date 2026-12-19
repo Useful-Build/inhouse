@@ -1,5 +1,5 @@
 // What a still-open chart block's header lines have said so far: the chart card shows them while the block streams.
-import { CHART_MAX_TEXT_LENGTH } from '../../../../shared/chart-block'
+import { CHART_MAX_TEXT_LENGTH } from '../../../../shared/chart-fence'
 
 /**
  * The header lines a still-open block has finished so far: its title, subtitle and source show while it streams. Only

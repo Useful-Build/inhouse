@@ -7,21 +7,19 @@
 // header lines have said so far and a quiet box where the chart goes, at the drawn chart's height; once it closes, the
 // chart (its code loads with the first one, src/charts/, one lazy chunk). A block that can't be read, or a drawing that
 // throws, is a card saying so with the reason, over the block's source.
-import { Component, Suspense, lazy, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import { Component, Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { chartBlockCsv, readChartBlock } from '../../../../shared/chart-block'
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
 import { saveBlob } from '@/lib/save-file'
-import { Button, Segmented, Window, WindowHeader } from '../../../ui'
+import { Window, WindowHeader } from '../../../ui'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { chartFileName, chartPng } from './chart-export'
-import { peekChartText } from './chart-text'
-import { OpenFenceContext } from './open-fence'
+import { Actions, CARD, CHART_BODY_PX, FOOT, HEAD, Heading, ViewSwitch } from './chart-frame'
+import type { ChartSource } from './chart-frame'
 
-/** The chart's area under the header, legend included: the streaming box and the drawn chart both take it. */
-export const CHART_BODY_PX = 288
 /** The enlarged window's chart area. */
 const WINDOW_BODY_PX = 480
 /** One row of a legend (its buttons at the area's 16px line height, and the gap under it). */
@@ -49,17 +47,8 @@ function rememberDrawn(source: string) {
   if (drawnBlocks.size > DRAWN_KEPT) drawnBlocks.delete(drawnBlocks.values().next().value!)
 }
 
-/** The source line, as text or as a link the answer's rules allow. */
-export type ChartSource = ComponentType<{ text: string }>
-
-/** The renderer's entry: `word` is the fence's word, `last` whether it's the text's last code block (the one that can still be open). */
-export function ChartFence({ source, word, last, Source }: { source: string; word: string; last: boolean; Source: ChartSource }) {
-  const open = useContext(OpenFenceContext) && last
-  if (open) return <ChartStreaming peek={peekChartText(source)} Source={Source} />
-  return <ChartFromSource source={source} word={word} Source={Source} />
-}
-
-function ChartFromSource({ source, word, Source }: { source: string; word: string; Source: ChartSource }) {
+/** A finished block: its chart card, or the failed card. The eager entry is chart-frame.tsx `ChartFence`. */
+export function ChartFromSource({ source, word, Source }: { source: string; word: string; Source: ChartSource }) {
   const block = useMemo(() => readChartBlock(source, word), [source, word])
   if ('error' in block) return <ChartFailed detail={block.detail} source={source} />
   return <ChartBoundary source={source}><ChartCard block={block} source={source} Source={Source} /></ChartBoundary>
@@ -78,57 +67,6 @@ class ChartBoundary extends Component<{ source: string; children: ReactNode }, {
     if (this.state.failed) return <ChartFailed detail="Something in it couldn't be drawn." source={this.props.source} />
     return this.props.children
   }
-}
-
-const CARD = 'min-w-0 rounded-xl border border-border bg-card'
-const HEAD = 'flex min-h-11 items-start gap-3 pt-3 pr-3 pb-1 pl-4'
-const FOOT = 'flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-4'
-
-function Heading({ title, subtitle, id }: { title?: string; subtitle?: string; id?: string }) {
-  return (
-    <div className="min-w-0 flex-1 pt-0.5">
-      {title !== undefined && <div id={id} data-chart-title className="text-md leading-snug font-semibold wrap-anywhere">{title}</div>}
-      {subtitle !== undefined && <div className="mt-0.5 text-sm leading-snug text-foreground-3 wrap-anywhere">{subtitle}</div>}
-    </div>
-  )
-}
-
-function ViewSwitch({ view, onChange }: { view: 'chart' | 'table'; onChange: (v: 'chart' | 'table') => void }) {
-  return <Segmented value={view} onChange={onChange} label="Show as" options={[['chart', 'Chart'], ['table', 'Table']]} />
-}
-
-function Actions({ onCsv, onPng, onEnlarge, code, onCode }: { onCsv: () => void; onPng: () => void; onEnlarge: () => void; code: boolean; onCode: () => void }) {
-  return (
-    <span className="ml-auto flex gap-0.5">
-      <Button variant="ghost" size="sm" onClick={onCsv}>Copy CSV</Button>
-      <Button variant="ghost" size="sm" onClick={onPng}>Save PNG</Button>
-      <Button variant="ghost" size="sm" onClick={onEnlarge}>Enlarge</Button>
-      <Button variant="ghost" size="sm" aria-pressed={code} onClick={onCode}>Code</Button>
-    </span>
-  )
-}
-
-/** The still-open block: the drawn card's frame and sizes, its header lines as they arrive, a quiet box for the chart. */
-function ChartStreaming({ peek, Source }: { peek: ReturnType<typeof peekChartText>; Source: ChartSource }) {
-  const none = () => {}
-  return (
-    <div data-md-chart data-state="drawing" aria-busy="true" className={CARD}>
-      <div className={HEAD}>
-        <Heading title={peek.title} subtitle={peek.subtitle} />
-        {/* The drawn card's controls, held in place: not there to use yet. */}
-        <div aria-hidden="true" inert className="invisible"><ViewSwitch view="chart" onChange={none} /></div>
-      </div>
-      <div data-chart-body className="px-4" style={{ height: CHART_BODY_PX }}>
-        <div className="flex h-full items-center justify-center rounded-lg bg-muted motion-safe:animate-pulse">
-          <span className="text-sm text-foreground-3">Drawing chart…</span>
-        </div>
-      </div>
-      <div className={FOOT}>
-        {peek.source !== undefined && <span className="min-w-0 flex-1 text-xs text-foreground-3 wrap-anywhere"><Source text={peek.source} /></span>}
-        <span aria-hidden="true" inert className="invisible ml-auto"><Actions onCsv={none} onPng={none} onEnlarge={none} code={false} onCode={none} /></span>
-      </div>
-    </div>
-  )
 }
 
 function ChartFailed({ detail, source }: { detail: string; source: string }) {
