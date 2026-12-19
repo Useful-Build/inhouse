@@ -9,10 +9,11 @@ import type { LibraryFile } from '../../agent'
 import { agent } from '../../agent'
 import type { PanelFile } from '../../state/side-panel'
 
-const views = vi.hoisted(() => ({ got: [] as PanelFile[] }))
+const views = vi.hoisted(() => ({ got: [] as PanelFile[], sources: [] as (string | undefined)[] }))
 vi.mock('../chat/panel/SidePanel', () => ({
-  PanelView: ({ file }: { file: PanelFile }) => {
+  PanelView: ({ file, source }: { file: PanelFile; source?: string }) => {
     views.got.push(file)
+    views.sources.push(source)
     return createElement('div', { 'data-panel-view': file.contentType }, file.name)
   },
 }))
@@ -33,6 +34,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   views.got = []
+  views.sources = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -68,8 +70,10 @@ describe('a real Library file in the viewer', () => {
     ]
     for (const [i, [o, contentType]] of cases.entries()) {
       views.got = []
+      views.sources = []
       await render(file(o), i === 0)
       expect(views.got).toEqual([{ fileId: 'f1', name: o.name, contentType, bytes: 2048, ...(o.type === 'PPTX' ? { previewPages: 1 } : {}) }])
+      expect(views.sources).toEqual(['library'])
       expect(host.querySelector('[data-panel-view]')?.getAttribute('data-panel-view')).toBe(contentType)
     }
   })

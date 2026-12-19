@@ -45,7 +45,7 @@ export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) 
   if (panel) {
     return (
       <div className="flex h-viewer-image min-h-0 w-full flex-col">
-        <Suspense fallback={<PreviewLoading />}><PanelView file={panel} /></Suspense>
+        <Suspense fallback={<PreviewLoading />}><PanelView file={panel} source="library" /></Suspense>
       </div>
     )
   }
