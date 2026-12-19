@@ -352,7 +352,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     if (!flexOn) { setExtra(0); if (AUTO_SIZE) return }
     else if (!open) { setExtra(0); el.style.height = ''; return }
     const measure = () => {
-      if (flexOn) setExtra(Math.min(Math.max(fieldContentHeight(el) - OPEN_FIELD_HEIGHT, 0), FIELD_GROWTH_MAX))
+      if (flexOn) setExtra(Math.min(Math.max(fieldContentHeight(el, OPEN_FIELD_HEIGHT) - OPEN_FIELD_HEIGHT, 0), FIELD_GROWTH_MAX))
       else el.style.height = `${fieldContentHeight(el)}px`
     }
     measure()
