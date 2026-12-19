@@ -9,11 +9,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 
-const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), presses: [] as [string, string | null][] }))
+const fake = vi.hoisted(() => ({ action: vi.fn(), answerAction: vi.fn(), withdrawAction: vi.fn(), resolveAction: vi.fn(), presses: [] as [string, string | null][],
+  updated: [] as ((u: { actionId: string; rev: number }) => void)[] }))
 vi.mock('../../agent', () => ({
   agent: {
-    action: fake.action, answerAction: fake.answerAction,
-    onActionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'member' }),
+    action: fake.action, answerAction: fake.answerAction, withdrawAction: fake.withdrawAction, resolveAction: fake.resolveAction,
+    onActionUpdated: (l: (u: { actionId: string; rev: number }) => void) => { fake.updated.push(l); return () => undefined }, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'member' }),
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
@@ -36,7 +37,7 @@ const card = (o: Partial<ActionCard> = {}): ActionCard => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.action.mockReset(); fake.answerAction.mockReset(); fake.presses = []
+  fake.action.mockReset(); fake.answerAction.mockReset(); fake.withdrawAction.mockReset(); fake.resolveAction.mockReset(); fake.presses = []; fake.updated = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
@@ -72,6 +73,7 @@ test('No shows "You said no" on the click\'s frame; a refusal puts the card pres
   await show(card())
   click('No')
   expect(text()).toContain('You said no. Nothing went out.')
+  expect(host.querySelector('[data-action-card]')?.hasAttribute('data-struck')).toBe(true)
   expect(fake.presses).toEqual([[AC, 'denied']])
   await act(async () => { refuse(new AgentError('forbidden', 'x')) })
   await flush()
@@ -183,4 +185,56 @@ test('a card drawn from what this tab saw, not read yet, holds its answers at .5
   await flush()
   expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(false)
   expect(enabled()).toEqual(['Allow once', 'Always allow', 'No'])
+})
+
+// Withdraw and the check answers wait for the server (no guess): the pressed one holds at .6, the others at .3.
+test('Withdraw holds its answer while it is out, then the card is withdrawn and its answer folds away', async () => {
+  let land: (c: ActionCard) => void = () => {}
+  fake.withdrawAction.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
+  await show(card({ approverKind: 'admins', can: { ...NONE, withdraw: true } }))
+  click('Withdraw')
+  expect(host.querySelector('[data-answers]')?.hasAttribute('data-busy')).toBe(true)
+  expect(host.querySelector('[data-pressed]')?.textContent).toBe('Withdraw')
+  expect(enabled()).toEqual([])
+  expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('open')
+  await act(async () => { land(card({ rev: 2, state: 'withdrawn', approverKind: 'admins', can: NONE })) })
+  await flush()
+  expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('withdrawn')
+  expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+  expect(host.querySelector('[data-action-card]')?.hasAttribute('data-out')).toBe(true)
+})
+
+test('a check answer holds while it is out; refused, the answers come back pressable with the refusal in view', async () => {
+  let refuse: (e: unknown) => void = () => {}
+  fake.resolveAction.mockReturnValueOnce(new Promise<ActionCard>((_, r) => { refuse = r }))
+  fake.action.mockResolvedValue(card({ state: 'needs_check', result: 'It may not have gone out.', can: { ...NONE, resolve: true } }))
+  await show(card({ state: 'needs_check', result: 'It may not have gone out.', can: { ...NONE, resolve: true } }))
+  click('It went out')
+  expect(host.querySelector('[data-answers]')?.hasAttribute('data-busy')).toBe(true)
+  expect(host.querySelector('[data-pressed]')?.textContent).toBe('It went out')
+  expect(enabled()).toEqual([])
+  await act(async () => { refuse(new AgentError('forbidden', 'x')) })
+  await flush()
+  expect(enabled()).toEqual(['It went out', "It didn't go out"])
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("You can't answer this one.")
+})
+
+test('a press whose card came to need a check leaves nothing behind once the card settles elsewhere', async () => {
+  vi.useFakeTimers()
+  try {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'needs_check', result: 'It may not have gone out.', can: NONE }))
+    fake.action.mockResolvedValue(card({ rev: 3, state: 'sent', result: 'Tagged order 9001.', can: NONE }))
+    await show(card())
+    click('Approve')
+    await flush()
+    expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('needs_check')
+    // Settled elsewhere (its items checked in the full list): the live notice reads the card again.
+    await act(async () => { for (const l of fake.updated) l({ actionId: AC, rev: 3 }) })
+    await flush()
+    expect(text()).toContain('Tagged order 9001.')
+    expect(host.querySelector('[data-answer]')).toBeNull()
+    expect(host.querySelector('[data-card-fold]')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })

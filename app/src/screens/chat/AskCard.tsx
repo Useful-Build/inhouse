@@ -405,6 +405,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     return () => clearTimeout(t)
   }, [growing, load, polls])
 
+  // A card that came to need a check has its own answers: an earlier press's answers never come back after it settles.
+  if (card?.state === NEEDS_CHECK && pressed !== null && !busy) setPressed(null)
   // Once done, the answers pressed here fold away and then leave the card: nothing hidden stays to tab to or read.
   const foldsNow = card !== null && pressed !== null && !gone && failed === null && card.state !== NEEDS_CHECK && phaseOf(card) === 'done'
   useEffect(() => {
@@ -417,7 +419,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     if (failed === null) return <CardSkeleton className={className} />
     return (
       <div className={cn(ACTION_CARD, ACTION_CARD_LOADING, 'flex-row flex-wrap content-start items-center gap-3 text-approval-row text-destructive', className)}
-        data-action-card="loading" role="status">
+        data-action-card="loading" role="alert">
         <span className="min-w-0">{failed}</span>
         <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(null); void load() }}>Try again</Button>
       </div>
