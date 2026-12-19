@@ -7,7 +7,8 @@
 //  - Ask about this is offered for a run with no words, or hands over anything but the report;
 //  - a step line offers its steps to someone route 33 would refuse them to;
 //  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a saved video isn't a player; a drafted
-//    approval shows no status;
+//    approval shows no status, or not in the card's own words (a teammate's card reads as the viewer's), or a card the
+//    report draws in full is listed again as a row;
 //  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -23,6 +24,7 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('../agent', () => ({
   agent: {
+    me: () => ({ memberId: 'm_Me' }),
     routineRunChat: fake.routineRunChat,
     filePreviewUrl: fake.filePreviewUrl,
     fileDownloadUrl: fake.fileDownloadUrl,
@@ -32,7 +34,8 @@ vi.mock('../agent', () => ({
 vi.mock('./chat/Parts', () => ({
   AgentPart: ({ part }: { part: { type: string; text?: string } }) => createElement('p', { 'data-part': part.type }, part.text ?? part.type),
 }))
-vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({}) }))
+const DATA = vi.hoisted(() => ({ tools: { details: {} }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
+vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({ data: DATA }), useAgentData: () => DATA }))
 vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
 vi.mock('@/components/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
@@ -150,6 +153,26 @@ describe('RoutineRun: files and approvals', () => {
     expect(approval.textContent).toContain('Approved')
     act(() => [...approval.querySelectorAll('button')].find(b => b.textContent?.includes('Open in Approvals'))!.click())
     expect(fake.go).toHaveBeenCalledWith('approvals')
+  })
+
+  test("each drafted approval says where it got to in the card's words, and whose it is when it's a teammate's", async () => {
+    const sent = { ...CARD, id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', state: 'sent', title: 'Post to #buying in Slack', askedBy: 'm_Me', result: 'Sent.' }
+    const dana = { ...CARD, id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', state: 'waiting', title: 'Refund order 4838', askedBy: 'm_Dana' }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Drafted two.')]), approvals: [sent, dana] })
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+    await flush()
+    expect([...host.querySelectorAll('[data-run-approval-kicker]')].map(k => k.textContent)).toEqual(['Done', 'Waiting for Dana Kim'])
+    expect(host.querySelector('[data-run-approval-kicker]')!.className).toContain('text-success')
+  })
+
+  test('a card the report draws in full is drawn once: no row for it under Drafted approvals', async () => {
+    const asked: StoredMessage = { id: 'a2', role: 'agent', part: { type: 'ask', actionId: CARD.id }, trace: 'r_x', ...where(2) }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I need your approval for one order.'), asked]), approvals: [CARD] })
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+    await flush()
+    expect(host.querySelectorAll('[data-part="ask"]')).toHaveLength(1)
+    expect(host.querySelector('[data-run-approval]')).toBeNull()
+    expect(host.querySelector('#run-approvals')).toBeNull()
   })
 
   test('a saved picture enlarges inline with no Open and no preview hint; Open stays for documents', async () => {

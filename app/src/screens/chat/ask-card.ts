@@ -89,6 +89,20 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
   }
 }
 
+/**
+ * How the kicker reads by state: a card that went out is good, one that went out in part (a batch with failed items) is
+ * amber ("Partly done" isn't a success), one that didn't go out is bad, one that needs a check warns; the rest are quiet.
+ */
+export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
+export function kickerTone(card: Pick<ActionCard, 'state' | 'batch'>): KickerTone {
+  switch (card.state) {
+    case 'sent': return card.batch?.failedCount ? 'part' : 'good'
+    case 'failed': return 'bad'
+    case NEEDS_CHECK: return 'warn'
+    default: return 'mute'
+  }
+}
+
 /** The facts under the title: the tool, how many records, and what makes it sensitive. Never connector output. */
 export function factsOf(card: ActionCard): string[] {
   const facts = [card.tool.label]

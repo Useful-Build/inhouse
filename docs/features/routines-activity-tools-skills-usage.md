@@ -195,13 +195,18 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             own window over the sheet, and Download; a video plays in place as the chat's video card does
             (`data-output-video`, with Enlarge), and Download; a document has Open and Download, and Open shows `data-run-preview`
             beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
-            (`data-run-approval`: title, status Waiting, Approved, Denied, Sent and
-            so on, "Open in Approvals"), "Ask about this", Steps
+            (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
+            `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
+            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Ask about
+            this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
             included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
             line in the report opens its steps only for whom route 33 shows them (else it's plain words);
+            a drafted approval's row says where its card got to exactly as the card does (`kickerOf`), and a teammate's
+            card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
+            chat) has no row too, so one card shows once (#2291);
             the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
             opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
             earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
