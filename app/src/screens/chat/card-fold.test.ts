@@ -93,9 +93,11 @@ describe('cardFoldOf', () => {
       noteAction(card('waiting', 1))
       noteShownAction(card('sent', 2))
       expect(cardFoldOf(part)).toBeNull()
-      // Told again mid-beat (a re-read of the same card): the beat isn't started over.
+      // Told again mid-beat (a re-read of the same card, the chat's page read again): it holds, and the beat isn't started over.
       vi.advanceTimersByTime(SHOWN_SETTLE_MS - 100)
       noteShownAction(card('sent', 2))
+      noteAction(card('sent', 2))
+      expect(cardFoldOf(part)).toBeNull()
       vi.advanceTimersByTime(100)
       expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
       // A newer card that stays, landing mid-beat, wins: the beat's end folds nothing.
@@ -109,6 +111,31 @@ describe('cardFoldOf', () => {
       vi.spyOn(fresh.agent, 'action').mockReturnValue(new Promise(() => {}))
       fresh.noteShownAction(card('denied', 3))
       expect(fresh.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("a card answered here that the chat's page carries settled before its own answer lands holds its beat too", async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, notePress, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      notePress(A, 'denied')
+      // The page read again as the agent goes on lands first, then the card's answer, then the press ends.
+      noteAction(card('denied', 2))
+      expect(cardFoldOf(part)).toBeNull()
+      noteShownAction(card('denied', 2))
+      notePress(A, null)
+      // The page again, its card newer (the agent went on): the beat runs on, and folds that card.
+      noteAction(card('denied', 3))
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied', rev: 3 } })
     } finally {
       vi.useRealTimers()
     }
