@@ -296,7 +296,7 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
   const [busy, setBusy] = useState(false)
   // The answer pressed on this card, with the answers and the card it was pressed on: kept drawn (the pressed one marked)
   // while its press is out and while the card goes out, then folded away. A card read cold as going out has none.
-  const [pressed, setPressed] = useState<{ key: string; answers: readonly CardButton[]; card: ActionCard } | null>(null)
+  const [pressed, setPressed] = useState<{ key: string; answers: readonly Answer[]; card: ActionCard } | null>(null)
   // Set at once on a press (state lags a render), so a double click can't send twice.
   const pressing = useRef(false)
   // The card on screen when a press began on a button (pointer down, or Space or Enter down), bound to that button: a
