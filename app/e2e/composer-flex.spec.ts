@@ -359,6 +359,37 @@ test("A blank New Task's box is as wide as Today's", async ({ fx, page }) => {
   await expect.poll(async () => (await box(page).boundingBox())?.width).toBe(today)
 })
 
+const LONG_PASTE = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}: which Trail Shell Jacket orders are still waiting to ship?`).join('\n')
+
+for (const width of [1280, 1440] as const) {
+  test(`At ${width}px, a long paste fills the field to one height and the composer is one width on Today, a blank New Task and a started chat`, async ({ fx, page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, fx, 'light')
+    const measure = async (field: Locator) => {
+      await field.click()
+      await field.fill('')
+      await page.evaluate(t => navigator.clipboard.writeText(t), LONG_PASTE)
+      await page.keyboard.press('ControlOrMeta+V')
+      await expect(field).toHaveValue(LONG_PASTE)
+      await atRest(page)
+      return { field: (await field.boundingBox())!.height, box: (await box(page).boundingBox())!.width }
+    }
+    const today = await measure(todayField(page))
+    await page.goto('/?demo#/chats/new')
+    const newTask = await measure(page.getByRole('textbox', { name: 'Message Inhouse' }))
+    await page.goto('/?demo#/chats/refunds')
+    const chat = await measure(page.getByRole('textbox', { name: 'Message Inhouse' }))
+    // Past the 8-line cap all three fields scroll at the same height; the composer is one 720px column everywhere.
+    expect(today.field).toBeGreaterThan(44)
+    expect(newTask.field).toBeCloseTo(today.field, 0)
+    expect(chat.field).toBeCloseTo(today.field, 0)
+    expect(newTask.box).toBeCloseTo(today.box, 0)
+    expect(chat.box).toBeCloseTo(today.box, 0)
+    expect(today.box).toBeCloseTo(720, 0)
+  })
+}
+
 test('A narrow window (900px): the placeholder and a long tools label stop short of the model picker', async ({ fx, page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
   await open(page, fx, 'dark')

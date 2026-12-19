@@ -41,7 +41,7 @@ function Face({ file: f, near }: { file: LibraryFile; near: boolean }) {
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} ratio="16 / 11" /></div>
   if (f.doc) return <PageFace><DocPage doc={f.doc} /></PageFace>
   if (f.table) return <TableFace head={f.table.head} rows={f.table.rows} />
-  if (f.frame) return near ? <PageMini src={f.frame} name={f.name} /> : <BlankFace />
+  if (f.frame) return near ? <PageMini src={f.frame} name={f.name} type={f.type} /> : <BlankFace />
   if (f.text !== undefined) {
     if (f.type === 'MD') return <MarkdownFace text={f.text} />
     if (f.type === 'CSV') return <CsvFace text={f.text} cut={f.textCut === true} />

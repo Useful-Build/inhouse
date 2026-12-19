@@ -6,6 +6,9 @@ import type { Page } from '@playwright/test'
 import { atRest, fontsReady, openState, pointerAway, STATES, THEMES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
 
+const TODAY_BUSY = STATES.find(s => s.name === 'act-today-busy')
+if (!TODAY_BUSY) throw new Error('The Today busy visual state is missing.')
+
 // The app scrolls inside main (and, on desktop, inside the Settings page and the Library file list), not the
 // document, so a full-page shot alone stops at the fold. For page states, grow the viewport's height until those
 // areas show everything. Widths, and so the layout breakpoints, stay as they are. Each measure waits until the hidden
@@ -56,6 +59,19 @@ for (const theme of THEMES) {
       await openState(page, s, theme)
       if (!s.act) await growToContent(page)
       await expect(page).toHaveScreenshot(`${theme}-${s.name}.png`, { fullPage: true })
+    })
+  }
+}
+
+// Today at a laptop window and on a wide screen: the fitted ring and the full-width header hold at both sizes.
+// Desktop only (decision 0031); the phone projects leave these to visual-desktop.
+for (const theme of THEMES) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+    test(`${theme} · act-today-busy at ${viewport.width}x${viewport.height}`, async ({ page }, info) => {
+      test.skip(info.project.name === 'visual-phone', 'Today on a computer is desktop only (decision 0031).')
+      await page.setViewportSize(viewport)
+      await openState(page, TODAY_BUSY, theme)
+      await expect(page).toHaveScreenshot(`${theme}-act-today-busy-${viewport.width}x${viewport.height}.png`, { fullPage: true })
     })
   }
 }

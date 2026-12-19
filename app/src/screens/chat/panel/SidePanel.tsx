@@ -25,6 +25,7 @@ import { loadsFromOutside } from './outside'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
+import type { PanelSource } from './download'
 import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet that Inhouse blocks.'
@@ -36,8 +37,8 @@ async function readOutside(src: string, signal: AbortSignal): Promise<boolean> {
   return loadsFromOutside(await res.text())
 }
 
-async function readSheet(fileId: string): Promise<SheetView> {
-  const { blob } = await panelDownload(fileId)
+async function readSheet(fileId: string, _signal: AbortSignal, source: PanelSource): Promise<SheetView> {
+  const { blob } = await panelDownload(fileId, source)
   const table = parseCsv(await blob.slice(0, SHEET_BYTES_READ).text(), SHEET_ROWS_SHOWN)
   return sheetView(table, { cut: blob.size > SHEET_BYTES_READ, columns: SHEET_COLUMNS_SHOWN })
 }
@@ -65,8 +66,8 @@ function Page({ file }: { file: PanelFile }) {
   )
 }
 
-function Sheet({ file }: { file: PanelFile }) {
-  const table = useRead(file.fileId, readSheet)
+function Sheet({ file, source }: { file: PanelFile; source: PanelSource }) {
+  const table = useRead(file.fileId, readSheet, source)
   if (table.state === 'loading') return <PreviewLoading />
   if (table.state === 'failed') return <Failed what="sheet" onRetry={table.retry} />
   return <div className="flex min-h-0 flex-1 flex-col"><SheetTable view={table.value} /></div>
@@ -81,17 +82,17 @@ const CodeView = lazy(() => import('./TextView').then(m => ({ default: m.CodeVie
  * The view for the file's kind, keyed by the file so the next one starts from its own placeholder. A PDF past
  * PDF_BYTES_READ points to Download without being fetched.
  */
-export function PanelView({ file }: { file: PanelFile }) {
+export function PanelView({ file, source = 'chat' }: { file: PanelFile; source?: PanelSource }) {
   const { fileId, name } = file
   switch (panelKindOf(file)) {
     case 'page': return <Page key={fileId} file={file} />
-    case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} /> : <Sheet key={fileId} file={file} />
+    case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} source={source} /> : <Sheet key={fileId} file={file} source={source} />
     case 'pdf': return file.bytes > PDF_BYTES_READ
       ? <Centered>This PDF is too large to show here. Download it to open it.</Centered>
-      : <PdfView key={fileId} fileId={fileId} name={name} />
-    case 'slides': return <PdfView key={fileId} fileId={fileId} name={name} preview />
-    case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} />
-    case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} />
+      : <PdfView key={fileId} fileId={fileId} name={name} source={source} />
+    case 'slides': return <PdfView key={fileId} fileId={fileId} name={name} preview source={source} />
+    case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} source={source} />
+    case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} source={source} />
     case null: return <Failed what="file" />
   }
 }

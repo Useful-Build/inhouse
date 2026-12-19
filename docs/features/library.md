@@ -20,12 +20,15 @@ Library: gallery cards
             it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
             a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
-            "# Friday email"; the viewer shows the file as written), CSV a table (header and first rows) with
+            "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
+            written), CSV a table (header and first rows) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
-            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
+            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
+            for its page once, with no separate status read; a frame that errors or hasn't loaded in 30 s shows the HTML
+            type's icon face instead of keeping the loading look, and a page loading after that stays on the icon),
             a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
             with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
             time across the page, read once per card (the list read again doesn't cut a read on its way and start it over) and kept for the visit, the drawn page handed to the card as a data:image/png picture
@@ -38,6 +41,9 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+            src/screens/library/Previews.test.ts (an HTML card asks for its page once, through its frame, a list
+            read again keeps the same frame; a frame that never loads shows the HTML icon face at the deadline, one
+            that loads in time keeps its miniature, and one that errors shows the icon),
             src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
             again keeps the card's one fetch),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
@@ -46,8 +52,8 @@ Library: gallery cards
   Gaps:     a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
             cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
             sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
-            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); an HTML miniature that can't load
-            shows the viewer's "Couldn't load" words drawn tiny; Word text isn't extracted (the fallback sheet)
+            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); Word text
+            isn't extracted (the fallback sheet)
 
 Library: viewer
   Path:     Library -> open a file
@@ -59,18 +65,24 @@ Library: viewer
             still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
             media viewer over the file window (the chat's: zoom for a picture, the browser's controls for a video from
             the second it had reached, Download, Close; Escape or a click outside closes it alone, the arrow keys stay
-            with it, and focus goes back to Enlarge); a text, Markdown, CSV or JSON file over 16 KB previews its first
-            16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a
-            shorter one shows whole with no note
-            (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
+            with it, and focus goes back to Enlarge; the media viewer sits on its own layer over the file window, a
+            question over it); a real file (product build) opens in the chat side panel's own
+            view from its bytes, after the app's loading look: a PDF its pages (up to 50; over 32 MB points to
+            Download), a deck its PDF preview (a deck with none says so), an Excel workbook its sheets (over 8 MB
+            points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
+            panel's own cap with its note; the demo's sample files have no bytes and keep their document page, table
+            or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
   Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none),
+            src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
-            range on the download)
+            range on the download), src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
+            JSON and deck open in the side panel's view; a demo file keeps its doc and table),
+            e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
             live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
@@ -109,7 +121,7 @@ Library: HTML and SVG files (S-20)
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
             demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way (the demo's sample
             pages are kept in the preview's form, under the same headers)
-  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
+  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads; a gallery miniature asks for its page once),
             e2e/real/html-preview-sandbox.spec.ts (storage in memory, a confirm() that shows no dialog, a fetch to a listed CDN blocked;
             and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches

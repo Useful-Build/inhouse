@@ -11,7 +11,8 @@ Chat: ask a question
   Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
             was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
-            it keeps its look
+            it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
+            with its top fade; the composer is one 720px column (`--app-composer-width`), centred under the 880px messages
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -456,7 +457,10 @@ Chat: what the agent made (S-50, S-51)
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
             picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
-            e2e/routine-run-files.spec.ts (the viewer above the routine sheet),
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order and the media viewer on its own layer over a sheet or a
+            window),
             server/files-io/range.property.test.ts (the range rules against a byte-slice oracle),
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
@@ -812,10 +816,13 @@ Chat: New Task's composer
   Selector: `[data-composer][data-composer-flex="open"]`, the field "Message Inhouse"
   Expected: on a computer, the box that opens (today.md "Today: the composer that opens"), held open: 110px, radius 24,
             + outlined, the tools stack the agent reads (none when it reads none), and focus leaving or Escape never closes
-            it; as wide as Today's box (720px at 1440), even when the picked cards widen the column; the reload frame is the
-            same 110px box. Its first send turns it into the chat's box (the same element,
-            focus kept). An open chat keeps the chat's box; the phone keeps its box (decision 0031)
-  Covered:  e2e/composer-flex.spec.ts, e2e/new-chat-reload-layout.spec.ts
+            it; one 720px composer width (`--app-composer-width`) on Today, a blank New Task and a started chat, centred
+            under the chat's 880px message column (which keeps its width), even when the picked cards widen the column;
+            the field grows with its text to the same 8-line cap as the chat's field, past the cap scrolling with the
+            fade; the reload frame is the same 110px box. Its first send turns it into the chat's box (the same element,
+            focus kept). An open chat keeps the chat's box (720px); the phone keeps its box (decision 0031)
+  Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
+            e2e/new-chat-reload-layout.spec.ts
 
 Chat: the tools menu's tools that need attention
   Path:     any composer on a computer -> the tools stack (or "+" on a phone) -> "Tools read in this task"
@@ -1307,7 +1314,7 @@ Chat: steps, sources and the answer's own cards
             (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
             Today and blank New Task (with its composer, the card fan on a computer or the stacked prompt cards on the
             phone, all in place from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
-            an active chat; the chat column is 880px
+            an active chat; the chat's message column is 880px and its composer 720px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
             e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
@@ -1584,7 +1591,11 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); the agent's history tools leave the server's
+            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            without its final done line in the chat (words still being written keep theirs until the turn is
+            final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
+            (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
+            rules); the agent's history tools leave the server's
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
@@ -1594,7 +1605,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
-  Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+  Covered:  shared/job-done-line.property.test.ts (only a final done line goes, never mid-text, steady),
+            src/screens/chat/parts.test.ts (a stored answer draws without the line),
+            src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
@@ -1605,8 +1618,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
-  Gaps:     the "Task complete." line shows at the end of a long job's answer (not hidden in the chat);
-            a job started from another tab while this one has the chat open and shows no job appears on the next open or
+  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
             reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 

@@ -40,8 +40,10 @@ Today: the page frame and header (Today and New Task redesign)
             and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
             while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
-            combined scale at or above 0.76 (at that floor, 1280 x 720 with the composer open, the room under the dock may scroll a
-            little, but the card's actions show without scrolling); lists and scenes scroll on their own when they don't fit. The composer is docked at the foot in every state (cards, scenes, loading,
+            combined scale at or above 0.76, and nothing scrolls under the dock (1280 x 720 open fits at the floor with its
+            margin giving back the last few pixels); handled lists and scenes keep their
+            readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
+            visible and the composer stays at the foot, their composer lift capped to the room above the switch. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -56,8 +58,9 @@ Today: the page frame and header (Today and New Task redesign)
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
             e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
-            and scroll below its floor, the open composer composes its lift with the fit scale, the header's 44px insets on
-            a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
+            and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the
+            switch visible, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
+            insets on a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
             whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
@@ -126,14 +129,16 @@ Today: the ring of cards (Today and New Task redesign)
             hands over to the day's list with the composer in place.
             While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
             from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
-            and the cards never changes; the switch and a scene lift together by -12px, the scene at scale .96. With reduced motion nothing
+            and the cards never changes; the switch and a list or scene lift together by -12px (capped to the room above
+            the switch), the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
             motion), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
-            (`act-today-busy`, `act-today-partly`, `act-today-ask`), src/screens/today/ring.property.test.ts (the
+            (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
+            visual.spec.ts), src/screens/today/ring.property.test.ts (the
             shortest turn, the wrap's nearest angle, the veil, the drag snap)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
             (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
@@ -489,14 +494,18 @@ Today: the composer that opens
             "Chat: New Task's composer" in chats.md)
   Selector: `[data-composer][data-composer-flex="rest"|"open"]`, `[data-composer-rest-note]`, the field "Ask Inhouse",
             the card chip `[data-composer-about]` with "Remove the card from this question"
-  Expected: on a computer, at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one line
-            ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model, Dictate
-            and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and the
-            hidden stack is out of the tab order and the accessibility tree. Only the field opens the box (focus in the
+  Expected: on a computer, the composer is one 720px column on every screen (`--app-composer-width`, centred under a
+            chat's 880px messages); at rest a 56px pill (radius 28): + (40px round, filled) on the left, the field on one
+            line ("Ask about orders, stock, refunds or sales" with Shopify read, else "Message Inhouse"), then the model,
+            Dictate and Send (36px), the field ending 2px clear of the model picker whatever its name; no tools stack, and
+            the hidden stack is out of the tab order and the accessibility tree. Only the field opens the box (focus in the
             textarea, or words in it), plus an attached card, a file dragged over it or the page's hold (a blank New Task):
-            it opens to 110px (146px with a card chip), radius 24, the field 44px tall 52px above the foot (it scrolls past
-            two lines), + 34px outlined with the tools stack (24px round logo tiles, +N) fading in beside it, its label
-            (some tools off or not read) truncating 4px short of the model. Attach + and its menu, the model picker,
+            it opens to 110px (146px with a card chip), radius 24, the field 44px tall 52px above the foot, + 34px
+            outlined with the tools stack (24px round logo tiles, +N) fading in beside it, its label (some tools off or not
+            read) truncating 4px short of the model. The field grows with its text up to the same 8-line cap as a chat's
+            field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
+            the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
+            scrolls with the top fade. Attach + and its menu, the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
@@ -523,7 +532,8 @@ Today: the composer that opens
             closing a menu from an open empty box keeping it open; a rejected rest chip dismissing alone; arrival at rest
             after a focus request by the sidebar, Approvals and Back; Attach files and the model picker by pointer and
             keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
-            model; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
+            model; a long paste growing the field to the same 8-line cap and the composer to one 720px width on Today, a
+            blank New Task and a started chat at 1280 and 1440; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
             transcribing, transcript and error all staying at rest under a MutationObserver),
             e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
             visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts

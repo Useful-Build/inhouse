@@ -29,7 +29,7 @@ export function TodaySwitch({ view, todo, handled, onView }: { view: TodayView; 
     )
   }
   return (
-    <div className="relative z-raised mt-1 -mb-2 flex justify-center">
+    <div className="relative z-raised mt-1 -mb-2 flex flex-none justify-center">
       <div role="tablist" aria-label="Today's cards" data-today-switch onKeyDown={onKey} className="inline-flex rounded-full border border-border bg-ring-well p-1">
         {tab('todo', 'To do', todo)}
         {tab('handled', 'Handled today', handled)}

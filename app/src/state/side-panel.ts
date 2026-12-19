@@ -4,6 +4,8 @@
 // tab's question never opens it. An answer that saves several opens it on its first (a later answer's file takes its place). Closing it
 // keeps it closed for that file and the rest of that answer; the file's chip opens it again.
 import { PPTX_TYPE } from '../../shared/files/preview'
+import type { LibraryFile } from '../../shared/contract/library'
+import { sizeBytes } from '../lib/file-meta'
 
 export interface PanelFile {
   fileId: string; name: string; contentType: string; bytes: number
@@ -35,6 +37,26 @@ export const panelKind = (contentType: string): PanelKind | null => KINDS[conten
 /** What the panel shows of this file: a deck with its preview ready shows as slides, else its type decides (`panelKind`). */
 export const panelKindOf = (file: Pick<PanelFile, 'contentType' | 'previewPages'>): PanelKind | null =>
   file.contentType === PPTX_TYPE ? ((file.previewPages ?? 0) > 0 ? 'slides' : null) : panelKind(file.contentType)
+
+/** The Library's type badges the panel draws, as the content types its views read. */
+const LIBRARY_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  PDF: 'application/pdf', CSV: 'text/csv', XLSX: XLSX_TYPE, MD: 'text/markdown', JSON: 'application/json',
+  TXT: 'text/plain', SQL: 'text/plain', PY: 'text/plain', PPTX: PPTX_TYPE,
+}
+
+/**
+ * A Library file as the panel's views read it: its type badge as the content type, and its shown size as bytes for the
+ * views' caps. The Library list carries no slide count, so a deck asks route 174 for its preview: one with none fails
+ * there like any unreadable file. Null for a type the panel doesn't draw.
+ */
+export function panelFileOf(file: Pick<LibraryFile, 'id' | 'name' | 'type' | 'size'>): PanelFile | null {
+  const contentType = LIBRARY_CONTENT_TYPES[file.type]
+  if (contentType === undefined) return null
+  return {
+    fileId: file.id, name: file.name, contentType, bytes: sizeBytes(file.size),
+    ...(contentType === PPTX_TYPE ? { previewPages: 1 } : {}),
+  }
+}
 
 export interface SidePanel {
   /** The file showing and the chat it belongs to; null while closed. */

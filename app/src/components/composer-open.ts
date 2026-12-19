@@ -35,12 +35,22 @@ export function composerOpen(h: OpenHolds): boolean {
 export const REST_HEIGHT = 56
 /** Open with nothing above the field. */
 export const OPEN_HEIGHT = 110
+/** The open field: two lines, 52px above the foot. It grows with its text up to the chat field's 8-line cap. */
+export const OPEN_FIELD_HEIGHT = 44
+/** The open box's foot under the field and buttons (the box's `pb-24`). */
+export const OPEN_FOOT = 96
+/** The chat field's 8-line cap (`--app-composer-input-max`: 8 x 15px at 1.45, plus its 6px padding either side). */
+const FIELD_CAP = 8 * 15 * 1.45 + 2 * 6
+/** The most the open field grows past its 44px before it scrolls. */
+export const FIELD_GROWTH_MAX = FIELD_CAP - OPEN_FIELD_HEIGHT
 /** Open: the 1px borders, the field and the buttons under it (96px), then the rows above the field and 10px over them. */
-const OPEN_BASE = 2 + 96 + 10
+const OPEN_BASE = 2 + OPEN_FOOT + 10
 
-/** The box's height: the pill, the open box, or the open box with `above` px of rows over the field (146 with a card chip). */
-export function composerHeight(open: boolean, above: number): number {
-  return open ? Math.max(OPEN_HEIGHT, OPEN_BASE + above) : REST_HEIGHT
+/** The box's height: the pill, the open box, or the open box with `above` px of rows over the field and `extra` px of
+ *  field growth (146 with a card chip, grown 1:1 by the field's extra up to the 8-line cap). */
+export function composerHeight(open: boolean, above: number, extra = 0): number {
+  const growth = Math.min(Math.max(extra, 0), FIELD_GROWTH_MAX)
+  return open ? Math.max(OPEN_HEIGHT, OPEN_BASE + above + growth) : REST_HEIGHT
 }
 
 /**
@@ -51,4 +61,20 @@ export function composerHeight(open: boolean, above: number): number {
  */
 export function flexRoom(model: number): { fieldRest: number; toolsEnd: number } {
   return { fieldRest: (model > 0 ? 88 + model : 84) + 2, toolsEnd: (model > 0 ? 90 + model : 86) + 4 }
+}
+
+/** A textarea's content height at `height` (auto for the chat fallback, or the open field's base), and at `width` when
+ *  given (the open box's final field width, so a morph still animating its sides never wraps the text at the resting
+ *  width), so shrinking text or a narrower field measures fresh; its scroll position kept. */
+export function fieldContentHeight(el: HTMLTextAreaElement, height: number | 'auto' = 'auto', width = 0): number {
+  const prevHeight = el.style.height
+  const prevWidth = el.style.width
+  const top = el.scrollTop
+  el.style.height = height === 'auto' ? 'auto' : `${height}px`
+  if (width > 0) el.style.width = `${width}px`
+  const measured = el.scrollHeight
+  el.style.height = prevHeight
+  el.style.width = prevWidth
+  el.scrollTop = top
+  return measured
 }
