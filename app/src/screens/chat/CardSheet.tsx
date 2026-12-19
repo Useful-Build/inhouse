@@ -23,6 +23,8 @@ export interface CardSheetProps {
   card: ActionCard
   whose: Whose
   busy: boolean
+  /** Drawn from what this tab saw last and not read yet: the answers wait, at .5. */
+  unread?: boolean
   refusal: string | null
   onClose: () => void
   onAnswer: (b: CardButton) => void
@@ -35,7 +37,7 @@ export interface CardSheetProps {
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, buttons, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, buttons, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   // The answer pressed here: held at .6 while its press is out.
@@ -71,7 +73,7 @@ export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, butto
           <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
             {buttons.length > 0 && (
-              <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
+              <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
                 onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); setPressed(b.key); onAnswer(b) }} />
             )}
           </div>

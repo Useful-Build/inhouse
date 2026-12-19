@@ -644,7 +644,8 @@
   &:active:not(:disabled) { transform: scale(.97); }
   /* A quiet first answer lines its words up with the card's text. */
   &:first-child:not([data-primary]) { margin-left: -14px; }
-  &[data-cur] { color: var(--foreground); }
+  /* The quiet answer you're on darkens; the main answer keeps its own colour and turns --primary-hover. */
+  &[data-cur]:not([data-primary]) { color: var(--foreground); }
   &[data-primary][data-cur] { background-color: var(--app-primary-hover); }
 }
 /* The tint marks the quiet answer you're on: it leaves toward where you went and arrives from where you came, 70ms later. */

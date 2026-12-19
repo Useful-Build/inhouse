@@ -5,7 +5,9 @@
 //  - Always allow's covers line isn't its description for a screen reader;
 //  - a card that left waiting keeps a pressable answer (the keyboard could press it again), a held one takes a press, or a
 //    card not read yet lets the pointer move the caption;
-//  - Check each change has no caption.
+//  - Check each change has no caption;
+//  - answers that change under the pointer (a read takes the hovered one away) leave the caption blank;
+//  - the answer going out isn't the one marked, or a click on a held answer reaches its handler.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -100,5 +102,38 @@ describe('what can be pressed', () => {
     expect(answer('No').disabled).toBe(true)
     hover('No')
     expect(caption()).toBe(`Always allow covers ${COVERS}`)
+  })
+})
+
+describe('answers that change, and the one going out', () => {
+  test('a hovered answer a read took away leaves the caption on the new answers, never blank', () => {
+    show(card({ alwaysCovers: COVERS }))
+    hover('Always allow')
+    expect(host.querySelector('[data-cur]')?.textContent).toBe('Always allow')
+    const check = card({ state: 'needs_check', can: { ...NONE, resolve: true } })
+    show(check)
+    expect(host.querySelectorAll('[data-card-caption]')).toHaveLength(1)
+    expect(caption()).toBe('Marks it as sent.')
+    expect(host.querySelector('[data-cur]')).toBeNull()
+  })
+  test('going out, the pressed answer stays marked with its arrow, the others step back, and no click reaches a handler', () => {
+    const c = card({ can: { ...NONE, approve: true, deny: true }, kind: 'exact' })
+    show(card({ state: 'approved', can: NONE }), { answers: buttonsOf(c), pressed: 'approve', going: true, kept: true })
+    expect(host.querySelector('[data-answers]')?.hasAttribute('data-going')).toBe(true)
+    expect(host.querySelector('[data-pressed]')?.textContent).toBe('Approve')
+    expect(answer('Approve').hasAttribute('data-arrow')).toBe(true)
+    expect(host.querySelector('[data-answer-captions]')?.hasAttribute('data-going')).toBe(true)
+    for (const label of ['Approve', 'No']) act(() => answer(label).click())
+    expect(pressed).toEqual([])
+  })
+  test('unread and busy are two looks: unread holds every answer with no mark, busy marks the pressed one', () => {
+    show(card(), { unread: true })
+    expect(host.querySelector('[data-answers]')?.hasAttribute('data-unread')).toBe(true)
+    expect(host.querySelector('[data-answers]')?.hasAttribute('data-busy')).toBe(false)
+    hover('No')
+    expect(host.querySelector('[data-cur]')).toBeNull()
+    show(card(), { busy: true, pressed: 'deny' })
+    expect(host.querySelector('[data-answers]')?.hasAttribute('data-busy')).toBe(true)
+    expect(host.querySelector('[data-pressed]')?.textContent).toBe('No')
   })
 })

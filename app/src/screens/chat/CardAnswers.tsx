@@ -23,6 +23,8 @@ export interface CardAnswersProps {
   busy: boolean
   /** The card is drawn from what this tab saw last and not read yet: every answer at .5, none takes a press. */
   unread?: boolean
+  /** A phone's larger tap area for each answer (the panels' `TAP`). */
+  tap?: string
   /** The card left waiting (and needs no check): every answer it still draws is disabled, from the keyboard too. */
   kept: boolean
   /** The answer pressed here, held while `busy`, or kept with its arrow out while the card goes out (`going`). */
@@ -36,7 +38,7 @@ export interface CardAnswersProps {
   labelOf?: (a: Answer) => string | undefined
 }
 
-export function CardAnswers({ card, answers, place, busy, unread = false, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+export function CardAnswers({ card, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -54,14 +56,16 @@ export function CardAnswers({ card, answers, place, busy, unread = false, kept, 
 
   const held = busy || unread || going
   const keys = answers.map(a => a.key)
+  // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
+  const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null
   // Pressed here: the pressed answer is the one marked; otherwise the one the pointer or keyboard is on.
-  const cur = going || busy ? pressed : unread ? null : on.cur
-  const was = unread ? null : on.was
+  const cur = going || busy ? pressed : unread ? null : onCur
+  const was = unread || on.was === null || !keys.includes(on.was) ? null : on.was
   const step = keys.indexOf(cur ?? '') - keys.indexOf(was ?? cur ?? '')
   const covers = alwaysCoversOf(card, answers.filter((a): a is CardButton => a.kind !== 'list'))
   const main = answers.find(a => a.primary) ?? answers[0]
   // With nothing hovered the caption explains Always allow when it's offered (its covers line), else the main answer.
-  const shown = !unread && on.cur !== null ? on.cur : covers !== null ? 'always' : main?.key
+  const shown = !unread && onCur !== null ? onCur : covers !== null ? 'always' : main?.key
   return (
     <>
       <div className={cn('flex flex-wrap items-center gap-1 gap-y-1.5', place === 'card' && 'pt-4')} data-answers data-busy={busy || undefined} data-unread={unread || undefined}
@@ -70,13 +74,13 @@ export function CardAnswers({ card, answers, place, busy, unread = false, kept, 
           const isCur = a.key === cur
           // The tint grows from the side you came from, and the one you left shrinks toward the side you went.
           const fromEnd = (isCur && step < 0) || (a.key === was && !isCur && step > 0)
-          const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === on.cur)
+          const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === onCur)
           return (
             <button key={a.key} type="button" disabled={held || kept} data-answer data-primary={a.primary || undefined}
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',
-                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer')}
+                a.primary && 'bg-primary px-4 font-semibold text-primary-foreground shadow-answer', tap)}
               {...pressStart?.(a.key)}
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
@@ -90,7 +94,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, kept, 
         })}
       </div>
       {/* Visual help, one sentence for the answer you're on: only Always allow's covers line is read, as its description. */}
-      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty text-muted-foreground" data-answer-captions
+      <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
           const c = captionOf(card, a.key)
