@@ -1,4 +1,6 @@
-// The media viewer: pictures and videos, large, over everything but a toast. A saved image or video in a chat or a
+// The media viewer: pictures and videos, large, over the sheet or window it was enlarged from and under a question
+// or a toast (its own viewer layer, so a confirm opened from it still stacks over it). A saved image or video in a
+// chat or a
 // routine run opens it (FileChip.tsx), and so does the Library's file window. It is the lightbox library (zoom, pinch,
 // swipe, paging) inside one of the app's own windows, which keeps the app's focus, layer and toast rules. Its own
 // chunk with the library and its styles, loaded with the first enlarge. The file keeps this name because the product
@@ -98,7 +100,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
   // it shows now and one list for as long as the files and their sizes stay the same: paging then stays where it went.
   const slides = useMemo(() => items.map(m => slideOf(m, sizes[m.src])), [items, sizes])
   return (
-    <Window onClose={onClose} label={`${current.kind === 'video' ? 'Video' : 'Image'}: ${current.name}`} size="fill" layer="confirm">
+    <Window onClose={onClose} label={`${current.kind === 'video' ? 'Video' : 'Image'}: ${current.name}`} size="fill" layer="viewer">
       {/* The lightbox mounts into this box, and as its child: Arrow keys page and pan in it, and stop here, so the screen
           under the window (the Library steps its files on them) never hears them. */}
       <div ref={setRoot} data-media-viewer onKeyDown={e => { if (e.key.startsWith('Arrow')) e.stopPropagation() }}>

@@ -34,7 +34,7 @@ vi.mock('./chat/Parts', () => ({
 }))
 vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({}) }))
 vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
-vi.mock('@/components/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
+vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
 

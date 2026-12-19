@@ -12,7 +12,7 @@ import { dropOtherMembersSnapshot, paintedChats, saveChatSnapshot, SNAPSHOT_MAX 
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
