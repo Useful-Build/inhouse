@@ -91,6 +91,8 @@ function contrast(a: string, b: string): number {
 }
 
 // -- the pinned values ------------------------------------------------------------------------------------------------
+// Stored without the leading # (added back when comparing): the stylesheet is the only file that writes these as
+// colours, and the tokens lint keeps it that way.
 
 const slotTokens = (name: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `--app-chart-${name}-${i + 1}`)
@@ -98,68 +100,68 @@ const slotTokens = (name: string, count: number): string[] =>
 const PALETTES: Record<PaletteName, { tokens: string[]; light: string[]; dark: string[] }> = {
   brand: {
     tokens: slotTokens('brand', 8),
-    light: ['#2d3bea', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#0e9bd8', '#ec4647'],
-    dark: ['#7880ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#3aa6e0', '#eb6263'],
+    light: ['2d3bea', 'f47230', '00b894', 'f2a600', 'ee7fac', '008a17', '0e9bd8', 'ec4647'],
+    dark: ['7880ff', 'e76624', '00a888', 'd28e05', 'e24d8b', '0aac23', '3aa6e0', 'eb6263'],
   },
   vivid: {
     tokens: slotTokens('vivid', 8),
-    light: ['#4459ba', '#ee4300', '#008f8e', '#d19800', '#8b3a82', '#41a600', '#00799e', '#eb5f42'],
-    dark: ['#4785ff', '#b84400', '#00b2b1', '#7b6500', '#dc51b1', '#247700', '#00a7c2', '#f64033'],
+    light: ['4459ba', 'ee4300', '008f8e', 'd19800', '8b3a82', '41a600', '00799e', 'eb5f42'],
+    dark: ['4785ff', 'b84400', '00b2b1', '7b6500', 'dc51b1', '247700', '00a7c2', 'f64033'],
   },
   soft: {
     tokens: slotTokens('soft', 6),
-    light: ['#0f73bb', '#d38e22', '#028777', '#cc81d3', '#22612f', '#9082df'],
-    dark: ['#5e89de', '#a1551e', '#00b0a5', '#944f74', '#5ea664', '#7664ab'],
+    light: ['0f73bb', 'd38e22', '028777', 'cc81d3', '22612f', '9082df'],
+    dark: ['5e89de', 'a1551e', '00b0a5', '944f74', '5ea664', '7664ab'],
   },
   warm: {
     tokens: slotTokens('warm', 6),
-    light: ['#a93287', '#bc8b00', '#a50023', '#d37e00', '#b01785', '#ba8726'],
-    dark: ['#c91f8f', '#8a6100', '#f65f84', '#915100', '#d459aa', '#806d00'],
+    light: ['a93287', 'bc8b00', 'a50023', 'd37e00', 'b01785', 'ba8726'],
+    dark: ['c91f8f', '8a6100', 'f65f84', '915100', 'd459aa', '806d00'],
   },
   cool: {
     tokens: slotTokens('cool', 6),
-    light: ['#6844b8', '#009d98', '#1b38cf', '#59a200', '#007596', '#00c8b1'],
-    dark: ['#8078e5', '#008a78', '#4c9cff', '#008552', '#00acd4', '#00805e'],
+    light: ['6844b8', '009d98', '1b38cf', '59a200', '007596', '00c8b1'],
+    dark: ['8078e5', '008a78', '4c9cff', '008552', '00acd4', '00805e'],
   },
   mono: {
     tokens: slotTokens('mono', 6),
-    light: ['#8facf1', '#7296ed', '#567fea', '#3b66e6', '#2248e3', '#152fcd'],
-    dark: ['#aec4f5', '#8facf1', '#7094ed', '#527be9', '#355fe6', '#1d40de'],
+    light: ['8facf1', '7296ed', '567fea', '3b66e6', '2248e3', '152fcd'],
+    dark: ['aec4f5', '8facf1', '7094ed', '527be9', '355fe6', '1d40de'],
   },
 }
 
 const NAMED: Record<ColorName, [string, string]> = {
-  blue: ['#005dca', '#4087ee'],
-  indigo: ['#5152c1', '#757de2'],
-  sky: ['#0090a8', '#01aac6'],
-  teal: ['#009488', '#00a295'],
-  green: ['#00853c', '#4fa866'],
-  lime: ['#6e9200', '#83a730'],
-  yellow: ['#cdb000', '#b19700'],
-  amber: ['#b37900', '#cb8900'],
-  orange: ['#c56000', '#db6b00'],
-  coral: ['#ce5247', '#e17366'],
-  red: ['#c01242', '#e14660'],
-  pink: ['#c06099', '#d075ab'],
-  magenta: ['#a543b5', '#c063cf'],
-  violet: ['#7853c5', '#9a7de3'],
-  brown: ['#7c4100', '#a7652d'],
-  grey: ['#7a7a7a', '#8c8c8c'],
+  blue: ['005dca', '4087ee'],
+  indigo: ['5152c1', '757de2'],
+  sky: ['0090a8', '01aac6'],
+  teal: ['009488', '00a295'],
+  green: ['00853c', '4fa866'],
+  lime: ['6e9200', '83a730'],
+  yellow: ['cdb000', 'b19700'],
+  amber: ['b37900', 'cb8900'],
+  orange: ['c56000', 'db6b00'],
+  coral: ['ce5247', 'e17366'],
+  red: ['c01242', 'e14660'],
+  pink: ['c06099', 'd075ab'],
+  magenta: ['a543b5', 'c063cf'],
+  violet: ['7853c5', '9a7de3'],
+  brown: ['7c4100', 'a7652d'],
+  grey: ['7a7a7a', '8c8c8c'],
 }
 
 const SEQ = {
   tokens: slotTokens('seq', 7),
-  light: ['#9db7f1', '#82a2ed', '#678cea', '#4c76e6', '#335de2', '#1d40de', '#142ebf'],
-  dark: ['#baccf5', '#9db7f1', '#80a1ed', '#648ae9', '#4972e5', '#2e58e1', '#1a3ad9'],
+  light: ['9db7f1', '82a2ed', '678cea', '4c76e6', '335de2', '1d40de', '142ebf'],
+  dark: ['baccf5', '9db7f1', '80a1ed', '648ae9', '4972e5', '2e58e1', '1a3ad9'],
 }
 
 const DIV = {
   tokens: ['--app-chart-div-negative', '--app-chart-div-mid', '--app-chart-div-positive'],
-  light: ['#375ecf', '#858585', '#bd1f3d'],
-  dark: ['#5078e5', '#7a7a7a', '#d64556'],
+  light: ['375ecf', '858585', 'bd1f3d'],
+  dark: ['5078e5', '7a7a7a', 'd64556'],
 }
 
-const SURFACE = { light: '#ffffff', dark: '#1a1a1a' } as const
+const SURFACE = { light: 'ffffff', dark: '1a1a1a' } as const
 const BAND = { light: [0.43, 0.78], dark: [0.48, 0.7] } as const
 
 describe('chart tokens in index.css', () => {
@@ -167,22 +169,22 @@ describe('chart tokens in index.css', () => {
     for (const palette of PALETTE_NAMES) {
       const { tokens, light: lightHexes, dark: darkHexes } = PALETTES[palette]
       tokens.forEach((token, i) => {
-        expect(hexOf('light', token), token).toBe(lightHexes[i])
-        expect(hexOf('dark', token), token).toBe(darkHexes[i])
+        expect(hexOf('light', token), token).toBe(`#${lightHexes[i]}`)
+        expect(hexOf('dark', token), token).toBe(`#${darkHexes[i]}`)
       })
     }
     for (const name of COLOR_NAMES) {
       const [lightHex, darkHex] = NAMED[name]
-      expect(hexOf('light', `--app-chart-${name}`), name).toBe(lightHex)
-      expect(hexOf('dark', `--app-chart-${name}`), name).toBe(darkHex)
+      expect(hexOf('light', `--app-chart-${name}`), name).toBe(`#${lightHex}`)
+      expect(hexOf('dark', `--app-chart-${name}`), name).toBe(`#${darkHex}`)
     }
     SEQ.tokens.forEach((token, i) => {
-      expect(hexOf('light', token), token).toBe(SEQ.light[i])
-      expect(hexOf('dark', token), token).toBe(SEQ.dark[i])
+      expect(hexOf('light', token), token).toBe(`#${SEQ.light[i]}`)
+      expect(hexOf('dark', token), token).toBe(`#${SEQ.dark[i]}`)
     })
     DIV.tokens.forEach((token, i) => {
-      expect(hexOf('light', token), token).toBe(DIV.light[i])
-      expect(hexOf('dark', token), token).toBe(DIV.dark[i])
+      expect(hexOf('light', token), token).toBe(`#${DIV.light[i]}`)
+      expect(hexOf('dark', token), token).toBe(`#${DIV.dark[i]}`)
     })
   })
 
@@ -235,11 +237,11 @@ describe('chart tokens in index.css', () => {
         // Yellow cannot be both recognisably yellow and 3:1 on white inside the band, so its light step relies on
         // the chart's labels and table view; every other named step clears 3:1.
         if (!(name === 'yellow' && mode === 'light')) {
-          expect(contrast(hex, SURFACE[mode]), `${name} ${mode} contrast`).toBeGreaterThanOrEqual(3)
+          expect(contrast(hex, '#' + SURFACE[mode]), `${name} ${mode} contrast`).toBeGreaterThanOrEqual(3)
         }
       }
     }
-    expect(contrast(hexOf('light', '--app-chart-yellow'), SURFACE.light)).toBeLessThan(3)
+    expect(contrast(hexOf('light', '--app-chart-yellow'), '#' + SURFACE.light)).toBeLessThan(3)
   })
 
   test('the sequential ramp is one hue stepping light to dark', () => {
@@ -261,8 +263,8 @@ describe('chart tokens in index.css', () => {
       expect(negative.H).toBeLessThanOrEqual(290)
       expect(positive.H >= 350 || positive.H <= 40).toBe(true)
       expect(mid.C).toBeLessThan(0.02)
-      expect(contrast(hexOf(mode, DIV.tokens[0]), SURFACE[mode])).toBeGreaterThanOrEqual(3)
-      expect(contrast(hexOf(mode, DIV.tokens[2]), SURFACE[mode])).toBeGreaterThanOrEqual(3)
+      expect(contrast(hexOf(mode, DIV.tokens[0]), '#' + SURFACE[mode])).toBeGreaterThanOrEqual(3)
+      expect(contrast(hexOf(mode, DIV.tokens[2]), '#' + SURFACE[mode])).toBeGreaterThanOrEqual(3)
     }
   })
 })
