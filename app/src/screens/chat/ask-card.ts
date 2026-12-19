@@ -249,11 +249,60 @@ export function subtitleOf(card: ActionCard, whose: Whose = null): { text: strin
   return { text: `${tool} · ${card.kind === 'exact' ? 'Needs your approval' : 'Your Inhouse agent asks first'}`, warn: false }
 }
 
-/** A single card's sensitive facts, as one quiet line (the tool is in the subtitle); a batch shows none. */
+/**
+ * The card's meta line over the title: `subtitleOf` in two parts, drawn apart. The tool is always named, so an admins
+ * card an admin may answer keeps its tool too ("Dana Kim asks an admin"). A waiting batch of the viewer's own says what
+ * one approval covers; a table says its total ("12 changes, 2,400 stock units"). `warn`: it needs a check.
+ */
+export function metaOf(card: ActionCard, whose: Whose = null): { tool: string; kicker: string; warn: boolean } {
+  const tool = card.tool.label
+  if (card.state !== 'waiting') return { tool, kicker: kickerOf(card, whose), warn: card.state === NEEDS_CHECK }
+  if (card.batch && whose === null && card.approverKind !== 'admins') {
+    return { tool, kicker: isTable(card.batch) ? tableTotal(card.batch).replace(' · ', ', ') : coversLine(card.batch), warn: false }
+  }
+  return { tool, kicker: kickerOf(card, whose), warn: false }
+}
+
+/** A single card's sensitive facts, as one sentence ("Moves money, reaches customers, can't be taken back."); a batch shows none. */
 export function riskLine(card: ActionCard): string | null {
   if (card.batch) return null
   const facts = factsOf(card).slice(1).filter(f => !(f.endsWith(' records')))
-  return facts.length > 0 ? facts.join(' · ') : null
+  return facts.length > 0 ? `${facts.map((f, i) => (i === 0 ? f : f.charAt(0).toLowerCase() + f.slice(1))).join(', ')}.` : null
+}
+
+/**
+ * The logo key of a card's tool, from its account: a built-in's key is the part before the colon (`shopify:northline` is
+ * `shopify`), a tool connected by address keeps its whole id (`mcp:<slug>`), as the Tools page keys it (`toolLogo`).
+ */
+export function logoKeyOf(accountId: string): string {
+  return accountId.startsWith('mcp:') ? accountId : accountId.split(':')[0]
+}
+
+/** The key of a needs-a-check batch's one answer, "Check each change": it opens the full list (not a `buttonsOf` answer). */
+export const CHECK_EACH_KEY = 'list'
+
+/**
+ * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
+ * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so
+ * an answer never shows without its sentence.
+ */
+export function captionOf(card: ActionCard, key: string): { lead: string; text: string } {
+  const plain = (text: string) => ({ lead: '', text })
+  switch (key) {
+    case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
+    case 'once': return plain('Just this one. It asks again next time.')
+    case 'approve': return plain(card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.')
+    case 'level': {
+      if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
+      return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)
+    }
+    case 'deny': return plain('Nothing goes out.')
+    case 'withdraw': return plain('Takes your request back. Nothing goes out.')
+    case 'sent': return plain('Marks it as sent.')
+    case 'failed': return plain('Marks it as not sent.')
+    case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
+  }
+  throw new Error(`No caption for the answer ${key}`)
 }
 
 /**
@@ -292,7 +341,7 @@ export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
   }
 }
 
-/** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own OK." */
+/** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own approval." */
 export function moreArrivedText(n: number): string {
   return `${fmtCount(n, display())} more arrived while you looked. ${n === 1 ? 'It waits' : 'They wait'} for ${n === 1 ? 'its' : 'their'} own approval.`
 }

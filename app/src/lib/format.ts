@@ -162,6 +162,15 @@ export const fmtShortAgo = (at: At, now: At, d: Display): string => {
   return days <= 6 ? `${days}d` : fmtDay(at, d)
 }
 
+/** How long ago an approval was asked, on its card's meta line: "now" under a minute (or ahead of the clock), "4 min ago"
+ *  within the hour, "3 h ago" the same day, else the day ("Nov 2"). */
+export const fmtAskedAgo = (at: At, now: At, d: Display): string => {
+  const ago = msOf(now) - msOf(at)
+  if (ago < 60_000) return 'now'
+  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)} min ago`
+  return daysBefore(at, now, d) <= 0 ? `${Math.floor(ago / 3_600_000)} h ago` : fmtDay(at, d)
+}
+
 /**
  * A sentence with times in it (`Prose`): each `{key:time}` becomes `fmtTime` of `times[key]` ("6:04 AM"), each
  * `{key:weekday}` `fmtWeekday` ("Thu, Nov 19"). Throws on a key with no time, so a sentence never shows a raw token.

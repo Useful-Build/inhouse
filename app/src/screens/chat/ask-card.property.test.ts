@@ -6,11 +6,12 @@
 //  3. The hold's countdown comes from the server's clock: at the moment of reading it is `sendAt - serverNow`, whatever the
 //     browser's clock says; it never grows as time passes, never goes below 0, and is null outside the hold.
 //  4. The words never carry an em or en dash.
+//  5. Every answer the card offers has a caption that says what it does.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ActionCard, ActionState } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { GUARDRAIL_TEXT, answeredToast, buttonsOf, factsOf, kickerOf, outcomeOf, refusalOf } from './ask-card'
+import { GUARDRAIL_TEXT, answeredToast, buttonsOf, captionOf, factsOf, kickerOf, metaOf, outcomeOf, refusalOf, riskLine } from './ask-card'
 import { OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 
 const STATES: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
@@ -29,12 +30,15 @@ const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   guardrail: fc.option(fc.constantFrom(...(Object.keys(GUARDRAIL_TEXT) as (keyof typeof GUARDRAIL_TEXT)[])), { nil: undefined }),
   result: fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
   lapsed: fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
+  alwaysCovers: fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
+  level: fc.boolean(),
 }).map(r => ({
   id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: r.kind, state: r.state, title: 'Add a tag to order 9001', lines: ['Tag: vip'],
   tool: { accountId: 'shopify:store', label: 'Shopify' }, records: r.records, reachesCustomer: r.reachesCustomer, reversible: r.reversible,
   ...(r.guardrail ? { guardrail: r.guardrail } : {}), chatId: null, askedBy: 'm_A', askedAt: instant(r.serverNow - 1000),
   ...(r.state === 'approved' ? { sendAt: instant(r.serverNow + r.hold) } : {}), serverNow: instant(r.serverNow),
   ...(r.result ? { result: r.result } : {}), ...(r.lapsed ? { lapsed: r.lapsed } : {}),
+  ...(r.alwaysCovers ? { alwaysCovers: r.alwaysCovers } : {}), ...(r.level ? { levelTool: { name: 'create_issue', defHash: 'h' } } : {}),
   // The server never sets Always allow on an exact card (card.ts); the arbitrary keeps to what it can send.
   can: { ...r.can, alwaysAllow: r.kind === 'exact' ? false : r.can.alwaysAllow }, nudgeAlways: r.nudgeAlways && r.kind === 'ask' && r.can.alwaysAllow,
   approverKind: 'person' as const,
@@ -47,6 +51,8 @@ describe('buttons follow can and state (1, 2)', () => {
         expect(card.state).toBe('waiting')
         const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny' } as const
         expect(card.can[key[b.choice]]).toBe(true)
+      } else if (b.kind === 'level') {
+        expect([card.state, card.kind, card.can.approve, card.levelTool !== undefined]).toEqual(['waiting', 'exact', true, true])
       } else if (b.kind === 'withdraw') {
         expect([card.state, card.can.withdraw]).toEqual(['waiting', true])
       } else {
@@ -81,7 +87,7 @@ describe('no hold: an approved card goes out at once (3)', () => {
 
 describe('words (4)', () => {
   test.prop([cardArb])('no em or en dash in what the card says', card => {
-    const words = [kickerOf(card), outcomeOf(card) ?? '', ...factsOf(card), ...buttonsOf(card).map(b => b.label)].join(' ')
+    const words = [kickerOf(card), metaOf(card).kicker, outcomeOf(card) ?? '', riskLine(card) ?? '', ...factsOf(card), ...buttonsOf(card).map(b => b.label)].join(' ')
     expect(words).not.toMatch(/[–—]/)
   })
   test('every toast and refusal is plain', () => {
@@ -107,5 +113,16 @@ describe('words (4)', () => {
     const base = fc.sample(cardArb, 1)[0]!
     const card = { ...base, records: 3, reachesCustomer: true, reversible: false, guardrail: 'customer' as const }
     expect(factsOf(card)).toEqual(['Shopify', '3 records', "Can't be taken back", 'Reaches customers'])
+  })
+})
+
+describe('captions (5)', () => {
+  test.prop([cardArb])('every answer the card offers has a caption', card => {
+    for (const b of buttonsOf(card)) {
+      const c = captionOf(card, b.key)
+      expect(c.text).not.toBe('')
+      // Always allow's covers line is the server's own text; every other caption is ours and carries no dash.
+      if (b.key !== 'always' || card.alwaysCovers === undefined) expect(c.text).not.toMatch(/[–—]/)
+    }
   })
 })
