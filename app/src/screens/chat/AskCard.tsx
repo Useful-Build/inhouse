@@ -339,8 +339,9 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     // Answered elsewhere (another tab, an Admin): the answers it showed fold away as a press's do, none marked.
     const prev = latest.current
     latest.current = card
-    if (prev?.state === 'waiting' && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
-      setPressed(p => p ?? { key: '', answers: buttonsOf(prev), card: prev })
+    const shown = prev && (prev.state === 'waiting' || prev.state === NEEDS_CHECK) ? (checksEach(prev) ? [CHECK_EACH] : buttonsOf(prev)) : []
+    if (prev && shown.length > 0 && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
+      setPressed(p => p ?? { key: '', answers: shown, card: prev })
     }
     setRead({ card, at: Date.now() })
     if (fresh) {

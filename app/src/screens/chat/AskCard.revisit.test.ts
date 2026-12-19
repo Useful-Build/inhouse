@@ -163,4 +163,18 @@ describe("the chat's action card drawn again", () => {
     expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
     expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Always allow covers every tag change on Shopify.')
   })
+
+  test('a card that needed a check, settled elsewhere, folds its answers away as a press here does', async () => {
+    const check = card({ state: 'needs_check', result: 'It may not have gone out.', can: { ...NONE, resolve: true } })
+    fake.last.mockReturnValue({ card: check, at: Date.now() })
+    let land: (c: ActionCard) => void = () => {}
+    fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
+    act(() => { root.render(part()) })
+    expect(buttons()).toEqual(['It went out', "It didn't go out"])
+    await flush()
+    await act(async () => { land(card({ rev: 2, state: 'sent', result: 'Tagged order 9001.', can: NONE })) })
+    await flush()
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(disabled()).toEqual([true, true])
+  })
 })
