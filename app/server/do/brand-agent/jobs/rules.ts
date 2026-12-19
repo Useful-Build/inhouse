@@ -2,7 +2,10 @@
 // end means for its job, which crashed job turn keeps its session (spike variant A), and what a person's message does
 // to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
 import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
+import { JOB_DONE_LINE, endsWithDoneLine } from '../../../../shared/job-done-line.ts'
 import type { CutCause } from './types.ts'
+
+export { JOB_DONE_LINE, endsWithDoneLine }
 
 /** The turn's end as stored, what the rules read. */
 export interface TurnEnd {
@@ -41,14 +44,11 @@ const CARRYING_CUTS = new Set<string>(['job_cut', 'message'] satisfies CutCause[
 const budgetEnd = (code: string): Verdict => (code === 'cap_reached' ? { end: 'budget', cause: 'month_cap' } : { end: 'budget' })
 
 /**
- * The line a job's final answer ends with (the job texts ask for it). A turn that ends in text without it is taken for a
- * progress note, not the answer: the model's own word that the task is finished is the one signal that doesn't depend on
- * how it phrases a note about what comes next.
+ * The done line and its matcher live in shared/job-done-line.ts, re-exported above: the chat and exports strip
+ * with the same match the engine judges by, so a change to one is a change to both. A turn that ends in text
+ * without it is taken for a progress note, not the answer: the model's own word that the task is finished is
+ * the one signal that doesn't depend on how it phrases a note about what comes next.
  */
-export const JOB_DONE_LINE = 'Task complete.'
-
-/** Whether `text` ends with the done line on a line of its own (any case; markdown emphasis and a closing `!` are fine). */
-export const endsWithDoneLine = (text: string): boolean => /(^|\n)[\s*_`]*task complete[.!]?[\s*_`]*$/i.test(text)
 
 /** Turns in a row that ended on text without the done line before the job ends `done` anyway (as it did before the line). */
 export const MAX_UNFINISHED = 4
