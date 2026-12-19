@@ -61,7 +61,8 @@ test('Chart card: every type draws, before a tool step too, and the streaming bo
   for (const title of ['Returning customers grew every month this autumn', BAR]) {
     const mine = heights.filter(x => x.title === title)
     const streaming = mine.filter(x => x.state === 'drawing').at(-1)
-    const ready = mine.find(x => x.state === 'ready')
+    // The last drawn record: the drawn chart, not a box held while the card's code loaded.
+    const ready = mine.filter(x => x.state === 'ready').at(-1)
     expect(streaming, `${title} streamed`).toBeDefined()
     expect(Math.abs(streaming!.h - ready!.h), `${title}: ${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
   }

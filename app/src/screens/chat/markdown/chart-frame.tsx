@@ -1,10 +1,12 @@
 // The chart card's frame, in the renderer from the start: the fence's entry and the still-open block's card, which is
 // also what shows while the card's own code (chart.tsx, with the chart block reader) loads. The drawn card reuses these
 // pieces, so the frame and the drawn card are the same height by construction.
-import { Suspense, lazy, useContext } from 'react'
-import type { ComponentType } from 'react'
+import { Component, Suspense, lazy, useContext } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { Button, Segmented } from '../../../ui'
-import { peekChartText } from './chart-text'
+import { CodeSnippet } from '../../../ui/code-snippet'
+import { copyText } from '../copy'
+import { moduleOrWait, peekChartText } from './chart-text'
 import { OpenFenceContext } from './open-fence'
 
 /** The chart's area under the header, legend included: the streaming box and the drawn chart both take it. */
@@ -13,7 +15,7 @@ export const CHART_BODY_PX = 288
 export type ChartSource = ComponentType<{ text: string }>
 
 // The card itself (chart.tsx) and the reader load with the first finished chart block, not with the renderer.
-const Finished = lazy(async () => ({ default: (await import('./chart')).ChartFromSource }))
+const Finished = lazy(async () => ({ default: (await import('./chart').then(moduleOrWait)).ChartFromSource }))
 
 /**
  * The renderer's entry: `word` is the fence's word, `last` whether it's the text's last code block (the one that can
@@ -23,7 +25,7 @@ export function ChartFence({ source, word, last, Source }: { source: string; wor
   const open = useContext(OpenFenceContext) && last
   const streaming = <ChartStreaming peek={peekChartText(source)} Source={Source} />
   if (open) return streaming
-  return <Suspense fallback={streaming}><Finished source={source} word={word} Source={Source} /></Suspense>
+  return <ChartBoundary source={source}><Suspense fallback={streaming}><Finished source={source} word={word} Source={Source} /></Suspense></ChartBoundary>
 }
 
 export const CARD = 'min-w-0 rounded-xl border border-border bg-card'
@@ -77,3 +79,32 @@ function ChartStreaming({ peek, Source }: { peek: ReturnType<typeof peekChartTex
   )
 }
 
+/**
+ * Anything that throws inside a chart block's card (a bug, the reader, or the card's or the drawings' chunk that won't
+ * load) is the failed card, never a broken answer or chat.
+ */
+export class ChartBoundary extends Component<{ source: string; children: ReactNode }, { failed: boolean; source: string }> {
+  state = { failed: false, source: this.props.source }
+  static getDerivedStateFromError() { return { failed: true } }
+  // A new block (its stored text took over) gets its own try.
+  static getDerivedStateFromProps(props: { source: string }, state: { source: string }) {
+    return props.source === state.source ? null : { failed: false, source: props.source }
+  }
+  componentDidCatch(error: unknown) { console.error('Inhouse: could not draw a chart.', error) }
+  render() {
+    if (this.state.failed) return <ChartFailed detail="Something in it couldn't be drawn." source={this.props.source} />
+    return this.props.children
+  }
+}
+
+export function ChartFailed({ detail, source }: { detail: string; source: string }) {
+  return (
+    <div data-md-chart data-state="failed" className={CARD}>
+      <div className="px-4 pt-3 pb-2.5">
+        <p className="text-base font-strong">Couldn&apos;t draw this chart.</p>
+        <p className="mt-0.5 text-sm text-foreground-3">{detail}</p>
+      </div>
+      <div className="px-2 pb-2"><CodeSnippet text={source} label="Chart source" copyLabel="Copy chart source" onCopy={t => copyText(t, 'Chart source copied')} /></div>
+    </div>
+  )
+}

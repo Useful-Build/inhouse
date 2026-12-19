@@ -1,4 +1,5 @@
-// What a still-open chart block's header lines have said so far: the chart card shows them while the block streams.
+// The chart card's helpers that hold no React: what a still-open block's header lines have said so far (the card shows
+// them while the block streams), and how its lazy chunks treat a module that comes back undefined.
 import { CHART_MAX_TEXT_LENGTH } from '../../../../shared/chart-fence'
 
 /**
@@ -18,4 +19,13 @@ export function peekChartText(source: string): { title?: string; subtitle?: stri
     if (key === 'title' || key === 'subtitle' || key === 'source') out[key] = value
   }
   return out
+}
+
+/**
+ * A lazy chunk's module, or, when it comes back undefined (Vite's preload helper does after App.tsx handles a
+ * `vite:preloadError` and reloads the stale tab), a wait that never ends: the stand-in stays up until the reload, as
+ * `lazyRoute` (lib/lazy-route.tsx) does. A failed load still rejects, into `ChartBoundary`.
+ */
+export function moduleOrWait<M>(m: M | undefined): Promise<M> {
+  return m === undefined ? new Promise<never>(() => {}) : Promise.resolve(m)
 }
