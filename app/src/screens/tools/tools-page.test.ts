@@ -3,7 +3,8 @@
 // written first:
 //  - a failed read leaves the page blank under the search box, with no error and no Retry;
 //  - a failed read still offers the catalog's Connect (which tools are connected isn't known then);
-//  - Retry doesn't bring the list back.
+//  - Retry doesn't bring the list back;
+//  - a Retry over a list already drawn (the custom-tools line) flashes its rows to skeletons while it reads.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -57,4 +58,25 @@ test('a failed tools read says so with Retry, offers no Connect, and Retry bring
   await flush()
   expect(host.querySelector('[role=alert]')).toBeNull()
   expect(host.textContent).toContain('Connected')
+})
+
+test('the custom-tools Retry keeps the drawn rows while it reads again, with no skeleton', async () => {
+  act(() => demo!.setDemo({ scenario: 'Tool disconnected' }))
+  let finish = () => {}
+  const read = vi.spyOn(agent, 'retry').mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+  try {
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Tools))))
+    await flush()
+    expect(host.textContent).toContain("Couldn't load your custom tools")
+    expect(host.textContent).toContain('Connected')
+    await act(async () => { buttons('Retry')[0]!.click() })
+    expect(read).toHaveBeenCalledWith('tools')
+    // The re-read is still out: the built-in rows stay drawn behind the banner, never skeletons.
+    expect(host.querySelector('[data-list-loading]')).toBeNull()
+    expect(host.textContent).toContain('Connected')
+    await act(async () => { finish() })
+    expect(host.querySelector('[data-list-loading]')).toBeNull()
+    expect(host.textContent).toContain('Connected')
+  } finally { read.mockRestore() }
 })

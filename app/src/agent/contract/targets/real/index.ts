@@ -273,7 +273,10 @@ function realTarget(origin: string): ContractTarget {
     async failRead(resource) {
       if (!READ_PATH[resource] && !WATCH_READ_PATH[resource] && !MS_READ_PATH[resource]) throw new Error(`The real client reads no "${resource}" resource in P2, so none can fail.`)
       armedReads.add(resource)
-      await agent.retry(resource)
+      // A fresh client, so the failed read is a first read: a re-read over a list already held keeps that list ready
+      // (a failed refresh's handling), so it could never show the error this hook promises until `retry`.
+      install(make('admin'))
+      await agent.whenLoaded()
     },
   }
 }
