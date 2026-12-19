@@ -92,6 +92,30 @@ test('an approval said No to in chat shows how it ended before it folds: struck,
   await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
 })
 
+test('an approval allowed once in chat shows it went out before it folds: Done, then the steps row', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  try {
+    await card.getByRole('button', { name: 'Allow once', exact: true }).click()
+    // The demo sends it a moment later: step the clock until the card says it went out.
+    for (let t = 0; t < 8000 && !(await card.getAttribute('data-sent')); t += 250) await page.clock.runFor(250)
+    await expect(card).toHaveAttribute('data-sent')
+    await expect(card.locator('[data-card-kicker]')).toHaveText('Done')
+    // Still in the thread for the beat after it went out, then folded.
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(1)
+    await page.clock.runFor(2000)
+    await expect(card).toHaveCount(0)
+  } finally {
+    await page.clock.resume()
+  }
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, /\S/)
+})
+
 test('an approval allowed goes out at once with no Undo, then folds once it is sent', async ({ page }) => {
   await start(page, '#/chats/order-tags', 1100)
   const card = cardOf(page, POST)
