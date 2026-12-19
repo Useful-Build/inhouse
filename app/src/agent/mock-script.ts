@@ -400,11 +400,52 @@ export const DIAGRAM_ANSWER = [
 ].join('\n')
 
 /**
- * Asked for a chart, the agent draws it in the answer as Mermaid: a bar and line chart, then a pie, on the brand's
- * chart colours. No file: the prompt says a file is only for something to keep or send.
+ * Asked for a chart, the agent draws it in the answer as chart blocks (shared/chart-block.ts): bars with a line on the
+ * same axis, then a donut. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
 export const CHART_ANSWER = [
+  "Here's revenue by channel for the last six weeks:",
+  '',
+  '```chart',
+  'type: bar',
+  'title: Revenue grew 43% in six weeks, and Shopify grew fastest',
+  'subtitle: All channels by week, with Shopify on its own',
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, weeks 40 to 45',
+  'line: Shopify',
+  'week,All channels,Shopify',
+  'W40,18200,9100',
+  'W41,19400,9800',
+  'W42,17800,9400',
+  'W43,21300,11200',
+  'W44,23900,12600',
+  'W45,26100,14300',
+  '```',
+  '',
+  'And the split for the latest week:',
+  '',
+  '```donut',
+  "title: Shopify brought in 55% of week 45's revenue",
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, week 45',
+  'channel,revenue',
+  'Shopify,14300',
+  'Amazon,7200',
+  'Wholesale,3100',
+  'Other,1500',
+  '```',
+  '',
+  'Wholesale held steady.',
+].join('\n')
+
+/**
+ * Asked for a chart in Mermaid, the agent answers the way it did before chart blocks: a Mermaid bar and line chart, then
+ * a pie. The prompt no longer offers these types, but old answers holding them still draw, so the diagram E2E specs use
+ * this answer to check they draw in the brand's chart colours.
+ */
+const MERMAID_CHART_ASK = /\bchart\b.*\bin mermaid\b/i
+export const MERMAID_CHART_ANSWER = [
   "Here's revenue by channel for the last six weeks:",
   '',
   '```mermaid',
@@ -454,7 +495,7 @@ export const CHART_TYPES_NOTE = [
   '```',
 ].join('\n')
 export const CHART_TYPES_ANSWER = [
-  'Here are the other types with your recent numbers.',
+  "Here's one of each type with your recent numbers. The line chart of daily orders is in my steps above.",
   '',
   '```area',
   'title: Returning customers grew every month this autumn',
@@ -1026,6 +1067,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (CHART_TYPES_ASK.test(q)) {
     return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
+  }
+  if (MERMAID_CHART_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }
   }
   if (CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }

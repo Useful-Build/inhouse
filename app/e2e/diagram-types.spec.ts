@@ -1,6 +1,6 @@
 // S-01, S-02, S-02b: every Mermaid type the system prompt names draws in the chat, in a real browser, through the
 // sandboxed diagram frame (Mermaid runs only there, under the frame's no-network policy; shared/diagram-types.ts: a type
-// goes on the prompt's list only once this test draws it), and a chart answer draws its pie slices and chart series in the
+// goes on the prompt's list only once this test draws it), and an old Mermaid chart answer draws its pie slices and chart series in the
 // brand's chart colours, in light and in dark. The parse of each sample is unit-tested (src/agent/mock-diagrams.test.ts);
 // the layout needs a browser, so drawing is here.
 import { expect, fxFor, test } from './support/fx.js'
@@ -175,9 +175,9 @@ async function probeControl(page: Page, reached: string[], target: string) {
   reached.length = 0
 }
 
-/** Asks for the demo's chart answer and waits for both its figures: the diagram frame is then open. */
+/** Asks for the demo's Mermaid chart answer and waits for both its figures: the diagram frame is then open. */
 async function twoFigures(page: Page, watch?: (page: Page) => void) {
-  await ask(page, 'Show me a chart of revenue by channel', 'light', watch)
+  await ask(page, 'Show me a chart of revenue by channel in Mermaid', 'light', watch)
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(2)
   for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
@@ -413,7 +413,7 @@ const fills = (figure: Locator, selector: string) => figure.locator(selector).ev
 
 for (const theme of ['light', 'dark'] as const) {
   test(`Chart in chat (${theme}): the bar and line chart and the pie take the brand's chart colours`, async ({ page }) => {
-    await ask(page, 'Show me a chart of revenue by channel', theme)
+    await ask(page, 'Show me a chart of revenue by channel in Mermaid', theme)
     const cards = log(page).locator('[data-md-diagram]')
     await expect(cards).toHaveCount(2)
     for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
