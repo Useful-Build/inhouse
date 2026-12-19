@@ -149,6 +149,30 @@ describe('cardFoldOf', () => {
     }
   })
 
+  it("a card the thread draws holds its beat when the chat's page tells its settling first, with no press out; one not drawn folds at once", async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, showCard, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      const hide = showCard(A)
+      noteAction(card('waiting', 1))
+      noteAction(card('approved', 2))
+      noteAction(card('sent', 3))
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+      hide()
+      const again = await load()
+      vi.spyOn(again.agent, 'action').mockReturnValue(new Promise(() => {}))
+      again.noteAction(card('waiting', 1))
+      again.noteAction(card('sent', 2))
+      expect(again.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a press out for a card never seen open here folds its settled card at once', async () => {
     const { agent, cardFoldOf, noteAction, notePress } = await load()
     vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))

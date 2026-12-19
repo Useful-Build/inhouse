@@ -73,14 +73,22 @@ test('an approval said No to in chat shows how it ended before it folds: struck,
   await page.clock.install()
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await card.getByRole('button', { name: 'No', exact: true }).click()
-  // A second on, the card still shows its ending where it was asked (the fold waits the boards' beat).
-  await page.clock.runFor(1000)
-  await expect(card).toHaveCount(1)
-  await expect(card).toHaveAttribute('data-struck')
-  await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
-  await page.clock.runFor(2000)
-  await expect(card).toHaveCount(0)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  try {
+    await card.getByRole('button', { name: 'No', exact: true }).click()
+    // A second on, the card still shows its ending where it was asked (the fold waits the boards' beat).
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(1)
+    await expect(card).toHaveAttribute('data-struck')
+    await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
+    await page.clock.runFor(2000)
+    await expect(card).toHaveCount(0)
+  } finally {
+    // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
+    await page.clock.resume()
+  }
   await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
 })
 

@@ -209,10 +209,24 @@ function hold(key: string, card: ActionCard): void {
 /** A card open here that's still waiting on someone, going out or needing a check: one that settles now does so in view. */
 const openHere = (k: Known | undefined): boolean => k?.at === 'open' && (k.card === undefined || staysOf(k.card))
 
+/** The action cards in a thread now, by key: how many places draw each (a part drawn twice in a moment counts twice). */
+const shown = new Map<string, number>()
+/** Marks an action's card as in the thread until the returned call: one settling while drawn holds its beat. */
+export function showCard(actionId: string): () => void {
+  const key = keyOf('a', actionId)
+  shown.set(key, (shown.get(key) ?? 0) + 1)
+  return () => {
+    const left = (shown.get(key) ?? 1) - 1
+    if (left > 0) shown.set(key, left)
+    else shown.delete(key)
+  }
+}
+
 /**
  * An action's card as its card in the thread read it (AskCard's every newer card), or as a chat's page carried it. A card
- * settling while a press of it is out holds (the page read again as the agent goes on can land before the answer), and a
- * settled card told while one holds updates it without ending the beat.
+ * open here that settles while the thread draws it, or while a press of it is out, holds, whichever word lands first (the
+ * page read again as the agent goes on can land before the card's own read); a settled card told while one holds updates
+ * it without ending the beat.
  */
 export function noteAction(card: ActionCard): void {
   const key = keyOf('a', card.id)
@@ -223,7 +237,7 @@ export function noteAction(card: ActionCard): void {
     set(key, { at: 'open', card })
     return
   }
-  if (!staysOf(card) && presses.has(card.id) && openHere(k)) {
+  if (!staysOf(card) && (presses.has(card.id) || shown.has(key)) && openHere(k)) {
     hold(key, card)
     return
   }
@@ -333,7 +347,10 @@ export function useFoldFocus(part: MessagePart) {
   useLayoutEffect(() => { partRef.current = part })
   useLayoutEffect(() => {
     const el = ref.current
+    const p = partRef.current
+    const hide = p.type === 'ask' && p.actionId !== '' ? showCard(p.actionId) : null
     return () => {
+      hide?.()
       if (el?.contains(document.activeElement) && cardFoldOf(partRef.current)) document.querySelector<HTMLElement>('[data-composer] textarea')?.focus()
     }
   }, [])
