@@ -429,12 +429,13 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
       xl: 'top-window max-h-window-max w-window-xl',
       fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',
     },
-    /** Where it stacks: `window` for most, `trace` over a window, `confirm` over every window and sheet. */
-    layer: { window: 'z-window', trace: 'z-trace', confirm: 'z-confirm' },
+    /** Where it stacks (the one order in index.css): `window` for most, `trace` over a window, `viewer` over the
+     * sheet or window the media viewer was enlarged from, `confirm` over everything it can be opened from. */
+    layer: { window: 'z-window', trace: 'z-trace', viewer: 'z-viewer', confirm: 'z-confirm' },
   },
   defaultVariants: { size: 'md', layer: 'window' },
 })
-const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', confirm: 'z-confirm-scrim' } as const
+const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', viewer: 'z-viewer-scrim', confirm: 'z-confirm-scrim' } as const
 
 /**
  * Centered window with scrim (trace, team, files), on the shadcn Dialog: focus stays inside, Escape and a click on the

@@ -185,17 +185,21 @@
   --app-window-max-wide: 80vh;  /* under top-window-wide, so a long one still ends above the screen's foot */
   --app-window-steps-h: min(620px, 90vh);  /* the connect window's steps (rail and pane), as tall at every step */
 
-  /* stacking layers, lowest first. A window's scrim sits one below its window. Windows, sheets, menus and the toast
-   * stack portal to body, so z-toast floats over all of them. The demo switches render inside the app root (an isolated
-   * stacking context), so z-dev only orders inside it: a window's scrim covers them. */
+  /* stacking layers, lowest first. A window's scrim sits one below its window, spaced so no scrim lands on another
+   * layer. Each layer sits over exactly what it can be opened from, so nothing opened from a sheet or a window is
+   * covered by it. Windows, sheets, menus and the toast stack portal to body, so z-toast floats over all of them.
+   * The demo switches render inside the app root (an isolated stacking context), so z-dev only orders inside it:
+   * a window's scrim covers them. */
   --app-z-raised: 1;     /* a raised layer inside a surface, like a card's buttons over its stretched link */
   --app-z-sidebar: 2;
   --app-z-composer: 5;   /* the composer and the chat's bottom dock */
-  --app-z-panel: 6;      /* the chat's side panel at full screen: over the chat and its composer, under every window */
-  --app-z-window: 31;    /* Help, the team window, the file viewer */
-  --app-z-bar: 40;       /* a floating selection bar */
-  --app-z-trace: 41;     /* the trace, over a window */
-  --app-z-confirm: 51;   /* a question, over every window and sheet */
+  --app-z-panel: 6;      /* a page side panel at full screen: over the chat, its composer and the page, under every window and sheet */
+  --app-z-window: 31;    /* Help, the team window, the file viewer: a window opened from the page */
+  --app-z-bar: 40;       /* a floating selection bar, over the page it acts on */
+  --app-z-trace: 42;     /* the trace, over a window: it opens from a chat's steps, over what is behind it */
+  --app-z-sheet: 50;     /* a side sheet (a routine's run, an approval): over the page and any window, under a viewer opened from it */
+  --app-z-viewer: 53;    /* the media viewer: over the sheet or window it was enlarged from, under a question opened from it */
+  --app-z-confirm: 56;   /* a question (Delete, Replace): over everything it can be opened from, the viewer included */
   --app-z-toast: 60;
   --app-z-dev: 70;       /* the demo switches */
 
@@ -500,6 +504,10 @@
   --z-index-bar: var(--app-z-bar);
   --z-index-trace-scrim: calc(var(--app-z-trace) - 1);
   --z-index-trace: var(--app-z-trace);
+  --z-index-sheet-scrim: calc(var(--app-z-sheet) - 1);
+  --z-index-sheet: var(--app-z-sheet);
+  --z-index-viewer-scrim: calc(var(--app-z-viewer) - 1);
+  --z-index-viewer: var(--app-z-viewer);
   --z-index-confirm-scrim: calc(var(--app-z-confirm) - 1);
   --z-index-confirm: var(--app-z-confirm);
   --z-index-toast: var(--app-z-toast);

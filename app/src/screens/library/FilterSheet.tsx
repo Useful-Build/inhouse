@@ -1,7 +1,7 @@
 // Phone: sort and file type live in one sheet, so the page keeps the search, the places and one list.
 import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { Button, ChoiceChips, IconButton } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { NO_MOTION } from '../../ui/motion'

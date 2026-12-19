@@ -62,7 +62,8 @@ Library: viewer
             still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
             media viewer over the file window (the chat's: zoom for a picture, the browser's controls for a video from
             the second it had reached, Download, Close; Escape or a click outside closes it alone, the arrow keys stay
-            with it, and focus goes back to Enlarge); a text, Markdown, CSV or JSON file over 16 KB previews its first
+            with it, and focus goes back to Enlarge; the media viewer sits on its own layer over the file window, a
+            question over it); a text, Markdown, CSV or JSON file over 16 KB previews its first
             16 KB (cut on a whole character) with "Showing the first 16 KB. Download to see all." under it, and a
             shorter one shows whole with no note
             (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
@@ -70,6 +71,7 @@ Library: viewer
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
   Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none),
+            src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
