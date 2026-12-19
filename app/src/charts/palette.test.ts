@@ -1,22 +1,24 @@
-// Pins the chart tokens in index.css and the rules they were chosen under, recomputed here from the hex values:
-// every categorical slot inside its mode's lightness band, at or above the chroma floor, and far enough from its
-// neighbours in OKLab (normal vision, and under simulated colour blindness) to tell apart side by side. Reading the
-// values out of the stylesheet means the tokens and this test cannot drift apart silently: changing a hex here
-// fails until the pin below changes with it, on purpose.
+// Holds the chart tokens in index.css to the rules they were chosen under, recomputed here from the stylesheet's own
+// values: every categorical slot inside its mode's lightness band and at or above the chroma floor, adjacent slots far
+// enough apart in OKLab for normal and colour-blind vision, no two slots of a palette alike anywhere in the order, the
+// ramps monotone and one hue. The values are read by token name from index.css (the tokens palette.ts hands out), so
+// a changed hex is judged by the same rules here and needs no second copy to drift from.
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { COLOR_NAMES, PALETTE_NAMES, seriesColors, type ColorName, type PaletteName } from './palette.ts'
+import {
+  CHART_OTHER_COLOR, COLOR_NAMES, COLOR_TOKENS, PALETTE_NAMES, PALETTE_TOKENS, seriesColors, type ColorName, type PaletteName,
+} from './palette.ts'
 
 const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
 
 function tokenValues(mode: 'light' | 'dark'): Map<string, string> {
   const values = new Map<string, string>()
   const selector = mode === 'light' ? ':root' : '.dark'
-  for (const block of css.matchAll(/(:root|\.dark)\s*\{([^{}]*)\}/g)) {
+  for (const block of css.matchAll(/^(:root|\.dark)\s*\{([^{}]*)\}/gm)) {
     if (block[1] !== selector) continue
     for (const decl of block[2].matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6});/g)) {
-      if (decl[1].startsWith('--app-chart-')) values.set(decl[1], decl[2])
+      values.set(decl[1], decl[2])
     }
   }
   return values
@@ -90,179 +92,128 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-// -- the pinned values ------------------------------------------------------------------------------------------------
+// -- the rules ---------------------------------------------------------------------------------------------------------
 
-const slotTokens = (name: string, count: number): string[] =>
-  Array.from({ length: count }, (_, i) => `--app-chart-${name}-${i + 1}`)
-
-const PALETTES: Record<PaletteName, { tokens: string[]; light: string[]; dark: string[] }> = {
-  brand: {
-    tokens: slotTokens('brand', 8),
-    light: ['#2d3bea', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#0e9bd8', '#ec4647'],
-    dark: ['#7880ff', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#3aa6e0', '#eb6263'],
-  },
-  vivid: {
-    tokens: slotTokens('vivid', 8),
-    light: ['#4459ba', '#ee4300', '#008f8e', '#d19800', '#8b3a82', '#41a600', '#00799e', '#eb5f42'],
-    dark: ['#4785ff', '#b84400', '#00b2b1', '#7b6500', '#dc51b1', '#247700', '#00a7c2', '#f64033'],
-  },
-  soft: {
-    tokens: slotTokens('soft', 6),
-    light: ['#0f73bb', '#d38e22', '#028777', '#cc81d3', '#22612f', '#9082df'],
-    dark: ['#5e89de', '#a1551e', '#00b0a5', '#944f74', '#5ea664', '#7664ab'],
-  },
-  warm: {
-    tokens: slotTokens('warm', 6),
-    light: ['#a93287', '#bc8b00', '#a50023', '#d37e00', '#b01785', '#ba8726'],
-    dark: ['#c91f8f', '#8a6100', '#f65f84', '#915100', '#d459aa', '#806d00'],
-  },
-  cool: {
-    tokens: slotTokens('cool', 6),
-    light: ['#6844b8', '#009d98', '#1b38cf', '#59a200', '#007596', '#00c8b1'],
-    dark: ['#8078e5', '#008a78', '#4c9cff', '#008552', '#00acd4', '#00805e'],
-  },
-  mono: {
-    tokens: slotTokens('mono', 6),
-    light: ['#8facf1', '#7296ed', '#567fea', '#3b66e6', '#2248e3', '#152fcd'],
-    dark: ['#aec4f5', '#8facf1', '#7094ed', '#527be9', '#355fe6', '#1d40de'],
-  },
-}
-
-const NAMED: Record<ColorName, [string, string]> = {
-  blue: ['#005dca', '#4087ee'],
-  indigo: ['#5152c1', '#757de2'],
-  sky: ['#0090a8', '#01aac6'],
-  teal: ['#009488', '#00a295'],
-  green: ['#00853c', '#4fa866'],
-  lime: ['#6e9200', '#83a730'],
-  yellow: ['#cdb000', '#b19700'],
-  amber: ['#b37900', '#cb8900'],
-  orange: ['#c56000', '#db6b00'],
-  coral: ['#ce5247', '#e17366'],
-  red: ['#c01242', '#e14660'],
-  pink: ['#c06099', '#d075ab'],
-  magenta: ['#a543b5', '#c063cf'],
-  violet: ['#7853c5', '#9a7de3'],
-  brown: ['#7c4100', '#a7652d'],
-  grey: ['#7a7a7a', '#8c8c8c'],
-}
-
-const SEQ = {
-  tokens: slotTokens('seq', 7),
-  light: ['#9db7f1', '#82a2ed', '#678cea', '#4c76e6', '#335de2', '#1d40de', '#142ebf'],
-  dark: ['#baccf5', '#9db7f1', '#80a1ed', '#648ae9', '#4972e5', '#2e58e1', '#1a3ad9'],
-}
-
-const DIV = {
-  tokens: ['--app-chart-div-negative', '--app-chart-div-mid', '--app-chart-div-positive'],
-  light: ['#375ecf', '#858585', '#bd1f3d'],
-  dark: ['#5078e5', '#7a7a7a', '#d64556'],
-}
-
-const SURFACE = { light: '#ffffff', dark: '#1a1a1a' } as const
+const MODES = ['light', 'dark'] as const
+type Mode = (typeof MODES)[number]
+// A chart draws on the answer card. The thresholds are the palette validator's (lightness band per mode, chroma floor,
+// adjacent normal-vision and colour-blind floors, ordinal step gap). ALL_PAIRS_FLOOR is ours: below it two slots of one
+// palette read as one colour in a legend; the brand palette's closest pair (dark orange and red, slots 2 and 8) sits
+// just above it.
+const SURFACE = { light: hexOf('light', '--card'), dark: hexOf('dark', '--card') } as const
 const BAND = { light: [0.43, 0.78], dark: [0.48, 0.7] } as const
+const CHROMA_FLOOR = 0.1
+const ADJACENT_FLOOR = 15
+const CVD_FLOOR = 8
+const ALL_PAIRS_FLOOR = 6
+const ORDINAL_STEP = 0.06
+// Sixteen hues cannot all sit 15 apart inside one lightness band, so named colours are held to a lower pairwise floor:
+// any two of them still read as two colours, though hue neighbours (blue and indigo) are a weaker pair than a palette.
+const NAMED_FLOOR = 8
+
+const SEQ_TOKENS = Array.from({ length: 7 }, (_, i) => `--app-chart-seq-${i + 1}`)
+const DIV_TOKENS = ['--app-chart-div-negative', '--app-chart-div-mid', '--app-chart-div-positive']
+const hexesOf = (mode: Mode, tokens: readonly string[]): string[] => tokens.map((token) => hexOf(mode, token))
+
+function hueSpread(hexes: readonly string[]): number {
+  const hues = hexes.map((hex) => oklchOf(hex).H)
+  const spread = Math.max(...hues) - Math.min(...hues)
+  return spread > 180 ? 360 - spread : spread
+}
+
+function expectOrdinalRamp(label: string, mode: Mode, hexes: readonly string[]): void {
+  const L = hexes.map((hex) => oklchOf(hex).L)
+  const direction = Math.sign(L[1] - L[0])
+  for (let i = 0; i + 1 < L.length; i++) {
+    expect(direction * (L[i + 1] - L[i]), `${label} ${mode} step ${i + 1} to ${i + 2}`).toBeGreaterThanOrEqual(ORDINAL_STEP)
+  }
+  expect(hueSpread(hexes), `${label} ${mode} hue spread`).toBeLessThanOrEqual(40)
+}
 
 describe('chart tokens in index.css', () => {
-  test('every palette, named colour, ramp and diverging value is pinned in both modes', () => {
-    for (const palette of PALETTE_NAMES) {
-      const { tokens, light: lightHexes, dark: darkHexes } = PALETTES[palette]
-      tokens.forEach((token, i) => {
-        expect(hexOf('light', token), token).toBe(lightHexes[i])
-        expect(hexOf('dark', token), token).toBe(darkHexes[i])
-      })
+  test('every token palette.ts hands out, and every ramp token, has a light and a dark value, and no other chart token exists', () => {
+    const used = [...Object.values(PALETTE_TOKENS).flat(), ...Object.values(COLOR_TOKENS), ...SEQ_TOKENS, ...DIV_TOKENS]
+    for (const mode of MODES) {
+      for (const token of used) expect(hexOf(mode, token), `${mode} ${token}`).toMatch(/^#[0-9a-f]{6}$/)
+      const declared = [...(mode === 'light' ? light : dark).keys()].filter((token) => token.startsWith('--app-chart-'))
+      expect(declared.sort(), mode).toEqual([...new Set(used)].sort())
     }
-    for (const name of COLOR_NAMES) {
-      const [lightHex, darkHex] = NAMED[name]
-      expect(hexOf('light', `--app-chart-${name}`), name).toBe(lightHex)
-      expect(hexOf('dark', `--app-chart-${name}`), name).toBe(darkHex)
-    }
-    SEQ.tokens.forEach((token, i) => {
-      expect(hexOf('light', token), token).toBe(SEQ.light[i])
-      expect(hexOf('dark', token), token).toBe(SEQ.dark[i])
-    })
-    DIV.tokens.forEach((token, i) => {
-      expect(hexOf('light', token), token).toBe(DIV.light[i])
-      expect(hexOf('dark', token), token).toBe(DIV.dark[i])
-    })
+    expect(CHART_OTHER_COLOR).toBe(`var(${COLOR_TOKENS.grey})`)
   })
 
-  test('categorical palettes sit in the lightness band, clear the chroma floor and separate adjacent slots', () => {
+  test('categorical palettes sit in the band, clear the chroma floor and keep their slots apart', () => {
     for (const palette of PALETTE_NAMES) {
-      if (palette === 'mono') continue // a one-hue ramp, checked as an ordinal ramp below
-      const { tokens } = PALETTES[palette]
-      for (const mode of ['light', 'dark'] as const) {
-        const hexes = tokens.map((token) => hexOf(mode, token))
+      if (palette === 'mono') continue
+      for (const mode of MODES) {
+        const hexes = hexesOf(mode, PALETTE_TOKENS[palette])
         const [lo, hi] = BAND[mode]
         for (const hex of hexes) {
           const { L, C } = oklchOf(hex)
           expect(L, `${palette} ${mode} ${hex} lightness`).toBeGreaterThanOrEqual(lo)
           expect(L, `${palette} ${mode} ${hex} lightness`).toBeLessThanOrEqual(hi)
-          expect(C, `${palette} ${mode} ${hex} chroma`).toBeGreaterThanOrEqual(0.1)
+          expect(C, `${palette} ${mode} ${hex} chroma`).toBeGreaterThanOrEqual(CHROMA_FLOOR)
         }
-        for (let i = 0; i + 1 < hexes.length; i++) {
-          expect(deltaE(hexes[i], hexes[i + 1]), `${palette} ${mode} ${hexes[i]} to ${hexes[i + 1]}`).toBeGreaterThanOrEqual(15)
-          expect(cvdDeltaE(hexes[i], hexes[i + 1]), `${palette} ${mode} ${hexes[i]} to ${hexes[i + 1]} colour-blind`).toBeGreaterThanOrEqual(6)
+        for (let i = 0; i < hexes.length; i++) {
+          for (let j = i + 1; j < hexes.length; j++) {
+            const pair = `${palette} ${mode} slots ${i + 1} and ${j + 1}`
+            expect(deltaE(hexes[i], hexes[j]), pair).toBeGreaterThanOrEqual(j === i + 1 ? ADJACENT_FLOOR : ALL_PAIRS_FLOOR)
+            if (j === i + 1) expect(cvdDeltaE(hexes[i], hexes[j]), `${pair} colour-blind`).toBeGreaterThanOrEqual(CVD_FLOOR)
+          }
         }
       }
     }
   })
 
-  test('mono is a one-hue ordinal ramp: monotone lightness with visible steps in both modes', () => {
-    // A ramp cannot also meet the categorical spacing above: six steps at least 15 apart along one hue need a
-    // lightness range wider than the dark band. Its steps are far enough apart to read as steps, which is the
-    // property a ramp is judged by.
-    const { tokens } = PALETTES.mono
-    for (const mode of ['light', 'dark'] as const) {
-      const ramp = tokens.map((token) => oklchOf(hexOf(mode, token)))
-      for (let i = 0; i + 1 < ramp.length; i++) {
-        expect(ramp[i].L - ramp[i + 1].L, `mono ${mode} step ${i + 1}`).toBeGreaterThanOrEqual(0.06)
-      }
-      const hues = ramp.map((step) => step.H)
-      const spread = Math.max(...hues) - Math.min(...hues)
-      expect(Math.min(spread, 360 - spread), `mono ${mode} hue spread`).toBeLessThanOrEqual(40)
+  test('mono is a one-hue ordinal ramp whose palest step still shows on the surface', () => {
+    for (const mode of MODES) {
+      const hexes = hexesOf(mode, PALETTE_TOKENS.mono)
+      expectOrdinalRamp('mono', mode, hexes)
+      for (const hex of hexes) expect(contrast(hex, SURFACE[mode]), `mono ${mode} ${hex}`).toBeGreaterThanOrEqual(2)
     }
   })
 
-  test('named colours sit in the band and clear 3:1 on their surface, except the light yellow step', () => {
-    for (const name of COLOR_NAMES) {
-      for (const mode of ['light', 'dark'] as const) {
-        const hex = hexOf(mode, `--app-chart-${name}`)
-        const { L, C } = oklchOf(hex)
-        const [lo, hi] = BAND[mode]
+  test('named colours sit in the band, keep a real hue (grey none) and stay apart from each other', () => {
+    for (const mode of MODES) {
+      const [lo, hi] = BAND[mode]
+      const hexes = COLOR_NAMES.map((name) => hexOf(mode, COLOR_TOKENS[name]))
+      COLOR_NAMES.forEach((name, i) => {
+        const { L, C } = oklchOf(hexes[i])
         expect(L, `${name} ${mode} lightness`).toBeGreaterThanOrEqual(lo)
         expect(L, `${name} ${mode} lightness`).toBeLessThanOrEqual(hi)
-        if (name !== 'grey') expect(C, `${name} ${mode} chroma`).toBeGreaterThanOrEqual(0.1)
-        // Yellow cannot be both recognisably yellow and 3:1 on white inside the band, so its light step relies on
-        // the chart's labels and table view; every other named step clears 3:1.
-        if (!(name === 'yellow' && mode === 'light')) {
-          expect(contrast(hex, SURFACE[mode]), `${name} ${mode} contrast`).toBeGreaterThanOrEqual(3)
+        if (name === 'grey') expect(C, `grey ${mode} chroma`).toBeLessThan(0.02)
+        else expect(C, `${name} ${mode} chroma`).toBeGreaterThanOrEqual(CHROMA_FLOOR)
+        // Light named colours lean on labels and the table view under 3:1, as the palette's light slots do; none may
+        // fade into the surface, and on dark every one clears 3:1.
+        expect(contrast(hexes[i], SURFACE[mode]), `${name} ${mode} contrast`).toBeGreaterThanOrEqual(mode === 'light' ? 2 : 3)
+        for (let j = i + 1; j < hexes.length; j++) {
+          expect(deltaE(hexes[i], hexes[j]), `${name} and ${COLOR_NAMES[j]} ${mode}`).toBeGreaterThanOrEqual(NAMED_FLOOR)
         }
-      }
-    }
-    expect(contrast(hexOf('light', '--app-chart-yellow'), SURFACE.light)).toBeLessThan(3)
-  })
-
-  test('the sequential ramp is one hue stepping light to dark', () => {
-    for (const mode of ['light', 'dark'] as const) {
-      const ramp = SEQ.tokens.map((token) => oklchOf(hexOf(mode, token)))
-      for (let i = 0; i + 1 < ramp.length; i++) {
-        expect(ramp[i].L - ramp[i + 1].L, `seq ${mode} step ${i + 1}`).toBeGreaterThanOrEqual(0.055)
-      }
-      const hues = ramp.map((step) => step.H)
-      const spread = Math.max(...hues) - Math.min(...hues)
-      expect(Math.min(spread, 360 - spread), `seq ${mode} hue spread`).toBeLessThanOrEqual(40)
+      })
     }
   })
 
-  test('the diverging triple is blue and red either side of a neutral grey midpoint', () => {
-    for (const mode of ['light', 'dark'] as const) {
-      const [negative, mid, positive] = DIV.tokens.map((token) => oklchOf(hexOf(mode, token)))
-      expect(negative.H).toBeGreaterThanOrEqual(230)
-      expect(negative.H).toBeLessThanOrEqual(290)
-      expect(positive.H >= 350 || positive.H <= 40).toBe(true)
-      expect(mid.C).toBeLessThan(0.02)
-      expect(contrast(hexOf(mode, DIV.tokens[0]), SURFACE[mode])).toBeGreaterThanOrEqual(3)
-      expect(contrast(hexOf(mode, DIV.tokens[2]), SURFACE[mode])).toBeGreaterThanOrEqual(3)
+  test('the sequential ramp is one hue that starts at the surface end, so a small value recedes in both modes', () => {
+    for (const mode of MODES) {
+      const hexes = hexesOf(mode, SEQ_TOKENS)
+      expectOrdinalRamp('seq', mode, hexes)
+      const [first, last] = [oklchOf(hexes[0]).L, oklchOf(hexes[hexes.length - 1]).L]
+      expect(mode === 'light' ? first > last : first < last, `seq ${mode} runs from the surface end`).toBe(true)
+      expect(contrast(hexes[0], SURFACE[mode]), `seq ${mode} first step`).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  test('the diverging triple is blue and red either side of a grey that sits near the surface', () => {
+    for (const mode of MODES) {
+      const [negative, mid, positive] = hexesOf(mode, DIV_TOKENS)
+      const neg = oklchOf(negative)
+      const pos = oklchOf(positive)
+      expect(neg.H, `${mode} negative hue`).toBeGreaterThanOrEqual(230)
+      expect(neg.H, `${mode} negative hue`).toBeLessThanOrEqual(290)
+      expect(pos.H >= 350 || pos.H <= 40, `${mode} positive hue ${pos.H}`).toBe(true)
+      expect(oklchOf(mid).C, `${mode} midpoint chroma`).toBeLessThan(0.02)
+      expect(contrast(mid, SURFACE[mode]), `${mode} midpoint against the surface`).toBeLessThan(1.5)
+      expect(contrast(negative, SURFACE[mode]), `${mode} negative contrast`).toBeGreaterThanOrEqual(3)
+      expect(contrast(positive, SURFACE[mode]), `${mode} positive contrast`).toBeGreaterThanOrEqual(3)
     }
   })
 })
@@ -302,8 +253,32 @@ describe('seriesColors', () => {
     })
   })
 
+  test('a series named like an Object member gets its colour like any other', () => {
+    const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty']
+    // Built from entries: an object literal's own toString clashes with Object's in the type checker.
+    const colors = seriesColors('brand', names, Object.fromEntries<ColorName>([['toString', 'teal']]))
+    expect(Object.keys(colors)).toEqual(names)
+    expect(colors.constructor).toBe('var(--app-chart-brand-1)')
+    expect(colors['__proto__']).toBe('var(--app-chart-brand-2)')
+    expect(colors.toString).toBe('var(--app-chart-teal)')
+    expect(colors.hasOwnProperty).toBe('var(--app-chart-brand-4)')
+  })
+
+  test('every palette assigns its slots once each in order, then the grey', () => {
+    for (const palette of PALETTE_NAMES) {
+      const slots = PALETTE_TOKENS[palette]
+      const names = Array.from({ length: slots.length + 2 }, (_, i) => `s${i}`)
+      const colors = seriesColors(palette, names)
+      slots.forEach((token, i) => expect(colors[`s${i}`], `${palette} slot ${i + 1}`).toBe(`var(${token})`))
+      expect(colors[`s${slots.length}`], `${palette} past the end`).toBe(CHART_OTHER_COLOR)
+      expect(colors[`s${slots.length + 1}`], `${palette} past the end`).toBe(CHART_OTHER_COLOR)
+    }
+  })
+
   test('an unknown palette or colour name throws instead of drawing in a wrong colour', () => {
     expect(() => seriesColors('nope' as PaletteName, ['Web'])).toThrow(/Unknown chart palette/)
     expect(() => seriesColors('brand', ['Web'], { Web: 'hotpink' as ColorName })).toThrow(/Unknown chart colour/)
+    expect(() => seriesColors('constructor' as PaletteName, ['Web'])).toThrow(/Unknown chart palette/)
+    expect(() => seriesColors('brand', ['Web'], { Web: 'toString' as ColorName })).toThrow(/Unknown chart colour/)
   })
 })

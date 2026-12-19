@@ -1,5 +1,4 @@
 [
   "src/screens/library/Previews.tsx",
-  "src/ui/photo.ts",
-  "src/charts/palette.test.ts"
+  "src/ui/photo.ts"
 ]

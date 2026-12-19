@@ -382,14 +382,16 @@
 }
 
 /* Chart data colours (src/charts/palette.ts): categorical palettes in a fixed slot order that is never cycled, named
- * colours chosen per series, a one-hue sequential ramp and a blue to red diverging triple with a grey midpoint. Every
- * categorical slot sits in the mode's lightness band with chroma at or above the floor and adjacent slots far enough
- * apart in OKLab for normal and colour-blind vision; `mono` is the exception, a one-hue ramp validated as an ordinal
- * ramp (monotone lightness, visible step gaps) because a ramp inside the dark band cannot also space its steps that far
- * apart. The sequential ramp is validated the same way. Yellow is the one named colour that cannot clear 3:1 on the
- * light surface while staying recognisably yellow, so its light step sits lighter and relies on the chart's labels and
- * table view. Chart chrome reuses existing tokens instead of new ones: the grid hairline is --border, an axis is
- * --border-strong and secondary ink (tick labels) is --muted-foreground. */
+ * colours chosen per series, a one-hue sequential ramp and a blue to red diverging triple. Every categorical slot sits
+ * in the mode's lightness band with chroma at or above the floor, adjacent slots stay far enough apart in OKLab for
+ * normal and colour-blind vision, and no two slots of one palette come close anywhere in the order, since a legend puts
+ * them side by side whatever their slots. `mono` is a one-hue ramp, judged as an ordinal ramp (monotone lightness,
+ * visible step gaps): six steps of one hue cannot also sit 15 apart inside the dark band. Named colours keep the hue
+ * their name promises, so the light ones (sky, lime, yellow, orange, pink) sit under 3:1 on white and lean on the
+ * chart's labels and table view, as the data palette's light slots do. The sequential ramp starts at the surface's end
+ * (light in light, dark in dark) so a small value recedes, and the diverging midpoint is a near-surface grey so zero
+ * reads as nothing. Chart chrome reuses existing tokens: the grid hairline is --border, an axis is --border-strong and
+ * secondary ink (tick labels) is --muted-foreground. */
 :root {
   --app-chart-brand-1: #2d3bea;
   --app-chart-brand-2: #f47230;
@@ -399,53 +401,53 @@
   --app-chart-brand-6: #008a17;
   --app-chart-brand-7: #0e9bd8;
   --app-chart-brand-8: #ec4647;
-  --app-chart-vivid-1: #4459ba;
-  --app-chart-vivid-2: #ee4300;
-  --app-chart-vivid-3: #008f8e;
-  --app-chart-vivid-4: #d19800;
-  --app-chart-vivid-5: #8b3a82;
-  --app-chart-vivid-6: #41a600;
-  --app-chart-vivid-7: #00799e;
-  --app-chart-vivid-8: #eb5f42;
-  --app-chart-soft-1: #0f73bb;
-  --app-chart-soft-2: #d38e22;
-  --app-chart-soft-3: #028777;
-  --app-chart-soft-4: #cc81d3;
-  --app-chart-soft-5: #22612f;
-  --app-chart-soft-6: #9082df;
-  --app-chart-warm-1: #a93287;
-  --app-chart-warm-2: #bc8b00;
-  --app-chart-warm-3: #a50023;
-  --app-chart-warm-4: #d37e00;
-  --app-chart-warm-5: #b01785;
-  --app-chart-warm-6: #ba8726;
-  --app-chart-cool-1: #6844b8;
-  --app-chart-cool-2: #009d98;
-  --app-chart-cool-3: #1b38cf;
-  --app-chart-cool-4: #59a200;
-  --app-chart-cool-5: #007596;
-  --app-chart-cool-6: #00c8b1;
+  --app-chart-vivid-1: #144efb;
+  --app-chart-vivid-2: #f87100;
+  --app-chart-vivid-3: #d005a7;
+  --app-chart-vivid-4: #dcb000;
+  --app-chart-vivid-5: #00c1f2;
+  --app-chart-vivid-6: #cd0542;
+  --app-chart-vivid-7: #7a16e0;
+  --app-chart-vivid-8: #03a23f;
+  --app-chart-soft-1: #308cc8;
+  --app-chart-soft-2: #d79f57;
+  --app-chart-soft-3: #418f4e;
+  --app-chart-soft-4: #e48096;
+  --app-chart-soft-5: #8868ba;
+  --app-chart-soft-6: #04b5b5;
+  --app-chart-warm-1: #c4042c;
+  --app-chart-warm-2: #e7a203;
+  --app-chart-warm-3: #c52091;
+  --app-chart-warm-4: #d06b07;
+  --app-chart-warm-5: #fe8eaa;
+  --app-chart-warm-6: #824704;
+  --app-chart-cool-1: #0371d5;
+  --app-chart-cool-2: #02b298;
+  --app-chart-cool-3: #943dd3;
+  --app-chart-cool-4: #1a9403;
+  --app-chart-cool-5: #3fc0fe;
+  --app-chart-cool-6: #442ac4;
   --app-chart-mono-1: #8facf1;
   --app-chart-mono-2: #7296ed;
   --app-chart-mono-3: #567fea;
   --app-chart-mono-4: #3b66e6;
   --app-chart-mono-5: #2248e3;
   --app-chart-mono-6: #152fcd;
-  --app-chart-blue: #005dca;
-  --app-chart-indigo: #5152c1;
-  --app-chart-sky: #0090a8;
-  --app-chart-teal: #009488;
-  --app-chart-green: #00853c;
-  --app-chart-lime: #6e9200;
-  --app-chart-yellow: #cdb000;
-  --app-chart-amber: #b37900;
-  --app-chart-orange: #c56000;
-  --app-chart-coral: #ce5247;
-  --app-chart-red: #c01242;
-  --app-chart-pink: #c06099;
-  --app-chart-magenta: #a543b5;
-  --app-chart-violet: #7853c5;
-  --app-chart-brown: #7c4100;
+  --app-chart-blue: #066be3;
+  --app-chart-indigo: #4641b0;
+  --app-chart-sky: #3bb9ed;
+  --app-chart-teal: #009f8c;
+  --app-chart-green: #258826;
+  --app-chart-lime: #78c224;
+  --app-chart-yellow: #d7b302;
+  --app-chart-amber: #bd8205;
+  --app-chart-orange: #ff8640;
+  --app-chart-coral: #d16462;
+  --app-chart-red: #c9092e;
+  --app-chart-pink: #ea85bc;
+  --app-chart-magenta: #a734a9;
+  --app-chart-violet: #9d72dd;
+  --app-chart-brown: #7d4200;
   --app-chart-grey: #7a7a7a;
   --app-chart-seq-1: #9db7f1;
   --app-chart-seq-2: #82a2ed;
@@ -455,7 +457,7 @@
   --app-chart-seq-6: #1d40de;
   --app-chart-seq-7: #142ebf;
   --app-chart-div-negative: #375ecf;
-  --app-chart-div-mid: #858585;
+  --app-chart-div-mid: #efefef;
   --app-chart-div-positive: #bd1f3d;
 }
 .dark {
@@ -467,63 +469,63 @@
   --app-chart-brand-6: #0aac23;
   --app-chart-brand-7: #3aa6e0;
   --app-chart-brand-8: #eb6263;
-  --app-chart-vivid-1: #4785ff;
-  --app-chart-vivid-2: #b84400;
-  --app-chart-vivid-3: #00b2b1;
-  --app-chart-vivid-4: #7b6500;
-  --app-chart-vivid-5: #dc51b1;
-  --app-chart-vivid-6: #247700;
-  --app-chart-vivid-7: #00a7c2;
-  --app-chart-vivid-8: #f64033;
-  --app-chart-soft-1: #5e89de;
-  --app-chart-soft-2: #a1551e;
-  --app-chart-soft-3: #00b0a5;
-  --app-chart-soft-4: #944f74;
-  --app-chart-soft-5: #5ea664;
-  --app-chart-soft-6: #7664ab;
-  --app-chart-warm-1: #c91f8f;
-  --app-chart-warm-2: #8a6100;
-  --app-chart-warm-3: #f65f84;
-  --app-chart-warm-4: #915100;
-  --app-chart-warm-5: #d459aa;
-  --app-chart-warm-6: #806d00;
-  --app-chart-cool-1: #8078e5;
-  --app-chart-cool-2: #008a78;
-  --app-chart-cool-3: #4c9cff;
-  --app-chart-cool-4: #008552;
-  --app-chart-cool-5: #00acd4;
-  --app-chart-cool-6: #00805e;
+  --app-chart-vivid-1: #448cff;
+  --app-chart-vivid-2: #e66904;
+  --app-chart-vivid-3: #e015b4;
+  --app-chart-vivid-4: #b89006;
+  --app-chart-vivid-5: #019eb9;
+  --app-chart-vivid-6: #eb0534;
+  --app-chart-vivid-7: #8e37f6;
+  --app-chart-vivid-8: #09b75f;
+  --app-chart-soft-1: #4691d4;
+  --app-chart-soft-2: #cd8f38;
+  --app-chart-soft-3: #328959;
+  --app-chart-soft-4: #da7999;
+  --app-chart-soft-5: #8069bc;
+  --app-chart-soft-6: #03afa9;
+  --app-chart-warm-1: #df1e39;
+  --app-chart-warm-2: #c89306;
+  --app-chart-warm-3: #de43b1;
+  --app-chart-warm-4: #d06603;
+  --app-chart-warm-5: #ff5485;
+  --app-chart-warm-6: #925003;
+  --app-chart-cool-1: #347cff;
+  --app-chart-cool-2: #06a58d;
+  --app-chart-cool-3: #9b52ea;
+  --app-chart-cool-4: #22a900;
+  --app-chart-cool-5: #0caae6;
+  --app-chart-cool-6: #4d44db;
   --app-chart-mono-1: #aec4f5;
   --app-chart-mono-2: #8facf1;
   --app-chart-mono-3: #7094ed;
   --app-chart-mono-4: #527be9;
   --app-chart-mono-5: #355fe6;
   --app-chart-mono-6: #1d40de;
-  --app-chart-blue: #4087ee;
-  --app-chart-indigo: #757de2;
-  --app-chart-sky: #01aac6;
-  --app-chart-teal: #00a295;
-  --app-chart-green: #4fa866;
-  --app-chart-lime: #83a730;
-  --app-chart-yellow: #b19700;
-  --app-chart-amber: #cb8900;
-  --app-chart-orange: #db6b00;
-  --app-chart-coral: #e17366;
-  --app-chart-red: #e14660;
-  --app-chart-pink: #d075ab;
-  --app-chart-magenta: #c063cf;
-  --app-chart-violet: #9a7de3;
-  --app-chart-brown: #a7652d;
+  --app-chart-blue: #407dfc;
+  --app-chart-indigo: #5d58c9;
+  --app-chart-sky: #36a9e1;
+  --app-chart-teal: #008f7e;
+  --app-chart-green: #239944;
+  --app-chart-lime: #74b005;
+  --app-chart-yellow: #b39d03;
+  --app-chart-amber: #b67703;
+  --app-chart-orange: #ec6a16;
+  --app-chart-coral: #d45756;
+  --app-chart-red: #ca194c;
+  --app-chart-pink: #dd76a6;
+  --app-chart-magenta: #b343b8;
+  --app-chart-violet: #9275e2;
+  --app-chart-brown: #a25002;
   --app-chart-grey: #8c8c8c;
-  --app-chart-seq-1: #baccf5;
-  --app-chart-seq-2: #9db7f1;
-  --app-chart-seq-3: #80a1ed;
+  --app-chart-seq-1: #1a3ad9;
+  --app-chart-seq-2: #2e58e1;
+  --app-chart-seq-3: #4972e5;
   --app-chart-seq-4: #648ae9;
-  --app-chart-seq-5: #4972e5;
-  --app-chart-seq-6: #2e58e1;
-  --app-chart-seq-7: #1a3ad9;
+  --app-chart-seq-5: #80a1ed;
+  --app-chart-seq-6: #9db7f1;
+  --app-chart-seq-7: #baccf5;
   --app-chart-div-negative: #5078e5;
-  --app-chart-div-mid: #7a7a7a;
+  --app-chart-div-mid: #383838;
   --app-chart-div-positive: #d64556;
 }
 @theme inline {
