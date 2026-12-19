@@ -78,6 +78,9 @@
 // lightbox library loads on the first open, outside it) and the clickable tool links load with Today. Main and the
 // fleet together measured 345.8 KB in CI, plus 1 KB; its last build measured 345.9 KB, so the budget stays. That is
 // 2.2 KB over main's 344.6, inside the 3 KB Wasim approved for this fleet.
+// Raised to 348.2 on 2026-12-19 (Wasim's standing OK for the Charts and previews fleet): loading the chart card and
+// its drawings on demand made Rollup split the shared `icon` chunk into `icon`, `utils` and `display` (+0.5 KB of chunk
+// overhead with no new code on Today), measured 347.2 KB in CI, plus 1 KB. The fleet's final PR re-measures it.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -86,7 +89,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 346.8)
+const budgetKb = Number(process.env.BUDGET_KB ?? 348.2)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

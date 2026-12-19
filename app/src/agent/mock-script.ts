@@ -430,6 +430,110 @@ export const CHART_ANSWER = [
 ].join('\n')
 
 /**
+ * Asked for one of each chart type, the agent draws a chart block of every type (shared/chart-block.ts): the line chart in
+ * a note before its tool step (a chart written before a step draws like one in the answer), then area, stacked bars with
+ * a line on the same axis, sideways bars, a donut and a funnel, and one block it can't read (the failed card).
+ */
+const CHART_TYPES_ASK = /\bone of each chart type\b/i
+export const CHART_TYPES_NOTE = [
+  'First, daily orders for the last week:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Web orders dipped midweek and recovered by Sunday',
+  'unit: orders',
+  'source: Shopify, Dec 7 to Dec 13',
+  'day,Web,App',
+  '2026-12-07,132,78',
+  '2026-12-08,126,81',
+  '2026-12-09,104,79',
+  '2026-12-10,98,84',
+  '2026-12-11,117,86',
+  '2026-12-12,129,88',
+  '2026-12-13,141,90',
+  '```',
+].join('\n')
+export const CHART_TYPES_ANSWER = [
+  'Here are the other types with your recent numbers.',
+  '',
+  '```area',
+  'title: Returning customers grew every month this autumn',
+  'unit: %',
+  'source: Shopify, Aug to Nov',
+  'month,Returning share',
+  '2026-08,21.5',
+  '2026-09,23.8',
+  '2026-10,26.1',
+  '2026-11,29.4',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Orders fell 18% after Nov 28',
+  'subtitle: Web and app orders by week, with the 3-week average',
+  'unit: orders',
+  'source: Shopify, Nov 2 to Dec 13',
+  'stacked: true',
+  'colors: Web=blue, App=orange',
+  'line: 3-week average',
+  'week,Web,App,3-week average',
+  'Nov 2,820,410,1190',
+  'Nov 9,860,430,1243',
+  'Nov 16,910,450,1293',
+  'Nov 23,980,470,1370',
+  'Nov 30,790,390,1300',
+  'Dec 7,760,380,1227',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'horizontal: true',
+  'title: The Trail Shell Jacket sold the most in November',
+  'unit: USD',
+  'source: Shopify, Nov 1 to Nov 30',
+  'product,Revenue',
+  'Trail Shell Jacket,18400',
+  'Cairn Insulated Bottle,12650',
+  'Ridge Fleece,9900',
+  'Summit Beanie,4300',
+  'Camp Mug,2150',
+  '```',
+  '',
+  '```donut',
+  'title: Shopify brought in more than half of November revenue',
+  'unit: USD',
+  'source: Shopify and Amazon, Nov 1 to Nov 30',
+  'channel,revenue',
+  'Shopify,26100',
+  'Amazon,12800',
+  'Wholesale,5400',
+  'Other,1900',
+  '```',
+  '',
+  '```chart',
+  'type: funnel',
+  'title: One visitor in 40 bought something last week',
+  'source: Shopify, Dec 7 to Dec 13',
+  'step,visitors',
+  'Visited the store,48000',
+  'Viewed a product,19200',
+  'Added to cart,4100',
+  'Started checkout,2300',
+  'Paid,1200',
+  '```',
+  '',
+  'And one I wrote wrong on purpose, so you can see what a chart that can\'t be read looks like:',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Refunds by reason',
+  'reason,refunds',
+  'Too small,42',
+  'Damaged,n/a',
+  '```',
+].join('\n')
+
+/**
  * One small diagram of each type the chat draws (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
  * checks every one draws in a real browser, which is what lets the prompt name it and keeps old answers drawing.
  */
@@ -919,6 +1023,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
+  }
+  if (CHART_TYPES_ASK.test(q)) {
+    return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
   }
   if (CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }

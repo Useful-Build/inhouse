@@ -1,17 +1,9 @@
 // Chart series colours: which CSS token a series takes from a named palette or a named colour. The token values live
-// in index.css (light and dark), so a series colour follows the theme with no code change. The name lists below are
-// the words the chart block reader accepts for `palette:` and `colors:`. shared/chart-block.ts must export the same
-// PALETTE_NAMES and COLOR_NAMES in the same order (this file holds them until the reader lands), or a word the reader
-// accepts would have no colour here.
+// in index.css (light and dark), so a series colour follows the theme with no code change. The names are the chart block
+// reader's own (shared/chart-block.ts): the token tables below must name every one of them, and nothing else.
+import { COLOR_NAMES, PALETTE_NAMES, type ColorName, type PaletteName } from '../../shared/chart-block'
 
-export const PALETTE_NAMES = ['brand', 'vivid', 'soft', 'warm', 'cool', 'mono'] as const
-export type PaletteName = (typeof PALETTE_NAMES)[number]
-
-export const COLOR_NAMES = [
-  'blue', 'indigo', 'sky', 'teal', 'green', 'lime', 'yellow', 'amber',
-  'orange', 'coral', 'red', 'pink', 'magenta', 'violet', 'brown', 'grey',
-] as const
-export type ColorName = (typeof COLOR_NAMES)[number]
+export { COLOR_NAMES, PALETTE_NAMES, type ColorName, type PaletteName }
 
 // One token per slot, in the palette's fixed order. A palette never cycles: a series past the last slot takes the
 // grey below, so the ninth series reads as the same unsorted remainder as a folded "Other".

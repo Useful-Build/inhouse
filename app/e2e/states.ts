@@ -169,6 +169,23 @@ export const STATES: UiState[] = [
       await pointerAway(page)
     },
   },
+  {
+    // The chart card (chart.tsx): every type the demo draws, the failed card, and the stacked bars' table view. Asked with
+    // reduced motion, so every chart is drawn in place when the shot is taken.
+    name: 'act-chat-charts', scenario: 'Normal', hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
+    act: async page => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each chart type')
+      await page.keyboard.press('Enter')
+      const log = page.getByRole('log', { name: 'Conversation' })
+      await expect(log.locator('[data-md-chart][data-state="failed"]')).toBeVisible({ timeout: 30_000 })
+      await expect(log).not.toHaveAttribute('aria-busy', 'true')
+      await expect(log.locator('[data-md-chart][data-state="ready"]')).toHaveCount(5)
+      await log.locator('[data-md-chart]').filter({ hasText: 'Orders fell 18% after Nov 28' }).getByRole('radio', { name: 'Table' }).click()
+      await expect(log.locator('[data-chart-table]')).toBeVisible()
+      await pointerAway(page)
+    },
+  },
   // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
   newTask('chat-empty-starter', 'First check due', 'Your own picks come after the first check'),
   newTask('chat-empty-shopify', 'Shopify only', 'Questions for your store'),

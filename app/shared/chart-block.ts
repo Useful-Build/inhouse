@@ -6,17 +6,9 @@
 // Every scan here is linear in the source: a block is read on the page's main thread, so one regex that backtracks on
 // a crafted 64 KiB cell would freeze the chat. Regexes are anchored with bounded work per position, or not used.
 import { currencyDigits } from './currency-digits.ts'
+import { CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
-export const CHART_TYPES = ['line', 'area', 'bar', 'pie', 'funnel'] as const
-export type ChartType = (typeof CHART_TYPES)[number]
-
-/** Type words accepted besides `CHART_TYPES`, each mapping to its type. */
-export const CHART_TYPE_ALIASES = {
-  column: 'bar',
-  donut: 'pie',
-  doughnut: 'pie',
-  spline: 'line',
-} as const satisfies Record<string, ChartType>
+export { CHART_FENCE_WORDS, CHART_MAX_TEXT_LENGTH, CHART_TYPE_ALIASES, CHART_TYPES, type ChartType } from './chart-fence.ts'
 
 export const PALETTE_NAMES = ['brand', 'vivid', 'soft', 'warm', 'cool', 'mono'] as const
 export type PaletteName = (typeof PALETTE_NAMES)[number]
@@ -32,8 +24,6 @@ export const CHART_MAX_ROWS = 1000
 export const CHART_MAX_SERIES = 8
 /** Labels: x values, column names and a unit word. */
 export const CHART_MAX_LABEL_LENGTH = 80
-/** Title, subtitle and source line: a title states the finding, so it gets a sentence's room, not a label's. */
-export const CHART_MAX_TEXT_LENGTH = 200
 export const CHART_MAX_PIE_SLICES = 8
 export const CHART_PIE_OTHER_LABEL = 'Other'
 
@@ -623,6 +613,20 @@ function formatNumber(value: number): string {
 const quoted = (text: string): string => `"${text.replaceAll('"', '""')}"`
 const csvCell = (text: string): string => (/[",\n]/.test(text) || text.trim() !== text ? quoted(text) : text)
 const listToken = (text: string): string => (/[,"=]/.test(text) || text.trim() !== text ? quoted(text) : text)
+
+// A label that starts like a formula runs as one when the CSV is pasted into a spreadsheet; the leading `'` keeps it
+// text there (OWASP, CSV injection). Values are numbers this file writes itself, so a negative one is never touched.
+const FORMULA_START = /^[=+\-@\t]/
+const csvLabel = (text: string): string => csvCell(FORMULA_START.test(text) ? `'${text}` : text)
+
+/** The block's data as CSV (Copy CSV): the header row and the rows only, quoted as `writeChartBlock` quotes them. */
+export function chartBlockCsv(block: ChartBlock): string {
+  const lines = [[block.xColumn, ...block.columns].map(csvLabel).join(',')]
+  for (const row of block.rows) {
+    lines.push([csvLabel(row.x), ...row.values.map(value => (value === null ? '' : formatNumber(value)))].join(','))
+  }
+  return `${lines.join('\n')}\n`
+}
 
 /** The block as chart text. The first header cell is quoted when it would read as a `key: value` line. */
 export function writeChartBlock(block: ChartBlock): string {
