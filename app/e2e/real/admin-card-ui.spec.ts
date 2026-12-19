@@ -77,7 +77,7 @@ test('Dana sees her refund waiting for an admin, with Withdraw and no answer; Wi
   const card = cardOf(page, id)
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Waiting for an admin')
-  await expect(card).toContainText('Moves money')
+  await expect(card.locator('[data-card-risk]')).toHaveText("Reaches customers, can't be taken back, moves money.")
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Withdraw'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-member-${phone(page) ? 'phone' : 'desktop'}`)

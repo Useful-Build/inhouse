@@ -595,6 +595,151 @@
   --background-image-sheet-fade: var(--app-sheet-fade);
 }
 
+/* The approval card (screens/chat/AskCard.tsx, CardAnswers.tsx, the run report's Drafted approvals): the ink main answer,
+ * the tint that follows you between the quiet answers, the card's own type and its motion curves. Numbers from the
+ * approved boards (docs/history/2026-12-18-approval-card.md, sections 3, 4, 7 and 8). */
+:root {
+  --app-primary-hover: #2e2e33;               /* the main answer on hover, focus and press */
+  --app-answer-tint: rgba(0, 0, 0, .045);     /* a quiet answer's highlight, and Open's hover */
+  --app-shadow-answer: 0 1px 2px rgba(0, 0, 0, .12), inset 0 1px 0 rgba(255, 255, 255, .12); /* the main answer's lift */
+  --app-ease-drawer: cubic-bezier(.32, .72, 0, 1);       /* folds and collapses */
+  --app-ease-in-out-strong: cubic-bezier(.77, 0, .175, 1); /* the strike through a title */
+  /* the kicker's roll: a spring that overshoots a little and settles */
+  --app-spring: linear(0.000 0.0%, 0.045 2.9%, 0.154 5.9%, 0.296 8.8%, 0.446 11.8%, 0.589 14.7%, 0.716 17.6%, 0.821 20.6%,
+    0.904 23.5%, 0.966 26.5%, 1.008 29.4%, 1.035 32.4%, 1.049 35.3%, 1.054 38.2%, 1.053 41.2%, 1.048 44.1%, 1.040 47.1%,
+    1.032 50.0%, 1.024 52.9%, 1.017 55.9%, 1.011 58.8%, 1.006 61.8%, 1.003 64.7%, 1.000 67.6%, 0.998 70.6%, 0.997 73.5%,
+    0.997 76.5%, 0.997 79.4%, 0.997 82.4%, 0.998 85.3%, 0.998 88.2%, 0.999 91.2%, 0.999 94.1%, 0.999 97.1%, 1.000 100.0%);
+  --app-text-approval-title: 22px;            /* the ask, the largest thing on the card */
+  --app-text-approval-meta: 12.5px;           /* the meta line, the caption, the risk line, an input's label */
+  --app-text-approval-row: 13.5px;            /* a row, the couldn't-load words */
+  --app-text-approval-run-title: 14.5px;      /* a Drafted approvals row's title in a run report */
+  --app-text-approval-small: 11.5px;          /* the time, a table's head row */
+  --app-tracking-approval-title: -0.024em;
+  --app-radius-approval-open: 7px;            /* the card's Open */
+}
+.dark {
+  --app-primary-hover: #ffffff;
+  --app-answer-tint: rgba(255, 255, 255, .065);
+}
+@theme inline {
+  --color-primary-hover: var(--app-primary-hover);
+  --color-answer-tint: var(--app-answer-tint);
+  --shadow-answer: var(--app-shadow-answer);
+  --ease-drawer: var(--app-ease-drawer);
+  --ease-in-out-strong: var(--app-ease-in-out-strong);
+  --ease-spring: var(--app-spring);
+  --text-approval-title: var(--app-text-approval-title);
+  --text-approval-meta: var(--app-text-approval-meta);
+  --text-approval-row: var(--app-text-approval-row);
+  --text-approval-run-title: var(--app-text-approval-run-title);
+  --text-approval-small: var(--app-text-approval-small);
+  --tracking-approval-title: var(--app-tracking-approval-title);
+  --radius-approval-open: var(--app-radius-approval-open);
+}
+
+/* The approval card's answers (screens/chat/CardAnswers.tsx): their motion and the looks that follow where the pointer
+ * or the keyboard is. Numbers from the approved boards (reference/source/card.css). */
+[data-card-answer] {
+  transition: color .18s ease, opacity .3s ease, transform .16s var(--ease-out), background-color .18s ease;
+  &:active:not(:disabled) { transform: scale(.97); }
+  /* A quiet first answer lines its words up with the card's text. */
+  &:first-child:not([data-primary]) { margin-left: -14px; }
+  /* The quiet answer you're on darkens; the main answer keeps its own colour and turns --primary-hover. */
+  &[data-cur]:not([data-primary]) { color: var(--foreground); }
+  &[data-primary][data-cur] { background-color: var(--app-primary-hover); }
+}
+/* The tint marks the quiet answer you're on: it leaves toward where you went and arrives from where you came, 70ms later. */
+[data-card-answer-tint] {
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--app-answer-tint);
+  clip-path: inset(0 100% 0 0 round 10px); transition: clip-path .2s cubic-bezier(.5, 0, .75, 0);
+  [data-from-end] > & { clip-path: inset(0 0 0 100% round 10px); }
+  [data-cur] > & { clip-path: inset(0 0 0 0 round 10px); transition: clip-path .32s var(--ease-out) 70ms; }
+}
+/* The main answer's chevron grows a stem and leans 3px when you're on it, and stays so while it goes out. */
+[data-card-answer-arrow] { position: relative; width: 14px; height: 14px; flex: none; margin-right: -3px; }
+[data-card-answer-stem] {
+  position: absolute; left: 1px; top: 50%; width: 11px; height: 1.6px; margin-top: -.8px; border-radius: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: left; transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: scaleX(1); }
+}
+[data-card-answer-head] {
+  position: absolute; left: 1.5px; top: 50%; width: 6.5px; height: 6.5px; margin-top: -3.25px;
+  border-top: 1.6px solid currentColor; border-right: 1.6px solid currentColor; border-radius: 0 1.5px 0 0;
+  transform: rotate(45deg); transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: translateX(3px) rotate(45deg); }
+}
+/* Once pressed the pressed answer stays and the others step back; a card not read yet holds every answer at .5. */
+[data-answers][data-busy] [data-card-answer]:not([data-pressed]), [data-answers][data-going] [data-card-answer]:not([data-pressed]) { opacity: .3; }
+[data-answers][data-busy] [data-card-answer][data-pressed] { opacity: .6; }
+[data-answers][data-card-unread] [data-card-answer] { opacity: .5; }
+/* One sentence under the answers: the old one goes first and fast, the new one follows 60ms later, so two never overlap. */
+[data-card-answer-captions] {
+  max-height: 80px; overflow: hidden; transition: max-height .4s var(--app-ease-drawer), margin .4s var(--app-ease-drawer), opacity .2s ease;
+  /* While the card goes out the caption steps aside: the outcome line says what is happening. */
+  &[data-going] { max-height: 0; min-height: 0; margin-top: 0; opacity: 0; }
+}
+[data-caption-line] {
+  grid-area: 1 / 1; opacity: 0; filter: blur(3px); transform: translateY(2px); transition: opacity .1s ease, filter .12s ease, transform .12s ease;
+  &[data-on] { opacity: 1; filter: none; transform: none; transition: opacity .2s ease 60ms, filter .24s ease 60ms, transform .24s var(--ease-out) 60ms; }
+}
+/* The card itself (screens/chat/AskCard.tsx), keyed on `data-phase`, `data-out`, `data-struck` and `data-sent`: the hairline
+ * fills while the card goes out (slowing, never finishing by itself), completes and fades once it's done; the title of a
+ * No is struck through; what it asked steps back after the outcome; the answers fold away. */
+[data-card-line] > span {
+  position: absolute; inset: 0; background: var(--brand); transform: scaleX(0); transform-origin: left;
+  transition: transform .2s var(--ease-out), opacity .3s ease;
+  [data-phase='going'] & { transform: scaleX(.85); transition: transform 8s cubic-bezier(.1, .7, .2, 1); }
+  [data-phase='done'] & { transform: scaleX(1); opacity: 0; transition: transform .24s var(--ease-out), opacity .4s ease .5s; }
+  [data-sent] & { background: var(--app-success); }
+  [data-phase='gone'] & { opacity: 0; transition: none; }
+}
+[data-card-strike] {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size .56s var(--app-ease-in-out-strong), color .3s ease;
+  [data-struck] & { background-size: 100% 2px; color: var(--muted-foreground); }
+}
+/* Stepping back is a colour, not a fade: muted-foreground is the floor every line keeps for contrast. */
+[data-action-card] :is([data-card-rows], [data-card-detail], [data-card-more], [data-card-risk], [data-card-says], [data-card-unreviewed], [data-card-routine]) {
+  &, & * { transition: color .3s ease, text-decoration-color .16s ease; }
+  /* A link still in the line (the routine, Show more) keeps answering the pointer on a card that went out. */
+  [data-out] &:not(:is(a, button):hover), [data-out] & *:not(:is(a, button):hover, :is(a, button):hover *) { color: var(--muted-foreground); }
+}
+[data-card-fold] {
+  grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;
+  &[data-card-fold='folded'] { grid-template-rows: 0fr; opacity: 0; }
+}
+/* The kicker rolls: the old words go up and out as the new come up from below, one of three by phase. The words waiting
+ * above and below are hidden by a clip path, not overflow: they paint nowhere and leave no overflow to scroll. */
+[data-kicker-roll] { display: inline-grid; grid-template-columns: minmax(0, 1fr); height: 18px; clip-path: inset(0); }
+[data-kicker-word] {
+  grid-area: 1 / 1; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateY(100%); opacity: 0;
+  transition: transform .42s var(--app-spring), opacity .2s ease, color .3s ease;
+  &[data-on] { transform: none; opacity: 1; }
+  &[data-past] { transform: translateY(-100%); opacity: 0; }
+}
+/* The outcome, word by word: each rises 6px out of a 4px blur, 22ms apart, 80ms in; the going line lifts away as the
+ * outcome's words arrive in its place. */
+[data-outcome-line] { grid-area: 1 / 1; }
+[data-word] {
+  --word: 0; display: inline-block; white-space: pre; transform: translateY(6px); opacity: 0; filter: blur(4px);
+  transition: transform .34s var(--ease-out), opacity .26s ease, filter .3s ease; transition-delay: calc(var(--word) * 22ms);
+  [data-outcome-line][data-on] > & { transform: none; opacity: 1; filter: none; transition-delay: calc(80ms + var(--word) * 22ms); }
+  [data-outcome-line][data-past] > & { transform: translateY(-6px); transition-delay: 0s; }
+}
+[data-word]:nth-child(2) { --word: 1; } [data-word]:nth-child(3) { --word: 2; } [data-word]:nth-child(4) { --word: 3; } [data-word]:nth-child(5) { --word: 4; }
+[data-word]:nth-child(6) { --word: 5; } [data-word]:nth-child(7) { --word: 6; } [data-word]:nth-child(8) { --word: 7; } [data-word]:nth-child(9) { --word: 8; }
+[data-word]:nth-child(10) { --word: 9; } [data-word]:nth-child(11) { --word: 10; } [data-word]:nth-child(12) { --word: 11; } [data-word]:nth-child(n + 13) { --word: 12; }
+/* A card before its first read: quiet bars that pulse where its words will come. */
+@utility card-skeleton { display: block; border-radius: var(--radius-sm); background: var(--fill); animation: card-skeleton 1.4s ease-in-out infinite; }
+@keyframes card-skeleton { 50% { opacity: .55; } }
+/* Reduced motion: every change is near instant and nothing pulses; the words carry every state. */
+@media (prefers-reduced-motion: reduce) {
+  :is([data-card-answer], [data-card-answer-tint], [data-card-answer-stem], [data-card-answer-head], [data-card-answer-captions], [data-caption-line],
+    [data-action-card], [data-action-card] *) {
+    transition-duration: 1ms !important; transition-delay: 0s !important; animation: none !important;
+  }
+}
+
 /* The opening composer (Today and a blank New Task on a computer, Composer.tsx `flex`) and the slab card face that Today's
  * ring cards and New Task's cards share (src/ui `CardFace`). Numbers from the approved boards. */
 :root {

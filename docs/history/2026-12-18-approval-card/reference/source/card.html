@@ -1,0 +1,52 @@
+            <div class="cw {{c.wrapCls}}">
+            <div class="cf"><div>
+            <div class="se {{c.phCls}}" role="group" aria-labelledby="{{c.hid}}">
+              <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+                <div class="se-load" role="status"><span class="sk sk1"></span><span class="sk sk2"></span><span class="sk sk3"></span><span class="se-lt">Loading the action.</span></div>
+              </sc-if>
+              <sc-if value="{{c.loadFailed}}" hint-placeholder-val="{{ false }}">
+                <div class="se-lf" role="alert"><p>Something went wrong. Try again.</p><button class="se-b2 q">Try again</button></div>
+              </sc-if>
+              <sc-if value="{{c.body}}" hint-placeholder-val="{{ true }}">
+                <div class="se-meta">
+                  <span class="se-lg"><img src="{{c.logo}}" alt="" /></span>
+                  <span class="se-tn">{{c.meta.tool}}</span>
+                  <span class="se-roll"><span class="r0">{{c.k0}}</span><span class="r1">{{c.k1}}</span><span class="r2">{{c.k2}}</span></span>
+                  <span class="se-time">{{c.time}}</span>
+                  <sc-if value="{{c.open}}" hint-placeholder-val="{{ false }}"><button class="se-open" aria-label="{{c.openLabel}}">Open<img src="{{c.chevIc}}" alt="" /></button></sc-if>
+                </div>
+                <h3 class="se-t" id="{{c.hid}}" tabindex="-1"><span class="se-strike">{{c.title}}</span></h3>
+                <div class="se-line"><span></span></div>
+                <sc-if value="{{c.routine}}" hint-placeholder-val="{{ false }}"><button class="se-rt"><img src="{{c.repeatIc}}" alt="" />{{c.routine}}</button></sc-if>
+                <sc-if value="{{c.says}}" hint-placeholder-val="{{ false }}"><p class="se-says">{{c.says}}</p></sc-if>
+                <sc-if value="{{c.unrev}}" hint-placeholder-val="{{ false }}"><p class="se-n">{{c.unrev}}</p></sc-if>
+                <sc-if value="{{c.hasRows}}" hint-placeholder-val="{{ true }}">
+                  <ul class="se-rows {{c.rowsCls}}">
+                    <sc-if value="{{c.heads}}" hint-placeholder-val="{{ false }}"><li class="se-hd"><span class="rf">{{c.heads.ref}}</span><span class="mn">{{c.heads.change}}</span><span class="am">{{c.heads.amount}}</span></li></sc-if>
+                    <sc-for list="{{c.rows}}" as="r" hint-placeholder-count="2"><li class="se-row"><sc-if value="{{r.ref}}" hint-placeholder-val="{{ true }}"><span class="rf">{{r.ref}}</span></sc-if><sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}"><span class="lb">{{r.label}}</span></sc-if><span class="mn">{{r.main}}<sc-if value="{{r.sub}}" hint-placeholder-val="{{ false }}"><span class="sb">{{r.sub}}</span></sc-if></span><sc-if value="{{r.amount}}" hint-placeholder-val="{{ false }}"><span class="am">{{r.amount}}</span></sc-if></li></sc-for>
+                  </ul>
+                </sc-if>
+                <sc-if value="{{c.more.text}}" hint-placeholder-val="{{ false }}"><p class="se-more"><span>{{c.more.text}}</span><sc-if value="{{c.more.link}}" hint-placeholder-val="{{ false }}"><button class="se-lk">{{c.more.link}}</button></sc-if></p></sc-if>
+                <sc-if value="{{c.risk}}" hint-placeholder-val="{{ false }}"><p class="se-risk">{{c.risk}}</p></sc-if>
+                <sc-if value="{{c.lapse}}" hint-placeholder-val="{{ false }}"><p class="se-lapse">{{c.lapse}}</p></sc-if>
+                <sc-if value="{{c.goneText}}" hint-placeholder-val="{{ false }}"><p class="se-gone">{{c.goneText}}</p></sc-if>
+                <p class="se-out" aria-live="polite">
+                  <span class="oa"><sc-for list="{{c.oa}}" as="w" hint-placeholder-count="0"><span class="se-w" style="--i: {{w.i}}">{{w.w}} </span></sc-for></span>
+                  <span class="ob"><sc-for list="{{c.ob}}" as="v" hint-placeholder-count="0"><span class="se-w" style="--i: {{v.i}}">{{v.w}} </span></sc-for></span>
+                </p>
+                <sc-if value="{{c.leftOver}}" hint-placeholder-val="{{ false }}"><p class="se-left">{{c.leftOver}}</p></sc-if>
+                <div class="se-fold"><div>
+                  <sc-if value="{{c.held}}" hint-placeholder-val="{{ false }}"><div class="se-held" role="alert"><span>Something went wrong. Try again.</span><button class="se-b2 q">Try again</button></div></sc-if>
+                  <sc-if value="{{c.showBtns}}" hint-placeholder-val="{{ true }}">
+                    <div class="se-btns">
+                      <sc-for list="{{c.bs}}" as="b" hint-placeholder-count="3"><button class="se-b2 {{b.cls}}" aria-label="{{b.aria}}" aria-describedby="{{b.desc}}" onClick="{{b.press}}" onMouseEnter="{{b.enter}}" onMouseLeave="{{b.leave}}" onFocus="{{b.enter}}" onBlur="{{b.leave}}"><span class="se-k"></span><span class="se-bl">{{b.label}}</span><sc-if value="{{b.primary}}" hint-placeholder-val="{{ false }}"><span class="se-ar"><span class="se-as"></span><span class="se-ah"></span></span></sc-if></button></sc-for>
+                    </div>
+                    <p class="se-cap"><sc-for list="{{c.caps}}" as="k" hint-placeholder-count="3"><span class="se-c {{k.cls}}" id="{{k.id}}"><sc-if value="{{k.lead}}" hint-placeholder-val="{{ false }}"><b>{{k.lead}}</b></sc-if>{{k.text}}</span></sc-for></p>
+                  </sc-if>
+                </div></div>
+                <sc-if value="{{c.refusal}}" hint-placeholder-val="{{ false }}"><p class="se-ref" role="alert">{{c.refusal}}</p></sc-if>
+              </sc-if>
+            </div>
+            </div></div>
+            <div class="fr"><div><div class="fr-in"><img src="{{c.foldIc}}" alt="" /><div><p class="fr-a">{{c.foldA}}</p><p class="fr-b">{{c.foldB}}</p></div></div></div></div>
+            </div>

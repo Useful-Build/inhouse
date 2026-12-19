@@ -360,11 +360,11 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   await start(fx)
   // The waiting count: Today's line to Approvals, the nav badge, the bell and Approvals.
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
-  await expect(page.locator('[data-approvals-line]')).toContainText('12 waiting for you')
-  // The badge adds the demo's six agent cards waiting on Sam: two batches and a teammate's refund, two
-  // ask cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool
-  // nobody has reviewed.
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
+  await expect(page.locator('[data-approvals-line]')).toContainText('13 waiting for you')
+  // The badge adds the demo's agent cards waiting on Sam: two batches and a teammate's refund, two ask cards and one
+  // that needs a check, the two questions that wait, a write on a tool nobody has reviewed and a tag card that asks again
+  // because its permission was removed.
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('13')
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText('3 drafts are waiting for your approval.')
   await page.keyboard.press('Escape')

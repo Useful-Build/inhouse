@@ -58,8 +58,10 @@ describe('the mock: asking first and Always allow', () => {
       await a.answerAction(WHOLESALE, card.rev, 'once')
       await a.pause()
       await vi.advanceTimersByTimeAsync(0)
-      expect(await a.action(WHOLESALE)).toMatchObject({ state: 'sent' })
-      expect(heard).toEqual([])
+      const sent = await a.action(WHOLESALE)
+      expect(sent).toMatchObject({ state: 'sent' })
+      // Only its going out is heard (as action.updated): the pause sends nothing back.
+      expect(heard).toEqual([{ actionId: WHOLESALE, rev: sent.rev }])
       expect(a.listNotifications().some(n => n.text === 'Approval sent back')).toBe(false)
       const other = 'ac_demoOpsAlertsPost00000'
       const waiting = await a.action(other)

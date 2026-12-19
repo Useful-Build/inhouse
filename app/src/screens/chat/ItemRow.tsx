@@ -16,15 +16,15 @@ export function ItemRowView({ row, detail, children, ...rest }: { row: ActionIte
 /** A row as drawn (a batch item, or one of a single card's detail rows). */
 export function RowLine({ view, children, ...rest }: { view: RowView; children?: ReactNode } & Record<`data-${string}`, string | number>) {
   return (
-    <li className="flex items-baseline gap-3 border-b border-divider py-2.25 text-sm last:border-b-0" data-row {...rest}>
+    <li className="flex items-baseline gap-3 border-b border-divider py-2 text-approval-row text-foreground-2 last:border-b-0" data-row {...rest}>
       {view.ref && <span className="min-w-12 flex-none font-mono text-xs text-muted-foreground" data-row-ref>{view.ref}</span>}
       <div className="min-w-0 flex-1">
-        <div className="leading-prose wrap-anywhere" data-row-main>{view.main}</div>
-        {view.sub && <div className="mt-0.5 text-xs text-muted-foreground wrap-anywhere" data-row-sub>{view.sub}</div>}
+        <div className="leading-body wrap-anywhere" data-row-main>{view.main}</div>
+        {view.sub && <div className="mt-px text-xs text-muted-foreground wrap-anywhere" data-row-sub>{view.sub}</div>}
         {view.note && <div className="mt-0.5 text-xs text-muted-foreground" data-row-note>{view.note}</div>}
         {children}
       </div>
-      {view.amount && <span className="flex-none text-foreground-2 tabular-nums" data-row-amount>{view.amount}</span>}
+      {view.amount && <span className="flex-none text-right tabular-nums" data-row-amount>{view.amount}</span>}
     </li>
   )
 }

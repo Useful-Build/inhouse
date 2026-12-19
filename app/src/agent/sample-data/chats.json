@@ -228,6 +228,23 @@
           ],
           "trace": "stock-reduce",
           "model": "sonnet"
+        },
+        {
+          "user": "Take 12 off item 8031 too. Same pallet."
+        },
+        {
+          "agent": [
+            {
+              "type": "text",
+              "text": "Same as before: removing stock can't be taken back, so it needs your exact approval."
+            },
+            {
+              "type": "ask",
+              "actionId": "ac_demoStockReduceFail000"
+            }
+          ],
+          "trace": "stock-reduce",
+          "model": "sonnet"
         }
       ]
     },
