@@ -100,10 +100,11 @@ const CODE_MODE_TOOLS: ReadonlySet<string> = new Set([CODE_RUN_TOOL_NAME, 'mcp__
 /**
  * A live turn's notes that draw in its steps row from the start: each text part whose next step (the first that came
  * after it, `TurnStep.after`) is a code mode call. With them, the turn's steps with each `after` counted in those notes,
- * as the row lists them (`noteGroups`).
+ * as the row lists them (`noteGroups`). Only the live turn's (`trace`) text parts count, as `after` does: a turn resumed
+ * after a question shares its block with the turn before it.
  */
-export function rowNotesOf(ms: readonly AgentMsg[], steps: readonly TurnStep[]): { notes: AgentMsg[]; steps: TurnStep[] } {
-  const texts = ms.filter(m => m.part.type === 'text')
+export function rowNotesOf(ms: readonly AgentMsg[], steps: readonly TurnStep[], trace: string): { notes: AgentMsg[]; steps: TurnStep[] } {
+  const texts = ms.filter(m => m.part.type === 'text' && m.trace === trace)
   const held = texts.map((_, i) => {
     const tool = steps.find(s => s.after === i + 1)?.tool
     return tool !== undefined && CODE_MODE_TOOLS.has(tool)

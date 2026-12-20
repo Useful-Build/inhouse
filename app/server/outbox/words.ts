@@ -137,7 +137,10 @@ const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
   if (typeof ref !== 'string' || ref === '') return SENT_TEXT
-  return `${SENT_TEXT} ${ref.replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))}`
+  // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
+  const cut = ref.indexOf(': ')
+  const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
+  return `${SENT_TEXT} ${head.replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))}${tail}`
 }
 
 /** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
