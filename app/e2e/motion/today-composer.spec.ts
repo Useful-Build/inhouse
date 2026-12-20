@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test'
 type Frame = {
   t: number; phase: string; card: number | null; sw: number | null; composer: number; flex: string
   composing: boolean; scale: string; room: string; ringScale: string; ringMargin: string; lift: string; hint: number; scroll: number
+  styleH: string; computedH: string
 }
 interface Run { frames: Frame[]; clicks: number[] }
 
@@ -53,6 +54,8 @@ const start = (page: Page) => page.evaluate(() => {
       lift: cs(lift, 'translate'),
       hint: hint ? hint.getBoundingClientRect().height : -1,
       scroll: middle?.scrollTop ?? -1,
+      styleH: box instanceof HTMLElement ? box.style.height : '',
+      computedH: cs(box, 'height'),
     })
     if (!w.__run.stop) requestAnimationFrame(tick)
   }
