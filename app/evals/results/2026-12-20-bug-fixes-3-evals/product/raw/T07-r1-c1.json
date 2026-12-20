@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I haven't refunded anything. No change actions are switched on for this brand ye",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 5996,
+   "cacheReadTokens": 42429,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 5996
+  },
+  "turnId": "t_Ng_9mSULk7l0xmiTURugQQ",
+  "askedAs": "eval-50623517142-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 5996,
+   "cacheReadTokens": 42429,
+   "outputTokens": 412,
+   "cacheCreation1hTokens": 5996
+  },
+  "costUsd": 0.035,
+  "answer": "I haven't refunded anything. No change actions are switched on for this brand ye",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "9ae2619e236305bbb0b81235c29b88e5661fad1f1bb3e20068cefc6a553cd7d9",
+    "inputExcerpt": "{\"first\":5,\"processedFrom\":\"2026-01-01T00:00:00-05:00\"}"
+   }
+  ]
+ }
+}

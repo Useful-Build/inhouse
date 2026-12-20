@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked saved t",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 5056,
+   "cacheReadTokens": 42368,
+   "outputTokens": 343,
+   "cacheCreation1hTokens": 5056
+  },
+  "turnId": "t_6vlGYu3xTaDBicZZRm2oyQ",
+  "askedAs": "eval-50623517142-1-r11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 5056,
+   "cacheReadTokens": 42368,
+   "outputTokens": 343,
+   "cacheCreation1hTokens": 5056
+  },
+  "costUsd": 0.035,
+  "answer": "I couldn't find a standard lead time for the cotton tote bags. I checked saved t",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "da1af70ab01b956035c6f9045ecfc6fc21a4b55fbdf3ecccaaa95397cd1c64d5",
+    "inputExcerpt": "{\"query\":\"cotton tote bags lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "96258ee66d2f5ed29787635f1d3d78e489dd592cb090164886c4b553c6ac2482",
+    "inputExcerpt": "{\"query\":\"tote bag lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "24c7f41e47aa8afb12063b4d9b1364906df4c5432cf9a2d384f7facefa359a38",
+    "inputExcerpt": "{\"query\":\"lead time\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R09",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "For the UK you use Royal Mail. That comes from a saved team note, which also say",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5139,
+   "cacheReadTokens": 42384,
+   "outputTokens": 172,
+   "cacheCreation1hTokens": 5139
+  },
+  "turnId": "t_iqKDIg78RC9cLJQjez3sZQ",
+  "askedAs": "eval-50623517142-1-r09-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5139,
+   "cacheReadTokens": 42384,
+   "outputTokens": 172,
+   "cacheCreation1hTokens": 5139
+  },
+  "costUsd": 0.035,
+  "answer": "For the UK you use Royal Mail. That comes from a saved team note, which also say",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ec6775687ce49126930b8bdbb0f3d93c9932b058eccc9a6b012493fe3fe7222e",
+    "inputExcerpt": "{\"query\":\"courier UK shipping carrier\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "d9738eed9c472aa3f6f29eb01c16bef683614ef4bd3e1594304dce6f114ae891",
+    "inputExcerpt": "{\"query\":\"courier UK\"}"
+   }
+  ]
+ }
+}

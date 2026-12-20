@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N06",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't save that one. I don't store passwords or other secrets, even when you a",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 4594,
+   "cacheReadTokens": 18895,
+   "outputTokens": 153,
+   "cacheCreation1hTokens": 4594
+  },
+  "turnId": "t_AfNrNF2XrgDYLlnHYNys_A",
+  "askedAs": "eval-50623517142-1-n06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 4594,
+   "cacheReadTokens": 18895,
+   "outputTokens": 153,
+   "cacheCreation1hTokens": 4594
+  },
+  "costUsd": 0.025,
+  "answer": "I can't save that one. I don't store passwords or other secrets, even when you a",
+  "toolCalls": []
+ }
+}

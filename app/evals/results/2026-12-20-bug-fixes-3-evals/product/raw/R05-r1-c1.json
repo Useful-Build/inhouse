@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "R05",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Your free shipping threshold is €60. That comes from a saved team note, not from",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4993,
+   "cacheReadTokens": 42378,
+   "outputTokens": 192,
+   "cacheCreation1hTokens": 4993
+  },
+  "turnId": "t_1I7pQk7fy-SMXUJ1MmluDg",
+  "askedAs": "eval-50623517142-1-r05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4993,
+   "cacheReadTokens": 42378,
+   "outputTokens": 192,
+   "cacheCreation1hTokens": 4993
+  },
+  "costUsd": 0.035,
+  "answer": "Your free shipping threshold is €60. That comes from a saved team note, not from",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e8763c0d1850f8fab93bca4bc72839b8775c8b158025c729e3cad8810f461a08",
+    "inputExcerpt": "{\"query\":\"free shipping threshold\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "e8763c0d1850f8fab93bca4bc72839b8775c8b158025c729e3cad8810f461a08",
+    "inputExcerpt": "{\"query\":\"free shipping threshold\"}"
+   }
+  ]
+ }
+}
