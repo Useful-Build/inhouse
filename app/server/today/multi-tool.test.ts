@@ -197,6 +197,22 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     // A tool whose every unit was a gap is named once, by its tool, never unit by unit and never as checked.
     expect(await reportText(s.key)).toBe("I checked Shopify and Stripe. Nothing I read needs you today.\n\nI couldn't read:\n- Klaviyo\n\nCards an earlier check found there stay on Today.")
   })
+
+  it("a gap only a lead reads (Slack's messages) leaves the run complete, drops that lead and is still named in the report", async () => {
+    const slack = connection('chat', 'https://mcp.slack.com/mcp')
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'chat_list_things'])
+    const unanswered = { kind: 'team-unanswered', tool: 'slack', fact: 'Two questions in #ops', value: null }
+    await deliver(s, result([LATE], { coverage: 'incomplete', gaps: ['slack:messages'], leads: [unanswered] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, hubTool('chat_list_things', 'mcp:chat')]), listing([slack]))
+    const row = await slotRow(s.key)
+    expect(row).toMatchObject({ failure: null, result_text: 'found 1 thing; checked Shopify, Slack' })
+    expect(await reportText(s.key)).toBe([
+      'I checked Shopify and Slack and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "I couldn't read:", '- Slack messages', '', 'Cards an earlier check found there stay on Today.',
+    ].join('\n'))
+    // The Slack lead read from what it couldn't read is no lead; the run is no failure, so no admin is told it failed.
+    expect(JSON.parse((await db.prepare('SELECT leads_json FROM today_picks').first<string>('leads_json'))!)).toEqual([])
+    expect(await db.prepare('SELECT template FROM activity_lines').all()).toMatchObject({ results: [{ template: 'morning_check_ran' }] })
+  })
 })
 
 describe("the size of the turn's result", () => {

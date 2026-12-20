@@ -461,7 +461,9 @@ Today: the day's picks (morning check v2)
             fact, wrong type, a second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the
             run's fixed tail), never fatal; a result with no list has none. Each lead kind names the store areas it
             reads (`LEADS[k].reads`): an incomplete run drops every lead whose areas hit a gap, and a run with no store
-            call keeps no leads whatever it claimed, before the picks and the stored leads. After a
+            call keeps no leads whatever it claimed, before the picks and the stored leads. A gap only a lead reads
+            (Slack's messages: no problem kind reads Slack) drops that lead and is named in the run's report, but never
+            makes the run incomplete, so a Slack search the model got wrong is no failed check. After a
             valid run the end batch stores the run's leads and the sets built from them (`shared/day-picks.ts`), once
             per slot (a re-delivered end inserts nothing); an overtaken, failed, invalid or not-connected run stores
             none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
@@ -483,7 +485,7 @@ Today: the day's picks (morning check v2)
             stored picks). The question texts are the fixed tables of `shared/picks.ts`, never the model's
   Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
             once per run, overtaken and failed runs store none, served all day, none after the store is gone), server/today/normalise.test.ts
-            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
+            (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
 
 Today: snooze and dismiss
