@@ -4,6 +4,7 @@ import type { LapseReason } from './sql.ts'
 import type { OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
+import type { ActionDetail } from '../../shared/contract/actions.ts'
 // The field-level words for failed arguments live apart (no imports), so `permissions/resolve.ts` can use them without pulling this file's store types.
 export { invalidArgsText } from './invalid-args-words.ts'
 
@@ -86,26 +87,62 @@ export const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check i
 export const WAITING_FOR_ADMIN = 'an admin'
 
 
-const orderList = (nums: readonly string[]) => `${nums.length === 1 ? 'Order' : 'Orders'} ${nums.join(', ')}`
+/** Shopify's internal order number (digits) to the order's own name ("#1042"), from a card's or an item's detail rows. */
+export type OrderNames = ReadonlyMap<string, string>
+export const NO_NAMES: OrderNames = new Map()
 
-/** #487: the groups in words: "Orders 9001, 9002 went out. Order 424242 was refused. Order 9003 is unclear." */
-export function partialText(g: PartialGroups): string {
+export function orderNamesOf(detail: ActionDetail | null): OrderNames {
+  const names = new Map<string, string>()
+  for (const r of detail?.rows ?? []) {
+    const m = /^Order (\d+)$/.exec(r.ref)
+    if (m && r.order !== undefined) names.set(m[1]!, r.order)
+  }
+  return names
+}
+
+/** Orders as a person knows them: their names ("Orders #1042, #1043"), or just a count when the store's names weren't read. */
+function orderWords(nums: readonly string[], names: OrderNames, plain: boolean): string {
+  const named = nums.map(n => names.get(n))
+  const one = nums.length === 1
+  if (named.every((n): n is string => n !== undefined)) return `${plain ? (one ? 'order' : 'orders') : one ? 'Order' : 'Orders'} ${named.join(', ')}`
+  return `${nums.length} ${one ? 'order' : 'orders'}`
+}
+
+/** #487: the groups in words: "Orders #1042, #1043 went out. Order #1044 was refused. 1 order is unclear." */
+export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): string {
   const parts: string[] = []
-  if (g.sent.length > 0) parts.push(`${orderList(g.sent)} went out.`)
-  if (g.refused.length > 0) parts.push(`${orderList(g.refused)} ${g.refused.length === 1 ? 'was' : 'were'} refused.`)
-  if (g.unclear.length > 0) parts.push(`${orderList(g.unclear)} ${g.unclear.length === 1 ? 'is' : 'are'} unclear.`)
+  if (g.sent.length > 0) parts.push(`${orderWords(g.sent, names, false)} went out.`)
+  if (g.refused.length > 0) parts.push(`${orderWords(g.refused, names, false)} ${g.refused.length === 1 ? 'was' : 'were'} refused.`)
+  if (g.unclear.length > 0) parts.push(`${orderWords(g.unclear, names, false)} ${g.unclear.length === 1 ? 'is' : 'are'} unclear.`)
   return parts.join(' ')
 }
 
 /**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of
- * this went out. Orders 9001, 9002 went out. Order 424242 was refused. Check in the tool, then say whether it did."
+ * this went out. Orders A12, A13 went out. Order A14 was refused. Check in the tool, then say whether it went out."
  */
-export function needsCheckText(resultJson: string | null): string {
+export function needsCheckText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
   const partial = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
   if (!partial) return NEEDS_CHECK_TEXT
-  return `${partial.sent.length > 0 ? 'Part of this went out. ' : ''}${partialText(partial)} Check in the tool, then say whether it went out.`
+  return `${partial.sent.length > 0 ? 'Part of this went out. ' : ''}${partialText(partial, names)} Check in the tool, then say whether it went out.`
 }
+
+/** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
+const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
+
+/**
+ * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
+ * ("order #1042: VIP"), never by Shopify's internal number.
+ */
+export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
+  if (typeof ref !== 'string' || ref === '') return SENT_TEXT
+  // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
+  const cut = ref.indexOf(': ')
+  const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
+  return `${SENT_TEXT} ${head.replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))}${tail}`
+}
+
 /** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
 export const FAILED_TEXT = 'It didn’t go out.'
 export const SENT_TEXT = 'Sent.'

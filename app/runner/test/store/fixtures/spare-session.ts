@@ -64,9 +64,13 @@ const lists = Object.fromEntries(Object.keys(servers).map((n) => [n, { names: ['
 const down = env.PRESTART === '1' ? await checkTools(q, Object.keys(servers), lists, (e) => out({ log: e }), undefined, true) : await connectSpare(q, servers, (e) => out({ log: e }))
 out({ down })
 toolsChecked(down.length === 0)
+let result: string | null = null
 for await (const m of q) {
   if (m.type !== 'result') continue
   endInput()
-  out({ result: m.subtype === 'success' ? m.result : m.subtype, checkpoint: await adapter.checkpoint() })
+  result = m.subtype === 'success' ? m.result : m.subtype
 }
+if (result === null) throw new Error('the query ended without a result')
+// As the session checkpoints: only after the query stream has ended and every transcript flush it started has landed.
+out({ result, checkpoint: await adapter.checkpoint() })
 process.exit(0)

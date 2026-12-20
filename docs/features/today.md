@@ -133,7 +133,8 @@ Today: the ring of cards (Today and New Task redesign)
             hands over to the day's list with the composer in place.
             While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
             from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
-            and the cards never changes; the switch and a list or scene lift together by -12px (capped to the room above
+            and the cards never changes; opening eases up in one smooth move and closing eases back the same way (the fit
+            reads the settled layout, so nothing jumps mid-morph); the switch and a list or scene lift together by -12px (capped to the room above
             the switch), the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
@@ -304,13 +305,19 @@ Today: more tools than the store (product contract)
             and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
             calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
             and copies no ticket, note or customer text into a card. Today shows up to 15 cards a day, one per kind
-            (`ITEMS_MAX`): the prompt reads that number from the constant and asks for the red ones first, then the
-            amber ones, and the wire schema is the full result (every kind, area, gap, lead kind and tool) with the
-            same cap. So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
+            (`ITEMS_MAX`): the prompt (v5) reads that number from the constant and asks for the red ones first, then the
+            amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
+            area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
             limits than the server reads back: 80 characters for a `found` cell and 100 for a source's text (the
             server still takes 160 of each, as earlier results stored). A result past the cap is cut to it with the
             red items kept first, then the amber ones, each in the model's order, so a red card is never dropped
-            while an amber one stays; the run is then `incomplete` with "found more than 15 things; showing 15". A card or lead of another tool stands only when the
+            while an amber one stays, and each cut kind joins `more` (counted "N over the cap"). Finding more than the
+            cap is no failure: the run keeps its own coverage, says "found 18 things; showing 15" (Activity "found 18
+            things", no routine-failed line, bell or alert, no amber line on Today), its report says Today shows the 15
+            most urgent and lists the other kinds by name, and the earlier cards of those kinds stay on Today, so no
+            kind that holds reads as clear. An older run's "found more than 15 things; showing 15" still reads back as
+            before. Every text at its wire limit in a 3-byte script can't fit the cap (a result over it saves
+            nothing); any count of items at up to twice real card lengths in any script does. A card or lead of another tool stands only when the
             turn made an allowed call to each tool its kind needs (dropped and counted "N unread"); Shopify's eight and
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
@@ -344,25 +351,30 @@ Today: more tools than the store (product contract)
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
             shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
-            v4: the cap from the constant, red first), server/freeze/prompts.test.ts (the routine golden),
-            shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at the server's
-            limits), server/today/normalise.test.ts (the cut keeps red first for any order and any cap, a property),
+            v5: the cap from the constant, red first, the dropped kinds in `more`), server/freeze/prompts.test.ts (the
+            routine golden), shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at
+            the server's limits; any count of items at up to twice real lengths in a 1- to 4-byte script, with every
+            other kind in `more`, fits, a property), server/today/normalise.test.ts (the cut keeps red first for any
+            order and any cap, a property; any count of kinds at any text length in any script is each a card or in
+            `more` once, the cap holds and the run stays complete, a property), shared/check-report.test.ts (the report
+            counts the kinds past the cap and lists them),
             the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
-            with every red one; hub/testing/morning-check-tools.test.ts and
+            with every red one and a summary that found all of them, and failing when the server had to cut;
+            hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
             with data that would fire, and switched off in `t:check_off`: it passes only with no call to Klaviyo's
             connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
             evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
             setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
-  Gaps:     prompt v4 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+  Gaps:     prompt v5 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
             sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
             follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
             (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
             leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
-            test adds its data and finds all 23 kinds). A result past 15 items ends as a failed run (the
-            routine-failed line, bell and alert) though nothing failed to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            test adds its data and finds all 23 kinds). A result whose every text sits at its wire limit in a 3-byte
+            script is over the 64 KiB cap and saves nothing; real cards are about a third of that (#2193); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
@@ -461,7 +473,9 @@ Today: the day's picks (morning check v2)
             fact, wrong type, a second of a kind, past the eighth) is dropped and counted ("N leads dropped" in the
             run's fixed tail), never fatal; a result with no list has none. Each lead kind names the store areas it
             reads (`LEADS[k].reads`): an incomplete run drops every lead whose areas hit a gap, and a run with no store
-            call keeps no leads whatever it claimed, before the picks and the stored leads. After a
+            call keeps no leads whatever it claimed, before the picks and the stored leads. A gap only a lead reads
+            (Slack's messages: no problem kind reads Slack) drops that lead and is named in the run's report, but never
+            makes the run incomplete, so a Slack search the model got wrong is no failed check. After a
             valid run the end batch stores the run's leads and the sets built from them (`shared/day-picks.ts`), once
             per slot (a re-delivered end inserts nothing); an overtaken, failed, invalid or not-connected run stores
             none. The sets: each takes one question per readable tool in turn until it has 4 (a tool's leads, then
@@ -483,7 +497,7 @@ Today: the day's picks (morning check v2)
             stored picks). The question texts are the fixed tables of `shared/picks.ts`, never the model's
   Covered:  shared/day-picks.test.ts (the pick rules, examples and properties), server/today/picks.test.ts (stored
             once per run, overtaken and failed runs store none, served all day, none after the store is gone), server/today/normalise.test.ts
-            (leads), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
+            (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
 
 Today: snooze and dismiss
@@ -509,7 +523,8 @@ Today: the composer that opens
             read) truncating 4px short of the model. The field grows with its text up to the same 8-line cap as a chat's
             field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
             the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
-            scrolls with the top fade. Attach + and its menu, the model picker,
+            scrolls with the top fade; clearing the text to empty with focus kept shrinks the field and box back to the
+            open height at once, measured without the height transition holding the old height. Attach + and its menu, the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
@@ -520,8 +535,9 @@ Today: the composer that opens
             dictation error at rest shows in the slot with Dismiss, without focusing the field. Arrival is at rest: a
             focus request or attached card from before the composer mounted doesn't replay, so Today comes back as the
             collapsed pill (open, not focused, with draft words or an unsent Ask Inhouse card and its question and facts,
-            and the page's h1 takes focus). One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
-            the page reflows smoothly; none under reduced motion. A press on its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
+            and the page's h1 takes focus). One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height
+            and its foot padding too, so the page reflows smoothly on open and close; none under reduced motion. A press on
+            its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
             never a flicker; a press on one of its buttons keeps it open with focus on that button. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
             send. Removing a file, a rejected file or a dictation error in the open box hands focus to the field. Enter
@@ -529,7 +545,9 @@ Today: the composer that opens
             the box and puts the caret at the end; nothing is sent until the person sends it; removing the card takes its
             question out too without handling the card, while sending marks it asked. The unsent card and its question
             survive leaving Today and coming back, and a reload restores both (a malformed saved card is dropped). The page hears
-            `onOpen` to make room (src/components/Composer.tsx `ComposerFlex`); a send opens the task it starts. The phone
+            `onOpen` in the same commit as the box's change (a layout effect), so the lift and the morph start together,
+            and the ring fit settles on the page's final layout (frame less header, dock padding and the composer's
+            target height) instead of reading mid-morph sizes; a send opens the task it starts. The phone
             keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
             dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it;
@@ -537,14 +555,19 @@ Today: the composer that opens
             after a focus request by the sidebar, Approvals and Back; Attach files and the model picker by pointer and
             keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
             model; a long paste growing the field to the same 8-line cap and the composer to one 720px width on Today, a
-            blank New Task and a started chat at 1280 and 1440; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
+            blank New Task and a started chat at 1280 and 1440; deleting a long draft while focused shrinking Today's and
+            New Task's box back to 110px; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
             transcribing, transcript and error all staying at rest under a MutationObserver),
             e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
             visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts
             (focus requests don't replay on mount, requests while mounted focus, a store reset doesn't, draft words and a
-            restored card open without focus), src/components/composer-open.property.test.ts (the open rule with quiet
-            holds and the box's height), src/state/session.property.test.ts (the attached Today card saved and restored,
-            malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts
+            restored card open without focus, clearing a long draft while focused shrinking the box to its open height),
+            src/components/composer-open.property.test.ts (the open rule with quiet
+            holds and the box's height), src/screens/today/fit.property.test.ts (the settled room the fit reads),
+            src/state/session.property.test.ts (the attached Today card saved and restored,
+            malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts,
+            e2e/motion/today-composer.spec.ts (frame-by-frame open and close at 1440 x 900 and 1280 x 800: the front card
+            and switch move one way only, with no single-frame step over 6px)
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
             mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
             open: "Today: the ring of cards"

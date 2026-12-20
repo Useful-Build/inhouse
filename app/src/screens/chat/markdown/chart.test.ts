@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Markdown } from './renderer'
 import { CHART_BODY_PX } from './chart-frame'
-import { chartFileName } from './chart-export'
+import { chartFileName, lineRuns } from './chart-export'
 import { peekChartText } from './chart-text'
 import { xText as chartXText } from '../../../charts/block-model'
 
@@ -182,6 +182,17 @@ describe("a chart that can't be drawn", () => {
     expect(host.textContent).toContain("That's all.")
   })
 
+  it('refuses a funnel over eight stages with a plain sentence, over its source', async () => {
+    const stages = Array.from({ length: 9 }, (_, i) => `Stage ${i + 1},${9 - i}`).join('\n')
+    const body = `type: funnel\ntitle: Too many stages\nstage,people\n${stages}`
+    await render(fence(body))
+    await settled('failed')
+    expect(card()!.textContent).toContain("Couldn't draw this chart.")
+    expect(card()!.textContent).toContain('The funnel has 9 stages; the most is 8, so group the smallest ones together.')
+    expect(card()!.querySelector('[data-chart]')).toBeNull()
+    expect(card()!.querySelector('[role="region"][aria-label="Chart source"]')!.textContent).toBe(body)
+  })
+
   it('a drawing that throws lands on the same card, and is logged', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     globalThis.chartThrows = true
@@ -309,5 +320,24 @@ describe('the card\'s words', () => {
     expect(chartFileName('..')).toBe('chart.png')
     expect(chartFileName(undefined)).toBe('chart.png')
     expect(chartFileName('x'.repeat(300))).toBe(`${'x'.repeat(100)}.png`)
+  })
+
+  it('PNG text runs follow the browser when a word breaks over two lines', () => {
+    const original = Range.prototype.getBoundingClientRect
+    Range.prototype.getBoundingClientRect = function () {
+      const start = this.startOffset
+      const first = start < 10
+      const left = (first ? 100 : 40) + (first ? start : start - 10) * 6
+      const top = first ? 100 : 120
+      return { x: left, y: top, left, top, width: 6, height: 12, right: left + 6, bottom: top + 12, toJSON: () => ({}) } as DOMRect
+    }
+    try {
+      expect(lineRuns(document.createTextNode('Supercalifragilistic'))).toEqual([
+        { text: 'Supercalif', left: 100, top: 100 },
+        { text: 'ragilistic', left: 40, top: 120 },
+      ])
+    } finally {
+      Range.prototype.getBoundingClientRect = original
+    }
   })
 })

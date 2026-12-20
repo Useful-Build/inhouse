@@ -6,11 +6,14 @@
 //  4. a complete run that couldn't read a tool clears that tool's earlier card, or keeps a card a tool it read resolved;
 //  5. a stopped run's step and what it read before are lost, or a card can't open the run that found it;
 //  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure);
-//  7. the running check lists only the store's sources while other tools are connected.
+//  7. the running check lists only the store's sources while other tools are connected;
+//  8. a run that finds more kinds than Today shows ends as a failure (the routine-failed line, bell and alert, an amber
+//     line on Today), drops a red card for an amber one, or clears the earlier card of a kind it cut though it holds.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
-import { TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
+import type { ProblemKey } from '../../shared/contract/today.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES } from '../../shared/protocol/index.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -196,6 +199,29 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'klaviyo', reason: 'not_read' }])
     // A tool whose every unit was a gap is named once, by its tool, never unit by unit and never as checked.
     expect(await reportText(s.key)).toBe("I checked Shopify and Stripe. Nothing I read needs you today.\n\nI couldn't read:\n- Klaviyo\n\nCards an earlier check found there stay on Today.")
+  })
+
+  it("a gap only a lead reads (Slack's messages) leaves the run complete, drops that lead and is still named in the report", async () => {
+    const slack = connection('chat', 'https://mcp.slack.com/mcp')
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'chat_list_things'])
+    const unanswered = { kind: 'team-unanswered', tool: 'slack', fact: 'Two questions in #ops', value: null }
+    await deliver(s, result([LATE], { coverage: 'incomplete', gaps: ['slack:messages'], leads: [unanswered] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, hubTool('chat_list_things', 'mcp:chat')]), listing([slack]))
+    const row = await slotRow(s.key)
+    expect(row).toMatchObject({ failure: null, result_text: 'found 1 thing; checked Shopify, Slack' })
+    expect(await reportText(s.key)).toBe([
+      'I checked Shopify and Slack and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
+      "I couldn't read:", '- Slack messages', '', 'Cards an earlier check found there stay on Today.',
+    ].join('\n'))
+    // The Slack lead read from what it couldn't read is no lead; the run is no failure, so no admin is told it failed.
+    expect(JSON.parse((await db.prepare('SELECT leads_json FROM today_picks').first<string>('leads_json'))!)).toEqual([])
+    expect(await db.prepare('SELECT template FROM activity_lines').all()).toMatchObject({ results: [{ template: 'morning_check_ran' }] })
+  })
+
+  it('a turn that read nothing stays incomplete even when its only named gap is one a lead reads', async () => {
+    const slack = connection('chat', 'https://mcp.slack.com/mcp')
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
+    await deliver(s, result([], { coverage: 'incomplete', gaps: ['slack:messages'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, hubTool('chat_list_things', 'mcp:chat')]), listing([slack]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', result_text: "found 0 things; couldn't read orders, products, inventory, refunds, returns" })
   })
 })
 
@@ -392,5 +418,34 @@ describe('the running check (failure 7)', () => {
     // A hub that can't answer leaves the store's sources, and Today still answers.
     const down = { tools: { listTools: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'x' } }) }, connections: listing([]) } as never
     expect((await read(todayStore({ db, hub: down }))).progress?.sources.map(s => s.tool)).toEqual(['shopify', 'shopify', 'shopify', 'shopify'])
+  })
+})
+
+describe('a run past the cap (failure 8)', () => {
+  it('is no failure: Today keeps 15 cards, red first, the run reads "found N things", nothing rings as failed, and an earlier card of a cut kind stays', async () => {
+    // Shopify and four more tools, each read: enough kinds to pass the cap.
+    const others = ['stripe', 'klaviyo', 'gorgias', 'shipbob'] as const
+    const hub = hubWith([ORDERS, ...others.map(t => hubTool(`${t}_read`, t))])
+    const calls = ['orders_search', ...others.map(t => `${t}_read`)]
+    const kinds = KIND_KEYS.filter(k => PROBLEM_KINDS[k].tools.every(t => t === 'shopify' || (others as readonly string[]).includes(t)))
+    expect(kinds.length).toBeGreaterThan(ITEMS_MAX + 1)
+    // An amber-only kind given last among the items: the cut takes it. The kinds after the items come as `more`.
+    const amber = kinds.find(k => PROBLEM_KINDS[k].sevs.length === 1 && PROBLEM_KINDS[k].sevs[0] === '#b97a14')!
+    const rest = kinds.filter(k => k !== amber)
+    const card = (k: ProblemKey, sev: string) => item(k, PROBLEM_KINDS[k].area, sev)
+    const morning = await addSlot(at('2026-06-01T12:00:00Z'), calls)
+    await deliver(morning, result([card(amber, '#b97a14')]), at('2026-06-01T12:03:00Z'), hub, listing([]))
+    const later = await addSlot(at('2026-06-01T14:00:00Z'), calls)
+    const given = [...rest.slice(0, ITEMS_MAX), amber].map(k => card(k, PROBLEM_KINDS[k].sevs.at(-1)!))
+    await deliver(later, result(given, { more: rest.slice(ITEMS_MAX) }), at('2026-06-01T14:03:00Z'), hub, listing([]))
+    expect(await slotRow(later.key)).toMatchObject({ failure: null, result_text: `found ${kinds.length} things; showing ${ITEMS_MAX}; checked Shopify, Stripe, Klaviyo, Gorgias, ShipBob (fixed: 1 over the cap)` })
+    const lines = (await db.prepare("SELECT template, fields_json FROM activity_lines WHERE source = 'routine-slot' AND source_key = ?").bind(later.key).all<{ template: string; fields_json: string }>()).results
+    expect(lines).toEqual([{ template: 'morning_check_ran', fields_json: JSON.stringify({ items: kinds.length }) }])
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'routine_failed'").first<number>('n')).toBe(0)
+    // The later run's 15 cards, every red one among them, and the earlier card of the cut kind: no status card.
+    expect((await read()).items.map(p => p.title).sort()).toEqual([...rest.slice(0, ITEMS_MAX), amber].map(k => `Title of ${k}`).sort())
+    const report = await reportText(later.key)
+    expect(report).toContain(`found ${kinds.length} things. Today shows the ${ITEMS_MAX} most urgent.`)
+    expect(report).toContain(['Also found, without a card from this check:', ...[amber, ...rest.slice(ITEMS_MAX)].map(k => `- ${PROBLEM_KINDS[k].label}`)].join('\n'))
   })
 })

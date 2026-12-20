@@ -29,6 +29,60 @@ export function listOf(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+/** A pixel box in the plot's coordinates: left/top to right/bottom. */
+export interface Rect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Whether the closed segment (x1, y1) to (x2, y2) touches `r` (Liang-Barsky clipping). */
+export function segmentIntersectsRect(x1: number, y1: number, x2: number, y2: number, r: Rect): boolean {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  let t0 = 0
+  let t1 = 1
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0
+    const t = q / p
+    if (p < 0) {
+      if (t > t1) return false
+      if (t > t0) t0 = t
+    } else {
+      if (t < t0) return false
+      if (t < t1) t1 = t
+    }
+    return true
+  }
+  return clip(-dx, x1 - r.left) && clip(dx, r.right - x1) && clip(-dy, y1 - r.top) && clip(dy, r.bottom - y1) && t0 <= t1
+}
+
+/** One legend entry's name and optional line swatch. */
+export interface LegendItem { name: string; line?: boolean }
+
+const LEGEND_GAP = 4
+/** A legend button's chrome: a 10px swatch (12px for a line), the 6px gap beside it and 12px of padding. */
+const legendItemWidth = (e: LegendItem): number => 28 + (e.line ? 2 : 0) + Math.ceil(e.name.length * CHAR_W)
+const legendMoreWidth = (count: number): number => 12 + Math.ceil(`+${count} more`.length * CHAR_W)
+
+/**
+ * How many legend entries fit on one row of `width` px: all of them when they fit, else as many as leave room for the
+ * "+N more" button naming the rest. Text width is estimated with CHAR_W, as the rest of the chart's text layout.
+ */
+export function legendFit(entries: readonly LegendItem[], width: number): number {
+  const total = entries.reduce((sum, e, i) => sum + legendItemWidth(e) + (i > 0 ? LEGEND_GAP : 0), 0)
+  if (total <= width) return entries.length
+  let used = 0
+  for (let count = 0; count < entries.length; count++) {
+    const next = used + (count > 0 ? LEGEND_GAP : 0) + legendItemWidth(entries[count]!)
+    const hidden = entries.length - (count + 1)
+    if (next + (hidden > 0 ? LEGEND_GAP + legendMoreWidth(hidden) : 0) > width) return count
+    used = next
+  }
+  return entries.length
+}
+
 /** One series as drawn: its value band at each x (`[0, v]` unstacked), or null in a gap. */
 export type Bands = ([number, number] | null)[]
 

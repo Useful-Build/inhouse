@@ -27,8 +27,8 @@ vi.mock('../../agent', () => ({
 }))
 vi.mock('../approvals/open-questions', () => ({ openActions: fake.open }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('./card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: () => undefined, actionRead: fake.out, lastCard: (id: string) => (fake.last(id) as { card: ActionCard } | undefined)?.card }))
-vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
+vi.mock('./card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: () => undefined, actionRead: fake.out, lastCard: (id: string) => (fake.last(id) as { card: ActionCard } | undefined)?.card, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
 const { AskPart, CARD_ACTIONS_ROW } = await import('./AskCard')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -73,6 +73,24 @@ describe("the chat's action card drawn again", () => {
     // Decided elsewhere: the answers it drew fold away, out of reach, as a press's do.
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
     expect(disabled()).toEqual([true, true, true])
+  })
+
+  test("a card the thread's store knows settled shows its ending at once, while its own read is still out", async () => {
+    fake.last.mockReturnValue({ card: card(), at: Date.now() })
+    // The card's own read never lands within the beat.
+    fake.action.mockReturnValue(new Promise<ActionCard>(() => {}))
+    await act(async () => root.render(part()))
+    await flush()
+    expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('waiting')
+    // The chat's page read says it was decided: the store's card moves on, and the card is drawn again.
+    fake.last.mockReturnValue({ card: card({ rev: 2, state: 'denied', result: 'You said no. Nothing went out.', can: NONE }), at: Date.now() })
+    await act(async () => root.render(part()))
+    await flush()
+    expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('denied')
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(disabled()).toEqual([true, true, true])
+    // Its own read stayed out: nothing else asked for the card.
+    expect(fake.action).toHaveBeenCalledTimes(1)
   })
 
   test('a read again that lands lets its buttons send; one that fails says so where they were, with Try again', async () => {

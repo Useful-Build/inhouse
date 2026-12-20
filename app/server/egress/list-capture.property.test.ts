@@ -11,6 +11,7 @@ import { handleEgress, type EgressOptions } from './index.ts'
 import { TaintOverflowError, type TaintSource } from './taint.ts'
 import { egressRequest, harness } from './testing/harness.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 
 const RUNS = runs('default')
 
@@ -61,7 +62,8 @@ describe('a non-call answer keeps its method\'s shape through the capture', () =
           return
         }
         const kept = tools.filter(t => !overflow.parts.includes(partOf(t))).map(t => listedTool({ ...t, trust: t.trust === 'own' || t.trust === 'trusted' ? t.trust : 'untrusted' }))
-        expect(answer).toEqual({ jsonrpc: '2.0', id, result: { tools: kept } })
+        // A list missing a part is marked short, so the runner keeps no stamp shortcut on it.
+        expect(answer).toEqual({ jsonrpc: '2.0', id, result: { tools: kept, ...(kept.length < tools.length ? { _meta: { [PARTIAL_LIST_META]: true } } : {}) } })
         if (kept.length === tools.length) expect(text).toBe(await plain.text())
       },
     ), { numRuns: RUNS })

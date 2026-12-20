@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// The earlier pages of a long thread load by themselves as the reader nears the top (`EarlierPages`, thread.tsx), with the
-// button only after a failed read. The browser's IntersectionObserver is a stand-in the test tells where the mark is.
+// The earlier pages of a long thread load by themselves as the reader nears the top (`EarlierPages`, thread.tsx), with a
+// "Show earlier messages" button for the keyboard, drawn only with the focus, and a retry after a failed read. The
+// browser's IntersectionObserver is a stand-in the test tells where the mark is.
 // Ways it could break, written first:
 //  - the next page is asked for while the chat is still being placed at its end (`data-pending-scroll`), so every chat
 //    reads a second page the moment it opens;
@@ -13,6 +14,8 @@
 //    fails again;
 //  - a retry that fails again takes the focus from where the reader has moved it since, so their next Space or Enter
 //    presses the button by accident;
+//  - a reader who doesn't scroll (the keyboard, a screen reader) has no control for the next page while reads work, or
+//    loses the focus when that control's read starts;
 //  - the row changes height between waiting, reading and failing, which moves the thread under the reader.
 import { createElement } from 'react'
 import { act } from 'react'
@@ -124,6 +127,36 @@ test('a retry pressed from the keyboard moves the focus to the thread, and back 
   draw('loading')
   draw('error')
   expect(document.activeElement).not.toBe(retry())
+})
+
+test('while reads work, Show earlier messages asks for the next page, does nothing while one is out, and keeps the focus', () => {
+  draw('ready')
+  const more = () => host.querySelector<HTMLButtonElement>('[data-earlier-more]')!
+  expect(more().textContent).toBe('Show earlier messages')
+  more().focus()
+  act(() => { more().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })) })
+  expect(asked).toHaveBeenCalledTimes(1)
+  const pressed = more()
+  draw('loading')
+  expect(more(), 'the same button, so the focus stays').toBe(pressed)
+  expect(document.activeElement).toBe(pressed)
+  expect(more().textContent).toBe('Loading earlier messages')
+  expect(more().getAttribute('aria-disabled')).toBe('true')
+  expect(host.querySelector('[role="status"]'), 'the button says it in place of the spinner').toBeNull()
+  act(() => { more().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })) })
+  expect(asked, 'no second read while one is out').toHaveBeenCalledTimes(1)
+  draw('ready')
+  expect(document.activeElement, 'on it for the next page').toBe(pressed)
+})
+
+test('a keyboard retry that works puts the focus on Show earlier messages', () => {
+  draw('error')
+  const retry = host.querySelector('button')!
+  retry.focus()
+  act(() => { retry.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })) })
+  draw('loading')
+  draw('ready')
+  expect(document.activeElement).toBe(host.querySelector('[data-earlier-more]'))
 })
 
 test('a keyboard retry that fails again leaves the focus where the reader has moved it since', () => {

@@ -6,7 +6,7 @@
 // is), the leads lose "only from what you read" or the strongest-first order, or `found` loses its order; a tool's text
 // can reach another tool's call, a write tool, or a card.
 import { describe, expect, it } from 'vitest'
-import { MORNING_CHECK_PROMPT_V4, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V5, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
@@ -14,7 +14,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V4
+const PROMPT = MORNING_CHECK_PROMPT_V5
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
@@ -24,7 +24,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(4)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(5)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -182,7 +182,7 @@ describe('the morning check prompt v3', () => {
 
 describe('the morning check prompt v4', () => {
   it('holds as many items as the server stores, told once in the prompt and once in the wire schema, both from the constant', () => {
-    expect(PROMPT).toContain(`Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one.`)
+    expect(PROMPT).toContain(`Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one`)
     expect(PROMPT.match(/at most \d+ items/g)).toEqual([`at most ${ITEMS_MAX} items`])
     expect((morningCheckWireSchema().properties as { items: { description: string } }).items.description).toBe(`at most ${ITEMS_MAX} items`)
     // The server's own cap is the same number: a result of exactly that many items parses, one more doesn't.
@@ -195,5 +195,15 @@ describe('the morning check prompt v4', () => {
 
   it('still asks for one item per kind', () => {
     expect(PROMPT).toContain('Return at most one item per kind, and only for a kind whose every tool is connected.')
+  })
+})
+
+describe('the morning check prompt v5', () => {
+  it('names every kind dropped past the cap in `more`, which the wire always asks for, by kind key', () => {
+    expect(PROMPT).toContain(`never a red one, and put the key of every kind you dropped in \`more\`. With ${ITEMS_MAX} or fewer kinds holding, \`more\` is empty.`)
+    const wire = morningCheckWireSchema() as { required: string[]; properties: { more: { type: string; description: string; items: { enum: string[] } } } }
+    expect(wire.required).toContain('more')
+    expect(wire.properties.more).toMatchObject({ type: 'array', items: { enum: [...KIND_KEYS] } })
+    expect(wire.properties.more.description).toContain(`because ${ITEMS_MAX} items came first`)
   })
 })

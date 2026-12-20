@@ -15,7 +15,8 @@ import { isFirstDayScenario, isNoData } from './types'
 import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
-import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
+import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds'
 import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES, type DrawnDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
@@ -33,6 +34,8 @@ export interface ScriptHost {
   k: { chats: ChatThread[]; tools: ToolsData; traceKey(t: string): TraceKey; meName(): string; changeSkill(name: string): void }
   read(): AgentData
   commit(next: Partial<AgentState>): boolean
+  /** The settings write a page makes: its rev moves, so a page holding the old one gets a conflict. */
+  setSetting(key: string, value: string | null): Promise<void>
 }
 
 // ---------- request parsing for scripted routine and skill replies ----------
@@ -404,6 +407,8 @@ export const DIAGRAM_ANSWER = [
  * same axis, then a donut. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
+/** The chart turn's word about its own code, just before its script runs. */
+export const CHART_CODE_NOTE = 'Plain JS, no type annotations.'
 export const CHART_ANSWER = [
   "Here's revenue by channel for the last six weeks:",
   '',
@@ -437,6 +442,29 @@ export const CHART_ANSWER = [
   '```',
   '',
   'Wholesale held steady.',
+].join('\n')
+
+/**
+ * Asked for a long legend, the agent draws a line chart with eight long series names, so the legend fills its row and
+ * keeps the rest behind "+N more".
+ */
+const LONG_LEGEND_ASK = /\blong (?:legend|series names)\b/i
+export const LONG_LEGEND_ANSWER = [
+  'Here are eight product lines over the last four weeks:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Every product line grew, led by the Trail Shell Jacket',
+  'unit: orders',
+  'source: Shopify, Nov 16 to Dec 7',
+  'week,Organic cotton crew-neck tee in every size,Insulated steel bottle 750 ml every finish,Trail Shell jacket every colour and size,Ridge fleece pullover unisex every size,Summit beanie one size every colour,Camp mug enamel 350 ml set of two,Cairn daypack 22 litres forest green,Harbor tote bag heavy canvas natural',
+  'Nov 16,120,96,84,72,60,54,48,42',
+  'Nov 23,132,104,91,78,66,59,52,45',
+  'Nov 30,141,110,98,84,70,63,55,49',
+  'Dec 7,156,119,108,90,75,68,59,53',
+  '```',
+  '',
+  'The jacket leads with the strongest growth.',
 ].join('\n')
 
 /**
@@ -687,6 +715,38 @@ export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
 /** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
 
+/**
+ * Asked to stop the store check reading a tool, or to read it again ("Stop the store check reading Stripe"), the agent
+ * switches it as the product's routine_update does with its tools off or on lists: an Admin's ask changes the brand's
+ * setting (the check's Reads list in Routines shows it, and the check leaves the tool out from its next run), a Member's is refused in plain
+ * words. Shopify is always read, so it is never a tool to switch. Null when `q` isn't such an ask or names no tool.
+ */
+const CHECK_ASK = /\b(?:store|morning) check\b/i
+const CHECK_OFF_ASK = /\b(?:stop|skip|leave out|leaves out|turn off|switch off|without)\b/i
+const CHECK_ON_ASK = /\b(?:again|turn on|switch on|start reading|include)\b/i
+/** A question about the check ("Why did the store check run without Klaviyo?") asks, it doesn't switch anything. */
+const CHECK_QUESTION = /^\s*(?:why|what|when|how|did|does|is|was|were|which|who|do (?:i|we|you|it|they)\b)\b/i
+export const CHECK_TOOLS_STEPS: readonly string[] = ['mcp__inhouse__routine_list', 'mcp__inhouse__routine_update']
+export const CHECK_TOOLS_MEMBER = "Only an admin can choose which tools the store check reads, so I haven't changed it. An admin can switch it in a task or on the store check's page in Routines."
+export function checkToolsScript(h: Pick<ScriptHost, 'demo' | 'state' | 'setSetting'>, q: string): Script | null {
+  if (!CHECK_ASK.test(q) || CHECK_QUESTION.test(q)) return null
+  const named = CHECK_OFF_TOOLS.filter(t => new RegExp(`\\b${CHECK_TOOL_NAMES[t]}\\b`, 'i').test(q))
+  const off = CHECK_OFF_ASK.test(q) ? true : CHECK_ON_ASK.test(q) ? false : null
+  if (named.length === 0 || off === null) return null
+  const base = { thinking: [...CHECK_TOOLS_STEPS], delayMs: 1700, trace: 'generic' as const }
+  if (h.demo.viewAs === 'member') return { ...base, parts: [{ type: 'text', text: CHECK_TOOLS_MEMBER }] }
+  const now = checkToolsOff(h.state.settings[CHECK_OFF_SETTING])
+  const next = CHECK_OFF_TOOLS.filter(t => (named.includes(t) ? off : now.includes(t)))
+  const words = next.length === 0
+    ? 'Done. From its next run the store check reads every connected tool.'
+    : `Done. From its next run the store check leaves out ${listNames(next.map(t => CHECK_TOOL_NAMES[t]))} and reads your other connected tools.`
+  return {
+    ...base,
+    parts: [{ type: 'text', text: `${words} Chats and other routines still use every tool, and Shopify is always read.` }],
+    after: () => { void h.setSetting(CHECK_OFF_SETTING, next.length === 0 ? null : next.join('\n')) },
+  }
+}
+
 /** Asked to split the work: the agent starts three helpers (the chat's helper rows), one of which doesn't finish. */
 const HELPERS_ASK = /\b(?:helpers|in parallel)\b/i
 const helpersScript = (h: ScriptHost): Script => ({
@@ -936,6 +996,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).
   const own = seeded(h, q, chatId)
   if (own) return own
+  const checkTools = checkToolsScript(h, q)
+  if (checkTools) return checkTools
   if (LONG_TASK_ASK.test(q)) {
     return {
       thinking: ['mcp__apps__shopify_products_search', 'mcp__apps__shipbob_costs_search'],
@@ -1068,11 +1130,16 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   if (CHART_TYPES_ASK.test(q)) {
     return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
   }
+  if (LONG_LEGEND_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(LONG_LEGEND_ANSWER)] }
+  }
   if (MERMAID_CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }
   }
   if (CHART_ASK.test(q)) {
-    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
+    // As a chart turn goes on house: the orders read, then a script that shapes them, with the model's word about its
+    // code just before it (drawn in the steps row, not as a bubble).
+    return { thinking: ['mcp__apps__shopify_orders_search', 'mcp__apps__code_run'], notes: [undefined, text(CHART_CODE_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
   // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
   const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {

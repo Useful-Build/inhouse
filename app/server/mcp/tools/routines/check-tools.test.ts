@@ -204,3 +204,23 @@ describe("the door a tool is handed in place of the settings store", () => {
     expect(await checkOff.read()).toEqual({ off: ['stripe', 'klaviyo'], rev: 1 })
   })
 })
+
+describe('routine_list says which tools the check leaves out', () => {
+  const list = async () => {
+    const h = TOOL_HANDLERS.get('routine_list')!
+    return h.call(h.input.parse({}), scope(ADMIN), { db, checkOff })
+  }
+  const listed = (r: ToolResult, id: string) => (r.structuredContent as { routines: Record<string, unknown>[] }).routines.find(x => x.routine_id === id)!
+
+  it('names the switched-off tools on the check alone, in words and in data, and an empty list when it reads every tool', async () => {
+    expect(listed(await list(), check).tools_off).toEqual([])
+    await update({ routine_id: check, tools_off: ['klaviyo', 'stripe'] }, scope(ADMIN))
+    const r = await list()
+    expect(listed(r, check).tools_off).toEqual(['stripe', 'klaviyo'])
+    expect(text(r)).toContain('- Store check: ')
+    expect(text(r).split('\n').find(l => l.startsWith('- Store check'))).toMatch(/; leaves out Stripe, Klaviyo[ ;(]/)
+    // A team routine has no such list: it uses every tool.
+    expect(listed(r, team)).not.toHaveProperty('tools_off')
+    expect(text(r).split('\n').find(l => !l.startsWith('- Store check') && l.startsWith('- '))).not.toContain('leaves out')
+  })
+})

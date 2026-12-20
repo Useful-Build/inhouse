@@ -23,6 +23,14 @@ test('1440: no card on Today or Approvals cuts any text', async ({ page }) => {
   await shot(page, 'approvals-1440')
 })
 
+// The approved boards set the page's column at 640 px: the cards fill it, never the whole content width.
+test('1440: the cards on Approvals are the board\'s 640 px wide', async ({ page }) => {
+  await start(page, '#/approvals')
+  const boxes = await Promise.all((await page.locator('main [data-action-card]').all()).map(c => c.boundingBox()))
+  expect(boxes.length).toBeGreaterThan(0)
+  for (const b of boxes) expect(b!.width).toBeCloseTo(640, 0)
+})
+
 test('A draft with no text: Edit opens the panel on a note field, and approving it there is done at once with no Undo', async ({ page }) => {
   await start(page, '#/approvals')
   await expect(drafts(page)).toHaveCount(3)

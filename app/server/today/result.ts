@@ -52,17 +52,18 @@ export function kindsReadFrom(gaps: readonly string[]): ProblemKey[] {
 }
 
 /**
- * Dedupe rule 4: an incomplete run keeps the earlier cards it couldn't re-read. The previous shown run of the same local
+ * Dedupe rule 4: an incomplete run keeps the earlier cards it couldn't re-read, and any run keeps the earlier cards of
+ * the kinds it found past the cap (`more`, which still hold). The previous shown run of the same local
  * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` (any `(tool, area)`
- * unit, so a run that read one tool keeps every other tool's cards when it names their units) to this slot, so
+ * unit, so a run that read one tool keeps every other tool's cards when it names their units) and of `more` to this slot, so
  * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
  * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them).
  * Accepted: when runs overlap (a Run now beside a scheduled check), a run claimed earlier that ends later never moves a
  * newer run's cards, so a card carried onto the newer run stays until the next check, even if the late run read that
  * area and didn't find it.
  */
-export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'routine_id' | 'local_date' | 'claimed_at_ms'>, gaps: readonly string[]): D1PreparedStatement | null {
-  const kinds = kindsReadFrom(gaps)
+export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'routine_id' | 'local_date' | 'claimed_at_ms'>, gaps: readonly string[], more: readonly ProblemKey[] = []): D1PreparedStatement | null {
+  const kinds = [...new Set([...kindsReadFrom(gaps), ...more])]
   if (kinds.length === 0) return null
   return db.prepare(
     `UPDATE today_items SET slot_key = ?, claimed_at_ms = ?

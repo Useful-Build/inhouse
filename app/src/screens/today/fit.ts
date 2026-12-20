@@ -32,6 +32,13 @@ export interface FitScale {
   scroll: boolean
 }
 
+/** The middle's height when its siblings are at their settled sizes: the frame less the header and the dock's padding
+ *  and composer target height. During the composer's height transition the middle's live height is mid-morph; this
+ *  settles the fit on the layout the open or close is heading to, so its scale never chases intermediate sizes. */
+export function settledAvail(frameH: number, headerH: number, dockPadTop: number, dockPadBottom: number, composerH: number): number {
+  return frameH - headerH - dockPadTop - dockPadBottom - composerH
+}
+
 /** The ring's scale for the room available: 1 when the content fits, down to `min` when it doesn't. */
 export function fitScale({ avail, natural, fixed, min = TODAY_SCALE_MIN }: FitScaleInput): FitScale {
   const scalable = natural - fixed
@@ -92,7 +99,18 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       if (!Number.isFinite(padTop) || !Number.isFinite(padBottom)) throw new Error('Today fit: the middle needs pixel padding.')
       const middleRect = middle.getBoundingClientRect()
       // Fractional boxes here: rounding to whole pixels could make a scale just above a 0.005 step overflow.
-      const avail = Math.min(middle.clientHeight, middleRect.height) - padTop - padBottom
+      const live = Math.min(middle.clientHeight, middleRect.height) - padTop - padBottom
+      const header = el.querySelector<HTMLElement>('[data-today-header]')
+      const dock = el.querySelector<HTMLElement>(':scope > [data-bottom-dock]')
+      const composer = dock?.querySelector<HTMLElement>('[data-composer]')
+      const composerH = composer?.style.height ? Number.parseFloat(composer.style.height) : Number.NaN
+      const dockCss = dock ? getComputedStyle(dock) : null
+      const dockPadTop = dockCss ? Number.parseFloat(dockCss.paddingTop) : Number.NaN
+      const dockPadBottom = dockCss ? Number.parseFloat(dockCss.paddingBottom) : Number.NaN
+      const settled = header && Number.isFinite(composerH) && Number.isFinite(dockPadTop) && Number.isFinite(dockPadBottom)
+        ? settledAvail(el.getBoundingClientRect().height, header.getBoundingClientRect().height, dockPadTop, dockPadBottom, composerH) - padTop - padBottom
+        : live
+      const avail = settled > 0 ? settled : live
       if (!(avail > 0)) return
 
       if (!ring) {

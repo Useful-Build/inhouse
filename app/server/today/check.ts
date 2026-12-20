@@ -9,7 +9,7 @@
 //
 // What the run read, couldn't read and why comes from the hub's lists and the turn's own allowed calls, never from the
 // model's claims: a tool connected but never called, or one whose login ended, is skipped, and its earlier cards stay.
-import { LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
+import { KIND_KEYS, LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, TodayItem } from '../../shared/contract/today.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
 import { LEADS } from '../../shared/picks.ts'
@@ -26,13 +26,19 @@ import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, s
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
-import { checkedWords, fixedWords, incompleteSummary, thingsWords } from './words.ts'
+import { checkedWords, fixedWords, foundWords, incompleteSummary } from './words.ts'
 import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
 import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ToolInfo } from '../../hub/index/contract.ts'
+
+/** A gap whose unit no problem kind reads: only a lead does. */
+const leadOnly = (g: string): boolean => {
+  const u = unitOf(g)
+  return u !== null && !KIND_KEYS.some(k => PROBLEM_KINDS[k].reads.includes(u))
+}
 
 /** The hub's connector name for a Shopify store (`ToolInfo.connector`). */
 export const SHOPIFY = 'shopify'
@@ -110,7 +116,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       failure: 'incomplete',
       noFigures: true,
       meta: { failedStep: null, readAreas: null, skippedTools: skipped },
-      report: resultReport({ cards: [], checked: [], gaps, skipped, off: offNamed(connections!), leads: [], overtaken: false }),
+      report: resultReport({ cards: [], more: [], checked: [], gaps, skipped, off: offNamed(connections!), leads: [], overtaken: false }),
     }
   }
   // A disconnected store clears its figures; a paused store keeps them (and skips the follow-up read).
@@ -151,18 +157,21 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // asks for the connections as any run does.
   const everyConnection = connections ?? await listConnections()
   const conns = inCheck(everyConnection)
-  // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
-  // read a gap, and its leads go whatever it claimed (a figure from no read is no figure).
   // A gap the turn names in a switched-off tool is no gap: it wasn't there to read. A run incomplete only for such gaps is complete.
   let gaps: string[] = result.gaps.filter(g => { const u = unitOf(g); return u === null || !off.has(unitParts(u).tool) })
   let coverage = result.coverage === 'incomplete' && result.gaps.length > 0 && gaps.length === 0 ? 'complete' : result.coverage
-  let leads = result.leads
-  if (coverage === 'complete' || leads.length > 0) {
-    if (!calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
-      if (coverage === 'complete') gaps = everyGap(shopify, conns)
-      coverage = 'incomplete'
-      leads = []
-    }
+  // A gap no problem kind reads (Slack's messages, read only for a lead) costs only the leads read from it: alone it
+  // never makes the run incomplete, and the report still names it.
+  const leadUnits = new Set(gaps.filter(leadOnly).map(unitOf))
+  let leads = result.leads.filter(l => !LEADS[l.kind].reads.some(u => leadUnits.has(u)))
+  if (coverage === 'incomplete' && gaps.length > 0 && gaps.every(leadOnly)) coverage = 'complete'
+  // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
+  // read a gap, and its leads go whatever it claimed (a figure from no read is no figure). It comes after both rules
+  // above, so neither can turn a run that read nothing back into a complete one.
+  if ((coverage === 'complete' || leads.length > 0) && !calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
+    if (coverage === 'complete') gaps = everyGap(shopify, conns)
+    coverage = 'incomplete'
+    leads = []
   }
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
@@ -171,9 +180,11 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
   // the stored leads.
   if (coverage === 'incomplete') { const units = new Set(gaps.map(unitOf)); leads = leads.filter(l => !LEADS[l.kind].reads.some(u => units.has(u))) }
-  // 2b'. A card or lead of a kind whose tool the turn never called is dropped and counted (Shopify's own keep the backstop
-  // above while the store is connected).
+  // 2b'. A card, lead or extra kind (`more`) of a kind whose tool the turn never called is dropped and counted (Shopify's
+  // own keep the backstop above while the store is connected).
   const kept = keepRead(result.items, leads, read, shopify)
+  const keptMore = keepRead(result.more.map(key => ({ key })), [], read, shopify)
+  const more = keptMore.items.map(m => m.key)
   // Every unit the run couldn't read: the gaps it named, and every unit of a tool it couldn't read at all.
   const unread = [...gaps, ...skippedGaps(skipped)]
   // The sales change stands only beside a run that read what that lead reads, as every lead does.
@@ -188,9 +199,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 3. One idempotent statement per item. An overtaken run stores nothing: Today shows the newer run, and a row stored
   // now would make a later check's find of the same kind look already stored, so its bell wouldn't ring.
   const statements = overtaken ? [] : [...storeOff.statements, ...items.map(it => itemUpsert(ctx.db, slot, ctx.runId, it, ctx.nowMs))]
-  // 3b. The earlier run's cards of the units this run couldn't read stay on Today (dedupe rule 4). A tool it did read
+  // 3b. The earlier run's cards of the units this run couldn't read stay on Today (dedupe rule 4), and so do those of the
+  // kinds it found past the cap (`more`): they still hold, so their cards never go as if cleared. A tool it did read
   // clears the cards it didn't find again.
-  const carry = overtaken ? null : carryForward(ctx.db, slot, unread)
+  const carry = overtaken ? null : carryForward(ctx.db, slot, unread, more)
   if (carry !== null) statements.push(carry)
   // 3c. The day's picks, stored with the run (an overtaken run stores none: Today serves the newer run's). Today's
   // areas are this run's cards and, when incomplete, the areas of the kinds its gaps name (their cards may be carried).
@@ -219,12 +231,14 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
-  const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread })
+  const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread + keptMore.unread })
   // The run's report, from the cards it stored (an overtaken run's stay off Today, and its report says so).
-  const report = resultReport({ cards: items, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, overtaken })
+  const report = resultReport({ cards: items, more, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, overtaken })
+  // What it found: a card for each item, and the kinds past the cap. Finding more than Today shows is no failure.
+  const found = items.length + more.length
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
-  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(items.length, gaps) + tail, failure: 'incomplete' }
-  return { ...base, report, summary: thingsWords(items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: items.length } } }
+  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(found, gaps, items.length) + tail, failure: 'incomplete' }
+  return { ...base, report, summary: foundWords(found, items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: found } } }
 }
 
 /**

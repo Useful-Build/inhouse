@@ -9,7 +9,7 @@ import { curveMonotoneX, line } from 'd3-shape'
 import * as m from 'motion/react-m'
 import { useId, useMemo, useState } from 'react'
 import { PlotSvg, ValueGrid, XLabels, YLabels } from './axes'
-import { allIntegers, bandsOf, barPath, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD } from './geometry'
+import { allIntegers, bandsOf, barPath, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD, type Rect, segmentIntersectsRect } from './geometry'
 import { LinePath } from './line-area'
 import { type ChartModel, type ChartSeries, isLineSeries } from './model'
 import { barDelay, GROW, LINE_AFTER_BARS_S, SNAP, useEntered } from './motion'
@@ -32,6 +32,54 @@ const MAX_RADIUS = 6
 const MAX_MOVING_BARS = 400
 
 interface Bar { key: string; series: ChartSeries; i: number; base: number; end: number; at: number; w: number; r: number; delay: number }
+
+interface LineSeg { x1: number; y1: number; x2: number; y2: number }
+
+/** A text label's height (text-xs) and the gap it keeps from the bar's end. */
+const LABEL_H = 12
+const VALUE_GAP = 6
+/** Extra space kept between a label's box and a line point or segment. */
+const LINE_CLEAR = 2
+
+/**
+ * Where an upright bar's value or stack total sits: above (or below) the bar's end, lifted above any line series that
+ * would run through it, or dropped when there is no room left in the plot for the lifted label.
+ */
+function uprightLabel(text: string, at: number, end: number, out: number, segments: readonly LineSeg[], innerH: number): { y: number; dy?: '0.8em' } | null {
+  const width = Math.ceil(text.length * CHAR_W)
+  const left = at - width / 2
+  const right = at + width / 2
+  const y = end - out * VALUE_GAP
+  const dyShift = out < 0 ? 0.8 * LABEL_H : 0
+  const baseline = y + dyShift
+  const box: Rect = { left, top: baseline - LABEL_H, right, bottom: baseline }
+  const hit = (b: Rect) => segments.some(s => segmentIntersectsRect(s.x1, s.y1, s.x2, s.y2, { left: b.left - LINE_CLEAR, top: b.top - LINE_CLEAR, right: b.right + LINE_CLEAR, bottom: b.bottom + LINE_CLEAR }))
+  if (!hit(box)) return out > 0 ? { y } : { y, dy: '0.8em' }
+  if (out > 0) {
+    let topY = Infinity
+    for (const s of segments) {
+      if (Math.max(s.x1, s.x2) < left - LINE_CLEAR || Math.min(s.x1, s.x2) > right + LINE_CLEAR) continue
+      const xa = Math.max(left - LINE_CLEAR, Math.min(s.x1, s.x2))
+      const xb = Math.min(right + LINE_CLEAR, Math.max(s.x1, s.x2))
+      const yAt = (x: number) => (s.x2 === s.x1 ? Math.min(s.y1, s.y2) : s.y1 + (s.y2 - s.y1) * ((x - s.x1) / (s.x2 - s.x1)))
+      topY = Math.min(topY, yAt(xa), yAt(xb))
+    }
+    if (!Number.isFinite(topY)) return { y }
+    const next = topY - LINE_CLEAR - 2
+    return next - LABEL_H < -PAD.top ? null : { y: next }
+  }
+  let bottomY = -Infinity
+  for (const s of segments) {
+    if (Math.max(s.x1, s.x2) < left - LINE_CLEAR || Math.min(s.x1, s.x2) > right + LINE_CLEAR) continue
+    const xa = Math.max(left - LINE_CLEAR, Math.min(s.x1, s.x2))
+    const xb = Math.min(right + LINE_CLEAR, Math.max(s.x1, s.x2))
+    const yAt = (x: number) => (s.x2 === s.x1 ? Math.max(s.y1, s.y2) : s.y1 + (s.y2 - s.y1) * ((x - s.x1) / (s.x2 - s.x1)))
+    bottomY = Math.max(bottomY, yAt(xa), yAt(xb))
+  }
+  if (!Number.isFinite(bottomY)) return { y, dy: '0.8em' }
+  const nextBaseline = bottomY + LINE_CLEAR + 2 + LABEL_H
+  return nextBaseline > innerH + 4 ? null : { y: nextBaseline - dyShift, dy: '0.8em' }
+}
 
 /** `enter`: grow from the baseline with the stagger (the chart's first render); otherwise go straight to the new shape. */
 function BarMark({ bar, zero, horizontal, enter }: { bar: Bar; zero: number; horizontal: boolean; enter: boolean }) {
@@ -102,6 +150,12 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
   const centre = (i: number) => band(i)! + band.bandwidth() / 2
   const centres = Array.from({ length: n }, (_, i) => centre(i))
   const linePath = (b: ([number, number] | null)[]) => line<[number, number] | null>().defined(p => p !== null).x((_, i) => centres[i]).y(p => value(p![1])).curve(curveMonotoneX)(b) ?? ''
+  const lineSegments: LineSeg[] = !horizontal && showLabels && lineSeries.length > 0
+    ? lineBands.flatMap(b => b.flatMap((p, i) => {
+      const prev = i > 0 ? b[i - 1] : null
+      return p && prev ? [{ x1: centres[i - 1]!, y1: value(prev[1]), x2: centres[i]!, y2: value(p[1]) }] : []
+    }))
+    : []
 
   const tip = active === null ? null : {
     x: horizontal ? frame.left + frame.innerW / 2 : frame.left + centre(active),
@@ -140,9 +194,11 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
           const at = band(i)! + (stacked ? 0 : inner(k)!) + w / 2
           const end = value(stacked ? (bands.reduce((e, b) => (b[i] ? (v < 0 ? Math.min(e, b[i]![1]) : Math.max(e, b[i]![1])) : e), 0)) : v)
           const out = v < 0 ? -1 : 1
-          return horizontal
-            ? <text key={`${k}:${i}`} x={end + out * 6} y={at} dy="0.32em" textAnchor={out > 0 ? 'start' : 'end'} className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
-            : <text key={`${k}:${i}`} x={at} y={end - out * 6} dy={out > 0 ? undefined : '0.8em'} textAnchor="middle" className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
+          if (horizontal) {
+            return <text key={`${k}:${i}`} x={end + out * 6} y={at} dy="0.32em" textAnchor={out > 0 ? 'start' : 'end'} className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
+          }
+          const placed = uprightLabel(labelTexts[k][i]!, at, end, out, lineSegments, frame.innerH)
+          return placed && <text key={`${k}:${i}`} x={at} y={placed.y} dy={placed.dy} textAnchor="middle" className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
         }))}
         {lineSeries.map((s, k) => <LinePath key={s.name} d={linePath(lineBands[k])} color={s.color} delay={LINE_AFTER_BARS_S} enter={!still && !entered} />)}
         {Array.from({ length: n }, (_, i) => (

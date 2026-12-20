@@ -68,6 +68,66 @@ test('Chart card: every type draws, before a tool step too, and the streaming bo
   }
 })
 
+test('Chart card: a long legend stays one row, keeps the card height, and holds the rest behind +N more', async ({ page }) => {
+  await fxFor(page, undefined).seed({ scenario: 'Normal', theme: 'light' })
+  await page.goto('/?demo#/chats/new')
+  await recordHeights(page)
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me a chart with a long legend')
+  await page.keyboard.press('Enter')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  const title = 'Every product line grew, led by the Trail Shell Jacket'
+  const c = card(page, title)
+  await expect(c).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+  await expect(log).not.toHaveAttribute('aria-busy', 'true')
+  await drawnAs(c, 'line')
+  const legend = c.locator('[data-chart-legend]')
+  await expect(legend).toBeVisible()
+  await expect.poll(async () => (await legend.boundingBox())?.height).toBe(28)
+  const more = legend.locator('button').last()
+  const moreText = (await more.textContent())!
+  expect(moreText).toMatch(/^\+\d+ more$/)
+  const hidden = Number(/\d+/.exec(moreText)![0])
+  expect(hidden).toBeGreaterThan(0)
+  const heights = await page.evaluate(() => (window as unknown as { chartHeights: { title: string; state: string; h: number }[] }).chartHeights)
+  const mine = heights.filter(x => x.title === title)
+  const streaming = mine.filter(x => x.state === 'drawing').at(-1)
+  const ready = mine.filter(x => x.state === 'ready').at(-1)
+  expect(streaming, 'the long-legend card streamed').toBeDefined()
+  expect(ready, 'the long-legend card drew').toBeDefined()
+  expect(Math.abs(streaming!.h - ready!.h), `${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
+  await expect(legend.getByRole('button', { name: `Show ${hidden} more series` })).toBeVisible()
+  // Paging with "+N more" brings every entry fully into view in turn, and each one toggles by pointer there.
+  const entries = legend.locator('button[aria-pressed]')
+  const total = await entries.count()
+  // The button under either label ("+N more", then "Show first"): its scroll event can relabel it after a click.
+  const pager = legend.locator('button:not([aria-pressed])')
+  const toFirst = legend.getByRole('button', { name: 'Show the first series' })
+  /** Two frames: the row's scroll event and the render it starts are done. */
+  const settled = () => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+  const seen = new Set<number>()
+  for (let pageNo = 0; pageNo <= total; pageNo++) {
+    await settled()
+    const row = (await legend.boundingBox())!
+    const edge = row.x + row.width - (await pager.boundingBox())!.width
+    for (let i = 0; i < total; i++) {
+      const r = (await entries.nth(i).boundingBox())!
+      if (seen.has(i) || r.x < row.x - 1 || r.x + r.width > edge + 1) continue
+      seen.add(i)
+      await entries.nth(i).click()
+      await expect(entries.nth(i)).toHaveAttribute('aria-pressed', 'false')
+      await entries.nth(i).click()
+      await expect(entries.nth(i)).toHaveAttribute('aria-pressed', 'true')
+    }
+    if ((await toFirst.count()) > 0) break
+    await pager.click()
+  }
+  expect(seen.size, 'every series came into view').toBe(total)
+  await expect(toFirst).toHaveText('Show first')
+  await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  await toFirst.click()
+  await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBe(0)
+})
+
 test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await ask(page)

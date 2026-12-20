@@ -13,6 +13,7 @@ import type { RoutineRow } from '../../../routines/rows.ts'
 import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_MASK, TimeSchema, daysMask, freqAndDay, monthDayCode, normalizeTimes, parseTime, scheduleWords, storedTimes } from '../../../routines/schedule.ts'
 import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../../../routines/slots.ts'
+import { toolsOffNow } from '../../../routines/render.ts'
 import { createRoutine, deleteRoutine, listRoutines, personAsking, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
 import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
@@ -211,6 +212,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const { tz } = await brandFacts(deps.db)
       const rows = await listRoutines(deps.db, after, PAGE + 1)
       const page = rows.slice(0, PAGE)
+      // The tools the store check leaves out, read once: every check routine shares the brand's one setting.
+      const checkKind = page.find(r => readsByToolSetting(r.kind))?.kind
+      const off = checkKind === undefined ? [] : await toolsOffNow(deps.db, checkKind)
+      const toolsOff = CHECK_OFF_TOOLS.filter(t => off.includes(t))
       const items = page.map(r => ({
         routine_id: r.id,
         name: r.name,
@@ -221,13 +226,15 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
           at: r.last_ended_at_ms === null ? null : new Date(r.last_ended_at_ms).toISOString(),
           result: resultWords({ state: r.last_state, result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         },
+        ...(readsByToolSetting(r.kind) ? { tools_off: toolsOff } : {}),
         // The chat that made it, only to the person who made it.
         ...(r.source_chat_id !== null && r.creator_id === scope.memberId ? { source_chat_id: r.source_chat_id } : {}),
       }))
       const last = page[page.length - 1]
       const next_cursor = rows.length > PAGE && last ? encodeCursor(`${last.created_at_ms}:${last.id}`) : null
       if (items.length === 0) return answer('No routines are set up.', { routines: [], next_cursor })
-      const text = items.map(i => `- ${i.name}: ${i.schedule}${i.enabled ? '' : ' (off)'}${i.last ? `; last: ${i.last.result}` : ''} (routine_id: ${i.routine_id})`).join('\n')
+      const leavesOut = (i: (typeof items)[number]) => i.tools_off !== undefined && i.tools_off.length > 0 ? `; leaves out ${toolNames(i.tools_off)}` : ''
+      const text = items.map(i => `- ${i.name}: ${i.schedule}${i.enabled ? '' : ' (off)'}${leavesOut(i)}${i.last ? `; last: ${i.last.result}` : ''} (routine_id: ${i.routine_id})`).join('\n')
       return answer(`${items.length} ${items.length === 1 ? 'routine' : 'routines'}:\n${text}`, { routines: items, next_cursor })
     },
   }),

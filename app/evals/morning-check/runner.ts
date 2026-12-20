@@ -152,7 +152,11 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
   const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
   const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))
-  return { ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed, ...(watch.length > 0 ? { leaked } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}) }
+  const found = /^found (\d+) things?\b/.exec(slot.result_text ?? '')?.[1]
+  return {
+    ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed,
+    ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
+  }
 }
 
 export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> {

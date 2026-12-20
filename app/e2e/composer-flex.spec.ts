@@ -390,6 +390,50 @@ for (const width of [1280, 1440] as const) {
   })
 }
 
+test('Deleting a long draft while the field keeps focus shrinks the open box back to its open height', async ({ fx, page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, fx, 'light')
+  for (const [hash, name] of [['#/today', 'Ask Inhouse'], ['#/chats/new', 'Message Inhouse']] as const) {
+    await page.goto(`/?demo${hash}`)
+    const field = page.getByRole('textbox', { name })
+    await field.click()
+    await page.evaluate(t => navigator.clipboard.writeText(t), LONG_PASTE)
+    await page.keyboard.press('ControlOrMeta+V')
+    await expect(field).toHaveValue(LONG_PASTE)
+    await expect.poll(async () => (await box(page).boundingBox())?.height).toBeGreaterThan(240)
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect(field).toHaveValue('')
+    await expect(field).toBeFocused()
+    await expect.poll(async () => (await box(page).boundingBox())?.height).toBeCloseTo(110, 0)
+  }
+})
+
+test('Typing in a grown draft never dips the field: measuring its height starts no transition', async ({ fx, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, fx, 'light')
+  const field = todayField(page)
+  await field.click()
+  for (let i = 0; i < 6; i++) { await page.keyboard.type(`Line ${i + 1} of a draft that grows the box`); await page.keyboard.press('Shift+Enter') }
+  await atRest(page)
+  const settled = (await field.boundingBox())!.height
+  expect(settled).toBeGreaterThan(44)
+  // The field's lowest height over the frames after one more key: a measure that let the transition see its 44px read
+  // would animate it back up from there.
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')!
+    const w = window as unknown as { lowest: number; frames: number }
+    w.lowest = Infinity
+    w.frames = 0
+    const sample = () => { w.lowest = Math.min(w.lowest, el.getBoundingClientRect().height); if (++w.frames < 12) requestAnimationFrame(sample) }
+    el.addEventListener('input', () => requestAnimationFrame(sample), { once: true })
+  })
+  await page.keyboard.type('x')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { frames: number }).frames)).toBe(12)
+  expect(await page.evaluate(() => (window as unknown as { lowest: number }).lowest)).toBeGreaterThanOrEqual(settled - 1)
+})
+
 test('A narrow window (900px): the placeholder and a long tools label stop short of the model picker', async ({ fx, page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
   await open(page, fx, 'dark')

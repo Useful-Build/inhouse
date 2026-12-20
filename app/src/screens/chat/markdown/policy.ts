@@ -14,7 +14,7 @@ export type Look = 'chat' | 'page' | 'file'
 /** Whether the look sets text as a page (larger type, its headings from h2, frontmatter left out). */
 export const pageType = (look: Look): boolean => look === 'page' || look === 'file'
 
-import { toolLinkShape } from '../../../../shared/protocol/tool-links'
+import { readsAsAddress, toolLinkShape } from '../../../../shared/protocol/tool-links'
 
 const HASH_ROUTE = /^#\//
 const HTTPS = /^https:\/\//i
@@ -53,8 +53,8 @@ export const asRead = (address: string) => address.trim().replace(/^https?:\/\//
 
 /** Whether a label reads as a web address (`https://`, `http://`, `www.`) on a host other than `host`. One that can't be read counts. */
 function namesOtherHost(label: string, host: string): boolean {
+  if (!readsAsAddress(label)) return false
   const text = label.trim()
-  if (!/^(?:https?:\/\/|www\.)/i.test(text)) return false
   try {
     return new URL(/^www\./i.test(text) ? `https://${text}` : text).hostname !== host
   } catch {

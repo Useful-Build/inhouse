@@ -68,6 +68,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { piecesOf, type Node as DrawnNode, type Piece } from './markdown-pieces.ts'
 import { keepBareGreaterThan } from './markdown-quote.ts'
+import { readsAsAddress } from './protocol/tool-links.ts'
 import { quietStyleAddresses } from './style-addresses.ts'
 
 export const LINK_REMOVED = '[link removed]'
@@ -92,7 +93,22 @@ export const ANSWER_REMOVED = '[answer removed: it held more links than Inhouse 
  * The leak check reads both: the URL parser can change what a spelling holds (a `..` segment dropped, a user name set
  * apart from its host), so the address alone doesn't say everything the spelling does.
  */
-export interface AddressForm { text: string; url: URL | null }
+export interface AddressForm {
+  text: string
+  url: URL | null
+  /**
+   * Read from a run that starts in a link's shown address (`label (address)`): that link's address as the renderer holds
+   * it. The page draws the run only while the chat blocks the link, never for a tool link it draws as a link of its own
+   * (egress/answer-links.ts). A link whose label reads as a web address marks none: the chat may show its address anyway.
+   */
+  shown?: string
+  /**
+   * Read from a run that starts in a link's shown address whose label another link's shown address touches: that link's
+   * address. The chat may draw the other's address and this link as a tool link (its label alone) as one run no drawing
+   * here forms, so egress removes the place whenever it draws this link as a tool link.
+   */
+  touched?: string
+}
 /** A place in the text that holds an address: the span to replace when one of its forms leaks, and every form to check. */
 export interface AddressCandidate { start: number; end: number; forms: AddressForm[] }
 
@@ -1301,6 +1317,33 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const links = pieces.some(p => p.shown) ? 1 : 0
     const bits = Math.min(most, IMAGES_MAX)
     const views = new Map<Piece, View | null>()
+    /**
+     * Whether a link's label may read as a web address in the chat (policy.ts `namesOtherHost`, by the same
+     * `readsAsAddress`): its text and its pictures' words. A picture with no words draws as its own address there
+     * (policy.ts `textOf`), so a label holding one always may.
+     */
+    const labels = new Map<DrawnNode, boolean>()
+    const labelNamesWeb = (link: DrawnNode): boolean => {
+      let names = labels.get(link)
+      if (names === undefined) {
+        const parts: string[] = []
+        let bare = false
+        const read = (n: DrawnNode) => {
+          if (n.value !== undefined) parts.push(n.value)
+          if (n.type === 'image' || n.type === 'imageReference') {
+            if (n.alt) parts.push(n.alt)
+            else bare = true
+          }
+          for (const c of n.children ?? []) read(c)
+        }
+        for (const c of link.children ?? []) read(c)
+        const label = parts.join('')
+        charge(label.length + 1)
+        names = bare || readsAsAddress(label)
+        labels.set(link, names)
+      }
+      return names
+    }
     /** Where a piece's text is in the source, from its character `from` to its end. */
     const tailOf = (p: Piece, from: number): Span => {
       const span = spanOf.get(p.node)
@@ -1345,6 +1388,19 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // an address would otherwise make a new, unchecked run of that address (`address)[link`) on the second scan.
       const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
       if (!WEB.test(page)) continue
+      /**
+       * Whether another link's shown address touches the label of the link whose shown address is piece `a`, with nothing
+       * between that ends an address: the chat can draw that one's address and this link as a tool link (its label alone),
+       * one run that neither drawing here forms.
+       */
+      const afterShown = (a: number): boolean => {
+        // Back from before the space the renderer draws ahead of the address: the label, then what touches it.
+        for (let j = starts[a]! - 2; j >= 0 && !endsAddress(page.charCodeAt(j)); j--) {
+          charge(1)
+          if (owner[j] !== a && kept[owner[j]!]!.shown) return true
+        }
+        return false
+      }
       const bare = bareAddresses(page, charge)
       for (const l of bare.spans) {
         const a = owner[l.start]!
@@ -1382,6 +1438,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
             if (more.length > 0) forms = [...forms, ...more]
           }
         }
+        const from = kept[a]!
+        // A touched link is marked whatever its label: a label that reads as an address (a wordless picture of the link's
+        // own host) still draws as a tool link, its picture dropped, joined to the other link's address.
+        if (from.shown) {
+          const shown = from.text.slice(1, -1)
+          if (afterShown(a)) forms = forms.map(f => ({ ...f, touched: shown }))
+          else if (!labelNamesWeb(from.node)) forms = forms.map(f => ({ ...f, shown }))
+        }
         placeAt(start, end, forms)
       }
     }
@@ -1413,7 +1477,7 @@ export function mergeCandidates(found: readonly AddressCandidate[], charge: (ste
       last.end = c.end
     }
     for (const f of c.forms) {
-      const key = `${f.url === null ? '' : f.url.href}\n${f.text}`
+      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}\n${f.touched ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       last.forms.push(f)
