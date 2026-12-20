@@ -1930,8 +1930,16 @@ Chat: a follow-up reuses the chat's session process
             delta base moving on), runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the
             same stored conversation, per-turn usage, a fresh resume of a kept store, the shell's folder),
             server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn),
-            server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch)
-  Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
+            server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch),
+            e2e/api/long-chat-soak.spec.ts (sandbox deploy, named runs only: `-f full=true -f only="api/long-chat-soak.spec.ts"`;
+            20 chats of 25 long answers and one of 200 short ones, every turn done, each turn's timing record printed)
+  Gaps:     the time saved is measured on the sandbox bench, not by a test. Measured on the sandbox (2026-12-20, the
+            long-chat soak): a kept turn reads and writes only its own parts (its start reads nothing; its save, result
+            to save, is one delta load, about 1 s at turns 10 and 50 and 1.2 s at 100 and 200, every sandbox store call
+            taking about 1 s); a fresh process's start reads the whole stored session (the SDK's resume), which grows
+            with the chat, about 70 ms per stored short turn there (2 s at 20 turns, 8 s at 100, 14 s at 180), every 21st
+            turn and after 15 idle minutes. One R2 object per append batch, read at most 6 at a time, is what it costs;
+            fewer, bigger objects (compaction) is the fix, not built (#2384)
 
 Chat: a chat's session starts before its next message
   Path:     New Task (or typing in Today's composer), or opening a started chat -> the page says the chat's id ahead ->
