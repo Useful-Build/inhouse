@@ -92,7 +92,16 @@ export const ANSWER_REMOVED = '[answer removed: it held more links than Inhouse 
  * The leak check reads both: the URL parser can change what a spelling holds (a `..` segment dropped, a user name set
  * apart from its host), so the address alone doesn't say everything the spelling does.
  */
-export interface AddressForm { text: string; url: URL | null }
+export interface AddressForm {
+  text: string
+  url: URL | null
+  /**
+   * Read from a run that starts in a link's shown address (`label (address)`): that link's address as the renderer holds
+   * it. The page draws the run only while the chat blocks the link, never for a tool link it draws as a link of its own
+   * (egress/answer-links.ts). A link whose label reads as a web address marks none: the chat may show its address anyway.
+   */
+  shown?: string
+}
 /** A place in the text that holds an address: the span to replace when one of its forms leaks, and every form to check. */
 export interface AddressCandidate { start: number; end: number; forms: AddressForm[] }
 
@@ -1301,6 +1310,25 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const links = pieces.some(p => p.shown) ? 1 : 0
     const bits = Math.min(most, IMAGES_MAX)
     const views = new Map<Piece, View | null>()
+    /** Whether a link's label reads as a web address, as the chat reads it (policy.ts `namesOtherHost`): its text and image words. */
+    const labels = new Map<DrawnNode, boolean>()
+    const labelNamesWeb = (link: DrawnNode): boolean => {
+      let names = labels.get(link)
+      if (names === undefined) {
+        const parts: string[] = []
+        const read = (n: DrawnNode) => {
+          if (n.value !== undefined) parts.push(n.value)
+          if (typeof n.alt === 'string') parts.push(n.alt)
+          for (const c of n.children ?? []) read(c)
+        }
+        for (const c of link.children ?? []) read(c)
+        const label = parts.join('')
+        charge(label.length + 1)
+        names = /^(?:https?:\/\/|www\.)/i.test(label.trim())
+        labels.set(link, names)
+      }
+      return names
+    }
     /** Where a piece's text is in the source, from its character `from` to its end. */
     const tailOf = (p: Piece, from: number): Span => {
       const span = spanOf.get(p.node)
@@ -1382,6 +1410,11 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
             if (more.length > 0) forms = [...forms, ...more]
           }
         }
+        const from = kept[a]!
+        if (from.shown && !labelNamesWeb(from.node)) {
+          const shown = from.text.slice(1, -1)
+          forms = forms.map(f => ({ ...f, shown }))
+        }
         placeAt(start, end, forms)
       }
     }
@@ -1413,7 +1446,7 @@ export function mergeCandidates(found: readonly AddressCandidate[], charge: (ste
       last.end = c.end
     }
     for (const f of c.forms) {
-      const key = `${f.url === null ? '' : f.url.href}\n${f.text}`
+      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       last.forms.push(f)
