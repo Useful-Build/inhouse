@@ -17,9 +17,30 @@ export interface StoredSubmit extends SubmitSettings {
   toolsOff?: string[]
   /**
    * Their connections' hub accounts, sorted: the one field added after the slot is made, once, before its first submit
-   * (tick.ts `pinConnectionsOff`, which alone can ask the hub), so every re-submit still sends the same payload.
+   * (tick.ts `pinTools`, which alone can ask the hub), so every re-submit still sends the same payload.
    */
   connectionsOff?: string[]
+  /**
+   * The store check's: the connected tools it reads besides the store, pinned with `connectionsOff` (by the same hub
+   * list, once, before the first submit) and named in the turn's text, so the turn loads each one's tools.
+   */
+  readTools?: ReadTool[]
+}
+
+/** A connected tool the check is told to read: our name for the vendor its address earns, and its tools' prefix. */
+export interface ReadTool { name: string; slug: string }
+
+/** The turn's line naming the connected tools to read: none for a check that reads the store alone. */
+export const readToolsLine = (tools: readonly ReadTool[]): string =>
+  `Connected tools to read in this check, besides the store: ${tools.map(t => `${t.name} (tools named \`${t.slug}_*\`)`).join('; ')}. ` +
+  "Before you return the result, load each one's read tools with tool search and read it: a connected tool you never read counts as not read."
+
+/** The slot's text with the read-tools line just before its closing "Now:" line, which stays the message's last. */
+function withReadTools(text: string, tools: readonly ReadTool[] | undefined): string {
+  if (tools === undefined || tools.length === 0) return text
+  const at = text.lastIndexOf('\n\nNow: ')
+  if (at < 0) throw new Error('submitOf: the slot text has no "Now:" line to put the tools before')
+  return `${text.slice(0, at)}\n\n${readToolsLine(tools)}${text.slice(at)}`
 }
 
 /** The tools a routine's kind leaves out now (its result handler's word); none for a kind that leaves out nothing. */
@@ -58,7 +79,7 @@ export function submitOf(slot: { slot_key: string; chat_id: string; client_key: 
   const off = s.connectionsOff ?? []
   return {
     chatId: slot.chat_id,
-    input: { clientTurnKey: slot.client_key, text: slot.prompt_text, priority: s.priority, model: s.pickerId, attachments: [], ...(off.length > 0 ? { connectionsOff: off } : {}) },
+    input: { clientTurnKey: slot.client_key, text: withReadTools(slot.prompt_text, s.readTools), priority: s.priority, model: s.pickerId, attachments: [], ...(off.length > 0 ? { connectionsOff: off } : {}) },
     by: { kind: 'service', memberId: SYSTEM_MEMBER_ID },
     model: s.model, pickerId: s.pickerId, effort: s.effort, sideModel: s.sideModel, maxTurns: s.maxTurns, webFetchDomains: s.webFetchDomains,
     webSearch: s.webSearch === true,
