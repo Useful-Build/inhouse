@@ -32,7 +32,7 @@ vi.mock('../../state/store', () => {
     fake.stack = [...fake.stack.filter(t => o.key === undefined || t.key !== o.key), { text, key: o.key }]
   }
   const dismissToast = (key: string) => { fake.stack = fake.stack.filter(t => t.key !== key) }
-  return { useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: typeof showToast; dismissToast: typeof dismissToast }) => unknown) => pick({ showToast, dismissToast }) }
+  return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: typeof showToast; dismissToast: typeof dismissToast }) => unknown) => pick({ showToast, dismissToast }) }
 })
 
 const { AskCard } = await import('./AskCard')

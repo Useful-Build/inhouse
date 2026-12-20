@@ -15,6 +15,7 @@ import { handleEgress, type EgressOptions } from './index.ts'
 import { LIST_CAPTURE_MEMO_MAX, LIST_CAPTURE_MEMO_MS, ListCaptureMemo } from './list-capture.ts'
 import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, harness } from './testing/harness.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 
 beforeEach(() => resetKnownToolsForTests())
 
@@ -133,7 +134,8 @@ describe('a part too big to capture', () => {
     const f = fakeHub(() => [SHOPIFY, big, CRM])
     const { res, logs } = await egress(f.hub, recording(store, []), LIST, store)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+    // Short of a connection, so marked: the runner keeps no stamp shortcut on it.
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)], _meta: { [PARTIAL_LIST_META]: true } } })
     expect(logs.filter(l => l.event === 'egress_list_capture_refused')).toEqual([
       { event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: 'mcp:notes', tools: 1, runner: 'runner-0' },
     ])
@@ -150,7 +152,7 @@ describe('a part too big to capture', () => {
     const refused: unknown[] = []
     for (let i = 0; i < 2; i++) {
       const { res, logs } = await egress(f.hub, recording(store, [], memo), LIST, store)
-      expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+      expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)], _meta: { [PARTIAL_LIST_META]: true } } })
       refused.push(...logs.filter(l => l.event === 'egress_list_capture_refused'))
     }
     expect(refused).toHaveLength(2)
@@ -248,7 +250,7 @@ describe("the copy's mark on a connection whose tools are left out", () => {
   it('a list too big to capture marks that connection only, and a later list that fits clears it', async () => {
     const store = await freshStore()
     const { res, logs } = await list([SHOPIFY, BIG, CRM], store)
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)] } })
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(CRM)], _meta: { [PARTIAL_LIST_META]: true } } })
     expect([await mark('mcp:notes'), await mark('mcp:crm')]).toEqual([1, 0])
     expect(logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([])
     await list([SHOPIFY, NOTES, CRM], store)
@@ -274,7 +276,7 @@ describe("the copy's mark on a connection whose tools are left out", () => {
     const broken = { batch: () => Promise.reject(new Error('d1 down')), prepare: (q: string) => db.prepare(q) } as unknown as D1Database
     const res = await handleEgress(egressRequest('/hub/', { body: LIST, headers: { 'content-type': 'application/json' } }), { ...h.deps, db: broken, hub: routeDeps(fakeHub(() => [SHOPIFY, BIG]).hub, store) }, recording(store, []))
     await Promise.all(h.waits)
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY)] } })
+    expect(await res.json()).toEqual({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY)], _meta: { [PARTIAL_LIST_META]: true } } })
     expect(h.logs.filter(l => l.event === 'egress_list_left_out_unrecorded')).toEqual([{ event: 'egress_list_left_out_unrecorded', error: expect.any(String), runner: 'runner-0' }])
   })
 })

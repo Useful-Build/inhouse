@@ -187,7 +187,10 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             when it ends; a tool call the model starts writing after one (the runner says Thinking as the call starts,
             before its step is stored, #1767), a step, or later words put the status line's Thinking under it, and each card sits where it came,
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
-            inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
+            inset (cards keep their full width). One narrow exception (#2355): a note whose next step is a code mode
+            call (`code_run`, `code_describe`; the demo: "Show me a chart of revenue by channel") is about the agent's
+            code, not for the person, so it is never a bubble: from the start it sits in the live steps row ("Worked",
+            the element the row stays at the end), listed with the steps after it; bubbles.ts `rowNotesOf`. At turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
             a turn with no words has no answer card around a question it asked (it stands on its own, as it did live:
@@ -214,7 +217,10 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
             Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
             More, the model, Send and Stop have none (the shell's Tooltips entry).
-  Covered:  e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
+  Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row holds it
+            while live and lists it), src/screens/chat/bubbles.test.ts (`rowNotesOf`: only a note whose next step is a
+            code mode call; progress notes before other steps stay bubbles),
+            e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
             src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card, no answer card
@@ -325,8 +331,10 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
             said no to, taken back, withdrawn) it leaves the thread, live or ended (an approval that settles while
-            shown, by a press here or an answer landing, first stays 1.5 s so its last words show; one read already
-            settled leaves at once), and
+            shown, by a press here or an answer landing, first stays 1.5 s so its last words show, counted from when the
+            person saw it settled (a No shows "Not approved" on the press, so it folds 1.5 s after the press, not after
+            the server's word); while that beat runs the card shows the settled card the thread knows at once, even if its
+            own read is still out; one read already settled leaves at once), and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
@@ -353,7 +361,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
-            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat, a failed read
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a card settled while shown holds its beat (a No counts it from the press), AskCard.revisit.test.ts (a settled card the store knows shows at once while the card's own read is out), a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
             landed dropped once a change is heard; a page's carried cards known before any read, an older one never
             replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
@@ -1447,7 +1455,8 @@ Chat: a long thread (more than 100 rows)
             streaming and with the side panel opening
   Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view),
             `[data-earlier-pages]` (above the log while there are earlier pages: empty, a "Loading earlier messages"
-            spinner, or button "Couldn't load earlier messages. Try again" in a `role="alert"`); the demo's long chat:
+            spinner, or button "Couldn't load earlier messages. Try again" in a `role="alert"`), `[data-earlier-more]`
+            (button "Show earlier messages", drawn only with the focus); the demo's long chat:
             `#/chats/long-thread` (the `longChat` data override, `fx.seed({ demo: { longChat: 250 } })`, 250 questions
             and answers; `longChatParts: 2` splits each answer into that many messages, so a page can start part way
             into a turn)
@@ -1458,7 +1467,12 @@ Chat: a long thread (more than 100 rows)
             one height whether it waits, reads or offers a retry, so nothing moves when a read starts or fails. A failed
             read shows "Couldn't load earlier messages. Try again", announced as an alert, and asks again only from that
             button; a retry from the keyboard keeps the focus in the thread while it reads and puts it back on the
-            button if the read fails again, unless the reader has moved it elsewhere (the composer) by then. A page that starts part way into a turn shows the turn's tail as its own
+            button if the read fails again, unless the reader has moved it elsewhere (the composer) by then. While
+            there are earlier pages and no read failed, a "Show earlier messages" button is the thread's first stop with
+            Tab (a screen reader finds it too): hidden until it has the focus, then a soft button in the same row. It
+            loads the next page, says "Loading earlier messages" while one is out (pressing it then does nothing) and
+            keeps the focus through the read, so the next press loads the page before; a keyboard retry that works
+            puts the focus on it. A page that starts part way into a turn shows the turn's tail as its own
             top row, and that row keeps its key once the earlier page brings the rest of the turn, so it is never
             drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`).
             It keeps the key when the reader leaves the chat and comes back in the same tab (`src/ui/agent/view-memory.ts`),
@@ -1495,7 +1509,10 @@ Chat: a long thread (more than 100 rows)
             chat is being placed, then a thread that doesn't fill the view asks; no second read while one is out, the
             next once it lands with the top still in range; a failed read never asks by itself, its button (in an
             alert) does; a keyboard retry keeps the focus in the thread and returns it to the button on a second
-            failure unless the reader moved it meanwhile, a pointer press doesn't move it; one height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
+            failure unless the reader moved it meanwhile, a pointer press doesn't move it; "Show earlier messages" asks,
+            does nothing while a read is out and keeps the focus through it, and a keyboard retry that works lands on
+            it; one height in every state), e2e/long-chat.spec.ts (Tab from the thread reaches "Show earlier messages",
+            drawn with the focus, and it loads a page with the focus kept), src/state/history-pages.property.test.ts (any chat size, page size, asks close
             together and failed reads: the thread is always the chat's newest messages in order, each once, with no
             gap, and all of them once every page is read)
   Gaps:     the same run on the product build is measured by the sandbox bench's S7 (`e2e/real/speed-bench.spec.ts`,

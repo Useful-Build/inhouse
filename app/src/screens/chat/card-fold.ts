@@ -156,10 +156,10 @@ export function cardFoldOf(part: MessagePart): CardFold | null | undefined {
  * card draws its own guess, AskCard.tsx). Null takes it back (refused, or the server's card landed). Not a fold: the card
  * never leaves the thread on a guess. By the action's id alone: a press lasts as long as its answer is on its way.
  */
-const presses = new Map<string, 'approved' | 'denied'>()
+const presses = new Map<string, { state: 'approved' | 'denied'; at: number }>()
 export function notePress(actionId: string, state: 'approved' | 'denied' | null): void {
-  if (state === null ? !presses.delete(actionId) : presses.get(actionId) === state) return
-  if (state !== null) presses.set(actionId, state)
+  if (state === null ? !presses.delete(actionId) : presses.get(actionId)?.state === state) return
+  if (state !== null) presses.set(actionId, { state, at: Date.now() })
   version++
   listeners.forEach(l => l())
 }
@@ -171,7 +171,7 @@ export function notePress(actionId: string, state: 'approved' | 'denied' | null)
  */
 export function cardWaitOf(part: MessagePart): Exclude<CardWait, 'answer'> | null {
   if (part.type !== 'ask' || part.actionId === '') return null
-  const press = presses.get(part.actionId)
+  const press = presses.get(part.actionId)?.state
   if (press !== undefined) return press === 'approved' ? 'sending' : 'carrying'
   const k = known.get(keyOf('a', part.actionId))
   if (k === undefined || k.at === 'failed') return null
@@ -191,9 +191,12 @@ const folding = new Map<string, ReturnType<typeof setTimeout>>()
 
 /**
  * Holds a card that settled before the person's eyes open for `SHOWN_SETTLE_MS`, then folds it as last known, unless a read
- * came meanwhile (that read's card stands).
+ * came meanwhile (that read's card stands). The beat counts from when the person saw the card settled: a No shows "Not
+ * approved" on the press's own frame, so the server's word that confirms it lands partway through the beat, not before it.
  */
 function hold(key: string, card: ActionCard): void {
+  const press = presses.get(card.id)
+  const seenAt = press?.state === 'denied' && card.state === 'denied' ? press.at : Date.now()
   revs.set(key, card.rev)
   const mine = ++n
   reads.set(key, mine)
@@ -203,7 +206,7 @@ function hold(key: string, card: ActionCard): void {
     folding.delete(key)
     const k = known.get(key)
     if (reads.get(key) === mine && k?.at === 'open' && k.card) set(key, actionKnown(k.card))
-  }, SHOWN_SETTLE_MS))
+  }, Math.max(0, SHOWN_SETTLE_MS - (Date.now() - seenAt))))
 }
 
 /** A card open here that's still waiting on someone, going out or needing a check: one that settles now does so in view. */

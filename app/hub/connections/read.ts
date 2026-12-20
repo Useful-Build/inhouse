@@ -210,12 +210,13 @@ const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))
 
 /**
- * One object's read set, or null when it couldn't be read now (logged with our code; the list goes on without it), or
- * when it is someone else's personal connection (its object answers `unknown_tool` to `as`, quietly). In the whole list
- * (`deadline`), an object that hasn't answered by LIST_DEADLINE_MS is skipped the same way; the per-call check for one
- * name waits, since that call can't go on without its answer.
+ * One object's read set; null when it has nothing to list for `as` (no record yet, or someone else's personal connection:
+ * its object answers `unknown_tool` to `as`, quietly); SKIPPED when it couldn't be read now (logged with our code; the
+ * list goes on without it, and says it is short). In the whole list (`deadline`), an object that hasn't answered by
+ * LIST_DEADLINE_MS is skipped the same way; the per-call check for one name waits, since that call can't go on without
+ * its answer.
  */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null> {
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null | typeof SKIPPED> {
   let code: HubErrorCode | 'shape' | 'timeout' = 'internal'
   try {
     const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
@@ -235,8 +236,12 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
     code = 'internal'
   }
   log('hub_internal', { accountId, code: `connection_read_skipped_${code}` })
-  return null
+  return SKIPPED
 }
+
+/** A connection `readSetOf` couldn't read now: the list goes on without it. */
+const SKIPPED: unique symbol = Symbol('skipped')
+const readable = (set: ReadSet | null | symbol): set is ReadSet => set !== null && set !== SKIPPED
 
 /**
  * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object), for one
@@ -244,7 +249,9 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
  * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
  * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): Required<ConnectionReads> {
+export function connectionReads(
+  deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string, onShort?: () => void,
+): Required<ConnectionReads> {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -252,17 +259,19 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         const slug = slugOfName(name)
         if (slug === null || off.has(`mcp:${slug}`)) return []
         const set = await readSetOf(deps, `mcp:${slug}`, as)
-        return set ? toolsOf(set).filter(t => t.name === name) : []
+        return readable(set) ? toolsOf(set).filter(t => t.name === name) : []
       }
       let listed: Awaited<ReturnType<ReturnType<ConnectionGatewayDeps['index']>['indexList']>>
       try {
         listed = await settledAnswer(deps.index().indexList())
       } catch {
         log('hub_internal', { code: 'connection_index_unreadable' })
+        onShort?.()
         return []
       }
       if (!listed.ok) {
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
+        onShort?.()
         return []
       }
       const asked = listed.value.filter(e => !off.has(e.accountId))
@@ -272,8 +281,11 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
       // One line per list naming the connection that held it up longest (a skipped one included), never one per connection.
       const slowest = timed.reduce<(typeof timed)[number] | null>((a, t) => (a === null || t.ms > a.ms ? t : a), null)
       if (slowest !== null) log('hub_connection_list', { accountId: slowest.accountId, ms: slowest.ms, connections: asked.length, ...(requestId !== undefined ? { requestId } : {}) })
+      // A connection skipped for now (too slow, or unreadable) makes the list short of its tools: the caller hears it, so
+      // a short list is never kept as the whole one (contract.ts `ListToolsResult.partial`).
+      if (sets.includes(SKIPPED)) onShort?.()
       // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
-      return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
+      return withinListRoom(sets.flatMap(s => (readable(s) ? [toolsOf(s)] : [])))
     },
     async call(name, args, opts = {}) {
       const slug = slugOfName(name)
