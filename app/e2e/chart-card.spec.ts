@@ -99,11 +99,16 @@ test('Chart card: a long legend stays one row, keeps the card height, and holds 
   // Paging with "+N more" brings every entry fully into view in turn, and each one toggles by pointer there.
   const entries = legend.locator('button[aria-pressed]')
   const total = await entries.count()
-  const pager = legend.getByRole('button', { name: /^Show \d+ more series$/ })
+  // The button under either label ("+N more", then "Show first"): its scroll event can relabel it after a click.
+  const pager = legend.locator('button:not([aria-pressed])')
+  const toFirst = legend.getByRole('button', { name: 'Show the first series' })
+  /** Two frames: the row's scroll event and the render it starts are done. */
+  const settled = () => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
   const seen = new Set<number>()
   for (let pageNo = 0; pageNo <= total; pageNo++) {
+    await settled()
     const row = (await legend.boundingBox())!
-    const edge = row.x + row.width - ((await pager.count()) > 0 ? (await pager.boundingBox())!.width : 0)
+    const edge = row.x + row.width - (await pager.boundingBox())!.width
     for (let i = 0; i < total; i++) {
       const r = (await entries.nth(i).boundingBox())!
       if (seen.has(i) || r.x < row.x - 1 || r.x + r.width > edge + 1) continue
@@ -113,13 +118,13 @@ test('Chart card: a long legend stays one row, keeps the card height, and holds 
       await entries.nth(i).click()
       await expect(entries.nth(i)).toHaveAttribute('aria-pressed', 'true')
     }
-    if ((await pager.count()) === 0) break
+    if ((await toFirst.count()) > 0) break
     await pager.click()
   }
   expect(seen.size, 'every series came into view').toBe(total)
-  await expect(legend.getByRole('button', { name: 'Show the first series' })).toHaveText('Show first')
+  await expect(toFirst).toHaveText('Show first')
   await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
-  await legend.getByRole('button', { name: 'Show the first series' }).click()
+  await toFirst.click()
   await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBe(0)
 })
 
