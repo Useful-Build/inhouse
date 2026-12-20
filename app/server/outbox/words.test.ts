@@ -2,7 +2,7 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { invalidArgsText, REFUSAL_TEXT } from './words.ts'
+import { invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -47,5 +47,41 @@ describe('invalidArgsText', () => {
   it('has no em dash and no Oxford comma, and the fallback still says what to do', () => {
     for (const t of [words({ ...good, tag: '' }), REFUSAL_TEXT.invalid_args]) expect(t).not.toMatch(/—|,[^,.]+, (?:and|or) /)
     expect(REFUSAL_TEXT.invalid_args).toBe('Some details of that action aren’t valid, so nothing was asked or sent. Check each one against the action’s description and propose it again.')
+  })
+})
+
+describe('order words never carry Shopify\'s internal numbers', () => {
+  const names = orderNamesOf({ rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 9003', notFound: true }] })
+
+  it('a sent ref names each order as the shop does', () => {
+    expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }), names)).toBe('Sent. order #1311: vip')
+    expect(sentText(JSON.stringify({ ref: 'orders 9001, 9002: removed vip' }), names)).toBe('Sent. orders #1311, #1312: removed vip')
+    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund 77 on order #1312: 10.00 USD')
+  })
+
+  it('an order with no name read is counted, not numbered', () => {
+    expect(sentText(JSON.stringify({ ref: 'order 9003: vip' }), names)).toBe('Sent. 1 order: vip')
+    expect(sentText(JSON.stringify({ ref: 'orders 9001, 9003: vip' }), names)).toBe('Sent. 2 orders: vip')
+    expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }))).toBe('Sent. 1 order: vip')
+  })
+
+  it('a draft order keeps its own number and a ref-less result says only Sent', () => {
+    expect(sentText(JSON.stringify({ ref: 'draft order 1234: 2 items' }), names)).toBe('Sent. draft order 1234: 2 items')
+    expect(sentText(null, names)).toBe('Sent.')
+  })
+
+  it('the groups of a partly-sent call', () => {
+    expect(partialText({ sent: ['9001', '9002'], refused: ['9003'], unclear: [] }, names)).toBe('Orders #1311, #1312 went out. 1 order was refused.')
+    expect(partialText({ sent: [], refused: [], unclear: ['9001'] }, names)).toBe('Order #1311 is unclear.')
+  })
+
+  prop.prop([fc.array(fc.integer({ min: 1, max: 9_999_999 }), { minLength: 1, maxLength: 5 })])('no outcome text holds an order number it has no name for', nums => {
+    const ids = [...new Set(nums.map(String))]
+    const sent = sentText(JSON.stringify({ ref: `${ids.length === 1 ? 'order' : 'orders'} ${ids.join(', ')}: vip` }))
+    const part = partialText({ sent: ids, refused: [], unclear: [] })
+    for (const id of ids) {
+      expect(sent).not.toMatch(new RegExp(`\\b${id}\\b`))
+      expect(part).not.toMatch(new RegExp(`\\b${id}\\b`))
+    }
   })
 })
