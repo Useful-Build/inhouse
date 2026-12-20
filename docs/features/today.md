@@ -133,7 +133,8 @@ Today: the ring of cards (Today and New Task redesign)
             hands over to the day's list with the composer in place.
             While the composer is open the switch and the ring lift together (translateY -14px, the ring at scale .94
             from its top, 0.45s) and the hint folds away, so nothing overlaps at 1440 x 900 and the gap between the switch
-            and the cards never changes; the switch and a list or scene lift together by -12px (capped to the room above
+            and the cards never changes; opening eases up in one smooth move and closing eases back the same way (the fit
+            reads the settled layout, so nothing jumps mid-morph); the switch and a list or scene lift together by -12px (capped to the room above
             the switch), the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
@@ -509,7 +510,8 @@ Today: the composer that opens
             read) truncating 4px short of the model. The field grows with its text up to the same 8-line cap as a chat's
             field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
             the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
-            scrolls with the top fade. Attach + and its menu, the model picker,
+            scrolls with the top fade; clearing the text to empty with focus kept shrinks the field and box back to the
+            open height at once, measured without the height transition holding the old height. Attach + and its menu, the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
@@ -529,7 +531,9 @@ Today: the composer that opens
             the box and puts the caret at the end; nothing is sent until the person sends it; removing the card takes its
             question out too without handling the card, while sending marks it asked. The unsent card and its question
             survive leaving Today and coming back, and a reload restores both (a malformed saved card is dropped). The page hears
-            `onOpen` to make room (src/components/Composer.tsx `ComposerFlex`); a send opens the task it starts. The phone
+            `onOpen` in the same commit as the box's change (a layout effect), so the lift and the morph start together,
+            and the ring fit settles on the page's final layout (frame less header, dock padding and the composer's
+            target height) instead of reading mid-morph sizes; a send opens the task it starts. The phone
             keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (each part's place at rest, open and with the chip against the board's numbers,
             dark and light, with shots; focus, words, Escape, Tab and a menu; presses inside the open box never closing it;
@@ -537,14 +541,19 @@ Today: the composer that opens
             after a focus request by the sidebar, Approvals and Back; Attach files and the model picker by pointer and
             keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
             model; a long paste growing the field to the same 8-line cap and the composer to one 720px width on Today, a
-            blank New Task and a started chat at 1280 and 1440; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
+            blank New Task and a started chat at 1280 and 1440; deleting a long draft while focused shrinking Today's and
+            New Task's box back to 110px; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
             transcribing, transcript and error all staying at rest under a MutationObserver),
             e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
             visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts
             (focus requests don't replay on mount, requests while mounted focus, a store reset doesn't, draft words and a
-            restored card open without focus), src/components/composer-open.property.test.ts (the open rule with quiet
-            holds and the box's height), src/state/session.property.test.ts (the attached Today card saved and restored,
-            malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts
+            restored card open without focus, clearing a long draft while focused shrinking the box to its open height),
+            src/components/composer-open.property.test.ts (the open rule with quiet
+            holds and the box's height), src/screens/today/fit.property.test.ts (the settled room the fit reads),
+            src/state/session.property.test.ts (the attached Today card saved and restored,
+            malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts,
+            e2e/motion/today-composer.spec.ts (frame-by-frame open and close at 1440 x 900 and 1280 x 800: the front card
+            and switch move one way only, with no single-frame step over 6px)
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
             mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
             open: "Today: the ring of cards"

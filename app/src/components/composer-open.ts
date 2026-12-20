@@ -65,16 +65,21 @@ export function flexRoom(model: number): { fieldRest: number; toolsEnd: number }
 
 /** A textarea's content height at `height` (auto for the chat fallback, or the open field's base), and at `width` when
  *  given (the open box's final field width, so a morph still animating its sides never wraps the text at the resting
- *  width), so shrinking text or a narrower field measures fresh; its scroll position kept. */
+ *  width), so shrinking text or a narrower field measures fresh; its scroll position kept. Transition suppression keeps
+ *  the field's height transition (the open morph) from holding the old height during the read, so empty text measures
+ *  at the base height instead of the height it is still animating down from. */
 export function fieldContentHeight(el: HTMLTextAreaElement, height: number | 'auto' = 'auto', width = 0): number {
   const prevHeight = el.style.height
   const prevWidth = el.style.width
+  const prevTransition = el.style.transition
   const top = el.scrollTop
+  el.style.transition = 'none'
   el.style.height = height === 'auto' ? 'auto' : `${height}px`
   if (width > 0) el.style.width = `${width}px`
   const measured = el.scrollHeight
   el.style.height = prevHeight
   el.style.width = prevWidth
+  el.style.transition = prevTransition
   el.scrollTop = top
   return measured
 }

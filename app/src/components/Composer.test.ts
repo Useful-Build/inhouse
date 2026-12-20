@@ -127,6 +127,38 @@ describe('quiet controls at rest', () => {
 })
 
 describe('the open box', () => {
+  test('clearing a long draft while focused shrinks the box back to its open height', async () => {
+    await mount()
+    const f = field()
+    act(() => f.focus())
+    expect(box().getAttribute('data-composer-flex')).toBe('open')
+    const openHeight = box().style.height
+    // jsdom has no layout or CSS transitions: emulate the field's scroll height and the old height a height transition
+    // still holds while the field is measured, so the shrink only reads true when measurement has no transition.
+    let heldHeight = 44
+    Object.defineProperty(f, 'scrollHeight', {
+      configurable: true,
+      get: () => {
+        const content = f.value === '' ? 0 : f.value.split('\n').length * 22 + 8
+        const boxHeight = f.style.transition === 'none' ? Number.parseFloat(f.style.height) || 0 : heldHeight
+        return Math.max(boxHeight, content)
+      },
+    })
+    const setValue = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(f, value)
+        f.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    await setValue(Array.from({ length: 12 }, (_, i) => `Line ${i + 1}`).join('\n'))
+    expect(Number.parseFloat(box().style.height)).toBeGreaterThan(Number.parseFloat(openHeight))
+    heldHeight = Number.parseFloat(f.style.height)
+    expect(heldHeight).toBeGreaterThan(44)
+    await setValue('')
+    expect(document.activeElement).toBe(f)
+    expect(box().style.height).toBe(openHeight)
+  })
+
   test("a press on a file's remove keeps the field's focus, and the click still removes it", async () => {
     act(() => useUi.setState({ atts: [{ name: 'orders.csv', meta: '1 KB', icon: 'table_view' }] }))
     await mount()

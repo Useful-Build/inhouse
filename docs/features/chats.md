@@ -12,7 +12,8 @@ Chat: ask a question
             was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
             it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
-            with its top fade; the composer is one 720px column (`--app-composer-width`), centred under the 880px messages
+            with its top fade, and shrinks back as soon as the text is deleted even while the field keeps focus; the
+            composer is one 720px column (`--app-composer-width`), centred under the 880px messages
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
@@ -820,7 +821,8 @@ Chat: New Task's composer
             it; one 720px composer width (`--app-composer-width`) on Today, a blank New Task and a started chat, centred
             under the chat's 880px message column (which keeps its width), even when the picked cards widen the column;
             the field grows with its text to the same 8-line cap as the chat's field, past the cap scrolling with the
-            fade; the reload frame is the same 110px box. Its first send turns it into the chat's box (the same element,
+            fade, and shrinks back to the open height when its text is cleared with focus kept; the reload frame is the
+            same 110px box. Its first send turns it into the chat's box (the same element,
             focus kept). An open chat keeps the chat's box (720px); the phone keeps its box (decision 0031)
   Covered:  e2e/composer-flex.spec.ts (also a long paste at 1280 and 1440 on Today, a blank New Task and a started chat),
             e2e/new-chat-reload-layout.spec.ts
