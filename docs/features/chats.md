@@ -1910,7 +1910,7 @@ Chat: a follow-up reuses the chat's session process
             taking about 1 s); a fresh process's start reads the whole stored session (the SDK's resume), which grows
             with the chat, about 70 ms per stored short turn there (2 s at 20 turns, 8 s at 100, 14 s at 180), every 21st
             turn and after 15 idle minutes. One R2 object per append batch, read at most 6 at a time, is what it costs;
-            fewer, bigger objects (compaction) is the fix, not built (#1357)
+            fewer, bigger objects (compaction) is the fix, not built (#2384)
 
 Chat: a chat's session starts before its next message
   Path:     New Task (or typing in Today's composer), or opening a started chat -> the page says the chat's id ahead ->
