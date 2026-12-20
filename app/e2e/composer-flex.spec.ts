@@ -390,6 +390,26 @@ for (const width of [1280, 1440] as const) {
   })
 }
 
+test('Deleting a long draft while the field keeps focus shrinks the open box back to its open height', async ({ fx, page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, fx, 'light')
+  for (const [hash, name] of [['#/today', 'Ask Inhouse'], ['#/chats/new', 'Message Inhouse']] as const) {
+    await page.goto(`/?demo${hash}`)
+    const field = page.getByRole('textbox', { name })
+    await field.click()
+    await page.evaluate(t => navigator.clipboard.writeText(t), LONG_PASTE)
+    await page.keyboard.press('ControlOrMeta+V')
+    await expect(field).toHaveValue(LONG_PASTE)
+    await expect.poll(async () => (await box(page).boundingBox())?.height).toBeGreaterThan(240)
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect(field).toHaveValue('')
+    await expect(field).toBeFocused()
+    await expect.poll(async () => (await box(page).boundingBox())?.height).toBeCloseTo(110, 0)
+  }
+})
+
 test('A narrow window (900px): the placeholder and a long tools label stop short of the model picker', async ({ fx, page }) => {
   await page.setViewportSize({ width: 900, height: 900 })
   await open(page, fx, 'dark')

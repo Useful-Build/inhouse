@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
-import { fitScale, LIFT_ROOM, openFit, TODAY_SCALE_MIN } from './fit'
+import { fitScale, LIFT_ROOM, openFit, settledAvail, TODAY_SCALE_MIN } from './fit'
 
 const params = { numRuns: runs('default') }
 const room = fc.record({
@@ -44,6 +44,13 @@ describe('fitScale', () => {
     expect(fitScale({ avail: 576, natural: 576, fixed: 70 })).toEqual({ scale: 1, scroll: false })
     expect(fitScale({ avail: 388, natural: 576, fixed: 70 })).toEqual({ scale: TODAY_SCALE_MIN, scroll: true })
     expect(fitScale({ avail: 550, natural: 576, fixed: 70 }).scale).toBeCloseTo((550 - 70) / (576 - 70))
+  })
+})
+
+describe('settledAvail', () => {
+  test('takes the header, dock padding and the composer target off the frame, ignoring a mid-morph live height', () => {
+    expect(settledAvail(892, 175, 2, 22, 110)).toBe(583)
+    expect(settledAvail(892, 175, 2, 22, 56)).toBe(637)
   })
 })
 
