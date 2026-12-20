@@ -9,6 +9,7 @@
 import type { ChatMessage } from '../../agent/types'
 import type { LiveKind } from './status'
 import type { ChatView, TurnStep } from './view'
+import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label'
 
 export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
 
@@ -75,16 +76,40 @@ export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnL
  */
 export type TurnSlot = { kind: 'note' | 'part'; key: string; m: AgentMsg } | { kind: 'answer'; key: string; ms: AgentMsg[] }
 
-export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, folds: Folds = NONE): TurnSlot[] {
+export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, folds: Folds = NONE, inRow: readonly AgentMsg[] = []): TurnSlot[] {
   const one = (m: AgentMsg): TurnSlot => ({ kind: m.part.type === 'text' ? 'note' : 'part', key: m.id, m })
-  // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is.
-  if (!layout) return ms.filter(m => folds(m) !== true).map(one)
+  // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is. A note the steps row
+  // holds from the start (`rowNotesOf`) is drawn there instead.
+  if (!layout) return ms.filter(m => folds(m) !== true && !inRow.includes(m)).map(one)
   const folded = new Set(layout.folded.map(m => m.id))
   return [
     ...layout.lead.filter(m => !folded.has(m.id)).map(one),
     ...(layout.answer.length > 0 ? [{ kind: 'answer' as const, key: layout.answer[0].id, ms: layout.answer }] : []),
     ...layout.drafts.map(one),
   ]
+}
+
+/**
+ * Code mode's tools, as the SDK names them (one reads tools' types, the other runs a script). The words a
+ * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they draw
+ * in the steps row from the start, as every note does once the turn ends. A deliberate, narrow exception to option B,
+ * where every other live note stays a bubble.
+ */
+const CODE_MODE_TOOLS: ReadonlySet<string> = new Set([CODE_RUN_TOOL_NAME, 'mcp__apps__code_describe'])
+
+/**
+ * A live turn's notes that draw in its steps row from the start: each text part whose next step (the first that came
+ * after it, `TurnStep.after`) is a code mode call. With them, the turn's steps with each `after` counted in those notes,
+ * as the row lists them (`noteGroups`).
+ */
+export function rowNotesOf(ms: readonly AgentMsg[], steps: readonly TurnStep[]): { notes: AgentMsg[]; steps: TurnStep[] } {
+  const texts = ms.filter(m => m.part.type === 'text')
+  const held = texts.map((_, i) => {
+    const tool = steps.find(s => s.after === i + 1)?.tool
+    return tool !== undefined && CODE_MODE_TOOLS.has(tool)
+  })
+  const notes = texts.filter((_, i) => held[i])
+  return { notes, steps: notes.length === 0 ? [...steps] : steps.map(s => ({ ...s, after: held.slice(0, s.after).filter(Boolean).length })) }
 }
 
 /**

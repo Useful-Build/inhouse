@@ -404,6 +404,8 @@ export const DIAGRAM_ANSWER = [
  * same axis, then a donut. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
+/** The chart turn's word about its own code, just before its script runs. */
+export const CHART_CODE_NOTE = 'Plain JS, no type annotations.'
 export const CHART_ANSWER = [
   "Here's revenue by channel for the last six weeks:",
   '',
@@ -1072,7 +1074,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }
   }
   if (CHART_ASK.test(q)) {
-    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
+    // As a chart turn goes on house: the orders read, then a script that shapes them, with the model's word about its
+    // code just before it (drawn in the steps row, not as a bubble).
+    return { thinking: ['mcp__apps__shopify_orders_search', 'mcp__apps__code_run'], notes: [undefined, text(CHART_CODE_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
   // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
   const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {
