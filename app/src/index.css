@@ -995,7 +995,7 @@
 }
 /* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */
 @utility composer-morph-box {
-  transition: height var(--app-composer-morph) var(--app-composer-ease), border-radius var(--app-composer-morph) var(--app-composer-ease), box-shadow .3s, border-color .3s;
+  transition: height var(--app-composer-morph) var(--app-composer-ease), padding-bottom var(--app-composer-morph) var(--app-composer-ease), border-radius var(--app-composer-morph) var(--app-composer-ease), box-shadow .3s, border-color .3s;
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 @utility composer-morph {
