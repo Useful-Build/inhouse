@@ -1449,7 +1449,8 @@ Chat: a long thread (more than 100 rows)
             streaming and with the side panel opening
   Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view),
             `[data-earlier-pages]` (above the log while there are earlier pages: empty, a "Loading earlier messages"
-            spinner, or button "Couldn't load earlier messages. Try again" in a `role="alert"`); the demo's long chat:
+            spinner, or button "Couldn't load earlier messages. Try again" in a `role="alert"`), `[data-earlier-more]`
+            (button "Show earlier messages", drawn only with the focus); the demo's long chat:
             `#/chats/long-thread` (the `longChat` data override, `fx.seed({ demo: { longChat: 250 } })`, 250 questions
             and answers; `longChatParts: 2` splits each answer into that many messages, so a page can start part way
             into a turn)
@@ -1460,7 +1461,12 @@ Chat: a long thread (more than 100 rows)
             one height whether it waits, reads or offers a retry, so nothing moves when a read starts or fails. A failed
             read shows "Couldn't load earlier messages. Try again", announced as an alert, and asks again only from that
             button; a retry from the keyboard keeps the focus in the thread while it reads and puts it back on the
-            button if the read fails again, unless the reader has moved it elsewhere (the composer) by then. A page that starts part way into a turn shows the turn's tail as its own
+            button if the read fails again, unless the reader has moved it elsewhere (the composer) by then. While
+            there are earlier pages and no read failed, a "Show earlier messages" button is the thread's first stop with
+            Tab (a screen reader finds it too): hidden until it has the focus, then a soft button in the same row. It
+            loads the next page, says "Loading earlier messages" while one is out (pressing it then does nothing) and
+            keeps the focus through the read, so the next press loads the page before; a keyboard retry that works
+            puts the focus on it. A page that starts part way into a turn shows the turn's tail as its own
             top row, and that row keeps its key once the earlier page brings the rest of the turn, so it is never
             drawn again, the view holds and no further page is read without a scroll (`src/screens/chat/row-keys.ts`).
             It keeps the key when the reader leaves the chat and comes back in the same tab (`src/ui/agent/view-memory.ts`),
@@ -1497,7 +1503,10 @@ Chat: a long thread (more than 100 rows)
             chat is being placed, then a thread that doesn't fill the view asks; no second read while one is out, the
             next once it lands with the top still in range; a failed read never asks by itself, its button (in an
             alert) does; a keyboard retry keeps the focus in the thread and returns it to the button on a second
-            failure unless the reader moved it meanwhile, a pointer press doesn't move it; one height in every state), src/state/history-pages.property.test.ts (any chat size, page size, asks close
+            failure unless the reader moved it meanwhile, a pointer press doesn't move it; "Show earlier messages" asks,
+            does nothing while a read is out and keeps the focus through it, and a keyboard retry that works lands on
+            it; one height in every state), e2e/long-chat.spec.ts (Tab from the thread reaches "Show earlier messages",
+            drawn with the focus, and it loads a page with the focus kept), src/state/history-pages.property.test.ts (any chat size, page size, asks close
             together and failed reads: the thread is always the chat's newest messages in order, each once, with no
             gap, and all of them once every page is read)
   Gaps:     the same run on the product build is measured by the sandbox bench's S7 (`e2e/real/speed-bench.spec.ts`,
