@@ -11,7 +11,9 @@
 //    (counts, which don't depend on how fast the machine is);
 //  - a row that comes back into the window is read out by a screen reader (every row of the long thread but the newest 8
 //    must be drawn `aria-live="off"`, as the stubs are: a row that returns is a new element in the log);
-//  - a row the text selection touches becomes a stub, so a long selection loses its start and Copy takes less.
+//  - a row the text selection touches becomes a stub, so a long selection loses its start and Copy takes less;
+//  - a reader who doesn't scroll (the keyboard, a screen reader) can't reach the earlier pages: "Show earlier messages" is
+//    the thread's first stop with Tab, drawn once it has the focus, and keeps it through the read.
 // A time limit that holds on a fast machine only is a flaky check, so the stall ceiling scales with how slow this machine is
 // (`slownessOf`): a slower runner gets a longer ceiling, a regression that draws every row is caught by the counts.
 // The first test prints what it measured on a `LONG-CHAT` line, the numbers a change is compared by.
@@ -266,7 +268,8 @@ test('scrolling up reads the earlier pages by itself, with no button, and the ro
   await settled(page)
   const opened = await rows(page).count()
   expect(opened, 'the chat opens on its newest page only, read once').toBe(50)
-  await expect(page.getByRole('button', { name: /earlier messages/ }), 'no button while reads work').toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Couldn't load earlier messages/ }), 'no retry while reads work').toHaveCount(0)
+  await expect(page.locator('[data-earlier-more]'), 'the keyboard control is drawn only with the focus').not.toBeVisible()
   // To the top, and the row the reader is on there, read in the same task as the scroll (before a page can land).
   const before = await page.evaluate(() => {
     const v = document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement
@@ -284,6 +287,22 @@ test('scrolling up reads the earlier pages by itself, with no button, and the ro
   await loadEveryPage(page)
   expect(await rows(page).count(), 'every message, by scrolling alone').toBe(TURNS * 2)
   await expect(page.locator('[data-earlier-pages]'), 'nothing left to read').toHaveCount(0)
+})
+
+test('a keyboard reader reaches Show earlier messages from the thread with Tab, and it loads the next page', async ({ page, fx }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openLong(page, fx)
+  await settled(page)
+  const opened = await rows(page).count()
+  const more = page.locator('[data-earlier-more]')
+  await page.locator('[role="log"]').evaluate(log => (log.closest('.overflow-auto') as HTMLElement).focus())
+  await page.keyboard.press('Tab')
+  await expect(more).toBeFocused()
+  await expect(more, 'drawn once it has the focus').toBeVisible()
+  await expect(more).toHaveAccessibleName(/^(Show|Loading) earlier messages$/)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => rows(page).count(), 'a page came in').toBeGreaterThan(opened)
+  await expect(more, 'the focus stays on it through the read, for the next page').toBeFocused()
 })
 
 test('a page that starts part way into a turn: the row the reader is on stays put as the earlier page lands, and nothing more is read without a scroll', async ({ page, fx }) => {

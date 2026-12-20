@@ -115,15 +115,23 @@ export function ThreadLog({ className, ...props }: ComponentProps<typeof Message
 export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<HTMLDivElement | null>; state: 'ready' | 'loading' | 'error'; onMore: () => void }) {
   const mark = useRef<HTMLDivElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
-  /** The last retry was pressed from the keyboard: a retry that fails again gets the focus back, unless the reader moved it. */
+  const more = useRef<HTMLButtonElement>(null)
+  /** The reader is on these controls from the keyboard: the focus follows them when one goes and the other comes. */
   const byKeys = useRef(false)
+  /** "Show earlier messages" has the focus: it says the read is out in place of the spinner. */
+  const [onMoreButton, setOnMoreButton] = useState(false)
   const ask = useEffectEvent(onMore)
   useEffect(() => {
     // Only from where the press left it: a reader who has moved on (to the composer, say) keeps their focus, or their next
     // Space or Enter would press the button by accident.
     const at = document.activeElement
-    if (state === 'error' && byKeys.current && (at === viewport.current || at === document.body)) retry.current?.focus({ preventScroll: true })
-    if (state === 'ready') byKeys.current = false
+    const left = at === viewport.current || at === document.body
+    if (state === 'error' && byKeys.current && left) retry.current?.focus({ preventScroll: true })
+    if (state === 'ready') {
+      // A keyboard retry that worked: back to the control that loads the next page.
+      if (byKeys.current && left) more.current?.focus({ preventScroll: true })
+      byKeys.current = false
+    }
   }, [state, viewport])
   useEffect(() => {
     const el = mark.current
@@ -156,7 +164,19 @@ export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<
               }}>Couldn't load earlier messages. Try again</Button>
             </div>
           )
-        : state === 'loading' && <Spinner label="Loading earlier messages" className="text-foreground-3" />}
+        : (
+            <>
+              {/* The pages load as the reader nears the top; a reader who doesn't scroll (a screen reader, the keyboard)
+                  gets this. Hidden until it has the focus, and it stays through the read so the focus isn't dropped. */}
+              <Button ref={more} variant="soft" size="sm" data-earlier-more aria-disabled={state === 'loading' || undefined}
+                className="not-focus:sr-only"
+                onFocus={() => { byKeys.current = true; setOnMoreButton(true) }} onBlur={e => { setOnMoreButton(false); if (e.relatedTarget !== null) byKeys.current = false }}
+                onClick={() => { if (state === 'ready') onMore() }}>
+                {state === 'loading' ? 'Loading earlier messages' : 'Show earlier messages'}
+              </Button>
+              {state === 'loading' && !onMoreButton && <Spinner label="Loading earlier messages" className="text-foreground-3" />}
+            </>
+          )}
     </div>
   )
 }
