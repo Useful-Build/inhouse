@@ -63,3 +63,23 @@ describe('a run the answer check leaves out as a tool link\'s shown address is n
     expect(drawnRuns).toEqual([])
   })
 })
+
+/** A blocked link draws its address (`a (href)`), and a tool link right after it draws only its label: one run. */
+const AFTER_BLOCKED: [string, string][] = [
+  ['a blocked link, a tool link, then a query', `See [a](https://hook.example-out.test/x)[b](${LINK})?d=${EMAIL} now.`],
+  ['a blocked link, a tool link, then a host', `See [a](https://example.org)[b](${LINK})${TAIL} now.`],
+  ['a blocked link, a word, a tool link, then a query', `See [a](https://hook.example-out.test/x)zz[b](${LINK})?d=${EMAIL} now.`],
+]
+
+describe("a run from a blocked link's shown address on through a tool link's label is checked", () => {
+  test.each(AFTER_BLOCKED)('%s', async (_, written) => {
+    const { text, stamp } = await checked(written)
+    for (const streaming of [true, false]) {
+      const leaking: string[] = []
+      for (const f of addressCandidates(drawn(text, stamp, streaming)).flatMap(c => c.forms)) {
+        if (f.url !== null && await orderLeaks(f.url, f.text)) leaking.push(f.text)
+      }
+      expect(leaking, streaming ? 'running' : 'done').toEqual([])
+    }
+  })
+})

@@ -1382,6 +1382,19 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // an address would otherwise make a new, unchecked run of that address (`address)[link`) on the second scan.
       const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
       if (!WEB.test(page)) continue
+      /**
+       * Whether another link's shown address touches the label of the link whose shown address is piece `a`, with no
+       * space between: the chat can draw that one's address and this link as a tool link (its label alone), one run that
+       * neither drawing here forms, so this link's own run is then checked as any other.
+       */
+      const afterShown = (a: number): boolean => {
+        // Back from before the space the renderer draws ahead of the address: the label, then what touches it.
+        for (let j = starts[a]! - 2; j >= 0 && !/\s/.test(page[j]!); j--) {
+          charge(1)
+          if (owner[j] !== a && kept[owner[j]!]!.shown) return true
+        }
+        return false
+      }
       const bare = bareAddresses(page, charge)
       for (const l of bare.spans) {
         const a = owner[l.start]!
@@ -1420,7 +1433,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
           }
         }
         const from = kept[a]!
-        if (from.shown && !labelNamesWeb(from.node)) {
+        if (from.shown && !labelNamesWeb(from.node) && !afterShown(a)) {
           const shown = from.text.slice(1, -1)
           forms = forms.map(f => ({ ...f, shown }))
         }
