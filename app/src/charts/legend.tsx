@@ -3,7 +3,7 @@
 // turned off (an empty plot says nothing). The row never wraps: entries that don't fit wait past the right edge and a
 // "+N more" button pages the row on, a width at a time, until the last shows and it offers the first again, so a narrow
 // card or long names keep the card's height and the streaming placeholder's, and every entry is in reach.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { legendFit } from './geometry'
 import { useElementWidth } from './parent-size'
@@ -27,6 +27,9 @@ export function Legend({ entries, hidden, onToggle }: { entries: LegendEntry[]; 
   const past = moved !== null && moved.width === width ? moved.past : null
   const rest = past ?? overflow
   const atEnd = past === 0
+  // "Show first" is wider than "+1 more": the row it relabels at its end grows, so it goes to the new end, or the button
+  // would cover the last entry.
+  useLayoutEffect(() => { if (atEnd && box.current) box.current.scrollLeft = box.current.scrollWidth }, [atEnd])
   const button = (e: LegendEntry) => {
     const off = hidden.has(e.name)
     const last = !off && shown === 1
