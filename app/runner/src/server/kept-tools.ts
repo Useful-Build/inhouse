@@ -22,7 +22,12 @@ import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import { jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
 import type { PushFetch } from './pusher.ts'
-import { PARTIAL_LIST_META } from '../../../shared/list-cut.ts'
+
+/**
+ * The `_meta` key on a `tools/list` answer the egress marks short (shared/list-cut.ts `PARTIAL_LIST_META`, which the
+ * runner image doesn't carry; test/run/kept-lists.test.ts builds its answers with that one, so the two can't drift).
+ */
+const PARTIAL_LIST_META = 'inhouse/partial'
 
 /** How long a list read may take: the CLI's own connect wait (`MCP_CONNECT_TIMEOUT_MS`, src/session/env.ts). */
 export const LIST_READ_TIMEOUT_MS = 15_000
