@@ -25,6 +25,8 @@ export const CHART_MAX_SERIES = 8
 /** Labels: x values, column names and a unit word. */
 export const CHART_MAX_LABEL_LENGTH = 80
 export const CHART_MAX_PIE_SLICES = 8
+/** The most stages a funnel card draws; past it the card asks for fewer stages in a plain sentence. */
+export const CHART_MAX_FUNNEL_STAGES = 8
 export const CHART_PIE_OTHER_LABEL = 'Other'
 
 export type ChartUnit =

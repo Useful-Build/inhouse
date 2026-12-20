@@ -1,9 +1,9 @@
 // A funnel: stages left to right, each as tall as its value, flowing into the next with curved edges. Adapted from
-// bklit-ui's funnel-chart.tsx (MIT, see LICENSE-bklit-ui): its curved segment path, its three soft rings per stage, its
-// 0.12 s stagger as each stage grows in from the left, and the other stages stepping back while one is hovered. Changed
-// from bklit: one svg instead of a div per stage, each stage revealed by a growing clip (so no transform origin to set),
-// the stage's value, share of the first stage and name drawn beside the shape in ink rather than on its colour, and each
-// stage a focus stop with a tooltip that also gives the step from the stage before.
+// bklit-ui's funnel-chart.tsx (MIT, see LICENSE-bklit-ui): its curved segment path and its 0.12 s stagger as each stage
+// grows in from the left. Changed from bklit: one solid stage per column at full opacity instead of three soft rings,
+// one svg instead of a div per stage, each stage revealed by a growing clip (so no transform origin to set), the stage's
+// value, share of the first stage and name drawn beside the shape in ink rather than on its colour, and each stage a
+// focus stop with a tooltip that also gives the step from the stage before.
 import * as m from 'motion/react-m'
 import { useId, useState } from 'react'
 import { segmentPath } from './geometry'
@@ -15,7 +15,6 @@ import { CHAR_W, fit } from './x'
 const GAP = 4
 const TOP = 40
 const BOTTOM = 24
-const LAYERS = 3
 
 /** A character of the stage's value (text-sm, semibold), against CHAR_W's text-xs. */
 const VALUE_CHAR_W = CHAR_W * (14 / 12)
@@ -89,10 +88,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
             >
               <rect x={x0} y={0} width={segW} height={height} rx={6} className="fill-transparent" strokeWidth={2} />
               <g clipPath={`url(#${clipId}-${i})`}>
-                {Array.from({ length: LAYERS }, (_, l) => {
-                  const scale = 1 - (l / LAYERS) * 0.35
-                  return <path key={l} d={segmentPath(x0, segW, my, h0 * scale, h1 * scale)} fill={s.color} fillOpacity={0.18 + (l / (LAYERS - 1)) * 0.65} />
-                })}
+                <path d={segmentPath(x0, segW, my, h0, h1)} fill={s.color} />
               </g>
               {/* A cut number reads as a different number: one too wide for its stage is left to the tooltip and the stage's aria-label. */}
               {value.length * VALUE_CHAR_W <= segW && <text x={x0 + segW / 2} y={14} textAnchor="middle" className="fill-foreground text-sm font-semibold tabular-nums" data-chart-label>{value}</text>}

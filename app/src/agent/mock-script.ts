@@ -442,6 +442,29 @@ export const CHART_ANSWER = [
 ].join('\n')
 
 /**
+ * Asked for a long legend, the agent draws a line chart with eight long series names, so the legend fills its row and
+ * keeps the rest behind "+N more".
+ */
+const LONG_LEGEND_ASK = /\blong (?:legend|series names)\b/i
+export const LONG_LEGEND_ANSWER = [
+  'Here are eight product lines over the last four weeks:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Every product line grew, led by the Trail Shell Jacket',
+  'unit: orders',
+  'source: Shopify, Nov 16 to Dec 7',
+  'week,Organic cotton crew-neck tee in every size,Insulated steel bottle 750 ml every finish,Trail Shell jacket every colour and size,Ridge fleece pullover unisex every size,Summit beanie one size every colour,Camp mug enamel 350 ml set of two,Cairn daypack 22 litres forest green,Harbor tote bag heavy canvas natural',
+  'Nov 16,120,96,84,72,60,54,48,42',
+  'Nov 23,132,104,91,78,66,59,52,45',
+  'Nov 30,141,110,98,84,70,63,55,49',
+  'Dec 7,156,119,108,90,75,68,59,53',
+  '```',
+  '',
+  'The jacket leads with the strongest growth.',
+].join('\n')
+
+/**
  * Asked for a chart in Mermaid, the agent answers the way it did before chart blocks: a Mermaid bar and line chart, then
  * a pie. The prompt no longer offers these types, but old answers holding them still draw, so the diagram E2E specs use
  * this answer to check they draw in the brand's chart colours.
@@ -1069,6 +1092,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (CHART_TYPES_ASK.test(q)) {
     return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
+  }
+  if (LONG_LEGEND_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(LONG_LEGEND_ANSWER)] }
   }
   if (MERMAID_CHART_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }

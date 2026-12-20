@@ -53,18 +53,22 @@ function svgImage(svg: SVGSVGElement, width: number, height: number): Promise<HT
   })
 }
 
-/** A text node's words as the lines the browser laid them out on: each line's text and where it starts. */
-function lineRuns(node: Text): { text: string; left: number; top: number }[] {
+/**
+ * A text node's lines as the browser laid them out: each line's text and where it starts. Read character by character
+ * so a word the browser breaks over two lines (`wrap-anywhere`) is drawn in its own two pieces, not one joined word.
+ */
+export function lineRuns(node: Text): { text: string; left: number; top: number }[] {
   const range = document.createRange()
   const runs: { start: number; end: number; left: number; top: number }[] = []
-  for (const word of node.data.matchAll(/\S+/g)) {
-    range.setStart(node, word.index)
-    range.setEnd(node, word.index + word[0].length)
+  for (let i = 0; i < node.data.length; i++) {
+    if (/\s/.test(node.data[i]!)) continue
+    range.setStart(node, i)
+    range.setEnd(node, i + 1)
     const box = range.getBoundingClientRect()
     if (box.width === 0) continue
     const run = runs.at(-1)
-    if (run && Math.abs(box.top - run.top) < 2) run.end = word.index + word[0].length
-    else runs.push({ start: word.index, end: word.index + word[0].length, left: box.left, top: box.top })
+    if (run && Math.abs(box.top - run.top) < 2) run.end = i + 1
+    else runs.push({ start: i, end: i + 1, left: box.left, top: box.top })
   }
   return runs.map(r => ({ text: node.data.slice(r.start, r.end), left: r.left, top: r.top }))
 }
