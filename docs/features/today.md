@@ -522,8 +522,9 @@ Today: the composer that opens
             dictation error at rest shows in the slot with Dismiss, without focusing the field. Arrival is at rest: a
             focus request or attached card from before the composer mounted doesn't replay, so Today comes back as the
             collapsed pill (open, not focused, with draft words or an unsent Ask Inhouse card and its question and facts,
-            and the page's h1 takes focus). One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height too, so
-            the page reflows smoothly; none under reduced motion. A press on its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
+            and the page's h1 takes focus). One bottom-anchored morph, 0.42s `cubic-bezier(.2,.8,.2,1)`, the outer height
+            and its foot padding too, so the page reflows smoothly on open and close; none under reduced motion. A press on
+            its own ground (a gap, a line, the empty box's Send) keeps it open with the field focused,
             never a flicker; a press on one of its buttons keeps it open with focus on that button. It closes when focus leaves it with the field empty and
             no card, on Escape from the field or any of its buttons (same rule; not while a menu is open), and after a
             send. Removing a file, a rejected file or a dictation error in the open box hands focus to the field. Enter
