@@ -269,7 +269,8 @@ test('scrolling up reads the earlier pages by itself, with no button, and the ro
   const opened = await rows(page).count()
   expect(opened, 'the chat opens on its newest page only, read once').toBe(50)
   await expect(page.getByRole('button', { name: /Couldn't load earlier messages/ }), 'no retry while reads work').toHaveCount(0)
-  await expect(page.locator('[data-earlier-more]'), 'the keyboard control is drawn only with the focus').not.toBeVisible()
+  // Hidden as the skip link is (`sr-only`: a 1 px box, which Playwright counts as visible), so its width is read.
+  await expect.poll(() => page.locator('[data-earlier-more]').evaluate(el => el.getBoundingClientRect().width), 'the keyboard control is drawn only with the focus').toBeLessThanOrEqual(1)
   // To the top, and the row the reader is on there, read in the same task as the scroll (before a page can land).
   const before = await page.evaluate(() => {
     const v = document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement
@@ -298,7 +299,7 @@ test('a keyboard reader reaches Show earlier messages from the thread with Tab, 
   await page.locator('[role="log"]').evaluate(log => (log.closest('.overflow-auto') as HTMLElement).focus())
   await page.keyboard.press('Tab')
   await expect(more).toBeFocused()
-  await expect(more, 'drawn once it has the focus').toBeVisible()
+  await expect.poll(() => more.evaluate(el => el.getBoundingClientRect().width), 'drawn once it has the focus').toBeGreaterThan(40)
   await expect(more).toHaveAccessibleName(/^(Show|Loading) earlier messages$/)
   await page.keyboard.press('Enter')
   await expect.poll(() => rows(page).count(), 'a page came in').toBeGreaterThan(opened)
