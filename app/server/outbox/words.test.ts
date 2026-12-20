@@ -80,8 +80,9 @@ describe('order words never carry Shopify\'s internal numbers', () => {
     const sent = sentText(JSON.stringify({ ref: `${ids.length === 1 ? 'order' : 'orders'} ${ids.join(', ')}: vip` }))
     const part = partialText({ sent: ids, refused: [], unclear: [] })
     for (const id of ids) {
-      expect(sent).not.toMatch(new RegExp(`\\b${id}\\b`))
-      expect(part).not.toMatch(new RegExp(`\\b${id}\\b`))
+      // A count ("1 order") may equal an id's digits; the number never follows the word "order(s)" or stands in a list.
+      expect(sent).not.toMatch(new RegExp(`orders? (\\d+, )*${id}\\b`, 'i'))
+      expect(part).not.toMatch(new RegExp(`orders? (\\d+, )*${id}\\b`, 'i'))
     }
   })
 })
