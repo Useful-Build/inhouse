@@ -18,6 +18,13 @@ export const TOOL_LINKS_MAX = 64
 /** The most link hosts one connection's review may name. */
 export const TOOL_LINK_HOSTS_MAX = 8
 
+/**
+ * Whether a link's label reads as a web address (`https://`, `http://` or `www.` first), as the chat reads the label's
+ * drawn text. The chat never draws such a link as a tool link unless the label names the link's own host, and the answer
+ * check reads labels by this same rule.
+ */
+export const readsAsAddress = (label: string): boolean => /^(?:https?:\/\/|www\.)/i.test(label.trim())
+
 /** Path segments and query names of a sign-in or consent page: a real vendor host serves those to anyone's app. */
 const CONSENT_SEGMENTS: ReadonlySet<string> = new Set(['oauth', 'oauth2', 'authorize', 'consent', 'login', 'saml'])
 const CONSENT_PARAMS: ReadonlySet<string> = new Set(['client_id', 'redirect_uri', 'response_type'])

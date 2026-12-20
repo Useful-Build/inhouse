@@ -24,7 +24,9 @@
 // nature (an issue's number, a ticket's id), and those going back to that tool's own site isn't a leak. Anything else
 // about it (a query added, a letter's case, `http:`) makes it another address, checked like any other and removed if it
 // carries private data. The block is stamped with the tool links it holds (`TOOL_LINKS`), so the chat draws only those
-// as links. A run's structured output has no tool links: Today's cards and a routine's summary draw none.
+// as links. Text touching a stamped link's closing bracket (`[ENG-12](link)'s`) runs on from its address only where the
+// chat would show that address after a blocked link: the chat draws a stamped one as a link, so that run isn't drawn
+// and doesn't count against it (`drawnForms`). A run's structured output has no tool links: Today's cards and a routine's summary draw none.
 //
 // A batch is bounded so the runner's resend can't wedge on it: its texts and their re-scans share one parse budget
 // (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked
@@ -43,7 +45,7 @@
 import type { RunEvent } from '../../shared/protocol/index.ts'
 import { safeError } from '../safe-error.ts'
 import { typedLinkKey } from '../../shared/protocol/typed-links.ts'
-import { TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
+import { TOOL_LINKS_MAX, toolLinkShape } from '../../shared/protocol/tool-links.ts'
 import { ANSWER_REMOVED, LINK_REMOVED, LINKS_CHECKED, parseBudget, replaceCandidates, scanAddresses, TOOL_LINKS, type AddressCandidate, type AddressForm } from '../../shared/answer-links.ts'
 import { stringsIn } from '../../shared/typed-links-drawn.ts'
 
@@ -101,32 +103,62 @@ function isTyped(c: AddressCandidate, typed: ReadonlySet<string>): boolean {
     && (f.text === f.url.href || `${f.text}/` === f.url.href) && typed.has(typedLinkKey(f.url.href) ?? ''))
 }
 
+const NO_LINKS: ReadonlySet<string> = new Set()
+
+/**
+ * A place's forms the page draws, given the tool links the chat draws as links of their own (`drawn`): a form read from
+ * a link's shown address (`AddressForm.shown`) is left out when the chat draws that link as a link, so its address is
+ * never shown (text touching a tool link's closing bracket reads as one run with it only in that address).
+ */
+const drawnForms = (c: AddressCandidate, drawn: ReadonlySet<string>): AddressForm[] =>
+  drawn.size === 0 ? c.forms : c.forms.filter(f => f.shown === undefined || !drawn.has(toolLinkShape(f.shown) ?? ''))
+
 /**
  * A place's addresses when every form of it is spelled exactly as the URL parser writes it (a bare origin may leave off
  * its `/`), else none: only such a place can be a tool link, the fragment kept (a tool's deep link has one).
  */
-const exactHrefs = (c: AddressCandidate): string[] =>
-  c.forms.every(f => f.url !== null && (f.text === f.url.href || `${f.text}/` === f.url.href)) ? c.forms.map(f => f.url!.href) : []
+const exactHrefs = (forms: readonly AddressForm[]): string[] =>
+  forms.every(f => f.url !== null && (f.text === f.url.href || `${f.text}/` === f.url.href)) ? forms.map(f => f.url!.href) : []
 
-/** Whether every form of a place is, exactly as spelled, a link a connected tool returned in this chat. */
-function isTool(c: AddressCandidate, tool: ReadonlySet<string>): boolean {
-  if (tool.size === 0) return false
-  const hrefs = exactHrefs(c)
-  return hrefs.length > 0 && hrefs.every(h => tool.has(h))
+/**
+ * The addresses of a tool link's place: each form the page draws (`drawnForms`) is, exactly as spelled, a link a
+ * connected tool returned in this chat; null when it isn't one. Empty when every form it had is a run the page doesn't
+ * draw (a reference's shown address).
+ */
+function toolHrefs(c: AddressCandidate, tool: ReadonlySet<string>, drawn: ReadonlySet<string>): string[] | null {
+  if (tool.size === 0) return null
+  const forms = drawnForms(c, drawn)
+  if (forms.length === 0) return c.forms.length > 0 ? [] : null
+  const hrefs = exactHrefs(forms)
+  return hrefs.length > 0 && hrefs.every(h => tool.has(h)) ? hrefs : null
 }
+const isTool = (c: AddressCandidate, tool: ReadonlySet<string>, drawn: ReadonlySet<string>) => toolHrefs(c, tool, drawn) !== null
 
-const NO_LINKS: ReadonlySet<string> = new Set()
+/**
+ * The tool links a text's block is stamped with, which the chat draws as links: distinct, in order, at most
+ * `TOOL_LINKS_MAX`. A form read from a link's shown address counts for none at first; then each round leaves out the
+ * shown addresses of the links the last round stamped, until the stamp holds: so a run left out is one the chat never
+ * draws. The stamp only shrinks, so this ends within one round per link.
+ */
+function toolLinksIn(candidates: readonly AddressCandidate[], tool: ReadonlySet<string>): ReadonlySet<string> {
+  if (tool.size === 0) return NO_LINKS
+  const unshown = candidates.map(c => ({ ...c, forms: c.forms.filter(f => f.shown === undefined) }))
+  let drawn: ReadonlySet<string> = stamp(unshown, tool, NO_LINKS)
+  for (;;) {
+    const next = new Set([...stamp(candidates, tool, drawn)].filter(h => drawn.has(h)))
+    if (next.size === drawn.size) return drawn
+    drawn = next
+  }
+}
+const stamp = (candidates: readonly AddressCandidate[], tool: ReadonlySet<string>, drawn: ReadonlySet<string>): ReadonlySet<string> =>
+  new Set([...new Set(candidates.flatMap(c => toolHrefs(c, tool, drawn) ?? []))].slice(0, TOOL_LINKS_MAX))
 
 /** One check: an address and the spelling the answer used for it. */
 const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
 
 /** Every place's forms read as checked clean: typed, a tool link, or each form's address and spelling checked and passed. */
-const passed = (c: AddressCandidate, typed: ReadonlySet<string>, tool: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
-  isTyped(c, typed) || isTool(c, tool) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
-
-/** The tool links among a text's places, as stamped on its block: distinct, in order, at most `TOOL_LINKS_MAX`. */
-const toolLinksIn = (candidates: readonly AddressCandidate[], tool: ReadonlySet<string>): string[] =>
-  [...new Set(candidates.flatMap(c => (isTool(c, tool) ? exactHrefs(c) : [])))].slice(0, TOOL_LINKS_MAX)
+const passed = (c: AddressCandidate, typed: ReadonlySet<string>, tool: ReadonlySet<string>, drawn: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
+  isTyped(c, typed) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
 
 /**
  * The texts with every leaking address removed, how many were, and the checks that failed for good. Each text is scanned
@@ -162,7 +194,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
   }
   let recorded: ReadonlySet<string> = NO_LINKS
   // Asked only for addresses that could be one: an assistant text's, spelled exactly. Most answers have none.
-  const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(exactHrefs) : [])))].slice(0, CHECKS_MAX)
+  const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(c => exactHrefs(c.forms.filter(f => f.shown === undefined))) : [])))].slice(0, CHECKS_MAX)
   if (check.tool !== undefined && exact.length > 0) {
     try {
       recorded = await check.tool(exact)
@@ -173,10 +205,12 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
     }
   }
   const toolOf = (t: number): ReadonlySet<string> => (answer[t] === true ? recorded : NO_LINKS)
+  /** Each text's tool links as the chat draws them, from its first scan. */
+  const drawnOf = scans.map((s, t) => toolLinksIn(s.candidates, toolOf(t)))
   // Each distinct address and spelling once across the batch, in the order it first appears.
   const checks = new Map<string, AddressForm & { url: URL }>()
   for (const [t, s] of scans.entries()) for (const c of s.candidates) {
-    if (isTyped(c, typed) || isTool(c, toolOf(t))) continue
+    if (isTyped(c, typed) || isTool(c, toolOf(t), drawnOf[t]!)) continue
     for (const f of c.forms) {
       if (f.url === null) continue
       const form = f as AddressForm & { url: URL }
@@ -214,17 +248,18 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
     }
     const tool = toolOf(t)
     // Unreadable, past the cap (no verdict) or refused: removed.
-    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, tool, verdicts) ? [] : [i])))
+    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, tool, drawnOf[t]!, verdicts) ? [] : [i])))
     removed += leaks.size
     const cleaned = replaceCandidates(text, first.candidates, leaks)
     if (leaks.size === 0) {
-      toolLinks[t] = toolLinksIn(first.candidates, tool)
+      toolLinks[t] = [...drawnOf[t]!]
       return cleaned
     }
     const second = scan(cleaned)
-    if (!second.overflow && second.candidates.every(c => passed(c, typed, tool, verdicts))) {
+    const drawn = second.overflow ? NO_LINKS : toolLinksIn(second.candidates, tool)
+    if (!second.overflow && second.candidates.every(c => passed(c, typed, tool, drawn, verdicts))) {
       // Stamped from the text as it is stored: the places the second scan read in it.
-      toolLinks[t] = toolLinksIn(second.candidates, tool)
+      toolLinks[t] = [...drawn]
       return cleaned
     }
     const all = new Set(second.candidates.map((_, i) => i))

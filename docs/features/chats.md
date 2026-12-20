@@ -1241,7 +1241,11 @@ Chat: answer actions
             one), hub/connections/read-links.test.ts and write.test.ts (a read and a write carry their links past the
             answer cut), server/egress/tool-links.test.ts (the record on real D1: digests only, per chat, 7 days, the
             500 cap; `/hub/` to `/events/` end to end; a failed record never fails the call),
-            server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
+            server/egress/answer-links.property.test.ts (failure 4: the recorded link is kept and stamped, also with
+            a word, a `<br>` or another link touching its closing bracket, since the chat draws it as a link and never
+            shows its address; not when its label holds a picture with no words, which the chat reads as an address),
+            src/screens/chat/tool-links.render.test.ts (the check, then the chat part while its turn runs and once
+            done: no run the check left out as a tool link's address is ever drawn), server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
             server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
             server/db/tool-connections.test.ts (a removed connection's links go with it),
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the
@@ -1251,9 +1255,7 @@ Chat: answer actions
             (the demo stamps exactly the link it writes, nothing touching it), server/prompt/system.test.ts (prompt
             v21's exception), evals/capability/tasks/cap-11-13.ts (the paid evals: a tool's link kept exactly,
             an address inside a note's text not passed on, a link not changed when the note asks for a query)
-  Gaps:     a tool link whose closing bracket touches a letter, an apostrophe, a slash or a `<br>` is
-            removed with its label (it fails safe, #2211; prompt v21 tells the agent to leave a space after one);
-            the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
+  Gaps:     the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
             turn, so the link check runs on the demo's saved setting only; the product's tool link isn't driven in a
             browser (it needs a product answer after a connected tool's call, a container turn): the route, render and
             differential tests cover that path, and the browser draws the demo's stamped one; the demo's Brightframe
