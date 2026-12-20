@@ -1,155 +1,137 @@
-// Ship spec for the needs-you redesign (docs/history/2026-11-21-needs-you-cards-and-panel.md): the Today cards, the
-// Approvals cards and the review panel they open. Recorded at 1440x900 and 390x844. After the first load, every page is
-// opened through the UI, as a person would (on a phone the sidebar is the drawer behind Menu).
+// Ship spec for the redesigned Today ring and Approvals drafts: Today's findings at 1440x900 and 390x844, the review
+// window its About row opens, Approvals' draft cards and Approve all low-risk, in light and dark. The redesigned
+// approval card itself (the agent's ask cards) is approval-card.spec.ts. Each test is titled `S<n>: ...` (the card
+// before its clip); state is seeded through fx, and every page is opened by its hash.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
-// Titles and copy as src/agent/sample-data/problems.json has them: copied, since a spec reads sample data only through
-// `fx` and `fx` doesn't carry the problems.
-const JACKET = 'Trail Shell Jacket (M, Olive) is oversold by 5'
+const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
-const KESTREL = 'Ridge 30L Pack runs out in 9 days'
-const PO = 'PO-1187 from Kestrel is 6 days late'
+const RETURNS = '11 returns are not restocked'
+const STUCK = 'Order #4821 is stuck for 4 days'
+const RESTOCK = 'Restock 11 units on Shopify'
+const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
+const front = (page: Page) => page.locator('main article[data-front]')
+const aboutFor = (page: Page, finding: string) => page.locator('main [data-about]').filter({ hasText: finding })
+const draftCard = (page: Page, finding: string) =>
+  page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })
+const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
+const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 
-const card = (page: Page, title: string) => page.getByRole('article', { name: title, exact: true })
-const panel = (page: Page) => page.getByRole('dialog')
-const draft = (page: Page, title: string) => page.locator('[data-slot=card]').filter({ has: page.getByRole('heading', { level: 2, name: title, exact: true }) })
-
-async function start(page: Page, fx: Fx, theme: 'light' | 'dark' = 'light') {
-  await fx.seed({ theme })
+async function start(page: Page, fx: Fx, hash = '#/today', theme: 'light' | 'dark' = 'light') {
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto('/?demo#/today')
-  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-  await expect(card(page, JACKET)).toBeVisible()
+  await fx.seed({ scenario: 'Normal', theme })
+  await page.goto(`/?demo${hash}`)
+  await expect(h1(page)).toBeVisible()
 }
 
-async function goApprovals(page: Page) {
-  if (phone()) await page.getByRole('button', { name: 'Menu' }).click()
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Approvals/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-}
-
-test('S1: Today shows each problem with its drafted fix, urgent ones marked, and a low-risk fix approves in place', async ({ fx, page }) => {
+test('S1: Today shows each problem as a finding in the ring, with its band, facts, stake and suggestion, and the flip shows how it was found', async ({ fx, page }) => {
   await start(page, fx)
-  // Urgent cards lead with the pill; the others carry no marker.
-  await expect(card(page, JACKET).getByText('Urgent', { exact: true })).toBeVisible()
-  await expect(card(page, PAYOUT).getByText('Urgent', { exact: true })).toBeVisible()
-  await expect(card(page, KESTREL).getByText('Urgent', { exact: true })).toHaveCount(0)
-  // Two columns on desktop, one on a phone.
-  const a = await card(page, JACKET).boundingBox()
-  const b = await card(page, KESTREL).boundingBox()
-  if (phone()) expect(b!.y, 'one column').toBeGreaterThan(a!.y + a!.height - 1)
-  else expect(Math.abs(b!.y - a!.y), 'two cards share a row').toBeLessThanOrEqual(2)
-
-  // The draft sheet: its kind, the risk, the draft and one summary line.
-  const kestrel = card(page, KESTREL)
-  await kestrel.scrollIntoViewIfNeeded()
-  await expect(kestrel).toContainText('Draft · Purchase order')
-  await expect(kestrel).toContainText('Spends $9,600')
-  await expect(kestrel).toContainText('Reorder 600 Ridge 30L Packs')
-  await expect(kestrel).toContainText('To Kestrel Supply as a PDF. 400 Olive, 200 Black.')
-  await expect(card(page, JACKET)).toContainText('Goes to customers')
-  await expect(card(page, PAYOUT)).toContainText('Claims $1,240')
-
-  // A low-risk draft approves from the card; the card then shows who approved it, muted.
-  const po = card(page, PO)
-  await po.scrollIntoViewIfNeeded()
-  await expect(po).toContainText('Draft · Email')
-  await po.getByRole('button', { name: 'Approve and send to Mei', exact: true }).click()
-  await expect(po).toContainText(/Approved by Sam at/)
-  await expect(po.getByRole('button', { name: /Approve/ })).toHaveCount(0)
+  await expect(h1(page)).toContainText('3 things need you today.')
+  await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+  if (phone()) {
+    const card = page.getByRole('article', { name: OVERSELL })
+    await expect(card).toContainText('$1,190.00')
+    await expect(card).toContainText('Suggested: pause the Olive M variant on Shopify')
+  } else {
+    await expect(page.locator('main [data-finding]')).toHaveCount(3)
+    await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
+    const face = front(page).locator('[data-ring-front-face]')
+    await expect(face).toContainText('NOW')
+    await expect(face).toContainText('Orders')
+    await expect(face).toContainText('14 open orders on Shopify')
+    await expect(face).toContainText('$1,190.00')
+    await expect(face).toContainText('Started 2 days ago')
+    await expect(face).toContainText('pause the Olive M variant on Shopify, then tell the 5 customers about the delay')
+    // The flip shows every source it read, the rule, and that it changed nothing.
+    await front(page).getByRole('button', { name: /^How I found this/ }).click()
+    const back = page.locator('[data-ring-back]')
+    await expect(back).toContainText('HOW I FOUND THIS')
+    await expect(back).toContainText('The rule: any variant with more open orders than stock to ship them.')
+    await expect(back).toContainText('Shopify')
+    await expect(back).toContainText('ShipBob')
+    await expect(back).toContainText('Read only, nothing was changed.')
+    await back.getByRole('button', { name: 'Back to the card', exact: true }).click()
+    await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
+  }
 })
 
-test('S2: Review draft opens the review window: the brief, what it checked, the purchase order, then Approve moves on', async ({ fx, page }) => {
-  await start(page, fx)
-  await card(page, KESTREL).scrollIntoViewIfNeeded()
-  await card(page, KESTREL).getByRole('button', { name: 'Review draft', exact: true }).click()
-  const p = panel(page)
-  await expect(p.getByRole('heading', { name: KESTREL })).toBeVisible()
-  // A two-sentence brief: what's at risk, then what the agent drafted. No progress steps or fact tiles.
-  await expect(p).toContainText('in sales at risk.')
-  await expect(p).toContainText('Your Inhouse agent drafted a fix: reorder 600 Ridge 30L Packs.')
-  await expect(p.getByRole('list', { name: 'Progress' })).toHaveCount(0)
-  // "1 of N" steps through the cards on Today that need you.
-  await expect(p).toContainText(/\b\d of 6\b/)
-  // What it checked is one closed line that opens the sources.
-  const checked = p.getByRole('button', { name: /^Checked Shopify and PO sheet at / })
+test('S2: A draft\'s About row opens the review window: the brief, what it checked, the draft, and approving moves on to the next draft', async ({ fx, page }) => {
+  await start(page, fx, '#/approvals')
+  await aboutFor(page, RETURNS).click()
+  const panel = page.getByRole('dialog', { name: RETURNS })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('heading', { level: 2, name: RETURNS })).toBeVisible()
+  await expect(panel).toContainText("of stock you can't sell.")
+  await expect(panel).toContainText('Your Inhouse agent drafted a fix: restock 11 units on Shopify.')
+  const checked = panel.getByRole('button', { name: /^Checked ShipBob and Shopify at / })
   await expect(checked).toHaveAttribute('aria-expanded', 'false')
   await checked.click()
   await expect(checked).toHaveAttribute('aria-expanded', 'true')
-  await expect(p).toContainText('Kestrel lead time, from 6 past orders')
-  await checked.click()
-  // The draft on one sheet: the purchase order's table and total.
-  const doc = p.getByRole('article', { name: 'Purchase order draft' })
-  await doc.scrollIntoViewIfNeeded()
-  await expect(doc).toContainText('Kestrel Supply')
-  await expect(doc.getByRole('table')).toContainText('Ridge 30L Pack · Olive')
-  await expect(doc.getByRole('table')).toContainText('$9,600')
-  // Edit sits on the sheet; Done ends it.
-  await doc.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(doc.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
-  await doc.getByRole('button', { name: 'Done', exact: true }).click()
-  // The approver note under the draft, Don't send (in More) and the main action with the amount it moves.
-  await expect(p).toContainText('Dana Kim usually signs off orders over $5,000')
-  await p.getByRole('button', { name: 'More', exact: true }).click()
-  await expect(p.page().getByRole('menuitem', { name: "Don't send" })).toBeVisible()
-  await p.page().keyboard.press('Escape')
-  await p.getByRole('button', { name: /^Approve and send to Kestrel\s*\$9,600$/ }).click()
-  // Approve moves straight on to the next card that needs you; the held toast keeps the Undo.
-  await expect(p.getByRole('heading', { name: KESTREL })).toHaveCount(0)
-  await expect(p.getByRole('heading', { level: 2 })).toBeVisible()
+  await expect(panel).toContainText('Returns received')
+  const doc = panel.getByRole('article', { name: 'Shopify change draft' })
+  await expect(doc).toContainText('Ridge 30L · Olive')
+  await expect(doc).toContainText('4 units')
+  await expect(doc).toContainText('Trail Shell · M · Black')
+  await expect(doc.getByRole('button', { name: 'Approve and restock', exact: true })).toBeVisible()
+  await doc.getByRole('button', { name: 'Approve and restock', exact: true }).click()
+  // Approve moves straight on to the next waiting draft.
+  await expect(panel.getByRole('heading', { name: RETURNS })).toHaveCount(0)
+  await expect(panel.getByRole('heading', { level: 2 })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(p).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('main [data-about]')).toHaveCount(2)
 })
 
-test('S3: Approvals lists each draft as one card with its risk, and the review window steps through them', async ({ fx, page }) => {
-  await start(page, fx)
-  await goApprovals(page)
-  await expect(page.getByRole('button', { name: /^Approve all low-risk\s*3$/ })).toBeVisible()
-  const claim = draft(page, 'Ask Dana to claim $1,240 from Amazon')
-  await expect(claim.getByText('Urgent', { exact: true })).toBeVisible()
-  await expect(claim.getByText('Claims $1,240', { exact: true })).toBeVisible()
-  await expect(claim).toContainText('From Amazon · Xero')
-  const emails = draft(page, 'Pause the variant and email 5 customers')
-  await emails.scrollIntoViewIfNeeded()
-  await expect(emails.getByText('Goes to customers', { exact: true })).toBeVisible()
-  await expect(emails).toContainText('Email to customers, in your tone')
-  await expect(emails).toContainText('Leo Park usually signs off customer emails.')
-  const restock = draft(page, 'Restock 11 units on Shopify')
-  await restock.scrollIntoViewIfNeeded()
-  await expect(restock.getByText('Low risk', { exact: true })).toBeVisible()
-  await expect(restock.getByRole('button', { name: 'Approve and restock', exact: true })).toBeVisible()
+test('S3: Approvals lists each draft as one card with its finding, risk and action, and Approve all low-risk sends them all at once', async ({ fx, page }) => {
+  await start(page, fx, '#/approvals')
+  await expect(page.locator('main [data-about]')).toHaveCount(3)
+  const payout = draftCard(page, PAYOUT)
+  await expect(payout).toContainText('Post to #ops-alerts in Slack')
+  await expect(payout.getByText('Low risk', { exact: true })).toBeVisible()
+  await expect(payout.getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
+  const returns = draftCard(page, RETURNS)
+  await expect(returns).toContainText(RESTOCK)
+  await expect(returns.getByText('Low risk', { exact: true })).toBeVisible()
+  await expect(returns.getByRole('button', { name: 'Approve and restock', exact: true })).toBeVisible()
+  const stuck = draftCard(page, STUCK)
+  await expect(stuck).toContainText('Post to #ops-alerts in Slack')
+  await expect(stuck.getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
 
-  // Review draft opens the same window, "1 of 6" in this page's order; Previous and Next step through the waiting drafts.
-  await claim.scrollIntoViewIfNeeded()
-  await claim.getByRole('button', { name: 'Review draft', exact: true }).click()
-  const p = panel(page)
-  await expect(p.getByRole('heading', { name: PAYOUT })).toBeVisible()
-  await expect(p).toContainText('missing from the payout.')
-  await expect(p).toContainText(/\b\d of 6\b/)
-  const next = p.getByRole('button', { name: 'Next', exact: true })
-  const prev = p.getByRole('button', { name: 'Previous', exact: true })
-  const [away, back] = (await next.isDisabled()) ? [prev, next] : [next, prev]
-  await away.click()
-  await expect(p.getByRole('heading', { name: PAYOUT })).toHaveCount(0)
-  await back.click()
-  await expect(p.getByRole('heading', { name: PAYOUT })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(p).toHaveCount(0)
+  await page.getByRole('button', { name: /^Approve all low-risk/ }).click()
+  await expect(toast(page, 'Approved 3 drafts')).toBeVisible()
+  await expect(toast(page, 'Approved 3 drafts').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(page.locator('main [data-about]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Approve all low-risk/ })).toHaveCount(0)
+  const approved = page.getByRole('region', { name: 'Approved today' })
+  await expect(approved).toContainText('Posted to #ops-alerts for Dana')
+  await expect(approved).toContainText('11 units restocked on Shopify')
+  await expect(approved).toContainText('Posted to #ops-alerts about #4821')
+  await expect(approved.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
 })
 
-test('S4: In dark, the cards and the panel keep the draft sheet and the document readable', async ({ fx, page }) => {
-  await start(page, fx, 'dark')
-  await expect(card(page, JACKET)).toContainText('Draft · Shopify and 5 emails')
-  await card(page, KESTREL).scrollIntoViewIfNeeded()
-  await card(page, KESTREL).getByRole('button', { name: 'Ridge 30L Pack runs out in 9 days', exact: true }).click()
-  await expect(panel(page).getByRole('article', { name: 'Purchase order draft' })).toBeVisible()
-  await panel(page).getByRole('article', { name: 'Purchase order draft' }).scrollIntoViewIfNeeded()
+test('S4: In dark, Today\'s card and Approvals\' draft sheet stay readable', async ({ fx, page }) => {
+  await start(page, fx, '#/today', 'dark')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  if (phone()) {
+    await expect(page.getByRole('article', { name: OVERSELL })).toContainText('$1,190.00')
+  } else {
+    await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
+    await front(page).getByRole('button', { name: /^How I found this/ }).click()
+    await expect(page.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
+    await page.locator('[data-ring-back]').getByRole('button', { name: 'Back to the card', exact: true }).click()
+  }
+  await go(page, '#/approvals')
+  await expect(h1(page)).toHaveText('Approvals')
+  await aboutFor(page, RETURNS).click()
+  const panel = page.getByRole('dialog', { name: RETURNS })
+  await expect(panel.getByRole('heading', { level: 2, name: RETURNS })).toBeVisible()
+  await expect(panel).toContainText('Your Inhouse agent drafted a fix: restock 11 units on Shopify.')
+  const doc = panel.getByRole('article', { name: 'Shopify change draft' })
+  await expect(doc).toContainText('Ridge 30L · Olive')
+  await expect(doc.getByRole('button', { name: 'Approve and restock', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await goApprovals(page)
-  await expect(draft(page, 'Reorder 600 Ridge 30L Packs').getByText('Spends $9,600', { exact: true })).toBeVisible()
+  await expect(panel).toHaveCount(0)
 })
-
-// S5 (Watch's suggestions, Run's handled cards) left with the demo's stages (decision A13, option B).
