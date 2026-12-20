@@ -1693,7 +1693,8 @@ Chat: a job a connected tool started comes back on its own (check-back)
   Selector: none of its own: the agent's sentence, then its next answer in the same chat (the demo's: the clip's
             `[data-file-card]` and `[data-output-video]`)
   Expected: the agent waits once in its turn (the tool's own wait or status read; the hub ends a tool call at 60 s, so
-            most images land there). If the job isn't done it calls the `check_back` tool with 1 to 10 whole minutes and
+            most images land there). If the job isn't done it calls the `check_back` tool (always loaded, so a turn
+            that ends without a tool search, such as an approved action's, still has it) with 1 to 10 whole minutes and
             a note to itself (at most 500 characters: the job, its id, the read to use), tells the person when it'll
             look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
             result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
@@ -1728,7 +1729,7 @@ Chat: a job a connected tool started comes back on its own (check-back)
             server/mcp/tools/check-back/tools.test.ts (the tool's schema and its words for each answer),
             src/screens/chat/check-back-view.test.ts (the live view shows only the answer),
             server/do/brand-agent/tasks/registry.test.ts (the `check-back` task kind), server/mcp/registry.test.ts and
-            server/mcp/server/index.test.ts (`check_back` is in the agent's tool list, found by tool search),
+            server/mcp/server/index.test.ts (`check_back` is in the agent's tool list, marked always-load),
             server/prompt/system.test.ts (prompt v21's rule: one status read, then `check_back`, never a loop, none in
             a routine or a long task), server/freeze/tools.test.ts (the tool's words and the check-back turn's text,
             byte for byte), evals/capability/tasks/cap-14.ts (the paid eval: a job a fixture tool started that is
