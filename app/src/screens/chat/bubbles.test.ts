@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, mayBeAnswer, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
+import { answerText, mayBeAnswer, noteGroups, ownCard, rowNotesOf, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import type { LiveFrame } from '../../agent/types'
 import { withFrames, withStored, type LiveTurn } from '../../state/live-words'
@@ -17,6 +17,32 @@ const question = (n: number) => msg(n, { type: 'question', questionId: `q_${n}` 
 /** Folds the cards named, leaves the ones named unknown out, keeps every other part. */
 const folding = (settled: string[], unknown: string[] = []): Folds => m => (settled.includes(m.id) ? true : unknown.includes(m.id) ? undefined : false)
 const step = (id: string, after: number): TurnStep => ({ id, label: `Step ${id}`, after })
+
+describe('a live note just before a code mode call', () => {
+  const tooled = (id: string, after: number, tool: string): TurnStep => ({ ...step(id, after), tool })
+  test('draws in the steps row from the start; progress notes before other steps stay bubbles', () => {
+    // Three progress notes, each before an order search (the demo's Black Friday turn), then a word about code before
+    // a script, then the answer's words being written.
+    const ms = [text(0), text(1), text(2), text(3), text(4)]
+    const steps = [tooled('s0', 1, 'mcp__apps__shopify_orders_search'), tooled('s1', 2, 'mcp__apps__shopify_orders_search'),
+      tooled('s2', 3, 'mcp__apps__shopify_orders_search'), tooled('s3', 4, 'mcp__apps__code_describe'), tooled('s4', 4, 'mcp__apps__code_run')]
+    const row = rowNotesOf(ms, steps)
+    expect(row.notes.map(m => m.id)).toEqual(['t1.3'])
+    expect(turnSlots(ms, null, undefined, row.notes).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['note', 't1.1'], ['note', 't1.2'], ['note', 't1.4']])
+    // The row lists the note with the steps after it, as the folded row does at the end.
+    expect(noteGroups(row.notes, row.steps).map(g => [g.note?.id ?? null, g.steps.map(x => x.id)])).toEqual([[null, ['s0', 's1', 's2']], ['t1.3', ['s3', 's4']]])
+    // At the end it is a folded note like the others, and the newest words are the answer.
+    const l = turnLayout(ms)
+    expect(l.folded.map(m => m.id)).toEqual(['t1.0', 't1.1', 't1.2', 't1.3'])
+  })
+
+  test('a note with no step after it yet, or one whose next step is another tool, stays a bubble', () => {
+    const ms = [text(0), text(1)]
+    expect(rowNotesOf(ms, [tooled('s0', 1, 'Bash')]).notes).toEqual([])
+    expect(rowNotesOf(ms, [step('s0', 0)]).notes).toEqual([])
+    expect(rowNotesOf(ms, []).notes).toEqual([])
+  })
+})
 
 describe('turnLayout (option B)', () => {
   test('the last text part is the answer card; the notes before it fold, cards stay in place', () => {

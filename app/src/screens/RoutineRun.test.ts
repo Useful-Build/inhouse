@@ -34,7 +34,7 @@ vi.mock('../agent', () => ({
 vi.mock('./chat/Parts', () => ({
   AgentPart: ({ part }: { part: { type: string; text?: string } }) => createElement('p', { 'data-part': part.type }, part.text ?? part.type),
 }))
-const DATA = vi.hoisted(() => ({ tools: { details: {} }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
+const DATA = vi.hoisted(() => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
 vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({ data: DATA }), useAgentData: () => DATA }))
 vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
 vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))

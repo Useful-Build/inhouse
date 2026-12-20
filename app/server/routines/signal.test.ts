@@ -1,6 +1,7 @@
 // The routines signal (p4-w2.md section 11; test 12), on literal states. Ways it can fail: a stopped heartbeat stays
 // green; a missed system routine stays green; a clean day goes red; a slot waiting on a question turns it red; a failing
-// routine stays green, or one failure its routine already recovered from keeps it red for a day.
+// routine stays green, or one failure its routine already recovered from keeps it red for a day; a run that saved its
+// result but couldn't read a tool (`incomplete`) counts as a failure, so a vendor's refusal fails a release's smoke.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.ts'
 import { routinesSignal } from './signal.ts'
@@ -97,15 +98,16 @@ describe('routinesSignal (test 12)', () => {
 })
 
 // A routine's finished runs, oldest claim first, each `[kind, hours before now]`: `ok` ended clean, `quiet` ended
-// not_connected, `failed` ended with a failure, `lost` closed with no end, `internal` refused after thrown submits,
+// not_connected, `partial` ended incomplete (a valid result with a gap), `failed` ended with a failure, `lost` closed with no end, `internal` refused after thrown submits,
 // `paused` refused while paused (not a run), `open` still started, `timeout` a backstop close happening now.
-type Run = 'ok' | 'quiet' | 'failed' | 'lost' | 'internal' | 'paused' | 'open' | 'timeout'
+type Run = 'ok' | 'quiet' | 'partial' | 'failed' | 'lost' | 'internal' | 'paused' | 'open' | 'timeout'
 const HOUR = 60 * MIN
 const NOW = SIX + 3 * 24 * HOUR
 const slotFor = (kind: Run): Partial<SlotRow> => {
   switch (kind) {
     case 'ok': return {}
     case 'quiet': return { failure: 'not_connected' }
+    case 'partial': return { failure: 'incomplete' }
     case 'failed': return { failure: 'run_failed' }
     case 'lost': return { state: 'lost', reason: 'no_end', outcome: null, ended_at_ms: null }
     case 'internal': return { state: 'refused', reason: 'internal', outcome: null, started_at_ms: null, ended_at_ms: null }
@@ -125,6 +127,8 @@ describe('a routine is failing only while its last run failed, or it failed 2+ t
     ['a lost last run', { a: [['ok', 5], ['lost', 2]] }, '1 last run failed'],
     ['a refused (internal) last run', { a: [['ok', 5], ['internal', 2]] }, '1 last run failed'],
     ['a not_connected end recovers like a success', { a: [['failed', 5], ['quiet', 2]] }, null],
+    ['incomplete runs (a valid result with a tool it couldn\'t read) are no failure, last or repeated', { a: [['partial', 20], ['partial', 10], ['partial', 2]] }, null],
+    ['an incomplete end recovers like a success', { a: [['failed', 5], ['partial', 2]] }, null],
     ['a paused refusal isn\'t a run, so it recovers nothing', { a: [['failed', 5], ['paused', 2]] }, '1 last run failed'],
     ['a run still open isn\'t finished, so it recovers nothing', { a: [['failed', 5], ['open', 2]] }, '1 last run failed'],
     ['a routine failing both ways counts once', { a: [['failed', 5], ['failed', 2]] }, '1 last run failed'],

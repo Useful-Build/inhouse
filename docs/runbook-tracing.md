@@ -167,6 +167,15 @@ without `container`. A turn that ended without the runner's own end event (a fen
 | Langfuse traces | 90 days | The `langfuse-retention` task in each brand's `BrandAgent` deletes them |
 | Langfuse access window | 30 days on Hobby, 90 on Core | The plan only hides older data (UI and the Observations API v2 read window); it deletes nothing, which is why the task exists |
 
+**What the Workers window holds that our own stores don't.** Cloudflare's automatic spans record each request's and
+each outgoing fetch's full address (`url.full`, `url.query`). So for 7 days, the brand's own Workers Traces and Logs
+can hold an OAuth callback's one-time `code` and `state` (spent within seconds, and useless without the sign-in's
+verifier) and a connected tool's signed media address (a Higgsfield picture's S3 link, valid about 2 hours). Our own
+logs, rows, errors and Langfuse hold neither. Only people with access to the brand's Cloudflare account can read them,
+and that access already reaches more than these. Cloudflare offers no attribute redaction, span filter or shorter
+retention for traces (checked 2026-12-20 against developers.cloudflare.com/workers/observability/traces/), and turning
+traces off would lose the spans speed work reads. Revisit when Cloudflare adds redaction (#1203).
+
 **The delete task** (`app/server/trace/retention.ts`):
 
 - Runs once a day, at a minute between 04:30 and 07:30 UTC that is fixed per brand (from its key's public half), so

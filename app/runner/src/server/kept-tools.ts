@@ -13,7 +13,8 @@
 // So a list that only gained tools is connected again on the kept process (src/session/tool-lists.ts), and a list that
 // lost a tool or changed one (or lacks one the CLI said it held at its `idle`) ends the kept process: the run starts a
 // fresh one, whose model sees the list as it is. A list that can't be read (twice) can't show it did neither, so it
-// ends it too.
+// ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is
+// still a list, but never a shortcut's baseline: the next turn reads its lists again (shared/list-cut.ts `PARTIAL_LIST_META`).
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
@@ -21,6 +22,12 @@ import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import { jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
 import type { PushFetch } from './pusher.ts'
+
+/**
+ * The `_meta` key on a `tools/list` answer the egress marks short (shared/list-cut.ts `PARTIAL_LIST_META`, which the
+ * runner image doesn't carry; test/run/kept-lists.test.ts builds its answers with that one, so the two can't drift).
+ */
+const PARTIAL_LIST_META = 'inhouse/partial'
 
 /** How long a list read may take: the CLI's own connect wait (`MCP_CONNECT_TIMEOUT_MS`, src/session/env.ts). */
 export const LIST_READ_TIMEOUT_MS = 15_000
@@ -30,8 +37,11 @@ const TOOL_NAME_MAX = 200
 /** How deep one tool's entry may nest (its schema): far past any real schema, well inside the hash's recursion. */
 export const TOOL_DEPTH_MAX = 256
 
-/** One server's list as read: each tool's name and a hash of its whole entry (words, schemas, marks). */
-export type ListOk = { tools: Record<string, string> }
+/**
+ * One server's list as read: each tool's name and a hash of its whole entry (words, schemas, marks); `partial` when the
+ * egress said the list is short of a connection it couldn't read now.
+ */
+export type ListOk = { tools: Record<string, string>; partial?: true }
 export type ListRead = ListOk | { unread: string }
 export type ListReads = Partial<Record<McpServerName, ListRead>>
 /**
@@ -63,7 +73,7 @@ async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader:
     await res.body?.cancel()
     return { unread: `status ${res.status}` }
   }
-  const result = ((await res.json()) as { result?: { tools?: unknown; nextCursor?: unknown } } | null)?.result
+  const result = ((await res.json()) as { result?: { tools?: unknown; nextCursor?: unknown; _meta?: Record<string, unknown> } } | null)?.result
   // The egress's routes give their whole list on one page: a cursor means the rest wasn't read.
   if (result?.nextCursor !== undefined) return { unread: 'paged list' }
   const list = result?.tools
@@ -78,7 +88,7 @@ async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader:
     if (jsonDepth(t, TOOL_DEPTH_MAX) > TOOL_DEPTH_MAX) return { unread: 'a tool nested too deep' }
     tools[name] = createHash('sha256').update(canonical(t)).digest('hex')
   }
-  return { tools }
+  return result?._meta?.[PARTIAL_LIST_META] === true ? { tools, partial: true } : { tools }
 }
 
 /**
@@ -96,6 +106,9 @@ export async function readLists(io: { fetch: PushFetch; egressUrl: string; token
   )
   return Object.fromEntries(reads)
 }
+
+/** Whether any server's list was marked short: a stamp's shortcut can't take it as what the stamp lists. */
+const anyShort = (lists: KeptLists): boolean => Object.values(lists).some((l) => l?.partial === true)
 
 /** The lists read that can be a kept process's next baseline (a server whose read failed has none). */
 export function keptLists(reads: ListReads): KeptLists {
@@ -181,11 +194,11 @@ export class RunLists {
   /**
    * A kept turn: the lists now, against the ones the kept process's CLI was last given (`keptTurnLists`). A start whose
    * `toolStamp` is the kept process's (`stamp`, its last turn's) lists what that turn listed, so nothing is read: the
-   * baseline is the lists now. Read as before when either stamp is missing, they differ, or the baseline itself would
-   * end the process (a server with none, a tool its CLI held that the list lacks).
+   * baseline is the lists now. Read as before when either stamp is missing, they differ, a baseline list was short, or
+   * the baseline itself would end the process (a server with none, a tool its CLI held that the list lacks).
    */
   async kept(token: string, before: KeptLists, stamp: { was?: string; now?: string } = {}): Promise<KeptTurn> {
-    if (stamp.now !== undefined && stamp.now === stamp.was) {
+    if (stamp.now !== undefined && stamp.now === stamp.was && !anyShort(before)) {
       const same: ListReads = Object.fromEntries(Object.entries(before).map(([s, l]) => [s, { tools: l.tools }]))
       const turn = keptTurnLists(before, same, this.#servers)
       if ('lists' in turn) {
@@ -202,10 +215,10 @@ export class RunLists {
    * A spare's first turn: the lists now, against the ones read when its CLI connected them (`spareTurnLists`). A start
    * whose `toolStamp` is the spare's (`stamp`: the Worker's when it asked for the spare) lists what the prestart token
    * listed, so nothing is read: the lists now are the ones read then. Read as before when either stamp is missing, they
-   * differ, or a server's list wasn't read then.
+   * differ, or a server's list wasn't read then or was short.
    */
   async spare(token: string, before: KeptLists, stamp: { was?: string; now?: string } = {}): Promise<KeptTurn> {
-    if (stamp.now !== undefined && stamp.now === stamp.was && this.#servers.every((s) => before[s] !== undefined)) {
+    if (stamp.now !== undefined && stamp.now === stamp.was && this.#servers.every((s) => before[s] !== undefined) && !anyShort(before)) {
       const same: ListReads = Object.fromEntries(Object.entries(before).map(([s, l]) => [s, { tools: l.tools }]))
       this.#reads = Promise.resolve(same)
       return spareTurnLists(before, same, this.#servers)

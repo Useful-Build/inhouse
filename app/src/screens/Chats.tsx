@@ -32,7 +32,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, mayBeAnswer, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
@@ -289,9 +289,16 @@ function Thread() {
   const liveHelpers = view?.live != null ? { frames: view.helperFrames[view.live], turnId: view.live } : {}
   // Once they all reported back and the answer's words take the line's place, they fold into the steps row early: it's the
   // row the turn's end draws in the same place.
-  const helpersFold = (keep: string) => view?.live != null && !helpersTurn(line) && helpersBack(liveHelpers.frames)
-    ? <StepsLine trace={null} traceId={view.live} live={view.turnSteps[view.live] ?? []} frames={liveHelpers.frames} workedMs={undefined} keep={keep} onToggle={onToggleLong} />
-    : null
+  /**
+   * The live turn's steps row: once its helpers are back, or once it holds a note (`rowNotesOf`, a code mode call's), with
+   * that note's steps under it. The element the row is when the turn ends.
+   */
+  const helpersFold = (keep: string, row: ReturnType<typeof rowNotesOf> | null = null) => {
+    if (view?.live == null) return null
+    const helpers = !helpersTurn(line) && helpersBack(liveHelpers.frames)
+    if (!helpers && !row?.notes.length) return null
+    return <StepsLine trace={null} traceId={view.live} live={row?.notes.length ? row.steps : view.turnSteps[view.live] ?? []} notes={row?.notes} frames={helpers ? liveHelpers.frames : undefined} workedMs={undefined} keep={keep} onToggle={onToggleLong} />
+  }
   // The newest question: a new ask pins it near the top while its answer grows under it.
   const newestQuestion = msgs.findLast(m => m.role === 'user')?.id
   const markers = useMemo(() => threadMarkers(msgs, display()), [msgs])
@@ -633,7 +640,9 @@ function Thread() {
                 // Live, every part in its own place (text as a note); at the end the notes fold into the
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
-                const slots = turnSlots(b.ms, layout, folds)
+                // Live, a note just before a code mode call is in the steps row from the start (bubbles.ts `rowNotesOf`).
+                const row = streaming ? rowNotesOf(b.ms, view?.turnSteps[traceId] ?? []) : null
+                const slots = turnSlots(b.ms, layout, folds, row?.notes)
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
@@ -651,7 +660,7 @@ function Thread() {
                   <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
-                    {!endsTurn ? helpersFold(`steps:${rowKeys[k]}`) : <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} cut={endedAs === 'stopped' || endedAs === 'interrupted' || endedAs === 'failed'} fresh={live !== undefined && seenNow.ids.has(traceId)} notes={layout?.folded} cards={layout?.cards}
+                    {!endsTurn ? helpersFold(`steps:${rowKeys[k]}`, row) : <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} cut={endedAs === 'stopped' || endedAs === 'interrupted' || endedAs === 'failed'} fresh={live !== undefined && seenNow.ids.has(traceId)} notes={layout?.folded} cards={layout?.cards}
                       frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
                         card its state. The live blocks close the list, so the part that takes a block's place is its element. */}

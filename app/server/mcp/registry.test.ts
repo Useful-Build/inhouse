@@ -23,11 +23,12 @@ const THE_20 = [
   // A job a connected tool started comes back to the chat.
   'check_back',
 ]
-// v17: five always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
-const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send']
+// v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
+// `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send', 'check_back']
 
 describe('the inhouse tool registry', () => {
-  it('is exactly the approved list, in the list\'s order, with the always-loaded five', () => {
+  it('is exactly the approved list, in the list\'s order, with the always-loaded six', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
     expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(ALWAYS_LOADED)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')

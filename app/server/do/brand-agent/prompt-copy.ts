@@ -38,8 +38,11 @@ type Kind = 'accounts' | 'writes' | 'lists'
 type Values = { accounts: AccountSummary[]; writes: boolean; lists: string }
 type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
 
-/** A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable. */
-export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean; lists: string } | null>
+/**
+ * A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable.
+ * `lists` is null when the hub said its read list is short (a connection it couldn't read now): no hash of it is kept.
+ */
+export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean; lists: string | null } | null>
 
 /**
  * The hub's two lists for a member, read side by side: its read tools (`ReadGateway.listTools`, as the server, which
@@ -57,6 +60,8 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
       readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId, log: entry => console.warn(entry) }),
     ])
     if (!tools.ok || writes === null) return null
+    // A short list's hash would change the stamp now and again when the connection answers, ending the kept session.
+    if (tools.partial) return { writes: writes.length > 0, lists: null }
     return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
   }
 }
@@ -230,7 +235,11 @@ export class PromptCopy {
           return w === null ? { code: 'unreadable' } : { rows: [['writes', m, w]] }
         }
         const r = await this.#lists(acting)
-        return r === null ? { code: 'unreadable' } : { rows: [['writes', m, r.writes], ['lists', m, r.lists]] }
+        if (r === null) return { code: 'unreadable' }
+        // A short read list keeps the last good hash (none after a change: the runner then reads its lists itself). Until a
+        // whole read comes, that hash also stands for any change the hub made with no notice; the hub still checks every call.
+        if (r.lists === null) console.warn({ event: 'prompt_copy_lists_short', why })
+        return { rows: r.lists === null ? [['writes', m, r.writes]] : [['writes', m, r.writes], ['lists', m, r.lists]] }
       })),
     ])
   }

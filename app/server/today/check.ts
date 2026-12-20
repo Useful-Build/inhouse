@@ -9,7 +9,7 @@
 //
 // What the run read, couldn't read and why comes from the hub's lists and the turn's own allowed calls, never from the
 // model's claims: a tool connected but never called, or one whose login ended, is skipped, and its earlier cards stay.
-import { LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
+import { KIND_KEYS, LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, TodayItem } from '../../shared/contract/today.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
 import { LEADS } from '../../shared/picks.ts'
@@ -33,6 +33,12 @@ import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ToolInfo } from '../../hub/index/contract.ts'
+
+/** A gap whose unit no problem kind reads: only a lead does. */
+const leadOnly = (g: string): boolean => {
+  const u = unitOf(g)
+  return u !== null && !KIND_KEYS.some(k => PROBLEM_KINDS[k].reads.includes(u))
+}
 
 /** The hub's connector name for a Shopify store (`ToolInfo.connector`). */
 export const SHOPIFY = 'shopify'
@@ -164,6 +170,11 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       leads = []
     }
   }
+  // A gap no problem kind reads (Slack's messages, read only for a lead) costs only the leads read from it: alone it
+  // never makes the run incomplete, and the report still names it.
+  const leadUnits = new Set(gaps.filter(leadOnly).map(unitOf))
+  leads = leads.filter(l => !LEADS[l.kind].reads.some(u => leadUnits.has(u)))
+  if (coverage === 'incomplete' && gaps.length > 0 && gaps.every(leadOnly)) coverage = 'complete'
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
   if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)
