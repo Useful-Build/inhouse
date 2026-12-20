@@ -1439,9 +1439,12 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
           }
         }
         const from = kept[a]!
-        if (from.shown && !labelNamesWeb(from.node)) {
+        // A touched link is marked whatever its label: a label that reads as an address (a wordless picture of the link's
+        // own host) still draws as a tool link, its picture dropped, joined to the other link's address.
+        if (from.shown) {
           const shown = from.text.slice(1, -1)
-          forms = afterShown(a) ? forms.map(f => ({ ...f, touched: shown })) : forms.map(f => ({ ...f, shown }))
+          if (afterShown(a)) forms = forms.map(f => ({ ...f, touched: shown }))
+          else if (!labelNamesWeb(from.node)) forms = forms.map(f => ({ ...f, shown }))
         }
         placeAt(start, end, forms)
       }
