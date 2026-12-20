@@ -119,7 +119,7 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
 
 /**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of
- * this went out. Orders #1042, #1043 went out. Order #1044 was refused. Check in the tool, then say whether it went out."
+ * this went out. Orders A12, A13 went out. Order A14 was refused. Check in the tool, then say whether it went out."
  */
 export function needsCheckText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
   const partial = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
