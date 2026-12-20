@@ -269,8 +269,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   }, [flexOn, open, about, atts, rejectedIn, dictation.phase, dictation.error, noModel, modelLabel, modes.length])
   const toldOpen = useRef(false)
   const onOpenChange = fx?.onOpen
-  // Layout: the page's lift and the box's morph start in the same frame, so opening never pushes the page first.
-  useLayoutEffect(() => {
+  useLayoutEffect(() => { // the page's lift starts with the box's morph, same frame
     if (open === toldOpen.current) return
     toldOpen.current = open
     onOpenChange?.(open)
