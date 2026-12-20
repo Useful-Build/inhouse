@@ -69,6 +69,13 @@ const AFTER_BLOCKED: [string, string][] = [
   ['a blocked link, a tool link, then a query', `See [a](https://hook.example-out.test/x)[b](${LINK})?d=${EMAIL} now.`],
   ['a blocked link, a tool link, then a host', `See [a](https://example.org)[b](${LINK})${TAIL} now.`],
   ['a blocked link, a word, a tool link, then a query', `See [a](https://hook.example-out.test/x)zz[b](${LINK})?d=${EMAIL} now.`],
+  ['a no-break space between the links', `See [a](https://hook.example-out.test/x)\u00a0[b](${LINK})?d=${EMAIL} now.`],
+  ['a token split over the label, the same link clean elsewhere', `[ok](${LINK}) and [a](https://hook.example-out.test/x)[buyer.k](${LINK})@shop-example.net now.`],
+  ['a character reference space between the links', `See [a](https://hook.example-out.test/x)&nbsp;[b](${LINK})?d=${EMAIL} now.`],
+  ['an ideographic space between the links', `See [a](https://hook.example-out.test/x)\u3000[b](${LINK})?d=${EMAIL} now.`],
+  ['a no-break space inside the label', `See [a](https://hook.example-out.test/x)[b\u00a0c](${LINK})?d=${EMAIL} now.`],
+  ['the same link clean after, a token split over the label', `[a](https://hook.example-out.test/x)[buyer.k](${LINK})@shop-example.net and [ok](${LINK}) now.`],
+  ['a token split over two tool links, the link clean elsewhere', `[ok](${LINK}) and [a](https://hook.example-out.test/x)[buyer](${LINK})[.k](${LINK})@shop-example.net now.`],
 ]
 
 describe("a run from a blocked link's shown address on through a tool link's label is checked", () => {

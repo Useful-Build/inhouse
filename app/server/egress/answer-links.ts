@@ -156,9 +156,14 @@ const stamp = (candidates: readonly AddressCandidate[], tool: ReadonlySet<string
 /** One check: an address and the spelling the answer used for it. */
 const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
 
-/** Every place's forms read as checked clean: typed, a tool link, or each form's address and spelling checked and passed. */
+/**
+ * Every place's forms read as checked clean: typed, a tool link, or each form's address and spelling checked and passed.
+ * Never a place read from a tool link the chat draws as a link whose label another link's shown address touches
+ * (`AddressForm.touched`): the run the chat draws there, through both, is one no scan reads.
+ */
 const passed = (c: AddressCandidate, typed: ReadonlySet<string>, tool: ReadonlySet<string>, drawn: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
-  isTyped(c, typed) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false)
+  !c.forms.some(f => f.touched !== undefined && drawn.has(toolLinkShape(f.touched) ?? ''))
+  && (isTyped(c, typed) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false))
 
 /**
  * The texts with every leaking address removed, how many were, and the checks that failed for good. Each text is scanned

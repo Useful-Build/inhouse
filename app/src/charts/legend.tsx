@@ -17,11 +17,14 @@ export function Legend({ entries, hidden, onToggle }: { entries: LegendEntry[]; 
   const box = useRef<HTMLDivElement>(null)
   const width = useElementWidth(box)
   const more = useRef<HTMLButtonElement>(null)
-  // How many entries wait past the right edge since the row last moved; null until it has (the fit's count then).
-  const [past, setPast] = useState<number | null>(null)
+  // How many entries waited past the right edge when the row last moved, at the width it had then; at any other width
+  // (or before it moves) the fit's count holds.
+  const [moved, setMoved] = useState<{ past: number; width: number } | null>(null)
+  const setPast = (past: number | null) => setMoved(past === null ? null : { past, width })
   const shown = entries.filter(e => !hidden.has(e.name)).length
   const count = legendFit(entries, width)
   const overflow = entries.length - count
+  const past = moved !== null && moved.width === width ? moved.past : null
   const rest = past ?? overflow
   const atEnd = past === 0
   const button = (e: LegendEntry) => {

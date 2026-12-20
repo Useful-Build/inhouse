@@ -102,6 +102,12 @@ export interface AddressForm {
    * (egress/answer-links.ts). A link whose label reads as a web address marks none: the chat may show its address anyway.
    */
   shown?: string
+  /**
+   * Read from a run that starts in a link's shown address whose label another link's shown address touches: that link's
+   * address. The chat may draw the other's address and this link as a tool link (its label alone) as one run no drawing
+   * here forms, so egress removes the place whenever it draws this link as a tool link.
+   */
+  touched?: string
 }
 /** A place in the text that holds an address: the span to replace when one of its forms leaks, and every form to check. */
 export interface AddressCandidate { start: number; end: number; forms: AddressForm[] }
@@ -1383,13 +1389,13 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       const page = parts.join('').replaceAll(LINK_REMOVED, ' '.repeat(LINK_REMOVED.length))
       if (!WEB.test(page)) continue
       /**
-       * Whether another link's shown address touches the label of the link whose shown address is piece `a`, with no
-       * space between: the chat can draw that one's address and this link as a tool link (its label alone), one run that
-       * neither drawing here forms, so this link's own run is then checked as any other.
+       * Whether another link's shown address touches the label of the link whose shown address is piece `a`, with nothing
+       * between that ends an address: the chat can draw that one's address and this link as a tool link (its label alone),
+       * one run that neither drawing here forms.
        */
       const afterShown = (a: number): boolean => {
         // Back from before the space the renderer draws ahead of the address: the label, then what touches it.
-        for (let j = starts[a]! - 2; j >= 0 && !/\s/.test(page[j]!); j--) {
+        for (let j = starts[a]! - 2; j >= 0 && !endsAddress(page.charCodeAt(j)); j--) {
           charge(1)
           if (owner[j] !== a && kept[owner[j]!]!.shown) return true
         }
@@ -1433,9 +1439,9 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
           }
         }
         const from = kept[a]!
-        if (from.shown && !labelNamesWeb(from.node) && !afterShown(a)) {
+        if (from.shown && !labelNamesWeb(from.node)) {
           const shown = from.text.slice(1, -1)
-          forms = forms.map(f => ({ ...f, shown }))
+          forms = afterShown(a) ? forms.map(f => ({ ...f, touched: shown })) : forms.map(f => ({ ...f, shown }))
         }
         placeAt(start, end, forms)
       }
@@ -1468,7 +1474,7 @@ export function mergeCandidates(found: readonly AddressCandidate[], charge: (ste
       last.end = c.end
     }
     for (const f of c.forms) {
-      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}`
+      const key = `${f.url === null ? '' : f.url.href}\n${f.text}\n${f.shown ?? ''}\n${f.touched ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
       last.forms.push(f)
