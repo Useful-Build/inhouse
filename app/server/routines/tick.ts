@@ -11,7 +11,8 @@ import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/schedul
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts, SubmitSettings } from './brand.ts'
 import { renderSlot, submitOf, toolsOffNow } from './render.ts'
-import type { StoredSubmit } from './render.ts'
+import type { ReadTool, StoredSubmit } from './render.ts'
+import { RESULT_HANDLERS } from './results.ts'
 import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
 import type { NewSlot, RoutineRow, SlotRow } from './rows.ts'
 import { nextSlot, slotsDue } from './slots.ts'
@@ -22,6 +23,7 @@ import { safeError } from '../safe-error.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { hashId } from './keys.ts'
@@ -253,8 +255,26 @@ interface ClaimedRead extends SlotRow {
   chat_deleted_at_ms: number | null
 }
 
-/** `unpinned`: the slot leaves tools out and doesn't hold their connections yet. */
-type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string; unpinned: number }
+/**
+ * `unpinned`: the slot leaves tools out and doesn't hold their connections yet, or it is the store check's and doesn't
+ * hold the tools it reads yet.
+ */
+type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string; reads_tools: number; unpinned: number }
+
+/** The routine kinds told which connected tools to read: those whose handler leaves tools out by the brand's setting. */
+const READS_TOOLS = JSON.stringify(Object.keys(RESULT_HANDLERS).filter(k => RESULT_HANDLERS[k].toolsOff !== undefined))
+
+type Listed = Extract<ReturnType<typeof HubConnectionSchema.safeParse>, { success: true }>['data']
+
+/** The hub's connections, each in the shape this build reads (one it can't read has no logo to match). A failed list throws. */
+async function listedConnections(connect: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<Listed[]> {
+  const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
+  if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
+  return answer.value.flatMap(entry => {
+    const c = HubConnectionSchema.safeParse(entry)
+    return c.success ? [c.data] : []
+  })
+}
 
 /**
  * The hub accounts of every brand connection whose address earns one of `tools` (a vendor's logo, as the store check
@@ -264,39 +284,56 @@ type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_nam
  * and so does a list too long: cut short, a switched-off tool would still be read.
  */
 export async function connectionsOfTools(connect: Pick<ConnectGateway, 'listConnections'>, tools: readonly string[], requestId: string): Promise<string[]> {
-  const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
-  if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
-  const ids = answer.value.flatMap(entry => {
-    const c = HubConnectionSchema.safeParse(entry)
-    return c.success && c.data.owner === null && c.data.logo !== undefined && tools.includes(c.data.logo) ? [c.data.accountId] : []
-  })
+  return offOf(await listedConnections(connect, requestId), tools)
+}
+
+function offOf(listed: readonly Listed[], tools: readonly string[]): string[] {
+  const ids = listed.flatMap(c => (c.owner === null && c.logo !== undefined && tools.includes(c.logo) ? [c.accountId] : []))
   const off = [...new Set(ids)].sort()
   if (off.length > TOOLS_OFF_MAX) throw new Error(`routine tick: ${off.length} connections to leave out, over the ${TOOLS_OFF_MAX} a turn takes`)
   return off
 }
 
 /**
- * Before a slot's first submit: the connections of the tools it leaves out go onto its stored submit, once. The row is
- * matched on the text read, so a second pass can't write another list over the one a submit already sent.
+ * The check's tools to read: every brand connection the server can read now (live, not paused, offering a read tool)
+ * whose address earns one of the check's tools other than the store, and that isn't switched off; in the check's
+ * order, then by slug.
  */
-async function pinConnectionsOff(db: D1Database, connect: Pick<ConnectGateway, 'listConnections'>, slotKey: string): Promise<void> {
+export function readToolsOf(listed: readonly Listed[], off: readonly string[]): ReadTool[] {
+  return CHECK_TOOLS.flatMap(t => (t === 'shopify' || off.includes(t) ? [] : listed
+    .filter(c => c.owner === null && c.logo === t && c.state === 'live' && !c.paused && c.tools.some(x => x.mode === 'read' && x.hidden === null))
+    .map(c => ({ name: CHECK_TOOL_NAMES[t], slug: c.slug }))
+    .sort((a, b) => (a.slug < b.slug ? -1 : 1))))
+}
+
+/**
+ * Before a slot's first submit, from one hub list: the connections of the tools it leaves out, and for the store check
+ * the tools it reads, go onto its stored submit, once. The row is matched on the text read, so a second pass can't
+ * write another list over the one a submit already sent.
+ */
+async function pinTools(db: D1Database, connect: Pick<ConnectGateway, 'listConnections'>, slotKey: string, readsTools: boolean): Promise<void> {
   const json = await db.prepare("SELECT submit_json FROM routine_slots WHERE slot_key = ? AND state = 'claimed'").bind(slotKey).first<string>('submit_json')
   if (json === null) return
   const stored = JSON.parse(json) as StoredSubmit
-  if (stored.toolsOff === undefined || stored.toolsOff.length === 0 || stored.connectionsOff !== undefined) return
-  const pinned: StoredSubmit = { ...stored, connectionsOff: await connectionsOfTools(connect, stored.toolsOff, await hashId('rto_', slotKey)) }
+  const off = stored.toolsOff ?? []
+  const offDue = off.length > 0 && stored.connectionsOff === undefined
+  const readDue = readsTools && stored.readTools === undefined
+  if (!offDue && !readDue) return
+  const listed = await listedConnections(connect, await hashId('rto_', slotKey))
+  const pinned: StoredSubmit = { ...stored, ...(offDue ? { connectionsOff: offOf(listed, off) } : {}), ...(readDue ? { readTools: readToolsOf(listed, off) } : {}) }
   await db.prepare("UPDATE routine_slots SET submit_json = ? WHERE slot_key = ? AND state = 'claimed' AND submit_json = ?").bind(JSON.stringify(pinned), slotKey, json).run()
 }
 
 async function workClaimed(db: D1Database, ctx: TickContext, now: number): Promise<{ moved: number; stoppedEarly: boolean }> {
   const keys = (await db.prepare(
     // Closest to expiry first; among equals, the one waiting longest, so a bound can't starve the same rows every pass.
-    `SELECT s.slot_key, s.chat_id, s.local_date, r.name AS r_name,
-        (json_extract(s.submit_json, '$.toolsOff') IS NOT NULL AND json_extract(s.submit_json, '$.connectionsOff') IS NULL) AS unpinned
+    `SELECT s.slot_key, s.chat_id, s.local_date, r.name AS r_name, (r.kind IN (SELECT value FROM json_each(?))) AS reads_tools,
+        ((json_extract(s.submit_json, '$.toolsOff') IS NOT NULL AND json_extract(s.submit_json, '$.connectionsOff') IS NULL)
+          OR (r.kind IN (SELECT value FROM json_each(?)) AND json_extract(s.submit_json, '$.readTools') IS NULL)) AS unpinned
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id
       WHERE s.state = 'claimed' AND s.next_attempt_ms <= ?
       ORDER BY s.deadline_ms ASC, s.next_attempt_ms ASC, s.claimed_at_ms ASC, s.slot_key ASC LIMIT ?`,
-  ).bind(now, SUBMIT_LIMIT + 1).all<ClaimedKey>()).results
+  ).bind(READS_TOOLS, READS_TOOLS, now, SUBMIT_LIMIT + 1).all<ClaimedKey>()).results
   let moved = 0
   for (const k of keys.slice(0, SUBMIT_LIMIT)) {
     try {
@@ -322,9 +359,9 @@ async function failedOnce(db: D1Database, slotKey: string, now: number, err: unk
 
 /**
  * One claimed row. The chat is ensured first, so the last D1 read (the row with its routine and chat) sits right before the synchronous checks and the submit: no write can land between what decides and the run.
- * A slot that leaves tools out asks the hub for their connections only once those checks let it run, so a hub that is
- * down can't turn a late or switched-off slot into a refused one; the row is then read and checked again, since the
- * hub's answer took time and wrote the row.
+ * A slot that leaves tools out, or the store check's, asks the hub for the connections only once those checks let it
+ * run, so a hub that is down can't turn a late or switched-off slot into a refused one; the row is then read and checked
+ * again, since the hub's answer took time and wrote the row.
  * How many rows it moved (0 or 1).
  */
 async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: number): Promise<number> {
@@ -360,7 +397,7 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
   if (closed !== null) return closed
   if (k.unpinned === 1) {
     try {
-      await pinConnectionsOff(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key)
+      await pinTools(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key, k.reads_tools === 1)
     } catch (err) {
       return failedOnce(db, k.slot_key, now, err)
     }

@@ -97,7 +97,12 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
             says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
             out, holds the slot back (three tries, then refused) and never starts the turn with the tools
-            readable; the hub is asked only for a slot that may still run, so one already late, switched off or
+            readable; the same single list, read before every store check slot's first submit whether or not a
+            tool is switched off, pins the tools the check reads besides the store (`readTools`: each brand
+            connection that is live, not paused, offers a read tool and whose address earns a check tool not
+            switched off, by our vendor name and its tools' prefix), and the turn's text names them on a line just
+            before its closing "Now:" line and says to load and read each before the result; a re-submit names the
+            same set; the hub is asked only for a slot that may still run, so one already late, switched off or
             deleted closes as missed or skipped even while the hub is down; the
             run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
             cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
@@ -152,7 +157,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
             refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
             the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
-            server/routines/tools-off.test.ts (the slot's list, the same list across a re-submit, a hub that can't
+            server/routines/tools-off.test.ts (the slot's list, the tools its turn is told to read, the same list across a re-submit, a hub that can't
             answer, a Run now, a team routine, and the BrandAgent's turn and grant carrying it),
             hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
             server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
@@ -177,14 +182,21 @@ Routines: the agent switches a tool off or on for the store check, when an Admin
             setting only, never the settings store; a Member's ask changes nothing and the agent tells them an admin
             is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
             turn or a routine's run, and never for another routine; a switch another Admin made between the read and
-            the write is a conflict and theirs stands; the check goes by the new set from its next slot
+            the write is a conflict and theirs stands; the check goes by the new set from its next slot.
+            `routine_list` gives the built-in check's `tools_off` (the tools it leaves out now, in the check's order,
+            an empty list when it reads every tool) and its line says "leaves out Stripe, Klaviyo"; other routines
+            have no `tools_off`. The demo scripts the same switch: an ask that names the store (or morning) check, a
+            tool and which way ("Stop the store check reading Stripe", "Have the store check read Stripe again")
+            shows the steps `routine_list` and `routine_update`, takes exactly the named tools into or out of the
+            demo's `t:check_off` (the Reads list and Today's receipt follow), and a Member's ask changes nothing
   Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
             a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, a
             repeated name, the input's names, the conflict, the server handing the door on, the door's two calls),
             server/outbox/boundary.test.ts (the real egress deps reach the setting), server/freeze/tools.test.ts
-            (the description, the input and the refusals' words), evals/cases.ts T17
+            (the description, the input and the refusals' words), evals/cases.ts T17; `routine_list`'s `tools_off`:
+            server/mcp/tools/routines/check-tools.test.ts; the demo's switch: src/agent/mock.check-tools.test.ts
   Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
-            no effect until it connects); `routine_list` doesn't say which tools are off; no demo script for it
+            no effect until it connects)
 
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this

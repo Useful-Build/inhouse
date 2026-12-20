@@ -5,10 +5,12 @@
 //  2. a re-submit sends another list (the setting or the hub's list changed since), which the BrandAgent refuses as a
 //     reused key, or the hub is asked again;
 //  3. the hub can't say which connections those are and the turn starts anyway;
-//  4. a brand with nothing switched off, or a team routine, pays a hub call or carries a list;
+//  4. a brand with nothing switched off carries a list to leave out, or a team routine pays a hub call or carries a list;
 //  5. a Run now is made without the list a scheduled slot gets;
 //  6. members' own connections crowd a brand connection out of the list, or a list too long is cut without a word;
-//  7. a slot that is already late, or whose routine is off or gone, waits on the hub before it closes.
+//  7. a slot that is already late, or whose routine is off or gone, waits on the hub before it closes;
+//  8. the check's turn isn't told which connected tools to read (by the vendor and its tools' prefix), names one
+//     switched off, unreadable or a member's own, or a re-submit names another set.
 // The last layer, the hub hiding a connection named in a run's scope, is hub/connections/read.test.ts.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
@@ -185,13 +187,13 @@ describe('the store check with Stripe switched off', () => {
 })
 
 describe('everything else is as it was (failure 4)', () => {
-  it('nothing switched off: no list, no hub call', async () => {
+  it('nothing switched off: no list to leave out; the hub is asked once, for the tools to read', async () => {
     const h = harness()
     const connect = new FakeConnect()
     await storeCheck()
     await tick(h, connect, SIX)
     const [s] = await slotsOf(CHECK)
-    expect([s.state, toolsOffOf(s.submit_json), 'toolsOff' in stored(s.submit_json), connect.asked]).toEqual(['started', [], false, 0])
+    expect([s.state, toolsOffOf(s.submit_json), 'toolsOff' in stored(s.submit_json), 'connectionsOff' in stored(s.submit_json), connect.asked]).toEqual(['started', [], false, false, 1])
     expect('connectionsOff' in h.runs.byChat(s.chat_id)!.submit.input).toBe(false)
   })
 
@@ -204,6 +206,51 @@ describe('everything else is as it was (failure 4)', () => {
     await tick(h, connect, SIX)
     const [s] = await slotsOf(r.id)
     expect([s.state, toolsOffOf(s.submit_json), connect.asked]).toEqual(['started', [], 0])
+  })
+})
+
+describe("the check's turn names the connected tools to read (failure 8)", () => {
+  const line = (tools: string) => `Connected tools to read in this check, besides the store: ${tools}. Before you return the result, load each one's read tools with tool search and read it: a connected tool you never read counts as not read.`
+  const text = (h: Harness, chatId: string) => h.runs.byChat(chatId)!.submit.input.text
+
+  it("names each brand connection the check reads by its vendor and tools' prefix, before the closing Now line; never a member's own or an unknown tool", async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    await storeCheck()
+    await tick(h, connect, SIX)
+    const [s] = await slotsOf(CHECK)
+    expect(stored(s.submit_json).readTools).toEqual([{ name: 'Stripe', slug: 'payments' }, { name: 'Klaviyo', slug: 'email' }])
+    const sentText = text(h, s.chat_id)
+    expect(sentText).toBe(`${s.prompt_text.slice(0, s.prompt_text.lastIndexOf('\n\nNow: '))}\n\n${line('Stripe (tools named `payments_*`); Klaviyo (tools named `email_*`)')}${s.prompt_text.slice(s.prompt_text.lastIndexOf('\n\nNow: '))}`)
+    expect(sentText.split('\n').at(-1)).toMatch(/^Now: /)
+  })
+
+  it('names neither a switched-off tool nor one it cannot read now (paused, signed out, no read tool); with none left, no line', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    const paused = { ...connection('email', 'https://mcp.klaviyo.com/mcp'), paused: true }
+    const signedOut = { ...connection('helpdesk', 'https://mcp.gorgias.com/mcp'), state: 'sign_in_again' }
+    connect.answer = () => ({ ok: true, value: [connection('payments', STRIPE), paused, signedOut] })
+    await storeCheck()
+    await setSetting(CHECK_OFF_SETTING, 'stripe')
+    await tick(h, connect, SIX)
+    const [s] = await slotsOf(CHECK)
+    expect([stored(s.submit_json).readTools, connect.asked]).toEqual([[], 1])
+    expect(text(h, s.chat_id)).toBe(s.prompt_text)
+  })
+
+  it('a re-submit names the same tools whatever the hub says since, and never asks it again', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    await storeCheck()
+    h.runs.refuse = () => ({ refused: { code: 'rate_limited' } })
+    await tick(h, connect, SIX)
+    connect.answer = () => ({ ok: true, value: [] })
+    h.runs.refuse = undefined
+    await tick(h, connect, SIX + RETRY_MS)
+    const [s] = await slotsOf(CHECK)
+    expect([s.state, stored(s.submit_json).readTools, connect.asked]).toEqual(['started', [{ name: 'Stripe', slug: 'payments' }, { name: 'Klaviyo', slug: 'email' }], 1])
+    expect(text(h, s.chat_id)).toContain(line('Stripe (tools named `payments_*`); Klaviyo (tools named `email_*`)'))
   })
 })
 

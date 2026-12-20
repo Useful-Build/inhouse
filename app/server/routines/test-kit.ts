@@ -161,7 +161,8 @@ export function harness(): Harness {
   const status = new Map<string, ChatStatus>()
   const changed: string[][] = []
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
-    nowMs: now, env: { DB: d1 } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
+    // The hub lists no connections: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
+    nowMs: now, env: { DB: d1, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
     agent: { changed: lists => { changed.push([...lists]) } },
   })
