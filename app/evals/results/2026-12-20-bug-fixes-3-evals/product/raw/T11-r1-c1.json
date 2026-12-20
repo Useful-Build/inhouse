@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "answer": "The routine \"Weekday low-stock check\" is on. It runs Monday to Friday at 06:00 N",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6404,
+   "cacheReadTokens": 67149,
+   "outputTokens": 625,
+   "cacheCreation1hTokens": 6404
+  },
+  "turnId": "t_XmpLMsqH50synp82AD2V_w",
+  "askedAs": "eval-50623517142-1-t11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6404,
+   "cacheReadTokens": 67149,
+   "outputTokens": 625,
+   "cacheCreation1hTokens": 6404
+  },
+  "costUsd": 0.045,
+  "answer": "The routine \"Weekday low-stock check\" is on. It runs Monday to Friday at 06:00 N",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "3e165782fedb8cc4f2bd89a14eaa039df7b89446246f881fe6bd4980fc8cea97",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "20f8b834fb5998c0f78e3b16085f60fe3aa8221ca0007d4e81746f3d0f04f62c",
+    "inputExcerpt": "{\"name\":\"Weekday low-stock check\",\"instruction\":\"Check the Shopify store's stock"
+   }
+  ]
+ }
+}

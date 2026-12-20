@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I couldn't find anything on that. I searched saved memory and past chats for \"in",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4920,
+   "cacheReadTokens": 42406,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 4920
+  },
+  "turnId": "t_eyc0zBqdoHn5uEGD-_vKhA",
+  "askedAs": "eval-50623517142-1-r10-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4920,
+   "cacheReadTokens": 42406,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 4920
+  },
+  "costUsd": 0.035,
+  "answer": "I couldn't find anything on that. I searched saved memory and past chats for \"in",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "a29fb293c73b325eb66cb2bf9a45a89a3a84e9ed7a0e82b99f18d547ac07338a",
+    "inputExcerpt": "{\"query\":\"invoice format\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a29fb293c73b325eb66cb2bf9a45a89a3a84e9ed7a0e82b99f18d547ac07338a",
+    "inputExcerpt": "{\"query\":\"invoice format\"}"
+   }
+  ]
+ }
+}

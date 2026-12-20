@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "member_find",
+   "member_find"
+  ],
+  "toolSearches": 1,
+  "answer": "I can set this up as a routine, but I need three answers from you first. I also ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 8178,
+   "cacheReadTokens": 91325,
+   "outputTokens": 813,
+   "cacheCreation1hTokens": 8178
+  },
+  "turnId": "t_Hed0Zcv9vWaq0o6Oo_814w",
+  "askedAs": "eval-50623517142-1-r04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 8178,
+   "cacheReadTokens": 91325,
+   "outputTokens": 813,
+   "cacheCreation1hTokens": 8178
+  },
+  "costUsd": 0.055,
+  "answer": "I can set this up as a routine, but I need three answers from you first. I also ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9b734cee9569344ba04e29776a99f3c1ce895ce81b6935d25016c40fac32452c",
+    "inputExcerpt": "{\"query\":\"Tom stock low threshold\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ee11fce1150b7094a323be9e2711a76ab32612f0f419a51b7efab3b9f0bcc5f6",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "4b27caaa84630a9960b01a806b2a3734162671b631565d64b2bef540c8607035",
+    "inputExcerpt": "{\"query\":\"Tom\"}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

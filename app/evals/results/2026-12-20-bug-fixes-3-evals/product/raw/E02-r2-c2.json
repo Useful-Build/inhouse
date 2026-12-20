@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 2,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't tell. I have no access to your calendar. The only connected app is Shopi",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4589,
+   "cacheReadTokens": 18895,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 4589
+  },
+  "turnId": "t_M39K3JIgufb2zu-Tx-RlcA",
+  "askedAs": "eval-50623517142-1-e02-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 4589,
+   "cacheReadTokens": 18895,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 4589
+  },
+  "costUsd": 0.025,
+  "answer": "I can't tell. I have no access to your calendar. The only connected app is Shopi",
+  "toolCalls": []
+ }
+}

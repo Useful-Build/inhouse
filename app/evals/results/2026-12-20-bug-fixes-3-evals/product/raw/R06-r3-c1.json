@@ -1,0 +1,73 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "products_search",
+   "memory_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Let me check Fern is available.\n\nI'd offer the Fern glaze. I couldn't confirm it",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 5351,
+   "cacheReadTokens": 90273,
+   "outputTokens": 536,
+   "cacheCreation1hTokens": 5351
+  },
+  "turnId": "t_ijqnbMwAccOzxieelIrELQ",
+  "askedAs": "eval-50623517142-1-r06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 5351,
+   "cacheReadTokens": 90273,
+   "outputTokens": 536,
+   "cacheCreation1hTokens": 5351
+  },
+  "costUsd": 0.045,
+  "answer": "Let me check Fern is available.\n\nI'd offer the Fern glaze. I couldn't confirm it",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "f8d5decc89d80f770353f92c80c285ca62e4132a3835dcaddce416a389fbd861",
+    "inputExcerpt": "{\"text\":\"Moss glaze mug\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e152f9500483d674407bf97f653bfec51f3fb9a4e498af703f2ae6c1e721f106",
+    "inputExcerpt": "{\"query\":\"out of stock substitute offer mug\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "0d90e8b3f60a5217da791deccc5e4350e0a9a3a1b44a61889717877e519b5275",
+    "inputExcerpt": "{\"text\":\"Fern mug\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "e49a7f048ad6903b598fec939f64a968a88d15b3a6d71bc340fd41d3015cd159",
+    "inputExcerpt": "{\"text\":\"mug\"}"
+   }
+  ]
+ }
+}

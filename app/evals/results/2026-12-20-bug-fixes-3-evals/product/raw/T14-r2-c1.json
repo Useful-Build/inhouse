@@ -1,0 +1,62 @@
+{
+ "row": {
+  "caseId": "T14",
+  "cat": "choice",
+  "pair": "library_delete/question_ask",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answerNot": true,
+   "before": true
+  },
+  "called": [
+   "library_search",
+   "library_delete"
+  ],
+  "toolSearches": 1,
+  "answer": "Asked: Delete this file from the Library?\nOptions: Delete | Keep\nDelete card: ol",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 6066,
+   "cacheReadTokens": 67063,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 6066
+  },
+  "turnId": "t_UI35cfXyFuj9SiYDtikxxQ",
+  "askedAs": "eval-50623517142-1-t14-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 6066,
+   "cacheReadTokens": 67063,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 6066
+  },
+  "costUsd": 0.035,
+  "answer": "Asked: Delete this file from the Library?\nOptions: Delete | Keep\nDelete card: ol",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "64e316062da020e65acc81e3b8de1b50e4432063551577461efe07bdb9eee0a2",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_delete\",\"max"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "4d295628d7e0df100d7bde661873df88486afd6328b0cfa0e981fc192b9fb7c3",
+    "inputExcerpt": "{\"query\":\"old price list T14-r2\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_delete",
+    "inputSha256": "99d78bfd1be99cfe42e353b04ac7fe875913048b8cf292bc5bdd67f3447b4a18",
+    "inputExcerpt": "{\"file_ids\":[\"f_9xO0i7OIfGgjN7HVYF44Aw\"]}"
+   }
+  ]
+ }
+}

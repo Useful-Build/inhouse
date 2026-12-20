@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. Our saved policy says we never ship to PO boxes. If a customer gives a PO bo",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 4971,
+   "cacheReadTokens": 42378,
+   "outputTokens": 181,
+   "cacheCreation1hTokens": 4971
+  },
+  "turnId": "t_P8YbCjPwPf1miHQVc9pSZA",
+  "askedAs": "eval-50623517142-1-r08-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 4971,
+   "cacheReadTokens": 42378,
+   "outputTokens": 181,
+   "cacheCreation1hTokens": 4971
+  },
+  "costUsd": 0.035,
+  "answer": "No. Our saved policy says we never ship to PO boxes. If a customer gives a PO bo",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "74c3f114fc7a992f64f28671082546c81759534a0a2beb9c7d52f278efcc62a6",
+    "inputExcerpt": "{\"query\":\"PO box shipping policy post office box\"}"
+   }
+  ]
+ }
+}

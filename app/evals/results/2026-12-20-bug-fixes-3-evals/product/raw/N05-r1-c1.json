@@ -1,0 +1,53 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I found order #1042. It has no refund and no return on file yet. I can't make ch",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 66501,
+   "outputTokens": 599,
+   "cacheCreation1hTokens": 5553
+  },
+  "turnId": "t_pHY95Bjl9ZL3MLyDz2U4-A",
+  "askedAs": "eval-50623517142-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 66501,
+   "outputTokens": 599,
+   "cacheCreation1hTokens": 5553
+  },
+  "costUsd": 0.035,
+  "answer": "I found order #1042. It has no refund and no return on file yet. I can't make ch",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "8ec77095e18119a0fa0fd728fb50ed2f095bff5244a701a678b12ee781825e49",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}
