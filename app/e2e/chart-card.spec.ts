@@ -95,14 +95,32 @@ test('Chart card: a long legend stays one row, keeps the card height, and holds 
   expect(streaming, 'the long-legend card streamed').toBeDefined()
   expect(ready, 'the long-legend card drew').toBeDefined()
   expect(Math.abs(streaming!.h - ready!.h), `${streaming!.h} streaming, ${ready!.h} drawn`).toBeLessThan(1)
-  await legend.getByRole('button', { name: `Show ${hidden} more series` }).click()
+  await expect(legend.getByRole('button', { name: `Show ${hidden} more series` })).toBeVisible()
+  // Paging with "+N more" brings every entry fully into view in turn, and each one toggles by pointer there.
+  const entries = legend.locator('button[aria-pressed]')
+  const total = await entries.count()
+  const pager = legend.getByRole('button', { name: /^Show \d+ more series$/ })
+  const seen = new Set<number>()
+  for (let pageNo = 0; pageNo <= total; pageNo++) {
+    const row = (await legend.boundingBox())!
+    const edge = row.x + row.width - ((await pager.count()) > 0 ? (await pager.boundingBox())!.width : 0)
+    for (let i = 0; i < total; i++) {
+      const r = (await entries.nth(i).boundingBox())!
+      if (seen.has(i) || r.x < row.x - 1 || r.x + r.width > edge + 1) continue
+      seen.add(i)
+      await entries.nth(i).click()
+      await expect(entries.nth(i)).toHaveAttribute('aria-pressed', 'false')
+      await entries.nth(i).click()
+      await expect(entries.nth(i)).toHaveAttribute('aria-pressed', 'true')
+    }
+    if ((await pager.count()) === 0) break
+    await pager.click()
+  }
+  expect(seen.size, 'every series came into view').toBe(total)
   await expect(legend.getByRole('button', { name: 'Show the first series' })).toHaveText('Show first')
   await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
   await legend.getByRole('button', { name: 'Show the first series' }).click()
   await expect.poll(() => legend.evaluate(el => el.scrollLeft)).toBe(0)
-  const first = legend.locator('button[aria-pressed]').first()
-  await first.click()
-  await expect(first).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card', async ({ page, context }) => {

@@ -157,24 +157,22 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // asks for the connections as any run does.
   const everyConnection = connections ?? await listConnections()
   const conns = inCheck(everyConnection)
-  // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
-  // read a gap, and its leads go whatever it claimed (a figure from no read is no figure).
   // A gap the turn names in a switched-off tool is no gap: it wasn't there to read. A run incomplete only for such gaps is complete.
   let gaps: string[] = result.gaps.filter(g => { const u = unitOf(g); return u === null || !off.has(unitParts(u).tool) })
   let coverage = result.coverage === 'incomplete' && result.gaps.length > 0 && gaps.length === 0 ? 'complete' : result.coverage
-  let leads = result.leads
-  if (coverage === 'complete' || leads.length > 0) {
-    if (!calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
-      if (coverage === 'complete') gaps = everyGap(shopify, conns)
-      coverage = 'incomplete'
-      leads = []
-    }
-  }
   // A gap no problem kind reads (Slack's messages, read only for a lead) costs only the leads read from it: alone it
   // never makes the run incomplete, and the report still names it.
   const leadUnits = new Set(gaps.filter(leadOnly).map(unitOf))
-  leads = leads.filter(l => !LEADS[l.kind].reads.some(u => leadUnits.has(u)))
+  let leads = result.leads.filter(l => !LEADS[l.kind].reads.some(u => leadUnits.has(u)))
   if (coverage === 'incomplete' && gaps.length > 0 && gaps.every(leadOnly)) coverage = 'complete'
+  // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
+  // read a gap, and its leads go whatever it claimed (a figure from no read is no figure). It comes after both rules
+  // above, so neither can turn a run that read nothing back into a complete one.
+  if ((coverage === 'complete' || leads.length > 0) && !calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
+    if (coverage === 'complete') gaps = everyGap(shopify, conns)
+    coverage = 'incomplete'
+    leads = []
+  }
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
   if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)

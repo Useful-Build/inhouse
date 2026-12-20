@@ -216,6 +216,13 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     expect(JSON.parse((await db.prepare('SELECT leads_json FROM today_picks').first<string>('leads_json'))!)).toEqual([])
     expect(await db.prepare('SELECT template FROM activity_lines').all()).toMatchObject({ results: [{ template: 'morning_check_ran' }] })
   })
+
+  it('a turn that read nothing stays incomplete even when its only named gap is one a lead reads', async () => {
+    const slack = connection('chat', 'https://mcp.slack.com/mcp')
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
+    await deliver(s, result([], { coverage: 'incomplete', gaps: ['slack:messages'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, hubTool('chat_list_things', 'mcp:chat')]), listing([slack]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', result_text: "found 0 things; couldn't read orders, products, inventory, refunds, returns" })
+  })
 })
 
 describe("the size of the turn's result", () => {

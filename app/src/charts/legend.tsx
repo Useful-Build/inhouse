@@ -1,8 +1,8 @@
 // The legend over a chart with two or more series: each entry turns its series off and on. The swatch keeps the series'
 // own colour whether it's on or off, so no other series changes colour when one goes. The last series showing can't be
 // turned off (an empty plot says nothing). The row never wraps: entries that don't fit wait past the right edge and a
-// "+N more" button scrolls the row to them, so a narrow card or long names keep the card's height and the streaming
-// placeholder's.
+// "+N more" button pages the row on, a width at a time, until the last shows and it offers the first again, so a narrow
+// card or long names keep the card's height and the streaming placeholder's, and every entry is in reach.
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { legendFit } from './geometry'
@@ -16,10 +16,14 @@ const ENTRY = 'flex max-w-full flex-none items-center gap-1.5 rounded-md px-1.5 
 export function Legend({ entries, hidden, onToggle }: { entries: LegendEntry[]; hidden: ReadonlySet<string>; onToggle: (name: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const width = useElementWidth(box)
-  const [atEnd, setAtEnd] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
+  // How many entries wait past the right edge since the row last moved; null until it has (the fit's count then).
+  const [past, setPast] = useState<number | null>(null)
   const shown = entries.filter(e => !hidden.has(e.name)).length
   const count = legendFit(entries, width)
-  const rest = entries.length - count
+  const overflow = entries.length - count
+  const rest = past ?? overflow
+  const atEnd = past === 0
   const button = (e: LegendEntry) => {
     const off = hidden.has(e.name)
     const last = !off && shown === 1
@@ -37,19 +41,29 @@ export function Legend({ entries, hidden, onToggle }: { entries: LegendEntry[]; 
       </button>
     )
   }
-  const scrollToEnd = (end: boolean) => {
+  /** The entries the "more" button covers or that sit past the edge, as the row stands now. */
+  const pastEdge = (el: HTMLElement) => {
+    const edge = el.getBoundingClientRect().right - (more.current?.offsetWidth ?? 0)
+    return [...el.querySelectorAll<HTMLElement>('button[aria-pressed]')].filter(b => b.getBoundingClientRect().right > edge + 1)
+  }
+  // Each page starts at the first entry that didn't fit, so no entry is cut at both edges.
+  const page = () => {
     const el = box.current
     if (!el) return
-    el.scrollLeft = end ? el.scrollWidth : 0
-    setAtEnd(end)
+    // Back at the start the fit's count holds again.
+    if (atEnd) { el.scrollLeft = 0; setPast(null); return }
+    const next = pastEdge(el)[0]
+    if (next) el.scrollLeft += next.getBoundingClientRect().left - el.getBoundingClientRect().left
+    setPast(pastEdge(el).length)
   }
   return (
-    <div ref={box} data-chart-legend onScroll={e => setAtEnd(e.currentTarget.scrollLeft > 0)}
+    // Tabbing to an entry past the edge scrolls the row too, so the count follows any move.
+    <div ref={box} data-chart-legend onScroll={e => setPast(pastEdge(e.currentTarget).length)}
       className="flex h-7 flex-nowrap items-center gap-x-1 overflow-hidden pb-1 text-xs text-foreground-2">
       {entries.map(button)}
-      {rest > 0 && (
-        <button type="button" aria-label={atEnd ? 'Show the first series' : `Show ${rest} more series`}
-          onClick={() => scrollToEnd(!atEnd)}
+      {overflow > 0 && (
+        <button ref={more} type="button" aria-label={atEnd ? 'Show the first series' : `Show ${rest} more series`}
+          onClick={page}
           className={cn(ENTRY, 'sticky right-0 bg-card text-foreground-2 hover:bg-accent')}>
           {atEnd ? 'Show first' : `+${rest} more`}
         </button>
