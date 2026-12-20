@@ -100,11 +100,13 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // The connections as the run's acting member: someone else's personal connection is never listed.
       const acting = parsedScope.data.actingMemberId
       const off = offOf(parsedScope.data)
-      const connections = connectionReads(await connectionDeps(this.env), acting, off)
+      let short = false
+      const connections = connectionReads(await connectionDeps(this.env), acting, off, undefined, () => { short = true })
       const deps = { ...(await readyGatewayDeps(this.env)), connections, off }
       const value = await listReadyTools(deps, name === undefined ? { scope } : { name, scope })
+      if (name === undefined) return { ok: true, value, ...(short ? { partial: true as const } : {}) }
       // The per-call check found nothing: why, when the name is a connection's read tool the hub can speak of.
-      if (name === undefined || value.length > 0 || deps.registry.tools.has(name)) return { ok: true, value }
+      if (value.length > 0 || deps.registry.tools.has(name)) return { ok: true, value }
       const notListed = await connections.whyNotListed(name)
       return { ok: true, value, ...(notListed ? { notListed } : {}) }
     }, scope)

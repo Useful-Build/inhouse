@@ -8,3 +8,9 @@
  */
 export const LIST_CUT_DESCRIPTION =
   "Only this tool's name is listed: this brand's connected tools are too large to list in full together, so its description and input schema were left out. Switching off tools or connections that aren't needed makes room."
+
+/**
+ * The `_meta` key on a `tools/list` answer the egress marks short: the hub left a connection out of the list for now
+ * (it couldn't read it in time). The runner keeps no stamp shortcut on such a list (runner/src/server/kept-tools.ts).
+ */
+export const PARTIAL_LIST_META = 'inhouse/partial'

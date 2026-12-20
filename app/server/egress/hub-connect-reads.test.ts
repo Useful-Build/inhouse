@@ -2,10 +2,13 @@
 // ReadGateway. Ways it can fail, written first:
 //  1. a reconnect that reads no list (the hub failed, or no store is set up) leaves the list from before it, so the
 //     turn's later lists answer what the hub listed before the reconnect;
-//  2. one very large list, or many large ones, grow the isolate's heap past a fixed bound.
+//  2. one very large list, or many large ones, grow the isolate's heap past a fixed bound;
+//  3. a list the hub says is short (a connection it couldn't read in time) is kept, so the turn's later lists and the
+//     runner's baseline go without that connection's tools.
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import { CONNECT_READ_MAX_BYTES, CONNECT_READS_KEEP_MAX, CONNECT_READS_MAX_BYTES, HUB_TURN_CACHE_MS, HubTurnCache, handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
 
@@ -45,6 +48,36 @@ describe('a reconnect that reads no list', () => {
     expect(await listed()).toEqual(['orders_search'])
     expect(logs.at(-1)).toMatchObject({ method: 'tools/list', connect_hit: false })
     expect(reads).toBe(3)
+  })
+})
+
+describe('a list the hub says is short', () => {
+  it('is never kept: the turn\'s next list reads the hub again, a short answer carries the mark, and a whole one is kept', async () => {
+    const logs: HubEgressLog[] = []
+    let answer: Record<string, unknown> = { ok: true, value: [tool('orders_search')], partial: true }
+    let reads = 0
+    const deps: HubRouteDeps = {
+      hub: { listTools: async () => (reads++, answer as never), callTool: async () => ({ ok: true, value: { data: null } }) },
+      now: () => 1_800_000_000_000, requestId: () => 'req-1', log: e => void logs.push(e), turnCache: new HubTurnCache(),
+    }
+    const send = async (body: unknown) => handleHub(rpc(body), GRANT, deps)
+    const list = async () => ((await (await send(LIST)).json()) as { result: { tools: { name: string }[]; _meta?: Record<string, unknown> } }).result
+    expect((await send(INIT)).status).toBe(200)
+    expect(logs.at(-1)).toMatchObject({ method: 'initialize', list_partial: true })
+    expect(logs.at(-1)).not.toHaveProperty('connect_kept')
+    // Still short: read again, and marked for the runner.
+    expect(await list()).toEqual({ tools: [expect.objectContaining({ name: 'orders_search' })], _meta: { [PARTIAL_LIST_META]: true } })
+    expect(logs.at(-1)).toMatchObject({ method: 'tools/list', connect_hit: false, list_partial: true })
+    expect(reads).toBe(2)
+    // The connection answers again: the list is whole, unmarked, and a reconnect keeps it for the turn.
+    answer = { ok: true, value: [tool('orders_search'), tool('klaviyo_profiles_get')] }
+    expect(await list()).toEqual({ tools: [expect.objectContaining({ name: 'orders_search' }), expect.objectContaining({ name: 'klaviyo_profiles_get' })] })
+    expect(logs.at(-1)).not.toHaveProperty('list_partial')
+    expect((await send(INIT)).status).toBe(200)
+    expect(logs.at(-1)).toMatchObject({ method: 'initialize', connect_kept: true })
+    expect((await list()).tools).toHaveLength(2)
+    expect(logs.at(-1)).toMatchObject({ method: 'tools/list', connect_hit: true })
+    expect(reads).toBe(4)
   })
 })
 
