@@ -10,13 +10,30 @@ const RAW = /`|\*\*|^#{1,4} |^-{3,}$|<\/?[a-z_]+>|[❌✅]/m;
 // in for every tool page and chat.
 const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["library", "All files"],
   ["routines", "Routines"], ["skills", "Skills"], ["tools", "Tools"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"]];
+// Aside may be zoomed (110% on the house Mac), so setViewportSize sizes the window and the page's CSS viewport is the
+// zoom factor smaller. Size the window by that factor until innerWidth is the width this pass names.
+async function fitWidth(width, height) {
+  let w = width, h = height;
+  await pg.setViewportSize({ width: w, height: h });
+  for (let i = 0; i < 12; i++) {
+    const got = await pg.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+    if (got.w === width) return;
+    if (i === 0) {
+      const k = width / got.w;
+      w = Math.round(w * k);
+      h = Math.round(h * k);
+    } else w += width - got.w;
+    await pg.setViewportSize({ width: w, height: h });
+  }
+}
 
 for (const [width, height] of [[1440, 900], [1100, 800]]) {
-  await pg.setViewportSize({ width, height });
+  await fitWidth(width, height);
   for (const [hash, title] of SCREENS) {
     await qa.step(`${title ?? "Today"} at ${width}`, async () => {
       await pg.goto(`__TARGET__/#/${hash}`);
       await qa.waitFor(pg.getByRole("heading", { level: 1, ...(title ? { name: title, exact: true } : {}) }).first(), `${title ?? "Today"} renders`, { timeout: 10000 });
+      await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
       await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await main.innerText()));
       await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     });
@@ -26,6 +43,7 @@ for (const [width, height] of [[1440, 900], [1100, 800]]) {
     await qa.click(chat, "The first recent chat");
     const log = pg.getByRole("log", { name: "Conversation" });
     await qa.waitFor(log, "The chat", { timeout: 10000 });
+    await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
     await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await log.innerText()));
     await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await qa.check("See all sits with the recent chats", async () => await pg.getByRole("button", { name: "See all" }).isVisible());
