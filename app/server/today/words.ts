@@ -2,7 +2,6 @@
 // has no column for the run's gaps, and a result with no items has no row to hold them, so the summary carries them in
 // words from a closed list; the reader parses only those words (never a model's text: no model word reaches the summary).
 // A Shopify gap reads as its bare area and a Shopify-only run names no tools, so those summaries read as they always did.
-import { ITEMS_MAX } from '../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, GAPS, gapOf, gapWords, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
 
@@ -27,20 +26,19 @@ export function toolsOfSummary(text: string | null): CheckTool[] {
   return CHECK_TOOLS.filter(t => named.includes(CHECK_TOOL_NAMES[t]))
 }
 
-/**
- * `found 3 things; couldn't read refunds, returns` (another tool's gap as `Stripe disputes`), or `found more than 15
- * things; showing 15` for an overflow.
- */
-export function incompleteSummary(items: number, gaps: readonly string[]): string {
-  const tooMany = gaps.includes('too_many')
+/** `found 3 things`, or `found 18 things; showing 15` when the run has cards for fewer kinds than it found (the cap). */
+export const foundWords = (found: number, shown: number = found): string => (shown < found ? `${thingsWords(found)}; showing ${shown}` : thingsWords(found))
+
+/** `found 3 things; couldn't read refunds, returns` (another tool's gap as `Stripe disputes`), with `foundWords`' count. */
+export function incompleteSummary(found: number, gaps: readonly string[], shown: number = found): string {
   const areas = STORED_GAPS.filter(a => gaps.includes(a))
-  return [
-    tooMany ? `found more than ${ITEMS_MAX} things; showing ${ITEMS_MAX}` : thingsWords(items),
-    ...(areas.length > 0 ? [`couldn't read ${areas.map(gapWords).join(', ')}`] : []),
-  ].join('; ')
+  return [foundWords(found, shown), ...(areas.length > 0 ? [`couldn't read ${areas.map(gapWords).join(', ')}`] : [])].join('; ')
 }
 
-/** The gaps (in their stored form) and the overflow an `incompleteSummary` names, whatever cap it was written under. */
+/**
+ * The gaps (in their stored form) an `incompleteSummary` names, and whether it is an older run's overflow (`found more
+ * than 15 things; showing 15`, whatever cap it was written under). A run now names its count instead and is no overflow.
+ */
 export function gapsOfSummary(text: string | null): { areas: StoredGap[]; tooMany: boolean } {
   const t = text ?? ''
   const read = /couldn't read ([A-Za-z, ]+)/.exec(t)?.[1] ?? ''

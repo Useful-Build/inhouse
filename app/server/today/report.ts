@@ -2,8 +2,8 @@
 // older run (ended before its report was kept), a running one and a lost one get when they are read. Pure.
 import { checkReport } from '../../shared/check-report.ts'
 import type { CheckReportCard } from '../../shared/check-report.ts'
-import { CHECK_TOOLS, CHECK_TOOL_NAMES, TOO_MANY, gapWords, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
-import type { CheckTool } from '../../shared/contract/today-kinds.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, PROBLEM_KINDS, gapWords, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { leadQuestion } from '../../shared/picks.ts'
 import type { SlotRow } from '../routines/rows.ts'
@@ -20,6 +20,8 @@ const toolNames = (tools: readonly CheckTool[]): string[] => tools.map(t => CHEC
 /** The report of a run that gave a valid result, from what it stored. */
 export function resultReport(r: {
   cards: readonly CheckReportCard[]
+  /** The kinds it also found past the cap, with no card of their own from this run. */
+  more: readonly ProblemKey[]
   /** The tools the run checked; one it couldn't read at all (`skipped`) is named there instead. */
   checked: readonly CheckTool[]
   /** The gaps the run named (stored form) and the tools it couldn't read at all. */
@@ -32,9 +34,9 @@ export function resultReport(r: {
 }): string {
   const skippedTools = new Set(r.skipped.map(s => s.tool))
   // A gap of a tool that went wholly unread is named by its tool, once.
-  const partial = [...new Set(r.gaps.filter(g => g !== TOO_MANY).filter(g => { const u = unitOf(g); return u === null || !skippedTools.has(unitParts(u).tool) }).map(gapWords))]
+  const partial = [...new Set(r.gaps.filter(g => { const u = unitOf(g); return u === null || !skippedTools.has(unitParts(u).tool) }).map(gapWords))]
   return checkReport({
-    state: 'result', cards: r.cards, tooMany: r.gaps.includes(TOO_MANY), checked: toolNames(r.checked.filter(t => !skippedTools.has(t))), unread: partial,
+    state: 'result', cards: r.cards, more: r.more.map(k => PROBLEM_KINDS[k].label), checked: toolNames(r.checked.filter(t => !skippedTools.has(t))), unread: partial,
     skipped: r.skipped.map(s => ({ name: CHECK_TOOL_NAMES[s.tool], note: SKIP_NOTES[s.reason] })),
     off: toolNames(r.off ?? []), leads: r.leads.map(l => ({ question: leadQuestion(l.kind, l.value), fact: l.fact })), overtaken: r.overtaken,
   })

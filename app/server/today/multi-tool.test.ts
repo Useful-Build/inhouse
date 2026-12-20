@@ -6,11 +6,14 @@
 //  4. a complete run that couldn't read a tool clears that tool's earlier card, or keeps a card a tool it read resolved;
 //  5. a stopped run's step and what it read before are lost, or a card can't open the run that found it;
 //  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure);
-//  7. the running check lists only the store's sources while other tools are connected.
+//  7. the running check lists only the store's sources while other tools are connected;
+//  8. a run that finds more kinds than Today shows ends as a failure (the routine-failed line, bell and alert, an amber
+//     line on Today), drops a red card for an amber one, or clears the earlier card of a kind it cut though it holds.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
-import { TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
+import type { ProblemKey } from '../../shared/contract/today.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES } from '../../shared/protocol/index.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -392,5 +395,34 @@ describe('the running check (failure 7)', () => {
     // A hub that can't answer leaves the store's sources, and Today still answers.
     const down = { tools: { listTools: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'x' } }) }, connections: listing([]) } as never
     expect((await read(todayStore({ db, hub: down }))).progress?.sources.map(s => s.tool)).toEqual(['shopify', 'shopify', 'shopify', 'shopify'])
+  })
+})
+
+describe('a run past the cap (failure 8)', () => {
+  it('is no failure: Today keeps 15 cards, red first, the run reads "found N things", nothing rings as failed, and an earlier card of a cut kind stays', async () => {
+    // Shopify and four more tools, each read: enough kinds to pass the cap.
+    const others = ['stripe', 'klaviyo', 'gorgias', 'shipbob'] as const
+    const hub = hubWith([ORDERS, ...others.map(t => hubTool(`${t}_read`, t))])
+    const calls = ['orders_search', ...others.map(t => `${t}_read`)]
+    const kinds = KIND_KEYS.filter(k => PROBLEM_KINDS[k].tools.every(t => t === 'shopify' || (others as readonly string[]).includes(t)))
+    expect(kinds.length).toBeGreaterThan(ITEMS_MAX + 1)
+    // An amber-only kind given last among the items: the cut takes it. The kinds after the items come as `more`.
+    const amber = kinds.find(k => PROBLEM_KINDS[k].sevs.length === 1 && PROBLEM_KINDS[k].sevs[0] === '#b97a14')!
+    const rest = kinds.filter(k => k !== amber)
+    const card = (k: ProblemKey, sev: string) => item(k, PROBLEM_KINDS[k].area, sev)
+    const morning = await addSlot(at('2026-06-01T12:00:00Z'), calls)
+    await deliver(morning, result([card(amber, '#b97a14')]), at('2026-06-01T12:03:00Z'), hub, listing([]))
+    const later = await addSlot(at('2026-06-01T14:00:00Z'), calls)
+    const given = [...rest.slice(0, ITEMS_MAX), amber].map(k => card(k, PROBLEM_KINDS[k].sevs.at(-1)!))
+    await deliver(later, result(given, { more: rest.slice(ITEMS_MAX) }), at('2026-06-01T14:03:00Z'), hub, listing([]))
+    expect(await slotRow(later.key)).toMatchObject({ failure: null, result_text: `found ${kinds.length} things; showing ${ITEMS_MAX}; checked Shopify, Stripe, Klaviyo, Gorgias, ShipBob (fixed: 1 over the cap)` })
+    const lines = (await db.prepare("SELECT template, fields_json FROM activity_lines WHERE source = 'routine-slot' AND source_key = ?").bind(later.key).all<{ template: string; fields_json: string }>()).results
+    expect(lines).toEqual([{ template: 'morning_check_ran', fields_json: JSON.stringify({ items: kinds.length }) }])
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'routine_failed'").first<number>('n')).toBe(0)
+    // The later run's 15 cards, every red one among them, and the earlier card of the cut kind: no status card.
+    expect((await read()).items.map(p => p.title).sort()).toEqual([...rest.slice(0, ITEMS_MAX), amber].map(k => `Title of ${k}`).sort())
+    const report = await reportText(later.key)
+    expect(report).toContain(`found ${kinds.length} things. Today shows the ${ITEMS_MAX} most urgent.`)
+    expect(report).toContain(['Also found, without a card from this check:', ...[amber, ...rest.slice(ITEMS_MAX)].map(k => `- ${PROBLEM_KINDS[k].label}`)].join('\n'))
   })
 })

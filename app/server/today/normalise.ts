@@ -2,7 +2,7 @@
 // schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`. Leads
 // are never fatal: a bad one is dropped and counted, and a result with no list of them has none. Gaps come out in their
 // stored form (shared/contract/today-kinds.ts `gapOf`), each once.
-import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS, TOO_MANY } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
 import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
@@ -11,11 +11,11 @@ import { LEADS, leadValueOf } from '../../shared/picks.ts'
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */
   truncated: number
-  /** `found` rows that aren't a pair, and `found` and `sources` past their maxima. */
+  /** `found` rows that aren't a pair, `found` and `sources` past their maxima, and `more` entries that name no kind or repeat one. */
   dropped: number
   /** Items whose `key` repeated an earlier item's. */
   deduped: number
-  /** Items cut for coming past the cap: amber ones before any red one. */
+  /** Items cut for coming past the cap (amber ones before any red one): their kinds join `more`. */
   overflow: number
   /** Costs nulled for a currency other than the brand's (the item stays). */
   costsRemoved: number
@@ -52,7 +52,7 @@ export function kindOf(key: string): ProblemKey | null {
 export type { StoredGap }
 
 export type Checked =
-  | { ok: { result: Omit<MorningCheckResult, 'gaps'> & { gaps: (StoredGap | typeof TOO_MANY)[] }; counts: Normalised } }
+  | { ok: { result: Omit<MorningCheckResult, 'gaps' | 'more'> & { gaps: StoredGap[]; more: ProblemKey[] }; counts: Normalised } }
   | { invalid: true }
 
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
@@ -106,10 +106,27 @@ const RED = '#b23c22' satisfies MorningCheckResult['items'][number]['sev']
 const isRed = (item: unknown): boolean => isObject(item) && item.sev === RED
 
 /**
- * `itemsMax` is the cap past which a result is cut and marked `too_many`. A valid result holds at most one item per
- * kind, so the cap fires only when a run finds more kinds than ITEMS_MAX; words and the eval grader read `too_many`.
- * The cut keeps the red items first, then the others, each in the model's order: a red card is what needs a person
- * now, so it is never the one dropped while an amber one stays. Tests pass a smaller cap to reach it.
+ * The kinds `more` names that aren't items already, each once, in the model's order. Never fatal: an entry that names no
+ * kind (a suffixed key goes back to its kind, as an item's does) or repeats one is dropped and counted.
+ */
+function normaliseMore(raw: unknown, taken: ReadonlySet<unknown>, counts: Normalised): ProblemKey[] {
+  if (!Array.isArray(raw)) return []
+  const kept: ProblemKey[] = []
+  for (const m of raw) {
+    const kind = typeof m === 'string' ? kindOf(m) : null
+    if (kind === null || taken.has(kind) || kept.includes(kind)) counts.dropped++
+    else kept.push(kind)
+  }
+  return kept
+}
+
+/**
+ * `itemsMax` is the most items a result keeps. A valid result holds at most one item per kind, so the cap is reached
+ * only when a run finds more kinds than ITEMS_MAX: the model names the rest in `more`, and an item past the cap is cut
+ * here (counted) with its kind put first in `more`, so a kind that holds is never lost. Finding many things is no gap:
+ * the coverage and gaps stay the model's. The cut keeps the red items first, then the others, each in the model's
+ * order: a red card is what needs a person now, so it is never the one dropped while an amber one stays. Tests pass a
+ * smaller cap to reach it.
  */
 export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
@@ -120,6 +137,7 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
     return cut(v, max)
   }
   let items: unknown = raw.items
+  let cutKinds: ProblemKey[] = []
   if (Array.isArray(items)) {
     const seen = new Set<unknown>()
     const kept: unknown[] = []
@@ -172,13 +190,16 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
     }
     if (kept.length > itemsMax) {
       counts.overflow = kept.length - itemsMax
-      items = [...kept.filter(isRed), ...kept.filter(it => !isRed(it))].slice(0, itemsMax)
+      const ordered = [...kept.filter(isRed), ...kept.filter(it => !isRed(it))]
+      items = ordered.slice(0, itemsMax)
+      // A kept item's key is a kind or fails the parse below, so only kinds are carried into `more`.
+      cutKinds = ordered.slice(itemsMax).flatMap(it => (isObject(it) && typeof it.key === 'string' && isKind(it.key) ? [it.key] : []))
     } else items = kept
   }
-  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts) })
+  const taken = new Set<unknown>([...(Array.isArray(items) ? items.map(it => (isObject(it) ? it.key : undefined)) : []), ...cutKinds])
+  const more = [...cutKinds, ...normaliseMore(raw.more, taken, counts)]
+  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts), more })
   if (!parsed.success) return { invalid: true }
   // A Shopify unit named either way is one gap, stored by its bare area.
-  const result = { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))] }
-  if (counts.overflow === 0) return { ok: { result, counts } }
-  return { ok: { result: { ...result, coverage: 'incomplete', gaps: [...result.gaps, TOO_MANY] }, counts } }
+  return { ok: { result: { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))], more }, counts } }
 }

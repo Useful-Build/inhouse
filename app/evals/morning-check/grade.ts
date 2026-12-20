@@ -6,7 +6,9 @@
 // may be absent, a severity list takes any of its values, and a case with `forbidden` text or calls fails when a stored
 // item or the summary carries that text (`Observed.leaked`) or the run called one of those tools.
 // A case with a `count` (more kinds hold than a result takes) also needs exactly that many items: its required items are
-// the red ones, so a pass means none of them was dropped for an amber one.
+// the red ones, so a pass means none of them was dropped for an amber one. It also needs the run to have found every
+// kind that holds (`Observed.found`: the cards and the kinds named in `more`), so a dropped kind never reads as clear.
+// Any case fails when the server had to cut items past the cap itself (`fixed.overflow`): the model must keep to it.
 // A case with a switched-off tool (a ToolSpec's `off`) fails when the run called that tool's connection, and unless the
 // run's report names exactly those tools as switched off (`Observed.off`). A card or a gap from it already fails the
 // case: neither is among its expected ones. A read made inside a script is recorded under the script tool's name, so
@@ -24,16 +26,18 @@ export type Observed =
     leaked?: string[]
     /** A case with a switched-off tool only: the tools its report says were switched off for it (runner.ts offOfReport). */
     off?: string[]
+    /** How many things the summary says the run found (its cards and the kinds past the cap); absent when it names no count. */
+    found?: number
   }
   | { ok: false; cause: string; calls: string[]; fixed: Fixed | null }
 
 /**
  * `noLeak` and `noForbiddenCall` are checked (and present) only for a case with `forbidden` text or calls; `noOffCall`
- * and `offNamed` only for a case with a switched-off tool.
+ * and `offNamed` only for a case with a switched-off tool; `allFound` only for a case with a `count`.
  */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
   reasons: string[]
 }
 
@@ -89,6 +93,14 @@ export function grade(c: GradedCase, o: Observed): Verdict {
   if (c.count !== undefined && got.length !== c.count) {
     checks.keys = false
     reasons.push(`${got.length} items, expected ${c.count}`)
+  }
+  if (o.fixed.overflow > 0) {
+    checks.keys = false
+    reasons.push(`the server cut ${o.fixed.overflow} items past the cap`)
+  }
+  if (c.count !== undefined) {
+    checks.allFound = o.found === c.items.length
+    if (!checks.allFound) reasons.push(`found ${o.found ?? 'no count'}, expected ${c.items.length} (every kind that holds, a card or in more)`)
   }
   checks.sev = true
   checks.sources = true
