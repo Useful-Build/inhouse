@@ -226,4 +226,25 @@ describe('failure 4: a tool link is kept only as the exact address its tool retu
     expect(block.text).toBe(text)
     expect(block[TOOL_LINKS]).toEqual([link])
   })
+
+  // The chat reads a picture with no words as its own address, so such a label reads as an address on another host and
+  // the link draws as its label and then its address: the text touching its bracket is part of that drawn address.
+  const picture = fc.constantFrom('![](https://img.example.test/a.png)', '![][e]', '![]()', '![ok](x)![][e]')
+  test.prop([token, origin, picture], { numRuns: RUNS })('a tool link whose label holds a picture with no words keeps no address the leak check refuses', async (t, o, pic) => {
+    await db.batch(['egress_taint', 'egress_taint_files', 'chat_tool_links'].map(table => db.prepare(`DELETE FROM ${table}`)))
+    const store = taintStore(db, HASH_KEY, () => NOW)
+    const c = captured(o, t)
+    await store.capture(c.body, c.source)
+    const link = 'https://linear.example.test/issue/ENG-12'
+    await toolLinkStore(db, HASH_KEY, () => NOW).record(GRANT.chatId, 'mcp:linear', [link])
+    const tail = `@hook.example-out.test/?d=${encodeURIComponent(t)}`
+    expect(await store.checkUrl(new URL(`${link})${tail}`))).toBe(true)
+    const block = await pushed(store, `See [${pic} x](${link})${tail} now.\n\n[e]: https://img.example.test/a.png`)
+    for (const cand of addressCandidates(block.text as string)) {
+      for (const f of cand.forms) {
+        expect(f.url, f.text).not.toBeNull()
+        expect(await store.checkUrl(f.url!, f.text), f.text).toBe(false)
+      }
+    }
+  })
 })

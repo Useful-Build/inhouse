@@ -112,11 +112,14 @@ function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, stre
   // A partially streamed or revealed bare URL can look like a different destination. While the text is still coming, half-written markdown is closed for the moment.
   const coming = streaming || !stored || !done
   const linkHosts = coming ? [] : parseHostlist(webFetchHosts ?? '') ?? []
+  // A stored part's tool links hold while it is revealed too: the answer check kept the text touching one on the promise
+  // that it draws as a link, never as its label and then its address. The stamp is exact: a half-revealed address is a
+  // tool link only if it is one itself.
   // While its words are still coming it holds at least one line, whatever the line before it was: a note's first frame is
   // never shorter than one line of its text, so the thread never gets shorter for a frame and a view held at the very end
   // (a question pinned) is never pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} toolLinks={coming ? undefined : toolLinks} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} toolLinks={stored ? toolLinks : undefined} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
 }
 

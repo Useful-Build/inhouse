@@ -1235,7 +1235,9 @@ Chat: answer actions
             500 cap; `/hub/` to `/events/` end to end; a failed record never fails the call),
             server/egress/answer-links.property.test.ts (failure 4: the recorded link is kept and stamped, also with
             a word, a `<br>` or another link touching its closing bracket, since the chat draws it as a link and never
-            shows its address), server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
+            shows its address; not when its label holds a picture with no words, which the chat reads as an address),
+            src/screens/chat/tool-links.render.test.ts (the check, then the chat part while its turn runs and once
+            done: no run the check left out as a tool link's address is ever drawn), server/outbox/tool-links.test.ts (an approved write's links), server/migrations/0917.test.ts,
             server/do/brand-agent/map-events.test.ts (a forged, unchecked or malformed stamp is dropped),
             server/db/tool-connections.test.ts (a removed connection's links go with it),
             src/screens/chat/markdown/tool-link.test.ts (the drawn link, its attributes and host; anything but the

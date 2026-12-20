@@ -68,6 +68,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { piecesOf, type Node as DrawnNode, type Piece } from './markdown-pieces.ts'
 import { keepBareGreaterThan } from './markdown-quote.ts'
+import { readsAsAddress } from './protocol/tool-links.ts'
 import { quietStyleAddresses } from './style-addresses.ts'
 
 export const LINK_REMOVED = '[link removed]'
@@ -1310,21 +1311,29 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const links = pieces.some(p => p.shown) ? 1 : 0
     const bits = Math.min(most, IMAGES_MAX)
     const views = new Map<Piece, View | null>()
-    /** Whether a link's label reads as a web address, as the chat reads it (policy.ts `namesOtherHost`): its text and image words. */
+    /**
+     * Whether a link's label may read as a web address in the chat (policy.ts `namesOtherHost`, by the same
+     * `readsAsAddress`): its text and its pictures' words. A picture with no words draws as its own address there
+     * (policy.ts `textOf`), so a label holding one always may.
+     */
     const labels = new Map<DrawnNode, boolean>()
     const labelNamesWeb = (link: DrawnNode): boolean => {
       let names = labels.get(link)
       if (names === undefined) {
         const parts: string[] = []
+        let bare = false
         const read = (n: DrawnNode) => {
           if (n.value !== undefined) parts.push(n.value)
-          if (typeof n.alt === 'string') parts.push(n.alt)
+          if (n.type === 'image' || n.type === 'imageReference') {
+            if (n.alt) parts.push(n.alt)
+            else bare = true
+          }
           for (const c of n.children ?? []) read(c)
         }
         for (const c of link.children ?? []) read(c)
         const label = parts.join('')
         charge(label.length + 1)
-        names = /^(?:https?:\/\/|www\.)/i.test(label.trim())
+        names = bare || readsAsAddress(label)
         labels.set(link, names)
       }
       return names
