@@ -8,7 +8,10 @@ import { expect, test } from '../support/fx.js'
 import { atRest, fontsReady } from '../states.js'
 import type { Page } from '@playwright/test'
 
-type Frame = { t: number; phase: string; card: number | null; sw: number | null; composer: number; flex: string }
+type Frame = {
+  t: number; phase: string; card: number | null; sw: number | null; composer: number; flex: string
+  composing: boolean; scale: string; room: string; ringScale: string; ringMargin: string; lift: string; hint: number; scroll: number
+}
 interface Run { frames: Frame[]; clicks: number[] }
 
 /** The most a card or the switch may move in one frame while easing: a jump is well over this. */
@@ -29,6 +32,12 @@ const start = (page: Page) => page.evaluate(() => {
     const card = document.querySelector('[data-front]')
     const sw = document.querySelector('[data-today-switch]')
     const box = document.querySelector('[data-composer]')
+    const ring = document.querySelector<HTMLElement>('[data-today-ring]')
+    const lift = document.querySelector<HTMLElement>('[data-today-lift]')
+    const frame = document.querySelector<HTMLElement>('[data-today-frame]')
+    const hint = document.querySelector<HTMLElement>('[data-ring-hint]')
+    const middle = document.querySelector<HTMLElement>('[data-today-middle]')
+    const cs = (el: Element | null, prop: string) => (el ? getComputedStyle(el).getPropertyValue(prop) : '')
     w.__run.frames.push({
       t: performance.now(),
       phase: w.__phase,
@@ -36,6 +45,14 @@ const start = (page: Page) => page.evaluate(() => {
       sw: sw ? sw.getBoundingClientRect().top : null,
       composer: box ? box.getBoundingClientRect().height : 0,
       flex: box?.getAttribute('data-composer-flex') ?? '',
+      composing: ring?.hasAttribute('data-composing') ?? false,
+      scale: frame?.style.getPropertyValue('--today-scale') ?? '',
+      room: frame?.style.getPropertyValue('--today-fit-room') ?? '',
+      ringScale: cs(ring, 'scale'),
+      ringMargin: cs(ring, 'margin-bottom'),
+      lift: cs(lift, 'translate'),
+      hint: hint ? hint.getBoundingClientRect().height : -1,
+      scroll: middle?.scrollTop ?? -1,
     })
     if (!w.__run.stop) requestAnimationFrame(tick)
   }
@@ -102,10 +119,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
 
     const run = await stop(page)
     writeFileSync(test.info().outputPath(`frames-today-composer-${viewport.width}x${viewport.height}.json`), JSON.stringify(run, null, 1))
-    expect(run.clicks.length, 'two clicks were seen').toBeGreaterThanOrEqual(2)
-    const [openClick, closeClick] = run.clicks
-    const open = run.frames.filter(f => f.phase === 'open' && f.t > openClick!)
-    const close = run.frames.filter(f => f.phase === 'close' && f.t > closeClick!)
+    /** One move from the last frame before its state flips to the frames after it, through the phase. */
+    const move = (name: string, state: 'open' | 'rest') => {
+      const at = run.frames.findIndex((f, i) => i > 0 && f.phase === name && f.flex !== run.frames[i - 1]!.flex && f.flex === state)
+      expect(at, `${name}: the flex state flipped to ${state}`).toBeGreaterThan(0)
+      const end = run.frames.findIndex((f, i) => i > at && f.phase !== name)
+      return run.frames.slice(at - 1, end < 0 ? undefined : end)
+    }
+    const open = move('open', 'open')
+    const close = move('close', 'rest')
     eased(open, f => f.card!, `open card at ${label}`)
     eased(open, f => f.sw!, `open switch at ${label}`)
     eased(close, f => f.card!, `close card at ${label}`)

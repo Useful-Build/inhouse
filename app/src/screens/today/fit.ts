@@ -32,7 +32,7 @@ export interface FitScale {
   scroll: boolean
 }
 
-/** The middle's room when its siblings are at their settled sizes: the frame less the header and the dock's padding
+/** The middle's height when its siblings are at their settled sizes: the frame less the header and the dock's padding
  *  and composer target height. During the composer's height transition the middle's live height is mid-morph; this
  *  settles the fit on the layout the open or close is heading to, so its scale never chases intermediate sizes. */
 export function settledAvail(frameH: number, headerH: number, dockPadTop: number, dockPadBottom: number, composerH: number): number {
@@ -108,7 +108,7 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const dockPadTop = dockCss ? Number.parseFloat(dockCss.paddingTop) : Number.NaN
       const dockPadBottom = dockCss ? Number.parseFloat(dockCss.paddingBottom) : Number.NaN
       const settled = header && Number.isFinite(composerH) && Number.isFinite(dockPadTop) && Number.isFinite(dockPadBottom)
-        ? settledAvail(el.getBoundingClientRect().height, header.getBoundingClientRect().height, dockPadTop, dockPadBottom, composerH)
+        ? settledAvail(el.getBoundingClientRect().height, header.getBoundingClientRect().height, dockPadTop, dockPadBottom, composerH) - padTop - padBottom
         : live
       const avail = settled > 0 ? settled : live
       if (!(avail > 0)) return
