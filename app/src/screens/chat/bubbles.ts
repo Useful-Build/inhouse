@@ -90,7 +90,7 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
 }
 
 /**
- * Code mode's tools, as the SDK names them (`code_describe` reads tools' types, `code_run` runs a script). The words a
+ * Code mode's tools, as the SDK names them (one reads tools' types, the other runs a script). The words a
  * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they draw
  * in the steps row from the start, as every note does once the turn ends. A deliberate, narrow exception to option B,
  * where every other live note stays a bubble.
