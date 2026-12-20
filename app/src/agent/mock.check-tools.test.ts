@@ -76,6 +76,8 @@ describe('the demo agent switches a tool for the store check', () => {
     expect(checkToolsScript(h, 'Stop reading Stripe')).toBeNull()
     expect(checkToolsScript(h, 'Stop the store check reading Shopify')).toBeNull()
     expect(checkToolsScript(h, 'What does the store check read from Stripe?')).toBeNull()
+    expect(checkToolsScript(h, 'Why did the store check run without Klaviyo?')).toBeNull()
+    expect(checkToolsScript(h, 'Can you stop the store check reading Klaviyo?')).not.toBeNull()
     expect(checkToolsScript(h, 'Stop the store check reading Stripe')).not.toBeNull()
   })
 })
