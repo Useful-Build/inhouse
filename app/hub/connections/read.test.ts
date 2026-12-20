@@ -68,6 +68,12 @@ const confirm = (slug: string, modes: Record<string, 'read' | 'write' | 'off'>) 
   })
 const reads = () => connectionReads(w.deps(), undefined)
 const names = async (name?: string) => (await reads().list(name)).map(t => t.name).sort()
+/** The whole list's names, and whether it said it is short of a connection it couldn't read now. */
+const listed = async () => {
+  let short = false
+  const tools = await connectionReads(w.deps(), undefined, undefined, undefined, () => { short = true }).list()
+  return { names: tools.map(t => t.name).sort(), short }
+}
 
 describe('only confirmed, unhidden read tools of a live, unpaused connection are listed', () => {
   it('new tools list nothing; then only the confirmed read (not the write, not the one turned off), with the hub\'s trust', async () => {
@@ -230,7 +236,7 @@ describe('the per-call check asks one object', () => {
       if (accountId === 'mcp:alpha') throw new Error('object down')
       return call()
     }
-    expect(await names()).toEqual(['beta_notes_search'])
+    expect(await listed()).toEqual({ names: ['beta_notes_search'], short: true })
   })
 
   it('a connection whose object never answers is skipped at the deadline and logged; the per-call check still waits for it', async () => {
@@ -244,13 +250,13 @@ describe('the per-call check asks one object', () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       let settled = false
-      const listed = names().finally(() => {
+      const whole = listed().finally(() => {
         settled = true
       })
       await vi.advanceTimersByTimeAsync(LIST_DEADLINE_MS - 1)
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(await listed).toEqual(['beta_notes_search'])
+      expect(await whole).toEqual({ names: ['beta_notes_search'], short: true })
       expect(spy.mock.calls.map(c => String(c[0]))).toEqual([
         '{"event":"hub_internal","accountId":"mcp:alpha","code":"connection_read_skipped_timeout"}',
         // The list's one timing line names the connection that held it up: the skipped one, at the deadline.
@@ -289,9 +295,10 @@ describe('the per-call check asks one object', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
-      const listed = names()
+      const whole = listed()
       await vi.advanceTimersByTimeAsync(700)
-      expect(await listed).toEqual(['alpha_notes_search', 'beta_notes_search', 'gamma_notes_search'])
+      // Slow but inside the deadline: every connection is listed, and the list is whole.
+      expect(await whole).toEqual({ names: ['alpha_notes_search', 'beta_notes_search', 'gamma_notes_search'], short: false })
       const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>)
       expect(lines).toEqual([{ event: 'hub_connection_list', accountId: 'mcp:beta', ms: 700, connections: 3 }])
       spy.mockClear()

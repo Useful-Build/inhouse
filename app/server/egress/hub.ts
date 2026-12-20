@@ -43,6 +43,8 @@
 // one that reads no list (it failed, or no store is set up) leaves none, so the next list reads the hub. So a later
 // list in the turn may be up to 5 minutes old: the same turn and person only, and every call is still checked at the hub.
 // A list too large to keep is not kept (`CONNECT_READ_MAX_BYTES`), and all kept lists share one byte budget.
+// A list the hub says is short (a connection it couldn't read in time) is not kept either, and its `tools/list` answer
+// carries `_meta` `inhouse/partial`, so the runner keeps no shortcut on it (runner/src/server/kept-tools.ts).
 // The actions route keeps the hub's write list the same way (actions.ts `connectedWrites`), in the same cache and under the same switch.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
@@ -95,8 +97,10 @@ export type HubEgressLog = {
    */
   connect_bytes?: number
   connect_kept?: boolean
+  /** `initialize` or `tools/list` read from the hub: the hub said the list is short of a connection it couldn't read now. */
+  list_partial?: boolean
 }
-const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit', 'connect_bytes', 'connect_kept']
+const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit', 'connect_bytes', 'connect_kept', 'list_partial']
 
 export interface HubRouteDeps {
   hub: ReadGatewayLike
@@ -318,7 +322,16 @@ const ToolInfoMirror = z.object({
   source: z.string().optional(), trust: z.string().optional(),
 })
 type ListedInfo = z.infer<typeof ToolInfoMirror>
-const listMirror = resultMirror(z.array(ToolInfoMirror))
+/**
+ * The whole list's answer: the list, and `partial` when the hub left a connection out for now (contract.ts
+ * `ListToolsResult`). A mark in a shape this Worker doesn't read is no mark: the list reads as whole, as before.
+ */
+const listMirror = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), value: z.array(ToolInfoMirror), partial: z.literal(true).optional().catch(undefined) }),
+  z.object({ ok: z.literal(false), error: HubErrorMirror }),
+])
+/** A short list's mark on its `tools/list` answer (MCP `_meta`), for the runner's reads (runner/src/server/kept-tools.ts). */
+export const PARTIAL_LIST_META = 'inhouse/partial'
 /**
  * The per-call check's answer: the list, and why the hub left the name out when it knows (contract.ts `ListToolsResult`).
  * A reason in a shape this Worker doesn't read is no reason: the list still stands.
@@ -498,6 +511,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   let tool: string | undefined
   let connectHit: boolean | undefined
   let connectRead: { bytes: number; kept: boolean } | undefined
+  let listPartial: boolean | undefined
   // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call, the save of its media.
   const times: { member_ms?: number; list_ms?: number; call_ms?: number; media_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
@@ -518,7 +532,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
-    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}), ...(connectRead !== undefined ? { connect_bytes: connectRead.bytes, connect_kept: connectRead.kept } : {}) }
+    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}), ...(connectRead !== undefined ? { connect_bytes: connectRead.bytes, connect_kept: connectRead.kept } : {}), ...(listPartial ? { list_partial: true } : {}) }
     // The runtime allowlist behind the type: a field nobody listed never reaches the log.
     const out: Record<string, unknown> = {}
     for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number' || typeof line[k] === 'boolean') out[k] = line[k]
@@ -584,8 +598,11 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // What a connect's `initialize` read, for every `tools/list` of the same turn, run, person, acting member and
   // switched-off set (the key is the grant's, checked against the run token before this handler runs).
   const connectKey = turnKey(grant, JSON.stringify(['connect', acting]))
-  /** The hub's read list, read now; or the error answer (already logged) when it can't be read. */
-  const listNow = async (): Promise<{ tools: ListedInfo[] } | { failed: Response }> => {
+  /**
+   * The hub's read list, read now (`partial` when the hub left a connection out for now); or the error answer (already
+   * logged) when it can't be read.
+   */
+  const listNow = async (): Promise<{ tools: ListedInfo[]; partial?: true } | { failed: Response }> => {
     let answer: unknown
     try {
       answer = await timed('list_ms', () => deps.hub.listTools(scope()))
@@ -600,6 +617,11 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // No store set up is a hub with nothing to list, not a broken one: initialize still connects.
       if (code === 'not_configured' && message.method === 'initialize') return { tools: [] }
       return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
+    }
+    // A short list is never kept for the turn: the turn's next list reads the hub again, and may find it whole.
+    if (parsed.data.partial) {
+      listPartial = true
+      return { tools: parsed.data.value, partial: true }
     }
     if (message.method === 'initialize') connectRead = cache?.keepConnect(connectKey, parsed.data.value, deps.now())
     return { tools: parsed.data.value }
@@ -637,7 +659,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         const accountId = trustOf(t) !== 'own' ? connectionOf(t) : undefined
         return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }, preload.has(t.name)), description: t.description }
       })
-      const response = rpcResult(id, { tools: entries.map(e => e.entry) })
+      const response = rpcResult(id, { tools: entries.map(e => e.entry), ...('partial' in listed && listed.partial ? { _meta: { [PARTIAL_LIST_META]: true } } : {}) })
       listCaptures.set(response, { id, entries })
       return done('ok', response)
     }

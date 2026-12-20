@@ -154,9 +154,11 @@ export type ToolNotListed = { why: ToolNotListedWhy; source: string }
 /**
  * `listTools`'s answer. `notListed`: only with `options.name`, an empty list and a reason the hub knows. A field a reader
  * may ignore: a Worker deployed before it reads the empty list alone, and one reading it from a hub without it falls back
- * to its own words.
+ * to its own words. `partial`: only on the whole list, when a connection couldn't be read in time (or at all) and is
+ * left out, so the list is short of its tools for now; a reader that keeps lists keeps no such one as the whole list. A
+ * reader may ignore it too (one deployed before it keeps the short list, as before).
  */
-export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed } | { ok: false; error: HubError }
+export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed; partial?: true } | { ok: false; error: HubError }
 
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
