@@ -12,7 +12,8 @@
 // - the session keeps a server whose CLI holds a tool the root no longer read, or says nothing of its tools.
 import { describe, expect, it } from 'vitest'
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { keptLists, keptTurnLists, PARTIAL_LIST_META, readLists, RunLists, type ListReads } from '../../src/server/kept-tools.ts'
+import { keptLists, keptTurnLists, readLists, RunLists, type ListReads } from '../../src/server/kept-tools.ts'
+import { PARTIAL_LIST_META } from '../../../shared/list-cut.ts'
 import type { PushFetch } from '../../src/server/pusher.ts'
 import { serverCheck } from '../../src/session/tool-lists.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'

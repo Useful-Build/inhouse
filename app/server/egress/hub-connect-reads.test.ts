@@ -8,8 +8,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
-import { CONNECT_READ_MAX_BYTES, CONNECT_READS_KEEP_MAX, CONNECT_READS_MAX_BYTES, HUB_TURN_CACHE_MS, HubTurnCache, PARTIAL_LIST_META, handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+import { CONNECT_READ_MAX_BYTES, CONNECT_READS_KEEP_MAX, CONNECT_READS_MAX_BYTES, HUB_TURN_CACHE_MS, HubTurnCache, handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
 
 beforeEach(() => resetKnownToolsForTests())
 

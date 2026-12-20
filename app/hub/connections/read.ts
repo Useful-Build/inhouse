@@ -266,10 +266,12 @@ export function connectionReads(
         listed = await settledAnswer(deps.index().indexList())
       } catch {
         log('hub_internal', { code: 'connection_index_unreadable' })
+        onShort?.()
         return []
       }
       if (!listed.ok) {
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
+        onShort?.()
         return []
       }
       const asked = listed.value.filter(e => !off.has(e.accountId))

@@ -239,6 +239,21 @@ describe('the per-call check asks one object', () => {
     expect(await listed()).toEqual({ names: ['beta_notes_search'], short: true })
   })
 
+  it('an index that can\'t be read lists no connection and says the list is short', async () => {
+    await prepare('alpha', `${MODERN}/open/mcp`)
+    await confirm('alpha', { notes_search: 'read' })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      w.around = async (_accountId, method, call) => {
+        if (method === 'indexList') throw new Error('index down')
+        return call()
+      }
+      expect(await listed()).toEqual({ names: [], short: true })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('a connection whose object never answers is skipped at the deadline and logged; the per-call check still waits for it', async () => {
     await prepare('alpha', `${MODERN}/open/mcp`)
     await prepare('beta', `${MODERN}/open/mcp`)

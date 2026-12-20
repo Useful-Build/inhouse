@@ -48,7 +48,7 @@
 // The actions route keeps the hub's write list the same way (actions.ts `connectedWrites`), in the same cache and under the same switch.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
-import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
+import { LIST_CUT_DESCRIPTION, PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
@@ -314,24 +314,16 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
 const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })
-const resultMirror = <T extends z.ZodType>(value: T) =>
-  z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), error: HubErrorMirror })])
+const resultMirror = <T extends z.ZodType, E extends z.ZodRawShape = Record<never, never>>(value: T, extra: E = {} as E) =>
+  z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value, ...extra }), z.object({ ok: z.literal(false), error: HubErrorMirror })])
 // `trust` as any string: a word this Worker doesn't know reads as untrusted (`trustOf`), never as a failed list.
 const ToolInfoMirror = z.object({
   name: z.string(), connector: z.string(), description: z.string(), inputSchema: z.record(z.string(), z.unknown()),
   source: z.string().optional(), trust: z.string().optional(),
 })
 type ListedInfo = z.infer<typeof ToolInfoMirror>
-/**
- * The whole list's answer: the list, and `partial` when the hub left a connection out for now (contract.ts
- * `ListToolsResult`). A mark in a shape this Worker doesn't read is no mark: the list reads as whole, as before.
- */
-const listMirror = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), value: z.array(ToolInfoMirror), partial: z.literal(true).optional().catch(undefined) }),
-  z.object({ ok: z.literal(false), error: HubErrorMirror }),
-])
-/** A short list's mark on its `tools/list` answer (MCP `_meta`), for the runner's reads (runner/src/server/kept-tools.ts). */
-export const PARTIAL_LIST_META = 'inhouse/partial'
+// `partial`: the hub left a connection out for now (contract.ts `ListToolsResult`); a mark in another shape is no mark.
+const listMirror = resultMirror(z.array(ToolInfoMirror), { partial: z.literal(true).optional().catch(undefined) })
 /**
  * The per-call check's answer: the list, and why the hub left the name out when it knows (contract.ts `ListToolsResult`).
  * A reason in a shape this Worker doesn't read is no reason: the list still stands.
@@ -598,10 +590,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // What a connect's `initialize` read, for every `tools/list` of the same turn, run, person, acting member and
   // switched-off set (the key is the grant's, checked against the run token before this handler runs).
   const connectKey = turnKey(grant, JSON.stringify(['connect', acting]))
-  /**
-   * The hub's read list, read now (`partial` when the hub left a connection out for now); or the error answer (already
-   * logged) when it can't be read.
-   */
+  /** The hub's read list, read now (`partial`: short for now); or the error answer (already logged) when it can't be read. */
   const listNow = async (): Promise<{ tools: ListedInfo[]; partial?: true } | { failed: Response }> => {
     let answer: unknown
     try {
@@ -619,10 +608,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
     }
     // A short list is never kept for the turn: the turn's next list reads the hub again, and may find it whole.
-    if (parsed.data.partial) {
-      listPartial = true
-      return { tools: parsed.data.value, partial: true }
-    }
+    listPartial = parsed.data.partial === true
+    if (listPartial) return { tools: parsed.data.value, partial: true }
     if (message.method === 'initialize') connectRead = cache?.keepConnect(connectKey, parsed.data.value, deps.now())
     return { tools: parsed.data.value }
   }

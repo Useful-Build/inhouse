@@ -236,7 +236,8 @@ export class PromptCopy {
         }
         const r = await this.#lists(acting)
         if (r === null) return { code: 'unreadable' }
-        // A short read list keeps the last good hash (none after a change: the runner then reads its lists itself).
+        // A short read list keeps the last good hash (none after a change: the runner then reads its lists itself). Until a
+        // whole read comes, that hash also stands for any change the hub made with no notice; the hub still checks every call.
         if (r.lists === null) console.warn({ event: 'prompt_copy_lists_short', why })
         return { rows: r.lists === null ? [['writes', m, r.writes]] : [['writes', m, r.writes], ['lists', m, r.lists]] }
       })),

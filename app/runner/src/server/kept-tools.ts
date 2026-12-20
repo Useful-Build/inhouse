@@ -14,7 +14,7 @@
 // lost a tool or changed one (or lacks one the CLI said it held at its `idle`) ends the kept process: the run starts a
 // fresh one, whose model sees the list as it is. A list that can't be read (twice) can't show it did neither, so it
 // ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is
-// still a list, but never a shortcut's baseline: the next turn reads its lists again (egress hub.ts `PARTIAL_LIST_META`).
+// still a list, but never a shortcut's baseline: the next turn reads its lists again (shared/list-cut.ts `PARTIAL_LIST_META`).
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
@@ -22,6 +22,7 @@ import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import { jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
 import type { PushFetch } from './pusher.ts'
+import { PARTIAL_LIST_META } from '../../../shared/list-cut.ts'
 
 /** How long a list read may take: the CLI's own connect wait (`MCP_CONNECT_TIMEOUT_MS`, src/session/env.ts). */
 export const LIST_READ_TIMEOUT_MS = 15_000
@@ -30,9 +31,6 @@ export const LIST_NAMES_MAX = 10_000
 const TOOL_NAME_MAX = 200
 /** How deep one tool's entry may nest (its schema): far past any real schema, well inside the hash's recursion. */
 export const TOOL_DEPTH_MAX = 256
-
-/** The `_meta` key on a `tools/list` answer the egress marks short (server/egress/hub.ts `PARTIAL_LIST_META`). */
-export const PARTIAL_LIST_META = 'inhouse/partial'
 
 /**
  * One server's list as read: each tool's name and a hash of its whole entry (words, schemas, marks); `partial` when the
