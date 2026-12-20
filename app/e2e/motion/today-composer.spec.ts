@@ -8,11 +8,7 @@ import { expect, test } from '../support/fx.js'
 import { atRest, fontsReady } from '../states.js'
 import type { Page } from '@playwright/test'
 
-type Frame = {
-  t: number; phase: string; card: number | null; sw: number | null; composer: number; flex: string
-  composing: boolean; scale: string; room: string; ringScale: string; ringMargin: string; lift: string; hint: number; scroll: number
-  styleH: string; computedH: string
-}
+type Frame = { t: number; phase: string; card: number | null; sw: number | null; composer: number; flex: string }
 interface Run { frames: Frame[]; clicks: number[] }
 
 /** The most a card or the switch may move in one frame while easing: a jump is well over this. */
@@ -33,12 +29,6 @@ const start = (page: Page) => page.evaluate(() => {
     const card = document.querySelector('[data-front]')
     const sw = document.querySelector('[data-today-switch]')
     const box = document.querySelector('[data-composer]')
-    const ring = document.querySelector<HTMLElement>('[data-today-ring]')
-    const lift = document.querySelector<HTMLElement>('[data-today-lift]')
-    const frame = document.querySelector<HTMLElement>('[data-today-frame]')
-    const hint = document.querySelector<HTMLElement>('[data-ring-hint]')
-    const middle = document.querySelector<HTMLElement>('[data-today-middle]')
-    const cs = (el: Element | null, prop: string) => (el ? getComputedStyle(el).getPropertyValue(prop) : '')
     w.__run.frames.push({
       t: performance.now(),
       phase: w.__phase,
@@ -46,16 +36,6 @@ const start = (page: Page) => page.evaluate(() => {
       sw: sw ? sw.getBoundingClientRect().top : null,
       composer: box ? box.getBoundingClientRect().height : 0,
       flex: box?.getAttribute('data-composer-flex') ?? '',
-      composing: ring?.hasAttribute('data-composing') ?? false,
-      scale: frame?.style.getPropertyValue('--today-scale') ?? '',
-      room: frame?.style.getPropertyValue('--today-fit-room') ?? '',
-      ringScale: cs(ring, 'scale'),
-      ringMargin: cs(ring, 'margin-bottom'),
-      lift: cs(lift, 'translate'),
-      hint: hint ? hint.getBoundingClientRect().height : -1,
-      scroll: middle?.scrollTop ?? -1,
-      styleH: box instanceof HTMLElement ? box.style.height : '',
-      computedH: cs(box, 'height'),
     })
     if (!w.__run.stop) requestAnimationFrame(tick)
   }
