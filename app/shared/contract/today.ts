@@ -51,12 +51,22 @@ const LeadShape = z.strictObject({
 export const MorningCheckLeadSchema = LeadShape.refine(l => l.kind === 'sales-change' || l.value === null, 'only sales-change takes a value')
 export type MorningCheckLead = z.infer<typeof MorningCheckLeadSchema>
 
+/**
+ * The kinds that also hold when more than `ITEMS_MAX` do, by key alone: every kind that holds is either a card or named
+ * here, so one past the cap never reads as clear, and the result stays far under its size cap (a full card for each of
+ * them would not fit).
+ */
+const MoreSchema = z.array(z.enum(KIND_KEYS)).max(KIND_KEYS.length)
+  .describe(`the key of every kind that also holds but has no item because ${ITEMS_MAX} items came first; empty when every kind that holds is an item`)
+
 export const MorningCheckResultSchema = z.strictObject({
   coverage: z.enum(['complete', 'incomplete']),
   /** What the run couldn't read in full: a Shopify area by its bare name (as before other tools), or a `<tool>:<area>` unit. */
   gaps: z.array(z.enum(GAPS)).max(GAPS.length),
   items: z.array(MorningCheckItemSchema).max(ITEMS_MAX),
   leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX),
+  /** Absent from a result written before the wire asked for it: none. */
+  more: MoreSchema.optional(),
 })
 export type MorningCheckResult = z.infer<typeof MorningCheckResultSchema>
 
@@ -304,9 +314,9 @@ const MorningCheckWireItemSchema = MorningCheckItemSchema.extend({
 
 /**
  * The result as the prompt is told it: every tool's kinds, areas, gaps and leads and the item cap, as the server parses
- * them, with the wire's text limits. A result that fits it always parses as a `MorningCheckResult`.
+ * them, with the wire's text limits, and `more` always asked for. A result that fits it always parses as a `MorningCheckResult`.
  */
-export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX) })
+export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX), more: MoreSchema })
 
 /** The wire schema of the morning check's result (`outputFormat.schema`). */
 export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckWireResultSchema, { target: 'draft-7', io: 'input' }) as Json)

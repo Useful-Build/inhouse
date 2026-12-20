@@ -6,7 +6,10 @@
 //     `structuredOutput` cap (the test holds it under 60 KiB), or a wire limit is looser than the server's, so a result
 //     the model was allowed to write doesn't parse;
 //  4. a full result at the lengths real checks write is under the cap in English and over it in another script, where a
-//     character takes two or three bytes.
+//     character takes two or three bytes; or any count of items up to the cap, at up to twice those lengths in any
+//     script, with every other kind named in `more`, is over it;
+//  5. the wire doesn't always ask for `more`, or takes a `more` entry that names no kind.
+import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
 import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
@@ -147,7 +150,8 @@ describe('the largest valid result', () => {
     costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(cell), s(cell)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(sourceText) })), since: s(40),
   })
   const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
-  const result = (n: number, cell: number, sourceText: number) => ({ coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: n }, () => item(cell, sourceText)), leads })
+  // `more` at its longest: every kind (the wire takes it; the server keeps only those that aren't items).
+  const result = (n: number, cell: number, sourceText: number) => ({ coverage: 'complete', gaps: [...GAPS], items: Array.from({ length: n }, () => item(cell, sourceText)), leads, more: [...KIND_KEYS] })
   const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
 
   it('is valid and under 60 KiB as JSON (ASCII text: a character outside it takes more bytes, and R3 caps bytes)', () => {
@@ -165,6 +169,15 @@ describe('the largest valid result', () => {
     expect(wireTakes(result(1, 1, WIRE_SOURCE_TEXT_MAX + 1))).toBe(false)
     // What earlier results stored, and what the normaliser cuts to: the server's own limits are wider.
     expect(MorningCheckResultSchema.safeParse(result(1, 160, 160)).success).toBe(true)
+  })
+
+  it('always asks for `more`, and takes in it only kind keys', () => {
+    const big = result(1, 1, 1)
+    const { more: _more, ...without } = big
+    expect(MorningCheckWireResultSchema.safeParse(without).success).toBe(false)
+    expect(MorningCheckResultSchema.safeParse(without).success).toBe(true)
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, more: [] }).success).toBe(true)
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, more: ['too_many'] }).success).toBe(false)
   })
 
   it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
@@ -201,6 +214,7 @@ describe('a full result at realistic lengths, in other scripts', () => {
   const full = (text: (t: string) => string) => ({
     coverage: 'incomplete', gaps: [...GAPS].slice(0, 3), items: Array.from({ length: ITEMS_MAX }, () => item(text)),
     leads: [...LEAD_KINDS].slice(0, LEADS_MAX).map(kind => ({ kind, tool: CHECK_TOOLS[0], fact: text('Sales are up on last week, mostly from the two new mugs'), value: kind === 'sales-change' ? '12.4%' : null })),
+    more: KIND_KEYS.slice(ITEMS_MAX),
   })
 
   it('an item in English is the size real cards are, about 0.8 KB', () => {
@@ -213,6 +227,27 @@ describe('a full result at realistic lengths, in other scripts', () => {
     const result = full(text)
     expect(MorningCheckWireResultSchema.safeParse(result).success).toBe(true)
     expect(bytes(result)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
+  })
+
+  // Any count of items up to the cap, every text from empty to twice the real card's length (cut at its wire limit), in
+  // a script of 1 to 4 bytes a character (a 4-byte one counts as two characters, so it is never the worst), with every
+  // other kind named in `more`: valid on the wire, and under the cap. Every text at its wire limit in 3-byte characters
+  // is not: that bound is the cap's, and the realistic ones here are what brands write.
+  const SCRIPTS = ['a', 'é', '検', '😀'] as const
+  const fitted = fc.record({ n: fc.integer({ min: 0, max: ITEMS_MAX }), ch: fc.constantFrom(...SCRIPTS), scale: fc.double({ min: 0, max: 2, noNaN: true }) })
+  test.prop([fitted])('any count of items at up to twice real lengths, in any script, with every other kind in more, fits', ({ n, ch, scale }) => {
+    const limit = (max: number) => (t: string) => {
+      const len = Math.min(Math.round(t.length * scale), max)
+      return ch.repeat(Math.floor(len / ch.length))
+    }
+    const one = item(t => t)
+    const sized = {
+      ...one, title: limit(120)(one.title) || 'x', sub: limit(200)(one.sub), costNote: limit(100)(one.costNote), next: limit(140)(one.next) || 'x',
+      found: one.found.map(row => row.map(limit(WIRE_CELL_MAX))), sources: one.sources.map(src => ({ n: src.n, text: limit(WIRE_SOURCE_TEXT_MAX)(src.text) })),
+    }
+    const r = { ...full(t => limit(100)(t) || 'x'), items: KIND_KEYS.slice(0, n).map(key => ({ ...sized, key })), more: KIND_KEYS.slice(n) }
+    expect(MorningCheckWireResultSchema.safeParse(r).success).toBe(true)
+    expect(bytes(r)).toBeLessThan(STRUCTURED_OUTPUT_MAX_BYTES)
   })
 
   it('the other scripts do take more bytes: the test measures bytes, not characters', () => {

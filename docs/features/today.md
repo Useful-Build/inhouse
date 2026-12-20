@@ -304,13 +304,19 @@ Today: more tools than the store (product contract)
             and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
             calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
             and copies no ticket, note or customer text into a card. Today shows up to 15 cards a day, one per kind
-            (`ITEMS_MAX`): the prompt reads that number from the constant and asks for the red ones first, then the
-            amber ones, and the wire schema is the full result (every kind, area, gap, lead kind and tool) with the
-            same cap. So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
+            (`ITEMS_MAX`): the prompt (v5) reads that number from the constant and asks for the red ones first, then the
+            amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
+            area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
             limits than the server reads back: 80 characters for a `found` cell and 100 for a source's text (the
             server still takes 160 of each, as earlier results stored). A result past the cap is cut to it with the
             red items kept first, then the amber ones, each in the model's order, so a red card is never dropped
-            while an amber one stays; the run is then `incomplete` with "found more than 15 things; showing 15". A card or lead of another tool stands only when the
+            while an amber one stays, and each cut kind joins `more` (counted "N over the cap"). Finding more than the
+            cap is no failure: the run keeps its own coverage, says "found 18 things; showing 15" (Activity "found 18
+            things", no routine-failed line, bell or alert, no amber line on Today), its report says Today shows the 15
+            most urgent and lists the other kinds by name, and the earlier cards of those kinds stay on Today, so no
+            kind that holds reads as clear. An older run's "found more than 15 things; showing 15" still reads back as
+            before. Every text at its wire limit in a 3-byte script can't fit the cap (a result over it saves
+            nothing); any count of items at up to twice real card lengths in any script does. A card or lead of another tool stands only when the
             turn made an allowed call to each tool its kind needs (dropped and counted "N unread"); Shopify's eight and
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
@@ -344,25 +350,30 @@ Today: more tools than the store (product contract)
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
             shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
-            v4: the cap from the constant, red first), server/freeze/prompts.test.ts (the routine golden),
-            shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at the server's
-            limits), server/today/normalise.test.ts (the cut keeps red first for any order and any cap, a property),
+            v5: the cap from the constant, red first, the dropped kinds in `more`), server/freeze/prompts.test.ts (the
+            routine golden), shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at
+            the server's limits; any count of items at up to twice real lengths in a 1- to 4-byte script, with every
+            other kind in `more`, fits, a property), server/today/normalise.test.ts (the cut keeps red first for any
+            order and any cap, a property; any count of kinds at any text length in any script is each a card or in
+            `more` once, the cap holds and the run stays complete, a property), shared/check-report.test.ts (the report
+            counts the kinds past the cap and lists them),
             the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
-            with every red one; hub/testing/morning-check-tools.test.ts and
+            with every red one and a summary that found all of them, and failing when the server had to cut;
+            hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
             with data that would fire, and switched off in `t:check_off`: it passes only with no call to Klaviyo's
             connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
             evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
             setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
-  Gaps:     prompt v4 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+  Gaps:     prompt v5 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
             sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
             follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
             (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
             leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
-            test adds its data and finds all 23 kinds). A result past 15 items ends as a failed run (the
-            routine-failed line, bell and alert) though nothing failed to read (#2162); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
+            test adds its data and finds all 23 kinds). A result whose every text sits at its wire limit in a 3-byte
+            script is over the 64 KiB cap and saves nothing; real cards are about a third of that (#2193); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name
 
 Today: the scenes' data from the server (product, Today and New Task redesign)

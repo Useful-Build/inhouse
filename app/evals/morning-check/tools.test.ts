@@ -11,7 +11,8 @@
 //  6. the tools door connects a tool other than as the case says (key, confirm, trust), leaves a half-made case's
 //     connections behind, or tries a key on a sign-in-only tool.
 //  7. the busy day (more kinds hold than a result takes) passes with a red card dropped for an amber one, with fewer or
-//     more items than a result holds, or after the server had to cut the result itself.
+//     more items than a result holds, after the server had to cut the result itself, or with a kind that holds neither a
+//     card nor named past the cap (it would read as clear); the found count isn't read back from the summary.
 //  8. a case with a switched-off tool passes after the run called that tool, with a card or a gap from it, or with a
 //     report that doesn't say it is off; the report's line doesn't read back as its tools; or the door sets the setting
 //     before the tools are connected, never sets it, or leaves it set after the case or after a connect that failed.
@@ -27,7 +28,7 @@ import type { EvalCase, Reader, RunnerEnv, SlotRow } from './runner.ts'
 import { FAKE_ABOUT, createToolsDoor } from './tools-door.ts'
 import { freshSlug } from '../targets/connection-door.ts'
 import { DoorRefusal } from '../targets/sql.ts'
-import { incompleteSummary } from '../../server/today/words.ts'
+import { foundWords, incompleteSummary } from '../../server/today/words.ts'
 import { checkReport } from '../../shared/check-report.ts'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table.ts'
 import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
@@ -45,7 +46,7 @@ function perfect(c: ToolCaseMeta, optional = true): Extract<Observed, { ok: true
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
     items: full(c).filter(i => optional || c.count !== undefined || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`) })),
     calls: ['mcp__apps__orders_search', 'e1a2b3c4d5stripe_stripe_api_read'], fixed: NONE, ...(c.forbidden ? { leaked: [] } : {}),
-    ...(offToolsOf(c).length > 0 ? { off: offToolsOf(c) } : {}),
+    ...(offToolsOf(c).length > 0 ? { off: offToolsOf(c) } : {}), ...(c.count === undefined ? {} : { found: c.items.length }),
   }
 }
 
@@ -131,6 +132,27 @@ describe('the busy day: more kinds hold than a result takes (failure 7)', () => 
 
   it("a result the server had to cut itself (too_many, incomplete) fails: the model must keep to the count", () => {
     expect(grade(c, { ...p, coverage: 'incomplete', gaps: ['too_many'] })).toMatchObject({ pass: false, checks: { coverage: false, gaps: false, keys: true } })
+  })
+
+  it('a result the server cut past the cap fails on its count of fixes, though it stays complete with the right items', () => {
+    expect(grade(c, { ...p, fixed: { ...NONE, overflow: 2 } })).toMatchObject({ pass: false, checks: { coverage: true, gaps: true, keys: false }, reasons: ['the server cut 2 items past the cap'] })
+  })
+
+  it('fails unless the run found every kind that holds, its cards and the kinds named past the cap together', () => {
+    expect(grade(c, p).checks.allFound).toBe(true)
+    expect(grade(c, { ...p, found: c.count! })).toMatchObject({ pass: false, checks: { allFound: false, keys: true }, reasons: [`found ${c.count}, expected ${c.items.length} (every kind that holds, a card or in more)`] })
+    const { found: _found, ...noCount } = p
+    expect(grade(c, noCount)).toMatchObject({ pass: false, checks: { allFound: false } })
+    // A case with no count is never asked for one.
+    expect(grade(byId('tools-quiet'), perfect(byId('tools-quiet'))).checks).not.toHaveProperty('allFound')
+  })
+
+  it("reads the found count back from the product's own summary words", async () => {
+    const reader: Reader = { slot: async () => null, tools: async () => [], items: async () => [] }
+    const slot = (result_text: string): SlotRow => ({ slot_key: 's', state: 'ended', failure: null, result_text, turn_id: null, claimed_at_ms: 1 })
+    expect(await observe(reader, slot('found 18 things; showing 15; checked Shopify, Stripe'))).toMatchObject({ ok: true, found: 18 })
+    expect(await observe(reader, slot('found 1 thing'))).toMatchObject({ ok: true, found: 1 })
+    expect(await observe(reader, slot('found more than 15 things; showing 15'))).not.toHaveProperty('found')
   })
 
   it('a case with no count takes any number of its items, as before', () => {
@@ -289,7 +311,9 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const answer = (c: EvalCase) => {
       const gaps = [...c.gaps]
       const items = ('tools' in c ? full(c) : c.items).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })) }))
-      return { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? incompleteSummary(items.length, gaps) : `found ${items.length} things`, items }
+      // What the product writes: every kind that holds is found, its cards shown (words.ts `foundWords`).
+      const found = c.items.length
+      return { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? incompleteSummary(found, gaps, items.length) : foundWords(found, items.length), items }
     }
     const reader: Reader = {
       async slot(k) {
