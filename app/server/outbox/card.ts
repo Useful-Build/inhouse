@@ -4,7 +4,7 @@
 // Stage 1 M3-X (N25): an admins card (`approver_kind = 'admins'`) is any active admin's to answer: its member asker sees
 // it in their chat waiting for an admin (`waitingFor`) and may withdraw it, never answer it; admins see its facts in
 // Approvals, never the chat.
-import type { ActionCard, ActionKind, ActionState } from '../../shared/contract/actions.ts'
+import type { ActionCard, ActionDetail, ActionKind, ActionState } from '../../shared/contract/actions.ts'
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CONNECTED_TOOL_OPERATION } from '../../shared/packs/installed.ts'
@@ -16,7 +16,7 @@ import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import type { BatchSummary } from './batch/rows.ts'
-import { batchMovedText, batchTitle, FAILED_TEXT, LAPSE_TEXT, needsCheckText, SENT_TEXT, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, FAILED_TEXT, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
 import type { RunOfChat } from '../routines/run-access.ts'
@@ -78,14 +78,11 @@ export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' 
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-function resultText(row: OutboxActionRow): string | undefined {
-  if (row.state === 'sent') {
-    const ref = row.result_json ? (JSON.parse(row.result_json) as { ref?: unknown }).ref : undefined
-    return typeof ref === 'string' && ref !== '' ? `${SENT_TEXT} ${ref}` : SENT_TEXT
-  }
+function resultText(row: OutboxActionRow, detail: ActionDetail | null): string | undefined {
+  if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
   if (row.state === 'failed') return FAILED_TEXT
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
-  if (row.state === 'needs_check') return needsCheckText(row.result_json)
+  if (row.state === 'needs_check') return needsCheckText(row.result_json, orderNamesOf(detail))
   return undefined
 }
 
@@ -141,9 +138,9 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     // asker then withdrew keeps its items and says nothing of the sort.
     : row.state === 'withdrawn' ? WITHDRAWN_TEXT[reason] ?? (row.kind === 'batch' && row.items_n === 0 ? batchMovedText(LAPSE_TEXT[reason]) : undefined)
       : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason] : undefined
-  const result = resultText(row)
   // Stage 1 M3 (card details): a single action's own rows; a batch's are its items' (`firstDetails`, the items route).
   const detail = row.kind === 'batch' ? null : storedDetail(row.detail_json)
+  const result = resultText(row, detail)
   // Stage 2 A4: an ask card's "Always allow" says what it covers and its real limits: the grant it would make (the
   // operation's grant defaults) under the ceiling now. No ceiling row read: no words.
   const ceiling = ceilings?.get(row.operation)

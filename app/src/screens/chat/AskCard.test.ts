@@ -53,8 +53,8 @@ vi.mock('../../agent', () => ({
 const badge = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++ } }))
 // The fold store and the kept cards key by the demo's scenario, which this test's store doesn't have (the fold's word: below).
-vi.mock('./card-fold', () => ({ noteAction: fake.noted, noteShownAction: fake.noted, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined }))
-vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
+vi.mock('./card-fold', () => ({ noteAction: fake.noted, noteShownAction: fake.noted, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
 const { AskCard, AskPart } = await import('./AskCard')
 const { settleDelayMs } = await import('./ask-card')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }

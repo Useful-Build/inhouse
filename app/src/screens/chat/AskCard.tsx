@@ -48,7 +48,7 @@ import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-
 import { CardAnswers } from './CardAnswers'
 import { CardLogo } from './card-logo'
 import { CardSkeleton } from './CardSkeleton'
-import { actionRead, lastCard, noteShownAction, notePress } from './card-fold'
+import { actionRead, lastCard, noteShownAction, notePress, useCardFolds } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -252,12 +252,14 @@ export function AskPart({ actionId }: { actionId: string }) {
   // read of it, while out, is its read (no second request); any other card the store knows (the chat opened again, a far
   // row back in view) draws as it was at once and reads itself again.
   const thread = actionRead(actionId)
+  // Redrawn when the store's card moves, so a card it tells settled shows at once (`told` below).
+  useCardFolds()
   const last = lastCard(actionId)
   // A routine's run report shows its asks to the whole team: a teammate's card says whose it is, never "your approval".
   const { people } = useAgentData()
   const whoseOf = (card: ActionCard) => whoseCard(card, agent.me()?.memberId, id => people.members.find(m => m.id === id)?.name)
   return (
-    <AskCard key={actionId} actionId={actionId} onChange={noteShownAction} seen={last && { card: last, at: 0 }} whoseOf={whoseOf}
+    <AskCard key={actionId} actionId={actionId} onChange={noteShownAction} seen={last && { card: last, at: 0 }} told={last} whoseOf={whoseOf}
       initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
@@ -269,10 +271,12 @@ export function AskPart({ actionId }: { actionId: string }) {
  * its first read. `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`);
- * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part).
+ * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part). `told` is the
+ * newest card the thread's store knows (the chat's page read it): one newer than this card's own is drawn at once, so a card
+ * the store knows settled never keeps its open look while its own read is still out.
  */
-export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
-  actionId: string; initial?: ActionCard; seen?: Read; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void
+export function AskCard({ actionId, initial, seen, told, reading, onChange, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void
   whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
@@ -368,6 +372,8 @@ export function AskCard({ actionId, initial, seen, reading, onChange, onOpenChat
     })
   }, [actionId, take])
   const load = useCallback((): Promise<void> => settle(agent.action(actionId)), [actionId, settle])
+  // Drawn, but no more trusted than a card from `seen`: it doesn't let held buttons send (only a read after it does).
+  useEffect(() => { if (told !== undefined && told.rev > rev.current) take(told, false) }, [told, take])
 
   useEffect(() => {
     const out = firstRead.current

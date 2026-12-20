@@ -149,6 +149,48 @@ describe('cardFoldOf', () => {
     }
   })
 
+  it('a No folds one beat after the card showed "Not approved", however long the server took to confirm it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, notePress, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      // The press draws "Not approved" at once; the server's word comes 430 ms later.
+      notePress(A, 'denied')
+      vi.advanceTimersByTime(430)
+      noteShownAction(card('denied', 2))
+      notePress(A, null)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 430 - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'denied' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an approval still holds its full beat from the server\'s word: its outcome shows only then', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, notePress, noteShownAction, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      noteAction(card('waiting', 1))
+      notePress(A, 'approved')
+      vi.advanceTimersByTime(900)
+      noteShownAction(card('sent', 3))
+      notePress(A, null)
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS - 1)
+      expect(cardFoldOf(part)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("a card the thread draws holds its beat when the chat's page tells its settling first, with no press out; one not drawn folds at once", async () => {
     vi.useFakeTimers()
     try {

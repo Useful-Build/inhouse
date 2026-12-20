@@ -18,8 +18,8 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
-vi.mock('./card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: (id: string, state: string | null) => { fake.presses.push([id, state]) }, actionRead: () => undefined, lastCard: () => undefined }))
-vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {} } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
+vi.mock('./card-fold', () => ({ noteAction: () => undefined, noteShownAction: () => undefined, notePress: (id: string, state: string | null) => { fake.presses.push([id, state]) }, actionRead: () => undefined, lastCard: () => undefined, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }) }))
 const { AskCard } = await import('./AskCard')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

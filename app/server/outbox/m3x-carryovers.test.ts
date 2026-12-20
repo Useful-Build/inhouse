@@ -61,9 +61,14 @@ describe('#487: the groups of a partly-sent call', () => {
     await sendAction(a.action.id, { db, nowMs: now, hub: answering(PARTIAL), notify: note.notify, requestId: fresh('s'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
     const row = (await rowOf(db, a.action.id))!
     expect(row).toMatchObject({ state: 'needs_check' })
-    const words = 'Part of this went out. Orders 9001, 9002 went out. Order 424242 was refused. Check in the tool, then say whether it went out.'
+    // The store's facts weren't read here: the groups are counted, never named by Shopify's internal numbers.
+    const words = 'Part of this went out. 2 orders went out. 1 order was refused. Check in the tool, then say whether it went out.'
     expect(cardOf(row, ME, now).result).toBe(words)
     expect(note.list).toEqual([expect.objectContaining({ kind: 'needs_check', body: words })])
+    // With the orders' names read when the card was made, they are the names a store owner knows.
+    const named = { rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 424242', order: '#1313' }] }
+    expect(cardOf({ ...row, detail_json: JSON.stringify(named) }, ME, now).result)
+      .toBe('Part of this went out. Orders #1311, #1312 went out. Order #1313 was refused. Check in the tool, then say whether it went out.')
   })
 
   it('a collected item that went out in part says so in the full list', async () => {
@@ -76,7 +81,7 @@ describe('#487: the groups of a partly-sent call', () => {
     now += HOLD
     await pass(db, b.id, { nowMs: now, hub: answering(PARTIAL) })
     const page = await itemsPage(db, (await rowOf(db, b.id))!, 0)
-    expect(page.items).toEqual([expect.objectContaining({ n: 1, state: 'needs_check', result: 'Part of this went out. Orders 9001, 9002 went out. Order 424242 was refused. Check in the tool, then say whether it went out.' })])
+    expect(page.items).toEqual([expect.objectContaining({ n: 1, state: 'needs_check', result: 'Part of this went out. 2 orders went out. 1 order was refused. Check in the tool, then say whether it went out.' })])
   })
 })
 

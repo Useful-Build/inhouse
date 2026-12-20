@@ -45,7 +45,7 @@ vi.mock('../../state/store', () => {
   const ui = {
     showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
   }
-  return { useAgentData: () => ({ tools: { details: {} } }),
+  return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }),
     useUi: (pick: (s: typeof ui) => unknown) => pick(ui),
     useCtx: () => ({ data: { people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } } }),
   }
