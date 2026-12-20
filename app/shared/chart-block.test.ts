@@ -7,7 +7,7 @@
 //  6. a block the chart components refuse (a line over horizontal bars, a negative slice) is accepted.
 import { describe, expect, it } from 'vitest'
 import {
-  CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_FUNNEL_STAGES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
+  CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
   CHART_FENCE_WORDS, CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES,
   chartBlockCsv, readChartBlock, writeChartBlock,
 } from './chart-block.ts'
@@ -274,12 +274,9 @@ describe('readChartBlock: CSV', () => {
     expect(block.rows).toHaveLength(CHART_MAX_PIE_SLICES)
   })
 
-  it('refuses a funnel over 8 stages with a plain sentence', () => {
-    const stages = (count: number) => Array.from({ length: count }, (_, i) => `s${i},${count - i}`).join('\n')
-    expect(ok(`type: funnel\nlabel,value\n${stages(CHART_MAX_FUNNEL_STAGES)}\n`).rows).toHaveLength(CHART_MAX_FUNNEL_STAGES)
-    expect(fail(`type: funnel\nlabel,value\n${stages(CHART_MAX_FUNNEL_STAGES + 2)}\n`)).toEqual({
-      error: 'too_many_stages', detail: 'The funnel has 10 stages; the most is 8, so group the smallest ones together.',
-    })
+  it('keeps a funnel above 8 rows as rows (only pie folds)', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => `s${i},${10 - i}`).join('\n')
+    expect(ok(`type: funnel\nlabel,value\n${rows}\n`).rows).toHaveLength(10)
   })
 
   it('sets xKind from every x value, with real calendar days only', () => {
@@ -380,7 +377,6 @@ describe('readChartBlock: errors and hard limits', () => {
       no_rows: 'type: line\nx,v\n',
       too_many_rows: `type: line\nx,v\n${'a,1\n'.repeat(CHART_MAX_ROWS + 1)}`,
       too_many_series: `type: line\nx${',s'.repeat(CHART_MAX_SERIES + 1)}\na${',1'.repeat(CHART_MAX_SERIES + 1)}\n`,
-      too_many_stages: `type: funnel\nlabel,value\n${Array.from({ length: CHART_MAX_FUNNEL_STAGES + 1 }, (_, i) => `s${i},${i + 1}`).join('\n')}\n`,
       not_a_number: 'type: line\nx,v\na,b\n',
       bad_value: 'type: pie\nx,v\na,-1\n',
     }

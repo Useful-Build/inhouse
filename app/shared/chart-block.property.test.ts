@@ -10,7 +10,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
 import {
-  CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_FUNNEL_STAGES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
+  CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
   CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES, readChartBlock,
   writeChartBlock,
 } from './chart-block.ts'
@@ -81,7 +81,7 @@ const blockArb: fc.Arbitrary<ChartBlock> = fc.constantFrom(...CHART_TYPES).chain
       const xArb = xKind === 'date' ? dateLabelArb : xKind === 'month' ? monthLabelArb : categoryLabelArb
       const rowArb = fc.tuple(xArb, fc.array(valueArb, { minLength: columns.length, maxLength: columns.length }))
         .map(([x, values]) => ({ x, values }))
-      const size = { minLength: 1, maxLength: type === 'pie' ? CHART_MAX_PIE_SLICES : type === 'funnel' ? CHART_MAX_FUNNEL_STAGES : 12 }
+      const size = { minLength: 1, maxLength: type === 'pie' ? CHART_MAX_PIE_SLICES : 12 }
       return (twoColumn ? fc.uniqueArray(rowArb, { ...size, selector: row => row.x }) : fc.array(rowArb, size))
         .map(rows => ({ rows, xKind }))
     })
@@ -166,7 +166,7 @@ function checkAccepted(block: ChartBlock): void {
   if (twoColumn) expect(block.columns).toHaveLength(1)
   if (twoColumn) expect(new Set(block.rows.map(row => row.x)).size).toBe(block.rows.length)
   expect(block.rows.length).toBeGreaterThanOrEqual(1)
-  expect(block.rows.length).toBeLessThanOrEqual(block.type === 'pie' ? CHART_MAX_PIE_SLICES : block.type === 'funnel' ? CHART_MAX_FUNNEL_STAGES : CHART_MAX_ROWS)
+  expect(block.rows.length).toBeLessThanOrEqual(block.type === 'pie' ? CHART_MAX_PIE_SLICES : CHART_MAX_ROWS)
   for (const label of [block.xColumn, ...block.columns, ...block.rows.map(row => row.x)]) {
     expect(charCount(label)).toBeLessThanOrEqual(CHART_MAX_LABEL_LENGTH)
     expect(hasControl(label)).toBe(false)
@@ -217,7 +217,7 @@ describe('readChartBlock properties', () => {
   )
 
   // A pie's slices and a funnel's stages are keyed by label, so a repeated one is refused, naming both rows.
-  it.prop([blockArb.filter(b => (b.type === 'pie' || b.type === 'funnel') && (b.type !== 'funnel' || b.rows.length < CHART_MAX_FUNNEL_STAGES)), fc.nat(), fc.nat()], { numRuns: runs('default') })(
+  it.prop([blockArb.filter(b => b.type === 'pie' || b.type === 'funnel'), fc.nat(), fc.nat()], { numRuns: runs('default') })(
     'refuses a pie or funnel that repeats a row label, naming both rows (failure 2)', (block, from, at) => {
       const copied = block.rows[from % block.rows.length]!
       const index = at % (block.rows.length + 1)

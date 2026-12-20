@@ -182,6 +182,17 @@ describe("a chart that can't be drawn", () => {
     expect(host.textContent).toContain("That's all.")
   })
 
+  it('refuses a funnel over eight stages with a plain sentence, over its source', async () => {
+    const stages = Array.from({ length: 9 }, (_, i) => `Stage ${i + 1},${9 - i}`).join('\n')
+    const body = `type: funnel\ntitle: Too many stages\nstage,people\n${stages}`
+    await render(fence(body))
+    await settled('failed')
+    expect(card()!.textContent).toContain("Couldn't draw this chart.")
+    expect(card()!.textContent).toContain('The funnel has 9 stages; the most is 8, so group the smallest ones together.')
+    expect(card()!.querySelector('[data-chart]')).toBeNull()
+    expect(card()!.querySelector('[role="region"][aria-label="Chart source"]')!.textContent).toBe(body)
+  })
+
   it('a drawing that throws lands on the same card, and is logged', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     globalThis.chartThrows = true

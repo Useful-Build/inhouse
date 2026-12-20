@@ -8,7 +8,7 @@
 // chart (its code loads with the first one, src/charts/, one lazy chunk). A block that can't be read, or a drawing that
 // throws, is a card saying so with the reason, over the block's source.
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { chartBlockCsv, readChartBlock } from '../../../../shared/chart-block'
+import { CHART_MAX_FUNNEL_STAGES, chartBlockCsv, readChartBlock } from '../../../../shared/chart-block'
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
 import { saveBlob } from '@/lib/save-file'
@@ -51,6 +51,9 @@ function rememberDrawn(source: string) {
 export function ChartFromSource({ source, word, Source }: { source: string; word: string; Source: ChartSource }) {
   const block = useMemo(() => readChartBlock(source, word), [source, word])
   if ('error' in block) return <ChartFailed detail={block.detail} source={source} />
+  if (block.type === 'funnel' && block.rows.length > CHART_MAX_FUNNEL_STAGES) {
+    return <ChartFailed detail={`The funnel has ${block.rows.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.`} source={source} />
+  }
   return <ChartCard block={block} source={source} Source={Source} />
 }
 

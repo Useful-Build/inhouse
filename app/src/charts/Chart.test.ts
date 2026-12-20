@@ -481,7 +481,7 @@ describe('the chart table', () => {
 })
 
 describe('a crowded legend', () => {
-  test('keeps one row with +N more, and the popover holds the entries that did not fit', () => {
+  test('keeps one row with +N more, and its button scrolls the row to the entries that did not fit', () => {
     const names = [
       'Average order value across every storefront and app',
       'Organic cotton crew-neck tee, all sizes and colours',
@@ -495,17 +495,20 @@ describe('a crowded legend', () => {
     draw({ type: 'line', x: { kind: 'category', values: ['W1', 'W2', 'W3', 'W4'] }, series: names.map((name, i) => ({ name, values: [10 + i, 12 + i, 11 + i, 14 + i], color: `var(--s${(i % 8) + 1})` })), format: fmt })
     const legend = host.querySelector('[data-chart-legend]')!
     expect(legend.className).toContain('flex-nowrap')
+    expect(legend.className).toContain('h-7')
     const buttons = [...legend.querySelectorAll('button')]
+    const seriesButtons = buttons.filter(b => b.hasAttribute('aria-pressed'))
+    expect(seriesButtons).toHaveLength(names.length)
     const more = buttons.at(-1)!
     expect(more.textContent).toMatch(/^\+\d+ more$/)
     const hiddenCount = Number(/\d+/.exec(more.textContent!)![0])
-    expect(names.length - (buttons.length - 1)).toBe(hiddenCount)
-    expect(buttons.length - 1).toBeGreaterThan(0)
+    expect(hiddenCount).toBeGreaterThan(0)
+    expect(hiddenCount).toBeLessThan(names.length)
     act(() => more.click())
-    const popover = document.querySelector('[data-slot="popover-content"]')!
-    expect(popover).not.toBeNull()
-    expect(popover.querySelectorAll('button')).toHaveLength(hiddenCount)
-    const first = popover.querySelectorAll('button')[0] as HTMLButtonElement
+    expect(more.textContent).toBe('Show first')
+    act(() => more.click())
+    expect(more.textContent).toMatch(/^\+\d+ more$/)
+    const first = seriesButtons[0] as HTMLButtonElement
     act(() => first.click())
     expect(first.getAttribute('aria-pressed')).toBe('false')
   })
