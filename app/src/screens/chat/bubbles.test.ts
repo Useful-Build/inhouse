@@ -26,7 +26,7 @@ describe('a live note just before a code mode call', () => {
     const ms = [text(0), text(1), text(2), text(3), text(4)]
     const steps = [tooled('s0', 1, 'mcp__apps__shopify_orders_search'), tooled('s1', 2, 'mcp__apps__shopify_orders_search'),
       tooled('s2', 3, 'mcp__apps__shopify_orders_search'), tooled('s3', 4, 'mcp__apps__code_describe'), tooled('s4', 4, 'mcp__apps__code_run')]
-    const row = rowNotesOf(ms, steps)
+    const row = rowNotesOf(ms, steps, 't1')
     expect(row.notes.map(m => m.id)).toEqual(['t1.3'])
     expect(turnSlots(ms, null, undefined, row.notes).map(x => [x.kind, x.key])).toEqual([['note', 't1.0'], ['note', 't1.1'], ['note', 't1.2'], ['note', 't1.4']])
     // The row lists the note with the steps after it, as the folded row does at the end.
@@ -38,9 +38,17 @@ describe('a live note just before a code mode call', () => {
 
   test('a note with no step after it yet, or one whose next step is another tool, stays a bubble', () => {
     const ms = [text(0), text(1)]
-    expect(rowNotesOf(ms, [tooled('s0', 1, 'Bash')]).notes).toEqual([])
-    expect(rowNotesOf(ms, [step('s0', 0)]).notes).toEqual([])
-    expect(rowNotesOf(ms, []).notes).toEqual([])
+    expect(rowNotesOf(ms, [tooled('s0', 1, 'Bash')], 't1').notes).toEqual([])
+    expect(rowNotesOf(ms, [step('s0', 0)], 't1').notes).toEqual([])
+    expect(rowNotesOf(ms, [], 't1').notes).toEqual([])
+  })
+
+  test("a turn resumed after a question counts only its own notes, never the earlier turn's in the same block", () => {
+    const earlier: AgentMsg = { id: 't0.0', role: 'agent', trace: 't0', part: { type: 'text', text: 'before the question' } }
+    const ms = [earlier, text(0)]
+    const row = rowNotesOf(ms, [tooled('s0', 1, 'mcp__apps__code_run')], 't1')
+    expect(row.notes.map(m => m.id)).toEqual(['t1.0'])
+    expect(turnSlots(ms, null, undefined, row.notes).map(x => x.key)).toEqual(['t0.0'])
   })
 })
 

@@ -79,6 +79,9 @@ export function fieldContentHeight(el: HTMLTextAreaElement, height: number | 'au
   const measured = el.scrollHeight
   el.style.height = prevHeight
   el.style.width = prevWidth
+  // Flush the restored size while transitions are still off: otherwise the next frame sees the measuring height as the
+  // start and animates from it, and every key would dip the field and grow it back.
+  void el.offsetHeight
   el.style.transition = prevTransition
   el.scrollTop = top
   return measured

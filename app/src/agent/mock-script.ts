@@ -724,10 +724,12 @@ const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) 
 const CHECK_ASK = /\b(?:store|morning) check\b/i
 const CHECK_OFF_ASK = /\b(?:stop|skip|leave out|leaves out|turn off|switch off|without)\b/i
 const CHECK_ON_ASK = /\b(?:again|turn on|switch on|start reading|include)\b/i
+/** A question about the check ("Why did the store check run without Klaviyo?") asks, it doesn't switch anything. */
+const CHECK_QUESTION = /^\s*(?:why|what|when|how|did|does|is|was|were|which|who|do (?:i|we|you|it|they)\b)\b/i
 export const CHECK_TOOLS_STEPS: readonly string[] = ['mcp__inhouse__routine_list', 'mcp__inhouse__routine_update']
 export const CHECK_TOOLS_MEMBER = "Only an admin can choose which tools the store check reads, so I haven't changed it. An admin can switch it in a task or on the store check's page in Routines."
 export function checkToolsScript(h: Pick<ScriptHost, 'demo' | 'state' | 'setSetting'>, q: string): Script | null {
-  if (!CHECK_ASK.test(q)) return null
+  if (!CHECK_ASK.test(q) || CHECK_QUESTION.test(q)) return null
   const named = CHECK_OFF_TOOLS.filter(t => new RegExp(`\\b${CHECK_TOOL_NAMES[t]}\\b`, 'i').test(q))
   const off = CHECK_OFF_ASK.test(q) ? true : CHECK_ON_ASK.test(q) ? false : null
   if (named.length === 0 || off === null) return null

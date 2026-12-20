@@ -641,7 +641,7 @@ function Thread() {
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
                 // Live, a note just before a code mode call is in the steps row from the start (bubbles.ts `rowNotesOf`).
-                const row = streaming ? rowNotesOf(b.ms, view?.turnSteps[traceId] ?? []) : null
+                const row = streaming ? rowNotesOf(b.ms, view?.turnSteps[traceId] ?? [], traceId) : null
                 const slots = turnSlots(b.ms, layout, folds, row?.notes)
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.

@@ -1329,8 +1329,8 @@ Chat: chart cards
             goes (no half-drawn chart, no error flash, no jump when it draws); the entrance plays once, when the finished
             chart first draws (never again for that block in the page: a remount, the notes folding, the window), and
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
-            its right edge behind "+N more" that scrolls the row to them (then "Show first"), so the card keeps the
-            streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
+            its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
+            shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
             of lines; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
