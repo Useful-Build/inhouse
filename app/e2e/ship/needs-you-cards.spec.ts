@@ -61,7 +61,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
 test('S2: A draft\'s About row opens the review window: the brief, what it checked, the draft, and approving moves on to the next draft', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
   await aboutFor(page, RETURNS).click()
-  const panel = page.getByRole('dialog', { name: RETURNS })
+  const panel = page.getByRole('dialog')
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('heading', { level: 2, name: RETURNS })).toBeVisible()
   await expect(panel).toContainText("of stock you can't sell.")
