@@ -9,7 +9,7 @@ import { area, curveMonotoneX, line } from 'd3-shape'
 import * as m from 'motion/react-m'
 import { type PointerEvent, useId, useMemo, useState } from 'react'
 import { PlotSvg, ValueGrid, XLabels } from './axes'
-import { allIntegers, type Bands, bandsOf, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD } from './geometry'
+import { allIntegers, type Bands, bandsOf, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD, segmentIntersectsRect } from './geometry'
 import type { ChartModel, ChartSeries } from './model'
 import { ENTER, SNAP, useEntered } from './motion'
 import { valueAxis } from './ticks'
@@ -21,6 +21,30 @@ const LABEL_GAP = 14
 const NAME_PAD = 14
 /** The most of the width the series names at the line ends may take; past it they're cut (the legend has them whole). */
 const MAX_NAME_SHARE = 0.25
+
+const END_TEXT_H = 12
+const END_GAP = 8
+const END_EDGE = 6
+
+/**
+ * A lone series' end value sits above its last point when that box clears the last line segment (and the plot's top),
+ * else below the point; the label's right edge stops END_EDGE px left of the point so the stroke never reaches it.
+ */
+function loneEndLabel(text: string, px: number, py: number, prev: { x: number; y: number } | null, innerH: number): { x: number; y: number } {
+  const right = px - END_EDGE
+  const left = right - Math.ceil(text.length * CHAR_W)
+  const above = py - END_GAP
+  const below = py + END_GAP + END_TEXT_H
+  const clampedAbove = Math.max(-PAD.top + END_TEXT_H, above)
+  const clampedBelow = Math.min(innerH + 4, below)
+  for (const baseline of [above, below, clampedAbove, clampedBelow]) {
+    const box = { left, top: baseline - END_TEXT_H, right, bottom: baseline }
+    if (box.top < -PAD.top || box.bottom > innerH + 4) continue
+    if (prev && segmentIntersectsRect(prev.x, prev.y, px, py, { left: box.left - 2, top: box.top - 2, right: box.right + 2, bottom: box.bottom + 2 })) continue
+    return { x: right, y: baseline }
+  }
+  return { x: right, y: clampedAbove }
+}
 
 /** Spreads label centres at least LABEL_GAP apart, in order, keeping them inside the plot. */
 function spread(ys: number[], innerH: number): number[] {
@@ -95,7 +119,11 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
     ? shown.map((s, k) => {
       const i = s.values.findLastIndex(v => v !== null)
       const p = i < 0 ? null : bands[k][i]
-      return p && { k, i, y: stacked ? y((p[0] + p[1]) / 2) : y(p[1]) }
+      if (!p) return null
+      const pointY = y(p[1])
+      const prevBand = i > 0 ? bands[k][i - 1] : null
+      const prev = prevBand ? { x: xs[i - 1]!, y: y(prevBand[1]) } : null
+      return { k, i, y: stacked ? y((p[0] + p[1]) / 2) : pointY, pointY, prev }
     }).filter(e => e !== null)
     : []
   const endYs = spread(ends.map(e => e.y), frame.innerH)
@@ -156,9 +184,12 @@ export function LineArea({ model, shown, width, height, still }: { model: ChartM
         )}
         {ends.map((e, j) => {
           const s = shown[e.k]
-          return shown.length === 1
-            ? <text key={s.name} x={xs[e.i] - 4} y={Math.max(10, endYs[j] - 10)} textAnchor="end" className="fill-foreground text-xs font-semibold tabular-nums" data-chart-label>{model.format(s.values[e.i]!)}</text>
-            : <text key={s.name} x={xs[e.i] + 8} y={endYs[j]} dy="0.32em" className="fill-foreground-2 text-xs" data-chart-label>{fit(s.name, frame.innerW + right - xs[e.i] - NAME_PAD)}</text>
+          if (shown.length === 1) {
+            const text = model.format(s.values[e.i]!)
+            const at = loneEndLabel(text, xs[e.i]!, e.pointY, e.prev, frame.innerH)
+            return <text key={s.name} x={at.x} y={at.y} textAnchor="end" className="fill-foreground text-xs font-semibold tabular-nums" data-chart-label>{text}</text>
+          }
+          return <text key={s.name} x={xs[e.i] + 8} y={endYs[j]} dy="0.32em" className="fill-foreground-2 text-xs" data-chart-label>{fit(s.name, frame.innerW + right - xs[e.i] - NAME_PAD)}</text>
         })}
         {active !== null && (
           <Crosshair

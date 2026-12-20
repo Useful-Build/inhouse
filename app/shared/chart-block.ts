@@ -25,6 +25,7 @@ export const CHART_MAX_SERIES = 8
 /** Labels: x values, column names and a unit word. */
 export const CHART_MAX_LABEL_LENGTH = 80
 export const CHART_MAX_PIE_SLICES = 8
+export const CHART_MAX_FUNNEL_STAGES = 8
 export const CHART_PIE_OTHER_LABEL = 'Other'
 
 export type ChartUnit =
@@ -66,7 +67,7 @@ export interface ChartBlock {
 
 export const CHART_BLOCK_ERROR_CODES = [
   'empty', 'too_large', 'unknown_type', 'bad_option', 'bad_text', 'label_too_long', 'bad_csv', 'bad_header',
-  'no_rows', 'too_many_rows', 'too_many_series', 'not_a_number', 'bad_value',
+  'no_rows', 'too_many_rows', 'too_many_series', 'too_many_stages', 'not_a_number', 'bad_value',
 ] as const
 export type ChartBlockErrorCode = (typeof CHART_BLOCK_ERROR_CODES)[number]
 
@@ -542,6 +543,9 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
     seen.add(column)
   }
   if (data.length > CHART_MAX_ROWS) return fail('too_many_rows', `The chart has ${data.length} rows; the most is ${CHART_MAX_ROWS}.`)
+  if (type === 'funnel' && data.length > CHART_MAX_FUNNEL_STAGES) {
+    return fail('too_many_stages', `The funnel has ${data.length} stages; the most is ${CHART_MAX_FUNNEL_STAGES}, so group the smallest ones together.`)
+  }
 
   const rows: ChartRow[] = []
   // A pie's slices and a funnel's stages are each keyed by their label (colour, legend toggle, tooltip), so two rows with

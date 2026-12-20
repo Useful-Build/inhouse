@@ -11,9 +11,11 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import Chart from '.'
+import Chart, { ChartTable } from '.'
+import { segmentIntersectsRect } from './geometry'
 import { checkModel, type ChartModel } from './model'
 import { CHAR_W } from './x'
+import type { ChartBlock } from '../../shared/chart-block'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -86,6 +88,27 @@ const barsAtLabels = () => {
   })
 }
 const fillOf = (name: string) => [...new Set(all(`[data-chart-bar="${name}"]`).map(b => b.getAttribute('fill')))]
+/** The data points of a d3 curve: the M point, then the end point of each C command. */
+const curvePoints = (d: string): [number, number][] => {
+  const tokens = d.match(/[MC]|-?[\d.]+(?:e[-+]?\d+)?/g) ?? []
+  const out: [number, number][] = []
+  for (let i = 0; i < tokens.length;) {
+    const cmd = tokens[i++]
+    if (cmd === 'M') out.push([Number(tokens[i++]), Number(tokens[i++])])
+    else if (cmd === 'C') { i += 4; out.push([Number(tokens[i++]), Number(tokens[i++])]) }
+  }
+  return out
+}
+/** The box a centred or end-anchored text label's glyphs take, estimated from its font size and CHAR_W. */
+const labelBox = (el: Element, anchor: 'end' | 'middle') => {
+  const width = Math.ceil((el.textContent ?? '').length * CHAR_W)
+  const x = num(el, 'x')
+  const y = num(el, 'y') + (el.getAttribute('dy') === '0.8em' ? 0.8 * 12 : 0)
+  const left = anchor === 'middle' ? x - width / 2 : x - width
+  return { left, right: left + width, top: y - 12, bottom: y }
+}
+/** Every line path's points in one chart, as [x, y] pairs. */
+const linePointSets = () => all('[data-chart-line]').map(l => curvePoints(l.getAttribute('d')!))
 
 describe('a line chart', () => {
   test('draws a line per series, breaks a line at a null and names the series at their ends', () => {
@@ -205,6 +228,16 @@ describe('an area chart', () => {
     await frame()
     expect(num(host.querySelector('[data-chart-reveal]')!, 'width')).toBeCloseTo(num(host.querySelector('[data-chart-hit]')!, 'width') + 8, 1)
   })
+
+  test('the lone end value label clears the last line segment instead of sitting on it', () => {
+    draw({ type: 'area', x: { kind: 'month', values: ['2026-08', '2026-09', '2026-10', '2026-11'] }, series: [{ name: 'Returning share', values: [21.5, 23.8, 26.1, 29.4], color: 'var(--s1)' }], format: n => `${n}%` })
+    const label = all('[data-chart-label]')[0]!
+    expect(label.textContent).toBe('29.4%')
+    const points = linePointSets()[0]!
+    const [a, b] = [points.at(-2)!, points.at(-1)!]
+    const box = labelBox(label, 'end')
+    expect(segmentIntersectsRect(a[0], a[1], b[0], b[1], box)).toBe(false)
+  })
 })
 
 describe('a bar chart', () => {
@@ -283,6 +316,29 @@ describe('a bar chart', () => {
     expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['Web', 'App', 'Average'])
     fire(host.querySelector('[data-chart-hit="0"]')!, 'pointerover')
     expect(tooltip()).toBe('BagsWeb$120App$80Average$100')
+  })
+
+  test('lifts a stacked total label clear of a line point that would run through it', () => {
+    draw({
+      type: 'bar', stacked: true,
+      x: { kind: 'category', values: ['Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'] },
+      series: [
+        { name: 'Web', values: [820, 860, 910, 980, 790, 760], color: 'var(--s1)' },
+        { name: 'App', values: [410, 430, 450, 470, 390, 380], color: 'var(--s2)' },
+        { name: '3-week average', values: [1190, 1243, 1293, 1370, 1300, 1227], color: 'var(--s3)', as: 'line' },
+      ],
+      format: n => `$${n}`,
+    })
+    const points = linePointSets()[0]!
+    const labels = all('[data-chart-label]')
+    expect(labels.map(l => l.textContent)).toEqual(['$1230', '$1290', '$1360', '$1450', '$1180', '$1140'])
+    for (const label of labels) {
+      const box = labelBox(label, 'middle')
+      for (const [x, y] of points) {
+        const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+        expect(inside, `${label.textContent} box contains line point ${x},${y}`).toBe(false)
+      }
+    }
   })
 
   test('lays bars sideways with the categories down the left', () => {
@@ -393,6 +449,65 @@ describe('a funnel', () => {
     await frame()
     const stages = all('[data-chart-stage] > rect')
     all('[data-chart-reveal]').forEach((r, i) => expect(num(r, 'width')).toBeCloseTo(num(stages[i], 'width'), 1))
+  })
+
+  test('draws each stage as one solid shape with one crisp edge', () => {
+    draw({ type: 'funnel', x: { kind: 'category', values: ['Visitors'] }, series: [{ name: 'In', values: [10], color: 'var(--s1)' }, { name: 'Out', values: [4], color: 'var(--s2)' }], format: fmt })
+    for (const stage of all('[data-chart-stage]')) {
+      const shapes = stage.querySelectorAll('path')
+      expect(shapes).toHaveLength(1)
+      expect(shapes[0]!.getAttribute('fill')).toMatch(/^var\(--s\d\)$/)
+      expect(shapes[0]!.getAttribute('fill-opacity')).toBeNull()
+    }
+  })
+})
+
+describe('the chart table', () => {
+  test('draws the first 100 rows and reveals the rest on request', () => {
+    const block: ChartBlock = {
+      type: 'bar', stacked: false, horizontal: false, palette: 'brand', colors: {}, lineSeries: [],
+      xKind: 'category', xColumn: 'row', columns: ['Orders'],
+      rows: Array.from({ length: 1000 }, (_, i) => ({ x: `r${i}`, values: [i] })),
+    }
+    act(() => root.render(createElement(ChartTable, { block, label: 'Orders, table' })))
+    const rows = () => all('tbody tr')
+    expect(rows()).toHaveLength(100)
+    const more = [...host.querySelectorAll('button')].find(b => b.textContent === 'Show all 1,000 rows')
+    expect(more).toBeDefined()
+    fire(more!, 'click')
+    expect(rows()).toHaveLength(1000)
+    expect(host.querySelector('tfoot')).toBeNull()
+  })
+})
+
+describe('a crowded legend', () => {
+  test('keeps one row with +N more, and the popover holds the entries that did not fit', () => {
+    const names = [
+      'Average order value across every storefront and app',
+      'Organic cotton crew-neck tee, all sizes and colours',
+      'Insulated steel bottle, 750 ml, every finish',
+      'Trail Shell jacket, every colour and every size',
+      'Ridge fleece pullover, unisex, all sizes',
+      'Summit beanie, one size, three colours',
+      'Camp mug, enamel, 350 ml, set of two',
+      'Cairn daypack, 22 litres, forest green',
+    ]
+    draw({ type: 'line', x: { kind: 'category', values: ['W1', 'W2', 'W3', 'W4'] }, series: names.map((name, i) => ({ name, values: [10 + i, 12 + i, 11 + i, 14 + i], color: `var(--s${(i % 8) + 1})` })), format: fmt })
+    const legend = host.querySelector('[data-chart-legend]')!
+    expect(legend.className).toContain('flex-nowrap')
+    const buttons = [...legend.querySelectorAll('button')]
+    const more = buttons.at(-1)!
+    expect(more.textContent).toMatch(/^\+\d+ more$/)
+    const hiddenCount = Number(/\d+/.exec(more.textContent!)![0])
+    expect(names.length - (buttons.length - 1)).toBe(hiddenCount)
+    expect(buttons.length - 1).toBeGreaterThan(0)
+    act(() => more.click())
+    const popover = document.querySelector('[data-slot="popover-content"]')!
+    expect(popover).not.toBeNull()
+    expect(popover.querySelectorAll('button')).toHaveLength(hiddenCount)
+    const first = popover.querySelectorAll('button')[0] as HTMLButtonElement
+    act(() => first.click())
+    expect(first.getAttribute('aria-pressed')).toBe('false')
   })
 })
 

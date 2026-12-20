@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Markdown } from './renderer'
 import { CHART_BODY_PX } from './chart-frame'
-import { chartFileName } from './chart-export'
+import { chartFileName, lineRuns } from './chart-export'
 import { peekChartText } from './chart-text'
 import { xText as chartXText } from '../../../charts/block-model'
 
@@ -309,5 +309,24 @@ describe('the card\'s words', () => {
     expect(chartFileName('..')).toBe('chart.png')
     expect(chartFileName(undefined)).toBe('chart.png')
     expect(chartFileName('x'.repeat(300))).toBe(`${'x'.repeat(100)}.png`)
+  })
+
+  it('PNG text runs follow the browser when a word breaks over two lines', () => {
+    const original = Range.prototype.getBoundingClientRect
+    Range.prototype.getBoundingClientRect = function () {
+      const start = this.startOffset
+      const first = start < 10
+      const left = (first ? 100 : 40) + (first ? start : start - 10) * 6
+      const top = first ? 100 : 120
+      return { x: left, y: top, left, top, width: 6, height: 12, right: left + 6, bottom: top + 12, toJSON: () => ({}) } as DOMRect
+    }
+    try {
+      expect(lineRuns(document.createTextNode('Supercalifragilistic'))).toEqual([
+        { text: 'Supercalif', left: 100, top: 100 },
+        { text: 'ragilistic', left: 40, top: 120 },
+      ])
+    } finally {
+      Range.prototype.getBoundingClientRect = original
+    }
   })
 })

@@ -1304,7 +1304,7 @@ Chat: answer actions
 
 Chat: chart cards
   Path:     an answer with a chart block (demo: New Task -> "Show me one of each chart type"; any other ask with "chart"
-            in it answers with bars and a line, then a donut)
+            in it answers with bars and a line, then a donut; "long legend" draws eight long series names)
   Selector: `[data-md-chart]` (`data-state` drawing, ready or failed; `role=figure` named by its title), `[data-chart]`
             (the drawing, its type), radio group "Show as" (Chart, Table), region "<title>, table" (`[data-chart-table]`),
             buttons Copy CSV, Save PNG, Enlarge, Code (`aria-pressed`), region "Chart source", dialog "<title>"
@@ -1316,32 +1316,38 @@ Chat: chart cards
             the same frame at the same height with the header lines read so far and "Drawing chart…" where the chart
             goes (no half-drawn chart, no error flash, no jump when it draws); the entrance plays once, when the finished
             chart first draws (never again for that block in the page: a remount, the notes folding, the window), and
-            not at all with reduced motion; Table is a real table of the block's data (the first column's name heads
-            it, dates as the tooltip names them, values formatted as the chart's), and the chart stays drawn behind it;
+            not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit behind
+            "+N more" opening in a popover so the card keeps the streaming box's height; funnel stages are one solid
+            shape each, and end value labels and bar totals sit clear of lines; Table is a real table of the block's
+            data (the first column's name heads it, dates as the tooltip names them, values formatted as the chart's),
+            showing the first 100 rows with "Show all N rows" for the rest, and the chart stays drawn behind it;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
-            the page's own fonts and nothing fetched; Enlarge opens the chart larger in a window, Escape closes it and
+            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line;
+            Enlarge opens the chart larger in a window, Escape closes it and
             focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
-            "Couldn't draw this chart." with the reader's one-sentence reason over the block's source; every label is
+            "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
+            eight stages is refused there with a plain sentence); every label is
             React text, and a source line that is one web address is a link only by the answer's own link rules
             (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
             code block's number
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
-            table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules),
-            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
-            refused, also as a property), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
+            table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
+            text runs), src/charts/Chart.test.ts (a lone end label clears its last segment, a lifted stack total clears
+            a line point, a funnel stage is one solid shape, a crowded legend keeps one row and its popover, the table
+            first draws 100 rows and reveals the rest), shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`,
+            a pie or funnel that repeats a label is refused, also as a property; a funnel over 8 stages is refused),
+            src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
             viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
-            demo's blocks, and its plain chart answer has no Mermaid fence), e2e/chart-card.spec.ts (every type draws,
-            the note's chart in the steps row, streaming height equals drawn height, table and back, Copy CSV on the
-            clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
+            demo's blocks, its plain chart answer has no Mermaid fence and its long-legend chart has eight series),
+            e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming height equals drawn
+            height, a long legend stays one row at the streaming height and opens its rest, table and back, Copy CSV on
+            the clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
             the chat with the stacked bars as a table), e2e/visual.spec.ts `act-chat-charts-all` (light and dark,
             desktop: the whole chat grown to its height, so the stacked bars with a line, sideways bars, donut, funnel and
             failed card each have a baseline)
-  Gaps:     a legend that wraps to a second row (many long series names in a narrow card) grows the card by that row
-            when the chart draws (the streaming box holds one row); Save PNG's words are drawn by the canvas from each
-            word's place on the page, so a word the browser breaks mid-word over two lines comes out on one
 
 Chat: steps, sources and the answer's own cards
   Path:     a finished answer in a chat (`#/chats/stuck`)

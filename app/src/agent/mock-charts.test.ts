@@ -2,7 +2,7 @@
 // but the last drawing, in the order below, and the last one failing with the reader's reason (its failed card). The
 // plain chart answer: any chart ask in the demo shows the chart card, never a Mermaid chart.
 import { describe, expect, it } from 'vitest'
-import { CHART_ANSWER, CHART_TYPES_ANSWER, CHART_TYPES_NOTE } from './mock-script'
+import { CHART_ANSWER, CHART_TYPES_ANSWER, CHART_TYPES_NOTE, LONG_LEGEND_ANSWER } from './mock-script'
 import { readChartBlock } from '../../shared/chart-block'
 
 const blocks = (text: string) => [...text.matchAll(/```(\w+)\n([\s\S]*?)\n```/g)].map(m => readChartBlock(m[2]!, m[1]!))
@@ -22,5 +22,12 @@ describe("the demo's chart answer", () => {
     expect([line!, ...rest].map(shape)).toEqual([
       'line', 'area', 'bar stacked with a line', 'bar horizontal', 'pie', 'funnel', 'Row 2, refunds: "n/a" isn\'t a number.',
     ])
+  })
+
+  it('draws a long-legend answer with eight long series names and a source', () => {
+    const read = blocks(LONG_LEGEND_ANSWER)
+    expect(read).toHaveLength(1)
+    const block = read[0]!
+    expect('error' in block ? block : [block.type, block.columns.length, block.source]).toEqual(['line', 8, 'Shopify, Nov 16 to Dec 7'])
   })
 })
