@@ -8,8 +8,8 @@ import type { Page } from '@playwright/test'
 const WHOLESALE = 'Add a tag to order 4512'
 const POST = 'Post to #ops-alerts in Slack'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
-const cardIn = (scope: Page | ReturnType<Page['getByRole']>, title: string) =>
-  scope.locator('[data-action-card]').filter({ has: scope.getByRole('heading', { name: title, exact: true }) })
+const cardIn = (page: Page, title: string) =>
+  page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 async function start(page: Page, fx: Fx, hash: string, theme: 'light' | 'dark' = 'light') {
@@ -20,7 +20,7 @@ async function start(page: Page, fx: Fx, hash: string, theme: 'light' | 'dark' =
 
 test('S1: In a chat, the card shows its meta line, rows and answers, and Allow once sends it out once before it folds into the steps row', async ({ fx, page }) => {
   await start(page, fx, '#/chats/order-tags')
-  const card = cardIn(log(page), WHOLESALE)
+  const card = cardIn(page, WHOLESALE)
   await expect(card).toBeVisible()
   await card.scrollIntoViewIfNeeded()
   await expect(card.locator('[data-card-meta]')).toContainText('Shopify')
@@ -50,7 +50,7 @@ test('S1: In a chat, the card shows its meta line, rows and answers, and Allow o
 
 test('S2: In a chat, No strikes the card, says nothing goes out, and folds into the steps row', async ({ fx, page }) => {
   await start(page, fx, '#/chats/order-tags')
-  const card = cardIn(log(page), WHOLESALE)
+  const card = cardIn(page, WHOLESALE)
   await expect(card).toBeVisible()
   await card.scrollIntoViewIfNeeded()
   await card.getByRole('button', { name: 'No', exact: true }).click()
