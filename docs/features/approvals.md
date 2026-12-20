@@ -64,10 +64,10 @@ Approvals: draft cards
             risk", "Needs review"), "{area} · {time}", draft text on the sheet, approver line, "Review draft" or the
             one-tap approve, button "More" ("More actions for {draft}": menu "Draft actions" with Don't send first, then
             Review on a low-risk draft, then Edit, which a Slack post doesn't have), "From {sources}"
-  Expected: one column; "Review draft" opens the review window, which steps through the waiting drafts in the page's
+  Expected: one column, at most 640 px wide (the approved boards' column; the agent's action cards and questions too); "Review draft" opens the review window, which steps through the waiting drafts in the page's
             order; Escape on More closes the menu only; on a phone the tags sit above the title, detail rows stack and
             the primary is full width beside More
-  Covered:  e2e/today-approvals.spec.ts, e2e/today-approvals-phone.spec.ts, e2e/ship/needs-you-cards.spec.ts
+  Covered:  e2e/today-approvals.spec.ts (the cards' 640 px width), e2e/today-approvals-phone.spec.ts, e2e/ship/needs-you-cards.spec.ts
 
 Approvals: approve all low-risk
   Path:     Approvals -> Approve all low-risk
@@ -113,7 +113,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
             approval can cover."; once answered the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
-            Try again; a question's answer here is the option's own text (own words are the chat composer's,
+            Try again; the card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
+            connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
             answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
             actions and no questions nothing is added and the page looks as before. A Pause sends every card approved but not yet
@@ -157,7 +158,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo: the two
             questions, answering one, the bell's "A question is waiting", the late answer; axe and screenshots in light
-            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts,
+            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts, src/screens/chat/card-logo.test.ts (a catalog tool, a channel and a connected tool draw their logo),
             src/screens/chat/ask-card.property.test.ts, src/screens/approvals/agent-asks.test.ts,
             src/agent/http/actions.test.ts, src/agent/mock-actions.test.ts, server/outbox/demo-parity.test.ts (the
             demo's words, limits and ceiling rows are the server's), src/agent/contract/agent.contract.test.ts (both
