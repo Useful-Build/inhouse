@@ -101,7 +101,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
       {questions.length > 0 && (
         <section aria-labelledby="agent-questions">
           <SectionHeader id="agent-questions" title="Needs your answer" count={questions.length} className="mt-7.5 mb-3" />
-          <div className="flex flex-col gap-3">
+          <div className="flex max-w-160 flex-col gap-3">
             {questions.map(q => <QuestionCard key={q.id} question={q} onOpenChat={openChat} />)}
           </div>
         </section>
@@ -109,7 +109,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
       {mine.length + draftCount > 0 && (
         <section aria-labelledby="agent-actions">
           <SectionHeader id="agent-actions" title="Needs your approval" count={ok > 0 ? ok : undefined} className="mt-7.5 mb-3" actions={okActions} />
-          <div className="flex flex-col gap-3">
+          <div className="flex max-w-160 flex-col gap-3">
             {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" />)}
             {drafts}
           </div>
@@ -118,7 +118,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
       {team.length > 0 && (
         <section aria-labelledby="agent-team-actions">
           <SectionHeader id="agent-team-actions" title="Waiting on your team" count={team.length} className="mt-7.5 mb-3" />
-          <div className="flex flex-col gap-3">
+          <div className="flex max-w-160 flex-col gap-3">
             {team.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} className="w-full" />)}
           </div>
         </section>

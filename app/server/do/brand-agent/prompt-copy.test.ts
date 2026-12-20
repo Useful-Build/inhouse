@@ -263,7 +263,8 @@ describe("a person's data delete", () => {
 })
 
 describe("the tool lists' stamp", () => {
-  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string }
+  /** `partial`: the hub says its read list is short (a connection it couldn't read now). */
+  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string; partial?: true }
   const OWNER = 'm_owner'
 
   /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
@@ -273,7 +274,7 @@ describe("the tool lists' stamp", () => {
     const listsEnv = {
       DB: env.DB,
       HUB_CONNECT: fakeHub(hub),
-      HUB: { listTools: async () => ({ ok: true, value: current.lists.tools }), callTool: async () => { throw new Error('the stamp called a tool') } },
+      HUB: { listTools: async () => ({ ok: true, value: current.lists.tools, ...(current.lists.partial ? { partial: true } : {}) }), callTool: async () => { throw new Error('the stamp called a tool') } },
     }
     const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
     await runInDurableObject(agent, async (_: BrandAgent, state) => {
@@ -316,6 +317,20 @@ describe("the tool lists' stamp", () => {
     await inStamps(async stamp => {
       const before = await stamp(BASE)
       expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1) })).not.toBe(before)
+    }, BASE)
+  })
+
+  it('a short list keeps the last good stamp, and the whole list again gives the same one; after a change, none', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy, current) => {
+      const whole = await stamp(BASE)
+      expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1), partial: true })).toBe(whole)
+      expect(warn).toHaveBeenCalledWith({ event: 'prompt_copy_lists_short', why: 'socket' })
+      expect(await stamp(BASE)).toBe(whole)
+      // A change's refresh drops the old hash first: a short read then leaves no stamp, so the runner reads its lists.
+      current.lists = { ...BASE, tools: BASE.tools.slice(0, 1), partial: true }
+      copy.listsChanged(['tools'])
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
     }, BASE)
   })
 

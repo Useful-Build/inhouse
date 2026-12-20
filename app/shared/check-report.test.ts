@@ -79,6 +79,16 @@ describe('a run with a result (failure 2)', () => {
     expect(text.endsWith("A newer check finished before this one, so Today shows that check's cards.")).toBe(true)
   })
 
+  test('counts the kinds found past the cap with its cards, says Today shows the most urgent, and lists the rest by name', () => {
+    const text = result({ cards: [card('One'), card('Two')], more: ['Low stock', 'Open returns'] })
+    expect(text.split('\n\n')[0]).toBe('I checked Shopify and found 4 things. Today shows the 2 most urgent.')
+    expect(text).toContain('\n\nAlso found, without a card from this check:\n- Low stock\n- Open returns')
+    expect(result({ cards: [card('One')], more: ['Low stock'], overtaken: true }).split('\n')[0]).toBe('I checked Shopify and found 2 things. Here is the most urgent one.')
+    // Every card dropped as unread, the rest still named: no "0 most urgent".
+    expect(result({ cards: [], more: ['Low stock'] }).split('\n\n')).toEqual(['I checked Shopify and found 1 thing.', 'Also found, without a card from this check:\n- Low stock'])
+    expect(result({ cards: [card('One')], more: [] }).split('\n')[0]).toBe('I checked Shopify and found 1 thing for Today.')
+  })
+
   test('a card whose title is only spaces keeps its place and its other lines, and never writes bold around nothing', () => {
     const text = result({ cards: [card('   ', 'A detail.'), card(' \t', '')] })
     expect(text).not.toContain('****')

@@ -18,8 +18,10 @@ export type CheckReportFacts =
     /** The cards the run stored. Null for a run from before its cards were kept with it: `found` says how many, when known. */
     cards: readonly CheckReportCard[] | null
     found?: number | null
-    /** It found more than Today shows. */
+    /** An older run's overflow: it found more than Today shows, and its summary didn't say how many. */
     tooMany?: boolean
+    /** The kinds it also found past the cards it keeps, by label: none when absent. */
+    more?: readonly string[]
     /** The tools it checked, by name. */
     checked: readonly string[]
     /** What it couldn't read in full, in words ("refunds", "Stripe disputes"). */
@@ -55,6 +57,12 @@ const cardLines = (c: CheckReportCard): string => {
   return [`- ${title === '' ? '' : `**${title}**`}`, ...(c.sub.trim() === '' ? [] : [`  ${plainWords(c.sub)}`]), `  Next: ${plainWords(c.next)}`].join('\n')
 }
 
+/** Which of a run's cards a report says it shows when it found more: "Today shows the 15 most urgent". */
+const shownWords = (n: number, kept: boolean): string => {
+  const which = n === 1 ? 'the most urgent one' : `the ${n} most urgent`
+  return kept ? `Today shows ${which}` : `Here ${n === 1 ? 'is' : 'are'} ${which}`
+}
+
 export function checkReport(f: CheckReportFacts): string {
   if (f.state === 'running') return 'This check is still running. Its report shows here when it finishes.'
   if (f.state === 'stopped') {
@@ -68,6 +76,7 @@ export function checkReport(f: CheckReportFacts): string {
   }
   const skipped = f.skipped ?? []
   const leads = f.leads ?? []
+  const more = f.more ?? []
   const gaps = f.unread.length > 0 || skipped.length > 0
   const n = f.cards === null ? f.found ?? null : f.cards.length
   const checked = f.checked.length > 0 ? `I checked ${list(f.checked)}` : null
@@ -75,12 +84,14 @@ export function checkReport(f: CheckReportFacts): string {
   // An overtaken run stored nothing: its cards aren't "for Today", and Today doesn't show them.
   const kept = f.overtaken !== true
   const first = f.tooMany === true && n !== null ? `${and(`found more than ${things(n)}`)}. ${kept ? `Today shows these ${n}` : `Here are ${n}`}.`
+    : more.length > 0 ? `${and(`found ${things((n ?? 0) + more.length)}`)}.${n !== null && n > 0 ? ` ${shownWords(n, kept)}.` : ''}`
     : n === null ? `${checked ?? 'This check finished'}.`
     : n > 0 ? `${and(`found ${things(n)}${kept ? ' for Today' : ''}`)}.`
     : `${checked === null ? '' : `${checked}. `}${gaps ? 'Nothing I read needs you today.' : 'Nothing needs you today.'}`
   const blocks = [first]
   if (f.cards === null) { if (n !== null && n > 0) blocks.push("This check ran before reports listed each card, so they aren't listed here.") }
   else if (f.cards.length > 0) blocks.push(f.cards.map(cardLines).join('\n'))
+  if (more.length > 0) blocks.push(['Also found, without a card from this check:', ...more.map(m => `- ${m}`)].join('\n'))
   if (gaps) {
     blocks.push([
       "I couldn't read:",

@@ -3,8 +3,11 @@
 //     `area`, `coverage` or gap, a wrong type) saves anyway, or a cosmetic overrun fails the whole result;
 //  2. a cut string is over its maximum, doesn't end with `…`, or splits a surrogate pair; a repeated key keeps the later item;
 //  3. a bad `since` fails the result (it must become null at save: the validator keeps it a string);
-//  4. a result past the cap isn't cut to it with the `too_many` gap added, a repeated kind counts toward the cap, or the
-//     cut drops a red item while an amber one stays (the model's order decided it, so an urgent card could be lost);
+//  4. a result past the cap isn't cut to it, a cut kind is lost instead of joining `more`, the overflow marks the run
+//     incomplete (finding many things is no failure), a repeated kind counts toward the cap, or the cut drops a red item
+//     while an amber one stays (the model's order decided it, so an urgent card could be lost); a bad `more` entry fails
+//     the result, or one naming no kind, an item's kind or a repeat is kept; any count of kinds at any text length loses
+//     a kind, names one twice or keeps more than the cap;
 //  5. a suffixed key (`low-stock-mc-low`) isn't put back to its kind, a slug that names no kind saves, a
 //     kind's area or severity drifts, or normalising twice changes the result again;
 //  6. a bad lead (an unknown kind or tool, an empty fact, a wrong type, an extra key) fails the whole result instead of
@@ -37,7 +40,7 @@ const ok = (raw: unknown) => {
 
 describe('structural errors are invalid_result', () => {
   it('accepts the valid literal as it is', () => {
-    expect(ok(result())).toEqual({ result: result(), counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
+    expect(ok(result())).toEqual({ result: { ...result(), more: [] }, counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
   })
   const MUTATIONS: [string, (r: ReturnType<typeof result>) => unknown][] = [
     ['not an object', () => 'text'],
@@ -116,16 +119,22 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'] })
     expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
-  // The title is from when the cap was 10 and only 8 kinds existed (a renamed test is a declared removal). The cap is
-  // ITEMS_MAX now, 23 kinds can reach it, and the cut keeps the red items first.
-  it('the cap itself (unreachable at 10 since build 2, reached here at 3): past it the items are cut, counted and the result is incomplete with too_many', () => {
-    const raw = result({ gaps: ['refunds'], items: ['oversold', 'refund-spike', 'out-of-stock', 'late-orders', 'low-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
+  it('the cap itself, reached here at 3: past it the items are cut and counted, their kinds lead `more`, and the coverage and gaps stay the model\'s', () => {
+    const raw = result({ gaps: ['refunds'], more: ['warehouse-lag'], items: ['oversold', 'refund-spike', 'out-of-stock', 'late-orders', 'low-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
     const r = normaliseResult(raw, 'USD', 3)
     if ('invalid' in r) throw new Error('expected a valid result')
     expect(r.ok.counts.overflow).toBe(2)
     expect(r.ok.result.items.map(i => i.key)).toEqual(['oversold', 'refund-spike', 'out-of-stock'])
-    expect(r.ok.result).toMatchObject({ coverage: 'incomplete', gaps: ['refunds', 'too_many'] })
+    expect(r.ok.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'], more: ['late-orders', 'low-stock', 'warehouse-lag'] })
     expect(ok(raw).counts.overflow).toBe(0)
+    expect(ok(raw).result.more).toEqual(['warehouse-lag'])
+  })
+  it('`more` is never fatal: an entry naming no kind, an item\'s kind or a repeat is dropped and counted; a suffixed one goes back to its kind; none is none', () => {
+    const r = ok(result({ more: ['low-stock', 'late-orders', 'stuck-carts', 7, 'low-stock', 'warehouse-lag-x', 'too_many'] }))
+    expect(r.result.more).toEqual(['low-stock', 'warehouse-lag'])
+    expect(r.counts.dropped).toBe(5)
+    expect(ok(result()).result.more).toEqual([])
+    expect(ok(result({ more: 'low-stock' })).result.more).toEqual([])
   })
   it('the cut keeps every red item before any amber one, whatever order the model gave them', () => {
     // Amber first, as a model listing the kinds in the prompt's order would: the three red ones come after the cap.
@@ -148,7 +157,8 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result.items.slice(0, reds.length).map(i => i.key)).toEqual(reds)
     expect(r.result.items.slice(reds.length).every(i => i.sev === AMBER)).toBe(true)
     expect(r.counts.overflow).toBe(KIND_KEYS.length - ITEMS_MAX)
-    expect(r.result).toMatchObject({ coverage: 'incomplete', gaps: ['too_many'] })
+    expect(r.result).toMatchObject({ coverage: 'complete', gaps: [] })
+    expect(new Set([...r.result.items.map(i => i.key), ...r.result.more])).toEqual(new Set(KIND_KEYS))
   })
   // Any kinds in any order, each at a severity its kind takes, against any cap up to the real one (a result never holds more).
   const anyKinds = fc.shuffledSubarray([...KIND_KEYS], { minLength: 1 }).chain(keys => fc.tuple(fc.constant(keys), fc.array(fc.boolean(), { minLength: keys.length, maxLength: keys.length })))
@@ -163,8 +173,32 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.ok.counts.overflow).toBe(Math.max(0, given.length - cap))
     // Never an amber item kept while a red one was dropped.
     if (kept.some(k => k.sev !== RED)) expect(kept.filter(k => k.sev === RED)).toEqual(reds)
-    expect(r.ok.result.coverage).toBe(given.length <= cap ? 'complete' : 'incomplete')
-    expect(r.ok.result.gaps).toEqual(given.length <= cap ? [] : ['too_many'])
+    // Nothing is lost: what isn't kept is named in `more`, in the cut's order, and the run stays complete.
+    expect(r.ok.result.more).toEqual(given.length <= cap ? [] : [...reds, ...ambers].slice(cap).map(g => g.key))
+    expect(r.ok.result.coverage).toBe('complete')
+    expect(r.ok.result.gaps).toEqual([])
+  })
+  // The one rule for caps, over any count of kinds and any text length in any script: every kind that holds is a card or
+  // named in `more`, exactly once; at most the cap are cards, red ones first; every text is within the server's limits;
+  // and the run's coverage is the model's, never made incomplete by how much it found.
+  const SCRIPTS = ['a', 'é', '検', '😀'] as const
+  const anyText = (max: number) => fc.tuple(fc.constantFrom(...SCRIPTS), fc.integer({ min: 1, max: max * 2 })).map(([ch, n]) => ch.repeat(n))
+  const sizedItem = (key: ProblemKey, red: boolean) => fc.record({ title: anyText(120), sub: anyText(200), costNote: anyText(100), next: anyText(140), cell: anyText(160), text: anyText(160) })
+    .map(t => item(key, { area: PROBLEM_KINDS[key].area, sev: red ? PROBLEM_KINDS[key].sevs.at(-1) : PROBLEM_KINDS[key].sevs[0], title: t.title, sub: t.sub, costNote: t.costNote, next: t.next, found: [[t.cell, t.cell]], sources: [{ n: '#1042', text: t.text }] }))
+  const anyHolding = fc.shuffledSubarray([...KIND_KEYS]).chain(keys => fc.tuple(
+    fc.constant(keys), fc.integer({ min: 0, max: keys.length }), fc.tuple(...keys.map(k => fc.boolean().chain(red => sizedItem(k, red)))),
+  ))
+  test.prop([anyHolding])('any count of kinds at any text length in any script: each is a card or in more, once; the cap holds; the run stays complete', ([keys, asItems, items]) => {
+    const r = ok(result({ items: items.slice(0, asItems), more: keys.slice(asItems) }))
+    expect(r.result.items.length).toBe(Math.min(asItems, ITEMS_MAX))
+    const named = [...r.result.items.map(i => i.key), ...r.result.more]
+    expect(named).toHaveLength(keys.length)
+    expect(new Set(named)).toEqual(new Set(keys))
+    // Past the cap the cut keeps the red ones first; under it the model's order stands.
+    const reds = r.result.items.filter(i => i.sev === RED).length
+    if (asItems > ITEMS_MAX) expect(r.result.items.slice(0, reds).every(i => i.sev === RED)).toBe(true)
+    expect(MorningCheckResultSchema.safeParse(r.result).success).toBe(true)
+    expect(r.result).toMatchObject({ coverage: 'complete', gaps: [] })
   })
   it('puts a suffixed key back to its kind and counts it; the longest kind wins; the kind then dedupes', () => {
     const r = ok(result({ items: [item('low-stock-mc-low', { area: 'Stock', sev: '#b97a14' }), item('late-orders-red'), item('low-stock-mc-2', { area: 'Stock', sev: '#b97a14' })] }))

@@ -19,7 +19,9 @@ The monitor comments on the open issue instead of opening a second one. A passin
 A red `routines` signal (`server/routines/signal.ts`) names counts only. `N last run failed`: a routine's latest finished
 run failed (ended with a failure, lost, or refused after thrown submits) in the last 24 hours, and no later run of it
 succeeded yet. `N failed 2+ times in 24h`: a routine failed at least twice in the last 24 hours, even if a later run
-succeeded. One failure the next run recovered from stays green. The other parts (`behind`, `system missed`,
+succeeded. One failure the next run recovered from stays green. A run that ended with a valid result but couldn't
+read a tool (`incomplete`: a vendor refused a read, a login ended) counts as a success here, as `not_connected` does:
+it says nothing about the build, and Today and the bell already show it. The other parts (`behind`, `system missed`,
 `past deadline`, `alarms`) mean what they say; open Routines to find the routine.
 
 ### What a failed deploy leaves live

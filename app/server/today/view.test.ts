@@ -16,7 +16,7 @@ import { intlZone } from '../routines/slots.ts'
 import { cardId, itemId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
-import { checkedWords, fixedWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
+import { checkedWords, fixedWords, foundWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
 import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
@@ -208,8 +208,10 @@ describe('the words', () => {
     expect(thingsWords(1)).toBe('found 1 thing')
     expect(thingsWords(4)).toBe('found 4 things')
     expect(incompleteSummary(3, ['returns', 'refunds'])).toBe("found 3 things; couldn't read refunds, returns")
-    expect(incompleteSummary(15, ['too_many'])).toBe('found more than 15 things; showing 15')
-    expect(incompleteSummary(15, ['too_many', 'orders'])).toBe("found more than 15 things; showing 15; couldn't read orders")
+    expect(foundWords(18, 15)).toBe('found 18 things; showing 15')
+    expect(foundWords(3)).toBe('found 3 things')
+    expect(incompleteSummary(18, ['orders'], 15)).toBe("found 18 things; showing 15; couldn't read orders")
+    expect(gapsOfSummary("found 18 things; showing 15; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: false })
     expect(gapsOfSummary("found 3 things; couldn't read refunds, returns")).toEqual({ areas: ['refunds', 'returns'], tooMany: false })
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })

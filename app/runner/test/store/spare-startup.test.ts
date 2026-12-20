@@ -58,7 +58,7 @@ type Seen = { path: string; method: string; open: boolean; status: number; rpc: 
  * connects made one after another never get an answer: the CLI gives up on the first), and `connects` records, in
  * order, each one's arrival and answer. `failConnect`: that path's `initialize` is a 500.
  */
-type GateOptions = { holdConnects?: number; failConnect?: string; prestart?: boolean; transcript?: boolean }
+type GateOptions = { holdConnects?: number; failConnect?: string; prestart?: boolean; transcript?: boolean; delayAppendMs?: number }
 
 /** What the egress lets a prestart token send (src index.ts `LIST_ONLY_METHODS`): a connect and a list. */
 const LIST_ONLY = ['initialize', 'notifications/initialized', 'tools/list']
@@ -90,6 +90,8 @@ async function startGate(opts: GateOptions = {}) {
     const path = req.url ?? '/'
     let rpc: { id?: number; method: string } | null = null
     if ((path.startsWith('/mcp/') || path.startsWith('/hub/') || path.startsWith('/actions/')) && req.method === 'POST') rpc = JSON.parse(body.toString('utf8')) as { id?: number; method: string }
+    // The probe: hold an append's handling, so a request sent before the gate shuts is decided and recorded after it.
+    if (opts.delayAppendMs !== undefined && path === '/store/append') await new Promise((r) => setTimeout(r, opts.delayAppendMs))
     const request = new Request(`http://gate${path}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body })
     const tool = path.startsWith('/mcp/') || path.startsWith('/hub/') || path.startsWith('/actions/')
     if (open && tool && rpc?.method === 'initialize') {
@@ -139,7 +141,9 @@ function startSpare(gateUrl: string, actions = false, prestart = false, resume =
   let out = ''
   let err = ''
   let gone = false
-  child.on('close', () => (gone = true))
+  let close!: () => void
+  const closed = new Promise<void>((r) => (close = r))
+  child.on('close', () => { gone = true; close() })
   child.stdout!.on('data', (d: Buffer) => {
     out += d.toString('utf8')
     const parts = out.split('\n')
@@ -160,10 +164,14 @@ function startSpare(gateUrl: string, actions = false, prestart = false, resume =
     try {
       process.kill(-child.pid!, 'SIGKILL')
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e
+      const code = (e as NodeJS.ErrnoException).code
+      if (code === 'ESRCH') return
+      // The group leader may already be a zombie on macOS, which answers EPERM: kill the child itself.
+      if (code === 'EPERM') { child.kill('SIGKILL'); return }
+      throw e
     }
   }
-  return { child, line, kill, alive: () => !gone, work }
+  return { child, line, kill, alive: () => !gone, closed, work }
 }
 
 describe("a spare's start-up, with the real CLI", () => {
@@ -264,7 +272,7 @@ describe("a spare's start-up, with the real CLI", () => {
   }, 180_000)
 
   it("a resumed spare's start-up loads the chat's transcript under its token and writes nothing, asks the model nothing; its first turn continues the chat", async () => {
-    const gate = await startGate({ prestart: true, transcript: true })
+    const gate = await startGate({ prestart: true, transcript: true, delayAppendMs: 25 })
     // The chat's first turn, in a process of its own: the transcript the spare resumes.
     const first = startSpare(gate.url)
     let firstMain: number
@@ -275,8 +283,12 @@ describe("a spare's start-up, with the real CLI", () => {
       const end = await first.line('result')
       expect(end.result).toBe('hello from the spare')
       firstMain = end.checkpoint!.main!.mainEntries
+      // The first process exits on its own once its query stream has ended and every write has landed: wait for it
+      // instead of killing it, so no request it made can be recorded after the gate shuts.
+      await first.closed
     } finally {
-      first.kill()
+      if (first.alive()) first.kill()
+      await first.closed
     }
     gate.shut()
     const mark = gate.seen.length

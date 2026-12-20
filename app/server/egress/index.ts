@@ -42,6 +42,7 @@ import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -125,7 +126,8 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       for (const l of got.leftOut) d.log({ event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: l.accountId, tools: l.tools, runner: d.runner })
       recordLeftOut(d, got)
       if (got.leftOut.length === 0) return res
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept } }), { status: 200, headers: res.headers })
+      // A list missing a connection is short: marked, so the runner keeps no stamp shortcut on it (shared/list-cut.ts).
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept, _meta: { [PARTIAL_LIST_META]: true } } }), { status: 200, headers: res.headers })
     }
     const text = await res.text()
     const since = d.now()
