@@ -52,8 +52,11 @@ export function Legend({ entries, hidden, onToggle }: { entries: LegendEntry[]; 
     if (!el) return
     // Back at the start the fit's count holds again.
     if (atEnd) { el.scrollLeft = 0; setPast(null); return }
-    const next = pastEdge(el)[0]
-    if (next) el.scrollLeft += next.getBoundingClientRect().left - el.getBoundingClientRect().left
+    // An entry already at the left that still runs under the button can't move further left: then the rest is the end.
+    const left = el.getBoundingClientRect().left
+    const next = pastEdge(el).find(e => e.getBoundingClientRect().left > left + 1)
+    if (next) el.scrollLeft += next.getBoundingClientRect().left - left
+    else el.scrollLeft = el.scrollWidth
     setPast(pastEdge(el).length)
   }
   return (
