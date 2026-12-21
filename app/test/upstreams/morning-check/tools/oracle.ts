@@ -114,7 +114,7 @@ export function toolFindings(data: Partial<ToolData>, shop: Dataset | null, now:
     const live = shop.orders.filter(o => o.cancelledAt === null && now - t(o.processedAt) <= DAY && t(o.processedAt) <= now)
     const storeFlows = klaviyo.flows.filter(f => f.status === 'live' && (f.trigger_metric === 'Placed Order' || f.trigger_metric === 'Started Checkout'))
     const silent = storeFlows.length > 0 && storeFlows.every(f => !klaviyo.sends.some(s => s.flow === f.id && s.at > now - DAY && s.at <= now && s.count > 0))
-    if (live.length > 0 && silent) out.push({ key: 'klaviyo-flow-break', sev: 'amber', sources: sorted(storeFlows.map(f => f.name)), headline: Math.floor((now - Math.max(...klaviyo.sends.filter(s => storeFlows.some(f => f.id === s.flow) && s.at <= now && s.count > 0).map(s => s.at))) / DAY) })
+    if (live.length > 0 && silent) out.push({ key: 'klaviyo-flow-break', sev: 'amber', sources: sorted(storeFlows.map(f => f.name)), headline: live.length })
   }
   return out
 }

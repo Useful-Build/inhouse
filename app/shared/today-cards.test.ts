@@ -117,9 +117,11 @@ describe('headlineOf (failure 6)', () => {
     expect([
       said('oversold', 4), said('out-of-stock', 3), said('low-stock', 4), said('low-stock', 1), said('returns-not-restocked', 11), said('open-returns', 6), said('support-backlog', 14),
       said('defect-ticket-cluster', 7), said('deliverability-drop', 2.8), said('flow-stopped', 5), said('mer-drop', -24), said('warehouse-lag', 9), said('open-returns', 1204),
+      said('klaviyo-flow-break', 4), said('klaviyo-flow-break', 1),
     ]).toEqual([
       '4 units short', '3 products sold out', '4 days of stock left', '1 day of stock left', '11 items to restock', '6 returns waiting', '14 customers waiting',
       '7 complaints this week', '2.8% bounced', '5 days without a send', '-24% revenue per ad dollar', '9 orders not shipped', '1,204 returns waiting',
+      '4 orders without a flow email', '1 order without a flow email',
     ])
   })
 })

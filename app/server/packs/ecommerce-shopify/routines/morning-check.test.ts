@@ -220,6 +220,10 @@ describe('the morning check prompt v6', () => {
       expect([named(counted, k), named(priced, k)], k).toEqual([!money, money])
     }
   })
+  it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {
+    expect(PROMPT).toContain("klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours;")
+    expect(PROMPT).toContain('flow-stopped, the whole days since the flow last sent')
+  })
   it('the wire always asks each item for `number`, which may be null', () => {
     const wire = morningCheckWireSchema() as { properties: { items: { items: { required: string[]; properties: { number: unknown } } } } }
     expect(wire.properties.items.items.required).toContain('number')

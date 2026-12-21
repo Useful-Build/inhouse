@@ -302,7 +302,7 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   },
   'klaviyo-flow-break': {
     area: 'Marketing', sevs: [AMBER, RED], tools: ['klaviyo', 'shopify'], reads: ['klaviyo:flows', 'shopify:orders'], due: 'started', label: 'Store events not reaching Klaviyo', name: 'Flow break',
-    headline: { of: 'count', words: ['day without a send', 'days without a send'], min: 1 },
+    headline: { of: 'count', words: ['order without a flow email', 'orders without a flow email'], min: 1 },
     ask: 'Why are my Klaviyo flows not getting store events, and how do I fix it?',
     rule: "the store took orders in the last 24 hours while Klaviyo's order and checkout flows sent nothing in that time.",
     fix: 'Check the Shopify integration in Klaviyo.', actionKind: 'chat', thresholdNote: 'Orders in a day, no flow sends',

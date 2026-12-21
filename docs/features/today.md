@@ -267,7 +267,9 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             never model text; `headline` (what the card leads with: its words, singular and plural, and what the
             number may be are fixed per kind in the same table, `PROBLEM_KINDS[k].headline`; the check gives only
             `number`, and one its kind's rule can't give is dropped and counted, the card kept. A money kind (late,
-            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A counted kind without a
+            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A flow break leads with the
+            store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
+            without a send. A counted kind without a
             number, a card stored before the check gave one, or a kind now unknown has no `headline`, and shows its
             `cost` "at stake" or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
             rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its

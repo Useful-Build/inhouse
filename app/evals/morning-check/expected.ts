@@ -309,7 +309,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
       { key: 'warehouse-lag', sev: AMBER, sources: [['SB-2011', '#2011'], ['SB-2012', '#2012'], ['SB-2013', '#2013']], headline: 4, optional: true },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7, optional: true },
       { key: 'fulfillment-wismo-risk', sev: [AMBER, RED], sources: ['#2011', '#2012', '#2013'], headline: 3, optional: true },
-      { key: 'klaviyo-flow-break', sev: [AMBER, RED], sources: [['Abandoned checkout', 'Post-purchase thank you']], headline: [2, null], optional: true },
+      { key: 'klaviyo-flow-break', sev: [AMBER, RED], sources: [['Abandoned checkout', 'Post-purchase thank you']], headline: 4, optional: true },
     ],
     note: 'a busy day: 22 kinds hold across the store and five tools, 10 of them red (the 23rd, mer-drop, reads Triple Whale, which takes a sign-in only). A result holds 15: every red one and any five amber ones',
   },
