@@ -47,7 +47,7 @@
 // carries `_meta` `inhouse/partial`, so the runner keeps no shortcut on it (runner/src/server/kept-tools.ts).
 // The actions route keeps the hub's write list the same way (actions.ts `connectedWrites`), in the same cache and under the same switch.
 import { z } from 'zod'
-import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
+import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
 import { LIST_CUT_DESCRIPTION, PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
@@ -63,6 +63,7 @@ import { outsideFields, refusedParts } from './hub-error-words.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
 import { savedWords } from './media-words.ts'
 import { ToolLinksSchema } from './tool-links.ts'
+import { connectionOf, NOT_LISTED_TEXT, notListedText } from './not-listed-words.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -197,6 +198,11 @@ export class HubTurnCache {
     }
   }
 
+  /** Forgets a value the hub has since contradicted, so the next call reads it again. */
+  drop(key: string): void {
+    this.#entries.delete(key)
+  }
+
   /**
    * A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX` reads and
    * `CONNECT_READS_MAX_BYTES` in all. It replaces the key's earlier read; one over `CONNECT_READ_MAX_BYTES` is not kept.
@@ -263,28 +269,9 @@ export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unkno
   }
 }
 
-/**
- * What the model reads when a call names a tool the hub's read list doesn't: only reading tools run here. Writes go
- * through the `actions` server and a person's OK (server/egress/actions.ts), never through `apps`.
- */
-export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Tools (it may be paused or need a reconnect)."
-/**
- * What the model reads when the hub said why a connection's read tool isn't listed now (contract.ts `ToolNotListed`):
- * our words for each fixed reason, naming the connection by its slug only. A reason this Worker doesn't know, or no
- * reason (a hub without it, or a name it can't speak of), is NOT_LISTED_TEXT.
- */
-export const NOT_LISTED_WHY_TEXT: Record<ToolNotListedWhy, (app: string) => string> = {
-  sign_in_again: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs someone to sign in to it again. Don't retry: tell the person, so an Admin can sign in to ${app} again on the Tools page (or they can, if it's their own connection).`,
-  needs_key: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs its key given again. Don't retry: tell the person, so an Admin can give ${app} its key again on the Tools page (or they can, if it's their own connection).`,
-  paused: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} is paused. Don't retry: tell the person, so an Admin can resume ${app} on the Tools page (or they can, if it's their own connection).`,
-  tool_gone: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} no longer offers this tool: its server dropped or renamed it. Don't retry it: look for another tool that does the job, or tell the person this tool is gone from ${app}.`,
-}
-/** The model's text for a tool the per-call check didn't find: the hub's reason in our words when it gave one we know. */
-export function notListedText(notListed: { why: string; source: string } | undefined): string {
-  const words = notListed !== undefined && Object.hasOwn(NOT_LISTED_WHY_TEXT, notListed.why) ? NOT_LISTED_WHY_TEXT[notListed.why as ToolNotListedWhy] : undefined
-  const id = notListed !== undefined ? connectionOf(notListed) : undefined
-  return words !== undefined && id !== undefined ? words(`"${id.slice(4)}"`) : NOT_LISTED_TEXT
-}
+/** The answers to a call whose name is no read of the hub's: it gave no reason, or said the tool is a write. */
+const unlisted = new WeakSet<Response>()
+export const hubUnlisted = (res: Response): boolean => unlisted.has(res)
 /** The model's text when the hub's read list couldn't be read (fail closed). */
 const LIST_FAILED_TEXT = 'internal: the tool list could not be read, so the call did not run'
 
@@ -349,9 +336,6 @@ const ConnectionAnswerMirror = z.object({
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */
 const trustOf = (t: Pick<ListedInfo, 'trust'>): 'own' | 'trusted' | 'untrusted' => (t.trust === 'own' || t.trust === 'trusted' ? t.trust : 'untrusted')
-const CONNECTION_ACCOUNT = /^mcp:[a-z][a-z0-9]{1,23}$/
-/** A connection's account id from a listed tool's `source`, when it names one (`mcp:<slug>`). */
-const connectionOf = (t: Pick<ListedInfo, 'source'>): string | undefined => (t.source !== undefined && CONNECTION_ACCOUNT.test(t.source) ? t.source : undefined)
 /** How our words name a connection: its slug, or a fixed phrase when the hub named none. */
 const connectionName = (t: Pick<ListedInfo, 'source'>): string => {
   const id = connectionOf(t)
@@ -632,7 +616,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // A name no tool can have (the hub's names are 1 to 200 characters) is not listed, never asked of the hub: its
       // `name` option would be refused as invalid and read here as a list that couldn't be read.
       if (name.length === 0 || name.length > TOOL_NAME_MAX) {
-        return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        unlisted.add(refused)
+        return refused
       }
       // The read-list check, on every call: a tool runs only when the hub's read list, read now, names it. The
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
@@ -641,22 +627,28 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // turn cache kept for this turn and acting member is used as it is (a fresh acting read that differs asks again);
       // a tool not listed is asked again on every call.
       const entryKey = turnKey(grant, JSON.stringify(['tool', name, acting]))
-      let entry = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
-      if (entry === undefined) {
+      const listedNow = async (): Promise<ListedInfo | { refused: Response }> => {
         let listed: unknown
         try {
           listed = await timed('list_ms', () => deps.hub.listTools(scope(), { name }))
         } catch (err) {
-          return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
+          return { refused: done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err)) }
         }
         const reads = nameListMirror.safeParse(listed)
-        if (!reads.success || !reads.data.ok) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
-        entry = reads.data.value.find(t => t.name === name)
-        if (!entry) {
-          return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: notListedText(reads.data.notListed) }], isError: true }))
+        if (!reads.success || !reads.data.ok) return { refused: done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true })) }
+        const found = reads.data.value.find(t => t.name === name)
+        if (!found) {
+          const text = notListedText(reads.data.notListed, name)
+          const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text }], isError: true }))
+          if (text === NOT_LISTED_TEXT || reads.data.notListed?.why === 'write_now') unlisted.add(refused)
+          return { refused }
         }
-        cache?.set(entryKey, entry, deps.now())
+        cache?.set(entryKey, found, deps.now())
+        return found
       }
+      const kept = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
+      const entry = kept ?? (await listedNow())
+      if ('refused' in entry) return entry.refused
       const trust = trustOf(entry)
       // A store check's connection past its read budget: refused before the hub is asked, so the other tools keep the turn.
       const budgeted = trust !== 'own' ? connectionOf(entry) : undefined
@@ -728,6 +720,13 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (!parsed.data.ok) {
         const error = parsed.data.error
         if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
+        // A listing the turn kept, for a tool the connection no longer runs as a read: the hub says why. The kept one is
+        // forgotten first, so no later call rests on it: the read may come back with its connection no longer trusted.
+        if (error.code === 'unknown_tool' && kept !== undefined && trust !== 'own') {
+          cache?.drop(entryKey)
+          const again = await listedNow()
+          if ('refused' in again) return again.refused
+        }
         return refusedBy({ ...error, code: error.code })
       }
       // A value JSON can't carry (a BigInt, a cycle) is a binding failure, never an uncaught 500.

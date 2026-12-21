@@ -11,6 +11,8 @@
 //   (defaults.ts `manifestStart`: a read On, others Needs approval, as on connect, so a sign-in again that asks more
 //   scopes brings their tools as connect would). Any other takes Needs approval at once (`ask`, marked `added`): it is
 //   listed to the agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it.
+//   An `added` tool the manifest names (added before its review did, or before a list read the review) takes the
+//   manifest's start at the next list: no Admin set it, so there is no one's word to keep.
 //   A confirmed tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable
 //   with the new definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval
 //   follows the tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
@@ -386,9 +388,10 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     if (hubName === undefined) return null
     // A tool no Admin has confirmed (it just arrived, or it waited as `new`), on a connected connection: the start its
     // reviewed manifest names it with, as on connect; else Needs approval, at the hash it has now, never a read, whatever
-    // it says of itself.
-    const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null))
-    const start = adds ? manifestStart(manifest, name) : null
+    // it says of itself. A tool still `added` is no Admin's word either, so a manifest that names it now gives its start.
+    const named = manifestStart(manifest, name)
+    const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null) || (prev.added === true && named !== null))
+    const start = adds ? named : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
     const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate ? { addedLate: true as const } : {}) } as const
