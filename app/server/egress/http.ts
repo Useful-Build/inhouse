@@ -131,8 +131,8 @@ export function modelRequestHeaders(incoming: Headers): Headers | { refusedBeta:
 }
 
 /**
- * Response headers passed back (8.1): content type, request id, rate-limit and retry hints, and which of the request's own
- * thinking blocks no longer fit its history (the CLI drops only those and asks again, not every block in the chat).
+ * Response headers passed back (8.1): content type, request id, rate-limit and retry hints, and the
+ * API's hint about which of the request's own thinking no longer fits its history (the CLI knows the header).
  */
 const RESPONSE_HEADERS = new Set(['content-type', 'request-id', 'retry-after', 'retry-after-ms', 'x-should-retry', 'anthropic-thinking-prefix-mismatch'])
 const RESPONSE_PREFIXES = ['anthropic-ratelimit-', 'anthropic-fast-']
