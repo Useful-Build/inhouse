@@ -321,8 +321,9 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
-            and its Open lands on Routines with that routine's panel open
-  Covered:  server/mcp/tools/routines/tools.test.ts
+            and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
+            from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
+  Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
