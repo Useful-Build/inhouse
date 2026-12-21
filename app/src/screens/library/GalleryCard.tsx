@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useNear } from '@/lib/use-near'
 import { pictureOf } from '@/lib/file-meta'
+import { listedAt } from './card-text'
 import { Icon } from '../../ui'
 import { daysBefore, fmtDay } from '../../lib/format'
 import type { At } from '../../lib/format'
@@ -22,10 +23,11 @@ const RenderedFace = lazy(() => import('./RenderedFace'))
 const RENDERED: Readonly<Record<string, RenderedKind>> = { PDF: 'pdf', PPTX: 'slides', XLSX: 'sheet' }
 
 
-/** When a file was made, on its card: "Today", "Yesterday", else its date ("Dec 11"). */
-function cardDay(at: At): string {
+/** When a file was made (`gone`: deleted), on its card: "Today", "Yesterday", else its date ("Dec 11"). */
+function cardDay(at: At, gone: boolean): string {
   const n = daysBefore(at, nowOf(), display())
-  return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtDay(at, display())
+  const day = n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtDay(at, display())
+  return gone ? `Deleted ${n === 0 || n === 1 ? day.toLowerCase() : day}` : day
 }
 
 /** The files' scroller (`data-files-scroll`), or the window where the page itself scrolls. */
@@ -82,7 +84,7 @@ export function GalleryCard({ file: f, selecting, gone = false, on, onClick, men
     const lineCut = cut(lineEl.current)
     setTip(o && (name || lineCut) ? { line: lineCut } : null)
   }
-  const day = cardDay(f.at)
+  const day = cardDay(listedAt(f, gone), gone)
   const Body = onClick ? 'button' : 'div'
   return (
     // The card is the list item; the button opens (or, in Select mode, picks) the file, and the menu sits over the tile.

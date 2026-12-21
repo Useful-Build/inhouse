@@ -108,6 +108,8 @@ export const EMPTY_STATE: AgentState = {
 export const NO_FILES: LibraryFile[] = []
 /** The Library's order: newest first, ties by id (the server's order). */
 export const byNewest = (a: LibraryFile, b: LibraryFile) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+/** "Recently deleted"'s order: last deleted first, ties by id (the server's order). */
+export const byDeleted = (a: LibraryFile, b: LibraryFile) => (b.deletedAt?.ms ?? 0) - (a.deletedAt?.ms ?? 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
 /** The parts of the snapshot that follow from the chats and the pause: custom titles, pins, deletes, and when the agent was paused. */
 export function chatState(s: Slices): AgentState {

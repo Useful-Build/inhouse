@@ -5,7 +5,7 @@ import { FileIdSchema } from './chat-ids.ts'
 import { LibraryFileSchema } from './library.ts'
 import { PageRequestSchema, pageOf } from './paging.ts'
 
-/** Route 62, `GET /api/library?cursor&limit&deleted`: newest first, 50 a page; `deleted=1` lists the deleted files only. */
+/** Route 62, `GET /api/library?cursor&limit&deleted`: newest first, 50 a page; `deleted=1` lists the deleted files only, last deleted first. */
 export const LibraryQuerySchema = PageRequestSchema.extend({ deleted: z.enum(['0', '1']).optional() }).strict()
 export const LibraryPageSchema = pageOf(LibraryFileSchema)
 export type LibraryPage = z.infer<typeof LibraryPageSchema>

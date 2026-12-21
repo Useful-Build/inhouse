@@ -410,13 +410,16 @@ export class MockAgentRecords extends MockAgentCore {
   }
   private goneFor: LibraryFile[] | null = null
   private gone: LibraryFile[] = []
-  /** The sample files that were deleted, newest first; rebuilt only when what is deleted changes. */
+  /** The sample files that were deleted, last deleted first; rebuilt only when what is deleted changes. */
   listDeletedFiles = () => {
     const live = this.listFiles()
     if (this.goneFor !== live) {
       this.goneFor = live
       const deleted = this.state.libraryDeleted
-      this.gone = isNoData(this.demo.scenario) ? [] : library.files.filter(f => deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) })).sort((a, b) => b.at.ms - a.at.ms)
+      const when = this.server.filesDeleted
+      this.gone = isNoData(this.demo.scenario) ? [] : library.files.filter(f => deleted[f.id])
+        .map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev), deletedAt: when[f.id] }))
+        .sort((a, b) => (b.deletedAt?.ms ?? 0) - (a.deletedAt?.ms ?? 0) || b.at.ms - a.at.ms)
     }
     return this.gone
   }
@@ -432,7 +435,9 @@ export class MockAgentRecords extends MockAgentCore {
     if (stale) return stale
     const libraryDeleted = { ...this.state.libraryDeleted }
     for (const id of ids) libraryDeleted[id] = true
-    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted })
+    const { at } = this.stamp()
+    const filesDeleted = { ...this.server.filesDeleted, ...Object.fromEntries(ids.map(id => [id, at])) }
+    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted }, { filesDeleted })
   }
   restoreFiles(ids: string[]) {
     const stale = this.staleAmong('file', ids)
