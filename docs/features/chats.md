@@ -1344,7 +1344,9 @@ Chat: chart cards
             eight stages is refused there with a plain sentence); every label is
             React text, and a source line that is one web address is a link only by the answer's own link rules
             (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
-            code block's number
+            code block's number; a row with more cells than the header, because a label's commas weren't quoted, still
+            draws when it reads one way (the label, then one number per series); it is refused when it could read two
+            ways (a thousands comma, "Paris, 75,200") or holds a bare number right against a comma in the label
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
@@ -1352,7 +1354,8 @@ Chat: chart cards
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
             shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
-            refused, also as a property), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
+            refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
+            ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
             viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
             demo's blocks, its plain chart answer has no Mermaid fence and its long-legend chart has eight series),
             e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming height equals drawn

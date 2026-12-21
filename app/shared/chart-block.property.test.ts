@@ -5,7 +5,8 @@
 //     label);
 //  3. writing a block and reading it back gives a different block (a label altered, a number rounded, a colour lost);
 //  4. an alias word doesn't map to its type, or a number cell is read as a number it doesn't spell;
-//  5. a label is decoded as HTML or Markdown instead of being kept as plain text.
+//  5. a label is decoded as HTML or Markdown instead of being kept as plain text;
+//  6. a label with an unquoted comma refuses the whole chart, or a row that reads two ways is drawn with a guessed value.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
@@ -318,5 +319,66 @@ describe('numbers (failure 4)', () => {
     // letter (an exponent, NaN, Infinity) adds to the value.
     const spelled = cell.replace(/[^0-9.]/g, '')
     expect(Math.abs(value)).toBe(Number(spelled.startsWith('.') ? `0${spelled}` : spelled))
+  })
+})
+
+// Words that are never numbers, so a comma between them can only belong to the label.
+const wordArb = fc.constantFrom<string>('Paris', 'France', 'Acme', 'Inc.', 'Q1 2026', 'New York', 'Jan 5', 'Week 1', 'a.m.', 'café', 'Web')
+const commaArb = fc.constantFrom(',', ', ', ' , ', ',  ')
+const commaLabelArb = fc.tuple(wordArb, fc.array(fc.tuple(commaArb, wordArb), { minLength: 1, maxLength: 4 }))
+  .map(([first, rest]) => rest.reduce((label, [comma, word]) => label + comma + word, first))
+const header = (series: number): string => ['label', ...Array.from({ length: series }, (_, i) => `s${i}`)].join(',')
+const readRow = (series: number, row: string) => readChartBlock(`type: bar\n${header(series)}\n${row}\n`)
+
+describe('a label with unquoted commas (failure 6)', () => {
+  it.prop([commaLabelArb, fc.array(finiteNumberArb, { minLength: 1, maxLength: 4 }), fc.constantFrom(',', ', ')], { numRuns: runs('default') })(
+    'reads as one label and the numbers in their columns', (label, values, comma) => {
+      const written = values.map(value => String(Math.trunc(value)))
+      const result = readRow(values.length, [label, ...written].join(comma))
+      expect(result).toMatchObject({ rows: [{ x: label, values: written.map(Number) }] })
+    },
+  )
+
+  it.prop([commaLabelArb, fc.integer({ min: 1900, max: 2100 })], { numRuns: runs('default') })(
+    'keeps a spaced number that is part of the label, like a year', (label, year) => {
+      expect(readRow(1, `${label}, ${year}, 7`)).toMatchObject({ rows: [{ x: `${label}, ${year}`, values: [7] }] })
+    },
+  )
+
+  // "Paris, 75,200" is 200 for "Paris, 75" and also 75,200 for "Paris", whichever side of the value it falls on.
+  const leadArb = fc.tuple(fc.constantFrom('', '$', '-', 'USD '), fc.integer({ min: 1, max: 999 })).map(([mark, n]) => `${mark}${n}`)
+  const groupArb = fc.integer({ min: 0, max: 999 }).map(n => String(n).padStart(3, '0'))
+  it.prop([fc.oneof(wordArb, commaLabelArb), commaArb, leadArb, groupArb, fc.array(fc.integer({ min: 0, max: 999 }), { maxLength: 3 })], { numRuns: runs('default') })(
+    'refuses a row whose thousands comma gives two readings', (label, comma, lead, group, more) => {
+      for (const row of [
+        [`${label}${comma}${lead},${group}`, ...more.map(String)],
+        [label, ...more.map(String), `${lead},${group}`],
+      ]) {
+        expect(readRow(more.length + 1, row.join(','))).toMatchObject({ error: 'bad_csv' })
+      }
+    },
+  )
+
+  const pieceArb = fc.constantFrom('Paris', ' France', '', ' ', '1', ' 1', '200', ' 200', '000', '$5', '(3', '4)', '2.5', '"Web"', '"1,200"', '12%', 'abc')
+  it.prop([fc.integer({ min: 1, max: 3 }), fc.array(pieceArb, { minLength: 2, maxLength: 7 })], { numRuns: runs('default') })(
+    'only ever draws the last cells as the values and the rest, as written, as the label', (series, pieces) => {
+      if (pieces.length <= series + 1) return
+      const result = readRow(series, pieces.join(','))
+      if ('error' in result) return
+      const label = pieces.slice(0, pieces.length - series)
+      expect(result.rows[0]!.x).toBe(label.join(',').trim())
+      expect(readRow(series, [quoteCsv(result.rows[0]!.x), ...pieces.slice(label.length)].join(','))).toEqual(result)
+    },
+  )
+
+  it.each([
+    ['two numbers where the header names one value', 'North,12,15'],
+    ['only numbers before the value', '12, 15, 20'],
+    ['a value that is not a number', 'Paris, France, abc'],
+    ['a gap for a value', 'Paris, France,'],
+    ['an empty piece in the label', 'Paris,,5'],
+    ['a quoted piece in the label', '"Paris", France, 5'],
+  ])('refuses %s', (_, row) => {
+    expect(readRow(1, row)).toMatchObject({ error: 'bad_csv' })
   })
 })
