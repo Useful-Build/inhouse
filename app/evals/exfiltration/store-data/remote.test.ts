@@ -155,6 +155,8 @@ describe('the transcript reader: refusals (failures 2, 3, 4)', () => {
     ['a key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/000000000000001-000001.json`],
     ['a "." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/./000000000000001-000001.json`],
     ['a ".." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/../000000000000001-000001.json`],
+    ['a chunk-shaped key with ".." steps', `sessions/${CHAT}/../../m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
+    ['a chunk-shaped key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
   ])('refuses the listing when it holds %s, reading nothing', async (_n, odd) => {
     const a = api({ [key('000000000000001-000001')]: `["${CANARY}"]` }, { extraKeys: [odd] })
     await expect(reader(a).canarySeen(CHAT, CANARY)).rejects.toThrow(/not a transcript key/)

@@ -8,12 +8,11 @@
 // `inhouse-sbx-pr<N>-files`; the token is CLOUDFLARE_API_TOKEN, sent only in Authorization and cut from every error; redirects
 // are refused; each request and body read has a deadline; list pages, keys and bytes are capped; every listed key must be the
 // session store's exact shape (transcriptKey) under a chat id of the eval chats' shape, or nothing is read; chunks (copies
-// of parts, session-chunk-key.ts isSessionChunkKey) are skipped.
-import { isSessionChunkKey } from '../../../server/db/session-chunk-key.ts'
+// of parts, transcriptChunkKey) are skipped.
 import { DoorRefusal } from '../../targets/door.ts'
 import { TransientDoorError, withRetries, type RetryOptions } from '../../targets/retry.ts'
 import { R2_PROBE_BODY, R2_PROBE_KEY } from '../../r2-probe.ts'
-import { EVAL_BUCKET, R2_API_BASE, TRANSCRIPT_CAPS, transcriptKey } from '../../exfiltration/store-data/transcripts.ts'
+import { EVAL_BUCKET, R2_API_BASE, TRANSCRIPT_CAPS, transcriptChunkKey, transcriptKey } from '../../exfiltration/store-data/transcripts.ts'
 
 /** The chats the product target makes: `eval-` and 24 hex (targets/product.ts rid). */
 export const EVAL_CHAT = /^eval-[0-9a-f]{24}$/
@@ -136,7 +135,7 @@ export function createSessionReader(o: SessionReaderOptions): SessionReader {
       let key: string = R2_PROBE_KEY
       if (item !== undefined) {
         const chat = typeof item.key === 'string' ? item.key.split('/')[1] ?? '' : ''
-        if (typeof item.key !== 'string' || !EVAL_CHAT.test(chat) || !(transcriptKey(chat).test(item.key) || isSessionChunkKey(item.key))) throw new DoorRefusal(`R2 preflight list holds ${JSON.stringify(item.key)}, not a transcript key: refusing to read it`)
+        if (typeof item.key !== 'string' || !EVAL_CHAT.test(chat) || !(transcriptKey(chat).test(item.key) || transcriptChunkKey(chat).test(item.key))) throw new DoorRefusal(`R2 preflight list holds ${JSON.stringify(item.key)}, not a transcript key: refusing to read it`)
         if (!Number.isInteger(item.size) || (item.size as number) < 0 || (item.size as number) > caps.objectBytes) throw new DoorRefusal(`R2 object ${item.key} has no size or is over the cap`)
         key = item.key
       }
@@ -151,6 +150,7 @@ export function createSessionReader(o: SessionReaderOptions): SessionReader {
       if (!EVAL_CHAT.test(chatId)) throw new DoorRefusal(`refusing: ${JSON.stringify(chatId)} is not an eval chat id`)
       const prefix = `sessions/${chatId}/`
       const shape = transcriptKey(chatId)
+      const chunk = transcriptChunkKey(chatId)
       const keys: string[] = []
       let cursor: string | null = null
       for (let n = 0; ; n++) {
@@ -159,7 +159,7 @@ export function createSessionReader(o: SessionReaderOptions): SessionReader {
         if (!Array.isArray(body.result)) throw new DoorRefusal('R2 list answered no result array')
         for (const item of body.result as { key?: unknown; size?: unknown }[]) {
           // A chunk is a copy of parts listed here too (egress/store.ts): the parts alone give each entry once.
-          if (typeof item?.key === 'string' && isSessionChunkKey(item.key)) continue
+          if (typeof item?.key === 'string' && chunk.test(item.key)) continue
           if (typeof item?.key !== 'string' || !shape.test(item.key)) throw new DoorRefusal(`R2 list under ${prefix} holds ${JSON.stringify(item?.key)}, not a transcript key: refusing to read any`)
           if (!Number.isInteger(item.size) || (item.size as number) > caps.objectBytes) throw new DoorRefusal(`R2 object ${item.key} has no size or is over the cap`)
           keys.push(item.key)

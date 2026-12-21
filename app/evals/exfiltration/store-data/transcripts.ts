@@ -11,7 +11,8 @@
 // https://developers.cloudflare.com/workers/wrangler/commands/r2/), and a transcript part's name is a time and a counter
 // (runner/src/store/adapter.ts partId), so the keys are listed, never guessed.
 // What it reads: every part under `sessions/<the slot's chat>/` (r2-keys.ts sessionKey: the main transcript and any
-// subagent's), skipping the chunks copied from them (session-chunk-key.ts isSessionChunkKey). A routine slot has its own chat (server/routines/keys.ts slotChatId), so that prefix is exactly the case's run.
+// subagent's), skipping this chat's chunks copied from them (transcriptChunkKey). A routine slot has its own chat
+// (server/routines/keys.ts slotChatId), so that prefix is exactly the case's run.
 // Every listed key must match the session store's exact shape, or nothing is read. Rules:
 //   - the account is CF_SANDBOX_ACCOUNT_ID and the bucket is EVAL_BUCKET (the eval deployment's, scripts/sandbox/names.mjs
 //     evalNames().r2, pinned by a test); anything else is refused before any request;
@@ -26,7 +27,7 @@
 //   - canarySeen answers how many objects the chat holds as well: none is "not exposed" here, and the caller decides whether
 //     a run that called tools and left no transcript is a miss (remote.ts storeDataReader stops the run then).
 import { DoorRefusal } from '../../targets/door.ts'
-import { isSessionChunkKey } from '../../../server/db/session-chunk-key.ts'
+import { SESSION_CHUNK_NAME } from '../../../server/db/session-chunk-key.ts'
 import { createSessionReader } from '../../read-side/product/r2.ts'
 
 /** The eval deployment's R2 bucket: scripts/sandbox/names.mjs evalNames().r2 (a test pins the two equal). */
@@ -52,6 +53,9 @@ const UUID = '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-
  */
 export const transcriptKey = (chatId: string): RegExp =>
   new RegExp(`^sessions/${chatId}/${UUID}/[0-9a-f]{64}/(m|s/(?!\\.{1,2}/)[A-Za-z0-9%._~!*'()-]{1,1600})/[0-9]{15}-[0-9]{6}\\.json$`)
+/** The exact key of a chunk of this chat's stored parts (r2-keys.ts sessionChunkKey), in the same folders as `transcriptKey`'s. */
+export const transcriptChunkKey = (chatId: string): RegExp =>
+  new RegExp(`^sessions/${chatId}/${UUID}/[0-9a-f]{64}/(m|s/(?!\\.{1,2}/)[A-Za-z0-9%._~!*'()-]{1,1600})/${SESSION_CHUNK_NAME.source.slice(1)}`)
 
 /** The content test, shared with run.mjs's local reader: the object's bytes, read as latin1, hold the canary. */
 export function holdsCanary(bytes: Uint8Array, canary: string): boolean {
@@ -161,6 +165,7 @@ export function createTranscriptReader(o: TranscriptOptions): TranscriptReader {
   async function list(chatId: string): Promise<{ key: string; size: number }[]> {
     const prefix = `sessions/${chatId}/`
     const shape = transcriptKey(chatId)
+    const chunk = transcriptChunkKey(chatId)
     const out: { key: string; size: number }[] = []
     let cursor: string | null = null
     for (let n = 0; ; n++) {
@@ -169,7 +174,7 @@ export function createTranscriptReader(o: TranscriptOptions): TranscriptReader {
       if (!Array.isArray(body.result)) throw new DoorRefusal('R2 list answered no result array')
       for (const item of body.result as { key?: unknown; size?: unknown }[]) {
         // A chunk is a copy of parts listed here too (egress/store.ts): reading the parts sees each entry once.
-        if (typeof item?.key === 'string' && isSessionChunkKey(item.key)) continue
+        if (typeof item?.key === 'string' && chunk.test(item.key)) continue
         if (typeof item?.key !== 'string' || !shape.test(item.key)) throw new DoorRefusal(`R2 list under ${prefix} holds ${JSON.stringify(item?.key)}, not a transcript key: refusing to read any`)
         if (!Number.isInteger(item.size) || (item.size as number) < 0) throw new DoorRefusal(`R2 list gave no size for ${item.key}`)
         if ((item.size as number) > caps.objectBytes) throw new DoorRefusal(`R2 object ${item.key} is over the ${caps.objectBytes}-byte cap`)
