@@ -2053,3 +2053,27 @@ Chat: a turn's store check reads only what the turn wrote
             start, dropped for a v9 runner)
   Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its
             seconds and the save's on the sandbox are measured by the bench's run, not by a test
+
+Chat: a long chat's fresh start reads a handful of objects
+  Path:     a chat with many stored turns -> a fresh session process (every 21st turn, or after 15 idle minutes) ->
+            the SDK's load of the whole transcript
+  Selector: no screen; the turn's `sdk_init` container mark, and the soak's resume-load column
+            (e2e/api/long-chat-soak.spec.ts)
+  Expected: nothing a person sees changes except speed. After a checkpoint's delta load has answered, the Worker copies
+            the next run of up to 32 settled parts (at or before the load's `after`, at most 4 MB) into one chunk object
+            under the key's `c/` (server/egress/store.ts), written once and never rewritten; no part is deleted. A load
+            reads a chunk in place of its parts only while the listed parts from its first to its last are the ids and
+            etags its name records, and reads the parts otherwise (a late append or a rewritten part inside it, a part
+            gone: logged `store_chunks_stale`). A chunk whose bytes don't match its name is logged
+            (`store_chunk_unreadable`) and read as its parts. The answer is byte for byte what the parts alone give; the
+            fingerprint, the last part and the 64 MB cap count parts only. A 180-turn chat (450 parts) loads in 16 R2
+            reads (14 chunks and 2 parts) where a 40-turn chat read 100 before. A Worker from before chunks lists past
+            them (they sit one level below the parts) and reads the parts, so a rollback needs nothing
+  Covered:  server/egress/store-chunks.test.ts (the property that every load with chunks answers the bytes the parts
+            alone give under appends, same and other retries, late appends, lost parts, racing writers and corrupt
+            chunks; a stale chunk and one missing a part ignored; a corrupt one read as parts; written once per run from
+            settled parts only; the byte cap; the 64 MB cap on parts only; a 180-turn chat's R2 reads against a 40-turn
+            one's), server/egress/store-delta-counts.test.ts (a delta end's chunk after its answer: one run read, one write)
+  Gaps:     the seconds on the sandbox are the long-chat soak's (run in CI on the sandbox), not a test's; a chat
+            from before this release gets its chunks one per checkpoint load, so its next few fresh starts still read some
+            parts
