@@ -30,20 +30,21 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   library_search: 'Searching your Library',
   library_get: 'Opening a file from your Library',
   library_delete: 'Asking to delete files from your Library',
-  // A finished row can't always tell that the call was refused, so a step that changes or asks for something says only
-  // that it was worked on: "Worked on removing a routine" is true either way.
-  approval_request: 'Working on a request for your OK',
+  // A finished row can't always tell that the call was refused, so a change says only that it was worked on ("Worked on
+  // removing a routine") and a request or a message only that it was prepared. A question shows on its own card, so it
+  // is said plainly.
+  approval_request: 'Preparing a request for your OK',
   approval_get: 'Checking an approval',
   approval_list: 'Checking your approvals',
   approval_withdraw: 'Working on taking back an approval',
-  question_ask: 'Working on a question for you',
+  question_ask: 'Asking you a question',
   connect_propose: 'Working on a tool suggestion',
   routine_create: 'Working on a new routine',
   routine_list: 'Looking at your routines',
   routine_update: 'Working on a routine change',
   routine_delete: 'Working on removing a routine',
   routine_run_now: 'Working on a routine run',
-  notification_send: 'Working on a message for your team',
+  notification_send: 'Preparing a message for your team',
   member_find: 'Looking for a teammate',
   skill_save: 'Working on a skill',
   check_back: 'Working on a time to check back',

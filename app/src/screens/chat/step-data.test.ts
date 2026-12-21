@@ -494,9 +494,16 @@ describe('a step says its work and tool', () => {
     }
   })
 
-  // A row can't always tell that a call was refused, so its past words must be true either way.
-  test.each(['approval_request', 'approval_withdraw', 'question_ask', 'connect_propose', 'routine_create', 'routine_update', 'routine_delete', 'routine_run_now', 'notification_send', 'skill_save', 'check_back'])('%s claims no result', tool => {
+  // A row can't always tell that a call was refused, so a change's past words must be true either way.
+  test.each(['approval_withdraw', 'connect_propose', 'routine_create', 'routine_update', 'routine_delete', 'routine_run_now', 'skill_save', 'check_back'])('%s claims no result', tool => {
     expect(pastWords(stepOf(`mcp__inhouse__${tool}`).label)).toMatch(/^Worked on /)
+  })
+  test.each([
+    ['question_ask', 'Asked you a question'],
+    ['notification_send', 'Prepared a message for your team'],
+    ['approval_request', 'Prepared a request for your OK'],
+  ])('%s, finished: %s', (tool, words) => {
+    expect(pastWords(stepOf(`mcp__inhouse__${tool}`).label)).toBe(words)
   })
 
   const picking = { label: 'Picking the right tool', tool: 'ToolSearch' }

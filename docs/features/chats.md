@@ -119,8 +119,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             tool" unless it failed or is the only step (`workSteps`; the trace window keeps it)); every step label uses the plain
             words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
             a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
-            and so on; a step that asks or changes something says "Working on …", so its finished "Worked on …" is true
-            even when the call was refused); old labels kept in past traces read the same way through the one alias map in
+            and so on; a step that changes something says "Working on …", so its finished "Worked on …" is true even
+            when the call was refused, and a request for an OK or a team message says "Preparing …"); old labels kept in past traces read the same way through the one alias map in
             `shared/step-later.ts`, loaded with the connected words just after the chat's code (`stepLater`), with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
             ready in {Tool}"; a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
