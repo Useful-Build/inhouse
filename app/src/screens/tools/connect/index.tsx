@@ -29,7 +29,7 @@ import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
 import { reviewConfirm, withPicks, type Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  DEFAULT_KEY_PLACE, connectDefaults, countModes, defaultName, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
   personalSlugOf, slugOfName, stepOfState, firstConnect, backToSignIn,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
@@ -228,8 +228,7 @@ export function ConnectTool() {
       const kind = foundOf(d)
       if (kind === 'refused') { setNotice({ at: 'address', n: noticeOfReason(d.reason, 'detect') }); return }
       const found = { url: a.url, detect: d }
-      // A catalog tool's address carries its own name; any other address is named from its host.
-      const nm = catalogEntryFor(a.url)?.name ?? (nameOfHost(hostOf(a.url)) || 'Tool')
+      const nm = defaultName(a.url)
       setChecked(found); setName(nm); setAbout(''); app.clear()
       if (kind === 'app') { app.ask('register'); app.setInfo(appInfoOf(d)) }
       // An address that needs no sign-in goes straight to its tools; if its name can't be saved, the step opens to fix it.
