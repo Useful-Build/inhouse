@@ -36,8 +36,18 @@ export const PRESTART_STAMP_HEADER = 'x-inhouse-prestart-stamp'
 
 /** How long an unused new chat's spare waits for its chat's first turn before it is ended (a resumed spare: a kept process's idle wait). */
 export const SPARE_LIFE_MS = 60_000
-/** The most spares one container holds at once; past it a new one is refused (it never ends a kept process). */
-export const SPARE_MAX = 2
+/** The most spares one container holds at once: past it a new one takes a resumed spare's place, or is refused. */
+export const SPARE_MAX = 4
+/** The most of them for one person: a place is always left for somebody else's new task. */
+export const SPARE_PER_PERSON = 3
+
+/**
+ * The header `POST /spares` and `POST /runs` name the person in (their member id, random bytes), so the root can share its
+ * waiting places fairly between people (runner/src/server/kept.ts). Only the root reads it: a header, so it is never in
+ * the launch or the config a session gets, and a root that predates it ignores it. Absent from an older Worker: its
+ * sessions all count as one person's.
+ */
+export const PERSON_HEADER = 'x-inhouse-person'
 
 /**
  * The root's answer to `POST /spares`: 202 once it took the spare to set up (a failure from there is only logged), or 409

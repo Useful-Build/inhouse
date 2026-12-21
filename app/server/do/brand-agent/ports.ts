@@ -73,9 +73,9 @@ export interface RunnerPoolPort {
   >
   /**
    * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
-   * Absent where no pool runs one.
+   * `person`: whose it is (their member id), so the runner shares its waiting places fairly. Absent where no pool runs one.
    */
-  prestart?(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */

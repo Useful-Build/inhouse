@@ -27,7 +27,7 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
-import { createKeptTable, wipeForKeep, type KeptProcess, type SpareProcess } from './kept.ts'
+import { createKeptTable, personOf, wipeForKeep, type KeptProcess, type Person, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
 import { createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
@@ -260,7 +260,7 @@ export function createAuditSender(
 export function createRoot(deps: RootDeps): Root {
   const timers = deps.timers ?? realTimers
   const runs = new Map<string, LiveRun>()
-  const chats = new Set<string>()
+  const chats = new Map<string, Person>()
   const ending = new Set<Promise<void>>()
   /** Released runs, for `GET /runs/:id`, with their pushers (which may still be delivering `released`). */
   const released = new Map<string, Pusher>()
@@ -273,7 +273,7 @@ export function createRoot(deps: RootDeps): Root {
       deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
     }
   }
-  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease })
+  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease, chatBusy: (chatId) => chats.has(chatId), freeBytes: () => deps.memory().availableBytes })
 
   const spares = createSpares({
     on: deps.sessionPrestart === true,
@@ -374,7 +374,7 @@ export function createRoot(deps: RootDeps): Root {
       lists: new RunLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, config.actions === true),
     }
     runs.set(config.runId, live)
-    chats.add(config.chatId)
+    chats.set(config.chatId, personOf(req))
     // stopAll waits for this run from here: its admission, then its lifecycle.
     let settle!: () => void
     const settled = new Promise<void>((r) => (settle = r))
@@ -391,7 +391,7 @@ export function createRoot(deps: RootDeps): Root {
     }
   }
 
-  /** The chat's session user; a full pool ends the oldest kept process (they never hold a new run's slot) and asks again. */
+  /** The chat's session user; a full pool ends a waiting process (they never hold a new run's slot) and asks again. */
   async function allocate(chatId: string): Promise<SessionUser> {
     for (;;) {
       try {
@@ -664,7 +664,7 @@ export function createRoot(deps: RootDeps): Root {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
     const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists })
     if (state === null) return false
-    kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
+    kept.park({ chatId: config.chatId, person: chats.get(config.chatId), runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.
     live.handle = null
     return true

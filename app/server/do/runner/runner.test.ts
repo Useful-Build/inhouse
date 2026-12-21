@@ -22,7 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
-import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
+import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -184,6 +184,16 @@ describe('protocol versions (literal wire fixtures)', () => {
     const post = c.requests.find(r => r.path === '/runs')!
     expect(headerOf(post.init)).toBe('10')
     expect(post.init?.method).toBe('POST')
+  }))
+
+  it('an admission names the person in a header alone, never in the start', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const { core } = make(c, state, [10, 9])
+    expect(await core.admit(RS, 'm_person')).toEqual({ accepted: true, gen: 1, protocol: 10 })
+    const post = c.requests.find(r => r.path === '/runs')!
+    expect(new Headers(post.init!.headers).get(PERSON_HEADER)).toBe('m_person')
+    expect(String(post.init!.body)).not.toContain('m_person')
   }))
 
   it('a v10 Worker against the previous runner image ([9, 8]) runs on 9', t(async state => {
@@ -1112,6 +1122,13 @@ describe('prestart', () => {
     const stamped = c.requests.filter(r => r.path === '/spares').at(-1)!
     expect(new Headers(stamped.init!.headers).get(PRESTART_STAMP_HEADER)).toBe('a'.repeat(64))
     expect(JSON.parse(String(stamped.init!.body))).toEqual(SPARE)
+    // Whose it is: a header too, for the root alone, and none when it isn't said.
+    expect(new Headers(stamped.init!.headers).has(PERSON_HEADER)).toBe(false)
+    c.route = spareRoute(json(202, { started: true }))
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN, undefined, 'm_person')).toEqual({ started: true })
+    const named = c.requests.filter(r => r.path === '/spares').at(-1)!
+    expect(new Headers(named.init!.headers).get(PERSON_HEADER)).toBe('m_person')
+    expect(JSON.parse(String(named.init!.body))).toEqual(SPARE)
     c.route = spareRoute(json(409, { refused: 'full' }))
     expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ refused: 'full' })
     expect(c.starts).toHaveLength(starts)

@@ -39,8 +39,8 @@ export class Runner extends DurableObject<Env> {
     return this.#core
   }
 
-  admit(rs: RunStart): Promise<AdmitResult> {
-    return this.#runner.admit(rs)
+  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
+    return this.#runner.admit(rs, person)
   }
   touch(): Promise<void> {
     return this.#runner.touch()
@@ -54,8 +54,8 @@ export class Runner extends DurableObject<Env> {
   stop(turnId: string): Promise<void> {
     return this.#runner.stop(turnId)
   }
-  prestart(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer> {
-    return this.#runner.prestart(spare, token, stamp)
+  prestart(spare: SpareStart, token: string, stamp?: string, person?: string): Promise<PrestartAnswer> {
+    return this.#runner.prestart(spare, token, stamp, person)
   }
   warm(newerThan: number | null): Promise<WarmResult> {
     return this.#runner.warm(newerThan)
