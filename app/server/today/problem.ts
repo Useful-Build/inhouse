@@ -2,13 +2,12 @@
 // Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; later it is replaced with
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
 import { askAdmins } from '../../shared/admins.ts'
-import { MODEL_UNAVAILABLE_TEXT } from '../../shared/check-report.ts'
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
-import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { MODEL_UNAVAILABLE_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 

@@ -3,10 +3,9 @@
 // never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
-import { MODEL_UNAVAILABLE_TEXT } from '../../shared/check-report'
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
-import { bandOf } from '../../shared/today-cards'
+import { MODEL_UNAVAILABLE_TEXT, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'

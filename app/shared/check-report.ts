@@ -2,6 +2,7 @@
 // (Today's cards), so its chat holds no report of its own: this writes one in fixed words from what the run stored. One
 // function for the server (written on the run when it ends, and read back for an older run) and the demo, so both read
 // the same. Markdown, as the chat draws an agent's words; a card's own words print as plain text, never as markdown.
+import { MODEL_UNAVAILABLE_TEXT } from './today-cards.ts'
 
 /** A Today card's words: what the run found, the detail under it and the next step. */
 export interface CheckReportCard { title: string; sub: string; next: string }
@@ -34,9 +35,6 @@ export type CheckReportFacts =
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
   }
-
-/** Why a check stopped when the model service refused it or didn't answer: the run report, Today's card and its line say it. */
-export const MODEL_UNAVAILABLE_TEXT = "The model service wasn't available."
 
 /** "A", "A and B", "A, B and C". */
 const list = (words: readonly string[]): string =>

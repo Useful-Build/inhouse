@@ -64,6 +64,7 @@ export function checkRunReport(s: ReportSlot): string | null {
   if (s.report_text !== null) return s.report_text
   if (s.failure === 'not_connected') return stoppedReport('not_connected')
   if (s.failure === 'invalid_result') return stoppedReport('invalid')
+  if (s.failure === 'model_unavailable') return stoppedReport('model_unavailable')
   if (s.failure !== null && s.failure !== 'incomplete') return stoppedReport('didnt_finish', s.failed_step)
   const text = s.result_text ?? ''
   const { areas, tooMany } = gapsOfSummary(text)
