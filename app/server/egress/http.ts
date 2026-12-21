@@ -79,13 +79,10 @@ export async function mapUpstreamError(res: Response, headers: Headers): Promise
 const MODEL_REQUEST_HEADERS = new Set(['anthropic-version', 'accept'])
 
 /**
- * PROVISIONAL (orchestrator, round 2 of #145): this list is read from the CLI's binary, not from traffic. Gate before
- * any product deploy: the Q2 live run narrows it to the betas seen on the wire, each confirmed against Anthropic's docs.
- *
  * The `anthropic-beta` values the gate lets through: a beta can turn on billed behaviour the gate doesn't inspect, so an
- * unknown one is refused (400). Source of every value: the beta table in the pinned CLI (claude-agent-sdk 0.3.328, its
- * native binary's `D("<name>", "<value>")` entries, read 2026-11-20). None has been seen on the wire yet: the Q2 live run
- * records which the CLI really sends through our proxy, and this list is narrowed or widened from that.
+ * unknown one is refused (400). Source of every value: the beta table in CLI 2.1.328's binary (read 2026-11-20).
+ * Rechecked on CLI 2.1.354 (2026-12-21) against a local server: every beta its turns and helpers send is listed. Its
+ * compaction call also sends `fallback-credit-2026-06-01`, refused here, and the CLI retries without it.
  * Allowed: behaviour, display and counting betas, and the features the gate prices or refuses by body field.
  * Left out (refused): fast mode (speed), the MCP connector, files, environments and the cloud runner (ccr), the advisor
  * tool, server-side fallback and fallback credit (another model's price), cache keep-alive and eviction, AFK and auto

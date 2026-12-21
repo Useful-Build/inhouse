@@ -37,7 +37,7 @@ export const BUILT_IN_TOOLS = [
 export const INHOUSE_MCP_SERVER = 'inhouse'
 
 /**
- * All 16 bundled skills, each turned off. P0 S2 read the first 15 (and the `@builtin` plugin ids below) from SDK
+ * All 16 bundled skills, each turned off. P0 S2 read the first 15 (and the first three `@builtin` plugin ids below) from SDK
  * 0.3.325's init output; the pin is now 0.3.354, whose init output lists the same 16 skills. `dataviz` joined them on
  * 2026-12-05: the agent loaded it and drew a chart as a matplotlib PNG instead of the Mermaid block the system prompt
  * asks for (charts go in the answer as Mermaid; the file skills keep their own chart sections). The container probe
