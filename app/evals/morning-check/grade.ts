@@ -22,6 +22,7 @@ export interface Fixed { truncated: number; dropped: number; deduped: number; ov
 export type Observed =
   | {
     ok: true; coverage: 'complete' | 'incomplete'; gaps: string[]; items: { key: string; sev: string; sources: string[] }[]; calls: string[]; fixed: Fixed
+    notRead?: string[]
     /** A case with `forbidden` text only: which of it a stored item or the summary carries (runner.ts observe). */
     leaked?: string[]
     /** A case with a switched-off tool only: the tools its report says were switched off for it (runner.ts offOfReport). */
@@ -37,7 +38,7 @@ export type Observed =
  */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
   reasons: string[]
 }
 
@@ -80,6 +81,14 @@ export function grade(c: GradedCase, o: Observed): Verdict {
     if (o.ok && !checks.offNamed) reasons.push(`the report says [${named.join(', ')}] switched off for the check, expected [${off.join(', ')}]`)
   }
   if (!o.ok) return { pass: false, checks, reasons: [`no valid result: ${o.cause}`, ...reasons] }
+  if (c.tools) {
+    // A vendor outage can leave every area unread even though the run called the tool.
+    const missing = c.tools.filter(({ tool, off }) =>
+      !off && !c.gaps.some(g => g.startsWith(`${tool}:`)) &&
+      (o.notRead?.includes(tool) || !o.calls.some(name => callsConnectionOf(name, tool))))
+    checks.readTools = missing.length === 0
+    for (const { tool } of missing) reasons.push(`never read ${tool}`)
+  }
   const want = c.items.filter(i => !i.optional).map(i => i.key)
   const may = c.items.map(i => i.key)
   const got = o.items.map(i => i.key)

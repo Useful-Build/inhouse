@@ -16,6 +16,7 @@
 //     doesn't serve, or a per-PR run takes --budget; the scripted proof's door refuses its per-PR database;
 // 10. two runs hold the eval lease at once, a run starts over another's test shop override, the lease outlives the run
 //     (exit, signal), the cap isn't pinned or reads back other than MORNING_CHECK_CAP, or a run goes past its --budget.
+import { freshSlug } from '../targets/connection-door.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -84,8 +85,10 @@ describe('the door: what grade.ts reads (failure 4, 5)', () => {
       VALUES ('${KEY}', '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', 'k', 'p', '{}', 1, 'm', 'turn_1', 'incomplete', 'found 1 thing; couldn''t read returns', 1234)`)
     db.exec(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES ('i2', 'b', '2026-11-22', '${KEY}', 1234, 'r', '{"key":"b"}', 1), ('i1', 'a', '2026-11-22', '${KEY}', 1234, 'r', '{"key":"a"}', 1)`)
     db.exec(`INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES ('turn_1', 2, 'c', 'm', 'pre', 'StructuredOutput', 'allow', 1, 'x', 1), ('turn_1', 1, 'c', 'm', 'pre', 'mcp__apps__orders_search', 'allow', 1, 'x', 1)`)
+    const skipped = JSON.stringify([{ tool: 'klaviyo', reason: 'not_read' }])
+    db.prepare('UPDATE routine_slots SET skipped_tools_json = ? WHERE slot_key = ?').run(skipped, KEY)
     const door = createMorningDoor(run)
-    expect(await door.slot(KEY)).toEqual({ slot_key: KEY, state: 'ended', failure: 'incomplete', result_text: 'found 1 thing; couldn\'t read returns', turn_id: 'turn_1', claimed_at_ms: 1234 })
+    expect(await door.slot(KEY)).toEqual({ slot_key: KEY, state: 'ended', failure: 'incomplete', result_text: 'found 1 thing; couldn\'t read returns', skipped_tools_json: skipped, turn_id: 'turn_1', claimed_at_ms: 1234 })
     expect(await door.items(KEY)).toEqual(['{"key":"b"}', '{"key":"a"}'])
     expect(await door.tools('turn_1')).toEqual(['mcp__apps__orders_search', 'StructuredOutput'])
     expect(await door.slot(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
@@ -331,15 +334,16 @@ describe('the remote runner env', () => {
   })
 
   it('with a tools door, a multi-tool case sets its named shop, then connects its tools; both go after it, and before the first case', async () => {
+    const quiet = TOOL_META.find(c => c.id === 'tools-quiet')!
     const log: string[] = []
     const door: MorningDoor = {
       setShop: async h => void log.push(`set ${h}`), close: () => {}, clearShop: async () => (log.push('clear'), null),
-      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }),
-      items: async () => [], tools: async () => [], model: async () => null,
+      slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: 't', claimed_at_ms: 1 }),
+      items: async () => [], tools: async () => quiet.tools.map(s => `${freshSlug(s.tool)}_read`), model: async () => null,
     }
     const tools = { connect: async (c: { id: string }) => void log.push(`connect ${c.id}`), release: async () => void log.push('remove tools'), sweep: async () => void log.push('sweep tools'), held: () => [] }
     const base = { door, runNow: async () => void log.push('run now'), alarm: null, pause: async () => {}, nowMs: () => 0, caseTimeoutMs: 60_000, settleMs: 10_000 }
-    const file = await runAll(remoteEnv({ ...base, tools }), [TOOL_META.find(c => c.id === 'tools-quiet')!], { date: '2026-11-22', sha: 'abc1234', model: 'scripted' })
+    const file = await runAll(remoteEnv({ ...base, tools }), [quiet], { date: '2026-11-22', sha: 'abc1234', model: 'scripted' })
     expect(file.cases[0]!.verdict.pass).toBe(true)
     expect(log).toEqual(['clear', 'sweep tools', 'remove tools', `set ${hostOf('clean-steady')}`, 'connect tools-quiet', 'run now', 'clear', 'remove tools'])
     // Without one (the Shopify set's runs), the env has no tools step at all.
