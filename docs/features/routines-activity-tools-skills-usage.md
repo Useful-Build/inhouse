@@ -672,7 +672,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
             private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
             with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
-            an Admin confirms it. A review after connect (one the server added, or a tool an older rule left `changed`) is
+            an Admin confirms it. A tool still marked `added` that a reviewed manifest names (a list added it before the
+            review counted) takes the manifest's start at the next list, and the turn-start sync asks for that list, so
+            a reviewed read such as Slack's search stops asking with nobody on the Tools page; a level an Admin set
+            stays. A review after connect (one the server added, or a tool an older rule left `changed`) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
@@ -1467,7 +1470,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/recover.test.ts (the sync read lists a connection
+            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
+            level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with
             nothing confirmed),
             hub/oauth/signin-again.test.ts (a code-mode server's review and sign-in again keep its plain tools),

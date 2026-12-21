@@ -67,6 +67,16 @@ describe('whyNotListedOf: a reason only for a read tool the record holds and doe
     expect(whyNotListedOf({ ...r, paused: true }, 'notes_notes_write')).toBeNull()
     expect(whyNotListedOf({ ...r, paused: true }, 'notes_made_up')).toBeNull()
   })
+
+  it('a tool set to run as a write now says so, On or Ask each time; Blocked, or on a paused connection, it says nothing', async () => {
+    await connect('notes')
+    const r = record('mcp:notes')
+    const as = (mode: 'write' | 'ask' | 'off'): ConnectionRecord => ({ ...r, tools: r.tools.map(t => (t.name === 'notes_search' ? { ...t, mode } : t)) })
+    expect(whyNotListedOf(as('ask'), 'notes_notes_search')).toBe('write_now')
+    expect(whyNotListedOf(as('write'), 'notes_notes_search')).toBe('write_now')
+    expect(whyNotListedOf(as('off'), 'notes_notes_search')).toBeNull()
+    expect(whyNotListedOf({ ...as('ask'), paused: true }, 'notes_notes_search')).toBeNull()
+  })
 })
 
 describe('whyNotListed: asked of the one object, as the acting member', () => {
@@ -82,6 +92,8 @@ describe('whyNotListed: asked of the one object, as the acting member', () => {
     expect(await reads.whyNotListed('notes_notes_search')).toEqual({ why: 'sign_in_again', source: 'mcp:notes' })
     rewrite('mcp:notes', r => gone({ ...r, state: 'live' }))
     expect(await reads.whyNotListed('notes_notes_search')).toEqual({ why: 'tool_gone', source: 'mcp:notes' })
+    rewrite('mcp:notes', r => ({ ...r, tools: r.tools.map(t => (t.name === 'notes_search' ? { ...t, mode: 'ask' as const, hidden: null } : t)) }))
+    expect(await reads.whyNotListed('notes_notes_search')).toEqual({ why: 'write_now', source: 'mcp:notes' })
     // A made-up name on the same connection, and one no connection can have, say nothing.
     expect(await reads.whyNotListed('notes_made_up')).toBeNull()
     expect(await reads.whyNotListed('nounderscore')).toBeNull()
