@@ -71,6 +71,13 @@ describe('status cards, literal states', () => {
     expect(v.shown?.slot_key).toBe('y')
     expect(causes(v)).toEqual(['failed'])
   })
+  it("a run the model service ended is marked so, today's or yesterday's; any other failed run isn't", () => {
+    const today = slot({ slot_key: 't', failure: 'model_unavailable' })
+    expect(view('2026-06-01T12:00:00Z', [today]).cards).toMatchObject([{ cause: 'failed', modelDown: true }])
+    const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31', failure: 'model_unavailable', claimed_at_ms: at('2026-05-31T10:00:00Z'), ended_at_ms: at('2026-05-31T10:03:00Z') })
+    expect(view('2026-06-01T10:05:00Z', [yesterday]).cards).toMatchObject([{ cause: 'failed', modelDown: true }])
+    expect(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'o', failure: 'sdk_error' })]).cards[0]).not.toHaveProperty('modelDown')
+  })
   it("shows yesterday's failed check at 06:05, before today's scheduled check is late", () => {
     const failed = slot({
       slot_key: 'y-failed', local_date: '2026-05-31', failure: 'run_failed',

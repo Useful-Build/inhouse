@@ -3,6 +3,7 @@
 // never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
+import { MODEL_UNAVAILABLE_TEXT } from '../../shared/check-report'
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
 import { bandOf } from '../../shared/today-cards'
@@ -168,7 +169,8 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
         : { kind: 'run', label: 'Run the check again' }
     // The figures under it are from the last full check: say when that was, once.
     const last = summaryAsOf && (status.cause === 'failed' || status.cause === 'notRun') ? ` Last full check ${whenText(summaryAsOf, now, d)}.` : ''
-    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${last}`, fix }
+    const why = status.problem.sub.startsWith(MODEL_UNAVAILABLE_TEXT) ? ` ${MODEL_UNAVAILABLE_TEXT}` : ''
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }

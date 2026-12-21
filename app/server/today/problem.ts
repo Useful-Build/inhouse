@@ -2,6 +2,7 @@
 // Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; later it is replaced with
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
 import { askAdmins } from '../../shared/admins.ts'
+import { MODEL_UNAVAILABLE_TEXT } from '../../shared/check-report.ts'
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -74,7 +75,9 @@ function words(c: Card, admins: string[]): { title: string; sub: string; next: s
         sub: 'Some of what it found may be missing.', next: c.areas.every(a => !a.includes(':')) ? checkNext : checkToolsNext,
       }
     }
-    case 'failed': return { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
+    case 'failed': return c.modelDown === true
+      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_UNAVAILABLE_TEXT} Nothing from that run was saved.`, next: 'Run the check again' }
+      : { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
     case 'not_run': return { title: c.clock === null ? "The store check hasn't run today" : `The ${clock} check hasn't run`, sub: "Today's list may be out of date.", next: checkNext }
     case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The store check can't read your store.", next: checkNext }
     case 'off': return { title: 'The store check is off', sub: "Today's list may be out of date.", next: 'The store check is off. Turn it on in Routines.' }

@@ -26,8 +26,8 @@ export interface EndSlot {
   toolsOff?: readonly string[]
 }
 
-/** Seam B's payload as delivered: how the turn ended, its failure code or null, the structured result or null. */
-export type EndOutcome = Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>
+/** Seam B's payload as delivered: how the turn ended, its failure code or null, the structured result or null, the API status it failed on. */
+export type EndOutcome = Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput' | 'apiStatus'>
 
 export interface ResultOutput {
   statements: D1PreparedStatement[]
@@ -35,6 +35,8 @@ export interface ResultOutput {
   summary: string | null
   /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the BrandAgent gave no failure. */
   failure?: string
+  /** Why the turn failed, said more exactly than the BrandAgent's own code: kept on the slot in that code's place. */
+  turnFailure?: 'model_unavailable'
   /**
    * True when the failure is shown where the run's result is (its slot, Today's card) and nowhere else: no Admin's or
    * maker's bell, no alerts post. A check that left a connected tool unread is the model's slip, not an outage.

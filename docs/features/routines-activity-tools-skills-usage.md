@@ -246,7 +246,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
             "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
-            finished, so nothing from it was saved.", with the source it was reading; a result that couldn't be used; no
+            finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
+            and "Run the check again." when the model service ended it; a result that couldn't be used; no
             store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
             words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
             search finds it); a check that ended before reports were kept gets the same words at read time from its

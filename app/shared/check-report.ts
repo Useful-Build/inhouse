@@ -11,8 +11,8 @@ export interface CheckReportLead { question: string; fact: string }
 export type CheckReportFacts =
   /** A run that hasn't ended yet. */
   | { state: 'running' }
-  /** A run that saved nothing: no store to read, a turn that didn't finish (`reading`: what it was on, in words), or a result that couldn't be used. */
-  | { state: 'stopped'; why: 'not_connected' | 'didnt_finish' | 'invalid'; reading?: string | null }
+  /** A run that saved nothing: no store to read, a turn that didn't finish (`reading`: what it was on, in words), one the model service ended, or a result that couldn't be used. */
+  | { state: 'stopped'; why: 'not_connected' | 'didnt_finish' | 'invalid' | 'model_unavailable'; reading?: string | null }
   | {
     state: 'result'
     /** The cards the run stored. Null for a run from before its cards were kept with it: `found` says how many, when known. */
@@ -34,6 +34,9 @@ export type CheckReportFacts =
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
   }
+
+/** Why a check stopped when the model service refused it or didn't answer: the run report, Today's card and its line say it. */
+export const MODEL_UNAVAILABLE_TEXT = "The model service wasn't available."
 
 /** "A", "A and B", "A, B and C". */
 const list = (words: readonly string[]): string =>
@@ -68,8 +71,10 @@ export function checkReport(f: CheckReportFacts): string {
   if (f.state === 'stopped') {
     if (f.why === 'not_connected') return "Shopify isn't connected, so there was nothing to check."
     if (f.why === 'invalid') return "This check finished, but its result couldn't be used, so nothing from it was saved.\n\nCards from earlier checks stay on Today."
+    const modelDown = f.why === 'model_unavailable'
     return [
-      'This check stopped before it finished, so nothing from it was saved.',
+      `${modelDown ? `${MODEL_UNAVAILABLE_TEXT} ` : ''}This check stopped before it finished, so nothing from it was saved.`,
+      ...(modelDown ? ['Run the check again.'] : []),
       ...(f.reading ? [`It stopped while reading ${f.reading}.`] : []),
       'Cards from earlier checks stay on Today.',
     ].join('\n\n')

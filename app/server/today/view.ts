@@ -65,6 +65,8 @@ export interface Card {
   /** `incomplete` only: the gaps the run couldn't read (stored form: Shopify's bare, `<tool>:<area>` else), and whether it found more than the cap. */
   areas: string[]
   tooMany: boolean
+  /** `failed` only: the model service refused the run or didn't answer it, so no connection needs a look. */
+  modelDown?: true
 }
 
 export interface View {
@@ -93,6 +95,8 @@ function slotStatus(s: SlotFacts): 'failed' | 'not_connected' | 'off' | null {
   if (s.state === 'skipped') return s.reason === 'disabled' || s.reason === 'deleted' ? 'off' : 'failed'
   return null
 }
+
+const modelDownOf = (s: SlotFacts): Pick<Card, 'modelDown'> => (s.failure === 'model_unavailable' ? { modelDown: true } : {})
 
 export function todayView(input: { nowMs: number; tz: string; routine: RoutineFacts | null; slots: readonly SlotFacts[] }): View {
   const zone = intlZone(input.tz)
@@ -135,14 +139,14 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
   if (newest) {
     const status = slotStatus(newest)
     if (status === 'off') cards.push(slotCard('off', newest, { hashed: `${input.routine?.id ?? ''}|${today}` }))
-    else if (status !== null) cards.push(slotCard(status, newest))
+    else if (status !== null) cards.push(slotCard(status, newest, modelDownOf(newest)))
     return { shown, firstOfDay, cards }
   }
   // No slot today and none late. A deleted routine has nothing to carry. The previous local date's latest failure stays
   // visible: before the deadline on a due day, all day on a day off, and never from two days back.
   if (r === null) return { shown, firstOfDay, cards }
   const previous = slots.find(s => s.local_date === prevDate(today))
-  if (previous && slotStatus(previous) === 'failed') cards.push(slotCard('failed', previous))
+  if (previous && slotStatus(previous) === 'failed') cards.push(slotCard('failed', previous, modelDownOf(previous)))
   return { shown, firstOfDay, cards }
 }
 

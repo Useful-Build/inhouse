@@ -43,7 +43,7 @@ export function resultReport(r: {
 }
 
 /** The report of a run that saved nothing. `failedStep`: the source it was on when it stopped (view.ts `stoppedStepsOf`). */
-export function stoppedReport(why: 'not_connected' | 'didnt_finish' | 'invalid', failedStep: string | null = null): string {
+export function stoppedReport(why: 'not_connected' | 'didnt_finish' | 'invalid' | 'model_unavailable', failedStep: string | null = null): string {
   return checkReport({ state: 'stopped', why, reading: failedStep === null ? null : stepWords(failedStep) })
 }
 

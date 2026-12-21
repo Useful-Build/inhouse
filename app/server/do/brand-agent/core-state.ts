@@ -349,6 +349,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.advance(t.run_id)
   }
 
+  /** The API error status the turn's query ended on, from the timing record on its `turn.finished`; null when it has none. */
+  private apiStatusOf(t: TurnRow): number | null {
+    // By the primary key's `run_id` first: `turn_id` alone has no index.
+    const row = this.sql.exec<{ status: number | null }>(
+      `SELECT json_extract(json, '$.timing.container.sdk_end.api_status') AS status FROM events
+        WHERE run_id = ? AND turn_id = ? AND json_extract(json, '$.type') = 'turn.finished'`, t.run_id, t.turn_id).toArray()[0]
+    return row?.status ?? null
+  }
+
   /**
    * THE one synchronous step that stores a turn as final (`ended` or `cancelled`), on every path: finished, failed,
    * stopped, interrupted, cancelled while queued or starting (pause, stop, removal, delete), fence and watchdog
@@ -379,7 +388,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
     if (t.on_end_json !== null && !deferredEnd) {
       const onEnd = JSON.parse(t.on_end_json) as OnEnd
-      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t) })
+      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiStatusOf(t)) })
     }
     // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
     if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)

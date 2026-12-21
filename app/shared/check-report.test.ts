@@ -116,6 +116,8 @@ describe('a run with no result (failure 3)', () => {
     expect(checkReport({ state: 'stopped', why: 'not_connected' })).toBe("Shopify isn't connected, so there was nothing to check.")
     expect(checkReport({ state: 'stopped', why: 'didnt_finish', reading: 'returns' })).toBe('This check stopped before it finished, so nothing from it was saved.\n\nIt stopped while reading returns.\n\nCards from earlier checks stay on Today.')
     expect(checkReport({ state: 'stopped', why: 'didnt_finish' })).toBe('This check stopped before it finished, so nothing from it was saved.\n\nCards from earlier checks stay on Today.')
+    expect(checkReport({ state: 'stopped', why: 'model_unavailable' }))
+      .toBe("The model service wasn't available. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.")
     expect(checkReport({ state: 'stopped', why: 'invalid' })).toBe("This check finished, but its result couldn't be used, so nothing from it was saved.\n\nCards from earlier checks stay on Today.")
   })
 })

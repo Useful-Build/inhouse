@@ -76,6 +76,13 @@ describe('the status cards', () => {
     expect(checkLine(ctx, NOW, D, at('2026-11-13T23:02:00.000Z'))?.text).toBe(t("The 6:00 AM check didn't finish. Last full check Fri, Nov 13, 6:02~PM."))
   })
 
+  test("a check the model service ended says so on the line, before the last full check; its fix is still a run", () => {
+    const card = { ...status('failed', "The 6:00 AM check didn't finish"), sub: "The model service wasn't available. Nothing from that run was saved." }
+    expect(checkLine(ctxOf({ problems: [card] }), NOW, D, at('2026-11-13T23:02:00.000Z'))).toEqual({
+      amber: true, text: t("The 6:00 AM check didn't finish. The model service wasn't available. Last full check Fri, Nov 13, 6:02~PM."), fix: { kind: 'run', label: 'Run the check again' },
+    })
+  })
+
   test('a check that failed never says "all caught up"', () => {
     for (const [cause, title] of [['failed', "The 6:00 AM check didn't finish"], ['not_run', "The morning check hasn't run today"], ['off', 'The morning check is off'], ['incomplete', "The 6:00 AM check couldn't read everything"]] as const) {
       const ctx = ctxOf({ problems: [status(cause, title)] })
