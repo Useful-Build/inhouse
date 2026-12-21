@@ -160,6 +160,63 @@ test('the pressed answer stays drawn, marked and disabled while the card goes ou
   }
 })
 
+test('a card decided elsewhere folds its answers like a local answer, and the keyboard moves to its title', async () => {
+  vi.useFakeTimers()
+  try {
+    fake.action.mockResolvedValue(card({ rev: 2, state: 'sent', result: 'Tagged order 9001.', can: NONE }))
+    await show(card())
+    const approve = [...host.querySelectorAll('button')].find(b => label(b) === 'Approve')!
+    act(() => { approve.focus() })
+    expect(document.activeElement).toBe(approve)
+    // A teammate or another tab sent it: the live notice reads the card again.
+    await act(async () => { for (const l of fake.updated) l({ actionId: AC, rev: 2 }) })
+    await flush()
+    expect(text()).toContain('Tagged order 9001.')
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+    await act(async () => { vi.advanceTimersByTime(520) })
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a card decided elsewhere leaves the keyboard where it was when it was not on the answers', async () => {
+  vi.useFakeTimers()
+  try {
+    fake.action.mockResolvedValue(card({ rev: 2, state: 'denied', result: 'It was declined.', can: NONE }))
+    await show(card())
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    act(() => { outside.focus() })
+    await act(async () => { for (const l of fake.updated) l({ actionId: AC, rev: 2 }) })
+    await flush()
+    expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('after an answer pressed here the keyboard is on the title once the server\'s card lands and the answers have folded away', async () => {
+  vi.useFakeTimers()
+  try {
+    fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'sent', result: 'Tagged order 9001.', can: NONE }))
+    await show(card())
+    const approve = [...host.querySelectorAll('button')].find(b => label(b) === 'Approve')!
+    act(() => { approve.focus() })
+    click('Approve')
+    await flush()
+    await act(async () => { vi.advanceTimersByTime(520) })
+    expect(host.querySelector('[data-card-answer]')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('a refusal stays in view once the card is done: a conflict that brings back a card already sent', async () => {
   fake.answerAction.mockRejectedValueOnce(new AgentError('conflict', 'x', { current: card({ rev: 2, state: 'sent', result: 'Tagged order 9001.', can: NONE }) as unknown as Record<string, unknown> }))
   await show(card())

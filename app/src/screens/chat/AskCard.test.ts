@@ -520,6 +520,26 @@ describe('batches (Stage 1 M3-U)', () => {
     // The 10 that joined meanwhile are named, and where they wait.
     expect(host.querySelector('[data-left-over]')?.textContent).toBe("10 more arrived while you looked. They wait for their own approval. They're in Approvals.")
   })
+  test('an answer from the full list leaves the card drawing the answers it was opened on, not the count it grew to', async () => {
+    fake.actionItems.mockResolvedValue({ items: [] })
+    fake.action.mockResolvedValue(batch(14))
+    fake.answerAction.mockResolvedValueOnce(batch(12, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
+    await show({ actionId: AC, initial: batch(12) })
+    await import('./BatchSheet')
+    await press('See all 12')
+    await act(async () => { await vi.waitFor(() => { if (!document.querySelector('[data-batch-sheet]')) throw new Error('the list has not opened') }, { timeout: 5000, interval: 10 }) })
+    // The card reads itself and grows to 14 while the list is open.
+    await tick(5000)
+    await flush()
+    expect(buttons()).toContain('Approve all 14')
+    const approve = [...document.querySelectorAll('[data-sheet-actions] button')].find(b => b.textContent === 'Approve all 12') as HTMLButtonElement
+    await act(async () => { approve.click() })
+    await flush()
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 12, totals: { records: 12, units: 12 } })
+    expect(buttons()).toContain('Approve all 12')
+    expect(buttons()).not.toContain('Approve all 14')
+    expect(document.querySelector('[data-batch-sheet]')).toBeNull()
+  })
   test('Space on Approve: the press begins at keydown, so items joining before the keyup click are not covered', async () => {
     fake.action.mockResolvedValue(batch(453))
     fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))

@@ -13,7 +13,7 @@
 // The approval card redesign (Dec 18): a meta line (logo, tool, kicker, time) over a title that never changes, a hairline
 // that fills while the card goes out, the outcome on its own line, and the answers (CardAnswers.tsx), which fold away once
 // it's done. Its states are data attributes the looks in index.css follow (`data-phase`, `data-out`, `data-struck`).
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../../agent'
 import { useAgentData } from '../../state/store'
@@ -483,6 +483,12 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     const t = setTimeout(() => setPressed(null), FOLD_MS)
     return () => clearTimeout(t)
   }, [foldsNow])
+  // The folding answers go out of reach (inert) as they start to fold: a card decided elsewhere has the keyboard on one
+  // of them, which would drop to the page, so it moves to the title first. A press here already put it there.
+  const foldRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (foldsNow && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
+  }, [foldsNow])
 
   if (!card) {
     if (failed === null) return <CardSkeleton className={className} />
@@ -746,7 +752,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
           <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(null); void load() }}>Try again</Button>
         </div>
       ) : showAnswers && (
-        <div className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
+        <div ref={foldRef} className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
           {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
           <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
