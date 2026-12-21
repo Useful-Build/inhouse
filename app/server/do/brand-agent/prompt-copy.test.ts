@@ -22,7 +22,7 @@ import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hubMemberLists, PromptCopy } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -48,7 +48,7 @@ function fakeHub(h: Hub) {
     listWriteTools: async () => {
       h.calls++
       if (h.writes === 'throws') throw new Error('hub down')
-      return { ok: true, value: (await h.writes) ? [DESK_REPLY] : [] }
+      return { ok: true, value: (await h.writes) ? [DESK_REPLY] : [], ...(h.writesPartial ? { partial: true } : {}) }
     },
     listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') },
   }
@@ -263,14 +263,14 @@ describe("a person's data delete", () => {
 })
 
 describe("the tool lists' stamp", () => {
-  /** `partial`: the hub says its read list is short (a connection it couldn't read now). */
-  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string; partial?: true }
+  /** `partial` / `writesPartial`: the hub says its read / write list is short (a connection it couldn't read now). */
+  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string; partial?: true; writesPartial?: true }
   const OWNER = 'm_owner'
 
   /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
   async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists) {
     const current = { lists: first }
-    const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0 }
+    const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0, ...(first.writesPartial ? { writesPartial: true as const } : {}) }
     const listsEnv = {
       DB: env.DB,
       HUB_CONNECT: fakeHub(hub),
@@ -281,7 +281,7 @@ describe("the tool lists' stamp", () => {
       const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(listsEnv), lists: hubMemberLists(listsEnv) })
       const stamp = async (l: Lists, owner = OWNER) => {
         current.lists = l
-        Object.assign(hub, { accounts: { ok: true, value: l.accounts }, writes: l.writes })
+        Object.assign(hub, { accounts: { ok: true, value: l.accounts }, writes: l.writes, writesPartial: l.writesPartial })
         await copy.refresh('socket', owner)
         return copy.toolStamp({ ownerId: owner, connectionsOff: l.off }, l.version, async () => l.operations)
       }
@@ -332,6 +332,35 @@ describe("the tool lists' stamp", () => {
       copy.listsChanged(['tools'])
       expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
     }, BASE)
+  })
+
+  it('a write list short of a connection keeps the last good stamp too; the whole list again gives the same one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy) => {
+      const whole = await stamp(BASE)
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      // The hub skipped the connection with the write tool: its list lacks it, and says it is short.
+      expect(await stamp({ ...BASE, writes: false, writesPartial: true })).toBe(whole)
+      expect(warn).toHaveBeenCalledWith({ event: 'prompt_copy_lists_short', why: 'socket' })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      expect(await stamp(BASE)).toBe(whole)
+      // The same list, whole, did lose the tool.
+      expect(await stamp({ ...BASE, writes: false })).not.toBe(whole)
+      expect(await copy.reads().writes(OWNER)).toBe(false)
+    }, BASE)
+  })
+
+  it("a turn's own read of a write list short of every tool is unknown and not kept; the whole list's word is", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (_stamp, copy, _current, hub) => {
+      // Nothing kept yet: the turn reads the hub itself, which skipped the one connection with a write tool.
+      expect(await copy.reads().writes(OWNER)).toBeNull()
+      Object.assign(hub, { writes: true, writesPartial: undefined })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      expect(hub.calls).toBe(2)
+      Object.assign(hub, { writes: false })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+    }, { ...BASE, writes: false, writesPartial: true })
   })
 
   it("a change to the tools is in the next turn's stamp: the turn stamps after the change's refresh", async () => {

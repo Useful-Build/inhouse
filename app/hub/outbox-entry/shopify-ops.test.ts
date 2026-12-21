@@ -262,9 +262,19 @@ describe('shopify.draft_order.create', () => {
     const w = world()
     const args = { lines: [{ variantId: VARIANT(7001), quantity: 2 }, { variantId: VARIANT(7003), quantity: 1 }], note: 'For the\nshowroom', tags: ['sample'] }
     const r = await w.run(req('shopify.draft_order.create', args))
-    expect(r).toEqual({ ok: true, value: { ref: 'draft order 1001: 3 items' } })
+    expect(r).toEqual({ ok: true, value: { ref: 'draft order #D1: 3 items' } })
     expect(w.fake.writes[0]!.variables).toEqual({ input: { lineItems: args.lines, note: 'For the\nshowroom', tags: ['sample'] } })
     expect(w.fake.drafts).toEqual([{ id: 'gid://shopify/DraftOrder/1001', ...args }])
+  })
+
+  it('a draft that comes back without a name is unclear: never ok and never sent: no', async () => {
+    const w = world()
+    const inner = w.fake.fetch
+    w.fake.fetch = async (q: Request) => new URL(q.url).pathname.endsWith('/graphql.json')
+      ? (await inner(q), new Response(JSON.stringify({ data: { draftOrderCreate: { draftOrder: { id: 'gid://shopify/DraftOrder/1001' }, userErrors: [] } } }), { status: 200, headers: { 'X-Shopify-API-Version': '2026-10' } }))
+      : inner(q)
+    expect(await w.run(req('shopify.draft_order.create', { lines: [{ variantId: VARIANT(7001), quantity: 1 }] })))
+      .toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
   })
 
   it('an unknown variant is refused by Shopify: sent: no, no draft', async () => {

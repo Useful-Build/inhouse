@@ -331,7 +331,7 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
       const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: BASE }))
       const summary = `SUMMARY_${who}${tag}`
       const report = `REPORT_${who}${tag}`
-      const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-02', claimed_at_ms: BASE, creator_id: creator, run_id: `r_${who}s${tag}`, turn_id: `t_${who}s${tag}`, summary_text: summary, report_text: report, quiet })
+      const slot = await insertSlot({ routine_id: r.id, local_date: '2097-01-02', claimed_at_ms: BASE, ended_at_ms: BASE + 4321, creator_id: creator, run_id: `r_${who}s${tag}`, turn_id: `t_${who}s${tag}`, summary_text: summary, report_text: report, duration_ms: 4321, quiet })
       return { key: slot.slot_key, summary, report, quiet }
     }
     const theirs = await runOf('THEIRS', teammate, 1)
@@ -342,7 +342,7 @@ describe('an Admin\'s export holds a routine run\'s ids only where route 33 show
     expect(x.text.includes(theirs.summary)).toBe(false)
     expect(x.text.includes(theirs.report)).toBe(false)
     expect(slot(theirs.key)).toMatchObject({ creator_id: teammate, state: 'ended', outcome: 'done' })
-    for (const col of ['chat_id', 'summary_text', 'report_text', 'quiet']) expect(slot(theirs.key)).not.toHaveProperty(col)
-    for (const r of readable) expect(slot(r.key)).toMatchObject({ summary_text: r.summary, report_text: r.report, quiet: r.quiet })
+    for (const col of ['chat_id', 'summary_text', 'report_text', 'ended_at_ms', 'duration_ms', 'quiet']) expect(slot(theirs.key)).not.toHaveProperty(col)
+    for (const r of readable) expect(slot(r.key)).toMatchObject({ summary_text: r.summary, report_text: r.report, ended_at_ms: BASE + 4321, duration_ms: 4321, quiet: r.quiet })
   })
 })

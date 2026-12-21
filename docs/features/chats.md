@@ -1905,7 +1905,9 @@ Chat: a follow-up reuses the chat's session process
             restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
             turn to its own ceiling. A tool switched off or changed since the last message (or a tool list that can't
             be read) starts the turn on a fresh process, so the agent never sees a tool as it no longer is; a tool
-            connected since is offered on the kept one. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
+            connected since is offered on the kept one. A list the hub sent short of a slow connection (its read or
+            write list) keeps the kept process without a second read: a tool it lacks is unknown, not removed, and the
+            next turn reads the lists again. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
             and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
             the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
@@ -1920,8 +1922,9 @@ Chat: a follow-up reuses the chat's session process
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
             during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
-            runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
-            check against it), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
+            runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
+            once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
+            write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
             switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
@@ -2050,3 +2053,27 @@ Chat: a turn's store check reads only what the turn wrote
             start, dropped for a v9 runner)
   Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its
             seconds and the save's on the sandbox are measured by the bench's run, not by a test
+
+Chat: a long chat's fresh start reads a handful of objects
+  Path:     a chat with many stored turns -> a fresh session process (every 21st turn, or after 15 idle minutes) ->
+            the SDK's load of the whole transcript
+  Selector: no screen; the turn's `sdk_init` container mark, and the soak's resume-load column
+            (e2e/api/long-chat-soak.spec.ts)
+  Expected: nothing a person sees changes except speed. After a checkpoint's delta load has answered, the Worker copies
+            the next run of up to 32 settled parts (at or before the load's `after`, at most 4 MB) into one chunk object
+            under the key's `c/` (server/egress/store.ts), written once and never rewritten; no part is deleted. A load
+            reads a chunk in place of its parts only while the listed parts from its first to its last are the ids and
+            etags its name records, and reads the parts otherwise (a late append or a rewritten part inside it, a part
+            gone: logged `store_chunks_stale`). A chunk whose bytes don't match its name is logged
+            (`store_chunk_unreadable`) and read as its parts. The answer is byte for byte what the parts alone give; the
+            fingerprint, the last part and the 64 MB cap count parts only. A 180-turn chat (450 parts) loads in 16 R2
+            reads (14 chunks and 2 parts) where a 40-turn chat read 100 before. A Worker from before chunks lists past
+            them (they sit one level below the parts) and reads the parts, so a rollback needs nothing
+  Covered:  server/egress/store-chunks.test.ts (the property that every load with chunks answers the bytes the parts
+            alone give under appends, same and other retries, late appends, lost parts, racing writers and corrupt
+            chunks; a stale chunk and one missing a part ignored; a corrupt one read as parts; written once per run from
+            settled parts only; the byte cap; the 64 MB cap on parts only; a 180-turn chat's R2 reads against a 40-turn
+            one's), server/egress/store-delta-counts.test.ts (a delta end's chunk after its answer: one run read, one write)
+  Gaps:     the seconds on the sandbox are the long-chat soak's (run in CI on the sandbox), not a test's; a chat
+            from before this release gets its chunks one per checkpoint load, so its next few fresh starts still read some
+            parts

@@ -24,23 +24,43 @@ export const libraryDownloadPath = (id: string): string => `/api/library/${encod
 /** Row 172: where an HTML page or an SVG picture shows from (`libraryPreviewPath`). */
 export const libraryPreviewPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/preview`
 
-/** Row 62: one page of live files, newest first (`cursor` is the previous page's `nextCursor`). */
-export function readLibraryPage(http: Transport, cursor?: string): Promise<LibraryPage> {
+/** Row 62: one page of live files (`deleted`: the deleted ones), newest first (`cursor` is the previous page's `nextCursor`). */
+export function readLibraryPage(http: Transport, cursor?: string, deleted = false): Promise<LibraryPage> {
   const q = new URLSearchParams({ limit: String(LIBRARY_PAGE) })
   if (cursor !== undefined) q.set('cursor', cursor)
+  if (deleted) q.set('deleted', '1')
   return http.call({ method: 'GET', path: `/api/library?${q}`, schema: 'libraryPage' })
 }
 
-/** Every live file, page by page. */
-export async function readLibrary(http: Transport): Promise<LibraryFile[]> {
+/** Every live file (or every deleted one), page by page. */
+export async function readLibrary(http: Transport, deleted = false): Promise<LibraryFile[]> {
   const out: LibraryFile[] = []
   let cursor: string | undefined
   do {
-    const page = await readLibraryPage(http, cursor)
+    const page = await readLibraryPage(http, cursor, deleted)
     out.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor !== undefined)
   return out
+}
+
+/**
+ * The live files and the deleted ones after a read of either side: a file both sides list is on the side with the newer
+ * revision (a tie goes live), so a read that arrives late, or that the other read hasn't caught up with, can't put a
+ * deleted file back in the list or a restored one back in the trash. The arrays are kept as they are when nothing moves.
+ */
+export function reconcileSides(files: LibraryFile[], gone: Record<string, LibraryFile>): { files: LibraryFile[]; gone: Record<string, LibraryFile> } {
+  const live = new Map(files.map(f => [f.id, f]))
+  const newerGone = new Set<string>()
+  const left = { ...gone }
+  for (const [id, g] of Object.entries(gone)) {
+    const l = live.get(id)
+    if (!l) continue
+    if (g.rev > l.rev) newerGone.add(id)
+    else delete left[id]
+  }
+  const moved = newerGone.size > 0 || Object.keys(left).length !== Object.keys(gone).length
+  return { files: newerGone.size > 0 ? files.filter(f => !newerGone.has(f.id)) : files, gone: moved ? left : gone }
 }
 
 /** Rows 65 and 66: delete or restore these files, each against the revision the client holds. */

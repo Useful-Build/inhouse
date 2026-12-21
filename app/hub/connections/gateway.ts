@@ -12,7 +12,7 @@
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
   ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
-  ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
+  ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
 import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
@@ -378,7 +378,7 @@ export async function connectionIcon(deps: ConnectionGatewayDeps, scope: CallerS
  * Every confirmed `write` tool of every live, unpaused connection the scope's `actingMemberId` may use
  * (`methodHooks.listWriteTools`): a personal connection's for its owner only; with none, everyone's only.
  */
-export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
+export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<ListWriteToolsResult> {
   const parsed = CallerScopeSchema.safeParse(scope)
   if (!parsed.success || parsed.data.kind !== 'server') return err('invalid_args', 'scope')
   return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId)

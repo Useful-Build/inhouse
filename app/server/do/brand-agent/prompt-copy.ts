@@ -40,9 +40,10 @@ type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
 
 /**
  * A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable.
- * `lists` is null when the hub said its read list is short (a connection it couldn't read now): no hash of it is kept.
+ * `lists` is null when the hub said its read or write list is short (a connection it couldn't read now): no hash of it
+ * is kept. `writes` is null when the write list is short and names no tool: the connection left out may hold one.
  */
-export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean; lists: string | null } | null>
+export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean | null; lists: string | null } | null>
 
 /**
  * The hub's two lists for a member, read side by side: its read tools (`ReadGateway.listTools`, as the server, which
@@ -60,9 +61,11 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
       readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId, log: entry => console.warn(entry) }),
     ])
     if (!tools.ok || writes === null) return null
-    // A short list's hash would change the stamp now and again when the connection answers, ending the kept session.
-    if (tools.partial) return { writes: writes.length > 0, lists: null }
-    return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
+    const anyWrites = writes.connections.length > 0
+    // A short list's hash would change the stamp now and again when the connection answers, ending the kept session. So
+    // would a short write list's "no writes": the Actions line and server would drop, then come back.
+    if (tools.partial || writes.partial) return { writes: writes.partial && !anyWrites ? null : anyWrites, lists: null }
+    return { writes: anyWrites, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes: writes.connections })) }
   }
 }
 /**
@@ -239,7 +242,11 @@ export class PromptCopy {
         // A short read list keeps the last good hash (none after a change: the runner then reads its lists itself). Until a
         // whole read comes, that hash also stands for any change the hub made with no notice; the hub still checks every call.
         if (r.lists === null) console.warn({ event: 'prompt_copy_lists_short', why })
-        return { rows: r.lists === null ? [['writes', m, r.writes]] : [['writes', m, r.writes], ['lists', m, r.lists]] }
+        // A word on writes the short list couldn't give keeps the last good one too.
+        const rows: Row[] = []
+        if (r.writes !== null) rows.push(['writes', m, r.writes])
+        if (r.lists !== null) rows.push(['lists', m, r.lists])
+        return { rows }
       })),
     ])
   }

@@ -6,7 +6,7 @@ import type {
   SubmitTurn,
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
-import type { ConnectionWriteTools } from '../write-tools.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
@@ -186,9 +186,11 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   /** Stage 1 M4-W2: the hub's confirmed write tools, as a test sets them. */
   writeToolsAnswer: ConnectionWriteTools[] = []
-  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
+  /** Whether the hub said the write list is short of a connection it couldn't read now. */
+  writeToolsPartial = false
+  async writeTools(actingMemberId: string | null): Promise<HubWriteTools> {
     this.log('writeTools', actingMemberId)
-    return structuredClone(this.writeToolsAnswer)
+    return { connections: structuredClone(this.writeToolsAnswer), ...(this.writeToolsPartial ? { partial: true as const } : {}) }
   }
   /** The live lane: the token checked as `checkRunToken` checks it (route `events`), then `liveAnswer`. */
   liveAnswer: LiveAck = { followed: true }

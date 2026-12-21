@@ -95,6 +95,11 @@ export const LIBRARY_FILE = '{library-file}'
 export interface ChatCase {
   prompt: string
   expect: Expect
+  /**
+   * The tools the person switched off for this message, by hub account id (route 29's `connectionsOff`). With the store
+   * (`shopify:store`) among them, the turn's prompt must not name Shopify as connected (prompt-version.ts).
+   */
+  connectionsOff?: string[]
 }
 
 export interface Case {
@@ -191,7 +196,7 @@ export interface RunContext {
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
   /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
-  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string }): Promise<ChatResult>
+  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[] }): Promise<ChatResult>
   /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
   next?(chatId: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
   /** Ends the case-repeat: clears what the session seeded. */

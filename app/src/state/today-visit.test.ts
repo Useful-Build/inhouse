@@ -59,7 +59,7 @@ describe("this visit's Undo", () => {
 
   test('an asked card is saved as done with its task, and loses the task once it is marked another way (failure 4)', () => {
     setCardAside('a', 'asked', { asked: { chatId: 'c_1', by: 'm_Sam' } })
-    expect(setAside).toHaveBeenLastCalledWith('a', 'done')
+    expect(setAside).toHaveBeenLastCalledWith('a', 'done', true)
     expect(visit().asked.a).toMatchObject({ chatId: 'c_1', by: 'm_Sam' })
     bringCardBack(card('a', { state: 'asked', chatId: 'c_1' }), false)
     expect(visit().asked).toEqual({})

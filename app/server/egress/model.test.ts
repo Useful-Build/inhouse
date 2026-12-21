@@ -253,15 +253,15 @@ describe('the worst case and the count (failure 3)', () => {
     // Sonnet: len × $2 + 1,000 × $10 per MTok, rounded up.
     expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: len, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: Math.ceil(len * 2 + 10_000) })
   })
-  it('a big body counts the projection: its fields only, server tools out; I = ceil(count × 1.1) + 1,000, + 10,000 a search', async () => {
+  it('a big body counts the projection: its fields only, server tools out; I = ceil(count × 1.1) + 1,000, + 25,000 a search', async () => {
     const h = await harness()
     h.settings['t:websearch'] = true
     h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 40_000 }) : Response.json({ usage: {} }))
     await call(h, big)
     expect(h.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
     expect(JSON.parse(h.upstreamCalls[0]!.body)).toEqual({ model: 'claude-sonnet-5-5', system: 's', messages: big.messages, tools: [{ name: 'Bash', input_schema: { type: 'object' } }] })
-    // 44,000 + 1,000 + 2 × 10,000 = 65,000 tokens × $2 + 1,000 × $10 per MTok + 2 × $0.01.
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 65_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 2, fast: false }, micro: 160_000 })
+    // max_uses 2 asked, 1 held: 44,000 + 1,000 + 25,000 = 70,000 tokens × $2 + 1,000 × $10 per MTok + $0.01.
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 70_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 1, fast: false }, micro: 160_000 })
   })
   it('a 4xx count falls back to the byte bound; a 5xx is 503 and nothing is admitted', async () => {
     const h = await harness()
@@ -761,8 +761,8 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     h.rpc.modelRoomAnswer = 120_000
     expect((await call(h, { ...wide, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] })).status).toBe(200)
     expect(h.rpc.callsOf('modelRoom')).toEqual([])
-    // 20,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
-    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 371_800 })
+    // 10,900 + 25,000 = 35,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 401_800 })
     expect(sentMax(h)).toBe(32_000)
   })
 })

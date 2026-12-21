@@ -32,17 +32,13 @@ import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 
+import { addSlot, DAY, hubWith, n, ROUTINE, SHOPIFY, tool } from './test-kit.ts'
+
 const db = env.DB
-const ROUTINE = 'routine-morning-check'
-const DAY = '2026-06-01'
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
 const MEMBER = 'm_today_member'
 const ADMIN = 'm_today_admin'
-
-const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector, description: 'x', inputSchema: {} })
-const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
-const SHOPIFY = hubWith([tool('shopify')])
 
 /** The tests' short names for the problem kinds (the key is the kind): `a` and `b` are two kinds read from different areas. */
 const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'low-stock' }
@@ -56,23 +52,6 @@ const item = (name: string, over: Record<string, unknown> = {}) => {
   }
 }
 const result = (keys: string[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: keys.map(k => item(k)), ...over })
-
-let n = 0
-/** A slot of the morning check: its own turn (with a store call recorded, so a `complete` result stands). A scheduled slot's key is per local date and time, so a second one in a test names its own `time`. */
-async function addSlot(over: { state?: string; failure?: string | null; claimed: number; kind?: 'scheduled' | 'manual'; time?: string | null; reason?: string | null; text?: string | null; ended?: number | null; localDate?: string }) {
-  const id = ++n
-  const kind = over.kind ?? 'scheduled'
-  const time = over.time === undefined ? (kind === 'scheduled' ? '06:00' : null) : over.time
-  const localDate = over.localDate ?? DAY
-  const key = kind === 'scheduled' ? `${ROUTINE}|${localDate}|${time}` : `now|${ROUTINE}|key${String(id).padStart(8, '0')}`
-  const turnId = `t_today_${id}`
-  await db.prepare(
-    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, reason, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, failure, result_text, ended_at_ms, turn_id)
-     VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, ?, ?, ?, ?, 'p', '{}', 1, 'm_system', ?, ?, ?, ?, ?)`,
-  ).bind(key, ROUTINE, kind, localDate, time, over.claimed, over.claimed + 600_000, over.state ?? 'started', over.reason ?? null, `rc_today${id}`, `rs_today${id}`, over.claimed, over.failure ?? null, over.text ?? null, over.ended ?? null, turnId).run()
-  await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_today${id}`).run()
-  return { key, turnId, runId: `r_today_${id}` }
-}
 
 /** What `routine-end` scheduled (the figures task after the check). */
 const scheduler = new FakeScheduler()
@@ -462,6 +441,7 @@ describe("the scenes' data on route 57", () => {
     await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
     const n = await addSlot({ state: 'ended', failure: 'not_connected', text: "Shopify isn't connected", claimed: at('2026-06-01T10:00:00Z'), ended: at('2026-06-01T10:00:30Z') })
     const notConnected = await store().read(NOW)
+    expect(notConnected.items[0]?.next).toBe('Ask Name to check the Shopify connection')
     expect([titlesOf(notConnected.items), notConnected.previous]).toEqual([["Shopify isn't connected yet"], []])
     await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(n.key).run()
     // No slot today and the check off past its 6:00 time: the "is off" card alone.
@@ -561,6 +541,26 @@ describe('the routes (rows 57 and 58), every role', () => {
     expect((r.body.receipt as { key: string; state: string }[]).every(row => row.state !== 'found')).toBe(true)
     expect(r.body.summary).toBeNull()
     expect(r.body.picks).toEqual({ sets: [[pick('topic:stock', { icon: null })]], fromRun: 'run' })
+  })
+
+  it('another member reads the asked flag without a task link, and Undo clears it', async () => {
+    const id = await seedOne()
+    const path = `/api/today/${id}/aside`
+    const admin = person(ADMIN, 'admin')
+    const member = person(MEMBER, 'member')
+    const ask = { reason: 'done', asked: true, ifRev: 0 }
+    expect((await send(admin, 'PUT', path, { ...ask, chatId: 'private' })).status).toBe(400)
+    expect((await send(admin, 'PUT', path, { ...ask, reason: 'snoozed' })).status).toBe(400)
+    const saved = await send(admin, 'PUT', path, ask)
+    expect(saved.body).toMatchObject({ reason: 'done', asked: true, by: ADMIN, rev: 1 })
+    const read = await send(member, 'GET', '/api/today')
+    expect(read.body.aside).toEqual({ [id]: saved.body })
+    expect(read.body.handled).toMatchObject([{ item: { id }, aside: saved.body }])
+    expect(saved.body).not.toHaveProperty('chatId')
+    const undo = await send(member, 'PUT', path, { reason: null, ifRev: 1 })
+    expect(undo.body).toMatchObject({ reason: null, rev: 2 })
+    expect(undo.body).not.toHaveProperty('asked')
+    expect((await send(member, 'PUT', path, { reason: 'done', ifRev: 2 })).body).toMatchObject({ asked: false })
   })
 
   it('a Member and an Admin set an item aside; a service token is refused with no line', async () => {
@@ -683,7 +683,8 @@ describe('Today build 2, PR 3: the figures after the check, and the summary on r
       const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') + i, kind: 'manual' })
       const endMs = at('2026-06-01T10:03:00Z') + i
       await deliver(s, structured, endMs, e)
-      expect(figuresTasks().at(-1)).toEqual({ id: 'today-figures', kind: 'today-figures', dueAtMs: endMs, payload: { slotKey: s.key } })
+      // A run that stored picks asks for them dealt again once the day's figures are in; the failed turn (i = 1) stored none.
+      expect(figuresTasks().at(-1)).toEqual({ id: 'today-figures', kind: 'today-figures', dueAtMs: endMs, payload: { slotKey: s.key, ...(i === 1 ? {} : { repick: expect.objectContaining({ localDate: DAY, runId: s.runId, leads: [] }) }) } })
     }
     expect(figuresTasks()).toHaveLength(ends.length)
     const off = await addSlot({ claimed: at('2026-06-01T11:00:00Z'), kind: 'manual' })
@@ -731,10 +732,10 @@ describe('more tools than the store', () => {
     state: 'live', list: null, tools: [{ name: 'list_disputes', hubName: 'payments_list_disputes', defHash: 'a'.repeat(64), mode: 'read', hidden: null }], owner: null,
     destinations: { mcp: 'https://mcp.stripe.com/' },
   }
-  const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number) => {
+  const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, connection: object = STRIPE_CONNECTION) => {
     const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [STRIPE_CONNECTION] }), listAccounts: async () => ({ ok: true, value: [] }) } }
+    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [connection] }), listAccounts: async () => ({ ok: true, value: [] }) } }
     return routineEnd(task, { nowMs, env: env_ as unknown as Env, scheduler, agent: { changed: () => {} } })
   }
   const stripeCall = (turnId: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 1, 'c', 'm_system', 'pre', 'mcp__apps__payments_list_disputes', 'allow', 1, 'x', 1)").bind(turnId).run()
@@ -742,7 +743,7 @@ describe('more tools than the store', () => {
 
   it("drops a Stripe card from a turn that never called Stripe (counted), and the summary and receipt stay the store's", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
+    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'), { ...STRIPE_CONNECTION, paused: true }) // a readable one makes it incomplete (multi-tool.test.ts)
     expect(await titles()).toEqual(['Title of a'])
     expect((await slotRow(s.key))?.result_text).toBe('found 1 thing (fixed: 1 unread)')
     const today = await todayStore({ db }).read(NOW)

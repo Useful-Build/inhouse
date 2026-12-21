@@ -15,7 +15,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { memoryStore, newMemoryId } from '../../../server/mcp/tools/memory/store.ts'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
-import { libraryKey } from '../../../server/db/r2-keys.ts'
+import { libraryKey, sessionChunkKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
 import type { Seeded } from '../../../server/seed/seed.ts'
@@ -70,6 +70,18 @@ it('ages the notice send ledger strictly at the Activity and steps cutoff', asyn
 })
 
 describe('chats (failure 1)', () => {
+  it("removes a chat's session chunks with its parts (they share the chat's sessions/ prefix)", async () => {
+    const now = nextClock()
+    const old = `c_${token()}`
+    const objs = await addChat(db, bucket, { id: old, owner: seeded.members.dana, lastAtMs: now - DEFAULT_DAYS.chats * DAY - 1, marker: 'chunked' })
+    const chunk = sessionChunkKey(old, 's1', 'h1', 'm', `${'0'.repeat(15)}-000000`, `${'0'.repeat(15)}-000001`, 'a'.repeat(32), 'b'.repeat(32))
+    await bucket.put(chunk, '[]')
+    const { result } = await retain(['chats', 'chat_messages', 'files/', 'sessions/'], now)
+    expect(await object(objs.sessionKey)).toBe(false)
+    expect(await object(chunk)).toBe(false)
+    expect(result.removed).toMatchObject({ chats: 1, 'sessions/': 2 })
+  })
+
   it('removes a chat whose last activity is past the cutoff, with its messages, files and transcripts; keeps every message and transcript part of a chat with recent activity, however old its first message', async () => {
     const now = nextClock()
     const cut = now - DEFAULT_DAYS.chats * DAY
@@ -122,6 +134,20 @@ describe('chats (failure 1)', () => {
     expect(await has('library_marks', 'file_id = ?', a.fileId)).toBe(0)
     expect(await object(b.fileKey)).toBe(true)
     expect(await has('chat_files', 'id = ?', b.fileId)).toBe(1)
+  })
+
+  it("a file deleted from the Library today still goes with its task once the task's own trash time is past, and stays with a task that isn't", async () => {
+    const now = nextClock()
+    const trashCut = now - DEFAULT_DAYS.trash * DAY
+    const expiring = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut - 1, marker: 'exp1', fileMarkedAtMs: now - DAY })
+    const staying = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut, marker: 'exp2', fileMarkedAtMs: now - DAY })
+    await retain(['chats', 'chat_messages', 'files/', 'sessions/'], now)
+    expect(await object(expiring.fileKey)).toBe(false)
+    expect(await has('chat_files', 'id = ?', expiring.fileId)).toBe(0)
+    expect(await has('library_marks', 'file_id = ?', expiring.fileId)).toBe(0)
+    expect(await object(staying.fileKey)).toBe(true)
+    expect(await has('chat_files', 'id = ?', staying.fileId)).toBe(1)
+    expect(await has('library_marks', 'file_id = ?', staying.fileId)).toBe(1)
   })
 })
 

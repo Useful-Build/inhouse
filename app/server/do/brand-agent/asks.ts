@@ -217,22 +217,27 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
  * The resume turn's text: the card's title and the outcome in server words, never connector output. `toolError`: a
  * connected tool's call that went out and answered with an error of its own. `answerId`: the approval whose
  * `approval_get` carries that tool's own answer, framed as its data, for the turn to read (null when there is none).
+ * `failCode`: a failed send's closed code (never the tool's text). `readable`: the resume runs as the person who asked,
+ * the only one `approval_get` reads the action for; a routine's run (`m_system`) never is.
  */
 export interface ActionTexts {
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean }): string
 }
 
 /**
- * What the resume turn says of a final row: its safe ref, whether its tool answered with an error, and where the tool's
- * own answer can be read. That answer is outside data, so it never rides in the resume's text (the turn's own words):
- * `approval_get` returns it framed and captured as that connection's (egress/actions.ts `sentResult`, the waiter's
- * envelope), to the person who asked only, so the resume points there only when it runs as them.
+ * What the resume turn says of a final row: its safe ref, whether its tool answered with an error, why a send failed (its
+ * closed code), and where the tool's own answer can be read. That answer is outside data, so it never rides in the
+ * resume's text (the turn's own words): `approval_get` returns it framed and captured as that connection's
+ * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
+ * when it runs as them, and otherwise says it can't be read.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null } {
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null }
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean } {
+  const readable = owner === row.asked_by
+  const failCode = row.state === 'failed' ? row.error_code : null
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, failCode, readable }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
-  const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && owner === row.asked_by
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null }
+  const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, failCode, readable }
 }
 
 export interface AsksDeps {
@@ -476,7 +481,10 @@ export class Asks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      answer = await this.p.core.submitTurn(turn, { source: 'action' })
+      // The action's job is stamped when its tool is called; a job's root turn asks before it becomes the job, so its
+      // actions name none, and the asking turn's own job stands in, or the job that turn was itself a resume of
+      // (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: row.jobId ?? asking?.job_id ?? asking?.asked_job_id ?? null })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'

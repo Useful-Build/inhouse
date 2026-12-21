@@ -13,7 +13,7 @@ import type { TodayAsideReason } from '../../../shared/contract/today'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
-import { postLibraryWrite } from './library'
+import { postLibraryWrite, reconcileSides } from './library'
 import { putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
@@ -390,9 +390,31 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   })
 
   listFiles = () => this.s.files
+  private deletedFor: Slices['gone'] | null = null
+  private deleted: LibraryFile[] = []
+  /** Rebuilt only when `gone` is replaced (every change to it replaces it), so React sees the same array until then. */
+  listDeletedFiles = () => {
+    if (this.deletedFor !== this.s.gone) { this.deletedFor = this.s.gone; this.deleted = Object.values(this.s.gone).sort(byNewest) }
+    return this.deleted
+  }
+  /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
+  loadDeletedFiles = async (): Promise<void> => {
+    try {
+      const rows = await this.readLibrarySide(true)
+      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
+    } catch (e) { throw this.fail(e) }
+  }
   /** A conflict asked for a fresh read: it starts once that write has finished. */
   private libraryRelist = false
 
+  /**
+   * Rows 65 and 66: the files leave the list (or come back) at once; the write sends each file's `rev` as it is when the
+   * write leaves (one lane, so an Undo waits for its delete's answer and sends the rev that answer gave). While a later
+   * write in the lane is still on its way, an answer or a refusal only folds in the revisions it carries and leaves the
+   * files on the side that later write put them (no blink). A refusal puts the files back with their latest revision. A
+   * `conflict` takes the revisions it carries and reads the Library again, so a file someone else deleted doesn't stay.
+   * A restore skips ids this client no longer holds as deleted (an Undo joined to a delete that was refused).
+   */
   private libraryWrite(k: Contract, asked: string[], to: 'delete' | 'restore'): Promise<void> {
     if (asked.length < 1 || asked.length > 100 || new Set(asked).size !== asked.length) return this.refuseLocal('invalid', 'Choose 1 to 100 files.')
     const ids = to === 'restore' ? asked.filter(id => this.s.gone[id]) : asked
@@ -454,7 +476,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
-  setAside = this.needs((k, id: string, reason: SetAsideReason | null): Promise<void> => {
+  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false): Promise<void> => {
     if (reason === 'declined') return this.refuse()
     // A card on Today, or one of today's handled cards (read after a reload: All handled's rows) whose reason changes.
     const handledItem = (s: Slices) => s.todayScene.handled.find(h => h.item.id === id)?.item
@@ -464,7 +486,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const index = s.problems.findIndex(p => p.id === id)
       const at = instantOf(this.now())
       const have = s.aside[id]
-      const aside = { ...s.aside, [id]: { reason: why, at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
+      const aside = { ...s.aside, [id]: { reason: why, ...(why === 'done' ? { asked } : {}), at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
       // Already handled: only its record changes (the handled list carries it).
       if (index < 0) return handledItem(s) ? this.withToday(s, s.problems, aside) : s
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
@@ -486,7 +508,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `today:${id}`,
       apply: s => (reason === null ? show(s) : hide(s, reason)),
       // The rev as it is when the write leaves (an earlier write on this card may have moved it).
-      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0),
+      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
       undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene }),

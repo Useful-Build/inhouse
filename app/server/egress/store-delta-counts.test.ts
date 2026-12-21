@@ -4,12 +4,13 @@
 // Ways it can fail, written first:
 //  - the delta turn's end reads more than the parts the turn wrote, or more as the chat grows;
 //  - the delta start's R2 reads still run one after another (a chain as long as the transcript);
-//  - either check's checkpoint isn't the whole transcript's state, or the switch-off numbers aren't today's.
+//  - either check's checkpoint isn't the whole transcript's state, or the switch-off numbers aren't today's;
+//  - the chunk a delta checkpoint leaves for after its answer reads more than one run of parts, or runs inside it.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import { sessionKey } from '../db/r2-keys.ts'
-import { STORE_READ_AHEAD, STORE_READ_SERIAL } from './store.ts'
+import { STORE_CHUNK_PARTS, STORE_READ_AHEAD, STORE_READ_SERIAL } from './store.ts'
 import { GRANT } from './testing/harness.ts'
 import {
   adapterModule, countingBucket, PROXY_URL, sdkAppend, stateOf, storeFetch, type Entry, type Key, type ProxyCounts, type R2Counts,
@@ -27,7 +28,7 @@ const turnBatches = (t: number): Entry[][] =>
 const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('')
 
 type Cost = { r2: R2Counts; proxy: ProxyCounts }
-type Measured = { start: Cost; end: Cost; writes: Cost }
+type Measured = { start: Cost; end: Cost; writes: Cost; later: Cost & { jobs: number } }
 let chats = 0
 
 /** A stored session of `turns` turns (written straight to R2, as earlier runs left it), then one more turn measured. */
@@ -63,8 +64,11 @@ async function measure(turns: number, delta: boolean): Promise<Measured> {
   reset()
   const cp = await a.checkpoint()
   const end = snap()
+  reset()
+  const jobs = await proxy.later()
+  const later = { ...snap(), jobs }
   expect(cp).toEqual({ ok: true, entries: PARTS_PER_TURN, repaired: 0, main: stateOf([...(loaded ?? []), ...mine.flat()]) })
-  return { start, end, writes }
+  return { start, end, writes, later }
 }
 
 describe('a turn\'s store cost against the chat\'s length', () => {
@@ -100,6 +104,9 @@ describe('a turn\'s store cost against the chat\'s length', () => {
       // Writes don't change.
       expect(delta.writes.r2.put, countGuard('during a turn', `R2 writes in a chat of ${turns} turns`, FILE)).toBe(PARTS_PER_TURN)
       expect(full.writes.r2.put).toBe(PARTS_PER_TURN)
+      // After the delta end's answer: one chunk of the history's first run, never more; the full check leaves nothing.
+      expect(delta.later.r2, countGuard('after a turn\'s end', `R2 reads and writes for a chunk in a chat of ${turns} turns`, FILE)).toMatchObject({ list: 0, get: STORE_CHUNK_PARTS, put: 1 })
+      expect(full.later.jobs).toBe(0)
     }
     // Flat: the delta end reads back exactly the bytes the turn wrote, whatever the chat's length.
     for (const { delta } of rows) expect(delta.end.r2.getBytes, countGuard(END, 'bytes read back, which must equal the bytes the turn wrote, whatever the chat\'s length', FILE)).toBe(delta.writes.r2.putBytes)

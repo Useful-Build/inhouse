@@ -26,7 +26,7 @@ Today: the page frame and header (Today and New Task redesign)
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
-            2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
+            2:00 PM. Ask Sara to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
@@ -98,8 +98,10 @@ Today: To do and Handled today (Wave 4)
             task), src/state/today-day.test.ts (every card in exactly one list), e2e/today-ring.spec.ts,
             e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch, the switch to front
             card gap the same with the composer open)
-  Gaps:     the server has no "asked" reason, so an asked card is saved as done: Activity and everyone else read "Done",
-            and only the browser that asked knows its task (`inhouse.ui.todayAsked.v1`, three days)
+  Expected: Today shows "Asked Inhouse" to everyone. Only the asker in the original browser sees Open task.
+            The server stores a flag with Done. The task link stays local (`inhouse.ui.todayAsked.v1`, three days).
+  Covered:  server/today/today.test.ts, src/agent/http/today.test.ts and src/state/today-day.test.ts
+  Gaps:     Activity still records Done. Older cards have no shared flag.
 
 Today: the ring of cards (Today and New Task redesign)
   Path:     Today on a computer with findings
@@ -155,6 +157,8 @@ Today: the ring of cards (Today and New Task redesign)
 Today: first-day checklist and Hide setup
   Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
   Selector: `[data-setup]`, `[data-setup-step]`, `[data-hide-setup]`, `[data-finish-setup]`, Tools `[data-show-setup]`
+  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is named.
+  Covered:  src/screens/today-connect.test.ts, src/state/today-day.test.ts and server/today/today.test.ts
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
             connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
@@ -162,7 +166,7 @@ Today: first-day checklist and Hide setup
             place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
             steps left" under the greeting, lasts through a reload (kept in this browser, per person:
             `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
-            "Ask an admin to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
+            "Ask Sara to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
             setup", and Finish setup back to Hide setup; the checklist goes once the store's first check is in (the
             optional team step doesn't keep it), and a hidden flag is cleared then; Tools offers Show setup only once
             Today's lists are read; the composer stays docked at the foot while the checklist shows or hides. The demo's
@@ -304,7 +308,9 @@ Today: more tools than the store (product contract)
             any single-tool card on the same records), each tool's source names, every lead kind with its own tool
             and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
             calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
-            and copies no ticket, note or customer text into a card. Today shows up to 15 cards a day, one per kind
+            and copies no ticket, note or customer text into a card. The multi-tool eval fails with
+            `never read <tool>` if a connected tool is enabled but never called, even during an outage.
+            An expected gap excuses only that tool's `not_read` mark. Today shows up to 15 cards a day, one per kind
             (`ITEMS_MAX`): the prompt (v5) reads that number from the constant and asks for the red ones first, then the
             amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
             area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
@@ -337,19 +343,34 @@ Today: more tools than the store (product contract)
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
-            the cards it didn't find again. A tool switched off for the run (the slot's `toolsOff`, served as
+            the cards it didn't find again. A result that left a connected tool `not_read` is incomplete, with every
+            unit of that tool a gap beside any gap it named itself, so Today's card names it ("couldn't read
+            everything: Klaviyo flows, Klaviyo campaigns"); that holds for the store too (its own cards still keep
+            their backstop). When that alone made a complete run incomplete and the run read at least one check tool,
+            it writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
+            (`noAlert` on the handler's output); a run that read nothing, or none of its check tools (only a script,
+            say), still does. With no store, whether there is anything to read goes by the hub's word on each
+            connection, never a short tool list. A paused, signed-out or
+            unanswering tool leaves a complete run complete. A tool list the hub marks short (`partial`: a connection
+            it couldn't read in time) is read once more by the end and by `progress`; still short, a readable
+            connection with no tool on it is `unavailable` for that run, never `not_read`, and the end goes through
+            rather than retrying. A tool switched off for the run (the slot's `toolsOff`, served as
             `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
             leave (docs/features/routines-activity-tools-skills-usage.md, "the tools the store check reads"). A stopped run stores the source it was reading and the ones it read
             before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
             it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
-            the Sales figure): none until that date's figures are read, none under a 10% move, the model's dropped.
+            the Sales figure): none under a 10% move, the model's dropped. The day's first check (a weekend's only
+            one) ends before that date's figures are read, so the figures task after it deals that run's picks again,
+            from the same inputs, with the sales change the summary gives (stored once as a `today_picks` row of its
+            own, `<slot>#sales`, which route 57 serves over the run's first; the table stays insert-only for backups);
+            the run's report, written at its end, doesn't list it.
             While a check runs, `progress` lists the store's four sources, then one per other connected tool. In a
             check's turn, each connection by address gets at most 30 allowed calls within 4 minutes of its first;
             past that the call is refused in fixed words telling the model to move on and name the gap
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
+            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
             v5: the cap from the constant, red first, the dropped kinds in `more`), server/freeze/prompts.test.ts (the
             routine golden), shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at
@@ -357,7 +378,8 @@ Today: more tools than the store (product contract)
             other kind in `more`, fits, a property), server/today/normalise.test.ts (the cut keeps red first for any
             order and any cap, a property; any count of kinds at any text length in any script is each a card or in
             `more` once, the cap holds and the run stays complete, a property), shared/check-report.test.ts (the report
-            counts the kinds past the cap and lists them),
+            counts the kinds past the cap and lists them), server/today/multi-tool.test.ts (the day's first check gets
+            its sales change once the figures task stores the summary, once; none with orders unread),
             the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one and a summary that found all of them, and failing when the server had to cut;
@@ -375,7 +397,11 @@ Today: more tools than the store (product contract)
             leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
             test adds its data and finds all 23 kinds). A result whose every text sits at its wire limit in a 3-byte
             script is over the 64 KiB cap and saves nothing; real cards are about a third of that (#2193); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
-            sources); a script's reads count for no tool by name
+            sources); a script's reads count for no tool by name, so a check whose turn read a tool only through
+            `code_run` (its prompt says never to) is incomplete for that tool, the store included: the check leaves
+            code mode's tools out of the hub's list it reads (the hub lists them under the store's connector, and
+            without the store while a trusted connection has a read tool), so they never count as the store read or
+            connected, and a run that only scripted alerts
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
@@ -419,7 +445,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
             Clear: "ALL CLEAR", "The 2:00 PM check", "Took 3 min", "I ran 18 checks across 6 tools. None need you." (the real
             counts of what was read), a row for each tool it couldn't read with its fix, then a row per tool ("8 checks
             passed") that opens to its checks, the first one open (a kind the run found reads "Handled"; a check that missed
-            only whole tools other than the store is still clear); with no recent run
+            only whole tools other than the store, paused, signed out or not answering, is still clear); with no recent run
             (`receipt` null) no count and no ALL CLEAR: "NEXT CHECK", "No recent check to show." and when the next
             check runs; the store's figures from the last full check (Sales, Waiting to ship, Refunds; one it
             couldn't read is left out), each with its tool's logo, over a line that says the Sales figure's own change ("Sales
@@ -597,7 +623,9 @@ Today: composer logo row
             message by its hub account id (`connectionsOff` on route 29: a connection's `mcp:<slug>`, a built-in tool's
             `shopify:store`). A connection's turn neither lists, calls nor scripts its reads, nor lists or takes its
             writes (the hub's `connectionsOff` scope and the actions route), nor has a script propose to it, and the turn's
-            prompt names no switched-off tool, neither among the connected apps nor as a connection; a built-in
+            prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
+            switched off for this message, which the person can switch back on in the tools menu (never "No apps are
+            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off); a built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
             resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
@@ -616,7 +644,9 @@ Today: composer logo row
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts; built-in ids sent), src/state/chat-run.test.ts (Try
             again keeps the list; the switches are per chat), hub/registry/connections.test.ts and
             hub/codemode/proposals.test.ts (a built-in tool switched off, code mode included), server/prompt/connected.test.ts (the
-            prompt names no switched-off app or connection), server/api/tools.test.ts (owner-only personal connections),
+            prompt names no switched-off app or connection as connected, only as switched off; nothing switched off
+            renders as before), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
+            message, its grading and the harness's switch), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
             server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation
             turns carry it), server/egress/hub.test.ts (the hub's scope), server/egress/mcp-writes.test.ts (no write

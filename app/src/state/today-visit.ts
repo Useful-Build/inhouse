@@ -2,7 +2,7 @@
 // cards they brought back, and which handled cards were asked about. Outside the page's components, so it survives the
 // composer opening and a trip to a task and back. The handled cards themselves come from the agent's data.
 //
-// The server keeps no "asked" reason: an asked card is saved as done, and this browser remembers the task it started.
+// The team shares the asked flag. Only the asker's browser remembers the task it started.
 import { create } from 'zustand'
 import { agent } from '../agent'
 import { logFailure } from './store-helpers'
@@ -78,7 +78,7 @@ export function setCardAside(id: string, state: HandledState, opts: { asked?: { 
     back: without(s.back, id),
     stay: opts.onList === true && s.stay,
     asked: putIn(s.asked, id, state === 'asked' && asked ? { ...asked, atMs: Date.now() } : undefined),
-  }), () => agent.setAside(id, state === 'asked' ? 'done' : state), 'could not set the card aside')
+  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state)), 'could not set the card aside')
 }
 
 /** Brings a handled card back to To do. `onList`: from the list of the day's handled cards, which stays. */

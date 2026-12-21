@@ -324,8 +324,15 @@ export interface AgentClient {
   // library
   /** Every file in the Library that wasn't deleted, newest first. Stable between changes. Follows the demo scenario. */
   listFiles(): LibraryFile[]
+  /**
+   * The deleted files, newest first, as last read (`loadDeletedFiles`) plus what this client deleted since. Stable between
+   * changes. The demo has its sample files it deleted.
+   */
+  listDeletedFiles(): LibraryFile[]
+  /** Reads the deleted files (route 62, `deleted=1`), each with the revision a restore sends. Rejects with the read's `AgentError`. */
+  loadDeletedFiles(): Promise<void>
   deleteFiles(ids: string[]): Promise<void>
-  /** Undo a delete. */
+  /** Brings deleted files back: an Undo, or any file `listDeletedFiles` lists, whoever deleted it. Ids it doesn't list are skipped. */
   restoreFiles(ids: string[]): Promise<void>
   /** Adds files to the Library and answers them. Rejects with an `AgentError` (the demo: `unavailable`, with a notice, since nothing is kept). */
   uploadFiles(files: File[]): Promise<LibraryFile[]>
@@ -338,7 +345,7 @@ export interface AgentClient {
   filePreviewUrl(id: string): string | null
 
   /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
-  setAside(id: string, reason: SetAsideReason | null): Promise<void>
+  setAside(id: string, reason: SetAsideReason | null, asked?: boolean): Promise<void>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */

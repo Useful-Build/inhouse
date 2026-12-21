@@ -157,7 +157,7 @@ const withDb = fn => {
 }
 
 const reader = {
-  slot: async key => withDb(db => db.prepare('SELECT slot_key, state, failure, result_text, turn_id, claimed_at_ms FROM routine_slots WHERE slot_key = ?').get(key) ?? null),
+  slot: async key => withDb(db => db.prepare('SELECT slot_key, state, failure, result_text, skipped_tools_json, turn_id, claimed_at_ms FROM routine_slots WHERE slot_key = ?').get(key) ?? null),
   items: async slot => withDb(db => db.prepare('SELECT item_json FROM today_items WHERE slot_key = ? ORDER BY rowid').all(slot).map(r => r.item_json)),
   report: async key => withDb(db => db.prepare('SELECT report_text FROM routine_slots WHERE slot_key = ?').get(key)?.report_text ?? null),
   leads: async slot => withDb(db => db.prepare('SELECT leads_json FROM today_picks WHERE slot_key = ?').get(slot)?.leads_json ?? null),

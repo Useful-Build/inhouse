@@ -10,6 +10,9 @@ import type { Ctx } from './derive'
 /** The files in the Library, re-rendering when one is deleted or restored. */
 export const useLibraryFiles = (): LibraryFile[] => useSyncExternalStore(agent.subscribe, agent.listFiles)
 
+/** The deleted files, re-rendering when one is deleted, restored or read. */
+export const useDeletedFiles = (): LibraryFile[] => useSyncExternalStore(agent.subscribe, agent.listDeletedFiles)
+
 /** Agent domain state, re-rendering on change. */
 export const useAgentState = (): AgentState => useSyncExternalStore(agent.subscribe, agent.getSnapshot)
 

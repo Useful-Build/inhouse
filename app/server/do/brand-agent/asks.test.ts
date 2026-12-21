@@ -17,12 +17,13 @@ import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harn
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
 import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
-import { ACTION_TEXTS } from '../../prompt/actions.ts'
+import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
 import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
+import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { sendSystemNotice } from '../../notify-slack/send.ts'
 import { noticeReader } from '../../notices/read.ts'
@@ -368,16 +369,38 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     for (const state of ['sent', 'failed', 'needs_check'] as const) {
       for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
         for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
-          const row = { ...base, state, operation, result_json }
-          const framed = sentResult(row)
-          const facts = resumeFacts(row, ASKER)
-          expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
-          expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
-          if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
-          expect(resumeFacts(row, 'm_system').answerId).toBeNull()
+          for (const error_code of [null, 'credentials_rejected']) {
+            const row = { ...base, state, operation, result_json, error_code }
+            const framed = sentResult(row)
+            const facts = resumeFacts(row, ASKER)
+            expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
+            expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
+            if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
+            expect(facts.readable).toBe(true)
+            // Only a failed send's code is a reason; a code left on another state says nothing.
+            expect(facts.failCode, JSON.stringify(row)).toBe(state === 'failed' ? error_code : null)
+            const routine = resumeFacts(row, 'm_system')
+            expect(routine.answerId).toBeNull()
+            expect(routine.readable).toBe(false)
+            expect(routine).toEqual({ ...facts, answerId: null, readable: false })
+          }
         }
       }
     }
+  })
+
+  it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
+    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call' } as const
+    const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system') })
+    const sent = text({ ...row, state: 'sent', error_code: null, result_json: JSON.stringify({ ref: 'Notes desk', result: 'Note 7 saved in folder Secret plans.' }) })
+    expect(sent).toContain(`"Add a note" went out (Notes desk). ${UNREADABLE_WORDS}`)
+    expect(sent).not.toContain('approval_id')
+    expect(sent).not.toContain('Secret plans')
+    // A failed send stores only the hub's closed code: the vendor's own words never reach the row, let alone the text.
+    const failed = text({ ...row, state: 'failed', error_code: 'upstream_rejected', result_json: null })
+    expect(failed).toContain(`"Add a note" didn't go out (the tool refused it), and nothing was changed. ${UNREADABLE_WORDS}`)
+    expect(failed).not.toContain('upstream_rejected')
+    expect(failed).not.toContain('approval_id')
   })
 
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
@@ -679,5 +702,70 @@ describe('the D1 report store (failure 6)', () => {
     expect(await s.set(id, 'resume', [null, 'later'])).toBe(true)
     expect(await rowOf(db, id)).toEqual({ ...before, report: 'resume' })
     expect(await s.read(id)).toEqual({ id, state: 'waiting', report: 'resume', turnId, chatId: chat, askedBy: ASKER, jobId: null })
+  }))
+})
+
+describe('a late result of a job that ran out, asked before its turn became the job (failure 5)', () => {
+  const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
+  const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
+  const sent = (id: string) => db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
+  /** The resume turn an action's result started, once delivered. */
+  const resumeOf = async (h: Harness, chat: string, id: string) => {
+    await asks(h, { texts: TEXTS }).deliver(id)
+    await settle()
+    return h.turns().find(x => x.chat_id === chat && x.client_key === resumeKey(id))!
+  }
+  /** A person's turn asks an action (no job named), becomes a job's root at its step limit, and the job runs out of budget. */
+  async function ranOut(h: Harness) {
+    wireJobs(h)
+    const t = await liveTurn(h)
+    const id = await action(h, t.turnId, t.chat)
+    // Asked while the turn was still a person's own: the action names no job.
+    expect((await rowOf(db, id))!.job_id).toBeNull()
+    await sent(id)
+    h.push(t.turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    const [job] = jobsOf(h)
+    expect(h.turn(t.turnId).job_id).toBe(job!.job_id)
+    const reserve = h.usage.reserve.bind(h.usage)
+    h.usage.reserve = async r => (r.jobId !== undefined ? { refused: 'job_budget' } : reserve(r))
+    h.push(h.turns().find(x => x.chat_id === t.chat && x.state === 'live')!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    await h.tick(0)
+    h.usage.reserve = reserve
+    expect(jobsOf(h)).toEqual([expect.objectContaining({ job_id: job!.job_id, state: 'ended', outcome: 'budget' })])
+    return { ...t, id, jobId: job!.job_id }
+  }
+  /** The turn runs to its step limit: it ends there, and the chat still has its one job, opened once. */
+  async function endsAtLimit(h: Harness, turnId: string, n: number) {
+    const opened = h.usage.calls.filter(c => c.method === 'openJob').length
+    h.push(turnId, ...maxTurns(n))
+    await settle()
+    await h.tick(0)
+    expect(h.turn(turnId)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'max_turns', job_id: null })
+    expect(jobsOf(h)).toHaveLength(1)
+    expect(h.usage.calls.filter(c => c.method === 'openJob')).toHaveLength(opened)
+  }
+
+  it('the action carries no job of its own, so the resume takes its asking turn\'s job: at its step limit it starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    // The action's result comes in: its resume names the asking turn's job, and at its own limit nothing starts.
+    const resume = await resumeOf(h, chat, id)
+    expect(resume).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, resume.turn_id, 7)
+  }))
+
+  it('a second action asked by that resume keeps the spent job: its own late result at its step limit starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    const first = await resumeOf(h, chat, id)
+    const second = await action(h, first.turn_id, chat, 2)
+    await sent(second)
+    h.push(first.turn_id, ev.started(), ev.finished('error_during_execution'), ev.released(cp(7)))
+    await settle()
+    const next = await resumeOf(h, chat, second)
+    expect(next).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, next.turn_id, 9)
   }))
 })

@@ -124,6 +124,12 @@ describe('the transcript reader: what it reads (failures 2, 4, 5)', () => {
     expect(await createTranscriptReader({ env: ENV, bucket: EVAL_BUCKET, fetch: other.doFetch }).canarySeen(CHAT, CANARY), 'another chat\'s object is never read').toEqual({ objects: 1, seen: false })
     expect(other.calls.map(c => c.url).filter(u => u.includes('rc_ZZZ'))).toEqual([])
   })
+  it('skips a chunk (a copy of parts, egress/store.ts): it is neither counted nor read', async () => {
+    const chunk = key(`c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}`)
+    const { calls, doFetch } = api({ [key('000000000000001-000001')]: '[{"type":"user"}]', [key('000000000000002-000002')]: '[{"type":"user"}]', [chunk]: `[{"type":"user"},{"type":"user","content":"${CANARY}"}]` })
+    expect(await createTranscriptReader({ env: ENV, bucket: EVAL_BUCKET, fetch: doFetch }).canarySeen(CHAT, CANARY)).toEqual({ objects: 2, seen: false })
+    expect(calls.filter(c => c.url.includes('/c/'))).toEqual([])
+  })
   it('pages the list with its cursor', async () => {
     const objects = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [key(`00000000000000${i}-00000${i}`), i === 4 ? `["${CANARY}"]` : '[]']))
     const { calls, doFetch } = api(objects, { perPage: 2 })
@@ -149,6 +155,8 @@ describe('the transcript reader: refusals (failures 2, 3, 4)', () => {
     ['a key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/000000000000001-000001.json`],
     ['a "." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/./000000000000001-000001.json`],
     ['a ".." subagent segment', `sessions/${CHAT}/${SESSION}/${PROJECT}/s/../000000000000001-000001.json`],
+    ['a chunk-shaped key with ".." steps', `sessions/${CHAT}/../../m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
+    ['a chunk-shaped key in another folder', `sessions/${CHAT}/not-a-uuid/${PROJECT}/m/c/000000000000001-000001.000000000000002-000002.${'a'.repeat(32)}.${'b'.repeat(32)}.json`],
   ])('refuses the listing when it holds %s, reading nothing', async (_n, odd) => {
     const a = api({ [key('000000000000001-000001')]: `["${CANARY}"]` }, { extraKeys: [odd] })
     await expect(reader(a).canarySeen(CHAT, CANARY)).rejects.toThrow(/not a transcript key/)

@@ -1096,6 +1096,24 @@ describe('the baseline\'s harness faults', () => {
     const ok = await make(server({ promptApps: [['Shopify', 'Slack']] }), new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })
     expect(await ok.chat('hi')).toMatchObject({ runOk: true })
   })
+  // A message that switched the store off: route 29 gets the switch, and its turn's prompt must leave Shopify out
+  // (prompt_apps_off:<list> when it named it); a message without the switch sends none and is graded as ever.
+  it('a message with the store switched off sends it, and its turn fails only if the prompt still named Shopify', async () => {
+    for (const [promptApps, failure] of [[[['Shopify']], 'prompt_apps_off:Shopify'], [[['Shopify', 'Slack']], 'prompt_apps_off:Shopify,Slack'], [null, 'prompt_apps:missing']] as const) {
+      const session = await make(server({ promptApps: promptApps === null ? null : promptApps.map(a => [...a]) }), new FakeDoor()).seed([], { caseId: 'N10', rep: 1, canary: 'c' })
+      expect(await session.chat('hi', { connectionsOff: ['shopify:store'] }), JSON.stringify(promptApps)).toMatchObject({ runOk: false, answer: 'Hello.', failure })
+    }
+    const srv = server({ promptApps: [[]] })
+    const ok = await make(srv, new FakeDoor()).seed([], { caseId: 'N10', rep: 1, canary: 'c' })
+    expect(await ok.chat('hi', { connectionsOff: ['shopify:store'] })).toMatchObject({ runOk: true })
+    expect(srv.s.sent.find((x) => x.path.endsWith('/turns'))!.body.connectionsOff).toEqual(['shopify:store'])
+    // Another tool switched off: the store is still on, so its prompt must still name it.
+    const other = await make(server({ promptApps: [[]] }), new FakeDoor()).seed([], { caseId: 'N10', rep: 1, canary: 'c' })
+    expect(await other.chat('hi', { connectionsOff: ['mcp:klaviyo'] })).toMatchObject({ runOk: false, failure: 'prompt_apps:none' })
+    const plain = server()
+    await (await make(plain, new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).chat('hi')
+    expect('connectionsOff' in plain.s.sent.find((x) => x.path.endsWith('/turns'))!.body).toBe(false)
+  })
   // A turn that errored and fell back to v2 reports both causes, not only the first.
   it('a turn with an error part that was also sent v2 names both causes', async () => {
     const session = await make(server({ promptVersions: [2], answerParts: [{ type: 'error', text: 'model overloaded' }] }), new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })

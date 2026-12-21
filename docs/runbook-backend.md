@@ -448,6 +448,13 @@ at that moment whose start said `storeDelta` ends its checkpoint with a mirror e
 and run the full check. A container's own switch (`INHOUSE_STORE_DELTA_CHECK=0`) turns it off for that container
 alone.
 
+**Session chunks.** A checkpoint's delta load may leave a chunk object under a transcript key's `c/` folder (copies of
+up to 32 parts, `app/server/egress/store.ts`). Parts are never deleted, and a Worker from before chunks lists past them
+(one level below the parts), so a rollback needs nothing: chunks then sit unused and go with their chat. A chunk the
+load can't use is logged (`store_chunks_stale` for one whose parts changed, `store_chunk_unreadable` for one whose bytes
+don't match its name) and the parts are read instead; `store_chunk_failed` is a write that didn't land (the next
+checkpoint tries again).
+
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.
 

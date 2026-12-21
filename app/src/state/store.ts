@@ -36,7 +36,7 @@ export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswerin
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, ToastTier, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
-export { useLibraryFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
+export { useLibraryFiles, useDeletedFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
 
 /** Saved switches, keeping only values the app knows. */
 const loadDemo = (): DemoSwitches => {

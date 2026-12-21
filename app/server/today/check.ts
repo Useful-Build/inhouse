@@ -9,7 +9,7 @@
 //
 // What the run read, couldn't read and why comes from the hub's lists and the turn's own allowed calls, never from the
 // model's claims: a tool connected but never called, or one whose login ended, is skipped, and its earlier cards stay.
-import { KIND_KEYS, LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
+import { KIND_KEYS, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, TodayItem } from '../../shared/contract/today.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
 import { LEADS } from '../../shared/picks.ts'
@@ -19,10 +19,11 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../rou
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
-import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { KIND_TOOLS, checkTools, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
-import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead } from './result.ts'
+import type { FiguresRepick } from './figures-task.ts'
+import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
@@ -66,13 +67,23 @@ const notConnected = (db: D1Database): ResultOutput => ({
   statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true, report: stoppedReport('not_connected'),
 })
 
-/** The hub's tools, by name and connector: none when it says nothing is set up; any other hub error throws, so the end is retried. */
-async function hubTools(ctx: ResultContext, slot: EndSlot): Promise<Pick<ToolInfo, 'name' | 'connector'>[]> {
-  // Copied and released at once (shared/rpc-answer.ts), a backstop: this runs inside BrandAgent (routine-end).
-  const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId: await hashId('mc_', slot.slot_key) }))
-  if (tools.ok) return tools.value
-  if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
-  return []
+/**
+ * The hub's tools, by name and connector, and whether the list is short of a connection it couldn't read in time: none
+ * when it says nothing is set up; any other hub error throws, so the end is retried. A short list is read once more, and
+ * one still short goes through as it is (`shortListed`): a throw would retry the end, and a connection that errors every
+ * time would hold it until the scheduler gives up on it.
+ */
+async function hubTools(ctx: ResultContext, slot: EndSlot): Promise<{ tools: Pick<ToolInfo, 'name' | 'connector'>[]; partial: boolean }> {
+  const requestId = await hashId('mc_', slot.slot_key)
+  const once = async () => {
+    // Copied and released at once (shared/rpc-answer.ts), a backstop: this runs inside BrandAgent (routine-end).
+    const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId }))
+    if (tools.ok) return { tools: checkTools(tools.value), partial: tools.partial === true }
+    if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
+    return { tools: [], partial: false }
+  }
+  const first = await once()
+  return first.partial ? once() : first
 }
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {
@@ -80,13 +91,15 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   if (slot.state === 'ended') return { statements: [], summary: null }
   // 0. What can the check read? The store when the hub lists a Shopify tool; else any brand-wide connection it can read
   // now. With neither, nothing ran that Today could show.
-  const tools = await hubTools(ctx, slot)
+  const { tools, partial } = await hubTools(ctx, slot)
   const shopify = tools.some(t => t.connector === SHOPIFY)
   // The tools an Admin switched off for the check, as the slot was made with them: the turn couldn't list or call their
   // connections, so here they stand as if never connected (no read, no gap, no skipped tool, and no earlier card kept).
-  // The day's picks still ask about them: a person's own task reads them as before.
+  // The day's picks still ask about them: a person's own task reads them as before. A connection a short list left out
+  // is unavailable to the check's account of its read (the picks still ask about it).
   const off = new Set(slot.toolsOff ?? [])
-  const inCheck = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  const notOff = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  const inCheck = (all: readonly BrandConnection[]) => notOff(shortListed(all, tools, partial))
   /** The switched-off tools the brand has connected: the ones a report says were left out. */
   const offNamed = (all: readonly BrandConnection[]) => KIND_TOOLS.filter(t => off.has(t) && all.some(c => c.logo === t))
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
@@ -104,8 +117,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // A paused store keeps its figures and open cards and is reported skipped, so it takes the check's paused path even
   // when nothing else is readable; only a disconnected store or a brand with no readable check tool has nothing to run.
   const shopifyPaused = await isShopifyPaused()
-  if (!shopify && !shopifyPaused && !readableOf(inCheck(connections!)).some(c => isKindTool(c.logo))) {
-    const skipped = skippedTools({ shopify: false, connections: inCheck(connections!), read: new Set(), gaps: [] })
+  // Whether there is anything to read is the hub's word on each connection, never a short tool list's: a run that read
+  // a tool the list left out goes on below, where that tool is `unavailable`.
+  if (!shopify && !shopifyPaused && !readableOf(notOff(connections!)).some(c => isKindTool(c.logo))) {
+    const skipped = skippedTools({ shopify: false, connections: notOff(connections!), read: new Set(), gaps: [] })
     if (skipped.length === 0) return notConnected(ctx.db)
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
     // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
@@ -176,6 +191,20 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
   if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)
+  // 2b''. A connected tool the turn never read makes the run incomplete, with every unit of that tool a gap, so Today's
+  // card names it beside any gap the run named itself. It comes after every rule above, so none can turn it back into a
+  // complete run. Only a `not_read` tool: a paused, signed-out or unanswering one has its own notice and leaves the run
+  // as it was. When that alone made a complete run incomplete and the run read a check tool, the card is the whole of
+  // it: it rings no Admin and posts no alert (`noAlert`). A run that read none of its check tools (a script, or only a
+  // tool no kind reads) alerts like one that read nothing.
+  let unreadOnly = false
+  const { read: readSoFar, skipped: skippedSoFar } = account(conns, gaps)
+  const unreadTools = skippedSoFar.filter(s => s.reason === 'not_read')
+  if (unreadTools.length > 0) {
+    unreadOnly = coverage === 'complete' && [...readSoFar].some(isKindTool)
+    coverage = 'incomplete'
+    gaps = [...new Set([...gaps, ...skippedGaps(unreadTools)])]
+  }
   const { read, skipped } = account(conns, gaps)
   // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
   // the stored leads.
@@ -189,7 +218,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const unread = [...gaps, ...skippedGaps(skipped)]
   // The sales change stands only beside a run that read what that lead reads, as every lead does.
   const unreadUnits = new Set(unread.map(unitOf))
-  leads = await withSalesChange(ctx.db, slot, kept.leads, shopify && !LEADS['sales-change'].reads.some(u => unreadUnits.has(u)))
+  const salesAllowed = shopify && !LEADS['sales-change'].reads.some(u => unreadUnits.has(u))
+  leads = await withSalesChange(ctx.db, slot, kept.leads, salesAllowed)
   // 2c. The items, with their ids for the date.
   const foundAt = { iso: new Date(ctx.nowMs).toISOString(), ms: ctx.nowMs }
   const items: TodayItem[] = await Promise.all(kept.items.map(async i => {
@@ -210,11 +240,17 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const skipAreas = [...new Set([...items.map(i => i.area), ...(coverage === 'incomplete' ? kindsReadFrom(gaps).map(k => PROBLEM_KINDS[k].area) : [])])]
   // The readable tools: the built-in ones the tool list names (Shopify), and those connected by address, by vendor;
   // and the connections no starter table names, each with its saved name.
+  let figuresRepick: FiguresRepick | undefined
   if (!overtaken) {
     const readable = readableOf(everyConnection)
     const custom = await customTools(ctx.db, readable)
-    const picks = dayPicks({ leads, skipAreas, readable: [...tools.map(t => t.connector), ...starterToolsOf(readable)], custom, fromRun: slot.slot_key })
+    const picksInput = { leads, skipAreas, readable: [...tools.map(t => t.connector), ...starterToolsOf(readable)], custom }
+    const picks = dayPicks({ ...picksInput, fromRun: slot.slot_key })
     if (picks !== null) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
+    // The day's first check (a weekend's only one) runs before its figures are read, so it has no sales change to
+    // give: the figures task that follows deals its picks again, with this run's own inputs, once the day's summary
+    // says there is one.
+    if (picks !== null && salesAllowed && !leads.some(l => l.kind === 'sales-change')) figuresRepick = { localDate: slot.local_date, runId: ctx.runId, ...picksInput }
   }
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
   // first find says what it found, a later check names only its new ones. An overtaken run rings nothing. A hashed id:
@@ -226,8 +262,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
-  // An overtaken run records no account of its read on its slot: Today never shows it.
-  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures ? { noFigures: true as const } : {}) }
+  // An overtaken run records no account of its read on its slot: Today never shows it. Nor does it read the figures: the
+  // newer check's own figures task does, and one scheduled now would take its place (one task id) and drop its re-pick.
+  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures || overtaken ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
@@ -237,7 +274,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // What it found: a card for each item, and the kinds past the cap. Finding more than Today shows is no failure.
   const found = items.length + more.length
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
-  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(found, gaps, items.length) + tail, failure: 'incomplete' }
+  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(found, gaps, items.length) + tail, failure: 'incomplete', ...(unreadOnly ? { noAlert: true as const } : {}) }
   return { ...base, report, summary: foundWords(found, items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: found } } }
 }
 
@@ -247,11 +284,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
  * `allowed` false (no store, or a run that couldn't read what the lead reads): none.
  */
 async function withSalesChange(db: D1Database, slot: EndSlot, leads: readonly MorningCheckLead[], allowed: boolean): Promise<MorningCheckLead[]> {
-  const sales = allowed ? await salesChangeLead(db, slot.local_date) : null
-  const at = leads.findIndex(l => l.kind === 'sales-change')
-  const rest = leads.filter(l => l.kind !== 'sales-change')
-  if (sales === null) return rest
-  return (at < 0 ? [...rest, sales] : [...rest.slice(0, at), sales, ...rest.slice(at)]).slice(0, LEADS_MAX)
+  return withSalesLead(leads, allowed ? await salesChangeLead(db, slot.local_date) : null)
 }
 
 /** The tools an Admin switched off for the check now (`t:check_off`, the routine sheet's "Reads" list): none when unset or reset. */

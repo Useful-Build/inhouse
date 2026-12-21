@@ -103,7 +103,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT, titled INTEGER, asked_job_id TEXT,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0, ledger_reach_micro INTEGER, ledger_reach_at_ms INTEGER,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -138,6 +138,8 @@ export function createAgentTables(sql: SqlStorage): void {
   // The turn's reach, the same way (NULL on an older turn: its next loose call reads the room).
   if (!have.has('ledger_reach_micro')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_micro INTEGER')
   if (!have.has('ledger_reach_at_ms')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_at_ms INTEGER')
+  // The job a resume's asking turn was in, the same way (NULL on an older turn: in no job).
+  if (!have.has('asked_job_id')) sql.exec('ALTER TABLE turns ADD COLUMN asked_job_id TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')

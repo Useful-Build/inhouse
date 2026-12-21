@@ -36,7 +36,8 @@ import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { anyToolConnection } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
-import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import { isSchemaAsk, listedWrites, schemaAnswerWords } from './listed-writes.ts'
 import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
@@ -149,6 +150,8 @@ export const ACTION_WORDS = {
     `Waiting for ${name}'s OK. It's in Approvals on one card with ${others === 1 ? '1 other change' : `${others} other changes`} like it, so ${name} answers them together.`,
   notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
   unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
+  /** A write tool of a connection switched off for this task: neither listed nor run, and no fault to retry. */
+  connectionOff: "That tool's connection is switched off for this task, so nothing was asked or sent. Don't call it again; tell the person it's switched off.",
   /**
    * Stage 1 M4-W2, S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
    * Refused before any card, so nothing on a card is ever cut.
@@ -316,14 +319,15 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  *
  * With the turn cache, the hub's list is read once a turn and person, as the read side keeps its list (hub.ts, the
- * turn cache), so a connection paused or a tool changed mid-turn shows here up to `HUB_TURN_CACHE_MS` late. The hub
+ * turn cache), so a connection paused or a tool changed mid-turn shows here up to `HUB_TURN_CACHE_MS` late. A list the
+ * hub marked short (`partial`: a connection it couldn't read now) is never kept: the next call reads it again. The hub
  * stops such a write when it goes out (it refuses a paused or removed connection, and a tool whose generation or
  * policy revision moved since the facts), so a change mid-turn is never sent, only asked or listed late. Only that list
  * is kept: whether a connection exists, the acting member (in the key), the switched-off set and, in `callAction`,
  * the admission and the approval decision run on every call.
  */
-export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
-  if (!(await anyToolConnection(d.db))) return []
+export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<HubWriteTools> {
+  if (!(await anyToolConnection(d.db))) return { connections: [] }
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   const off = new Set(run.connectionsOff)
   const acting = await actingMemberFor(d.db, run)
@@ -332,17 +336,21 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<
   const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
     const kept = cache?.connectRead(key, d.now())
     setAttrs(span, { 'inhouse.cache_hit': kept !== undefined })
-    if (kept !== undefined) return kept.value as ConnectionWriteTools[]
+    if (kept !== undefined) return kept.value as HubWriteTools
     const read = await d.rpc.writeTools(acting)
-    cache?.keepConnect(key, read, d.now())
+    if (read.partial !== true) cache?.keepConnect(key, read, d.now())
     return read
   })
-  return hubList
+  const connections = hubList.connections
     .filter(c => !off.has(c.accountId))
     .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+  return { connections, ...(hubList.partial === true ? { partial: true as const } : {}) }
 }
 
-/** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
+/**
+ * `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only.
+ * Marked short (`_meta` `inhouse/partial`) when the hub's write list was, so the runner takes no tool it lacks as removed.
+ */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
   const [enabled, writes, off] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff)])
@@ -353,10 +361,10 @@ async function toolList(d: ActionsRouteDeps, run: RunOf) {
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = listedWrites(writes)
+  const connected = listedWrites(writes.connections)
   // A tool listed short still reaches the agent; one left out doesn't, so that count is the one to watch.
   if (connected.short > 0 || connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, short: connected.short, leftOut: connected.leftOut })
-  return [...compiled, ...connected.tools]
+  return { tools: [...compiled, ...connected.tools], ...(writes.partial === true ? { _meta: { [PARTIAL_LIST_META]: true } } : {}) }
 }
 
 /**
@@ -373,7 +381,7 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` listed
+ * the name is no connected write the hub lists now (refused `unavailable` when that list was short). That is the hub's whole list, on purpose: a tool `listedWrites` listed
  * short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
  * admitted.
  *
@@ -387,10 +395,17 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
   | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
-  const connections = await connectedWrites(d, run)
+  const { connections, partial } = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
-  if (!c || !t) return null
+  if (!c || !t) {
+    // A switched-off connection's tools aren't listed (the hub leaves them out), but its slug starts their names.
+    if (run.connectionsOff?.some(id => id.startsWith('mcp:') && name.startsWith(`${id.slice('mcp:'.length)}_`))) {
+      return { refused: refused('connection_off', ACTION_WORDS.connectionOff) }
+    }
+    // A list short of a connection can't say the tool is gone: its connection may only be slow.
+    return partial === true ? { refused: refused('unavailable', ACTION_WORDS.unavailable) } : null
+  }
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
@@ -474,7 +489,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: await toolList(d, runOf(grant)) })
+      return rpcResult(id, await toolList(d, runOf(grant)))
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}

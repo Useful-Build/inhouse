@@ -18,7 +18,7 @@ import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
 import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
-import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
+import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
@@ -330,7 +330,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
 
   /** The hub's confirmed write tools now (write-tools.ts). */
-  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
+  async writeTools(actingMemberId: string | null): Promise<HubWriteTools> {
     return hubWriteTools({
       connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId,
       requestId: `actions-write-tools-${crypto.randomUUID()}`, log: entry => console.log(entry),

@@ -179,8 +179,38 @@ Chat files: caps and GIF
 Library: select and delete
   Path:     Library -> Select -> Delete
   Selector: confirm dialog, toast "Undo"
-  Expected: delete asks first, Undo restores, the delete survives a reload
+  Expected: delete asks first, Undo restores, the delete survives a reload; a deleted file is restored later from
+            Recently deleted (below)
   Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts
+
+Library: Recently deleted
+  Path:     Library -> Recently deleted (the last place in the panel; a chip on a phone)
+  Selector: the place button "Recently deleted" with its count; the "Files" list (the same list and gallery); the
+            row's "Restore <name>" button; Select -> the bar's "Restore"; the toast "Restored N files"
+  Expected: the place lists every deleted file, whoever deleted it (this page, the agent's Delete card or a teammate),
+            newest first, read when the page opens and again each time the place is chosen; the line under the title
+            says deleted files stay up to 30 days (the retention job's trash period) and a task's files can go sooner if the task expires (its own retention removes them with it, whatever their Library mark says); a deleted file has no viewer, no
+            Open or Download (the API answers 404 for its bytes and preview) and no preview, only its type's icon, and
+            Upload isn't offered there; Restore on a row, or on every picked file in Select (instead of Download and
+            Delete), puts the files back in their own place and says "Restored N files"; a request names 1 to 100
+            files, so past 100 picked the bar says "N selected, 100 at most" and Restore (and Delete, in a place of
+            live files) waits, and a refused Restore leaves the pick as it was; after a Restore with the keyboard the
+            focus goes to the next file's Restore button (the previous one for the last), else the search box;
+            the two lists agree by revision, so a file read as deleted at a newer revision than the live list has it
+            leaves All files at once, and a late read of either side can't bring a deleted file back or put a
+            restored one in the trash; Restore follows Delete's rule
+            (route 66's matrix row is the same as route 65: members and Admins), so a file with `canDelete: false` has
+            none; a failed read says "Couldn't load deleted files" with Retry; with nothing deleted it says "Nothing
+            deleted". The delete toast's Undo works as before. The demo shows the sample files deleted on the page
+  Covered:  src/agent/http/library.test.ts (the deleted read, newest first, restore at the server's rev, together,
+            a delete made here, a file restored elsewhere, a refused read, both lists by revision in each order),
+            src/agent/mock.library-restore.test.ts (demo), src/screens/Library.deleted.test.ts (100 and 101 picked, a
+            refused Restore, no viewer for a deleted file), ops/coverage/chat-watch-connectors/retention.test.ts (a task
+            past its trash time takes a freshly deleted file with it), e2e/library-restore.spec.ts (demo: a deleted file
+            is listed after a reload, can't be opened, Restore on a row and in Select, the focus after Restore in the
+            gallery and the list)
+  Gaps:     deleted files aren't searched on the server (the page filters the ones it read by name); no real-browser
+            spec of the place on a product build
 
 Library: the agent reads a Library file (S-38)
   Path:     a chat (or a routine) -> "use the price list I uploaded" -> the agent's `library_search`, then `library_get`
@@ -256,9 +286,7 @@ Library: the agent deletes Library files, on the person's Delete
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
-  Gaps:     the Library page has no view of deleted files (the API lists them, `deleted=1`): Undo is offered only on
-            the page's own delete toast, so a file the agent deleted comes back only through the restore route (no
-            button for it yet); no update or rename tool; no real-browser spec of the card on a product turn (the sandbox
+  Gaps:     no update or rename tool; no real-browser spec of the card on a product turn (the sandbox
             spec drives the routes)
 
 Chat: the agent's question and the routine it made (product build)

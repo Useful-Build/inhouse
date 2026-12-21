@@ -34,7 +34,13 @@ export class AgentCoreStart extends AgentCoreState {
    * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
    * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
    */
-  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal> {
+  /** The job a question's resume picks up: the parked turn's own, or the one that turn was a resume of. */
+  private parkedJobOf(parkedTurnId: string): string | null {
+    const parked = this.turn(parkedTurnId)
+    return parked?.job_id ?? parked?.asked_job_id ?? null
+  }
+
+  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
     if (who) return who
     // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
@@ -133,8 +139,8 @@ export class AgentCoreStart extends AgentCoreState {
       `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
         attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
         output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_on, web_fetch_typed_json,
-        connections_off_json, request_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        connections_off_json, request_id, asked_job_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       turnId, runId, t.chatId, member, ord + 1, t.input.clientTurnKey, hash, t.input.priority, t.input.text,
       t.input.quote ?? null, JSON.stringify(atts), t.model, t.pickerId, t.sideModel, t.effort, t.maxTurns,
       // A list, or the JSON text `null` for any public host (open mode, M3-F). SQL NULL is only a turn stored before P8a S.
@@ -151,6 +157,10 @@ export class AgentCoreStart extends AgentCoreState {
       offJson,
       // A turn no request sent (a routine, a job's step, an alarm's) takes its own id, so every turn has one join key.
       t.requestId ?? turnId,
+      // Whose task a resume picks up: the parked turn's job for a question, the action's for its result (jobs/rules.ts).
+      // A parked turn in no job that was itself a resume passes its own on, so every turn a spent job's late resume leads
+      // to, until a person's own message, keeps deciding by that job.
+      extra?.resume !== undefined ? this.parkedJobOf(extra.resume.parkedTurnId) : extra?.askedJobId ?? null,
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).

@@ -296,6 +296,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // Bumped after each settling read, whether it worked or not, so the next one is always scheduled.
   const [settleReads, setSettleReads] = useState(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  // The answers' fold, to tell whether the keyboard is on one of them when the card is decided elsewhere.
+  const foldRef = useRef<HTMLDivElement>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The answer pressed on this card, with the answers and the card it was pressed on: kept drawn (the pressed one marked)
@@ -347,6 +349,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     if (prev && shown.length > 0 && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
       setPressed(p => p ?? { key: '', answers: shown, card: prev })
     }
+    // The keyboard on one of those answers moves to the title now, before this render disables or hides them: a browser
+    // drops focus to the page the moment its button is disabled. A press here already put it on the title.
+    if (prev && shown.length > 0 && card.state !== prev.state && !pressing.current && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
     setRead({ card, at: Date.now() })
     if (fresh) {
       setFailed(null)
@@ -746,7 +751,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
           <Button variant="outline" className="border-border-strong" onClick={() => { setFailed(null); void load() }}>Try again</Button>
         </div>
       ) : showAnswers && (
-        <div className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
+        <div ref={foldRef} className="grid" data-card-fold={folded ? 'folded' : 'open'} inert={folded || undefined}>
           {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
           <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}

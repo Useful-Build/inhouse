@@ -16,6 +16,7 @@
 // asked for once the script ends, exactly as the same call from the agent would be.
 // Orchestrator text: a change is a new SYSTEM_PROMPT_VERSION with eval results.
 import type { ActionState } from '../../shared/contract/actions.ts'
+import { failedWhy } from '../../shared/audit-text.ts'
 import type { ActionTexts } from '../do/brand-agent/asks.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
@@ -107,15 +108,15 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
 /**
  * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
  * tool that answered with an error of its own went out and isn't done, as the waiting turn is told (egress/actions.ts
- * `ACTION_WORDS.sentError`).
+ * `ACTION_WORDS.sentError`). A failed send says why in the words Activity uses for its closed code, never the tool's.
  */
-function outcome(state: ActionState, result: string | null, toolError: boolean): string {
+function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null): string {
   switch (state) {
     case 'sent':
       if (toolError) return `went out, but it didn't succeed (${result ?? 'the tool answered with an error'}). Don't tell the person it's done`
       return result ? `went out (${result})` : 'went out'
     case 'denied': return 'was declined: the person said no'
-    case 'failed': return "didn't go out, and nothing was changed"
+    case 'failed': return failCode === null ? "didn't go out, and nothing was changed" : `didn't go out (${failedWhy(failCode)}), and nothing was changed`
     case 'undone': return 'was undone before it went out, so nothing was changed'
     case 'withdrawn': return 'was withdrawn, so nothing went out'
     case 'expired': return 'expired: no one answered in 7 days, so nothing went out'
@@ -132,13 +133,20 @@ const answerWhere = (answerId: string, toolError: boolean): string => toolError
   : `The tool's answer is in approval_get (approval_id: ${answerId}): read it before you tell the person what came back. `
 
 /**
+ * A resume that doesn't run as the person who asked (a routine's run): `approval_get` won't read the action for it, so
+ * it isn't sent looking, and the tool's answer, which it can't see, isn't guessed at.
+ */
+export const UNREADABLE_WORDS = "This run can't read the action with approval_get, so don't call it for this action, and don't guess at anything this note doesn't say. "
+
+/**
  * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
- * own answer, then what to do with it.
+ * own answer (or that this run can't), then what to do with it.
  */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result, toolError, answerId }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError)}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, readable }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError, failCode)}. ` +
     (answerId !== null ? answerWhere(answerId, toolError) : '') +
+    (readable ? '' : UNREADABLE_WORDS) +
     // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.
     (state === 'sent' && !toolError
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "

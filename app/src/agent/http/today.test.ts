@@ -147,6 +147,15 @@ describe('reading Today', () => {
 describe('setting a card aside', () => {
   const start = (extra: Routes = {}) => loaded({ ...reads({ today: { items: [card('a'), card('b'), card('c')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), ...extra })
 
+  test('asking shares only the flag and keeps it after confirmation', async () => {
+    const { agent, calls } = await start({ [`PUT /api/today/${ID('b')}/aside`]: { body: { ...rec('done', 1), asked: true } } })
+    const done = agent.setAside(ID('b'), 'done', true)
+    expect(agent.getSnapshot().setAside[ID('b')]?.asked).toBe(true)
+    await done
+    expect(puts(calls, ID('b'))).toEqual([{ reason: 'done', asked: true, ifRev: 0 }])
+    expect(agent.getSnapshot().setAside[ID('b')]?.asked).toBe(true)
+  })
+
   test('a snooze leaves at once, sends rev 0, and keeps the record the server answered', async () => {
     const { agent, calls } = await start({ [`PUT /api/today/${ID('b')}/aside`]: { body: rec('snoozed', 1) } })
     const done = agent.setAside(ID('b'), 'snoozed')

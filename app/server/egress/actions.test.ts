@@ -777,7 +777,7 @@ describe('the connected write list a turn keeps', () => {
       expect(reads(w)).toBe(1)
       // The list is in the cache; the switched-off set and the brand's connections are read on this call, not from it.
       const off = await callOf(w, { ...grant, connectionsOff: ['mcp:notes'] })
-      expect(off).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+      expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off' } })
       await copiedConnection(db, null)
       expect(await callOf(w, grant)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
       expect(await count()).toBe(0)

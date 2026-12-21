@@ -8,6 +8,7 @@ import type { FieldValues } from '../activity/fields.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import type { SlotRow } from './rows.ts'
+import type { FiguresRepick } from '../today/figures-task.ts'
 
 /** The slot an end lands on, as the end handler read it. */
 export interface EndSlot {
@@ -34,6 +35,11 @@ export interface ResultOutput {
   summary: string | null
   /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the BrandAgent gave no failure. */
   failure?: string
+  /**
+   * True when the failure is shown where the run's result is (its slot, Today's card) and nowhere else: no Admin's or
+   * maker's bell, no alerts post. A check that left a connected tool unread is the model's slip, not an outage.
+   */
+  noAlert?: true
   /** The Activity line on success instead of "Ran a routine" (a system routine's own words). */
   activity?: { template: ActivityTemplateId; fields: FieldValues }
   /**
@@ -42,8 +48,10 @@ export interface ResultOutput {
    * and why. Absent: the columns stay NULL.
    */
   meta?: { failedStep: string | null; readAreas: readonly string[] | null; skippedTools: readonly { tool: string; reason: string }[] }
-  /** True when the store's figures aren't to be read after it: the store isn't connected. */
+  /** True when the store's figures aren't to be read after it: the store isn't connected, or a newer check's end reads them. */
   noFigures?: true
+  /** The run's picks to deal again with the sales change, once the figures task after it stores the day's summary. */
+  figuresRepick?: FiguresRepick
   /**
    * The run's report in fixed words, kept on the slot (`report_text`): a handler's turn answers with a structured
    * result, so its chat holds no report of its own. Absent: the column stays NULL.

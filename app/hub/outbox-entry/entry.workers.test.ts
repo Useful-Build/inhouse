@@ -111,7 +111,7 @@ describe('WriteGateway through Worker exports (workerd)', () => {
 
     const lines = [{ variantId: 'gid://shopify/ProductVariant/7002', quantity: 3 }]
     const drafted = await gw.WriteGateway.runAction({ ...base, attempt: 2, operation: 'shopify.draft_order.create', args: { lines, tags: ['sample'] } })
-    expect(drafted).toEqual({ ok: true, value: { ref: 'draft order 1001: 3 items' } })
+    expect(drafted).toEqual({ ok: true, value: { ref: 'draft order #D1: 3 items' } })
     expect(shopifyWrite.drafts).toEqual([{ id: 'gid://shopify/DraftOrder/1001', lines, tags: ['sample'] }])
 
     shopifyWrite.faults['shopify.draft_order.create'] = 'throttle'

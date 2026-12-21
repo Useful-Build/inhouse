@@ -28,7 +28,10 @@ Routines: the list (Wave 4)
             question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
             question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
             "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
-            reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page
+            reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
+            The routines health signal counts an incomplete check as a failure only when it skipped a tool
+            as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
+            no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
@@ -64,7 +67,7 @@ Routines: details and actions
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids, summary, report and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary, report, end, duration and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,

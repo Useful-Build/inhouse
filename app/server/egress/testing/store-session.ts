@@ -70,22 +70,29 @@ export function countingBucket(inner: KeyedBucket): { bucket: KeyedBucket; count
 
 /**
  * The proxy's `/store/*` as a `fetch` for the adapter: each request goes to the Worker's store route under `grant`, as
- * the egress hands it on once the run's token is checked, reading ahead as `ahead` says.
+ * the egress hands it on once the run's token is checked, reading ahead as `ahead` says. Work the route leaves for after
+ * its answer (a chunk's write) waits until `later()` runs it, so a test counts it apart from the request.
  */
-export async function storeFetch(bucket: KeyedBucket, grant: RunGrant, ahead?: ReadAhead): Promise<{ fetch: Fetch; counts: ProxyCounts; reset(): void }> {
+export async function storeFetch(bucket: KeyedBucket, grant: RunGrant, ahead?: ReadAhead): Promise<{ fetch: Fetch; counts: ProxyCounts; reset(): void; later(): Promise<number> }> {
   const h = await harness({ bucket }, grant)
   const counts: ProxyCounts = { requests: 0, sentBytes: 0, receivedBytes: 0 }
+  const jobs: (() => Promise<void>)[] = []
   const fetch: Fetch = async (url, init) => {
     const path = new URL(url).pathname
     const body = String(init.body)
     counts.requests++
     counts.sentBytes += new TextEncoder().encode(body).length
-    const res = await storeRoute(new Request(`http://egress.internal${path}`, { method: init.method, headers: init.headers, body }), path, grant, h.deps, async () => grant, ahead)
+    const res = await storeRoute(new Request(`http://egress.internal${path}`, { method: init.method, headers: init.headers, body }), path, grant, h.deps, async () => grant, ahead, job => void jobs.push(job))
     const bytes = new Uint8Array(await res.arrayBuffer())
     counts.receivedBytes += bytes.length
     return new Response(bytes, { status: res.status, headers: res.headers })
   }
-  return { fetch, counts, reset: () => Object.assign(counts, { requests: 0, sentBytes: 0, receivedBytes: 0 }) }
+  const later = async () => {
+    const due = jobs.splice(0)
+    for (const job of due) await job()
+    return due.length
+  }
+  return { fetch, counts, reset: () => Object.assign(counts, { requests: 0, sentBytes: 0, receivedBytes: 0 }), later }
 }
 
 /** As the SDK mirrors a batch: three attempts on rejection, then it drops the batch. */

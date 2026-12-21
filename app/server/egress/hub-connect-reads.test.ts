@@ -120,6 +120,15 @@ describe('the connect reads\' byte bound', () => {
     expect(reads, countGuard("for one turn's connect and its two lists, a large brand's", "reads of the hub's whole list", 'server/egress/hub-connect-reads.test.ts')).toBe(1)
   })
 
+  it("keeps a list as heavy as house's measured one (about 2.2 MB of weight), so its turn's lists don't read the hub again", () => {
+    const c = new HubTurnCache()
+    const house = [{ ...tool('orders_search'), description: `中${'d'.repeat(1_122_765 - 120)}` }]
+    const weight = JSON.stringify(house).length * 2
+    expect(weight).toBeGreaterThan(2_200_000)
+    expect(c.keepConnect('house', house, 0)).toEqual({ bytes: weight, kept: true })
+    expect(c.connectRead('house', 0)).toEqual({ value: house })
+  })
+
   it("a connect whose list is over the cap says what it weighs and that it wasn't kept, so the lists that then read the hub are explained", async () => {
     const logs: HubEgressLog[] = []
     const heavy = [{ ...tool('orders_search'), description: 'd'.repeat(CONNECT_READ_MAX_BYTES) }]

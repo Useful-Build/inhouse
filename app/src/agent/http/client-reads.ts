@@ -12,7 +12,7 @@ import type { TodayAside } from '../../../shared/contract/today'
 import { readChats } from './chats'
 import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
-import { PLACES, readLibrary } from './library'
+import { PLACES, readLibrary, reconcileSides } from './library'
 import { readToday } from './today'
 import { readSkills } from './skills'
 import { readMemory } from './memory'
@@ -476,23 +476,29 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
+  /**
+   * Route 62, every page of the live files or of the deleted ones (null: none was). A read a Library write overtook (it
+   * finished, or is still on its way, after the read began) may predate it: its answer would undo what the write did. Read
+   * again once the writes are done, a few times at most.
+   */
+  protected async readLibrarySide(deleted: boolean): Promise<LibraryFile[] | null> {
+    for (let tries = 0; tries < 3; tries++) {
+      await this.lanes.get('library')
+      const finished = this.libraryWritesDone
+      const read = await readLibrary(this.http, deleted)
+      if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) return read
+    }
+    return null
+  }
+
   /** Route 62, every page. */
   protected async loadLibrary(refresh = false) {
     try {
-      let files: LibraryFile[] | null = null
-      // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
-      // answer would undo what the write did. Read again once the writes are done, a few times at most.
-      for (let tries = 0; files === null && tries < 3; tries++) {
-        await this.lanes.get('library')
-        const finished = this.libraryWritesDone
-        const read = await readLibrary(this.http)
-        if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) files = read
-      }
+      const files = await this.readLibrarySide(false)
       if (files === null) return
-      // A file this client holds as deleted that the server lists live was restored elsewhere: it isn't ours to undo now.
-      const live = new Set(files.map(f => f.id))
-      const gone = Object.fromEntries(Object.entries(this.s.gone).filter(([id]) => !live.has(id)))
-      this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
+      // A file this client holds as deleted at a newer revision than the server lists it live was deleted after this read
+      // began its page; one at the same or an older revision was restored elsewhere and isn't ours to undo now.
+      this.patch({ ...reconcileSides(files, this.s.gone), res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
@@ -562,7 +568,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected withToday(s: Slices, problems: Problem[], aside: Record<string, TodayAside>): Slices {
     const listed = new Set(problems.map(p => p.id))
     const setAside: Record<string, SetAsideRecord> = {}
-    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, at: r.at, by: r.by, loggedAt: r.loggedAt }
+    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, asked: r.asked, at: r.at, by: r.by, loggedAt: r.loggedAt }
     const asideStash = Object.fromEntries(Object.entries(s.asideStash).filter(([id]) => id in setAside))
     const handled = s.todayScene.handled.flatMap(h => (listed.has(h.item.id) || aside[h.item.id]?.reason === null ? [] : [{ ...h, aside: aside[h.item.id] ?? h.aside }]))
     return { ...s, problems, aside, asideStash, state: { ...s.state, setAside }, todayScene: { ...s.todayScene, handled } }
@@ -770,14 +776,6 @@ export class HttpAgentReads extends HttpAgentBase {
       return true
     }
   }
-  /**
-   * Rows 65 and 66: the files leave the list (or come back) at once; the write sends each file's `rev` as it is when the
-   * write leaves (one lane, so an Undo waits for its delete's answer and sends the rev that answer gave). While a later
-   * write in the lane is still on its way, an answer or a refusal only folds in the revisions it carries and leaves the
-   * files on the side that later write put them (no blink). A refusal puts the files back with their latest revision. A
-   * `conflict` takes the revisions it carries and reads the Library again, so a file someone else deleted doesn't stay.
-   * A restore skips ids this client no longer holds as deleted (an Undo joined to a delete that was refused).
-   */
   /** Library writes on their way, per file id (how many name it), and how many have finished: what `loadLibrary` checks. */
   protected libraryInFlight = new Map<string, number>()
   protected libraryWritesDone = 0

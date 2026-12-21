@@ -1,0 +1,27 @@
+import { env } from 'cloudflare:workers'
+import type { ToolInfo } from '../../hub/index/contract.ts'
+
+const db = env.DB
+export const ROUTINE = 'routine-morning-check'
+export const DAY = '2026-06-01'
+
+export const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector, description: 'x', inputSchema: {} })
+export const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
+export const SHOPIFY = hubWith([tool('shopify')])
+
+export let n = 0
+/** A slot of the morning check: its own turn (with a store call recorded, so a `complete` result stands). A scheduled slot's key is per local date and time, so a second one in a test names its own `time`. */
+export async function addSlot(over: { state?: string; failure?: string | null; claimed: number; kind?: 'scheduled' | 'manual'; time?: string | null; reason?: string | null; text?: string | null; ended?: number | null; localDate?: string }) {
+  const id = ++n
+  const kind = over.kind ?? 'scheduled'
+  const time = over.time === undefined ? (kind === 'scheduled' ? '06:00' : null) : over.time
+  const localDate = over.localDate ?? DAY
+  const key = kind === 'scheduled' ? `${ROUTINE}|${localDate}|${time}` : `now|${ROUTINE}|key${String(id).padStart(8, '0')}`
+  const turnId = `t_today_${id}`
+  await db.prepare(
+    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, reason, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, failure, result_text, ended_at_ms, turn_id)
+     VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, ?, ?, ?, ?, 'p', '{}', 1, 'm_system', ?, ?, ?, ?, ?)`,
+  ).bind(key, ROUTINE, kind, localDate, time, over.claimed, over.claimed + 600_000, over.state ?? 'started', over.reason ?? null, `rc_today${id}`, `rs_today${id}`, over.claimed, over.failure ?? null, over.text ?? null, over.ended ?? null, turnId).run()
+  await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_today${id}`).run()
+  return { key, turnId, runId: `r_today_${id}` }
+}

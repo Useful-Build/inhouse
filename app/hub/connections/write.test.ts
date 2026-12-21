@@ -727,6 +727,9 @@ describe('listWriteTools (N46)', () => {
     const res = await G.listWriteTools(w.deps(), server)
     expect(res.ok).toBe(true)
     if (res.ok) expect(res.value.map(t => t.accountId)).toEqual([id1])
+    expect(res).toMatchObject({ partial: true })
+    w.around = (_accountId, _method, fn) => fn()
+    expect(await G.listWriteTools(w.deps(), server)).not.toHaveProperty('partial')
   })
 
   it('skips a connection whose object never answers at the deadline, logs it, and leaves no timer behind', async () => {
@@ -746,6 +749,7 @@ describe('listWriteTools (N46)', () => {
       await vi.advanceTimersByTimeAsync(1)
       const res = await listed
       expect(res.ok && res.value.map(t => t.accountId)).toEqual([id1])
+      expect(res).toMatchObject({ ok: true, partial: true })
       expect(spy.mock.calls.map(c => String(c[0]))).toEqual([`{"event":"hub_internal","accountId":"${id2}","code":"write_tools_timeout"}`])
       expect(vi.getTimerCount()).toBe(0)
     } finally {

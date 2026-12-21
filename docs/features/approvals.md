@@ -114,7 +114,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             approval can cover."; once answered the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a card's outcome names an order as the shop does ("Sent. order #1042: vip", "Orders #1042, #1043 went
-            out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; the
+            out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
+            says "refund on order #1042: 24.90 USD" with no refund id, a draft order its store name ("draft order #D12: 3
+            items") and a stock change only its quantity ("stock +20"), none with a location or item number; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
@@ -161,7 +163,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo: the two
             questions, answering one, the bell's "A question is waiting", the late answer; axe and screenshots in light
-            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts, server/outbox/words.test.ts and server/outbox/m3x-carryovers.test.ts (an outcome never holds an internal order number), src/screens/chat/card-logo.test.ts (a catalog tool, a channel and a connected tool draw their logo),
+            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts, server/outbox/words.test.ts and server/outbox/m3x-carryovers.test.ts (an outcome never holds an internal order, refund, location or item number) and app/hub/outbox-entry/shopify-ops.test.ts (a draft order comes back with its name), src/screens/chat/card-logo.test.ts (a catalog tool, a channel and a connected tool draw their logo),
             src/screens/chat/ask-card.property.test.ts, src/screens/approvals/agent-asks.test.ts,
             src/agent/http/actions.test.ts, src/agent/mock-actions.test.ts, server/outbox/demo-parity.test.ts (the
             demo's words, limits and ceiling rows are the server's), src/agent/contract/agent.contract.test.ts (both
@@ -316,7 +318,7 @@ demo's Larkdesk ticket chat)
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
   Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
-            (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
+            (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
@@ -388,7 +390,7 @@ demo's Larkdesk ticket chat)
             `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
-            the joiner note), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
+            the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
             and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the
             egress, the outbox and the hub), server/egress/arg-guard.property.test.ts (a joiner or style selector inside
@@ -455,7 +457,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             `approval_get` returns that answer framed as the tool's data (the waiter's envelope, `error` marked) and
             captured as that connection's while it is still the one the call went to (not removed, the same
             generation); otherwise it's captured as nobody's own. Only the person who asked can read it, so a routine's resume (run as
-            Inhouse) gets no pointer. A turn holds at most 3
+            Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
+            call it for that action or guess at the answer, and a routine never uses the data of a call approved after
+            its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
+            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -467,7 +472,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
             result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and
-            its `approval_get` pointer), shared/contract/settings-table.test.ts,
+            its `approval_get` pointer; a routine's resume, sent or failed, with no pointer and the run's can't-read
+            words; a failed send's reason from its code), shared/contract/settings-table.test.ts,
             src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
@@ -475,8 +481,7 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
-  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's late-approved
-            call can't read its tool's answer (`approval_get` reads only the asker's own actions, and a routine's run
-            is Inhouse's)
+  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's resume words are
+            proven at the unit level (resumeFacts and the resume text), not through a routine's run end to end
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).
