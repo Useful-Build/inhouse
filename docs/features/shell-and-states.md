@@ -237,8 +237,11 @@ Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
             `competitor-prices`)
   Expected: a person's question that hits its step or spend limit, or runs 25 minutes (or a typed long task in the
             demo), carries on by itself as a long job (up to 8 hours, within the job budget, `s:job_cap`), and so does the
-            turn that picks the task up after their answer or an action's result (#1691); time the job spends waiting on
-            the person's answer doesn't count toward its 8 hours (the question's 7 days still bound it); each carry-on
+            turn that picks the task up after their answer or an action's result (#1691), unless the chat's newest job
+            ended on its budget or its 8 hours (that turn then stops at its limit, as outside a job: no new budget or 8
+            hours; the person's own message still becomes a job); time the job spends waiting on the person's answer
+            doesn't count toward its 8 hours (the question's 7 days still bound it), and while it waits its deadline
+            reads as the time it has left from now; each carry-on
             is the server's own note to the agent, which a reloaded chat shows as "Your Inhouse agent carried on with
             this task by itself." and never as the person's message, and a failed carry-on's Try again asks the person's
             own question; the agent can start two helpers (researcher: reads the web, apps, memory and past chats;
@@ -248,7 +251,7 @@ Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
             `Reading a web page`) steps with nested child steps
   Covered:  server/do/brand-agent/helpers-jobs.test.ts, server/egress/model.test.ts, server/api/resolve-turn.test.ts,
             server/prompt/{job,agents,system}.test.ts, server/do/brand-agent/jobs/engine.test.ts,
-            src/agent/mock-jobs.test.ts, e2e/jobs-demo-phone.spec.ts, e2e/api/helpers.spec.ts (sandbox deploy: a
+            server/do/brand-agent/jobs/ended-job-resume.test.ts, src/agent/mock-jobs.test.ts, e2e/jobs-demo-phone.spec.ts, e2e/api/helpers.spec.ts (sandbox deploy: a
             scripted helper turn and its spend)
   Gaps:     routine turns get no helpers (the job screens are "Chat: a long job's progress, Cancel and result" under
             Chats); real helper execution is covered in sandbox tests while the demo replays helper and web traces and

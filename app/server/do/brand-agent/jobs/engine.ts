@@ -117,18 +117,24 @@ export class JobEngine {
     return this.h.sql.exec<TurnRow>('SELECT * FROM turns WHERE job_id = ? ORDER BY created_at_ms, ord', jobId).toArray()
   }
 
+  private newestJob(chatId: string): JobRow | null {
+    return this.h.sql.exec<JobRow>('SELECT * FROM jobs WHERE chat_id = ? ORDER BY started_at_ms DESC, rowid DESC LIMIT 1', chatId).toArray()[0] ?? null
+  }
   /** The chat's newest job as the contract shows it (`GET /api/chats/:id/job`), or null. */
   chatJob(chatId: string): Job | null {
-    const j = this.h.sql.exec<JobRow>('SELECT * FROM jobs WHERE chat_id = ? ORDER BY started_at_ms DESC, rowid DESC LIMIT 1', chatId).toArray()[0]
+    const j = this.newestJob(chatId)
     return j ? this.view(j) : null
   }
   jobOwner(jobId: string): string | null { return this.job(jobId)?.owner_id ?? null }
 
   view(j: JobRow): Job {
     const p = j.progress_json === null ? null : JSON.parse(j.progress_json) as StoredProgress
+    // A waiting job's clock is stopped (`parked`): its deadline is the time it has left, counted from now, as `resumed`
+    // will set it if the answer comes now. The stored one is from before the wait.
+    const deadline = j.state === 'waiting' && j.waiting_since_ms !== null ? j.deadline_ms + Math.max(0, this.h.now() - j.waiting_since_ms) : j.deadline_ms
     return {
       jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome,
-      startedAt: instant(j.started_at_ms), deadlineAt: instant(j.deadline_ms),
+      startedAt: instant(j.started_at_ms), deadlineAt: instant(deadline),
       endedAt: j.ended_at_ms === null ? null : instant(j.ended_at_ms),
       progress: p === null ? null : { label: p.label, helpers: p.running.length },
       cost: j.cost_micro === null ? null : money(j.cost_micro),
@@ -146,7 +152,7 @@ export class JobEngine {
     const personQueued = this.h.sql.exec("SELECT 1 FROM turns WHERE run_id = ? AND state = 'queued' AND source = 'person' LIMIT 1", t.run_id).toArray().length > 0
     const ok = promotable(t, {
       textsWired: this.deps?.texts != null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
-      deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
+      deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id), lastJobOutcome: this.newestJob(t.chat_id)?.outcome ?? null,
     })
     if (!ok || t.owner_id === SYSTEM_MEMBER_ID) return
     const now = this.h.now()

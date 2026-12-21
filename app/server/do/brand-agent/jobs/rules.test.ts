@@ -71,7 +71,7 @@ describe('a turn that ends done on a note, not the answer', () => {
 })
 
 describe('promotable', () => {
-  const facts = { textsWired: true, session: 'resumable', personQueued: false, jobLive: false, paused: false, deleted: false, ownerRemoved: false }
+  const facts = { textsWired: true, session: 'resumable', personQueued: false, jobLive: false, paused: false, deleted: false, ownerRemoved: false, lastJobOutcome: null }
   const person = { ...end({ outcome: 'failed', failure: 'max_turns' }), source: 'person', job_id: null }
   it('a person\'s turn at max_turns, turn_budget or the cut', () => {
     expect(promotable(person, facts)).toBe(true)
@@ -82,6 +82,17 @@ describe('promotable', () => {
     expect(promotable({ ...person, source: 'question' }, facts)).toBe(true)
     expect(promotable({ ...person, source: 'action' }, facts)).toBe(true)
     expect(promotable({ ...person, source: 'action', outcome: 'done', failure: null }, facts)).toBe(false)
+  })
+  it('after the chat\'s newest job ended on its budget or its time, an answer\'s or an action\'s resume never becomes a job; a person\'s own message still does', () => {
+    for (const lastJobOutcome of ['budget', 'time'] as const) {
+      expect(promotable({ ...person, source: 'question' }, { ...facts, lastJobOutcome })).toBe(false)
+      expect(promotable({ ...person, source: 'action' }, { ...facts, lastJobOutcome })).toBe(false)
+      expect(promotable({ ...person, source: 'action', failure: 'turn_budget' }, { ...facts, lastJobOutcome })).toBe(false)
+      expect(promotable(person, { ...facts, lastJobOutcome })).toBe(true)
+    }
+    for (const lastJobOutcome of ['done', 'failed', 'cancelled', 'stuck', 'taken_over'] as const) {
+      expect(promotable({ ...person, source: 'action' }, { ...facts, lastJobOutcome })).toBe(true)
+    }
   })
   it('never without the texts, a resumable session, or with a person queued or a job alive; never a job\'s or a routine\'s turn', () => {
     expect(promotable(person, { ...facts, textsWired: false })).toBe(false)
