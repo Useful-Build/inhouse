@@ -2,7 +2,7 @@
 //  1. a JSON-RPC message answered wrong: an unknown method, bad params, a notification or a client response not 202
 //     with no body, a batch or a broken body not refused, GET or DELETE not 405, a foreign Origin or protocol version let
 //     through, `initialize` not negotiating (echo a version it speaks, else its newest);
-//  2. `tools/list` not exactly the approved 20, or the always-loaded six wrong (names and the six are literals here, from
+//  2. `tools/list` not exactly the approved 20, or the always-loaded seven wrong (names and the seven are literals here, from
 //     agent-tools, never read from the registry), or a tool without an object input schema;
 //  3. an unbuilt tool doing anything but a typed `not_available_yet`; an unknown tool not a protocol error; bad
 //     arguments not a tool error the agent can read;
@@ -39,7 +39,7 @@ const THE_20 = [
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
-const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send', 'check_back']
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
   // The routine tools.
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
@@ -123,7 +123,7 @@ describe('JSON-RPC over POST, literal pairs (failure 1)', () => {
 })
 
 describe('tools/list (failure 2)', () => {
-  it('exactly the 20, in order, the six marked always-load, each with an object input schema', async () => {
+  it('exactly the 20, in order, the seven marked always-load, each with an object input schema', async () => {
     const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
     const tools = (body as { result: { tools: { name: string; description: string; inputSchema: { type: string }; _meta?: Record<string, unknown>; annotations: Record<string, unknown> }[] } }).result.tools
     expect(tools.map(t => t.name)).toEqual(THE_20)
@@ -164,6 +164,17 @@ describe('tools/call (failure 3)', () => {
       expect(r.isError, JSON.stringify(args)).toBe(true)
       expect(dataOf(r), JSON.stringify(args)).toEqual({ error: 'invalid_arguments' })
     }
+  })
+  it("bad arguments are answered with the tool's own input fields, so the next call can be right", async () => {
+    const r = await call('routine_create', { name: 'Stock', days: '["mon"]' })
+    const [said, fields] = r.content[0]!.text.split(' Its input fields: ')
+    expect(said).toContain("The arguments don't fit routine_create: ")
+    expect(JSON.parse(fields!)).toMatchObject({
+      required: expect.arrayContaining(['instruction', 'time']),
+      properties: { days: { anyOf: [{ const: 'daily' }, { const: 'weekdays' }, { type: 'array', items: { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } }] }, missed: { enum: ['skip', 'catch_up'] } },
+    })
+    // The model reads `message` in place of the text.
+    expect(r.structuredContent!.message).toBe(r.content[0]!.text)
   })
 })
 
