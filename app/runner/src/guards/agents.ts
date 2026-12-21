@@ -18,8 +18,8 @@
 // "denied by permission rule". Inside a helper it's the other way round: the engine refuses an off-list tool first ("No
 // such tool available", ToolSearch included), so this hook's deny there is the backstop for a list the engine got wrong,
 // proven by the unit tests only.
-// Checked against the Claude Code docs (env-vars, sub-agents, permissions, hooks; read 2026-11-26) for the pinned CLI
-// 2.1.328 (agent SDK 0.3.328).
+// Checked against the Claude Code docs (env-vars, sub-agents, permissions, hooks; read 2026-11-26) on CLI 2.1.328;
+// the container probe reruns on each pin.
 import type { AgentDefinition, HookCallbackMatcher, HookInput, HookJSONOutput } from '@anthropic-ai/claude-agent-sdk'
 import { HELPER_NAMES, type HelperAgents, type HelperName } from '../../../shared/protocol/index.ts'
 import { INHOUSE_MCP_SERVER } from './lists.ts'

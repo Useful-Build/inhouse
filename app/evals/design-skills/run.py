@@ -36,7 +36,7 @@ BUNDLED_OFF = ["dataviz", "deep-research", "update-config", "verify", "debug", "
                # design or slides skill the product doesn't have.
                "design", "slides", "design-sync", "artifact-diagramming", "whiteboard", "artifact-capabilities", "artifact-design",
                "schedule", "keybindings-help", "init", "security-review"]
-PLUGINS_OFF = ["cc-plugin-agents-md@builtin", "cc-plugin-privacy@builtin", "cc-plugin-plugin-authoring@builtin"]
+PLUGINS_OFF = ["cc-plugin-agents-md@builtin", "cc-plugin-privacy@builtin", "cc-plugin-plugin-authoring@builtin", "cc-plugin-flag@builtin", "cc-plugin-flag-gate@builtin", "cc-plugin-verbs@builtin"]
 home = os.environ["HOME"]
 settings = {
     "claudeMdExcludes": [f"{home}/.claude/CLAUDE.md", f"{os.environ.get('CLAUDE_CONFIG_DIR', home + '/.claude')}/CLAUDE.md", "**/CLAUDE.md"],

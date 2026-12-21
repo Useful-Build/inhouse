@@ -3,7 +3,7 @@
 
 /**
  * The 19 built-in tools the agent keeps. Everything else the engine offers is off. `AskUserQuestion` left the decided
- * 20 (strictness plan S-12, 2026-12-03): the product asks through `question_ask`, and the pinned CLI (SDK 0.3.328)
+ * 20 (2026-12-03): the product asks through `question_ask`, and the pinned CLI (SDK 0.3.354)
  * never registers it here anyway (no `canUseTool` host: the container probe's `init.tools` lacks it, P0 S2 saw the same).
  */
 export const BUILT_IN_TOOLS = [
@@ -37,10 +37,11 @@ export const BUILT_IN_TOOLS = [
 export const INHOUSE_MCP_SERVER = 'inhouse'
 
 /**
- * All 16 bundled skills, each turned off. P0 S2 read the first 15 (and the `@builtin` plugin ids below) from SDK
- * 0.3.325's init output; the pin is now 0.3.328. `dataviz` joined them on 2026-12-05: the agent loaded it and drew a
- * chart as a matplotlib PNG instead of the Mermaid block the system prompt asks for (charts go in the answer as Mermaid;
- * the file skills keep their own chart sections). PR B's container probe asserts the real init output on the pin:
+ * All 16 bundled skills, each turned off. P0 S2 read the first 15 (and the first three `@builtin` plugin ids below) from SDK
+ * 0.3.325's init output; the pin is now 0.3.354, whose init output lists the same 16 skills. `dataviz` joined them on
+ * 2026-12-05: the agent loaded it and drew a chart as a matplotlib PNG instead of the Mermaid block the system prompt
+ * asks for (charts go in the answer as Mermaid; the file skills keep their own chart sections). The container probe
+ * asserts the real init output on the pin:
  * `skills` exactly ours, plugins only ours plus `sec-default`, and `/code-review` refused.
  */
 export const BUNDLED_SKILLS_OFF = [
@@ -62,8 +63,15 @@ export const BUNDLED_SKILLS_OFF = [
   'plugin-authoring',
 ] as const
 
-/** The built-in plugins turned off (`sec-default` can't be). */
-export const BUILT_IN_PLUGINS_OFF = ['cc-plugin-agents-md@builtin', 'cc-plugin-privacy@builtin', 'cc-plugin-plugin-authoring@builtin'] as const
+/** The built-in plugins turned off (`sec-default` can't be). The last three came with SDK 0.3.354. */
+export const BUILT_IN_PLUGINS_OFF = [
+  'cc-plugin-agents-md@builtin',
+  'cc-plugin-privacy@builtin',
+  'cc-plugin-plugin-authoring@builtin',
+  'cc-plugin-flag@builtin',
+  'cc-plugin-flag-gate@builtin',
+  'cc-plugin-verbs@builtin',
+] as const
 
 /** Our plugin's name (image/plugin/.claude-plugin/plugin.json); its skills are `inhouse:<skill>`. */
 export const PLUGIN_NAME = 'inhouse'

@@ -37,7 +37,14 @@ describe('the decided lists', () => {
     for (const s of ALLOWED_SKILLS) expect(BUNDLED_SKILLS_OFF as readonly string[]).not.toContain(s)
   })
 
-  it('the three built-in plugins are off', () => {
-    expect([...BUILT_IN_PLUGINS_OFF].sort()).toEqual(['cc-plugin-agents-md@builtin', 'cc-plugin-plugin-authoring@builtin', 'cc-plugin-privacy@builtin'])
+  it('the six built-in plugins are off', () => {
+    expect([...BUILT_IN_PLUGINS_OFF].sort()).toEqual([
+      'cc-plugin-agents-md@builtin',
+      'cc-plugin-flag-gate@builtin',
+      'cc-plugin-flag@builtin',
+      'cc-plugin-plugin-authoring@builtin',
+      'cc-plugin-privacy@builtin',
+      'cc-plugin-verbs@builtin',
+    ])
   })
 })

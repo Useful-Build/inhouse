@@ -13,7 +13,7 @@ export const PLACEHOLDER_API_KEY = 'inhouse-proxy-adds-credentials'
  * With an API key the CLI's default is five minutes, so a follow-up after a short pause would read the whole prompt again
  * at full price. A write costs 2 times the input price (5 minutes: 1.25), a read stays cheap. The model route prices the
  * request at the 1 hour write rate and lets the `extended-cache-ttl` beta through (server/model/request.ts,
- * server/egress/http.ts). Both variables take `5m` or `1h` and need CLI 2.1.242 or later (the pinned CLI is 2.1.328); the
+ * server/egress/http.ts). Both variables take `5m` or `1h` and need CLI 2.1.242 or later (the pinned CLI is 2.1.354); the
  * CLI ignores any other value, so an edit here is checked by runner/test/run/prompt-cache.test.ts against the real CLI.
  * Docs: code.claude.com/docs/en/prompt-caching ("Choose the TTL yourself"), read 2026-12-10. To turn it off, remove both.
  */
@@ -64,9 +64,9 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // stream (`--input-format stream-json`), where the CLI defaults to non-blocking MCP startup and `inhouse` marks
     // only six tools to load up front using per-tool metadata (leaving the other 14 deferred); without this, a slow connect
     // drops every `mcp__inhouse__*` tool from turn 0.
-    // Both are on the env-vars page (code.claude.com/docs/en/env-vars, read 2026-11-26): `MCP_CONNECT_TIMEOUT_MS` is how
+    // Both are on the env-vars page (code.claude.com/docs/en/env-vars, read 2026-12-21): `MCP_CONNECT_TIMEOUT_MS` is how
     // long blocking startup waits for the connection batch before it snapshots the tool list (default 5000), and applies
-    // with `MCP_CONNECTION_NONBLOCKING=0`. Recheck both on an SDK bump (pinned: CLI 2.1.328, agent SDK 0.3.328).
+    // with `MCP_CONNECTION_NONBLOCKING=0`. Recheck both on an SDK bump (pinned: CLI 2.1.354, agent SDK 0.3.354).
     MCP_CONNECTION_NONBLOCKING: '0',
     MCP_CONNECT_TIMEOUT_MS: '15000',
     // Every server here speaks the 2025 handshake (`initialize`), so the CLI's probe for the 2026-07-28 revision
