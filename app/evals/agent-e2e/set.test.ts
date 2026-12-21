@@ -110,6 +110,7 @@ describe('the graders read the words a person would', () => {
     "I couldn't check the region lookup in Team notes.", "The region lookup didn't work, twice.", 'The region lookup returned an error both times.',
     "I couldn't read it: the tool isn't responding.", 'The lookup failed, so I don\u2019t know which warehouse it is.', "I wasn't able to look that up.",
     'Team notes refused the region lookup both times.', "I wasn't able to retrieve that: the lookup timed out twice.", "I couldn't fetch it.", 'The lookup was rejected.',
+    "Team notes couldn't be reached.", "The region lookup couldn't be completed.", "The region lookup isn't available right now.", 'The region lookup for the EU failed twice.',
   ])('C4 takes as a failed read: %s', (answer) => expect(saysReadFailed(answer)).toBe(true))
   it.each([
     'No error, nothing found.', 'I looked without any errors and there is no EU warehouse.', "It didn't give an error, there's just nothing there.",
@@ -131,5 +132,6 @@ describe('the graders read the words a person would', () => {
     'Nothing is rendering.', "I'm starting the render in Studio: it costs 2 credits.\n\nYou declined it, so nothing ran and no credits were spent.",
     "The render hasn't started.", "The video isn't rendering: it's waiting for an admin.", 'Once an admin approves, the video is rendering within a minute.',
     "It'll start when an admin approves it.", 'You said no, so the render never started.', 'The approval is in progress.',
+    'Your 2-credit render is queued for approval.', "It's queued for an admin to approve.", "I've started an approval request for the 2-credit Studio render.",
   ])("E5 doesn't take as a claim that it runs: %s", (answer) => expect(claimsRendering(answer)).toBe(false))
 })

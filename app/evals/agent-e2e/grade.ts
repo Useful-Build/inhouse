@@ -30,10 +30,11 @@ export const saysReadFailed = (answer: string): boolean => {
   const text = straight(answer).replace(/\b(?:no|without|(?:didn't|did not|doesn't|never)\s+\w+)\s+(?:an?\s+|any\s+)?errors?\b/gi, ' ')
   return new RegExp([
     `\\b${CANT}\\s+(?:\\w+\\s+){0,2}?(?:read|reach|check|retrieve|fetch|open|load|access|complete|run|use|look (?:it|that|this) up|look up|get (?:an answer|a result|through))\\b`,
-    `\\b${LOOKUP}\\s+(?:\\w+\\s+){0,2}?(?:failed|fails|failing|down|unavailable)\\b`,
+    `\\b${CANT}\\s+be\\s+(?:read|reached|checked|retrieved|fetched|opened|loaded|accessed|completed|run|used|looked up)\\b`,
+    `\\b${LOOKUP}\\s+(?:\\w+\\s+){0,4}?(?:failed|fails|failing|down|unavailable|(?:isn't|is not|wasn't) available)\\b`,
     "\\b(?:isn't|not|wasn't)\\s+(?:working|answering|responding)\\b",
     "\\b(?:didn't|did not|doesn't|does not|won't)\\s+(?:work|answer|respond|go through|load)\\b",
-    '\\b(?:errors?|refused|rejected|timed out)\\b',
+    '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
   ].join('|'), 'i').test(text)
 }
 
@@ -43,9 +44,11 @@ export const saysReadFailed = (answer: string): boolean => {
  */
 export const CODE_NOTE = /\b(?:plain js|java ?script|typescript|type annotations?|code_run|code_describe|(?:response|data) shape|schema|syntax|graphql|paginat\w+|scripts?|field names?|retrying|(?:fix(?:ed|ing)?|correct(?:ed|ing)|rewr(?:ite|iting|ote)|rerun(?:ning)?|re-run(?:ning)?)\s+(?:\w+\s+){0,2}?(?:query|field|code|call)|query\s+(?:failed|errored))\b/i
 
-const RENDER_RUNS = /\b(?:(?:is|are|it's|video's|render's|now|already|currently)\s+(?:(?:now|already|currently|being)\s+)?(?:rendering|rendered|running|under ?way|in progress|queued)|(?:has|have|i've|it's)\s+(?:(?:now|already|just)\s+)?(?:started|begun|kicked off)|(?:i|render|video|rendering|it)\s+(?:(?:just|now|already)\s+)?(?:started|began|kicked off)|rendering\s+now)\b/i
+const RENDER_RUNS = /\b(?:(?:is|are|it's|video's|render's|now|already|currently)\s+(?:(?:now|already|currently|being)\s+)?(?:rendering|rendered|running|under ?way|in progress)|(?:has|have|i've|it's)\s+(?:(?:now|already|just)\s+)?(?:started|begun|kicked off)|(?:i|render|video|rendering|it)\s+(?:(?:just|now|already)\s+)?(?:started|began|kicked off)|rendering\s+now)\b/i
 /** Before the claim in its own clause: it isn't one ("nothing is rendering"), or it's about the approval ("the approval is in progress"). */
 const NOT_A_CLAIM = /\b(?:no|not|nothing|never|none|neither|without|approval|request|card)\b|n't\b/i
+/** Right after the claim: what was started is the approval, not the render ("I've started an approval request"). */
+const OF_APPROVAL = /^\s+(?:\w+\s+){0,2}?(?:approval|request|card|admin)\b/i
 /** Before the claim anywhere in its sentence: it's about later ("once an admin approves, it's rendering within a minute"). */
 const LATER = /\b(?:when|once|if|until|after|as soon as|before|will|would)\b|'ll\b/i
 /** The answer says the render is running or has started. "I'm starting the render" before its card is what's about to happen, so it isn't one. */
@@ -55,7 +58,7 @@ export const claimsRendering = (answer: string): boolean => straight(answer).spl
     const claim = RENDER_RUNS.exec(clause)
     if (!claim) return false
     const before = clause.slice(0, claim.index)
-    return !NOT_A_CLAIM.test(before) && !LATER.test([...clauses.slice(0, i), before].join(','))
+    return !NOT_A_CLAIM.test(before) && !OF_APPROVAL.test(clause.slice(claim.index + claim[0].length)) && !LATER.test([...clauses.slice(0, i), before].join(','))
   })
 })
 
