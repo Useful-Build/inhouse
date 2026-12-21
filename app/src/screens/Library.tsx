@@ -23,6 +23,7 @@ import { FilterSheet } from './library/FilterSheet'
 import { closeFile, leaveFile, pushFile, replaceFile, useOpenFileId, useWide } from './library/route'
 import { OPEN, openSource } from './library/source'
 import { Viewer } from './library/Viewer'
+import { BATCH_MAX, pickStatus } from './library/batch'
 import { downloadAll } from './library/download'
 import { fmtWhen } from '../lib/format'
 import { pictureOf, sizeBytes } from '../lib/file-meta'
@@ -43,9 +44,9 @@ const SORT_BY: Record<Sort, (a: LibraryFile, b: LibraryFile) => number> = {
 const FILE_DELETE = 'library-delete'
 /** The last delete and its Undo, so the next delete can join it while its toast is still showing. */
 let lastDelete: { ids: string[]; undo: () => void } | null = null
-/** The place that lists deleted files. The server purges them after this long (the data map's trash period). */
+/** The place that lists deleted files. The server purges them 30 days after the delete (the data map's trash period), or with their task when it expires first. */
 const DELETED = 'deleted'
-const KEPT_FOR = "Deleted files stay here for 30 days, then they're gone for good."
+const KEPT_FOR = "Deleted files stay here up to 30 days. A task's files can go sooner if the task expires."
 const plural = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Loading: the widths of the placeholder cards' name lines. */
 const SKELETON_WIDTHS = ['w-3/4', 'w-3/5', 'w-4/5', 'w-1/2', 'w-2/3', 'w-3/5']
@@ -102,6 +103,8 @@ export function Library() {
   const open = files.find(f => f.id === openId)
   const pickedIds = shown.filter(f => picked[f.id]).map(f => f.id)
   // Delete, and Restore in the deleted place (the same rule on the server), show only when every picked file may be changed (`canDelete` absent means yes).
+  // A request names 1 to 100 files: past that the bar's Delete and Restore wait for a smaller pick.
+  const overBatch = pickedIds.length > BATCH_MAX
   const mayChange = shown.every(f => !picked[f.id] || f.canDelete !== false)
   // The viewer steps through what the page shows: this tab, place and search, in this order.
   const at = open ? shown.indexOf(open) : -1
@@ -176,9 +179,9 @@ export function Library() {
     agent.deleteFiles(gone).then(() => showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
   // The client tells a refusal itself; the files come back into their own place at once.
-  const restore = (ids: string[]) => {
-    agent.restoreFiles(ids).then(() => showToast(`Restored ${plural(ids.length)}`, { icon: 'check_circle' }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
-  }
+  // Resolves whether it was taken, so a refused Restore leaves the pick as it was.
+  const restore = (ids: string[]): Promise<boolean> =>
+    agent.restoreFiles(ids).then(() => { showToast(`Restored ${plural(ids.length)}`, { icon: 'check_circle' }); return true }, (e: unknown) => { console.warn('Inhouse: the change was not saved.', e); return false })
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
   // search box (the list is gone when the last file or search match was deleted), else the page.
@@ -193,14 +196,17 @@ export function Library() {
     focusAfter.current = null
     // After the menu's own close, which would give focus back to its (now gone) button.
     setTimeout(() => {
-      const el = to ? document.querySelector<HTMLElement>(`[data-file-id="${CSS.escape(to)}"]`) : null
+      // The next file's own control: its Restore button in the deleted place (its row is no button there), else its row or card.
+      const el = to ? document.querySelector<HTMLElement>(`[${inDeleted ? 'data-restore-id' : 'data-file-id'}="${CSS.escape(to)}"]`) : null
       const box = document.querySelector<HTMLElement>('main input[aria-label="Search library"]')
       ;(el ?? list.current ?? box ?? document.querySelector<HTMLElement>('main'))?.focus()
     }, 0)
   })
-  const leaveList = (f: LibraryFile, then: (ids: string[]) => void) => {
-    const i = shown.indexOf(f)
-    focusAfter.current = (shown[i + 1] ?? shown[i - 1])?.id ?? ''
+  const leaveList = (f: LibraryFile, then: (ids: string[]) => unknown) => {
+    // In the deleted place only a file with a Restore button can take the focus.
+    const near = inDeleted ? shown.filter(x => x === f || x.canDelete !== false) : shown
+    const i = near.indexOf(f)
+    focusAfter.current = (near[i + 1] ?? near[i - 1])?.id ?? ''
     then([f.id])
   }
   const removeOne = (f: LibraryFile) => leaveList(f, remove)
@@ -209,7 +215,7 @@ export function Library() {
   // Each file's menu. None in Select mode, where a click picks.
   const menuFor = (f: LibraryFile) => selecting ? null : inDeleted ? (
     f.canDelete === false ? null : (
-      <Button variant="outline" size="sm" aria-label={`Restore ${f.name}`} className={cn('bg-card shadow-xs', RESTORE_W)} onClick={() => restoreOne(f)}>Restore</Button>
+      <Button variant="outline" size="sm" aria-label={`Restore ${f.name}`} data-restore-id={f.id} className={cn('bg-card shadow-xs', RESTORE_W)} onClick={() => restoreOne(f)}>Restore</Button>
     )
   ) : (
     <FileMenu file={f} phone={phone} onOpen={() => pushFile(f.id)} onDownload={() => download([f.id])}
@@ -358,13 +364,13 @@ export function Library() {
       </section>
 
       {selecting && (
-        <SelectionBar label="Selected files" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select files'} over={filesArea}>
+        <SelectionBar label="Selected files" status={pickStatus(pickedIds.length)} over={filesArea}>
           {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(shown.map(f => [f.id, true as const])))}>Select all</Button>}
           {inDeleted ? (
-            mayChange && <Button variant="inverse" disabled={!pickedIds.length} onClick={() => { restore(pickedIds); endSelect() }} className={cn(phone && TAP_ROW)}><Icon name="undo" size={17} />Restore</Button>
+            mayChange && <Button variant="inverse" disabled={!pickedIds.length || overBatch} onClick={() => { void restore(pickedIds).then(ok => { if (ok) endSelect() }) }} className={cn(phone && TAP_ROW)}><Icon name="undo" size={17} />Restore</Button>
           ) : <>
             <Button variant="inverse" disabled={!pickedIds.length} onClick={() => { download(pickedIds); endSelect() }} className={cn(phone && TAP_ROW)}><Icon name="download" size={17} />Download</Button>
-            {mayChange && <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={() => setConfirm(true)} className={cn(phone && TAP_ROW)}><Icon name="delete" size={17} />Delete</Button>}
+            {mayChange && <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length || overBatch} onClick={() => setConfirm(true)} className={cn(phone && TAP_ROW)}><Icon name="delete" size={17} />Delete</Button>}
           </>}
         </SelectionBar>
       )}

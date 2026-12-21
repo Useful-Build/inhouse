@@ -207,6 +207,12 @@ describe('trust, leak and scripts', () => {
     const acting = t.split('\n').at(-1)!
     expect(acting).toContain('(Help desk (`desk_*`); each write tool is on the `actions` server under its own name)')
     expect(acting).not.toContain('`support_*`')
+    // Only `desk` switched off: the switched-off line names it by its slug too, and `support` stays named as usable.
+    const off = (await turnSystemPrompt({ ...prod(['shopify:store']), off: new Set(['mcp:desk']) }, 't_same_name_off')).text
+    expect(off).toContain("Switched off for this message: Help desk (`desk_*`). The person can switch it back on in the tools menu; don't call it and don't say it isn't connected.")
+    expect(off).not.toContain('Switched off for this message: Help desk.')
+    expect(off).not.toMatch(/Switched off for this message: [^.]*`support_\*`/)
+    expect(off).toContain(`${LINE_HEAD}Help desk (tools named \`support_*\`).`)
   })
 
   it('the leak words never point at re-typing the data by hand (N49\'s known gap)', async () => {

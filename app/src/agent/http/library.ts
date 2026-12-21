@@ -44,6 +44,25 @@ export async function readLibrary(http: Transport, deleted = false): Promise<Lib
   return out
 }
 
+/**
+ * The live files and the deleted ones after a read of either side: a file both sides list is on the side with the newer
+ * revision (a tie goes live), so a read that arrives late, or that the other read hasn't caught up with, can't put a
+ * deleted file back in the list or a restored one back in the trash. The arrays are kept as they are when nothing moves.
+ */
+export function reconcileSides(files: LibraryFile[], gone: Record<string, LibraryFile>): { files: LibraryFile[]; gone: Record<string, LibraryFile> } {
+  const live = new Map(files.map(f => [f.id, f]))
+  const newerGone = new Set<string>()
+  const left = { ...gone }
+  for (const [id, g] of Object.entries(gone)) {
+    const l = live.get(id)
+    if (!l) continue
+    if (g.rev > l.rev) newerGone.add(id)
+    else delete left[id]
+  }
+  const moved = newerGone.size > 0 || Object.keys(left).length !== Object.keys(gone).length
+  return { files: newerGone.size > 0 ? files.filter(f => !newerGone.has(f.id)) : files, gone: moved ? left : gone }
+}
+
 /** Rows 65 and 66: delete or restore these files, each against the revision the client holds. */
 export const postLibraryWrite = (http: Transport, k: Contract, to: 'delete' | 'restore', items: { id: string; ifRev: number }[]): Promise<LibraryFiles> =>
   http.call({ method: 'POST', path: `/api/library/${to}`, schema: 'libraryFiles', json: k.BODIES.libraryWrite.parse({ items }) })

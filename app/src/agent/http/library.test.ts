@@ -264,3 +264,55 @@ describe('the deleted files', () => {
     expect(agent.listDeletedFiles()).toEqual([])
   })
 })
+
+describe('the live and the deleted lists agree by revision', () => {
+  const GONE = 'GET /api/library?limit=100&deleted=1'
+  const LIVE = 'GET /api/library?limit=100'
+  const text = (k: string, ms: number, rev: number) => file(k, ms, rev, { text: 'hello' })
+  test('a file the deleted read lists at a newer revision leaves All files at once', async () => {
+    const { agent } = await loaded({ ...reads({ library: [text('a', 5, 1)] }), [GONE]: { body: { items: [text('a', 5, 2)], nextCursor: null } } })
+    expect(agent.listFiles().map(f => f.id)).toEqual([F('a')])
+    await agent.loadDeletedFiles()
+    expect(agent.listFiles()).toEqual([])
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('a'), 2]])
+  })
+  test('an older live answer arriving after the deleted read leaves the file deleted', async () => {
+    let live = 0
+    const { agent } = await loaded({
+      ...reads(),
+      [LIVE]: () => ({ body: { items: ++live === 1 ? [] : [text('a', 5, 1)], nextCursor: null } }),
+      [GONE]: { body: { items: [text('a', 5, 2)], nextCursor: null } },
+    })
+    await agent.loadDeletedFiles()
+    await agent.retry('library')
+    expect(live).toBe(2)
+    expect(agent.listFiles()).toEqual([])
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('a'), 2]])
+  })
+  test('a restore newer than the deleted read wins in either order', async () => {
+    // The live read (rev 3) lands before the deleted read that still lists rev 2: the late deleted answer is ignored.
+    const first = await loaded({ ...reads({ library: [text('a', 5, 3)] }), [GONE]: { body: { items: [text('a', 5, 2)], nextCursor: null } } })
+    await first.agent.loadDeletedFiles()
+    expect(first.agent.listDeletedFiles()).toEqual([])
+    expect(first.agent.listFiles().map(f => [f.id, f.rev])).toEqual([[F('a'), 3]])
+    // The deleted read (rev 2) lands first, then the live read that shows the restore: the file leaves the deleted list.
+    let live = 0
+    const second = await loaded({
+      ...reads(),
+      [LIVE]: () => ({ body: { items: ++live === 1 ? [] : [text('a', 5, 3)], nextCursor: null } }),
+      [GONE]: { body: { items: [text('a', 5, 2)], nextCursor: null } },
+    })
+    await second.agent.loadDeletedFiles()
+    expect(second.agent.listDeletedFiles().map(f => f.id)).toEqual([F('a')])
+    await second.agent.retry('library')
+    expect(second.agent.listDeletedFiles()).toEqual([])
+    expect(second.agent.listFiles().map(f => [f.id, f.rev])).toEqual([[F('a'), 3]])
+  })
+  test('a live answer at the deleted revision or older drops nothing from either list that it should keep', async () => {
+    const { agent } = await loaded({ ...reads({ library: [text('b', 4, 1), text('a', 5, 1)] }), [GONE]: { body: { items: [text('c', 6, 2)], nextCursor: null } } })
+    const before = agent.listFiles()
+    await agent.loadDeletedFiles()
+    expect(agent.listFiles(), 'untouched when nothing moves').toBe(before)
+    expect(agent.listDeletedFiles().map(f => f.id)).toEqual([F('c')])
+  })
+})

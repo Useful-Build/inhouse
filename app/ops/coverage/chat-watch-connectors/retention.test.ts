@@ -135,6 +135,20 @@ describe('chats (failure 1)', () => {
     expect(await object(b.fileKey)).toBe(true)
     expect(await has('chat_files', 'id = ?', b.fileId)).toBe(1)
   })
+
+  it("a file deleted from the Library today still goes with its task once the task's own trash time is past, and stays with a task that isn't", async () => {
+    const now = nextClock()
+    const trashCut = now - DEFAULT_DAYS.trash * DAY
+    const expiring = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut - 1, marker: 'exp1', fileMarkedAtMs: now - DAY })
+    const staying = await addChat(db, bucket, { id: `c_${token()}`, owner: seeded.members.dana, lastAtMs: now - DAY, deletedAtMs: trashCut, marker: 'exp2', fileMarkedAtMs: now - DAY })
+    await retain(['chats', 'chat_messages', 'files/', 'sessions/'], now)
+    expect(await object(expiring.fileKey)).toBe(false)
+    expect(await has('chat_files', 'id = ?', expiring.fileId)).toBe(0)
+    expect(await has('library_marks', 'file_id = ?', expiring.fileId)).toBe(0)
+    expect(await object(staying.fileKey)).toBe(true)
+    expect(await has('chat_files', 'id = ?', staying.fileId)).toBe(1)
+    expect(await has('library_marks', 'file_id = ?', staying.fileId)).toBe(1)
+  })
 })
 
 describe('memories and the Library (failures 2 and 3)', () => {

@@ -34,7 +34,7 @@ test('Deleted files are in Recently deleted, can\'t be opened, and Restore bring
 
   await place(page, 'Recently deleted').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recently deleted')
-  await expect(page.getByText('Deleted files stay here for 30 days, then they\'re gone for good.')).toBeVisible()
+  await expect(page.getByText('Deleted files stay here up to 30 days. A task\'s files can go sooner if the task expires.')).toBeVisible()
   await expect(place(page, 'Recently deleted')).toHaveText(/Recently deleted\s*2$/)
   await expect(cards(page)).toHaveCount(2)
 
@@ -77,3 +77,30 @@ test('Select in Recently deleted offers Restore for several files together, and 
   await place(page, 'All files').click()
   for (const n of FILES) await expect(card(page, n)).toHaveCount(1)
 })
+
+for (const mode of ['Gallery', 'List'] as const) {
+  test(`${mode}: after Restore with Enter the focus moves to the next file's Restore, the previous one for the last file, then the search box`, async ({ page }) => {
+    await start(page)
+    await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: mode }).click()
+    const three = [...FILES, 'reorder-rule.json']
+    await deleteFiles(page, three)
+    await place(page, 'Recently deleted').click()
+    await expect(cards(page)).toHaveCount(3)
+    const restores = () => cards(page).getByRole('button', { name: /^Restore / })
+    const names = (await restores().evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? '')))
+    expect(names).toHaveLength(3)
+    const enter = async (label: string) => {
+      await page.getByRole('button', { name: label, exact: true }).focus()
+      await page.keyboard.press('Enter')
+    }
+    // The first of three: the next file's Restore.
+    await enter(names[0]!)
+    await expect(page.getByRole('button', { name: names[1]!, exact: true })).toBeFocused()
+    // The last of the two left: the one before it.
+    await enter(names[2]!)
+    await expect(page.getByRole('button', { name: names[1]!, exact: true })).toBeFocused()
+    // The only one left: the list is gone, so the search box.
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('searchbox', { name: 'Search library' })).toBeFocused()
+  })
+}

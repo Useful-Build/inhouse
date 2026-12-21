@@ -238,7 +238,8 @@ Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
   Expected: a person's question that hits its step or spend limit, or runs 25 minutes (or a typed long task in the
             demo), carries on by itself as a long job (up to 8 hours, within the job budget, `s:job_cap`), and so does the
             turn that picks the task up after their answer or an action's result (#1691), unless the job its question
-            or action was asked in ended on its budget or its 8 hours (that turn then stops at its limit, as outside a
+            or action was asked in ended on its budget or its 8 hours, also through further answers, actions and
+            check-backs that job's late resume led to (that turn then stops at its limit, as outside a
             job: no new budget or 8 hours; a task asked outside that job, and the person's own message, still become a
             job); time the job spends waiting on the person's answer
             doesn't count toward its 8 hours (the question's 7 days still bound it), and while it waits its deadline

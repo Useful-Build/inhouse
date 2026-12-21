@@ -12,7 +12,7 @@ import type { TodayAside } from '../../../shared/contract/today'
 import { readChats } from './chats'
 import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
-import { PLACES, readLibrary } from './library'
+import { PLACES, readLibrary, reconcileSides } from './library'
 import { readToday } from './today'
 import { readSkills } from './skills'
 import { readMemory } from './memory'
@@ -496,10 +496,9 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const files = await this.readLibrarySide(false)
       if (files === null) return
-      // A file this client holds as deleted that the server lists live was restored elsewhere: it isn't ours to undo now.
-      const live = new Set(files.map(f => f.id))
-      const gone = Object.fromEntries(Object.entries(this.s.gone).filter(([id]) => !live.has(id)))
-      this.patch({ files, gone, res: { ...this.s.res, library: { status: 'ready' } } })
+      // A file this client holds as deleted at a newer revision than the server lists it live was deleted after this read
+      // began its page; one at the same or an older revision was restored elsewhere and isn't ours to undo now.
+      this.patch({ ...reconcileSides(files, this.s.gone), res: { ...this.s.res, library: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the Library')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('library', { status: 'ready' })
