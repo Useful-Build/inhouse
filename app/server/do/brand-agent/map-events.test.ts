@@ -304,6 +304,26 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
       expect(live === null ? null : helperSummary(live), result).toBe(live)
     }
   })
+  it('takes the first whole sentence of a report that opens with a title and figures, not the report run together', () => {
+    const report = 'Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5)\n\n'
+      + '- Week before (Nov 30 to Dec 6): 1 refund, $27.96 (2,796 cents)\n'
+      + '- Last week (Dec 7 to Dec 13): 3 refunds, $64.10\n\n'
+      + 'Refunds rose by two. All three were for sizing.'
+    expect(helperSummary(report)).toBe('Refunds rose by two.')
+    expect(helperSummary('| Week | Refunds |\n|---|---|\n| Dec 7 | 3 |\n\nRefunds rose.')).toBe('Refunds rose.')
+  })
+  it("doesn't end a sentence at a decimal, an abbreviation or a full stop inside brackets", () => {
+    for (const one of [
+      'Refunds came to $27.96 last week.',
+      'Orders peak at 9 a.m. and again at 6 p.m. Tuesday.',
+      'The drop began Dec. 6 vs. Monday.',
+      'Sales fell (see the note. It is long) on Tuesday.',
+    ]) expect(helperSummary(`${one} Next sentence.`)).toBe(one)
+  })
+  it('cuts a long finding before a bracket it would otherwise cut through', () => {
+    const report = 'Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96 (2,796 cents) and nothing else'
+    expect(helperSummary(report)).toBe('Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96…')
+  })
   it('returns null for empty, whitespace-only or markdown-only text', () => {
     for (const empty of ['', '   \n\t', '```\ncode only\n```', '# ', '---']) expect(helperSummary(empty), JSON.stringify(empty)).toBeNull()
   })

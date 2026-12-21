@@ -261,9 +261,10 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first sentence of its report, inside the Agent SDK's hand-back frame and
-            never the frame or its tools-used tag, markdown stripped, known secrets
-            scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
+            server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
+            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
+            scrubbed; a title, list item or table row with no full stop isn't run into it, and a decimal, "a.m." or a
+            stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
@@ -305,7 +306,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
             reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
-            first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
             the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
