@@ -358,7 +358,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             within 2 seconds, `FRESH_MS`), one request not two, unless a change was heard since that read went out (a
             newer `action.updated`, Approvals changed); one store keeps each action's card (card-fold.ts), so the
             card and its fold never disagree; a question's settled read goes out with the open list only for
-            one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            one last read settled (one in the open list is never read by its id); an approval answered with the keyboard keeps the focus on its title and stays in the thread until the keyboard leaves it, then folds; one answered with the mouse (or any other card) that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
@@ -378,7 +378,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
-            hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
+            hold: each leaves live; answered with the keyboard, the ring on the card's title in both themes, and the card there until Tab; a question answered from the composer never shows in the thread; the row holds each,
             the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
             composer or on Approvals folds into its turn's steps)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
@@ -1655,7 +1655,8 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             tool's logo and name, the kicker in its state's colour, when it was asked on the server's clock, Open), a title
             that never changes after an answer (struck through on a No or a take back), a hairline `[data-card-line]` that
             fills while the card goes out and completes once it's done, the outcome in its own line `[data-card-outcome]`
-            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
+            (`aria-live`; a card that's gone says "This isn't there any more." there), the title taking the focus after an
+            answer with the app's focus ring when the keyboard gave it (`:focus-visible`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
             done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
             (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
             card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its

@@ -99,10 +99,9 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     if (hub === undefined) return undefined
     try {
       const requestId = await hashId('tdp_', turnId)
-      const once = async () => plainAnswer(await hub.tools.listTools({ kind: 'server', job: 'today', requestId }))
-      // A short list is read once more, and one still short leaves out the connection it is short of, as the end does.
-      const first = await once()
-      const tools = first.ok && first.partial === true ? await once() : first
+      // One read, unlike the end: a hanging connection costs the hub's whole list deadline each time and Today waits on
+      // it. A short list leaves that connection out here, and the page's next read while the check runs asks again.
+      const tools = plainAnswer(await hub.tools.listTools({ kind: 'server', job: 'today', requestId }))
       const listed = tools.ok ? checkTools(tools.value) : []
       if (!tools.ok && tools.error.code !== 'not_configured') {
         console.error({ event: 'today_progress_hub_failed', code: tools.error.code })

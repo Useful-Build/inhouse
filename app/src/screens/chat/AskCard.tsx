@@ -676,7 +676,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
         )}
       </div>
       <h3 id={titleId} ref={headingRef} tabIndex={-1}
-        className={cn('m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere outline-none',
+        className={cn('m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance wrap-anywhere rounded-xs',
           (gone || card.state === 'withdrawn' || card.state === 'expired') && 'text-foreground-3')}>
         <span data-card-strike>{title}</span>
       </h3>
@@ -737,11 +737,14 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       )}
       {risk && <p className="m-0 mt-2.5 text-approval-meta font-medium text-warning-text" data-card-risk>{risk}</p>}
       {waitingLapse && <p className="m-0 mt-2.5 text-sm leading-normal text-warning-text">{card.lapsed}</p>}
-      {gone && <p className="m-0 mt-2 text-approval-row text-foreground-3">{GONE_TEXT}</p>}
       {/* Animated word by word, the words still read as one sentence: inline spans with their spaces, in one live line. */}
-      <p aria-live="polite" className={cn('m-0 grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
-        <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going' && !arriving} past={phase !== 'going'} />
-        <Words text={phase === 'going' ? null : outcome} on={!arriving} />
+      <p aria-live="polite" className={cn('m-0', gone ? 'mt-2 text-approval-row text-foreground-3' : 'grid text-base font-medium text-foreground', (outcome || leaving) && 'mt-3')} data-card-outcome>
+        {gone ? GONE_TEXT : (
+          <>
+            <Words text={phase === 'going' ? outcome : leaving} on={phase === 'going' && !arriving} past={phase !== 'going'} />
+            <Words text={phase === 'going' ? null : outcome} on={!arriving} />
+          </>
+        )}
       </p>
       {leftOver > 0 && card.state !== 'waiting' && <p className="m-0 mt-2 text-sm leading-normal text-foreground-3" data-left-over>{`${moreArrivedText(leftOver)} They're in Approvals.`}</p>}
       {/* Read again and failed: said where its answers were, with Try again (they'd act on a card it couldn't check). */}
