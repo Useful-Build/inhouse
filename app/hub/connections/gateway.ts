@@ -248,8 +248,8 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
  * can't tell a silent gap from "gone" and would tombstone it. On the sync's read only (`tool_connections.sync`: beside a
  * turn's start and on the sweep, never in a turn's way), one waiting for review or holding a `changed` or an `added` tool
- * is first asked to list again, which its object does only when a list would change that tool (recover.ts), and read
- * after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
+ * (in use, not hidden) is first asked to list again, which its object does only when a list would change that tool
+ * (recover.ts), and read after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
  * included, takes the summary as it is, so a slow server never holds a turn up.
  *
  * `options.only`: one connection, for a route that just changed it. Its summary is asked beside the index rather than
@@ -266,7 +266,7 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
   const read = async (accountId: string, asked: Promise<HubResult<ConnectionSummary>>): Promise<ConnectionListEntry | null> => {
     try {
       const s = await asked
-      if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed' || t.added === true))) {
+      if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed' || (t.added === true && t.hidden === null)))) {
         const again = await recoveredSummary(deps.object(accountId), accountId, s.value.owner)
         if (again !== null) return again
       }

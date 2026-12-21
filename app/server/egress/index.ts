@@ -259,11 +259,12 @@ async function capturedHub(res: Response, copy: Request, grant: RunGrant, d: Egr
  * A call to a tool that is no write now, run as the read it became: its permission was set to Always allow after the turn
  * listed its tools, and the CLI can't call it under its new name before the next turn. It is the `/hub/` call the agent
  * would make then, whole: the hub lists it as a read now or it doesn't run, and every check of that route holds. Null
- * when it is no read either, so the actions route's own answer stands.
+ * when it is no read either, or the hub's route won't take the message (its body cap is smaller), so the actions route's
+ * own answer stands.
  */
 async function movedRead(request: Request, grant: RunGrant, hub: HubRouteDeps): Promise<Response | null> {
   const res = await handleHub(withoutToken(new Request(new URL(HUB_PATH, request.url), request)), grant, hub)
-  return hubUnlisted(res) ? null : res
+  return res.status !== 200 || hubUnlisted(res) ? null : res
 }
 
 async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions): Promise<Response> {

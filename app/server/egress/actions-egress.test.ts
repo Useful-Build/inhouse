@@ -63,7 +63,7 @@ describe('/actions/ through the egress', () => {
   describe('a call to a tool whose permission changed after the turn listed it', () => {
     const CALL = { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'notes_notes_search', arguments: { query: 'fern' } } }
     const LISTED: ToolInfo = { name: 'notes_notes_search', connector: 'mcp:notes', description: 'Search.', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' }
-    async function moved(listed: ToolInfo[], partial = false, notListed?: ToolNotListed) {
+    async function moved(listed: ToolInfo[], partial = false, notListed?: ToolNotListed, params: { name: string; arguments: Record<string, unknown> } = CALL.params) {
       const s = await setup()
       s.h.rpc.writeToolsAnswer = []
       s.h.rpc.writeToolsPartial = partial
@@ -76,7 +76,7 @@ describe('/actions/ through the egress', () => {
       const captured: unknown[] = []
       await copiedConnection(env.DB, 'mcp:notes')
       try {
-        const res = await handleEgress(egressRequest('/actions/', { body: CALL, headers: json }), { ...s.deps, hub: { ...hubRouteDeps(hub, () => {}, guard), turnCache: new HubTurnCache() } }, { captureTaint: async (_b, source) => { captured.push(source) } })
+        const res = await handleEgress(egressRequest('/actions/', { body: { ...CALL, params }, headers: json }), { ...s.deps, hub: { ...hubRouteDeps(hub, () => {}, guard), turnCache: new HubTurnCache() } }, { captureTaint: async (_b, source) => { captured.push(source) } })
         return { body: (await res.json()) as { id: number; result: { content: { text: string }[]; isError?: boolean } }, calls, captured, rpc: s.h.rpc }
       } finally {
         await copiedConnection(env.DB, null)
@@ -97,6 +97,16 @@ describe('/actions/ through the egress', () => {
       expect(r.calls).toEqual([])
       expect(r.body.result).toMatchObject({ isError: true, content: [{ type: 'text', text: ACTION_WORDS.unknownTool }] })
       expect(r.captured).toEqual([{ route: 'mcp' }])
+    })
+
+    it.each([
+      ['an empty name', { name: '', arguments: {} }],
+      ['a name longer than any tool\'s', { name: 'a'.repeat(201), arguments: {} }],
+      ['a message past the read route\'s own size', { name: 'notes_notes_search', arguments: { query: 'x'.repeat(65 * 1024) } }],
+    ])('%s is refused in the action\'s own words, not the read route\'s', async (_what, params) => {
+      const r = await moved([LISTED], false, undefined, params)
+      expect(r.calls).toEqual([])
+      expect(r.body.result).toMatchObject({ isError: true, content: [{ type: 'text', text: ACTION_WORDS.unknownTool }] })
     })
 
     it('one the hub says is an action keeps the action\'s own words, never "call the action", which this call was', async () => {

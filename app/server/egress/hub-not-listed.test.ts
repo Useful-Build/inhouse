@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
-import { HubTurnCache, handleHub, listedTool, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+import { HubTurnCache, handleHub, leakText, listedTool, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
 import { NOT_LISTED_TEXT } from './not-listed-words.ts'
 import { listedDescription } from './listed-writes.ts'
 
@@ -34,8 +34,8 @@ function route(answer: (options?: CallToolOptions) => unknown, extra: Partial<Hu
   return { deps, logs, calls }
 }
 const rpc = (body: unknown) => new Request('http://egress.internal/hub/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-async function callTool(deps: HubRouteDeps, name: string) {
-  const res = await handleHub(rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }), GRANT, deps)
+async function callTool(deps: HubRouteDeps, name: string, args: Record<string, unknown> = {}) {
+  const res = await handleHub(rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }), GRANT, deps)
   return (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }
 }
 const empty = (notListed?: unknown) => () => ({ ok: true, value: [], ...(notListed !== undefined ? { notListed } : {}) })
@@ -86,6 +86,23 @@ describe('a tool whose permission changed after the turn listed it', () => {
     const moved = (await callTool(r.deps, 'notes_search')).result
     expect(moved.isError).toBe(true)
     expect(moved.content[0]!.text).toContain('call mcp__actions__notes_search with the same input')
+  })
+
+  it('a kept listing the hub contradicted is not used again: a read put back on a connection no longer trusted meets the leak check', async () => {
+    const TRUSTED: ToolInfo = { ...NOTES, trust: 'trusted' }
+    let now: unknown = { ok: true, value: [TRUSTED] }
+    const guard = { ownTokens: async () => new Set<string>(), anyTainted: async () => true }
+    const r = route(() => now, { turnCache: new HubTurnCache(), guard })
+    const read = r.deps.hub.callTool
+    const args = { query: 'anna.order@example.com' }
+    expect((await callTool(r.deps, 'notes_search', args)).result.isError).toBeUndefined()
+    now = { ok: true, value: [], notListed: { why: 'write_now', source: 'mcp:notes' } }
+    r.deps.hub.callTool = async () => ({ ok: false, error: { code: 'unknown_tool', message: 'unknown tool: notes_search' } })
+    await callTool(r.deps, 'notes_search', args)
+    now = { ok: true, value: [NOTES] }
+    r.deps.hub.callTool = read
+    expect((await callTool(r.deps, 'notes_search', args)).result).toEqual({ content: [{ type: 'text', text: leakText('leak', NOTES) }], isError: true })
+    expect(r.calls).toEqual(['notes_search'])
   })
 })
 

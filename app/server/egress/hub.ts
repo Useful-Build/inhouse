@@ -197,6 +197,11 @@ export class HubTurnCache {
     }
   }
 
+  /** Forgets a value the hub has since contradicted, so the next call reads it again. */
+  drop(key: string): void {
+    this.#entries.delete(key)
+  }
+
   /**
    * A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX` reads and
    * `CONNECT_READS_MAX_BYTES` in all. It replaces the key's earlier read; one over `CONNECT_READ_MAX_BYTES` is not kept.
@@ -640,7 +645,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // A name no tool can have (the hub's names are 1 to 200 characters) is not listed, never asked of the hub: its
       // `name` option would be refused as invalid and read here as a list that couldn't be read.
       if (name.length === 0 || name.length > TOOL_NAME_MAX) {
-        return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        unlisted.add(refused)
+        return refused
       }
       // The read-list check, on every call: a tool runs only when the hub's read list, read now, names it. The
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
@@ -735,8 +742,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (!parsed.data.ok) {
         const error = parsed.data.error
         if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
-        // A listing the turn kept, for a tool the connection no longer runs as a read: the hub says why.
+        // A listing the turn kept, for a tool the connection no longer runs as a read: the hub says why. The kept one is
+        // forgotten first, so no later call rests on it: the read may come back with its connection no longer trusted.
         if (error.code === 'unknown_tool' && kept !== undefined && trust !== 'own') {
+          cache?.drop(entryKey)
           const again = await listedNow()
           if ('refused' in again) return again.refused
         }
