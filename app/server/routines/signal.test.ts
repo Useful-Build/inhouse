@@ -25,22 +25,24 @@ beforeEach(async () => {
 
 describe('routinesSignal (test 12)', () => {
   it.each([
-    ['no call', 'klaviyo', 'not_read', false, false],
-    ['read Shopify but skipped Klaviyo', 'klaviyo', 'not_read', true, true],
-    ['Shopify returned 503', 'shopify', 'not_read', true, true],
-    ['paused only', 'klaviyo', 'paused', false, true],
-    ['expired login', 'klaviyo', 'login_expired', false, true],
-    ['unavailable', 'klaviyo', 'unavailable', false, true],
+    ['no call', 'klaviyo', 'not_read', null, false],
+    ['read Shopify but skipped Klaviyo', 'klaviyo', 'not_read', 'orders_search', true],
+    ['Shopify returned 503', 'shopify', 'not_read', 'orders_search', true],
+    ['paused only', 'klaviyo', 'paused', null, true],
+    ['expired login', 'klaviyo', 'login_expired', null, true],
+    ['unavailable', 'klaviyo', 'unavailable', null, true],
+    // A script names no app it read: a run that only scripted tried none.
+    ['only a script', 'shopify', 'not_read', 'code_run', false],
   ] as const)('incomplete with %s', async (_, tool, reason, called, ok) => {
     const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: SIX }))
     const slot = await insertSlot({
       routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: SIX - MIN, turn_id: crypto.randomUUID(),
       failure: 'incomplete', skipped_tools_json: JSON.stringify([{ tool, reason }]),
     })
-    if (called) {
+    if (called !== null) {
       await db.prepare(`INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms)
-        VALUES (?, 0, ?, 'm_system', 'PreToolUse', 'mcp__apps__orders_search', 'allow', 1, 'x', ?)`)
-        .bind(slot.turn_id, slot.chat_id, SIX).run()
+        VALUES (?, 0, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)`)
+        .bind(slot.turn_id, slot.chat_id, `mcp__apps__${called}`, SIX).run()
     }
     expect(await routinesSignal(db, SIX)).toEqual(ok ? { ok } : { ok, detail: '1 last run failed' })
   })

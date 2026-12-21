@@ -627,6 +627,36 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect(await rung()).toEqual(['admins'])
   })
 
+  // Code mode's tools, as the hub lists them: under the store's connector, and without the store while a trusted
+  // connection has a read tool.
+  const SCRIPTS = [hubTool('code_run', 'shopify'), hubTool('code_describe', 'shopify')]
+
+  it("a script call isn't a read of the store: a store-only run whose only call was code_run is incomplete and rings every Admin", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['code_run'])
+    await end(s, result([LATE]), hubWith([ORDERS, ...SCRIPTS]), listing([]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', skipped_tools_json: '[{"tool":"shopify","reason":"not_read"}]' })
+    expect(await rung()).toEqual(['admins'])
+    expect(posts).toHaveLength(1)
+  })
+
+  it('with the store and Klaviyo connected, a run that only scripted rings every Admin, the script tools listed', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['code_describe', 'code_run'])
+    await end(s, result([LATE]), hubWith([ORDERS, FLOWS, ...SCRIPTS]), listing([KLAVIYO]))
+    expect((await slotRow(s.key))?.failure).toBe('incomplete')
+    expect(await rung()).toEqual(['admins'])
+  })
+
+  it("code mode listed without the store isn't the store: a Stripe-only read stays complete, with no store gap and no figures", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['payments_list_disputes'])
+    await end(s, result([DISPUTE]), hubWith([DISPUTES, ...SCRIPTS]), listing([STRIPE]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[]', result_text: 'found 1 thing; checked Stripe' })
+    expect(figuresTasks()).toEqual([])
+    // Nor does the running check list the store's sources for it.
+    await addSlot(at('2026-06-01T14:50:00Z'), ['payments_list_disputes'])
+    const progress = (await read(todayStore({ db, hub: { tools: hubWith([DISPUTES, ...SCRIPTS]), connections: listing([STRIPE]) } as never }))).progress
+    expect(progress?.sources.map(p => p.tool)).toEqual(['stripe'])
+  })
+
   it('a short list read again in full counts the tool as read', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'email_get_flows'])
     const hub = hubAnswering({ value: [ORDERS], partial: true }, { value: [ORDERS, FLOWS] })

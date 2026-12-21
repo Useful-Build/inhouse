@@ -3,7 +3,7 @@
 // is failing when a failure under 24 hours old is its latest finished run, or it has 2 or more such failures: one
 // failure a later run already recovered from stays green.
 // A vendor outage can leave every tool unread even after allowed calls. Only flag an incomplete check when
-// it skipped a readable tool and never tried any app. Paused or expired connections alone stay green.
+// it skipped a readable tool and never tried any app (a script names no app it read). Paused or expired connections alone stay green.
 // No rule reads `started` slots: one may wait on a question for days (section 6b).
 import type { Signal, SignalResult } from '../ops/signals/types.ts'
 import { BACKSTOP_MS } from './limits.ts'
@@ -16,7 +16,7 @@ const endedFailure = `(s.failure IS NOT NULL AND s.failure <> 'not_connected' AN
   s.failure <> 'incomplete' OR (
     EXISTS (SELECT 1 FROM json_each(s.skipped_tools_json) WHERE json_extract(value, '$.reason') = 'not_read')
     AND NOT EXISTS (SELECT 1 FROM tool_calls t WHERE t.turn_id = s.turn_id
-      AND t.decision = 'allow' AND t.tool GLOB 'mcp__apps__*')
+      AND t.decision = 'allow' AND t.tool GLOB 'mcp__apps__*' AND t.tool NOT IN ('mcp__apps__code_run', 'mcp__apps__code_describe'))
   )
 ))`
 

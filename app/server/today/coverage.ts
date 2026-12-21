@@ -17,6 +17,16 @@ const isCheckTool = (t: string | null): t is CheckTool => t !== null && (CHECK_T
 const APPS = 'mcp__apps__'
 
 /**
+ * Code mode's tools (hub/codemode/route.ts). The hub lists them under the store's connector, and without the store too
+ * while a trusted connection has a read tool, but a call to one names no tool it read: the check reads neither as the
+ * store, nor as the store being connected.
+ */
+const SCRIPT_TOOLS: ReadonlySet<string> = new Set(['code_run', 'code_describe'])
+
+/** The hub's tools the check reads by name: every tool but code mode's. */
+export const checkTools = <T extends Pick<ToolInfo, 'name'>>(tools: readonly T[]): T[] => tools.filter(t => !SCRIPT_TOOLS.has(t.name))
+
+/**
  * Each hub tool the check may read, by its name on the `apps` server, to the check tool it belongs to: a built-in
  * connector's by its id (`shopify`), a connection's by the vendor logo its verified address earns. A tool of a
  * connection with no such logo, or of one not in `connections`, belongs to none.

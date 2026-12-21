@@ -30,7 +30,8 @@ Routines: the list (Wave 4)
             "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
-            as `not_read` and made no allowed app call. A vendor outage after a call stays green.
+            as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
+            no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts

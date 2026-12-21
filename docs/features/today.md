@@ -398,7 +398,10 @@ Today: more tools than the store (product contract)
             test adds its data and finds all 23 kinds). A result whose every text sits at its wire limit in a 3-byte
             script is over the 64 KiB cap and saves nothing; real cards are about a third of that (#2193); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
             sources); a script's reads count for no tool by name, so a check whose turn read a tool only through
-            `code_run` (its prompt says never to) is incomplete for that tool
+            `code_run` (its prompt says never to) is incomplete for that tool, the store included: the check leaves
+            code mode's tools out of the hub's list it reads (the hub lists them under the store's connector, and
+            without the store while a trusted connection has a read tool), so they never count as the store read or
+            connected, and a run that only scripted alerts
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`

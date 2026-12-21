@@ -19,7 +19,7 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../rou
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
-import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { KIND_TOOLS, checkTools, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import type { FiguresRepick } from './figures-task.ts'
@@ -78,7 +78,7 @@ async function hubTools(ctx: ResultContext, slot: EndSlot): Promise<{ tools: Pic
   const once = async () => {
     // Copied and released at once (shared/rpc-answer.ts), a backstop: this runs inside BrandAgent (routine-end).
     const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId }))
-    if (tools.ok) return { tools: tools.value, partial: tools.partial === true }
+    if (tools.ok) return { tools: checkTools(tools.value), partial: tools.partial === true }
     if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
     return { tools: [], partial: false }
   }
