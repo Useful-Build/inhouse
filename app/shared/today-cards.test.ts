@@ -9,7 +9,8 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
 import { ProblemSchema } from './contract/problem.ts'
-import { bandOf, citedFound, dueOf, factsOf, foundView, headlineOf, sourceRef } from './today-cards.ts'
+import { bandOf, citedFound, dueOf, factsOf, foundView, sourceRef } from './today-cards.ts'
+import { headlineOf } from './today-headline.ts'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-14T15:00:00Z')

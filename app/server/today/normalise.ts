@@ -7,7 +7,7 @@ import type { MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from
 import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
-import { headlineNumber } from '../../shared/today-cards.ts'
+import { headlineNumber } from '../../shared/today-headline.ts'
 
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */

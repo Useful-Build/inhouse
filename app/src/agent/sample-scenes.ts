@@ -8,7 +8,8 @@ import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/cont
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
-import { bandOf, headlineNumber, headlineOf, SKIP } from '../../shared/today-cards'
+import { bandOf, SKIP } from '../../shared/today-cards'
+import { headlineNumber, headlineOf } from '../../shared/today-headline'
 import { moneyOf } from '../lib/format'
 import { CHECK_RUN, sampleAt } from './data'
 
