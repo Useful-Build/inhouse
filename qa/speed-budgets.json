@@ -3,7 +3,7 @@
     "new-chat": { "samples": 3, "first_words_ms": { "median": 2850, "worst": 4000 }, "to_model_ms": { "median": 1300, "worst": 2000 } },
     "follow-up": { "samples": 6, "first_words_ms": { "median": 2450, "worst": 4100 }, "to_model_ms": { "median": 350, "worst": 500 } },
     "tool-follow-up": { "samples": 3, "first_words_ms": { "median": 5200, "worst": 7400 }, "to_model_ms": { "median": 450, "worst": 900 }, "tool_ms": { "median": 600, "worst": 1300 } },
-    "tool-new-chat": { "samples": 2, "first_words_ms": { "median": 6400, "worst": 8500 }, "to_model_ms": { "median": 1300, "worst": 2000 }, "tool_ms": { "median": 600, "worst": 1300 } },
+    "tool-new-chat": { "samples": 6, "first_words_ms": { "median": 6400, "worst": 8500 }, "to_model_ms": { "median": 1300, "worst": 2000 }, "tool_ms": { "median": 600, "worst": 1300 } },
     "idle-resume": { "samples": 1, "optional": true, "first_words_ms": { "median": 3100, "worst": 3700 }, "to_model_ms": { "median": 1400, "worst": 2000 } }
   }
 }

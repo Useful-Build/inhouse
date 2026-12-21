@@ -1,5 +1,5 @@
 // The speed bench: a new task whose first send reads from a connected tool (Shopify, read only). A read must raise
-// no approval card; any card is answered No at the end. One new task per run (speed-tool.js@1, @2).
+// no approval card; any card is answered No at the end. One new task per run (speed-tool.js@1 to @6).
 // qa-interval: 1000
 // qa-include: lib/speed-probe.js
 // A 35 s wait first: the session started ahead of a new task counts one task opened per person every 30 s.
