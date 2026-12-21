@@ -93,6 +93,20 @@
     ],
     "askedAt": "-2d 09:05"
   },
+  "spend": {
+    "id": "ac_demoSpendImage00000000",
+    "connection": { "accountId": "mcp:higgsfield", "label": "Higgsfield" },
+    "tool": "generate_image",
+    "lines": ["params.ref: \"quote:demoMugQuote000000001\""],
+    "makes": "image",
+    "what": "A plain red ceramic mug on a white table",
+    "model": "Z Image, 1:1",
+    "count": 1,
+    "credits": 0.15,
+    "balance": 1.73,
+    "after": 1.58,
+    "askedAt": "0d 07:52"
+  },
   "tools": {
     "shopify": { "accountId": "shopify:northline-outdoor", "label": "Shopify" },
     "slack": { "accountId": "slack:northline", "label": "Slack" }

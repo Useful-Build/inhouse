@@ -110,7 +110,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(stock.locator('[data-lead-line]')).toHaveText('I flag it at 7 days.')
     await expect(stock.locator('[data-gauge]')).toHaveText('9 days, at 7')
     await look.getByRole('button').first().click()
-    await expect(field(page)).toHaveValue('Which products will sell out in the next 14 days?')
+    await expect(field(page)).toHaveValue('Which paid orders have waited longest to ship?')
   })
 
   test(`${theme}: All handled: the tallies, a row per card with Undo, and how many come back tomorrow`, async ({ fx, page }) => {
@@ -214,7 +214,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
     // ShipBob and Gorgias still read and have questions, so what still works lists beside the card.
-    await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 4 more')
+    await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 5 more')
     await expect(page.locator('[data-keep]')).toHaveCount(1)
     await shot(page, `${theme}-scene-paused`)
 

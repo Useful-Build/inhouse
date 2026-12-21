@@ -43,7 +43,7 @@ export function toolsAnswerOf(t: ConnectionTools, brief = false): ConnectionTool
     tools: t.tools.map(x => ({
       name: x.name, hubName: x.hubName, title: x.title, description: x.description, ...(brief ? {} : { inputSchema: x.inputSchema }), defHash: x.defHash,
       mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint, class: x.class, start: x.start,
-      rejectedWhy: x.rejectedWhy, added: x.added,
+      rejectedWhy: x.rejectedWhy, added: x.added, ...(x.spends === true ? { spends: true as const } : {}),
     })),
     notStored: t.notStored,
     ...(t.stale !== undefined ? { stale: t.stale } : {}),

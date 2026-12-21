@@ -10,6 +10,7 @@ import type { ConnectionWriteTools, HubWriteTools } from '../write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
@@ -179,6 +180,20 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('cardFacts')
     this.cardFactsAsked.push(req)
     return this.cardFactsAnswer
+  }
+  /** The quotes kept, by turn (`keepQuote`); `takeQuote` finds one from the same turn only, marked used as the object does. */
+  quotes = new Map<string, KeptQuote[]>()
+  async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
+    this.log('keepQuote', turnId, quote)
+    this.quotes.set(turnId, [...(this.quotes.get(turnId) ?? []), { ...quote, atMs: this.now() }])
+  }
+  async takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null> {
+    this.log('takeQuote', turnId, key)
+    const found = this.quotes.get(turnId)?.find(q => q.accountId === key.accountId && q.tool === key.tool && q.ref === key.ref)
+    if (!found) return null
+    const before = { ...found }
+    found.used = true
+    return before
   }
   hubAccountsAnswer: HubAccountFacts[] = []
   async hubAccounts(): Promise<HubAccountFacts[]> {

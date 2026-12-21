@@ -35,6 +35,7 @@ import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { connectionRevs } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
+import { callSpends, CONSENT_KEYS } from '../../shared/spend.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
@@ -277,7 +278,7 @@ export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connections
 export interface ActionsRouteDeps {
   db: D1Database
   /** BrandAgent: admission, the asks, the send's task, and the hub's word on the accounts (the egress holds no hub binding but ReadGateway). */
-  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools'>
+  rpc: Pick<BrandAgentRpc, 'admitAction' | 'askNoted' | 'beginAskWait' | 'endAskWait' | 'askTurnLive' | 'actionChanged' | 'poke' | 'hubAccounts' | 'cardFacts' | 'writeTools' | 'takeQuote'>
   /**
    * The leak guard's store (egress/taint.ts `taintStore`). Left out, a write toward an untrusted
    * connection can't be checked, so it is refused (`leak_unchecked`).
@@ -420,11 +421,8 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' && !callSpends(t, args) ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
 }
-
-/** The names a vendor's write tool gives its "the person agreed" switch: called without it, the tool only previews. */
-const CONSENT_KEYS = ['confirm', 'confirmed'] as const
 
 /**
  * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called
@@ -584,7 +582,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     // A connected tool's write resolves from the hub's list this call read.
     facts: outboxFacts({
       db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
-      ...(connected ? { connections: async () => connected.connections } : {}),
+      ...(connected ? { connections: async () => connected.connections, takeQuote: (turnId, key) => d.rpc.takeQuote(turnId, key) } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })

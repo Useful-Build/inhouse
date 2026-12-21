@@ -5,7 +5,7 @@ import type { ConnectionTools, HubResult } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { ServerToolNameSchema } from '../index/schemas'
 import { hiddenTools, loadManifests } from '../connectors/mcp/manifests/index'
-import { manifestOf, shownOf } from './defaults'
+import { manifestOf, shownOf, spendsAsk } from './defaults'
 import type { ObjectOpContext } from './hooks'
 import { failureOf, listingOfHubError } from './listing'
 import { refreshIfStale, shouldRefreshForRead, toolsOf } from './snapshot'
@@ -33,6 +33,6 @@ export async function snapshotToolsOp(ctx: ObjectOpContext, raw: unknown = {}): 
   // A refused sign-in (`connect_refused`, or `client_fault` kept on one with no login) is no list failure: no tools yet.
   if (r.list === null && r.lastError !== null && r.lastError.code !== 'connect_refused' && !(r.token === null && r.lastError.code === 'client_fault')) return failureOf(listingOfHubError(hubError(r.lastError.code)))
   const manifest = manifestOf(r, manifests)
-  const all = toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest)
+  const all = toolsOf(spendsAsk(shownOf(r, hiddenTools(manifest, policies)), manifest), manifest)
   return ok({ ...all, ...(tool !== undefined ? { tools: all.tools.filter(t => t.name === tool) } : {}), ...(stored ? { stale: asStored && shouldRefreshForRead(r, ctx.now()) } : {}) })
 }

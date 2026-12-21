@@ -21,7 +21,7 @@ import { notStoredText } from '../connect/words'
 import { Button, Icon } from '../../../ui'
 import { Confirm, SearchBox } from '../../../ui/fields'
 import { Marked, ToolDescription } from '../ToolDescription'
-import { GROUP_TITLE, LEVELS, SHOWN, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
+import { GROUP_TITLE, LEVELS, SHOWN, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -44,8 +44,10 @@ function LevelText({ level }: { level: GroupLevel }) {
  * The level's menu: the three levels, Needs approval with its line, a check by the one that holds. A group's trigger
  * may show Mixed; the menu never offers it.
  */
-function LevelMenu({ value, label, disabled, onPick, scope, className }: {
+function LevelMenu({ value, label, disabled, onPick, scope, className, spending = 'none' }: {
   value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void; className?: string
+  /** Which of the tools it sets spend credits: `all` offers no Always allow and says why, `some` says those keep asking. */
+  spending?: 'none' | 'some' | 'all'
   /** While a search is on, a group's menu: what the trigger says it sets ("For 5 matches") and the line atop the menu. */
   scope?: { label: string; note: string }
 }) {
@@ -61,8 +63,8 @@ function LevelMenu({ value, label, disabled, onPick, scope, className }: {
         {scope !== undefined && <DropdownMenuLabel data-search-note className="text-sm font-normal text-pretty text-muted-foreground">{scope.note}</DropdownMenuLabel>}
         {/* Mixed checks none of them. The item's own dot is hidden: the level's icon leads and the check follows (Composer's model menu). */}
         <DropdownMenuRadioGroup value={value} onValueChange={v => { const l = LEVELS.find(x => x.level === v); if (l && v !== value) onPick(l.level) }}>
-        {LEVELS.map(l => (
-          <DropdownMenuRadioItem key={l.level} value={l.level} className={cn(OWN_MARK, 'items-start text-base text-foreground')}>
+        {LEVELS.map(l => ({ ...l, off: l.level === 'allow' && spending === 'all', hint: l.level !== 'allow' || spending === 'none' ? l.hint : spending === 'all' ? SPENDS_NOTE : SPENDS_GROUP_NOTE })).map(l => (
+          <DropdownMenuRadioItem key={l.level} value={l.level} disabled={l.off} className={cn(OWN_MARK, 'items-start text-base text-foreground')}>
             <Icon name={l.icon} size={18} className="mt-0.5 flex-none" />
             <span className="min-w-0 flex-1">
               <span className="block">{l.label}</span>
@@ -138,6 +140,7 @@ const Row = memo(function Row({ row, first, admin, busy, flush, lazy, words, onP
         <div className="w-1/4 min-w-36 flex-none pt-1">
           <div className="line-clamp-2 text-base font-strong wrap-anywhere">{words.length > 0 ? <Marked text={row.title} words={words} /> : row.title}</div>
           {row.destructive && <div data-destructive className="text-sm text-warning-text">This tool can delete things.</div>}
+          {spends(row) && <div data-spends className="text-sm text-pretty text-muted-foreground">{SPENDS_NOTE}</div>}
         </div>
         <div data-permission-text className={cn(DESC, 'min-w-0 flex-1 pt-1.5')}>
           <ToolDescription text={row.text} of={row.title} mark={words} />
@@ -151,7 +154,7 @@ const Row = memo(function Row({ row, first, admin, busy, flush, lazy, words, onP
             </span>
           )
           : admin && row.settable
-            ? <LevelMenu value={row.level!} label={`Permission for ${row.title}`} disabled={busy} onPick={l => onPick(row, l)} />
+            ? <LevelMenu value={row.level!} label={`Permission for ${row.title}`} disabled={busy} onPick={l => onPick(row, l)} spending={spends(row) ? 'all' : 'none'} />
             : <span data-level={row.level!} className="flex h-8 flex-none items-center gap-1.5 px-2 text-sm"><LevelText level={row.level!} /></span>}
         <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={`${open ? 'Hide' : 'Show'} what the agent reads for ${row.title}`}
           onClick={() => setOpen(o => !o)} className="flex size-8 flex-none cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
@@ -200,7 +203,7 @@ export function PermissionGroup({ kind, rows, total = rows.length, words = NO_WO
       <div className={cn('flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 pr-2', flush ? 'pt-3 pb-1 pl-4.5' : 'mb-2')}>
         <Heading id={id} className="min-w-0 flex-1 text-base font-semibold">{title} <span className="font-normal text-muted-foreground">{'·\u00a0'}{searching ? `${rows.length} of ${total}` : rows.length}</span></Heading>
         {level !== null && (settable
-          ? <LevelMenu value={level} label={`Permission for every ${searching ? 'matching ' : ''}${title.toLowerCase().replace(' tools', ' tool')}`} disabled={busy} onPick={l => onPick(bulkChanges(rows, l))} className="mr-11" {...(scope !== undefined ? { scope } : {})} />
+          ? <LevelMenu value={level} label={`Permission for every ${searching ? 'matching ' : ''}${title.toLowerCase().replace(' tools', ' tool')}`} disabled={busy} onPick={l => onPick(bulkChanges(rows, l))} spending={!rows.some(spends) ? 'none' : rows.every(spends) ? 'all' : 'some'} className="mr-11" {...(scope !== undefined ? { scope } : {})} />
           : <span className="mr-11 flex h-8 items-center gap-1.5 px-2 text-sm"><LevelText level={level} /></span>)}
       </div>
       <div className={cn(!flush && CARD)}>

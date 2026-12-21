@@ -8,6 +8,7 @@ import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { HubWriteTools } from './write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
@@ -536,6 +537,10 @@ export interface BrandAgentRpc {
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
+  keepQuote(turnId: string, quote: SpendQuote): Promise<void>
+  /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */
+  takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null>
   /**
    * The live lane: a run's live frames, its token checked on the `events` route and the frames sent
    * to the sockets that follow the run live, in one call. Never stored. `scope`: a batch of another turn than the token's.

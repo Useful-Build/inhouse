@@ -11,7 +11,7 @@
  */
 export const REVIEWED_VENDORS: ReadonlySet<string> = new Set([
   'slack', 'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom',
-  'customerio', 'square', 'shipbob', 'loopreturns', 'triplewhale',
+  'customerio', 'square', 'shipbob', 'loopreturns', 'triplewhale', 'higgsfield',
 ])
 
 /** Words said as their own plural, by their singular or plural in a name. */
@@ -68,6 +68,9 @@ const BY_NAME: Readonly<Record<string, string>> = {
   get_job: 'Checking a job',
   search_knowledge_base: 'Searching help articles',
   inventory_history_query_history: 'Searching stock history',
+  estimate_image_cost: 'Checking a price',
+  estimate_video_cost: 'Checking a price',
+  estimate_audio_cost: 'Checking a price',
 }
 
 const SEARCHES: ReadonlySet<string> = new Set(['search', 'find', 'query', 'lookup'])

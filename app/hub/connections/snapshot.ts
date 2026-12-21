@@ -43,7 +43,7 @@ import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, spendOf, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
 
@@ -647,7 +647,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: t.hidden, readOnlyHint: t.readOnlyHint,
       class: classOn(r, manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
-      added: t.added === true,
+      added: t.added === true, ...(spendOf(manifest, t.name) !== null ? { spends: true as const } : {}),
     })),
     notStored: r.notStored ?? 0,
   }
@@ -706,6 +706,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
     // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
+    // A tool that spends always asks: it can't be set to Always allow, and a read held from before the review isn't kept.
+    if ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null) return { ok: false, code: 'invalid_args', detail: 'spends' }
     // The same floor from the tool's class (defaults.ts `classOn`: a manifest's word, else the server's own read-only
     // hint), whatever the transport; a read already held at this hash (confirmed before this floor) is kept, not granted.
     if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOn(r, manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }

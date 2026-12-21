@@ -540,7 +540,7 @@ Today: the day's picks (morning check v2)
             the tools its own tool data reads by the same rule and against its own Today cards (Normal reads Shopify,
             ShipBob and Gorgias, and its readable custom connection Larkdesk with its saved line, so its repeat customers
             lead stands in the middle beside a ShipBob and a Gorgias starter and Larkdesk's one question fills the
-            fourth card; Quiet day's Worth a look starts with its sell-out soon lead). A lead whose Today area has a card from
+            fourth card; Quiet day's Worth a look starts with its orders waiting lead). A lead whose Today area has a card from
             the run (or whose area the run couldn't read) is left out; a starter of such an area is asked after its
             tool's other questions. Later sets are what Shuffle deals, until every question is used; no card or question shows twice, never more than 5 a set. Route 57
             serves the shown run's picks (the newest valid run's), so a refresh never deals new cards; null with no

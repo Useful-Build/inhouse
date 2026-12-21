@@ -9,6 +9,7 @@ import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
 import type { EgressRoute, RunGrant } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
+import { quoteKeeper } from './spend-quote.ts'
 import { saveToolMedia, type MediaDeps } from './media.ts'
 import { ownHosts, recordFetch } from './webfetch.ts'
 import type { SettingsView } from '../model/catalog.ts'
@@ -424,7 +425,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps) },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps), quote: quoteKeeper((turnId, quote) => rpc.keepQuote(turnId, quote)) },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     traceSink: spanSink(env, p => ctx.waitUntil(p)),

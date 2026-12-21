@@ -6,7 +6,7 @@ import { CATALOG, SIGN_IN_ONLY_ENDPOINTS } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
-import { loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf } from './index'
+import { loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf, spendOf } from './index'
 import { isLinkHost, isLinkHostEntry, TOOL_LINK_HOSTS_MAX, TOOL_LINKS_MAX } from '../../../../shared/protocol/tool-links'
 import { classes, type McpManifest } from './types'
 import { GORGIAS_MANIFEST } from './gorgias'
@@ -49,7 +49,7 @@ describe('loadManifests', () => {
   it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint), 'https://mcp.higgsfield.ai/mcp'])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
     for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
   })
 })
@@ -90,7 +90,20 @@ describe('where a server\'s pictures and videos are', () => {
       mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
       mediaFields: { ads_studio_run_progress: ['full_url'], ads_studio_get_run: ['full_url'], job_status: ['results.rawUrl'], jobs_wait: ['result_url'] },
       mediaDone: { job_status: 'completed', jobs_wait: 'completed' },
+      spends: expect.any(Object),
     })
+  })
+
+  it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
+    expect(MANIFESTS.filter(m => m.spends !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
+    const { generate_image, generate_video, generate_audio, ...rest } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
+    expect([generate_image, generate_video, generate_audio]).toEqual([
+      { makes: 'image', quotedBy: 'estimate_image_cost' }, { makes: 'video', quotedBy: 'estimate_video_cost' }, { makes: 'audio', quotedBy: 'estimate_audio_cost' },
+    ])
+    expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke', 'confirm_billing_purchase']))
+    for (const [name, s] of Object.entries(rest)) expect(s, name).toEqual({ makes: 'other' })
+    // The reads that price or follow a job never ask.
+    for (const name of ['estimate_image_cost', 'job_status', 'jobs_wait', 'constructor']) expect(spendOf(manifestFor('https://mcp.higgsfield.ai/mcp'), name), name).toBeNull()
   })
 })
 
@@ -101,9 +114,10 @@ describe('the catalog\'s manifests', () => {
       expect(matches, e.key).toHaveLength(1)
       expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
       expect(matches[0]!.settings, e.key).toEqual({})
-      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's docs name no whole list,
-      // and a partial one would make every tool it misses ask, so the server's own hints hold there.
-      const unreviewed = e.closed !== undefined || e.key === 'linear'
+      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's and
+      // Higgsfield's docs name no whole list, and a partial one would make every tool it misses ask, so the server's own
+      // hints hold there.
+      const unreviewed = e.closed !== undefined || e.key === 'linear' || e.key === 'higgsfield'
       expect(Object.keys(matches[0]!.tools).length === 0, e.key).toBe(unreviewed)
       // The nightly check reads the catalog's resource; the sign-in takes it because it covers the endpoint, or because
       // the manifest pins it.

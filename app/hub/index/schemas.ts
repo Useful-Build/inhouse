@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_CAPS } from './contract.ts'
 
@@ -386,6 +387,7 @@ export const ConnectionToolSchema = z.strictObject({
   start: ToolStartSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.nullable(),
   added: z.boolean(),
+  spends: z.literal(true).optional(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
@@ -436,6 +438,7 @@ export const WriteToolInfoSchema = z.strictObject({
   policyRev: z.int().min(1),
   trusted: z.boolean(),
   mode: z.enum(['write', 'ask']),
+  spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional() }).optional(),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */
 export const ReturnIssSchema = z.array(z.string().max(2048)).min(1).max(4).nullable()

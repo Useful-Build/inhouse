@@ -18,6 +18,7 @@ import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
+import { spendOfCall, storedTitle } from './spend.ts'
 import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
 import { batchAnswerStmts, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
@@ -394,16 +395,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if (item === 'conflict') return refusedRequest('invocation_conflict')
         if (item) return item
       }
-      // M2-D (N11): nothing new from a deleted chat (its deletion withdraws what it had; this covers a request that lands
-      // between the deletion and BrandAgent's end of the chat's turns, or when that end fails).
+      // Nothing new from a deleted chat: its deletion withdrew what it had, and this covers a request that lands before its turns end.
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
       let v = await decide(facts, ctx, r, mode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await waitingDup(ctx.chatId, r.payloadHash)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
       const entry = operationEntry(r.operation)
-      // Stage 1 M4-W2 (N46): a connection's write takes its label from `rf.connections` (the connection's name, our
-      // words), and has no store to read facts from.
+      // A connection's write takes its label from `rf.connections` (its name, our words), and has no store to read facts from.
       const account = !entry ? null : entry.connector === 'mcp'
         ? (() => {
           const c = rf.connections.find(x => x.accountId === r.accountId)
@@ -414,9 +413,10 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const words = entry.card(r.args, rf)
       // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
       const always = entry.always?.(r.args, rf)
-      // Asked only because the tool is on Needs approval: the one card "Always allow this tool" is true on.
-      const askMode = r.toolMode === 'ask' && mode === 'tool' && !script
-      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}) })
+      const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
+      // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
+      const askMode = r.toolMode === 'ask' && mode === 'tool' && !script && spend === null
+      const card = (nudge: boolean): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       // A call that goes on to join the chat's collecting batch for its kind (a script's proposal, an exact card past the

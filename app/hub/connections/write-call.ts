@@ -24,7 +24,9 @@ import { DEF_HASH, RequestIdSchema, ServerToolNameSchema } from '../index/schema
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
 import type { WriteExpect } from './call'
+import { judgedAs } from './defaults'
 import { writeModeRefusal } from './drift'
+import { loadManifests } from '../connectors/mcp/manifests/index'
 import { writeResultOf } from './write'
 import { pinHolds } from './record'
 
@@ -57,7 +59,7 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   const parsed = WriteCallSchema.safeParse(raw)
   if (!parsed.success) return refused('invalid_args', 'req')
   const { tool: name, args, expect, requestId } = parsed.data
-  const r = ctx.read()
+  const r = judgedAs(ctx.read(), await loadManifests())
   if (!r) return refused('not_configured')
   if (r.paused) return refused('paused')
   const tool = r.tools.find(t => t.name === name)

@@ -91,7 +91,7 @@ describe('the level waits for the approved use to go out (L1)', () => {
     const id = await ask()
     await port(T0 + 1).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 1 })
     const hub = await hubCode()
-    const record = { generation: 7, policyRev: NOTES.policyRev + 1, paused: false, tools: [tool('write')] }
+    const record = { binding: { destinations: null }, generation: 7, policyRev: NOTES.policyRev + 1, paused: false, tools: [tool('write')] }
     const row = await send(id, await hubVia(r => hub.writeCallOp({ accountId: 'mcp:notes', read: () => record, now: () => HOLD_OVER }, r)))
     expect([row.state, row.error_code]).toEqual(['failed', 'definition_changed'])
   })

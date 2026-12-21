@@ -1090,7 +1090,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect((await c.questions()).map(q => [q.state, q.chatId, q.options.length])).toEqual([['open', 'order-tags', 2], ['open', null, 2]])
         expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
-          ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
+          ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', null], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
           ['ask', 'waiting', 'person', null], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null],
           ['exact', 'failed', 'person', null], ['exact', 'sent', 'person', null],
           // A write on a tool nobody has reviewed, an admins card in the ticket chat.

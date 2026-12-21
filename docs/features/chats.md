@@ -112,7 +112,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
             connection whose exact address we reviewed (`REVIEWED_VENDORS`) says its read from our own word lists, never
             the server's text ("Searching messages in Slack", `shared/step-later.ts`; a name with no listed word,
-            "Looking things up in …"), and its change as "Getting a change ready in …". Any other connection by address
+            "Looking things up in …"; Higgsfield's price check says "Checking a price in Higgsfield"), and its change as "Getting a change ready in …". Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right

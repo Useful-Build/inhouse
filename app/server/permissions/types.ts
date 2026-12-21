@@ -4,6 +4,7 @@
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
+import type { ToolSpend } from '../../shared/spend.ts'
 import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
 
@@ -128,6 +129,8 @@ export interface ConnectionWriteToolFacts {
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
+  /** The hub's review says it spends the account's balance: every call asks, whatever `mode` says (shared/spend.ts). */
+  spends?: ToolSpend
 }
 
 /**

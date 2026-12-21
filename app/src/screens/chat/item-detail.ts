@@ -2,6 +2,7 @@
 // $642.10". Pure, so the card, its full list and the tests read the same words. The facts are the store's text, already
 // cleaned by the server (server/outbox/detail.ts): shown as plain text in their own slots, never as Inhouse's words.
 import type { ActionCard, ActionDetail, ActionDetailRow, ActionItemRow } from '../../../shared/contract/actions'
+import { spendTitle } from '../../../shared/spend'
 
 /**
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
@@ -57,7 +58,9 @@ export const detailWords = (detail?: ActionDetail | null): string[] =>
  * that instead. The id stays when it is all there is (the store wasn't read, or no longer has the order), and when the
  * name is that same number ("#4512" for order 4512), which the title already says.
  */
-export function cardTitle(card: Pick<ActionCard, 'title' | 'detail'>): string {
+export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend'>): string {
+  // A spend with a price that still stands says it first. The server's own title never holds one: it would go out of date.
+  if (card.spend?.price !== undefined) return spendTitle(card.spend, { credits: card.spend.price.credits }) ?? card.title
   const rows = card.detail?.rows ?? []
   const row = rows.length === 1 ? rows[0] : undefined
   const name = row?.order

@@ -818,16 +818,16 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
   Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
-            <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
+            <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 16 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            `catalogEntryFor(address)`): 17 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
             Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
-            Triple Whale, read 2026-12-15), each with its exact endpoint,
+            Triple Whale, read 2026-12-15; then Higgsfield, read 2026-12-21), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
-            Not connected grid offers all 12 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
-            Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale), with no proof gate or Preview badge; a
+            Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
             closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
             Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
@@ -845,8 +845,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
             sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
-            list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
@@ -864,7 +864,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 16) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 17) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -898,7 +898,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
             Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
@@ -917,7 +917,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
-  Gaps:     the 12 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+  Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
             until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
@@ -1167,7 +1167,11 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
+            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
+            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
+            allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
+            hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
@@ -1240,6 +1244,8 @@ only)
             Admin (to the connect dialog, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
             Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its menu, a group's Always allow),
+            hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
@@ -1321,12 +1327,14 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             outlast a list that fits again by up to the memo's hour; no e2e drives Choose tools
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
-  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk and Tidewell (its tools left out, "Too many tools") under Connected,
+  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk, Higgsfield and Tidewell (its tools left out, "Too many tools") under Connected,
             Ledgerline under Being connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
-  Expected: Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
+  Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
+            allow and Generate image is Needs approval, never Always allow ("Spends credits, so each use needs approval.").
+            Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
@@ -1350,7 +1358,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
-            src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
+            src/agent/mock.connections.test.ts (the summary and the page's read say the same; Higgsfield's one tool that spends; the refusals; which
             scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)

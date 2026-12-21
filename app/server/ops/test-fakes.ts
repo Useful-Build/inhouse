@@ -279,7 +279,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         actionChanged: actionId => stub.actionChanged(actionId),
         poke: p => stub.poke(p),
         hubAccounts: () => stub.hubAccounts(),
-        cardFacts: req => stub.cardFacts(req),
+        cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
         writeTools: acting => stub.writeTools(acting),
       },
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
@@ -498,7 +498,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       poke: p => stub.poke(p),
       hubAccounts: () => stub.hubAccounts(),
       // The store's facts for the card, as a real request reads them.
-      cardFacts: req => stub.cardFacts(req),
+      cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
       // The hub's confirmed write tools now, as a real call reads them.
       writeTools: acting => stub.writeTools(acting),
     },

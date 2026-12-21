@@ -12,6 +12,7 @@ import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
+import type { TakeQuote } from './spend.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { OPERATIONS } from './operations/index.ts'
 import type { OperationConnector, OperationEntry } from './operations/types.ts'
@@ -69,6 +70,8 @@ export interface OutboxFacts {
    * caller has no reader (absent) or the store didn't answer. Display only.
    */
   cardFacts?(req: CardFactsRequest): Promise<CardFactsView | null>
+  /** The quote a connected tool's call stands for, marked used (spend.ts). Absent: every spend's price is unknown. */
+  takeQuote?: TakeQuote
 }
 
 /** The brand's time zone (`g:tz`), for the day a use counts toward (N10). A stored value no runtime knows throws. */
@@ -123,11 +126,12 @@ function accountFacts(connector: 'shopify' | 'slack', row: AccountRow | undefine
  * none, so a connection's write is refused (`account_unavailable`).
  */
 export function outboxFacts(d: {
-  db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader; connections?: () => Promise<readonly ConnectionFacts[]>
+  db: D1Database; hubAccounts: () => Promise<readonly HubAccountFacts[]>; cardFacts?: CardFactsReader; connections?: () => Promise<readonly ConnectionFacts[]>; takeQuote?: TakeQuote
 }): OutboxFacts {
   const { db } = d
   return {
     ...(d.cardFacts ? { cardFacts: d.cardFacts } : {}),
+    ...(d.takeQuote ? { takeQuote: d.takeQuote } : {}),
 
     async resolveFacts(nowMs) {
       // The hub's word first: reading it copies the hub's connection date and shop into `connector_accounts` (M2-D), so

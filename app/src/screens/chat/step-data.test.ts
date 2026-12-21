@@ -447,6 +447,7 @@ describe('a step says its work and tool', () => {
   const brand = { tools: { details: {
     shopify: { name: 'Shopify' }, 'mcp:slackworkspace': connected('Slack', 'slack'), 'mcp:stripe': connected('Stripe', 'stripe'),
     'mcp:kestreldesk': connected('Kestrel Desk'), 'mcp:gmail': connected('Gmail', 'gmail'),
+    'mcp:higgsfield': connected('Higgsfield', 'higgsfield'),
   } } } as unknown as AgentData
   const GENERIC = 'Using one of your tools'
   const said = (call: string, label = GENERIC) => stepWords(brand, label, toolOfCall(brand, call), call)
@@ -457,6 +458,8 @@ describe('a step says its work and tool', () => {
     ['mcp__apps__slackworkspace_slack_search_public', 'Searching messages in Slack', 'mcp:slackworkspace'],
     ['mcp__apps__stripe_stripe_api_read', 'Reading records in Stripe', 'mcp:stripe'],
     ['mcp__actions__slackworkspace_slack_send_message', 'Getting a change ready in Slack', 'mcp:slackworkspace'],
+    ['mcp__apps__higgsfield_estimate_image_cost', 'Checking a price in Higgsfield', 'mcp:higgsfield'],
+    ['mcp__actions__higgsfield_generate_image', 'Getting a change ready in Higgsfield', 'mcp:higgsfield'],
     ['mcp__apps__kestreldesk_tickets_list', 'Using Kestrel Desk', 'mcp:kestreldesk'],
     ['mcp__apps__gmail_search_threads', 'Using Gmail', 'mcp:gmail'],
     ['mcp__apps__nobody_things_list', GENERIC, null],
