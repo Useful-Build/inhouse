@@ -22,7 +22,7 @@ import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
 import { postToolDisconnect, putToolPaused } from './tools'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
-import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
+import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest, byDeleted } from './client-shared'
 import type { Slices } from './client-shared'
 import { HttpAgentWrites } from './client-writes'
 export { touchedBy } from './client-shared'
@@ -394,7 +394,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   private deleted: LibraryFile[] = []
   /** Rebuilt only when `gone` is replaced (every change to it replaces it), so React sees the same array until then. */
   listDeletedFiles = () => {
-    if (this.deletedFor !== this.s.gone) { this.deletedFor = this.s.gone; this.deleted = Object.values(this.s.gone).sort(byNewest) }
+    if (this.deletedFor !== this.s.gone) { this.deletedFor = this.s.gone; this.deleted = Object.values(this.s.gone).sort(byDeleted) }
     return this.deleted
   }
   /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
@@ -447,10 +447,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const later = named()
       return place(fold(s, rows.filter(f => later.has(f.id))), rows.filter(f => !later.has(f.id)), side)
     }
+    // A delete shows its time at once; the server's answer brings its own.
+    const deletedAt = instantOf(this.now())
     const run = this.write({
       // One lane for every Library write: they leave in order.
       lane: 'library',
-      apply: s => place(s, rowsOf(s), after),
+      apply: s => place(s, to === 'delete' ? rowsOf(s).map(f => ({ ...f, deletedAt })) : rowsOf(s), after),
       send: () => postLibraryWrite(this.http, k, to, ids.map(id => ({ id, ifRev: there(this.s, id)?.rev ?? 1 }))),
       done: (s, r) => settle(s, r.items, after),
       undo: s => settle(s, rowsOf(s), before),

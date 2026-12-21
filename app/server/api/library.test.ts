@@ -75,8 +75,8 @@ async function input(chatId: string, owner: string): Promise<string> {
   return saved.id
 }
 
-const call = async (handler: typeof listLibrary, p: Principal, init: { method: string; path: string; params?: Record<string, string>; body?: unknown; bytes?: Uint8Array; headers?: Record<string, string> }, s = stores) => {
-  const { c } = ctx(s, p, { method: init.method, path: init.path, params: init.params, body: init.body })
+const call = async (handler: typeof listLibrary, p: Principal, init: { method: string; path: string; params?: Record<string, string>; body?: unknown; bytes?: Uint8Array; headers?: Record<string, string>; nowMs?: number }, s = stores) => {
+  const { c } = ctx(s, p, { method: init.method, path: init.path, params: init.params, body: init.body, nowMs: init.nowMs })
   if (init.bytes === undefined) return handler(c)
   const headers = new Headers(init.headers)
   headers.set('Content-Length', String(init.bytes.length))
@@ -710,5 +710,31 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     const saved = await files.saveInput({ chatId: chat, name: 'mine.html', request, createdBy: A, nowMs: 7 })
     if ('refused' in saved) throw new Error(saved.refused)
     expect(await (await preview(personPrincipal(A, 'member'), saved.id)).json()).toEqual(NOT_FOUND)
+  })
+})
+
+describe('the deleted files, row 62 with deleted=1', () => {
+  it('lists the last deleted first, not the last made, each with when it was deleted, page by page', async () => {
+    const chat = await newChat(A)
+    const older = await output(chat, 'older.csv', 'o,1\n', 'text/csv', { atMs: 1_000 })
+    const newer = await output(chat, 'newer.csv', 'n,1\n', 'text/csv', { atMs: 2_000 })
+    const p = personPrincipal(A, 'member')
+    const delAt = (id: string, nowMs: number) => call(deleteLibraryFiles, p, { method: 'POST', path: '/api/library/delete', body: { items: [{ id, ifRev: 1 }] }, nowMs })
+    expect((await delAt(newer, 1_800_000_100_000)).status).toBe(200)
+    const res = await delAt(older, 1_800_000_200_000)
+    const [gone] = ((await res.json()) as { items: LibraryFile[] }).items
+    const listed: LibraryFile[] = []
+    let cursor: string | null = null
+    do {
+      const q: string = `?limit=1&deleted=1${cursor ? `&cursor=${cursor}` : ''}`
+      const page = (await (await call(listLibrary, p, { method: 'GET', path: `/api/library${q}` })).json()) as { items: LibraryFile[]; nextCursor: string | null }
+      listed.push(...page.items)
+      cursor = page.nextCursor
+    } while (cursor)
+    const ours = listed.filter(f => f.id === older || f.id === newer)
+    expect(ours.map(f => f.id)).toEqual([older, newer])
+    expect(ours[0]!.deletedAt).toEqual(gone!.deletedAt)
+    expect(ours[0]!.deletedAt!.ms).toBeGreaterThan(ours[1]!.deletedAt!.ms)
+    expect((await listAll(p)).every(f => f.deletedAt === undefined), 'a live file has none').toBe(true)
   })
 })
