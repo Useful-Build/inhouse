@@ -77,6 +77,7 @@ import { sendSystemNotice, type SystemNoticeInput } from '../notify-slack/send.t
 import { utcDay } from '../notify-slack/store.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../prompt/connected.ts'
 import { chatSessionsPrefix, R2_PREFIXES, type KeyedBucket } from '../db/r2-keys.ts'
+import { isSessionChunkKey } from '../db/session-chunk-key.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { CeilingValuesSchema } from '../../shared/contract/ceiling.ts'
 import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
@@ -415,6 +416,8 @@ async function transcriptsOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'tr
   do {
     const page = await env.FILES.list({ prefix, ...(cursor ? { cursor } : {}) })
     for (const o of page.objects) {
+      // A chunk is a copy of parts already listed: each transcript entry is answered once.
+      if (isSessionChunkKey(o.key)) continue
       if (objects.length >= TRANSCRIPT_MAX_OBJECTS || bytes + o.size > TRANSCRIPT_MAX_BYTES) return refuse(502, 'too_many_transcripts')
       objects.push({ key: o.key, size: o.size })
       bytes += o.size

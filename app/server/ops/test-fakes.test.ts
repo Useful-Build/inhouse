@@ -363,12 +363,15 @@ describe('transcripts (failure 7)', () => {
     await FILES.put(`sessions/${other}/s_1/h/m/00000.json`, 'another chat')
     // A chat whose id starts with this one's must not be read (the prefix ends at the slash).
     await FILES.put(`sessions/${chatId}x/s_1/h/m/00000.json`, 'a lookalike chat')
+    // A chunk copies parts already answered (egress/store.ts): it's skipped, so each entry comes once.
+    await FILES.put(`sessions/${chatId}/s_1/h/m/c/${'0'.repeat(15)}-000000.${'0'.repeat(15)}-000001.${'a'.repeat(32)}.${'b'.repeat(32)}.json`, 'a chunk')
     const r = await runTestFakes({ op: 'transcripts', chatId }, envWith({ FILES }))
     expect(r.status).toBe(200)
     const texts = (r.body as { texts: string[] }).texts
     expect([...texts].sort()).toEqual([...mine].sort())
     expect(texts).not.toContain('another chat')
     expect(texts).not.toContain('a lookalike chat')
+    expect(texts).not.toContain('a chunk')
     // A chat with nothing stored answers an empty list, not an error.
     expect(await runTestFakes({ op: 'transcripts', chatId: `c_none_${uniq()}` }, envWith({ FILES }))).toEqual({ status: 200, body: { texts: [] } })
     for (const bad of ['', 'a/b', '../x', 'a b', 3]) expect((await runTestFakes({ op: 'transcripts', chatId: bad }, envWith({ FILES }))).status, String(bad)).toBe(400)

@@ -251,6 +251,30 @@ describe('a load with chunks is the load from the parts (failures 1, 2, 4)', () 
     expect(c.h.logs.filter(l => l.event === 'store_chunk_written')).toHaveLength(2)
   })
 
+  it('a part whose etag changed since the listing gets no chunk, and its unread body is cancelled (it would hold a connection)', async () => {
+    let changed = ''
+    let cancelled = 0
+    // As R2 answers a part rewritten after the listing: another etag, its body not read yet.
+    const rewriting = {
+      list: (o?: R2ListOptions) => bucket.list(o),
+      put: (k: string, v: string, o?: R2PutOptions) => bucket.put(k, v, o),
+      get: async (k: string) => {
+        const o = await bucket.get(k)
+        if (o === null || k !== changed) return o
+        await o.body.cancel()
+        return { etag: 'rewritten', size: o.size, body: new ReadableStream({ cancel: () => void cancelled++ }), text: async () => '[]' }
+      },
+    } as unknown as R2Bucket
+    const c = await chat(rewriting)
+    await writeParts(c, 0, STORE_CHUNK_PARTS)
+    changed = `${c.prefix}${part(7)}.json`
+    expect(await c.load(part(STORE_CHUNK_PARTS - 1))).toBe(await c.fromParts(part(STORE_CHUNK_PARTS - 1)))
+    expect(await c.later()).toBe(1)
+    expect(await c.chunksOf()).toEqual([])
+    expect(cancelled).toBe(1)
+    expect(c.h.logs).toContainEqual(expect.objectContaining({ event: 'store_chunk_skipped', why: 'part_changed' }))
+  })
+
   it('a chunk holds no more than its byte cap, and a part over it stays alone', async () => {
     const c = await chat()
     const big = 'x'.repeat(Math.floor(STORE_CHUNK_MAX_BYTES / 3) - 100)
