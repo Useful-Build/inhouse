@@ -35,6 +35,11 @@ describe('the R2 session reader', () => {
       return String(u).includes('?') ? json(200, { success: true, result: [{ key: KEY, size: 4 }], result_info: { is_truncated: false } }) : new Response('[{}]')
     }) as typeof fetch })
     expect((await ok.parts(CHAT)).map((p) => new TextDecoder().decode(p))).toEqual(['[{}]'])
+    // A chunk (a copy of parts, egress/store.ts) is skipped: each entry comes once, from its part.
+    const CHUNK = KEY.replace(/[^/]+\.json$/, `c/000001763800000-000001.000001763800000-000001.${'a'.repeat(32)}.${'b'.repeat(32)}.json`)
+    const chunked = createSessionReader({ env, bucket: 'inhouse-sbx-eval-files', fetch: (async (u: string | URL) =>
+      String(u).includes('?') ? json(200, { success: true, result: [{ key: KEY, size: 4 }, { key: CHUNK, size: 4 }], result_info: { is_truncated: false } }) : new Response(String(u).includes('/c/') ? '[{"chunk":1}]' : '[{}]')) as typeof fetch })
+    expect((await chunked.parts(CHAT)).map((p) => new TextDecoder().decode(p))).toEqual(['[{}]'])
     expect(calls[0]).toContain('/r2/buckets/inhouse-sbx-eval-files/objects?prefix=sessions%2Feval-')
     await expect(ok.parts('rc_abc')).rejects.toThrow(/not an eval chat id/)
     const foreign = createSessionReader({ env, bucket: 'inhouse-sbx-eval-files', fetch: (async () => json(200, { success: true, result: [{ key: `sessions/${CHAT}/x.json`, size: 1 }] })) as unknown as typeof fetch })

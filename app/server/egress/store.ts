@@ -21,6 +21,7 @@
 import { StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
 import type { StoreKey } from '../../shared/protocol/index.ts'
 import { sessionChunkKey, sessionKey, sessionPrefix } from '../db/r2-keys.ts'
+import { SESSION_CHUNK_NAME } from '../db/session-chunk-key.ts'
 import type { RunGrant, TokenRefusal } from '../do/brand-agent/tokens.ts'
 import { safeError } from '../safe-error.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
@@ -39,7 +40,6 @@ type Item = { key: string; size: number; part?: Part; chunk?: { body: string; pa
 export const STORE_CHUNK_PARTS = 32
 /** The most bytes a chunk holds (a load reads it whole, like a part). A part bigger than this is never chunked. */
 export const STORE_CHUNK_MAX_BYTES = 4 * 1024 * 1024
-const CHUNK_NAME = /^c\/([0-9]{15}-[0-9]{6})\.([0-9]{15}-[0-9]{6})\.([0-9a-f]{32})\.([0-9a-f]{32})\.json$/
 /** The digests in a chunk's name: the first 32 hex characters of a SHA-256. */
 const digest32 = async (s: string) => (await sha256Hex(s)).slice(0, 32)
 /** The lines a part's id and etag add to a fingerprint (and to a chunk's `cover`). */
@@ -209,7 +209,13 @@ async function writeChunk(d: EgressDeps, parts: Part[], settled: number, from: M
   if (run === null) return
   const texts = await Promise.all(run.map(async p => {
     const o = await d.bucket.get(p.key)
-    return o !== null && o.etag === p.etag ? o.text() : null
+    if (o === null) return null
+    if (o.etag !== p.etag) {
+      // An R2 body left unread holds one of the invocation's 6 connections until it's read or cancelled.
+      await o.body.cancel()
+      return null
+    }
+    return o.text()
   }))
   if (texts.some(t => t === null)) {
     d.log({ event: 'store_chunk_skipped', why: 'part_changed', parts: run.length, runner: d.runner })
@@ -282,7 +288,7 @@ export async function storeRoute(
         const rest = o.key.slice(prefix.length)
         // Only this sub's own parts and chunks (`s/<enc>/` has no `/` in `<enc>`, so a subagent's keys aren't under `m/`).
         if (rest.includes('/')) {
-          const c = CHUNK_NAME.exec(rest)
+          const c = SESSION_CHUNK_NAME.exec(rest)
           if (c !== null) chunks.push({ key: o.key, size: o.size, first: c[1]!, last: c[2]!, cover: c[3]!, body: c[4]! })
           continue
         }
