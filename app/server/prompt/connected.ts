@@ -277,7 +277,8 @@ export type PromptHubReads = {
   /**
    * Whether the hub lists at least one write tool an Admin confirmed `write`, on a live, unpaused connection, for the
    * acting member (do/brand-agent/write-tools.ts): the same read the `actions` server lists them from, so the prompt
-   * never names a write it won't list. Null: the answer couldn't be read (the prompt then names no write).
+   * never names a write it won't list. Null: the answer couldn't be read, or was short and named no write (the connection
+   * left out may hold one): the prompt then names no write, and nothing is kept from it.
    */
   writes: (acting: string | null) => Promise<boolean | null>
 }
@@ -293,7 +294,8 @@ export function promptHubReads(env: { DB: D1Database; HUB_CONNECT?: unknown; INH
     writes: async acting => {
       if (connect === null) return null
       const tools = await readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })
-      return tools === null ? null : tools.connections.length > 0
+      if (tools === null || (tools.partial === true && tools.connections.length === 0)) return null
+      return tools.connections.length > 0
     },
   }
 }
