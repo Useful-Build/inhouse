@@ -8,7 +8,7 @@
 //  5. the answer carries connector output (only server words and a safe ref), or `tools/list` lists an operation that's off;
 //  6. a refused claim of the report (another waiter, a dead turn) still waits.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -766,6 +766,16 @@ describe('the connected write list a turn keeps', () => {
     } finally {
       await copiedConnection(db, null)
     }
+  })
+
+  it('a permission changed mid-turn (Always allow) is read from the hub on the next call, not from the kept list: no card at the old revision', async () => {
+    const w = kept()
+    onTestFinished(() => copiedConnection(db, null))
+    await copiedConnection(db, 'mcp:notes')
+    expect(await connectedCall(w.deps, runOf(grantOf(w.turnId, w.chatId)), 'notes_write', {})).toMatchObject({ target: { policyRev: 1, writeTools: [{ mode: 'ask' }] } })
+    w.rpc.writeToolsAnswer = [{ ...notes, policyRev: 2, writeTools: [{ ...notes.writeTools[0]!, mode: 'write' }] }]
+    await db.prepare("UPDATE tool_connections SET policy_rev = 2 WHERE account_id = 'mcp:notes'").run()
+    expect(await connectedCall(w.deps, runOf(grantOf(w.turnId, w.chatId)), 'notes_write', {})).toMatchObject({ target: { policyRev: 2, writeTools: [{ mode: 'write' }] } })
   })
 
   it('a connection switched off for the message, or removed from the brand, is refused on the next write in the turn', async () => {

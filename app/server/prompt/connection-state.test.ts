@@ -11,7 +11,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HubResult } from '../../hub/index/contract.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { anyToolConnection, syncConnections } from '../db/tool-connections.ts'
+import { connectionRevs, syncConnections } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { addPerson, insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 import { actingMemberFor } from '../routines/acting.ts'
@@ -63,12 +63,12 @@ function hub(o: { writes: boolean; list: 'fails' | Record<string, string | null>
   }
 }
 
-/** The connections step as it was: `anyToolConnection`, the unfilled check, the sync, the acting member, then the writes read with its own `anyToolConnection`. */
+/** The connections step as it was: any connection in the copy, the unfilled check, the sync, the acting member, then the writes read with its own check of the copy. */
 async function oldConnections(db: D1Database, connect: ReturnType<typeof hub>['connect'] | null, run: Run) {
   const hubWrites = async (actingMemberId: string | null) => connect !== null
-    && (await anyToolConnection(db))
+    && (await connectionRevs(db)) !== null
     && (await hubWriteTools({ connect, db, actingMemberId, requestId: 'old', log: entry => console.warn(entry) })).connections.length > 0
-  if (connect === null || !(await anyToolConnection(db))) return { list: [], dropped: 0, unknown: 0 }
+  if (connect === null || (await connectionRevs(db)) === null) return { list: [], dropped: 0, unknown: 0 }
   if ((await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE removed IS NULL AND owner_known = 0 LIMIT 1'))) !== null) {
     await syncConnections({ db, hub: connect, requestId: 'old', now: () => Date.now(), log: () => {} })
   }

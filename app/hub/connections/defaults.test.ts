@@ -237,6 +237,27 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     expect(Object.fromEntries(plain.tools.map(t => [t.name, [t.mode, t.added === true]]))).toEqual({ list: ['read', false], search_private: ['ask', true] })
   })
 
+  it('a tool added as Needs approval before the review named it takes its manifest\'s start at the next list; an Admin\'s own word, and one the review doesn\'t name, stay', async () => {
+    const connected = applied(await stored(fresh(), [tool('list', true)]), null).record
+    const late = [tool('list', true), tool('search', true), tool('email', false), tool('kept', true), tool('mystery', true)]
+    let r = await stored(connected, late, T + 1)
+    expect(modes(r)).toEqual({ list: 'read', search: 'ask', email: 'ask', kept: 'ask', mystery: 'ask' })
+    // An Admin leaves one on Needs approval: that is their word now, no longer the list's default.
+    const kept = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'kept', defHash: r.tools.find(t => t.name === 'kept')!.defHash, mode: 'ask' }] }, null)
+    if (!kept.ok) throw new Error(kept.detail)
+    r = kept.record
+    const m = manifest({ list: 'read', search: 'read', email: 'send', kept: 'read' })
+    const next = await stored(r, late, T + 2, m)
+    expect(Object.fromEntries(next.tools.map(t => [t.name, [t.mode, t.added === true]]))).toEqual({
+      list: ['read', false], search: ['read', false], email: ['ask', false], kept: ['ask', false], mystery: ['ask', true],
+    })
+    // The read is a new policy, and the list after it changes nothing more.
+    expect(next.policyRev).toBe(r.policyRev + 1)
+    expect((await stored(next, late, T + 3, m)).policyRev).toBe(next.policyRev)
+    // With no review, the server's own read-only hint still makes none of them a read.
+    expect(modes(await stored(r, late, T + 2))).toEqual({ list: 'read', search: 'ask', email: 'ask', kept: 'ask', mystery: 'ask' })
+  })
+
   it('a read the reviewed manifest classes a read stays a read when its hint goes (a mark flip, or an old `changed` one coming back unmarked); with no class, it asks', async () => {
     const m = manifest({ list: 'read' })
     const connected = applied(await stored(fresh(), [tool('list', true)], T, m), m).record

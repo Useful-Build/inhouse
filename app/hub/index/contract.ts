@@ -146,10 +146,11 @@ export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
- * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
- * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ * its key again, it's paused, the server no longer lists the tool (dropped or renamed), or the tool is set to run as a
+ * write now (On or Ask each time). `source` is its account (`mcp:<slug>`). Never for a name no connection holds, nor for
+ * someone else's personal connection.
  */
-export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone' | 'write_now'
 export type ToolNotListed = { why: ToolNotListedWhy; source: string }
 
 /**

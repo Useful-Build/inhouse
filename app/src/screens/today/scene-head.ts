@@ -5,7 +5,7 @@
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import type { Instant } from '../../agent/types'
 import type { Ctx } from '../../state/derive'
-import { checkStatus, morningCheck, nextText, STORE, whenText, type SceneName, type TodayHead } from '../../state/today'
+import { checkStatus, lastFullCheck, morningCheck, nextText, STORE, whenText, type SceneName, type TodayHead } from '../../state/today'
 import { checkClock, checkDots, checkedLine, toolNotices } from '../../state/today-day'
 import type { HeaderStatus } from './TodayHeader'
 
@@ -44,7 +44,7 @@ export function sceneHead(ctx: Ctx, i: { scene: SceneName; head: TodayHead; now:
       const stopped = status.cause === 'failed' ? /^(The .+ check) didn't finish$/.exec(title) : null
       if (stopped) {
         const at = status.problem.draftedAt
-        const last = ctx.data.todayCheck.lastAt ?? ctx.data.todaySummary?.asOf ?? null
+        const last = lastFullCheck(ctx)
         const full = last === null ? '' : ` Last full check ${daysBefore(last, now, d) === 0 ? checkClock(ctx, last, d) : whenText(last, now, d)}.`
         const today = daysBefore(at, now, d) === 0
         return { headline: today ? `${stopped[1]} stopped early.` : head.headline, status: line(`Stopped ${today ? fmtTime(at, d) : atWhen(at, now, d)}.${full}`, 'warning', today ? dots : undefined) }

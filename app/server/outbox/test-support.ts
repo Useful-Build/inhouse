@@ -17,7 +17,7 @@ export const OTHER = 'm_ob_other'
 
 /**
  * One connection in the brand's copy (`tool_connections`), so the routes ask the hub for its write tools at all
- * (db/tool-connections.ts `anyToolConnection`); the write tools themselves come from the fake hub answer. `null`
+ * (db/tool-connections.ts `connectionRevs`); the write tools themselves come from the fake hub answer. `null`
  * empties the copy.
  */
 export async function copiedConnection(db: D1Database, accountId: string | null): Promise<void> {

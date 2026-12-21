@@ -11,9 +11,11 @@ import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED
 import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
 import {
-  RESERVED_SLUGS, appWhere, credentialProblem, foundOf, foundSub, keyWhere, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
+  RESERVED_SLUGS, appWhere, credentialProblem, foundOf, foundSub, keyWhere, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, defaultName, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
   signInHost, slugOfId, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
 } from './flow'
+import { CATALOG } from '../../../../shared/catalog'
+import { KNOWN_ENDPOINTS } from '../../../../shared/known-logo'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
@@ -48,6 +50,26 @@ describe('parseAddress', () => {
 })
 
 describe('names', () => {
+  test("every known address starts with its product's name, one that can be kept", () => {
+    const expected: Record<string, string> = {
+      'https://mcp.slack.com/mcp': 'Slack workspace',
+      'https://api.githubcopilot.com/mcp/': 'GitHub',
+      'https://gmailmcp.googleapis.com/mcp/v1': 'Gmail',
+      'https://drivemcp.googleapis.com/mcp/v1': 'Google Drive',
+      'https://mcp.firecrawl.dev/v2/mcp': 'Firecrawl',
+      'https://mcp.firecrawl.dev/v2/mcp-oauth': 'Firecrawl',
+    }
+    expect(Object.keys(KNOWN_ENDPOINTS).sort(), 'a new known address needs its name here').toEqual(Object.keys(expected).sort())
+    for (const [address, name] of Object.entries(expected)) {
+      expect(defaultName(address), address).toBe(name)
+      expect(detailsOk(name, ''), name).toBe(true)
+    }
+  })
+  test('a catalog address keeps its entry name; any other address is named from its host', () => {
+    for (const e of CATALOG) expect(defaultName(e.endpoint), e.key).toBe(e.name)
+    expect(defaultName('https://drivemcp.googleapis.com/other')).toBe('Drivemcp')
+    expect(defaultName('https://mcp.kestreldesk.com/mcp')).toBe('Kestreldesk')
+  })
   test('a host names the tool by its first useful label', () => {
     expect(nameOfHost('mcp.kestreldesk.com')).toBe('Kestreldesk')
     expect(nameOfHost('parcelwise.com')).toBe('Parcelwise')

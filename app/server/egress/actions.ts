@@ -33,7 +33,7 @@ import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../out
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
+import { connectionRevs } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { callSpends } from '../../shared/spend.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
@@ -213,6 +213,11 @@ export function sentResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'a
   return { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text], ...(toolErrored(row.result_json) ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}) }
 }
 
+/** The answers and responses to a call no write tool goes by now: the tool may have moved to the reads (index.ts `movedRead`). */
+const unknownToolAnswers = new WeakSet<object>()
+const unknownToolResponses = new WeakSet<Response>()
+export const actionsUnknownTool = (res: Response): boolean => unknownToolResponses.has(res)
+
 /** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
 const captureSources = new WeakMap<object, string>()
 const responseSources = new WeakMap<Response, string>()
@@ -316,11 +321,13 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
- * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
+ * isn't asked: there are none (`connectionRevs`). A personal connection's writes only for its owner's run (`run`, the
  * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  *
  * With the turn cache, the hub's list is read once a turn and person, as the read side keeps its list (hub.ts, the
- * turn cache), so a connection paused or a tool changed mid-turn shows here up to `HUB_TURN_CACHE_MS` late. A list the
+ * turn cache). It is kept under the copy's revisions, so a permission changed mid-turn reads the hub again: a card made
+ * from the older list would be refused when it goes out. What moves at the hub before the copy hears of it (a server's
+ * new list) shows here up to `HUB_TURN_CACHE_MS` late. A list the
  * hub marked short (`partial`: a connection it couldn't read now) is never kept: the next call reads it again. The hub
  * stops such a write when it goes out (it refuses a paused or removed connection, and a tool whose generation or
  * policy revision moved since the facts), so a change mid-turn is never sent, only asked or listed late. Only that list
@@ -328,12 +335,13 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * the admission and the approval decision run on every call.
  */
 export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<HubWriteTools> {
-  if (!(await anyToolConnection(d.db))) return { connections: [] }
+  const revs = await connectionRevs(d.db)
+  if (revs === null) return { connections: [] }
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   const off = new Set(run.connectionsOff)
   const acting = await actingMemberFor(d.db, run)
   const cache = run.turnId !== undefined && run.runId !== undefined ? d.turnCache : undefined
-  const key = JSON.stringify([run.turnId, run.runId, run.ownerId, acting, 'write_tools'])
+  const key = JSON.stringify([run.turnId, run.runId, run.ownerId, acting, revs, 'write_tools'])
   const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
     const kept = cache?.connectRead(key, d.now())
     setAttrs(span, { 'inhouse.cache_hit': kept !== undefined })
@@ -404,8 +412,11 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
     if (run.connectionsOff?.some(id => id.startsWith('mcp:') && name.startsWith(`${id.slice('mcp:'.length)}_`))) {
       return { refused: refused('connection_off', ACTION_WORDS.connectionOff) }
     }
-    // A list short of a connection can't say the tool is gone: its connection may only be slow.
-    return partial === true ? { refused: refused('unavailable', ACTION_WORDS.unavailable) } : null
+    if (partial !== true) return null
+    // A list short of a connection can't say the tool is gone: its connection may only be slow. It may be a read now.
+    const short = refused('unavailable', ACTION_WORDS.unavailable)
+    unknownToolAnswers.add(short)
+    return { refused: short }
   }
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
@@ -515,6 +526,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       const res = rpcResult(id, answer)
       const source = captureSources.get(answer)
       if (source !== undefined) responseSources.set(res, source)
+      if (unknownToolAnswers.has(answer)) unknownToolResponses.add(res)
       return res
     }
     default:
@@ -527,7 +539,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const operation = operationForTool(name)
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
-  if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  if (!operation && !connected) {
+    const unknown = refused('unknown_operation', ACTION_WORDS.unknownTool)
+    unknownToolAnswers.add(unknown)
+    return unknown
+  }
   // One hub read per call, so the switched-off check and the outbox always see the same accounts.
   let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
   const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
