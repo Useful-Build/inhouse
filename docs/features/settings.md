@@ -332,10 +332,11 @@ Settings: Spending limits
             Usage; a wrong amount says why and isn't saved; a cap below spend shows the cap banner and the capped state,
             and the spend bar shows the reached state also when the usage read says the cap is reached (its start hold
             can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
-            a phone it reads as text; a model call that may search the web makes at most 2 searches and holds each at
-            its fee plus 25,000 tokens of results, and is refused before it runs (the turn ends `cap_reached`) when that
-            hold doesn't fit under the monthly limit, so a search never settles past it unless one search's results
-            pass that allowance (logged as `egress_model_over_bound`)
+            a phone it reads as text; a model call that may search the web makes at most 1 search and holds it at its
+            fee plus 25,000 tokens of results (house's 8 measured search calls read 11,713 to 16,079 input tokens in
+            all), and is refused before it runs (the turn ends `cap_reached`) when that hold doesn't fit under the
+            monthly limit, so a search never settles past it unless its results pass that allowance (logged as
+            `egress_model_over_bound` on the production route)
   Covered:  server/egress/search-cap.test.ts (the search hold and the cap), e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
             e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts
             and e2e/state.spec.ts (Pause and its Undo), src/agent/mock.asking.test.ts (Pause in a card's hold),

@@ -50,14 +50,14 @@ describe('refusals (failure 1)', () => {
 })
 
 describe('clamps (failure 2)', () => {
-  it('max_tokens to 32,000; web_search max_uses to 2, and 2 when absent', () => {
+  it('max_tokens to 32,000; web_search max_uses to 1, and 1 when absent', () => {
     const r = ok({ ...base, max_tokens: 64_000, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 9 }] })
     expect(r.maxTokens).toBe(32_000)
     expect(r.body.max_tokens).toBe(32_000)
-    expect(r.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }])
-    expect(r.searchUses).toBe(2)
+    expect(r.body.tools).toEqual([{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }])
+    expect(r.searchUses).toBe(1)
     const absent = ok({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search' }] })
-    expect(absent.body.tools).toEqual([{ type: 'web_search_20260209', name: 'web_search', max_uses: 2 }])
+    expect(absent.body.tools).toEqual([{ type: 'web_search_20260209', name: 'web_search', max_uses: 1 }])
     expect(ok({ ...base, tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 1 }] }).searchUses).toBe(1)
   })
 })

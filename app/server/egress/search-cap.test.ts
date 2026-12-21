@@ -15,7 +15,8 @@ import type { ModelAdmitAsk, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import { CATALOG } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { priceWorst } from '../model/pricing.ts'
-import { MAX_SEARCH_USES, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
+import { inspectRequest, MAX_SEARCH_USES, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
+import type { Inspected } from '../model/request.ts'
 import { hashOf, partsOf } from '../testing/brand-agent/admit-parts.ts'
 import { ev, inAgent, MEMBER, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness as AgentHarness } from '../testing/brand-agent/core-harness.ts'
@@ -79,9 +80,13 @@ interface Ask { promptTokens: number; maxTokens: number; maxUses: number | undef
  * tokens, so its byte bound is a true bound; the upstream's count is the prompt, and its answer runs as many searches as
  * the sent `max_uses` lets it, each adding its results to the input.
  */
-async function searchOnce(a: AgentHarness, e: EgressHarness, turnId: string, ask: Ask): Promise<Response> {
+async function searchOnce(a: AgentHarness, e: EgressHarness, turnId: string, ask: Ask, o: { countRefused?: boolean } = {}): Promise<Response> {
   e.answer = async c => {
-    if (c.path === '/v1/messages/count_tokens') return Response.json({ input_tokens: ask.promptTokens })
+    if (c.path === '/v1/messages/count_tokens') {
+      return o.countRefused === true
+        ? Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
+        : Response.json({ input_tokens: ask.promptTokens })
+    }
     const sent = JSON.parse(c.body) as { max_tokens: number; tools: { max_uses: number }[] }
     const results = ask.results.slice(0, sent.tools[0]!.max_uses)
     const usage = {
@@ -130,15 +135,30 @@ describe('the one check never holds a search call on its byte bound (failure 2)'
     expect(a.sql.exec<{ loose: number; ride: string | null }>('SELECT loose, ride FROM model_calls WHERE turn_id = ?', turnId).toArray()).toEqual([{ loose: 0, ride: null }])
   }))
 
-  it('a count the model service refuses (a 4xx) leaves it unanswered: 503, nothing held, nothing sent', async () => {
-    const e = await harness({ admitOneCall: true })
-    e.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
-    const body = { model: SONNET, max_tokens: 1_000, messages: [{ role: 'user', content: 'hi' }], tools: [{ type: 'web_search_20250305', name: 'web_search' }] }
-    const res = await handleEgress(egressRequest('/model/v1/messages', { body }), e.deps, NO_CAPTURE)
-    expect(res.status).toBe(503)
-    expect(e.rpc.callsOf('admitModel').map(c => (c.args[0] as ModelAdmitAsk).call.kind)).toEqual(['check'])
-    expect(e.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages/count_tokens'])
-  })
+  it('a count the model service refuses (a 4xx): the byte bound is held firm, never loose, and the call goes out', () => inAgent(async a => {
+    const turnId = (await searchTurn(a, 0, 50_000))!
+    const e = await egressOver(a, turnId, 'one-call')
+    const ask: Ask = { promptTokens: 200, maxTokens: 1_000, maxUses: undefined, results: [1_000], outputTokens: 100 }
+    const res = await searchOnce(a, e, turnId, ask, { countRefused: true })
+    expect(res.status).toBe(200)
+    expect(e.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    const asked = e.rpc.callsOf('admitModel').map(c => (c.args[0] as ModelAdmitAsk).call)
+    expect(asked.map(c => c.kind)).toEqual(['check', 'counted'])
+    const sent = JSON.parse(sentCalls(e)[0]!.body) as Record<string, unknown>
+    const { byteBound } = inspectRequest(sent, SONNET_PRICE) as Inspected
+    expect(asked[1]).toMatchObject({ kind: 'counted', clamp: null, worst: { inputTokens: byteBound + SEARCH_INPUT_ALLOWANCE, maxTokens: 1_000 } })
+    expect(a.sql.exec<{ loose: number; ride: string | null }>('SELECT loose, ride FROM model_calls WHERE turn_id = ?', turnId).toArray()).toEqual([{ loose: 0, ride: null }])
+  }))
+
+  it('a count the model service refuses near the cap: the firm byte bound is refused cap_reached, nothing sent', () => inAgent(async a => {
+    const turnId = (await searchTurn(a, 9_700_000, 50_000))!
+    const e = await egressOver(a, turnId, 'one-call')
+    const res = await searchOnce(a, e, turnId, { promptTokens: 200, maxTokens: 32_000, maxUses: 1, results: [1_000], outputTokens: 100 }, { countRefused: true })
+    expect(res.status).toBe(400)
+    expect(sentCalls(e)).toEqual([])
+    expect(a.turn(turnId)).toMatchObject({ failure: 'cap_reached' })
+    expect(a.usage.spent + a.usage.monthReserved).toBeLessThanOrEqual(CAP)
+  }))
 })
 
 // Any month so far, any search ask, any results within the allowance, on either route: the call is sent only when the

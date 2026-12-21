@@ -286,11 +286,19 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     if (counted === 'fallback') {
       // The count refused the request (a 4xx): the byte bound is all there is, held loose, so a refusal on it is this
       // call's 503 (the turn goes on), never a refused or fenced turn. A request that must be counted (its byte bound
-      // can't stand for it) or may search (it could ride) is never held on that bound: the count unanswered, nothing held.
-      if (insp.mustCount || insp.searchUses > 0) return countUnanswered()
+      // can't stand for it) is never held on that bound: the count unanswered, nothing held.
+      if (insp.mustCount) return countUnanswered()
       if (insp.byteBound > INPUT_BOUND) return overInputBound()
-      ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
-      if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
+      if (insp.searchUses > 0) {
+        // A call that may search never rides: the byte bound (a true upper bound on its prompt) is held firm, as a
+        // count would be, so it waits, is refused or fences the turn on the cap like any counted call, and still goes
+        // out when the count alone fails.
+        ;({ callId, a } = await ask({ kind: 'counted', worst: worstAt(insp, model, price, insp.byteBound), clamp: null }))
+        if ('count' in a) throw new Error('the gate answered count for a firm call')
+      } else {
+        ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
+        if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
+      }
     } else {
       const input = countedInput(counted)
       if (input > INPUT_BOUND) return overInputBound()

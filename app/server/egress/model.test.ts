@@ -260,8 +260,8 @@ describe('the worst case and the count (failure 3)', () => {
     await call(h, big)
     expect(h.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
     expect(JSON.parse(h.upstreamCalls[0]!.body)).toEqual({ model: 'claude-sonnet-5-5', system: 's', messages: big.messages, tools: [{ name: 'Bash', input_schema: { type: 'object' } }] })
-    // 44,000 + 1,000 + 2 × 25,000 = 95,000 tokens × $2 + 1,000 × $10 per MTok + 2 × $0.01.
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 95_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 2, fast: false }, micro: 220_000 })
+    // max_uses 2 asked, 1 held: 44,000 + 1,000 + 25,000 = 70,000 tokens × $2 + 1,000 × $10 per MTok + $0.01.
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 70_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 1, fast: false }, micro: 160_000 })
   })
   it('a 4xx count falls back to the byte bound; a 5xx is 503 and nothing is admitted', async () => {
     const h = await harness()

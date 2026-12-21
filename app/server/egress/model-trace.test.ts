@@ -7,6 +7,7 @@ import { createOutputCollector, MAX_OUTPUT_CHARS } from '../trace/generation.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, GRANT, harness, sseFeed, TOKEN, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
+import { SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 
 const MSG = '/model/v1/messages'
 const body = { model: 'claude-sonnet-5-5', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
@@ -71,7 +72,7 @@ describe('the generation of a call that searched', () => {
     await settle(h)
     expect(h.upstreamCalls.some(c => c.path === '/v1/messages/count_tokens')).toBe(bound === 'counted')
     const admitted = h.rpc.callsOf('admitModelCall')[0]!.args[2] as { inputTokens: number }
-    expect(admitted.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(admitted.inputTokens).toBeGreaterThanOrEqual(SEARCH_INPUT_ALLOWANCE)
     expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted.inputTokens, 'inhouse.held_bound': bound })
   })
 
@@ -89,7 +90,7 @@ describe('the generation of a call that searched', () => {
     expect(h.upstreamCalls.some(c => c.path === '/v1/messages/count_tokens')).toBe(bound === 'counted')
     const held = (h.rpc.callsOf('admitModel').at(-1)!.args[0] as { call: { kind: string; worst: { inputTokens: number } } }).call
     expect(held.kind).toBe(bound)
-    expect(held.worst.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(held.worst.inputTokens).toBeGreaterThanOrEqual(SEARCH_INPUT_ALLOWANCE)
     expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': held.worst.inputTokens, 'inhouse.held_bound': bound })
   })
 })
