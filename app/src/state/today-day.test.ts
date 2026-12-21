@@ -112,6 +112,11 @@ describe("the tools a check couldn't read", () => {
     expect(toolNotices(ctx, D, true)).toEqual([{ tools: ['klaviyo'], text: t('Klaviyo needs reconnecting, so email checks were skipped at 2:00~PM.'), fix: { kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' } }])
     expect(toolNotices(ctx, D, false)).toEqual([{ tools: ['klaviyo'], text: t("Klaviyo wasn't read at 2:00~PM. Ask an admin to reconnect Klaviyo."), fix: null }])
   })
+  test('a member can see who can reconnect the tool', () => {
+    const ctx = withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'))
+    ctx.data.people = { ...ctx.data.people, members: [{ id: 'm_sara', name: 'Sara Lee', role: 'admin', status: 'active', email: null, title: null, photo: null, rev: 1 }] }
+    expect(toolNotices(ctx, D, false)[0]?.text).toContain('Ask Sara to reconnect Klaviyo.')
+  })
   test('a tool whose sign-in is lost now needs reconnecting, whatever the check could say', () => {
     const ctx = withSkipped(skip('klaviyo', 'Klaviyo'))
     const lost: Ctx = { ...ctx, data: { ...ctx.data, tools: { ...ctx.data.tools, connection: { klaviyo: { status: 'disconnected', since: on('06:00') } } } } }

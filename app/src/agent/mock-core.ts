@@ -1,4 +1,5 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
+import { adminNames, askAdmins } from '../lib/admins'
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
@@ -281,10 +282,15 @@ export class MockAgentCore {
         const pause = this.server.toolPauses[k]
         return [k, { ...d, paused: true, ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: pause.at }) }]
       }))
+    const members = failed.members ? [] : this.members()
     const off = checkOff.length === 0 ? null : todayWithout(base, checkOff, connectedVendors({ ...base.tools, details }), tool => details[tool]?.name)
     return {
       ...base,
-      problems: this.slackPosts(off?.problems ?? base.problems),
+      problems: this.slackPosts(off?.problems ?? base.problems).map(p => {
+        if (!p.id.startsWith('p_check_') || !p.next.startsWith('Ask an admin to ')) return p
+        const next = askAdmins(adminNames(members), p.next.slice('Ask an admin to '.length)).slice(0, -1)
+        return { ...p, next, draft: { ...p.draft, title: next } }
+      }),
       tools: { ...base.tools, details },
       // The demo has no next check to wait for: a tool an Admin switches off for the check shows as off on Today at once,
       // and every check that needs it leaves the receipt, as it would have had the check run without it.
@@ -307,7 +313,7 @@ export class MockAgentCore {
       }),
       people: {
         ...base.people,
-        members: failed.members ? [] : this.members(),
+        members,
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),

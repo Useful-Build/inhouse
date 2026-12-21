@@ -1,6 +1,7 @@
 // Today across the day, for the desktop page: the store check's times (the header's dots and line, the clock a card
 // names), the tools it couldn't read, and the day's cards as To do and Handled today. Pure: the data, the clock and what
 // the person did on this visit come in (the visit itself is today-visit.ts).
+import { adminNames, askAdmins } from '@/lib/admins'
 import type { Instant, Problem } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtTime, type Display } from '../lib/format'
 import type { TodaySkippedTool } from '../../shared/contract/today'
@@ -163,7 +164,7 @@ export function toolNotices(ctx: Ctx, d: Display, admin: boolean): ToolNotice[] 
     if (why === 'lost') {
       return [admin
         ? { ...of, text: `${names} ${many ? 'need' : 'needs'} reconnecting, ${skipped}`, fix: open('Reconnect') }
-        : { ...of, text: `${wasnt}. Ask an admin to reconnect ${many ? 'them' : first.name}.`, fix: null }]
+        : { ...of, text: `${wasnt}. ${askAdmins(adminNames(ctx.data.people.members), `reconnect ${many ? 'them' : first.name}`)}`, fix: null }]
     }
     if (why === 'paused') return [{ ...of, text: `${names} ${many ? 'are' : 'is'} paused, ${skipped}`, fix: admin ? open('Open') : null }]
     return [{ ...of, text: `${wasnt}, so ${checks} checks were skipped.`, fix: canRun ? { kind: 'run', label: 'Check again' } : null }]
