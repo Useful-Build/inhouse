@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
 const { MockAgent } = await import('./mock')
 const { SAMPLE_PRICE_LIST, isLibraryDeleteAsk, libraryDeleteScript } = await import('./mock-script')
 const { pendingDelete, pendingDeleteIds } = await import('./mock-pending-question')
+await (await import('./mock-data')).libraryReady
 const fresh = () => { store.clear(); return new MockAgent() }
 type Agent = InstanceType<typeof MockAgent>
 const ASK = 'Delete the price list from the Library.'
