@@ -200,7 +200,7 @@ const catalogNames = (accounts: readonly AccountSummary[]): string[] =>
   [...new Set(accounts.filter(isConnected).flatMap(a => catalogByAccount(a.accountId)?.name ?? []))]
 
 /**
- * connectedLines, with the app names its apps line names (#337 round 3: recorded beside the turn's prompt version).
+ * connectedLines, with the app names its apps line names (recorded beside the turn's prompt version).
  * `off`: the names of the connected tools switched off for this message, already left out of `accounts` and `connections`.
  */
 function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[], off: readonly string[]): { lines: string; apps: string[]; scripts: boolean } {
