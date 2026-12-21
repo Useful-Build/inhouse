@@ -90,6 +90,8 @@ describe('UnitShardSequencer: the split vitest.config.ts names', () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'unit-timings-')), 'timings.json')
     writeFileSync(file, JSON.stringify({ format: TIMINGS_FORMAT, run: null, why: 'no run', files: {} }))
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    // CI sets it for the run this test is part of.
+    vi.stubEnv('UNIT_TIMINGS', undefined)
     const plain = await Promise.all([1, 2].map(i => sequencer(i, 2).shard(specs)))
     vi.stubEnv('UNIT_TIMINGS', file)
     const warned = await Promise.all([1, 2].map(i => sequencer(i, 2).shard(specs)))
