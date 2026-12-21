@@ -128,6 +128,21 @@ describe('the sync read recovers a connection the old rule left out of use', () 
     expect(raw(w, waiting).list).toEqual(stale.list)
   })
 
+  it('an `added` tool hidden by its last list (a list would leave it so) never costs the sync a second call; one in use is asked about', async () => {
+    const { w, id } = await confirmedSearch()
+    const asked = async (hidden: 'gone' | null) => {
+      const r = raw(w, id)
+      const held: ConnectionRecord = { ...r, tools: r.tools.map(t => (t.name === 'notes_search' ? t : { ...t, mode: 'ask', confirmedHash: t.defHash, confirmedGen: r.generation, added: true, hidden })) }
+      expect(checkRecord(held)).toEqual({ ok: true })
+      w.store(id).put('record', held)
+      w.calls.length = 0
+      await listConnections(w.deps(), sync)
+      return w.calls.filter(c => c.startsWith(`${id}.`))
+    }
+    expect(await asked('gone')).toEqual([`${id}.connectionSummary`])
+    expect((await asked(null)).length).toBeGreaterThan(1)
+  })
+
   it('a turn\'s prompt read of a recoverable connection lists nothing and answers the summary as stored, at once', async () => {
     const { w, fx, id, otherHash } = await confirmedSearch()
     const before = storeOld(w, id, { hidden: 'changed', confirmedHash: otherHash })

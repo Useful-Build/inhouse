@@ -378,7 +378,10 @@ demo's Larkdesk ticket chat)
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
-            settles leaves the tool on Needs approval
+            settles leaves the tool on Needs approval. A level changed while the agent is still working holds from its
+            next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
+            the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
+            which action to call, or that it can use it from the person's next message
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts and shared/call-words.test.ts (the card's plain sentence)
             (the demo: the card in its chat and on Approvals, Approve, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
@@ -387,7 +390,8 @@ demo's Larkdesk ticket chat)
             after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
             approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
             pinned revision; a level set before the claim makes the hub refuse the use; no `levelTool` on a script's or an
-            `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
+            `approval_request` card), server/egress/actions-egress.test.ts, server/egress/actions.test.ts and
+            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
             the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
