@@ -32,7 +32,7 @@ import { operationForTool } from '../outbox/operations/index.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
-import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { safeError } from '../safe-error.ts'
 import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
@@ -75,7 +75,7 @@ export type ScriptLeg =
 async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean> {
   if (await actionsOn(d.db)) return true
   // The actions route's own list for the run: none of a connection switched off for the message.
-  return (await connectedWrites(d, runOf(grant))).some(c => c.trusted && c.writeTools.length > 0)
+  return (await connectedWrites(d, runOf(grant))).connections.some(c => c.trusted && c.writeTools.length > 0)
 }
 
 /** Step 1 and the replay half of step 2. */
@@ -127,7 +127,7 @@ export async function requestProposals(
   if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
   let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
-  let writes: Promise<ConnectionWriteTools[]> | null = null
+  let writes: Promise<HubWriteTools> | null = null
   // Each method named and called on `d.rpc` itself: in the product it is BrandAgent's Durable Object stub, which can't be
   // spread, and where every property read is a remote method, so `d.rpc.askNoted.bind` would be a call to a remote
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).

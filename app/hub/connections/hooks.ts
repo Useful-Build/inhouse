@@ -13,7 +13,7 @@
 // the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
-import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, ListToolsRequest, WriteToolInfo } from '../index/contract'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, ListToolsRequest, ListWriteToolsResult } from '../index/contract'
 import { z } from 'zod'
 import { err } from '../index/errors'
 import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
@@ -149,7 +149,7 @@ export type MethodHooks = {
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
   /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
-  listWriteTools(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>>
+  listWriteTools(ctx: MethodHookContext, as?: string): Promise<ListWriteToolsResult>
   refreshConnectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>>
   connectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>>
 }

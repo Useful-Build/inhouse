@@ -277,7 +277,7 @@ export function promptHubReads(env: { DB: D1Database; HUB_CONNECT?: unknown; INH
     writes: async acting => {
       if (connect === null) return null
       const tools = await readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })
-      return tools === null ? null : tools.length > 0
+      return tools === null ? null : tools.connections.length > 0
     },
   }
 }

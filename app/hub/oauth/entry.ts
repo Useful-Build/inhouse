@@ -9,7 +9,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
   AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
   ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
-  UpdateConnectionRequest, WriteToolInfo,
+  UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
@@ -209,7 +209,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope, options))
   }
-  async listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>> {
+  async listWriteTools(scope: CallerScope): Promise<ListWriteToolsResult> {
     return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
   }
   async refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
