@@ -20,12 +20,18 @@ a check before they're posted.
 1. The agent that owns the work decides whether to build it or start workers, and picks each worker's and reviewer's model
    and effort. Defaults live in the global setup (`~/.agents/docs/models/current.md`), not in this repo.
 2. Three limits hold: a reviewer has a fresh context and wrote none of the PR; every Lane 2 review and at least one of the
-   two Lane 3 or 4 reviews is by Opus or a model at least as strong; the two Lane 3 or 4 reviewers are different models,
+   two Lane 3 or 4 reviews is by Opus or a stronger model; the two Lane 3 or 4 reviewers are different models,
    from different providers when one is available.
 3. The lanes, the number of reviews, the Gate ledger, the 3-round cap and Wasim's Lane 4 approval don't change, with two
    exceptions that add a review: a Sonnet-built Lane 3 PR with only Claude models available gets two reviewers (it had
    one), and so does a fleet without a milestone.
-4. A reviewer checks each finding against the code before posting it.
+4. A reviewer checks each finding against the code before posting it. A builder who disputes a Critical/High sends the
+   evidence back to that reviewer and never dismisses it alone.
+5. The round 3 decider is the strongest model available that hasn't reviewed the PR, and the stuck rule escalates to a
+   stronger model. Neither names Fable any more. A re-run that only confirms a failure no longer counts as an attempt.
+6. Both `Gate check` lines come from the two reviewers. The orchestrator used to post the second when one reviewer was
+   enough; that case no longer exists.
+7. If the limits can't be met, the PR waits for Wasim. The milestone review may now go to round 3 like any other.
 
 ## Consequences
 
