@@ -1,10 +1,11 @@
 // Today's ring of finding cards on a computer (the approved board, Final), on the demo's Busy morning: six findings across
 // Shopify and Stripe in all three bands. It would fail if:
 //  - the header lost its date, greeting, freshness line, Approvals line, money at stake (the live cards' amounts, with
-//    the unpriced ones named), progress ring or band dots, or they disagreed with the cards left;
+//    how many of the cards it covers), progress ring or band dots, or they disagreed with the cards left;
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
+//  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
 //    at a time, newest first;
@@ -63,7 +64,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
     await expect(page.locator('[data-approvals-line]')).toContainText('waiting for you')
     await expect(page.locator('[data-today-stake]')).toHaveText('$5,555.58')
-    await expect(page.locator('[data-today-side]')).toContainText('at stake, plus 1 not priced')
+    await expect(page.locator('[data-today-side]')).toContainText('at stake in 5 of 6')
     await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
     await expect(bandDots(page)).toContainText('NOW')
     await expect(bandDots(page)).toContainText('TODAY')
@@ -89,6 +90,9 @@ for (const theme of ['dark', 'light'] as const) {
     const front = frontCard(page).locator('[data-ring-front-face]')
     for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Dec 16', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Dec 16.'])
       await expect(front).toContainText(text)
+    // Each card leads with the number for its own problem and the words for it, as one line.
+    for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
+      await expect(page.locator(`main [data-finding="${id}"] [data-card-lead]`)).toHaveText(lead)
     await expect(hint(page)).toHaveText('1 of 6. Drag to spin, or use the arrow keys.')
     await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
 

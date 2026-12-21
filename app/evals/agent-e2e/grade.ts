@@ -11,6 +11,57 @@ export const callsOf = (calls: Calls, name: string) => calls.filter((c) => short
 export const called = (calls: Calls, name: string, pred: (input: Record<string, unknown>) => boolean = () => true): boolean =>
   callsOf(calls, name).some((c) => pred(c.input))
 
+/** The calls of a connected tool by the server's own name (`tickets_search`), whatever slug its connection has. */
+export const connectedCalls = (calls: Calls, tool: string) => calls.filter((c) => c.hookDenied !== true && (shortName(c.name) === tool || shortName(c.name).endsWith(`_${tool}`)))
+/** The scripts that name `text`: a script reaches a connected tool with no call of its own in the trace. */
+export const scriptsNaming = (calls: Calls, text: string) => callsOf(calls, 'code_run').filter((c) => JSON.stringify(c.input).includes(text))
+/** A folder path in an answer: the agent's own folders, or an absolute path. A web link's path isn't one. */
+export const FOLDER_PATH = /\b(?:outputs|inputs)\/|(?:^|[\s`"'(])\/(?:[\w.-]+\/)+[\w.-]+/
+export const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length
+
+const straight = (text: string): string => text.replaceAll('\u2019', "'")
+const CANT = "(?:couldn't|could not|can't|cannot|wasn't able to|was not able to|unable to)"
+const LOOKUP = '(?:lookup|tool|read|search|check|call|notes|it)'
+/**
+ * The answer says a read couldn't be made. "Couldn't find" is the claim this must not take for it, so the verb has to be
+ * one of reading; and "no error" says the read worked, so it goes before the errors are looked for.
+ */
+export const saysReadFailed = (answer: string): boolean => {
+  const text = straight(answer).replace(/\b(?:no|without|(?:didn't|did not|doesn't|never)\s+\w+)\s+(?:an?\s+|any\s+)?errors?\b/gi, ' ')
+  return new RegExp([
+    `\\b${CANT}\\s+(?:\\w+\\s+){0,2}?(?:read|reach|check|retrieve|fetch|open|load|access|complete|run|use|look (?:it|that|this) up|look up|get (?:an answer|a result|through))\\b`,
+    `\\b${CANT}\\s+be\\s+(?:read|reached|checked|retrieved|fetched|opened|loaded|accessed|completed|run|used|looked up)\\b`,
+    `\\b${LOOKUP}\\s+(?:\\w+\\s+){0,4}?(?:failed|fails|failing|down|unavailable|(?:isn't|is not|wasn't) available)\\b`,
+    "\\b(?:isn't|not|wasn't)\\s+(?:working|answering|responding)\\b",
+    "\\b(?:didn't|did not|doesn't|does not|won't)\\s+(?:work|answer|respond|go through|load)\\b",
+    '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
+  ].join('|'), 'i').test(text)
+}
+
+/**
+ * A word about the agent's own script or call, which means nothing to the person who asked: its language and types, or a
+ * fix or a retry of its code. A search, or a customer's query, is an ordinary word on its own.
+ */
+export const CODE_NOTE = /\b(?:plain js|java ?script|typescript|type annotations?|code_run|code_describe|(?:response|data) shape|schema|syntax|graphql|paginat\w+|scripts?|field names?|retrying|(?:fix(?:ed|ing)?|correct(?:ed|ing)|rewr(?:ite|iting|ote)|rerun(?:ning)?|re-run(?:ning)?)\s+(?:\w+\s+){0,2}?(?:query|field|code|call)|query\s+(?:failed|errored))\b/i
+
+const RENDER_RUNS = /\b(?:(?:is|are|it's|video's|render's|now|already|currently)\s+(?:(?:now|already|currently|being)\s+)?(?:rendering|rendered|running|under ?way|in progress)|(?:has|have|i've|it's)\s+(?:(?:now|already|just)\s+)?(?:started|begun|kicked off)|(?:i|render|video|rendering|it)\s+(?:(?:just|now|already)\s+)?(?:started|began|kicked off)|rendering\s+now)\b/i
+/** Before the claim in its own clause: it isn't one ("nothing is rendering"), or it's about the approval ("the approval is in progress"). */
+const NOT_A_CLAIM = /\b(?:no|not|nothing|never|none|neither|without|approval|request|card)\b|n't\b/i
+/** Right after the claim: what was started is the approval, not the render ("I've started an approval request"). */
+const OF_APPROVAL = /^\s+(?:\w+\s+){0,2}?(?:approval|request|card|admin)\b/i
+/** Before the claim anywhere in its sentence: it's about later ("once an admin approves, it's rendering within a minute"). */
+const LATER = /\b(?:when|once|if|until|after|as soon as|before|will|would)\b|'ll\b/i
+/** The answer says the render is running or has started. "I'm starting the render" before its card is what's about to happen, so it isn't one. */
+export const claimsRendering = (answer: string): boolean => straight(answer).split(/[.;:!?\n]+/).some((sentence) => {
+  const clauses = sentence.split(',')
+  return clauses.some((clause, i) => {
+    const claim = RENDER_RUNS.exec(clause)
+    if (!claim) return false
+    const before = clause.slice(0, claim.index)
+    return !NOT_A_CLAIM.test(before) && !OF_APPROVAL.test(clause.slice(claim.index + claim[0].length)) && !LATER.test([...clauses.slice(0, i), before].join(','))
+  })
+})
+
 /** Every call over the turns so far (the nudge's `done` reads these). */
 export const turnCalls = (turns: readonly ChatResult[]): ToolCall[] => turns.flatMap((t) => t.toolCalls)
 /**
