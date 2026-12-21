@@ -437,7 +437,7 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const s = setup([{ data: 1, proposals: [notes, desk] }], { connections: [NOTES(true), DESK], connectionsOff: ['mcp:notes'] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.tool, p.status, p.message])).toEqual([
-      ['notes_notes_write', 'refused', SCRIPT_WORDS.unknownTool], ['desk_ticket_reply', 'waiting', expect.any(String)],
+      ['notes_notes_write', 'refused', ACTION_WORDS.connectionOff], ['desk_ticket_reply', 'waiting', expect.any(String)],
     ])
     expect((await rows()).map(r => r.tool_use_id)).toEqual([`${s.toolUseId}#2`])
   })

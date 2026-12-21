@@ -153,8 +153,8 @@ export const CONNECT_READS_KEEP_MAX = 64
  * this leaves it room to grow. The heap's bound is `CONNECT_READS_MAX_BYTES`, whatever one read may weigh.
  */
 export const CONNECT_READ_MAX_BYTES = 4 * 1024 * 1024
-/** What all kept connect reads weigh together at most; past it the oldest go, so the isolate's heap stays bounded. */
-export const CONNECT_READS_MAX_BYTES = 8 * 1024 * 1024
+/** All kept connect reads' weight at most (the oldest go past it): two turns' read and write lists, each at the cap. */
+export const CONNECT_READS_MAX_BYTES = 16 * 1024 * 1024
 
 /** At least what a value's strings weigh: its JSON's length, doubled when a character needs two bytes. */
 const listWeight = (value: unknown): number => {

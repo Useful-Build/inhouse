@@ -317,8 +317,8 @@ export async function storeRoute(
     const settled = firstNewer === -1 ? parts.length : firstNewer
     const fingerprint = { count: settled, digest: await sha256Hex(lines(parts.slice(0, settled))) }
     // A checkpoint's load (one that names a part it already holds): once it has answered, the parts at or before
-    // `after` are settled, and the next run of them may go into a chunk.
-    if (after !== null && settled >= 2) {
+    // `after` are settled, and the next run of them may go into a chunk. A prestart token only reads.
+    if (after !== null && settled >= 2 && grant.listOnly !== true) {
       later(async () => {
         await answered
         try {
