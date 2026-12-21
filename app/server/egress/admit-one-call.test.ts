@@ -137,13 +137,13 @@ describe('when the count runs (failure 2)', () => {
     expect(timingOf(h)).toMatchObject({ token_ms: 0, settings_ms: 0, room_ms: 0, confirm_ms: 0, count_ms: 5, admit_ms: 10 })
   })
 
-  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` is this call\'s 503, never a fence', async () => {
+  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` answers that refusal, never a fence', async () => {
     const h = await oneCall()
     const grant = h.rpc.grants.values().next().value!
     h.rpc.admitModelAnswer = async () => ({ count: true, grant })
     h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
     const res = await call(h)
-    expect(res.status).toBe(503)
+    expect([res.status, await res.json()]).toMatchObject([400, { error: { message: 'no' } }])
     expect(asks(h)).toEqual(['bytes', 'bytes'])
     expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
   })
@@ -156,13 +156,13 @@ describe('when the count runs (failure 2)', () => {
     expect(asks(h)).toEqual(['bytes'])
   })
 
-  it('a mustCount request whose count answers 429 or 400: 503, never held on its byte bound, nothing sent', async () => {
+  it('a mustCount request whose count answers 429 (503, sent again) or 400 (that refusal): never held on its byte bound, nothing sent', async () => {
     for (const status of [429, 400]) {
       const h = await oneCall()
       h.answer = async () => Response.json({ type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'invalid_request_error', message: 'no' } }, { status })
       const res = await call(h, packedPdf())
-      expect(res.status, String(status)).toBe(503)
-      expect(await res.json()).toMatchObject({ error: { message: 'The model service did not answer the token count.' } })
+      expect(res.status, String(status)).toBe(status === 429 ? 503 : 400)
+      expect(await res.json()).toMatchObject({ error: { message: status === 429 ? "The model service didn't answer. Try again in a moment." : 'no' } })
       // Only the check before the count (no money): no byte-bound ask, nothing held.
       expect(asks(h)).toEqual(['check'])
       expect(paths(h)).toEqual(['/v1/messages/count_tokens'])

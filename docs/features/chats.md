@@ -270,9 +270,11 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first sentence of its report, inside the Agent SDK's hand-back frame and
-            never the frame or its tools-used tag, markdown stripped, known secrets
-            scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
+            server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
+            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
+            scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
+            keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
@@ -314,7 +316,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
-            first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
             the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
@@ -747,6 +749,22 @@ Chat: near and at the spending cap (S-45)
             server/do/brand-agent/admit-model.test.ts, admit-model.property.test.ts and server/egress/admit-one-call.test.ts
   Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
             money (it waits for the sibling at admission)
+
+Chat: the model service refuses or can't measure a step
+  Path:     product: any task, while the model service is refusing or not answering
+  Selector: the turn's error line
+  Expected: a step goes out only when its size is known: from its bytes when they fit the 650,000-token limit, else from
+            the model service's own count. Only a step whose count is over the limit says "This task is too long for the
+            model to read. Start a new task to carry on." When the count is refused and the bytes don't fit the
+            limit or the room left for the turn, the step ends with the model service's own reason; a refusal about our
+            credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
+            later." and nothing about the account. A count that's rate limited, down
+            or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try again in a
+            moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out
+  Covered:  server/egress/count-answers.property.test.ts (every count answer at sizes on both sides of the limit),
+            server/egress/admit-one-call.test.ts, server/egress/model.test.ts and server/egress/model-close.test.ts
+  Gaps:     the engine shows these after its own "API Error: <status>"; the demo has no scenario for them; a store check
+            that failed this way doesn't run again by itself, and Today says only that it didn't finish
 
 Chat: empty chat tool status
   Path:     New Task with no messages
