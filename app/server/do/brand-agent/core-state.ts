@@ -34,7 +34,7 @@ import { SPEED_SWITCHES } from '../../speed-switches.ts'
 export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve']>>
 
 export abstract class AgentCoreState extends AgentCoreStatics {
-  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
+  abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
   protected readonly d: CoreDeps
   protected readonly sql: SqlStorage

@@ -1,15 +1,18 @@
 // A job that ran out, and the turns that come after it, on the BrandAgent's real SQLite with the port fakes and a fake
 // texts port. Ways it can fail, written down first:
 //  1. a job ends on its budget or its 8 hours while an action waits; the action's result turn then hits its step limit
-//     and becomes a new job, with a new budget and a new 8 hours nobody asked for;
-//  2. the same rule keeps a person's own message, or a resume with no spent job before it, from becoming a job;
+//     and becomes a new job, with a new budget and a new 8 hours nobody asked for (also when a later job in the chat
+//     ended `done` before the result came);
+//  2. the same rule keeps a person's own message, or the resume of a task asked outside the spent job, from becoming a
+//     job;
 //  3. a waiting job shows the deadline from before its wait, though its clock is stopped.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setTimings } from '@test-controls'
-import { MEMBER, MIN, d1Chat, ev, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { CARRY_ON, allEvents, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
 import type { SubmitTurn } from '../ports.ts'
+import { JOB_DONE_LINE } from './rules.ts'
 import type { RunEventBody } from '../../../../shared/protocol/index.ts'
 
 let CHAT = ''
@@ -61,14 +64,17 @@ async function endOnTime(h: Harness): Promise<void> {
   expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'time' })
 }
 
-/** An action's result coming in (asks.ts `submitResume`): the resume turn, `source: 'action'`, by the chat's owner. */
-async function actionResult(h: Harness, key: string): Promise<string> {
+/**
+ * An action's result coming in (asks.ts `submitResume`): the resume turn, `source: 'action'`, by the chat's owner, with
+ * the job the asking turn was in (the action's own `job_id`).
+ */
+async function actionResult(h: Harness, key: string, askedJobId: string | null): Promise<string> {
   const t: SubmitTurn = {
     chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
     sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
     input: { clientTurnKey: key, text: 'Automatic note from Inhouse: the action was sent.', priority: 'next', model: 'sonnet', attachments: [] },
   }
-  const r = await h.core.submitTurn(t, { source: 'action' })
+  const r = await h.core.submitTurn(t, { source: 'action', askedJobId })
   if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
   await settle()
   return r.turnId
@@ -83,10 +89,10 @@ async function atStepLimit(h: Harness, turnId: string, n: number): Promise<void>
 
 describe('a job that ran out never restarts from a late result (failure 1)', () => {
   it('ended on its budget: the action\'s result turn at its step limit ends there, no new job, no new budget', () => inAgent(async h => {
-    await startJob(h)
+    const jobId = await startJob(h)
     await endOnBudget(h)
     const opened = openJobs(h)
-    const resume = await actionResult(h, 'act_a1_1')
+    const resume = await actionResult(h, 'act_a1_1', jobId)
     await atStepLimit(h, resume, 7)
     expect(h.turn(resume)).toMatchObject({ source: 'action', job_id: null, state: 'ended', outcome: 'failed', failure: 'max_turns' })
     expect(jobsOf(h)).toHaveLength(1)
@@ -98,10 +104,10 @@ describe('a job that ran out never restarts from a late result (failure 1)', () 
   it('ended on its 8 hours: the same', () => inAgent(async h => {
     setTimings({ JOB_DEADLINE_MS: 20 * MIN })
     try {
-      await startJob(h)
+      const jobId = await startJob(h)
       await endOnTime(h)
       const opened = openJobs(h)
-      const resume = await actionResult(h, 'act_a2_1')
+      const resume = await actionResult(h, 'act_a2_1', jobId)
       await atStepLimit(h, resume, 7)
       expect(h.turn(resume)).toMatchObject({ source: 'action', job_id: null, state: 'ended', outcome: 'failed', failure: 'max_turns' })
       expect(jobsOf(h)).toHaveLength(1)
@@ -111,13 +117,60 @@ describe('a job that ran out never restarts from a late result (failure 1)', () 
       setTimings({})
     }
   }))
+
+  it('ended on its budget, then a later job in the chat ended done: the first job\'s late result still starts no job', () => inAgent(async h => {
+    const first = await startJob(h)
+    await endOnBudget(h)
+    // The person's next message becomes the chat's newest job, which finishes.
+    const r = await h.submit(CHAT, 'key-second1')
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    await settle()
+    await atStepLimit(h, r.turnId, 7)
+    const second = jobsOf(h).find(j => j.root_turn_id === r.turnId)!
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer(`All set.\n${JOB_DONE_LINE}`, 9))
+    await settle()
+    await h.tick(0)
+    expect(jobsOf(h).find(j => j.job_id === second.job_id)).toMatchObject({ state: 'ended', outcome: 'done' })
+    const opened = openJobs(h)
+    const resume = await actionResult(h, 'act_a4_1', first)
+    await atStepLimit(h, resume, 11)
+    expect(h.turn(resume)).toMatchObject({ source: 'action', job_id: null, asked_job_id: first, state: 'ended', outcome: 'failed', failure: 'max_turns' })
+    expect(jobsOf(h)).toHaveLength(2)
+    expect(openJobs(h)).toBe(opened)
+  }))
 })
 
 describe('what still becomes a job (failure 2)', () => {
+  it('after a job ended on its budget, an action asked outside it (a later task in the chat) at its step limit becomes a job', () => inAgent(async h => {
+    await startJob(h)
+    await endOnBudget(h)
+    const resume = await actionResult(h, 'act_a5_1', null)
+    await atStepLimit(h, resume, 7)
+    expect(jobsOf(h)).toHaveLength(2)
+    expect(jobsOf(h).find(j => j.root_turn_id === resume)).toMatchObject({ state: 'running' })
+  }))
+
+  it('after a job ended on its budget, a question asked outside it is answered and its resume at its step limit becomes a job', () => inAgent(async h => {
+    await startJob(h)
+    await endOnBudget(h)
+    const asking = await h.submit(CHAT, 'key-asks02')
+    if (!('turnId' in asking)) throw new Error(`refused ${JSON.stringify(asking)}`)
+    await settle()
+    h.push(asking.turnId, ...deferredEnd(7))
+    await settle()
+    const q = (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
+    const r = await h.core.resumeDeferred(CHAT, 'allow', q)
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    await settle()
+    expect(h.turn(r.turnId)).toMatchObject({ source: 'question', job_id: null, asked_job_id: null })
+    await atStepLimit(h, r.turnId, 9)
+    expect(jobsOf(h).find(j => j.root_turn_id === r.turnId)).toMatchObject({ state: 'running' })
+  }))
+
   it('an action\'s result turn with no job before it is a job\'s root when it hits its step limit', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)
-    const resume = await actionResult(h, 'act_a3_1')
+    const resume = await actionResult(h, 'act_a3_1', null)
     await atStepLimit(h, resume, 3)
     const [job] = jobsOf(h)
     expect(job).toMatchObject({ root_turn_id: resume, state: 'running' })

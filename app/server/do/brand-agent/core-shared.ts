@@ -99,6 +99,8 @@ export interface TurnRow {
   request_id: string | null
   // 0: the start asked for a title, 1: a usable one came; null: none asked, or a turn stored before it (schema.ts).
   titled: number | null
+  // A question's or an action's resume: the job its asking turn was in (the parked turn's, the action's); null for none.
+  asked_job_id: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -236,6 +238,8 @@ export interface Extra {
   job?: JobSubmit
   /** An action's result told to the agent (asks.ts, key `act_<id>`), or a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`). */
   source?: 'action' | 'check_back'
+  /** An action's result: the job the turn that asked the action was in (the action's own `job_id`), or null. */
+  askedJobId?: string | null
   /**
    * Asked in the admission's one synchronous step, after a retried key has answered: false refuses `conflict`. For a
    * caller whose reason to open the turn can go away during the submit's own awaits (a cancelled check-back).

@@ -117,8 +117,11 @@ export interface PromoteFacts {
   deleted: boolean
   /** The turn's owner is in the object's removed set. */
   ownerRemoved: boolean
-  /** How the chat's newest job ended, or null when it has none or it hasn't ended. */
-  lastJobOutcome: JobOutcome | null
+  /**
+   * A question's or an action's resume: how the job its asking turn was in ended (the parked turn's job, the action's),
+   * or null when that turn was in no job or the job hasn't ended.
+   */
+  askedJobOutcome: JobOutcome | null
 }
 
 /**
@@ -128,9 +131,10 @@ export interface PromoteFacts {
  */
 const PROMOTING_SOURCES = new Set(['person', 'question', 'action'])
 /**
- * The turns that only pick a task up again: after the chat's newest job ran out of its budget or its 8 hours, such a
- * turn (an action's late result, an answer to the job's question) is that task's tail, and making it a job would give
- * it a new budget and a new 8 hours nobody asked for. A person's own message still may.
+ * The turns that only pick a task up again: when the job their asking turn was in ran out of its budget or its 8 hours,
+ * such a turn (an action's late result, an answer to the job's question) is that job's tail, and making it a job would
+ * give it a new budget and a new 8 hours nobody asked for. A resume of a task asked outside that job, and a person's own
+ * message, still may.
  */
 const RESUME_SOURCES = new Set(['question', 'action'])
 const SPENT_OUTCOMES = new Set<JobOutcome>(['budget', 'time'])
@@ -141,11 +145,11 @@ const SPENT_OUTCOMES = new Set<JobOutcome>(['budget', 'time'])
  * server's cut, not stopped by its person, not fenced by a pause, a removal or a delete (on an `ending` turn, or one
  * fenced already, the fence keeps the outcome and writes `cancel_why`, core.ts `fence`), the brand not paused, the chat
  * not deleted, its owner not removed, its session resumable after it, no person's turn queued behind it, no other job
- * alive in the chat, and not a resume after the chat's newest job ended on its budget or its time (`RESUME_SOURCES`).
+ * alive in the chat, and not the resume of a job that ended on its budget or its time (`RESUME_SOURCES`).
  */
 export function promotable(t: TurnEnd & { source: string | null; job_id: string | null }, f: PromoteFacts): boolean {
   if (!f.textsWired || f.paused || f.deleted || f.ownerRemoved || !PROMOTING_SOURCES.has(t.source ?? '') || t.job_id !== null || t.person_stop === 1 || t.cancel_why !== null) return false
-  if (RESUME_SOURCES.has(t.source ?? '') && f.lastJobOutcome !== null && SPENT_OUTCOMES.has(f.lastJobOutcome)) return false
+  if (RESUME_SOURCES.has(t.source ?? '') && f.askedJobOutcome !== null && SPENT_OUTCOMES.has(f.askedJobOutcome)) return false
   const limit = t.outcome === 'failed' && (t.failure === 'max_turns' || t.failure === 'turn_budget')
   const cut = t.outcome === 'interrupted' && t.cut_cause === 'job_cut'
   return (limit || cut) && f.session === 'resumable' && !f.personQueued && !f.jobLive

@@ -117,12 +117,9 @@ export class JobEngine {
     return this.h.sql.exec<TurnRow>('SELECT * FROM turns WHERE job_id = ? ORDER BY created_at_ms, ord', jobId).toArray()
   }
 
-  private newestJob(chatId: string): JobRow | null {
-    return this.h.sql.exec<JobRow>('SELECT * FROM jobs WHERE chat_id = ? ORDER BY started_at_ms DESC, rowid DESC LIMIT 1', chatId).toArray()[0] ?? null
-  }
   /** The chat's newest job as the contract shows it (`GET /api/chats/:id/job`), or null. */
   chatJob(chatId: string): Job | null {
-    const j = this.newestJob(chatId)
+    const j = this.h.sql.exec<JobRow>('SELECT * FROM jobs WHERE chat_id = ? ORDER BY started_at_ms DESC, rowid DESC LIMIT 1', chatId).toArray()[0]
     return j ? this.view(j) : null
   }
   jobOwner(jobId: string): string | null { return this.job(jobId)?.owner_id ?? null }
@@ -152,7 +149,8 @@ export class JobEngine {
     const personQueued = this.h.sql.exec("SELECT 1 FROM turns WHERE run_id = ? AND state = 'queued' AND source = 'person' LIMIT 1", t.run_id).toArray().length > 0
     const ok = promotable(t, {
       textsWired: this.deps?.texts != null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
-      deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id), lastJobOutcome: this.newestJob(t.chat_id)?.outcome ?? null,
+      deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
+      askedJobOutcome: t.asked_job_id === null ? null : this.job(t.asked_job_id)?.outcome ?? null,
     })
     if (!ok || t.owner_id === SYSTEM_MEMBER_ID) return
     const now = this.h.now()

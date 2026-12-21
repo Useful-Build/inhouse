@@ -476,7 +476,7 @@ export class Asks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      answer = await this.p.core.submitTurn(turn, { source: 'action' })
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: row.jobId })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'
