@@ -6,7 +6,7 @@
 // is), the leads lose "only from what you read" or the strongest-first order, or `found` loses its order; a tool's text
 // can reach another tool's call, a write tool, or a card.
 import { describe, expect, it } from 'vitest'
-import { MORNING_CHECK_PROMPT_V5, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V6, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
@@ -14,7 +14,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V5
+const PROMPT = MORNING_CHECK_PROMPT_V6
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
@@ -24,7 +24,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(5)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(6)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -205,5 +205,14 @@ describe('the morning check prompt v5', () => {
     expect(wire.required).toContain('more')
     expect(wire.properties.more).toMatchObject({ type: 'array', items: { enum: [...KIND_KEYS] } })
     expect(wire.properties.more.description).toContain(`because ${ITEMS_MAX} items came first`)
+  })
+})
+
+describe('the morning check prompt v6', () => {
+  it('reads the orders once, and keeps the reads that one would miss: cut lines and older orders', () => {
+    expect(PROMPT).toContain('Read the store\'s orders once, from 30 days back, with `first` at its maximum.')
+    expect(PROMPT).toContain('page on to 30 days for slow-stock only if a product with stock had no sale in those 14 days')
+    expect(PROMPT).toContain('when lines are still cut short, or many orders are, read orders_search by `sku` for each variant whose stock could make it an item')
+    expect(PROMPT).toContain('Orders older than the oldest one you read there still need their own reads: paid but unfulfilled; paid and partial or on_hold, only for fulfillment-wismo-risk when ShipBob and Gorgias are both connected; and pending, authorized and partially_paid.')
   })
 })
