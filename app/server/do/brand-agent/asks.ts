@@ -481,7 +481,9 @@ export class Asks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      answer = await this.p.core.submitTurn(turn, { source: 'action' })
+      // The action's job is stamped when its tool is called; a job's root turn asks before it becomes the job, so its
+      // actions name none, and the asking turn's own job stands in (jobs/rules.ts: a spent job's tail starts no job).
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: row.jobId ?? asking?.job_id ?? null })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'

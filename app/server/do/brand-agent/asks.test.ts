@@ -23,6 +23,7 @@ import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
+import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { sendSystemNotice } from '../../notify-slack/send.ts'
 import { noticeReader } from '../../notices/read.ts'
@@ -701,5 +702,43 @@ describe('the D1 report store (failure 6)', () => {
     expect(await s.set(id, 'resume', [null, 'later'])).toBe(true)
     expect(await rowOf(db, id)).toEqual({ ...before, report: 'resume' })
     expect(await s.read(id)).toEqual({ id, state: 'waiting', report: 'resume', turnId, chatId: chat, askedBy: ASKER, jobId: null })
+  }))
+})
+
+describe('a late result of a job that ran out, asked before its turn became the job (failure 5)', () => {
+  const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
+  const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
+
+  it('the action carries no job of its own, so the resume takes its asking turn\'s job: at its step limit it starts no new job', () => inAgent(async h => {
+    wireJobs(h)
+    const t = await liveTurn(h)
+    const id = await action(h, t.turnId, t.chat)
+    // Asked while the turn was still a person's own: the action names no job.
+    expect((await rowOf(db, id))!.job_id).toBeNull()
+    await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
+    // The turn hits its step limit and becomes the job's root; the job then runs out of its budget.
+    h.push(t.turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    const [job] = jobsOf(h)
+    expect(h.turn(t.turnId).job_id).toBe(job!.job_id)
+    const reserve = h.usage.reserve.bind(h.usage)
+    h.usage.reserve = async r => (r.jobId !== undefined ? { refused: 'job_budget' } : reserve(r))
+    h.push(h.turns().find(x => x.chat_id === t.chat && x.state === 'live')!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    await h.tick(0)
+    h.usage.reserve = reserve
+    expect(jobsOf(h)).toEqual([expect.objectContaining({ job_id: job!.job_id, state: 'ended', outcome: 'budget' })])
+    // The action's result comes in: its resume names the asking turn's job, and at its own limit nothing starts.
+    await asks(h, { texts: TEXTS }).deliver(id)
+    await settle()
+    const [resume] = h.turns().filter(x => x.chat_id === t.chat && x.source === 'action')
+    expect(resume).toMatchObject({ asked_job_id: job!.job_id, job_id: null })
+    h.push(resume!.turn_id, ...maxTurns(7))
+    await settle()
+    await h.tick(0)
+    expect(h.turn(resume!.turn_id)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'max_turns', job_id: null })
+    expect(jobsOf(h)).toHaveLength(1)
   }))
 })

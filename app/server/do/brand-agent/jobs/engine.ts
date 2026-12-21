@@ -126,9 +126,12 @@ export class JobEngine {
 
   view(j: JobRow): Job {
     const p = j.progress_json === null ? null : JSON.parse(j.progress_json) as StoredProgress
+    // A waiting job's clock is stopped (`parked`): its deadline is the time it has left, counted from now, as `resumed`
+    // will set it if the answer comes now. The stored one is from before the wait.
+    const deadline = j.state === 'waiting' && j.waiting_since_ms !== null ? j.deadline_ms + Math.max(0, this.h.now() - j.waiting_since_ms) : j.deadline_ms
     return {
       jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome,
-      startedAt: instant(j.started_at_ms), deadlineAt: instant(j.deadline_ms),
+      startedAt: instant(j.started_at_ms), deadlineAt: instant(deadline),
       endedAt: j.ended_at_ms === null ? null : instant(j.ended_at_ms),
       progress: p === null ? null : { label: p.label, helpers: p.running.length },
       cost: j.cost_micro === null ? null : money(j.cost_micro),
@@ -147,6 +150,7 @@ export class JobEngine {
     const ok = promotable(t, {
       textsWired: this.deps?.texts != null, session: cs?.session ?? null, personQueued, jobLive: this.liveJobOf(t.chat_id) !== null, paused: this.h.paused(),
       deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
+      askedJobOutcome: t.asked_job_id === null ? null : this.job(t.asked_job_id)?.outcome ?? null,
     })
     if (!ok || t.owner_id === SYSTEM_MEMBER_ID) return
     const now = this.h.now()
