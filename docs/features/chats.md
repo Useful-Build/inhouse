@@ -1983,8 +1983,9 @@ Chat: a chat's session starts before its next message
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
-            nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
-            tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
+            nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s for
+            each chat from a tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
+            (so three tasks opened in a row are each started ahead), only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
             and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
@@ -2014,13 +2015,15 @@ Chat: a chat's session starts before its next message
             never over a cap, never a busy process ended, never another task's), runner/test/run/session-spare.test.ts (the session core's
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
             its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
-            start's, v1 and smoke sockets, a bad id, once per 30 s, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
+            start's, v1 and smoke sockets, a bad id, once per 30 s a chat and 4 in a row a person, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
             the hold refusing another's send, no chat row left, the switch off; the tool stamp sent with the page's ask, none with a released answer's), runner/test/run/kept-lists.test.ts and spare.test.ts (an equal stamp reads no list at the first turn: each server listed once; any other reads them), server/do/runner/pool.test.ts and
-            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped), src/state/prestart.test.ts
-            (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
+            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped; a container the keep-warm started
+            is asked at once, up and exit reports in any order), server/do/brand-agent/prestart-hold.property.test.ts (a person's signals over any gaps), src/state/prestart.test.ts
+            (the id the first question takes, once per 30 s a chat, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
             after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
-            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts; the resumed spare:
+            `container.launch_differs`) and, on every turn, whether a session was ready and why not (`ready`, `container.cold_why`) in
+            prestart.test.ts, turn-timing.test.ts, server/trace/turn-spans.test.ts and runner/test/run/spare.test.ts; the resumed spare:
             server/egress/prestart-token.test.ts (its token reads its own session only, never appends, calls no tool,
             opens no other route, expires), prestart.test.ts (a released turn and a started chat's page ask, as a resume
             on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
@@ -2030,9 +2033,8 @@ Chat: a chat's session starts before its next message
             CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
             says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
-            a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
-            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a
-            resumed spare not taken says `spare_why: none` (the record has no code for another checkpoint yet); a kept
+            a test; new chats opened faster than the person's signals come back (4 in a row, then one per 30 s), or past the 3 sessions a person may have waiting, start fresh; a first send that is
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a kept
             process pushed out of a full container (16 waiting) gets no resumed spare; a resumed spare outlives its 60 s
             prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
             connects that server again under the turn's token

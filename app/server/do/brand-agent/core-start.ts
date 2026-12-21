@@ -25,7 +25,7 @@ import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-sh
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
-import { reservedByOther } from './prestart-hold.ts'
+import { reservedByOther, takeReserved } from './prestart-hold.ts'
 
 export class AgentCoreStart extends AgentCoreState {
   // ---------- submit (4.3) ----------
@@ -442,10 +442,12 @@ export class AgentCoreStart extends AgentCoreState {
     if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
       return this.cancelUnstarted(t, 'session_unusable')
     }
+    this.notePrestart(t)
     let sessionId: string
     let expect: StartWithoutToken['expect'] = null
     if (!cs || cs.session === 'none' || cs.session_id === null) {
-      sessionId = this.takeHeldSession(t) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
+      // The id its chat's `prepare` held, if any: the spare was started under it.
+      sessionId = takeReserved(this.sql, t.chat_id, t.owner_id) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
       this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none' WHERE chat_id = ?", sessionId, t.chat_id)
     } else if (cs.session === 'resumable' && cs.checkpoint_main_entries !== null && cs.checkpoint_main_entries >= 1) {
       sessionId = cs.session_id

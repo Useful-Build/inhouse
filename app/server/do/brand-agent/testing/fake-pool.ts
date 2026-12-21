@@ -67,6 +67,7 @@ export class FakeRunnerPool implements RunnerPoolPort {
     this.exited.add(key)
     return this.runnerTurns.get(runner) ?? []
   }
+  containerUp(runner: string, gen: number, protocol: number) { this.calls.push({ method: 'containerUp', args: [runner, gen, protocol] }) }
   async retryQueue() { this.calls.push({ method: 'retryQueue', args: [] }) }
   dequeue(turnId: string) {
     this.calls.push({ method: 'dequeue', args: [turnId] })

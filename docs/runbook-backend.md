@@ -42,7 +42,7 @@ on 2026-11-21, before the speed milestone's changes). The Worker var `RUNNER_KEE
 
 | Value | What it does | Cost per brand (from Cloudflare's prices, one `standard-4`) |
 |---|---|---|
-| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
+| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. Either way the Runner then tells the pool the container is up (`containerUp`), so a session can start ahead on it before any send. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
 | `on-open` | App open starts `runner-0` or re-arms its limit. No alarm: it sleeps after 10 idle minutes | about $25 a month (the owner's figure) |
 | `off` | Nothing warms it | $0 |
 
@@ -115,14 +115,16 @@ session and checkpoint, for a kept session that reached its cap) as long as a ke
 container a new one takes a waiting process's place (`displaced`, "Whose place goes" above), and with all 4 held a resumed
 spare's. A new chat's spare never ends for another, and goes for a finished turn, memory or a user only when nothing else
 waits. A resumed spare's token also reads that chat's own
-transcript (load and list, never append). One signal per 30 s per person counts; a repeat
+transcript (load and list, never append). A chat's signal counts once per 30 s; a person's signals
+come back one per 30 s after a burst of 4, so three tasks opened in a row each get one (at most two a minute over time).
+A signal never starts a container. A repeat
 for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
 
 **Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
 `spawn` is when its run message went and `sdk_init` when the warm CLI took it; a run that came while its chat's spare
 was still being set up waited for it, and has a `spare_wait` mark ([runbook-tracing.md](runbook-tracing.md)).
-The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within
-30 s), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
+The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (the chat's second one within
+30 s, or the person's 4 in a row spent), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
 (none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
 negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
 `full` (4 started ahead already, 3 of them this person's, or memory is short), `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
@@ -425,7 +427,8 @@ never by this repo's `deploy.yml`, which ships the demo site alone. No workflow 
 repo, note the current Worker and hub version ids, then run `wrangler rollback <version-id>` on the product Worker (and
 on the hub only when the bad release changed it). A rollback doesn't undo a migration. If the bad release added one, check the
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
-If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
+If it wasn't, restore instead. A turn already running when the Worker rolls back to one from before `cold_why`
+([runbook-tracing.md](runbook-tracing.md)) can fail at its end, since its start asked for that field; turns sent after it don't. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
 
 **The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name

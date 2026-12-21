@@ -219,7 +219,17 @@ describe('the timing record (numbers only)', () => {
       'inhouse.t.mark.user': 10, 'inhouse.t.mark.sdk_init': 700, 'inhouse.t.mark.end': 7_000, 'inhouse.t.ttft_ms': 1_500,
       'inhouse.t.tools': 1, 'inhouse.t.model_calls': 1, 'inhouse.t.unaccounted_ms': 1_080,
     })
+    for (const code of ['ready', 'prestart', 'cold_why', 'tools_removed', 'launch_differs']) expect(root!.attributes).not.toHaveProperty(`inhouse.t.${code}`)
     for (const v of Object.values(root!.attributes)) expect(typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean').toBe(true)
     expect(Object.keys(buildTurnSpans(base)[0]!.attributes).filter(k => k.startsWith('inhouse.t.'))).toEqual([])
+  })
+
+  it('the root says whether a session was ready for the turn and, when not, why: codes and field names only', () => {
+    const timing = { turn_ms: 1, start_ms: 1, start: {}, model_calls: [], unaccounted_ms: 0 }
+    const [cold] = buildTurnSpans({ ...base, timing: { ...timing, ready: 'cold', prestart: 'full', container: { marks: {}, sdk: {}, tools: [], cold_why: 'another_launch', launch_differs: 'model', tools_removed: 'tool_changed' } } })
+    expect(cold!.attributes).toMatchObject({ 'inhouse.t.ready': 'cold', 'inhouse.t.prestart': 'full', 'inhouse.t.cold_why': 'another_launch', 'inhouse.t.launch_differs': 'model', 'inhouse.t.tools_removed': 'tool_changed' })
+    const [kept] = buildTurnSpans({ ...base, timing: { ...timing, ready: 'kept', prestart: 'none', container: { marks: {}, sdk: {}, tools: [] } } })
+    expect(kept!.attributes).toMatchObject({ 'inhouse.t.ready': 'kept', 'inhouse.t.prestart': 'none' })
+    expect(kept!.attributes).not.toHaveProperty('inhouse.t.cold_why')
   })
 })

@@ -10,7 +10,7 @@
 //   the session kept, no tool server connected again): a fast number on another path proves nothing, and a slow path
 //   is the regression itself;
 // - each case's median and worst run are within its budget.
-// A sample the bench's own surroundings spoiled (the 30 s rate on sessions started ahead, a full or sleeping
+// A sample the bench's own surroundings spoiled (the rate limit on sessions started ahead, a full or sleeping
 // container, a task still kept when it should be idle) is INCONCLUSIVE: neither a pass nor a fail.
 // Prints a table, writes speed.json and speed.md into the first run folder, and prints no origin.
 // `--cases` judges only the cases named against their budgets (qa/run.mjs names the idle case for a run of the idle
@@ -70,7 +70,7 @@ export function sendsOf(dump) {
       tool_ms: tools.length > 0 ? Math.max(...tools) : null,
       outcome: fin?.outcome ?? null,
       path: {
-        prestart: timing.prestart ?? null, spare: c_.spare === true, spare_why: c_.spare_why ?? null, launch_differs: c_.launch_differs ?? null,
+        ready: timing.ready ?? null, cold_why: c_.cold_why ?? null, prestart: timing.prestart ?? null, spare: c_.spare === true, spare_why: c_.spare_why ?? null, launch_differs: c_.launch_differs ?? null,
         reconnects: c_.reconnects ?? null, tools_removed: c_.tools_removed ?? null, started_fresh: marks.skills_write !== undefined,
         tools: calls.length, tools_unanswered: calls.length - tools.length, runner: timing.container !== undefined,
       },
@@ -78,6 +78,9 @@ export function sendsOf(dump) {
     };
   });
 }
+
+/** Why no waiting session served a send: the settings that differed, else the runner's code (a build before `cold_why` only had one for a first send). */
+const coldWhy = (p) => p.launch_differs ?? p.cold_why ?? p.spare_why;
 
 /** A sample's word: null (it ended well on its case's path), `{ fail }` or `{ inconclusive }`, each saying why. */
 export function verdictOf(s) {
@@ -96,10 +99,9 @@ export function verdictOf(s) {
   }
   if (s.case === "idle-resume" && !p.spare) {
     if (!p.started_fresh) return { inconclusive: "the task's session was still kept: let it sit idle for 15 minutes" };
-    // A resumed turn's record doesn't say what became of the page's signal: the hub's `session_prestart` log line does.
-    return { fail: `no resumed session was waiting for the idle task (${p.launch_differs ?? p.spare_why ?? "no reason recorded"})` };
+    return { fail: `no resumed session was waiting for the idle task (${coldWhy(p) ?? "no reason recorded"}${p.prestart === null ? "" : `, page's signal: ${p.prestart}`})` };
   }
-  if (ahead && !p.spare) return { fail: `the session started ahead wasn't used (${p.launch_differs ?? p.spare_why ?? "no reason given"})` };
+  if (ahead && !p.spare) return { fail: `the session started ahead wasn't used (${coldWhy(p) ?? "no reason given"})` };
   // A vendor that changed its tools in the middle of the run does this too: rule that out before blaming the release.
   if (p.tools_removed !== null) return { fail: `the session was ended and started again (${p.tools_removed}): a tool list changed or couldn't be read since the task's last send` };
   if ((s.case === "follow-up" || s.case === "tool-follow-up") && (p.started_fresh || p.spare)) return { fail: "the task's session wasn't kept for its follow-up" };
@@ -166,7 +168,7 @@ export function report(result) {
   out.push("", "| Run | Send | Case | First words | To the model | Tool call | Start | Spawn | Tools ready | Path | Word |", "|---|---|---|---|---|---|---|---|---|---|---|");
   for (const s of result.samples) {
     const p = s.path ?? {}, m = s.marks ?? {};
-    const taken = [p.prestart && `ahead: ${p.prestart}`, p.spare && "session ahead used", p.reconnects !== null && p.reconnects !== undefined && `reconnects ${p.reconnects}`, p.tools_removed && `ended: ${p.tools_removed}`, p.started_fresh && "started fresh"].filter(Boolean).join(", ");
+    const taken = [p.ready && `ready: ${p.ready}`, p.ready === "cold" && coldWhy(p) && `why: ${coldWhy(p)}`, p.prestart && `ahead: ${p.prestart}`, p.spare && "session ahead used", p.reconnects !== null && p.reconnects !== undefined && `reconnects ${p.reconnects}`, p.tools_removed && `ended: ${p.tools_removed}`, p.started_fresh && "started fresh"].filter(Boolean).join(", ");
     const word = s.verdict === null ? "ok" : s.verdict.fail ? `FAIL: ${s.verdict.fail}` : `INCONCLUSIVE: ${s.verdict.inconclusive}`;
     out.push(`| ${s.run ?? ""} | ${s.send} | ${s.case ?? ""} | ${s.first_words_ms ?? ""} | ${s.to_model_ms ?? ""} | ${s.tool_ms ?? ""} | ${m.start_ms ?? ""} | ${m.spawn ?? ""} | ${m.mcp_ready ?? ""} | ${taken} | ${word} |`);
   }
