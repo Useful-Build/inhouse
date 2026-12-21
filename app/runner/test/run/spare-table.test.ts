@@ -151,7 +151,36 @@ describe('spares in the kept table', () => {
       clock.advance(KEEP_MEMORY_CHECK_MS)
       expect(t.size()).toBe(3)
       expect(t.roomForSpare('new', undefined)).toBeNull()
-      expect(log.map((l) => l.why)).toEqual(['memory', 'memory'])
+      expect(log.filter((l) => l.type === 'kept_session_ended').map((l) => l.why)).toEqual(['memory', 'memory'])
+    })
+
+    it('a read that throws is one that can’t be read: said once by its code, nothing ends, the timer goes on, and a spare is added', () => {
+      let fails = true
+      const { t, clock, log } = table({
+        freeBytes: () => {
+          if (fails) throw Object.assign(new Error('too many open files, /proc/meminfo'), { code: 'EMFILE' })
+          return KEEP_FREE_BYTES - 1
+        },
+      })
+      const s = fakeSpare('s', 30295)
+      expect(t.addSpare(s)).toBe(true)
+      const p = fakeProcess('k', 30296)
+      t.park(p)
+      expect(() => clock.advance(3 * KEEP_MEMORY_CHECK_MS)).not.toThrow()
+      expect([s.killed(), p.killed()]).toEqual([false, false])
+      expect(log).toEqual([{ type: 'kept_memory_unread', error: 'Error:EMFILE' }])
+      // Read again: the watch never stopped.
+      fails = false
+      clock.advance(KEEP_MEMORY_CHECK_MS)
+      expect(p.killed()).toBe(true)
+    })
+
+    it('the runner’s stop ends the watch with the processes', async () => {
+      const { t, clock } = table({ freeBytes: () => KEEP_FREE_BYTES })
+      t.park(fakeProcess('k', 30299))
+      expect(clock.set()).toBe(2)
+      await t.dropAll()
+      expect(clock.set()).toBe(0)
     })
 
     it('a new chat’s spare goes only when nothing else waits; where the memory can’t be read nothing ends, said once', () => {
@@ -170,6 +199,51 @@ describe('spares in the kept table', () => {
       clock.advance(KEEP_MEMORY_CHECK_MS)
       expect(s.killed()).toBe(true)
     })
+  })
+
+  it('says why there was no room, by its cause alone: memory, the person’s cap, the container’s cap, every place taken', () => {
+    let free = KEEP_FREE_BYTES
+    const busy = new Set<string>()
+    const { t, log } = table({ max: 4, freeBytes: () => free, chatBusy: (c) => busy.has(c) })
+    const causes = () => log.splice(0).filter((l) => l.type === 'spare_refused_full')
+    for (const [i, c] of ['a', 'b', 'c'].entries()) t.addSpare({ ...fakeSpare(c, 30400 + i), person: 'm_one' })
+    expect(t.roomForSpare('d', 'm_one')).toBe('full')
+    expect(causes()).toEqual([{ type: 'spare_refused_full', why: 'person' }])
+    expect(t.roomForSpare('d', 'm_two', ['m_three'])).toBe('full')
+    expect(causes()).toEqual([{ type: 'spare_refused_full', why: 'spares' }])
+    free = KEEP_FREE_BYTES - 1
+    expect(t.roomForSpare('d', 'm_two')).toBe('full')
+    expect(causes()).toEqual([{ type: 'spare_refused_full', why: 'memory' }])
+    const other = table({ max: 1, chatBusy: () => true })
+    other.t.park(fakeProcess('k', 30410))
+    expect(other.t.roomForSpare('d', 'm_two')).toBe('full')
+    expect(other.log).toEqual([{ type: 'spare_refused_full', why: 'places' }])
+  })
+
+  it('a refusal ends nothing: with a spare’s place to give but every other one being taken, both stay', () => {
+    const busy = new Set(['k'])
+    const { t } = table({ max: 2, chatBusy: (c) => busy.has(c) })
+    const kept = fakeProcess('k', 30420)
+    const resumed = { ...resumedSpare('r', 30421), person: 'm_one' }
+    t.park(kept)
+    t.addSpare(resumed)
+    // Three being set up beside it: the spare cap asks for its place, and the table for one more.
+    expect(t.roomForSpare('d', 'm_two', ['m_a', 'm_b', 'm_c'])).toBe('full')
+    expect([kept.killed(), resumed.killed()]).toEqual([false, false])
+    // The other may go now: both places are given.
+    busy.clear()
+    expect(t.roomForSpare('d', 'm_two', ['m_a', 'm_b', 'm_c'])).toBeNull()
+    expect([kept.killed(), resumed.killed()]).toEqual([true, true])
+  })
+
+  it('with nobody asking, processes from a Worker that doesn’t say whose they are win no tie: the longest waiting goes', async () => {
+    const { t } = table()
+    const named = { ...fakeProcess('a', 30430), person: 'm_one' }
+    const unnamed = fakeProcess('b', 30431)
+    t.park(named)
+    t.park(unnamed)
+    await t.dropOldest()
+    expect([named.killed(), unnamed.killed()]).toEqual([true, false])
   })
 
   it('a chat holds one process: no spare beside its kept one, and a park on a chat holding a spare ends the spare', async () => {

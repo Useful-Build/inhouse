@@ -69,7 +69,8 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 **What.** After a clean turn the chat's session process stays alive for 15 minutes and takes the chat's next message, if
 its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
 (decision [0035](decisions/0035-session-kept-between-messages.md)). At most 16 per container, the sessions started ahead
-(below) counted. They don't count in `/health` `live`, and between turns they have no token. One process runs at most 20
+(below) counted. A routine's or store check's session is never kept (nobody writes there next): its start has no
+`keepSession`. Kept sessions don't count in `/health` `live`, and between turns they have no token. One process runs at most 20
 turns and lives at most 30 minutes.
 
 **Whose place goes.** When a new task's session or a finished turn needs a place and all 16 are taken, one waiting process
@@ -85,7 +86,7 @@ own (a deck preview alone may take 1 GiB). So the count isn't the guard: while a
 memory every 5 seconds, and under 3 GiB (`KEEP_FREE_BYTES`) it ends waiting processes by the same rule (`memory`) and
 starts none ahead (`full`). With 10 turns at once and 16 waiting about 5.8 GB is free and nothing happens; from about 20
 turns at once the waiting ones start to go, and all of a full container's turns have that room. `kept_memory_unread`
-means `/proc/meminfo` can't be read: nothing is ended for memory then.
+means `/proc/meminfo` can't be read (`error`: the read's error code, when it threw): nothing is ended for memory then.
 
 **Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
 went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
@@ -127,7 +128,8 @@ The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_l
 (none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
 negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
 `full` (4 started ahead already, 3 of them this person's, or memory is short), `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
-and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
+and `failed` (with `session_prestart_failed`). The root logs a `full` answer's cause as `spare_refused_full` with `why`: `memory` (under 3 GiB free), `person` (this person's 3 held), `spares` (the
+container's 4 held) or `places` (all 16 held and every one being taken); no person or chat is named. It also logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
 (it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (its life passed: 60 s, or 15 min for a resumed spare), `another
 launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `displaced`, `memory`, `pool`, `replaced` (the chat's process was kept instead),
 `exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.

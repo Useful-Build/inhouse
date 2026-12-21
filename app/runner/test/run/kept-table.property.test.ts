@@ -28,6 +28,8 @@ type Step =
   | { op: 'startElse' | 'fail'; task: number }
   | { op: 'wait'; ms: number }
   | { op: 'memory'; shortBy: number }
+  /** The session pool needs a user. */
+  | { op: 'pool' }
   | { op: 'restart' }
 
 type Fake = (KeptProcess | SpareProcess) & { killed: () => boolean }
@@ -53,10 +55,10 @@ class Container {
       timers: this.clock.timers,
       release: async (_chat, user) => void this.released.set(user.uid, (this.released.get(user.uid) ?? 0) + 1),
       log: (e) => {
-        if (typeof e.why !== 'string') return
+        if (typeof e.why !== 'string' || e.type === 'spare_refused_full') return
         this.ends.add(e.why)
         const chat = String(e.runId).replace(/^(run-|s_)/, '')
-        if (['displaced', 'full', 'memory'].includes(e.why)) expect(this.listed.has(chat) && chat !== this.#parking, `${chat} is being taken: ended ${e.why}`).toBe(false)
+        if (['displaced', 'full', 'memory', 'pool'].includes(e.why)) expect(this.listed.has(chat) && chat !== this.#parking, `${chat} is being taken: ended ${e.why}`).toBe(false)
       },
       chatBusy: (chat) => this.listed.has(chat),
       freeBytes: () => this.free,
@@ -73,9 +75,10 @@ class Container {
     const before = this.waiting()
     act()
     const gone = before.filter((w) => w.process.killed())
-    // The spare cap has its own narrower choice (spare-table.test.ts); here a place in the whole table.
+    // The spare caps have their own narrower choice (spare-table.test.ts); here a place in the whole table.
     if (gone.length !== 1 || before.length + pending.length < KEEP_MAX || this.free < KEEP_FREE_BYTES) return
-    if (before.filter((w) => w.isSpare).length + pending.length >= SPARE_MAX) return
+    const spares = [...before.filter((w) => w.isSpare).map((w) => w.person), ...pending]
+    if (spares.length >= SPARE_MAX || spares.filter((p) => p === person).length >= SPARE_PER_PERSON) return
     const holds = (p: string) => before.filter((w) => w.person === p).length + [person, ...pending].filter((x) => x === p).length
     const could = before.filter((w) => !w.isNew && !this.listed.has(`c${w.task}`))
     const most = Math.max(...could.map((w) => holds(w.person)))
@@ -167,14 +170,18 @@ class Container {
         })
       }
     } else if (s.op === 'admit') {
-      // A start admitted, not yet at its process: from here nothing may take that process's place.
-      if (!this.tasks[s.task]!.settingUp) this.listed.add(`c${s.task}`)
+      // A start admitted, not yet at its process: from here nothing may take that process's place, nor its spare's that
+      // is still being set up when it comes.
+      this.listed.add(`c${s.task}`)
     } else if (s.op === 'start') this.start(s.task)
     else if (s.op === 'startElse') this.start(s.task, { model: 'claude-other' })
     else if (s.op === 'finish') this.finish(s.task, true)
     else if (s.op === 'fail') this.finish(s.task, false)
     else if (s.op === 'wait') this.clock.advance(s.ms)
-    else if (s.op === 'memory') this.free = KEEP_FREE_BYTES - s.shortBy
+    else if (s.op === 'pool') {
+      const could = this.waiting().some((w) => !this.listed.has(`c${w.task}`))
+      expect(await this.table.dropOldest(), 'a waiting process gives its user, when one may').toBe(could)
+    } else if (s.op === 'memory') this.free = KEEP_FREE_BYTES - s.shortBy
     else {
       for (const [i, t] of this.tasks.entries()) {
         if (t.running) this.finish(i, false)
@@ -211,6 +218,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 10, arbitrary: fc.record({ op: fc.constantFrom('startElse' as const, 'fail' as const), task }) },
   { weight: 10, arbitrary: fc.record({ op: fc.constant('wait' as const), ms: fc.constantFrom(1_000, KEEP_MEMORY_CHECK_MS, SPARE_LIFE_MS, KEEP_IDLE_MS) }) },
   { weight: 2, arbitrary: fc.record({ op: fc.constant('memory' as const), shortBy: fc.constantFrom(0, 0, 1, 3 * KEEP_SESSION_BYTES) }) },
+  { weight: 5, arbitrary: fc.record({ op: fc.constant('pool' as const) }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant('restart' as const) }) },
 )
 /** Tasks answered first, one after another, so a history starts near a full table. */
@@ -237,9 +245,9 @@ describe('the kept table, any order of opens, sends, ends, expiries, displacemen
       { op: 'wait', ms: SPARE_LIFE_MS },
       { op: 'memory', shortBy: 1 }, { op: 'wait', ms: KEEP_MEMORY_CHECK_MS },
       { op: 'memory', shortBy: 0 }, { op: 'wait', ms: KEEP_IDLE_MS },
-      ...warm(2), { op: 'restart' },
+      ...warm(2), { op: 'pool' }, { op: 'restart' },
     ]
     for (const s of steps) await c.step(s)
-    expect([...c.ends].sort()).toEqual(['another launch', 'displaced', 'full', 'idle', 'memory', 'stop', 'unused'])
+    expect([...c.ends].sort()).toEqual(['another launch', 'displaced', 'full', 'idle', 'memory', 'pool', 'stop', 'unused'])
   })
 })
