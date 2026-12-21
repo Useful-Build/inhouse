@@ -214,6 +214,26 @@
         "leftOut": true
       }
     },
+    "mcp:higgsfield": {
+      "accountId": "mcp:higgsfield",
+      "name": "Higgsfield",
+      "desc": "Product images and videos",
+      "ex": [],
+      "read": "",
+      "draft": "",
+      "run": "",
+      "conn": "",
+      "site": "",
+      "paused": false,
+      "connection": {
+        "id": "mcp:higgsfield",
+        "state": "live",
+        "path": "signin",
+        "trusted": false,
+        "changed": 0,
+        "logo": "higgsfield"
+      }
+    },
     "mcp:ledgerline": {
       "accountId": "mcp:ledgerline",
       "name": "Ledgerline",

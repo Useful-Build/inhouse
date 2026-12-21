@@ -69,9 +69,9 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
-  // Tools: seven of eight read now (Larkdesk and Tidewell, connected by address, are two of them; Stage 1 M4-U2b), Shopify's row says paused.
+  // Tools: eight of nine read now (Larkdesk, Tidewell and Higgsfield, connected by address, are three of them), Shopify's row says paused.
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('7 of 8')
+  await expect(toolsCount(page)).toContainText('8 of 9')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
   // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()

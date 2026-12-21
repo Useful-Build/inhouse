@@ -28,18 +28,18 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(p.sets[0]![3]).toMatchObject({ question: "What's new in Larkdesk this week that I should know about?", fact: 'Helpdesk tickets and customers' })
     // No lead of an area with a card on Today, in any set, and no tool the sample store doesn't read.
     expect(p.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:repeat-customers'])
-    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', null]))
+    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', 'higgsfield', null]))
   })
 
   it('Quiet day: no cards on Today, so the four store leads show by topic, the sales change in the middle', async () => {
     // The title predates the other tools' questions: the store's two strongest leads stand in the middle, a ShipBob and a
-    // Gorgias starter beside them, and the other two leads lead the next set.
+    // Gorgias starter beside them, and the other three leads come in the next two sets.
     const p = await picks('Quiet day')
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
       ['starter:shipbob:0', 'ShipBob'], ['starter:gorgias:0', 'Gorgias'], ['lead:sales-change', 'Shopify'], ['starter:mcp:larkdesk', 'Larkdesk'], ['routine:monday-review', 'Routine'],
     ])
     expect(p.sets[0]![2]!.question).toBe('What drove the 12.4% change in sales this week?')
-    expect(p.sets[1]!.filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:sell-out-soon', 'lead:orders-waiting'])
+    expect(p.sets.slice(1).map(s => s.filter(c => c.id.startsWith('lead:')).map(c => c.id))).toEqual([['lead:orders-waiting'], ['lead:refunds-rising', 'lead:sell-out-soon']])
   })
 
   it("Shopify only: its Today's cards leave the repeat customers lead in the middle, then Shopify's starters by topic", async () => {
@@ -59,7 +59,9 @@ describe("the busy morning's tools", () => {
     expect(p.sets.length).toBeGreaterThan(1)
     const { tools, problems } = dataFor('Busy morning')
     const named = new Set([...p.sets.flat().flatMap(c => c.tool ?? []), ...problems.flatMap(x => x.logos)])
-    expect([...named].filter(k => !tools.connected.includes(k) && tools.details[k]?.connection === undefined)).toEqual([])
+    // A tool connected by address is named by its vendor's logo when its address earns one, else by its own key.
+    const byAddress = Object.entries(tools.details).flatMap(([k, d]) => (d.connection === undefined ? [] : [k, d.connection.logo ?? k]))
+    expect([...named].filter(k => !tools.connected.includes(k) && !byAddress.includes(k))).toEqual([])
     for (const k of tools.connected) expect(tools.details[k]?.name, k).toBeTruthy()
   })
 })

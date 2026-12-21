@@ -214,7 +214,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(card.locator('[data-stop-row=Paused]')).toContainText('8 morning checks')
     await expect(card.getByRole('button', { name: 'Reconnect Shopify' })).toBeVisible()
     // ShipBob and Gorgias still read and have questions, so what still works lists beside the card.
-    await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 4 more')
+    await expect(card.locator('[data-stop-row="Still working"]')).toContainText('Amazon, ShipBob, Xero and 5 more')
     await expect(page.locator('[data-keep]')).toHaveCount(1)
     await shot(page, `${theme}-scene-paused`)
 

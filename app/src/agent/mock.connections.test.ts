@@ -14,6 +14,8 @@
 //  - the demo's drafted about line isn't one the product's line could hold, saves itself, or is given to a Member.
 import { describe, expect, it, vi } from 'vitest'
 import { ConnectionAboutSchema } from '../../shared/contract/connections'
+import { catalogEntry } from '../../shared/catalog'
+import { knownLogoForEndpoint } from '../../shared/known-logo'
 import connectionsRaw from '@sample/connections.json'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
 const { MockAgent } = await import('./mock')
@@ -23,6 +25,7 @@ const { AgentError } = await import('./types')
 const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
 const TIDE = 'mcp:tidewell'
+const HIGGS = 'mcp:higgsfield'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
 describe('a tool the sample holds keeps its setup', () => {
@@ -234,10 +237,10 @@ describe('the tools connected by address, as an Admin reads them', () => {
   it('the list holds all three, in no `connected` list, with a summary that says what the page reads', async () => {
     const a = new MockAgent()
     const t = a.read().tools
-    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([LARK, LEDGER, TIDE])
+    expect(Object.keys(t.details).filter(k => t.details[k]!.connection !== undefined).sort()).toEqual([HIGGS, LARK, LEDGER, TIDE])
     expect(t.connected.some(k => k.startsWith('mcp:'))).toBe(false)
     expect(t.connectionsUnreadable).toBeUndefined()
-    for (const id of [LARK, LEDGER, TIDE]) {
+    for (const id of [LARK, LEDGER, TIDE, HIGGS]) {
       const summary = t.details[id]!.connection!
       const read = await a.connections.read(id)
       const hidden = (await a.connections.tools(id)).tools.filter(x => x.hidden === 'changed').length
@@ -275,6 +278,17 @@ describe('the tools connected by address, as an Admin reads them', () => {
     await a.connections.update(TIDE, { ifRev: (await a.connections.read(TIDE)).rev, name: 'Tidewell desk' })
     await a.connections.check(TIDE)
     expect(a.read().tools.details[TIDE]!.connection).toMatchObject({ leftOut: true })
+  })
+  it('Higgsfield is live at its catalog address, so it wears its logo and isn\'t offered again; making an image asks before each use, its reads don\'t', async () => {
+    const a = new MockAgent()
+    const { destinations } = await a.connections.read(HIGGS)
+    const entry = catalogEntry('higgsfield')!
+    expect(destinations).toMatchObject({ mcp: entry.endpoint, ...entry.signIn })
+    expect(a.read().tools.details[HIGGS]!.connection).toMatchObject({ state: 'live', logo: knownLogoForEndpoint(entry.endpoint) })
+    expect((await a.connections.tools(HIGGS)).tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['estimate_image_cost', 'read', null], ['job_status', 'read', null], ['show_generations', 'read', null], ['generate_image', 'ask', null]])
+    // A new name keeps the logo: it comes from the address.
+    await a.connections.update(HIGGS, { ifRev: (await a.connections.read(HIGGS)).rev, name: 'Studio' })
+    expect(a.read().tools.details[HIGGS]).toMatchObject({ name: 'Studio', connection: { logo: 'higgsfield' } })
   })
   it('a connection that isn\'t listed is not found; a Member is refused the connection and reads its tools', async () => {
     const a = new MockAgent()
@@ -348,7 +362,7 @@ describe('which scenarios have them', () => {
     for (const scenario of ['Normal', 'Cap reached'] as const) {
       const a = new MockAgent()
       a.setDemo({ scenario })
-      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(3)
+      expect(Object.values(a.read().tools.details).filter(d => d.connection !== undefined), scenario).toHaveLength(4)
       expect((await a.connections.read(LARK)).state, scenario).toBe('live')
     }
     for (const scenario of ['First day', 'Loading', 'Tool disconnected'] as const) {
