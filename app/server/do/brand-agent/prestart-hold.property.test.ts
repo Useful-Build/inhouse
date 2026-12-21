@@ -24,7 +24,12 @@ const fresh = (sql: SqlStorage) => {
   sql.exec('DELETE FROM prestart_people')
 }
 
-const gap = fc.oneof(fc.constantFrom(0, 1, EVERY - 1, EVERY, EVERY + 1, BURST * EVERY), fc.integer({ min: 0, max: 3 * EVERY }))
+// Mostly quick, so a history often runs a person's burst out; the rest sit on the edges of the refill and past it.
+const gap = fc.oneof(
+  { weight: 6, arbitrary: fc.constantFrom(0, 1, 500) },
+  { weight: 2, arbitrary: fc.constantFrom(EVERY - 1, EVERY, EVERY + 1, BURST * EVERY) },
+  { weight: 1, arbitrary: fc.integer({ min: 0, max: 3 * EVERY }) },
+)
 
 describe("a person's signals", () => {
   it('any gaps, any people: counted exactly as a bucket of 4 that gets one back per 30 s, each person their own', () => inObject(async sql => {
