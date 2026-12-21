@@ -208,6 +208,8 @@ describe('a run with no cards of its own still opens with what happened (failure
       .toBe('This check stopped before it finished, so nothing from it was saved.\n\nIt stopped while reading Stripe.\n\nCards from earlier checks stay on Today.')
     expect(await older('old4', NOW - 60 * MIN, { result_text: "Shopify isn't connected", failure: 'not_connected' })).toBe("Shopify isn't connected, so there was nothing to check.")
     expect(await older('old5', NOW - 50 * MIN, { result_text: "didn't give a valid result", failure: 'invalid_result' })).toContain("its result couldn't be used")
+    expect(await older('old6', NOW - 40 * MIN, { result_text: "didn't finish", failure: 'model_unavailable' }))
+      .toBe("The model service wasn't available. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.")
   })
 })
 

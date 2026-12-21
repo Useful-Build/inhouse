@@ -30,10 +30,11 @@ const asCode = (failure: string) => (CODE.test(failure) && !failure.startsWith('
 function parsePayload(p: unknown): TurnEndPayload {
   const v = p as Partial<TurnEndPayload> | null
   if (!v || typeof v.turnId !== 'string' || typeof v.runId !== 'string' || typeof v.chatId !== 'string'
-    || typeof v.outcome !== 'string' || !OUTCOMES.has(v.outcome) || !(v.failure === null || typeof v.failure === 'string')) {
+    || typeof v.outcome !== 'string' || !OUTCOMES.has(v.outcome) || !(v.failure === null || typeof v.failure === 'string')
+    || !(v.apiStatus === undefined || typeof v.apiStatus === 'number')) {
     throw new Error('routine-end: the payload is not a turn end')
   }
-  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null }
+  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }) }
 }
 
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {
@@ -54,10 +55,11 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, { outcome: end.outcome, failure: end.failure, structuredOutput: end.structuredOutput }, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
+    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
     : { statements: [], summary: null }
-  // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
-  const failure = end.failure ?? out.failure ?? null
+  // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none. A
+  // handler that can say more exactly why the turn failed has the last word.
+  const failure = out.turnFailure ?? end.failure ?? out.failure ?? null
   // Who hears of a failure beyond its slot and Activity line: never of the quiet `not_connected`, nor of one the handler
   // shows only where its result is.
   const alerts = failure !== null && failure !== 'not_connected' && out.noAlert !== true

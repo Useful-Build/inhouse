@@ -765,7 +765,7 @@ Chat: the model service refuses or can't measure a step
   Covered:  server/egress/count-answers.property.test.ts (every count answer at sizes on both sides of the limit),
             server/egress/admit-one-call.test.ts, server/egress/model.test.ts and server/egress/model-close.test.ts
   Gaps:     the engine shows these after its own "API Error: <status>"; the demo has no scenario for them; a store check
-            that failed this way doesn't run again by itself, and Today says only that it didn't finish
+            that failed this way doesn't run again by itself
 
 Chat: empty chat tool status
   Path:     New Task with no messages
