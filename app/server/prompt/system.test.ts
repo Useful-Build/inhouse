@@ -11,7 +11,10 @@ import { JOB_NOTE_PREFIX } from './job.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(23)
+    expect(SYSTEM_PROMPT_VERSION).toBe(24)
+    // v24: a missing fact is looked up where it would be, not in every place in turn.
+    expect(SYSTEM_PROMPT_V1).toContain('look it up before you ask, in the place that would hold it: an app for its records, memory for a saved decision')
+    expect(SYSTEM_PROMPT_V1).toContain('stop reading once you have it.')
     // v9: the Library tools, named once, with when to use them; v17 reads a file brought in like an attachment.
     expect(SYSTEM_PROMPT_V1).toContain('find it with `library_search` and bring it in with `library_get`, then read it in `inputs/` like an attachment')
     // v19: a delete the person asks for goes through the tool whose card does the asking.
