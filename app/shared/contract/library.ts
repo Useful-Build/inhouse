@@ -43,6 +43,8 @@ export const LibraryFileSchema = z.object({
   size: z.string(),
   /** When it was made or uploaded: shown, and what the date sorts follow. */
   at: InstantSchema,
+  /** A deleted file only: when it was deleted, which "Recently deleted" shows and sorts by in place of `at`. */
+  deletedAt: InstantSchema.optional(),
   /** Images: the picture and its width/height ratio. Audio and video (`media`): the file to play. */
   src: z.string().optional(),
   ratio: z.string().optional(),

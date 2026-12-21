@@ -1,7 +1,11 @@
 // What a gallery card's preview shows of a file's text. The viewer shows the file as it is; a card is read at a glance,
 // so it shows only the opening, typeset: a Markdown note as headings, paragraphs and list items, a CSV file as a table,
 // JSON with its keys, strings and numbers told apart. Pure, so the card draws what these return and nothing more.
+import type { LibraryFile } from '../../agent/types'
 import { parseCsv } from '../chat/panel/csv'
+
+/** The date a file is listed and sorted by: when it was deleted in "Recently deleted", else when it was made. */
+export const listedAt = (f: LibraryFile, gone: boolean) => (gone && f.deletedAt) || f.at
 
 /** One block of a Markdown note as a card draws it. */
 export type MdBlock = { kind: 'h1' | 'h2' | 'p' | 'li'; text: string }
