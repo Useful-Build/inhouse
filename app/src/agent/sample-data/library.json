@@ -1,27 +1,5 @@
 {
  "note": "The Library: every file Inhouse agent made or the team shared, for Northline Outdoor. All invented. Names, people and numbers match problems.json, chats.json and routines.json. Newest first. Images are SVG art in app/public/library/. Dates carry no year on purpose.",
- "places": [
-  {
-   "id": "chats",
-   "name": "Tasks",
-   "icon": "chat_bubble"
-  },
-  {
-   "id": "routines",
-   "name": "Routines",
-   "icon": "event_repeat"
-  },
-  {
-   "id": "approvals",
-   "name": "Approvals",
-   "icon": "task_alt"
-  },
-  {
-   "id": "uploads",
-   "name": "Uploaded by the team",
-   "icon": "upload_file"
-  }
- ],
  "files": [
   {
    "id": "c-stuck",
