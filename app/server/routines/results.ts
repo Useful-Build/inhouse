@@ -43,7 +43,7 @@ export interface ResultOutput {
    * and why. Absent: the columns stay NULL.
    */
   meta?: { failedStep: string | null; readAreas: readonly string[] | null; skippedTools: readonly { tool: string; reason: string }[] }
-  /** True when the store's figures aren't to be read after it: the store isn't connected. */
+  /** True when the store's figures aren't to be read after it: the store isn't connected, or a newer check's end reads them. */
   noFigures?: true
   /** The run's picks to deal again with the sales change, once the figures task after it stores the day's summary. */
   figuresRepick?: FiguresRepick

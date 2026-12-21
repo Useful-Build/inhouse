@@ -234,8 +234,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
-  // An overtaken run records no account of its read on its slot: Today never shows it.
-  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
+  // An overtaken run records no account of its read on its slot: Today never shows it. Nor does it read the figures: the
+  // newer check's own figures task does, and one scheduled now would take its place (one task id) and drop its re-pick.
+  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures || overtaken ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)

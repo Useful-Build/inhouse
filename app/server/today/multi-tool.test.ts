@@ -446,6 +446,17 @@ describe('the sales change from the stored figures (failure 6)', () => {
       expect(await rows()).toEqual(after)
     })
 
+    it("an older check that ends after it, overtaken, leaves its figures task and its re-deal in place", async () => {
+      const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search'])
+      await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+      const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      await deliver(morning, result([LATE]), at('2026-06-01T12:03:30Z'), hubWith([ORDERS]), listing([]))
+      expect(figuresTasks().at(-1)!.payload).toMatchObject({ slotKey: later.key, repick: { runId: later.runId } })
+      await runFigures()
+      expect(await pickIds()).toContain('lead:sales-change')
+    })
+
     it("gets none when it couldn't read orders, and a later check's own picks aren't dealt again", async () => {
       const gapped = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
       await deliver(gapped, result([], { coverage: 'incomplete', gaps: ['orders'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
