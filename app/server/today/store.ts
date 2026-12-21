@@ -20,7 +20,7 @@ import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
-import { isKindTool, shortListed, toolOwners } from './coverage.ts'
+import { checkTools, isKindTool, shortListed, toolOwners } from './coverage.ts'
 import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, ProgressPlan, RoutineFacts, SlotFacts } from './view.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
@@ -103,7 +103,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       // A short list is read once more, and one still short leaves out the connection it is short of, as the end does.
       const first = await once()
       const tools = first.ok && first.partial === true ? await once() : first
-      const listed = tools.ok ? tools.value : []
+      const listed = tools.ok ? checkTools(tools.value) : []
       if (!tools.ok && tools.error.code !== 'not_configured') {
         console.error({ event: 'today_progress_hub_failed', code: tools.error.code })
         return undefined
