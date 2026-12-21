@@ -18,7 +18,7 @@ import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
 import { toolNotices } from './today-day'
@@ -71,14 +71,31 @@ describe('the status cards', () => {
     const ctx = ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")] })
     expect(todayFindings(ctx)).toEqual([])
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
-    expect(checkLine(ctx, NOW, D, null)).toEqual({ amber: true, text: "The 6:00 AM check didn't finish.", fix: { kind: 'run', label: 'Run the check again' } })
-    // With the last full check's figures, the line says when that was.
-    expect(checkLine(ctx, NOW, D, at('2026-11-13T23:02:00.000Z'))?.text).toBe(t("The 6:00 AM check didn't finish. Last full check Fri, Nov 13, 6:02~PM."))
+    expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "The 6:00 AM check didn't finish.", fix: { kind: 'run', label: 'Run the check again' } })
+    // A source with no check times has the figures' time only.
+    const figures = { asOf: at('2026-11-13T23:02:00.000Z') } as AgentData['todaySummary']
+    expect(checkLine(ctxOf({ problems: ctx.data.problems, todaySummary: figures }), NOW, D)?.text).toBe(t("The 6:00 AM check didn't finish. Last full check Fri, Nov 13, 6:02~PM."))
+  })
+
+  test('figures newer than the last full check never pass for it: the failed check wrote them', () => {
+    const problems = [status('failed', "The 6:00 AM check didn't finish")]
+    const todaySummary = { asOf: at('2026-11-16T11:02:00.000Z') } as AgentData['todaySummary']
+    const nextAt = at('2026-11-17T11:00:00.000Z')
+    const full = ctxOf({ problems, todaySummary, todayCheck: { ...EMPTY.todayCheck, lastAt: at('2026-11-13T23:02:00.000Z'), nextAt } })
+    expect(checkLine(full, NOW, D)?.text).toBe(t("The 6:00 AM check didn't finish. Last full check Fri, Nov 13, 6:02~PM."))
+    expect(lastFullCheck(full)).toEqual(at('2026-11-13T23:02:00.000Z'))
+    // A check that isn't a failed one wrote no figures: with no last check named, their time stands.
+    const idle = ctxOf({ todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
+    expect(lastFullCheck(idle)).toEqual(todaySummary!.asOf)
+    // The server sends check times and no full check among them: after a failed one the line names none.
+    const none = ctxOf({ problems, todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
+    expect(checkLine(none, NOW, D)?.text).toBe("The 6:00 AM check didn't finish.")
+    expect(lastFullCheck(none)).toBeNull()
   })
 
   test("a check the model service ended says so on the line, before the last full check; its fix is still a run", () => {
     const card = { ...status('failed', "The 6:00 AM check didn't finish"), sub: "The model service wasn't available. Nothing from that run was saved." }
-    expect(checkLine(ctxOf({ problems: [card] }), NOW, D, at('2026-11-13T23:02:00.000Z'))).toEqual({
+    expect(checkLine(ctxOf({ problems: [card], todayCheck: { ...EMPTY.todayCheck, lastAt: at('2026-11-13T23:02:00.000Z') } }), NOW, D)).toEqual({
       amber: true, text: t("The 6:00 AM check didn't finish. The model service wasn't available. Last full check Fri, Nov 13, 6:02~PM."), fix: { kind: 'run', label: 'Run the check again' },
     })
   })
@@ -93,10 +110,10 @@ describe('the status cards', () => {
   })
 
   test('the fix follows what can be done: Open Tools, View routine, or Run the check again', () => {
-    expect(checkLine(ctxOf({ problems: [status('not_connected', "Shopify isn't connected yet")] }), NOW, D, null)?.fix).toEqual({ kind: 'tools', label: 'Open Tools' })
-    expect(checkLine(ctxOf({ problems: [status('off', 'The morning check is off')] }), NOW, D, null)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
+    expect(checkLine(ctxOf({ problems: [status('not_connected', "Shopify isn't connected yet")] }), NOW, D)?.fix).toEqual({ kind: 'tools', label: 'Open Tools' })
+    expect(checkLine(ctxOf({ problems: [status('off', 'The morning check is off')] }), NOW, D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
     const member = ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")], routines: [morning({ canManage: false })] })
-    expect(checkLine(member, NOW, D, null)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
+    expect(checkLine(member, NOW, D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
   })
 
   test("a store that disconnects after its first check says so in amber, not day one's welcome", () => {
@@ -104,7 +121,7 @@ describe('the status cards', () => {
     expect(storeDisconnected(ctx)).toBe(true)
     expect(setupOpen(setupSteps(ctx, { now: NOW, d: D, admin: true }))).toBe(false)
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
-    expect(checkLine(ctx, NOW, D, null)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
+    expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
     const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
     expect(head.greeting).toBe('Good morning, Sam.')
     expect(head.headline).toBe("Shopify isn't connected.")
@@ -112,7 +129,7 @@ describe('the status cards', () => {
     for (const status of ['loading', 'error'] as const) {
       const unread = ctxOf({ problems: [problem()], tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, resources: { ...ALL_READ, tools: status === 'error' ? { status, error: 'unknown' } : { status } } })
       expect(storeDisconnected(unread), status).toBe(false)
-      expect(checkLine(unread, NOW, D, null)?.amber ?? false, status).toBe(false)
+      expect(checkLine(unread, NOW, D)?.amber ?? false, status).toBe(false)
       expect(todayKind(unread, { loading: false, error: false, setup: false, findings: 0 }), status).not.toBe('check-failed')
     }
     // Never checked and not connected: that's day one, not a disconnect.
@@ -120,9 +137,9 @@ describe('the status cards', () => {
   })
 
   test('a check that ran: when, and when the next one runs', () => {
-    expect(checkLine(ctxOf(), NOW, D, null)).toEqual({ amber: false, text: t('Checked 6:00~AM. Next check tomorrow at 6:00~AM.'), fix: null })
+    expect(checkLine(ctxOf(), NOW, D)).toEqual({ amber: false, text: t('Checked 6:00~AM. Next check tomorrow at 6:00~AM.'), fix: null })
     // Never run: no line rather than an invented time.
-    expect(checkLine(ctxOf({ routines: [morning()] }), NOW, D, null)).toBeNull()
+    expect(checkLine(ctxOf({ routines: [morning()] }), NOW, D)).toBeNull()
   })
 })
 
@@ -286,7 +303,7 @@ describe('the ring (Today on a computer)', () => {
     // The server names no tool for a partial read: the freshness line keeps the card's own words, with its run.
     const partial = ctxOf({ problems: [now, card] })
     expect(toolNotices(partial, D, true)).toEqual([])
-    expect(checkLine(partial, NOW, D, null)).toEqual({ amber: true, text: "The 6:00 AM check couldn't read everything: refunds, returns.", fix: { kind: 'run', label: 'Run the check again' } })
+    expect(checkLine(partial, NOW, D)).toEqual({ amber: true, text: "The 6:00 AM check couldn't read everything: refunds, returns.", fix: { kind: 'run', label: 'Run the check again' } })
     // None of the store read: the tool-level sentence.
     const whole = ctxOf({ problems: [card], todayScene: { ...EMPTY.todayScene, skippedTool: 'shopify' } })
     expect(toolNotices(whole, D, true)[0]?.text).toBe(t("Shopify wasn't read at 6:00~AM, so store checks were skipped."))

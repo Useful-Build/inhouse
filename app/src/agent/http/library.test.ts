@@ -199,12 +199,13 @@ describe('the deleted files', () => {
   test('every page of what the server holds as deleted, newest first, stable between changes; the live list is untouched', async () => {
     const { agent } = await loaded({
       ...reads({ library: [file('f1', 1)] }),
-      [GONE]: { body: { items: [file('d3', 30, 4), file('d2', 20, 2)], nextCursor: 'c1' } },
-      'GET /api/library?limit=100&cursor=c1&deleted=1': { body: { items: [file('d1', 10, 3)], nextCursor: null } },
+      // The oldest-made file was deleted last.
+      [GONE]: { body: { items: [file('d1', 10, 3, { deletedAt: iso(900) }), file('d3', 30, 4, { deletedAt: iso(800) })], nextCursor: 'c1' } },
+      'GET /api/library?limit=100&cursor=c1&deleted=1': { body: { items: [file('d2', 20, 2, { deletedAt: iso(700) })], nextCursor: null } },
     })
     expect(agent.listDeletedFiles()).toEqual([])
     await agent.loadDeletedFiles()
-    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('d3'), 4], [F('d2'), 2], [F('d1'), 3]])
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev, f.deletedAt?.ms])).toEqual([[F('d1'), 3, 900], [F('d3'), 4, 800], [F('d2'), 2, 700]])
     expect(agent.listDeletedFiles(), 'stable between changes').toBe(agent.listDeletedFiles())
     expect(agent.listFiles().map(f => f.id)).toEqual([F('f1')])
   })
@@ -234,13 +235,15 @@ describe('the deleted files', () => {
   test('a delete made here is among the deleted files at once, and a read replaces the list with the server\'s', async () => {
     const { agent } = await loaded({
       ...reads({ library: [file('f2', 2), file('f1', 1)] }),
-      'POST /api/library/delete': { body: { items: [file('f2', 2, 2)] } },
-      [GONE]: { body: { items: [file('f2', 2, 2), file('d0', 5, 9)], nextCursor: null } },
+      'POST /api/library/delete': { body: { items: [file('f2', 2, 2, { deletedAt: iso(500) })] } },
+      [GONE]: { body: { items: [file('f2', 2, 2, { deletedAt: iso(500) }), file('d0', 5, 9, { deletedAt: iso(400) })], nextCursor: null } },
     })
-    await agent.deleteFiles([F('f2')])
-    expect(agent.listDeletedFiles().map(f => f.id)).toEqual([F('f2')])
+    const sent = agent.deleteFiles([F('f2')])
+    expect(agent.listDeletedFiles().map(f => [f.id, f.deletedAt?.ms]), 'dated before the server answers').toEqual([[F('f2'), 10_000]])
+    await sent
+    expect(agent.listDeletedFiles().map(f => [f.id, f.deletedAt?.ms])).toEqual([[F('f2'), 500]])
     await agent.loadDeletedFiles()
-    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('d0'), 9], [F('f2'), 2]])
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('f2'), 2], [F('d0'), 9]])
   })
   test('a file restored by someone else is dropped by the next Library read, not left as a deleted one', async () => {
     let lists = 0

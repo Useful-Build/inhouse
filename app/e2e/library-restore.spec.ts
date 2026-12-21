@@ -1,4 +1,4 @@
-// Library: the "Recently deleted" place lists deleted files, newest first, with Restore on each and together; a deleted
+// Library: the "Recently deleted" place lists deleted files, last deleted first, with Restore on each and together; a deleted
 // file can't be opened, and a restored one is back in its own place. Demo build: the sample files are deleted from the page.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
