@@ -192,7 +192,7 @@ export function joinNames(names: readonly string[]): string {
  * account the catalog doesn't know is left out, never named by its id.
  */
 export function connectedLines(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts = false, connections: readonly PromptConnection[] = []): string {
-  return connectedParts(accounts, channels, slackPosts, connections, []).lines
+  return connectedParts(accounts, channels, slackPosts, connections, NONE_OFF).lines
 }
 
 /** The catalog's name of each connected account, once each (none for an account the catalog doesn't know). */
@@ -200,10 +200,33 @@ const catalogNames = (accounts: readonly AccountSummary[]): string[] =>
   [...new Set(accounts.filter(isConnected).flatMap(a => catalogByAccount(a.accountId)?.name ?? []))]
 
 /**
- * connectedLines, with the app names its apps line names (recorded beside the turn's prompt version).
- * `off`: the names of the connected tools switched off for this message, already left out of `accounts` and `connections`.
+ * The connected tools switched off for this message, already left out of the accounts and connections: their names for
+ * the switched-off line, and whether the store is one of them (read from its account, never from a name).
  */
-function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[], off: readonly string[]): { lines: string; apps: string[]; scripts: boolean } {
+type SwitchedOff = { names: readonly string[]; store: boolean }
+const NONE_OFF: SwitchedOff = { names: [], store: false }
+
+/**
+ * The switched-off tools of a turn. A connection is named as the lines name it while on, by its name alone unless another
+ * of the turn's connections or a connected app shares that name: then by `connectionLabel`, so "don't call it" never
+ * reads as covering a same-named tool that's still on.
+ */
+function switchedOff(accounts: readonly AccountSummary[], conns: readonly PromptConnection[], off: ReadonlySet<string>): SwitchedOff {
+  const offAccounts = accounts.filter(a => off.has(a.accountId))
+  const offConns = conns.filter(c => off.has(`mcp:${c.slug}`))
+  const apps = catalogNames(accounts)
+  const shared = (c: PromptConnection) => apps.includes(c.name) || conns.some(o => o.slug !== c.slug && o.name === c.name)
+  return {
+    names: [...new Set([...catalogNames(offAccounts), ...offConns.map(c => (shared(c) ? connectionLabel(c) : c.name))])].sort(byCodeUnit),
+    store: offAccounts.some(a => isConnected(a) && catalogByAccount(a.accountId)?.key === 'shopify'),
+  }
+}
+
+/**
+ * connectedLines, with the app names its apps line names (recorded beside the turn's prompt version).
+ * `off`: the connected tools switched off for this message.
+ */
+function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[], off: SwitchedOff): { lines: string; apps: string[]; scripts: boolean } {
   if (accounts === null) return { lines: '', apps: [], scripts: false }
   const names = catalogNames(accounts).sort(byCodeUnit)
   // A connected account the catalog can't name: "none" would be false, so no apps line at all (and Slack, which the
@@ -213,8 +236,8 @@ function connectedParts(accounts: readonly AccountSummary[] | null, channels: re
   // trusted connection has a read tool (hub/registry/registry.ts `orTrustedConnection`): the same rule as the hub's list.
   const scripts = names.includes('Shopify') || connections.some(c => c.trusted && c.reads > 0)
   const lines = [
-    ...(names.length > 0 ? [connectedAppsLine(joinNames(names), off.includes('Shopify'))] : connections.length > 0 || off.length > 0 ? [] : [NO_APPS_LINE]),
-    ...(off.length > 0 ? [switchedOffLine(off)] : []),
+    ...(names.length > 0 ? [connectedAppsLine(joinNames(names), off.store)] : connections.length > 0 || off.names.length > 0 ? [] : [NO_APPS_LINE]),
+    ...(off.names.length > 0 ? [switchedOffLine(off.names)] : []),
     ...(scripts ? [SCRIPTS_LINE] : []),
     ...(connections.length > 0 ? [connectionsLine(connections, scripts)] : []),
   ]
@@ -462,13 +485,10 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
       if (unknown > 0) log({ event: 'prompt_unknown_connectors', turnId, count: unknown })
     }
     const shown = accounts === null ? null : accounts.filter(a => !off.has(a.accountId))
-    // The connected tools switched off for this message, by the names the lines give them while on, so the prompt says
-    // they're switched off rather than leave them out as if never connected. An id that names no connected tool now (one
-    // disconnected since it was switched off) names nothing.
-    const offNames = accounts === null ? [] : [...new Set([
-      ...catalogNames(accounts.filter(a => off.has(a.accountId))),
-      ...(readConns === 'timeout' ? [] : readConns.filter(c => off.has(`mcp:${c.slug}`)).map(c => c.name)),
-    ])].sort(byCodeUnit)
+    // The connected tools switched off for this message, so the prompt says they're switched off rather than leave them
+    // out as if never connected. An id that names no connected tool now (one disconnected since it was switched off)
+    // names nothing.
+    const offTools = accounts === null ? NONE_OFF : switchedOff(accounts, readConns === 'timeout' ? [] : readConns, off)
     let channels: readonly string[] = []
     if (shown !== null && deps.delivery && slackConnected(shown) && !expired) {
       const read = await Promise.race([readChannels(deps, turnId, log), deadline])
@@ -479,7 +499,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
         if (dropped > 0) log({ event: 'prompt_channel_names_dropped', turnId, dropped })
       }
     }
-    const { lines, apps, scripts } = connectedParts(shown, channels, ops.includes('slack.channel.post'), conns, offNames)
+    const { lines, apps, scripts } = connectedParts(shown, channels, ops.includes('slack.channel.post'), conns, offTools)
     if (lines === '') return fallback
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)

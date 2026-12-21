@@ -209,6 +209,13 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
       expect(p.text).toContain(`${OFF_HEAD}Shopify. The person can switch it back on in the tools menu; don't call it and don't say it isn't connected.\nTools connected by address: Klaviyo`)
     })
 
+    it('a connection named Shopify switched off is not the store: the store keeps its rule', async () => {
+      const lookalike: PromptConnection = { slug: 'shopnotes', name: 'Shopify', about: '', trusted: false, reads: 1, writes: 0 }
+      const p = await run([account('shopify:store')], [lookalike], ['mcp:shopnotes'])
+      expect(p.text).toContain(`Connected apps: Shopify${TAIL}`)
+      expect(p.text).toContain(`${OFF_HEAD}Shopify (\`shopnotes_*\`). The person can switch it back on`)
+    })
+
     it("nothing switched off renders as before; so does switching off only tools that aren't connected now", async () => {
       const cases: [AccountSummary[], PromptConnection[], string[]][] = [
         [[account('shopify:store')], [klaviyo], ['mcp:gone']],
