@@ -226,8 +226,8 @@ type Bound = 'bytes' | 'counted'
 /**
  * The model route with `ADMIT_ONE_CALL`: one BrandAgent call (`admitModel`) before a model call is sent, instead of the
  * token check, the settings read, the room, the admission and the confirm. The upstream count runs only when the byte
- * bound can't be held: first when the request must be counted (`mustCount`) or its byte bound is over `INPUT_BOUND`
- * (the token and the turn's switches are checked before the count goes upstream), or when the gate answers `count`
+ * bound can't be held: first when the request must be counted (`mustCount`), its byte bound is over `INPUT_BOUND` or it
+ * may search (the token and the turn's switches are checked before the count goes upstream), or when the gate answers `count`
  * (refused on the byte bound, or over a quarter of the room). Nothing waits, clamps, refuses or fences on the byte bound:
  * only the counted worst case may. A request refused before the one call has its token checked first, so a caller
  * without a good token is always told 401, and the turn's model 403, before anything else. The CLI's own count isn't a
@@ -272,7 +272,9 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     since = d.now()
     return { callId, a }
   }
-  const countFirst = insp.mustCount || insp.byteBound > INPUT_BOUND
+  // A call that may search is counted first: on the loose byte bound it could ride (granted beside its extend, gate.ts),
+  // and a ride runs unheld until the ledger answers, so a search near the cap could go out and bill past it.
+  const countFirst = insp.mustCount || insp.byteBound > INPUT_BOUND || insp.searchUses > 0
   let bound: Bound = 'bytes'
   let { callId, a } = await ask(countFirst ? { kind: 'check' } : { kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) })
   if ('count' in a) {
@@ -284,8 +286,8 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     if (counted === 'fallback') {
       // The count refused the request (a 4xx): the byte bound is all there is, held loose, so a refusal on it is this
       // call's 503 (the turn goes on), never a refused or fenced turn. A request that must be counted (its byte bound
-      // can't stand for it) is never held on that bound: the count unanswered, nothing held.
-      if (insp.mustCount) return countUnanswered()
+      // can't stand for it) or may search (it could ride) is never held on that bound: the count unanswered, nothing held.
+      if (insp.mustCount || insp.searchUses > 0) return countUnanswered()
       if (insp.byteBound > INPUT_BOUND) return overInputBound()
       ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
       if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
@@ -327,8 +329,9 @@ const notThisModel = () => messagesError(403, 'permission_error', 'This turn may
  * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
  * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
  * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
- * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is an estimate of what the results add, not a ceiling, so a
- * clamped hold could fall under the bill; such a call keeps its full worst case and admission's refusal.
+ * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is a stated allowance for what the results add, not an upstream
+ * limit, so such a call keeps its full worst case and is refused (`cap_reached`) when that doesn't fit, rather than
+ * going out with less room under the cap than its searches may bill.
  */
 async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
   const asIs = { worst, body: insp.body }

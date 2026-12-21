@@ -75,7 +75,8 @@ describe('the generation of a call that searched', () => {
     expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted.inputTokens, 'inhouse.held_bound': bound })
   })
 
-  it.each(['bytes', 'counted'] as const)('on the one-call route too, with the %s bound its lease holds', async bound => {
+  // Never on the bytes bound there: a call that may search is counted first, so it can't ride unheld (model.ts).
+  it.each(['counted'] as const)('on the one-call route too, with the %s bound its lease holds', async bound => {
     const sunk: TraceSpan[] = []
     const h = await harness({ admitOneCall: true, traceSink: spans => void (async () => sunk.push(...((await spans) ?? [])))() }, { ...GRANT, requestId: 'req-g' })
     h.settings['t:websearch'] = true
