@@ -1,0 +1,24 @@
+{
+ "places": [
+  {
+   "id": "chats",
+   "name": "Tasks",
+   "icon": "chat_bubble"
+  },
+  {
+   "id": "routines",
+   "name": "Routines",
+   "icon": "event_repeat"
+  },
+  {
+   "id": "approvals",
+   "name": "Approvals",
+   "icon": "task_alt"
+  },
+  {
+   "id": "uploads",
+   "name": "Uploaded by the team",
+   "icon": "upload_file"
+  }
+ ]
+}

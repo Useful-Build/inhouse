@@ -1,8 +1,8 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, libraryPlaces, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, RunReport, TraceKey } from './data'
-import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
 import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
@@ -234,7 +234,7 @@ export const DATA: AgentData = {
   activity: ACTIVITY,
   models,
   defaultModel,
-  library: { places: library.places },
+  library: { places: libraryPlaces },
   help: helpGuides,
   chat: { chats },
   more: { audit: false, members: false },
@@ -393,6 +393,11 @@ export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
   sceneChecks = built.checks
 })
 backgroundLoad(scenesReady)
+/** The demo Library's files (mock-library.ts), its own chunk as the scenes are: null until it lands, and until then the Library reads as still loading. */
+let libraryFiles: LibraryFile[] | null = null
+export const sampleFiles = (): LibraryFile[] | null => libraryFiles
+export const libraryReady: Promise<void> = import('./mock-library').then(m => { libraryFiles = m.libraryFiles })
+backgroundLoad(libraryReady)
 /** A problem by id: the sample problems, and the status cards and findings of the scenes (not sample problems: they're the server's). */
 export const problemOf = (id: string): ProblemSeed => [...CHECK_FAILED.problems, ...sceneProblems].find(p => p.id === id) ?? problemById(id)
 const BASE: Partial<Record<Scenario, AgentData>> = {

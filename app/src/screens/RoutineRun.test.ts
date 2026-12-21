@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A routine run opened from Last runs, rendered against a fake client. Ways it could break, written first:
-//  - the report shows upside down, or the routine's prompt shows as if someone asked it;
+//  - the report shows upside down, the routine's prompt shows as if someone asked it, or a working note shows as the report;
 //  - there's a box to type in (the run is the team's, read-only);
 //  - a failed read says nothing, or Try again doesn't read again;
 //  - "Show earlier" drops the page shown, or puts the older one after it;
@@ -48,6 +48,8 @@ const at = { iso: new Date(0).toISOString(), ms: 0 }
 const where = (pos: number) => ({ turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos, at })
 const said = (pos: number, text: string): StoredMessage => ({ id: `a${pos}`, role: 'agent', part: { type: 'text', text }, trace: 'r_x', ...where(pos) })
 const prompt: StoredMessage = { id: 'u0', role: 'user', text: 'Compare each payout with Xero', ...where(0) }
+/** A row between two of the run's turns. */
+const between = (pos: number): StoredMessage => ({ id: `e${pos}`, role: 'event', text: '', ...where(pos) })
 const page = (messages: StoredMessage[], nextCursor: string | null = null): RoutineRunChat => ({ messages, files: [], nextCursor })
 const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, kind: 'plain' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
 
@@ -71,12 +73,13 @@ const report = () => [...host.querySelectorAll('[data-run-report] [data-part]')]
 
 describe('RoutineRun', () => {
   test("the run's report, oldest first, under its time and outcome; no prompt and nowhere to type", async () => {
-    fake.routineRunChat.mockResolvedValue(page([said(2, 'It can be claimed back.'), said(1, 'The payout is $1,240 short.'), prompt]))
+    fake.routineRunChat.mockResolvedValue(page([said(4, 'It can be claimed back.'), between(3), said(2, 'The payout is $1,240 short.'), said(1, 'Plain JS needed.'), prompt]))
     await show()
     expect(fake.routineRunChat).toHaveBeenCalledWith('rt_a', LINE.chatId)
     expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished')
     expect(report()).toEqual(['The payout is $1,240 short.', 'It can be claimed back.'])
     expect(host.textContent).not.toContain('Compare each payout with Xero')
+    expect(host.textContent).not.toContain('Plain JS')
     expect(host.querySelector('textarea, input, [contenteditable]')).toBeNull()
 
     act(() => button('Ask about this')!.click())
@@ -103,7 +106,7 @@ describe('RoutineRun', () => {
   })
 
   test('Show earlier puts the older page before the one shown', async () => {
-    fake.routineRunChat.mockResolvedValueOnce(page([said(3, 'newer')], 'cur1')).mockResolvedValueOnce(page([said(1, 'older')]))
+    fake.routineRunChat.mockResolvedValueOnce(page([said(3, 'newer'), between(2)], 'cur1')).mockResolvedValueOnce(page([said(1, 'older')]))
     await show()
     expect(report()).toEqual(['newer'])
     act(() => button('Show earlier')!.click())

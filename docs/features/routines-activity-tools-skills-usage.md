@@ -222,6 +222,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             a drafted approval's row says where its card got to exactly as the card does (`kickerOf`), and a teammate's
             card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
             chat) has no row too, so one card shows once (#2291);
+            the report is what the run answered: the one-line notes the agent wrote while it worked ("Let me check the
+            stock") are left out of it and of "Ask about this", as a task folds them away; its cards and tables stay, and so
+            do a text of more than one line and the line just before a card, which can hold what was found; a run that
+            carried on (after an answered question, say) keeps what each of its turns answered;
             the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
             opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
             earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
@@ -276,7 +280,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts (a saved video is the chat's player), src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
+            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
+            src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
@@ -288,7 +293,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
-            were kept says how many cards it found, not which
+            were kept says how many cards it found, not which; a one-line finding followed by another step
+            and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still
+            show the last note of a turn that ended partway
 
 Routines: links to a routine and a run (Wave 4)
   Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",

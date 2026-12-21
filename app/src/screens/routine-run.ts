@@ -2,13 +2,32 @@
 // "Ask about this", which starts the person's own chat with the report as its quote.
 import type { MessagePart, RoutineRunOutcome, StoredMessage } from '../agent/types'
 import { isRunReportId } from '../../shared/run-report-id'
+import { turnLayout } from './chat/bubbles'
 
 /** How the run ended, as the run's header says it: "Weekly numbers report · Today, 6:00 AM · Finished". */
 export const RUN_OUTCOME: Record<RoutineRunOutcome, string> = { done: 'Finished', failed: 'Stopped before it finished', skipped: 'Skipped', running: 'Running' }
 
-/** The agent's parts of a page of the run's chat (newest first, as route 175 answers), oldest first. The prompt isn't shown: the routine's panel has it. */
+/**
+ * The report in a page of the run's chat (newest first, as route 175 answers), oldest first. The prompt isn't shown: the
+ * routine's panel has it. Neither are the notes the agent wrote while it worked: the texts a thread folds into its steps row
+ * (`turnLayout`), when they are one line and no card follows. The page has no steps row to open, so what is left out here
+ * is gone, and losing a finding is worse than showing a stray note: a longer text stays, and so does the line before a
+ * card, which often holds what was found. A turn ends where its id does, not only at another row: one that carries on
+ * after an answered question or a job's step comes with no row before it.
+ */
 export function reportParts(messages: readonly StoredMessage[]): { id: string; part: MessagePart; trace: string }[] {
-  return [...messages].sort((a, b) => a.pos - b.pos).flatMap(m => (m.role === 'agent' ? [{ id: m.id, part: m.part, trace: m.trace }] : []))
+  const turns: Extract<StoredMessage, { role: 'agent' }>[][] = [[]]
+  for (const m of [...messages].sort((a, b) => a.pos - b.pos)) {
+    if (m.role !== 'agent') turns.push([])
+    else if (turns.at(-1)!.at(-1)?.turnId === m.turnId) turns.at(-1)!.push(m)
+    else turns.push([m])
+  }
+  return turns.flatMap(ms => {
+    const folded = new Set(turnLayout(ms).folded.map(m => m.id))
+    const isNote = (m: (typeof ms)[number], next: MessagePart | undefined) =>
+      folded.has(m.id) && m.part.type === 'text' && !m.part.text.trim().includes('\n') && next?.type !== 'ask' && next?.type !== 'question'
+    return ms.filter((m, i) => !isNote(m, ms[i + 1]?.part)).map(m => ({ id: m.id, part: m.part, trace: m.trace }))
+  })
 }
 
 /** The pages of a run's chat read so far, newest first, and the cursor for the next older page (null: none). */

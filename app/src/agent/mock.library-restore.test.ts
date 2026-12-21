@@ -11,6 +11,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+await (await import('./mock-data')).libraryReady
 const fresh = () => { store.clear(); return new MockAgent() }
 
 describe('the demo agent lists its deleted Library files', () => {
