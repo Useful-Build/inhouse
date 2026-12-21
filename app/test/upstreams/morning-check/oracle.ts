@@ -49,7 +49,7 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
   const sold = new Map<string, number>()
   for (const o of live) if (age(o.processedAt) <= 14) for (const l of o.lineItems.nodes) if (l.sku !== null) sold.set(l.sku, (sold.get(l.sku) ?? 0) + l.currentQuantity)
   const variants = d.products.flatMap(p => p.variants.nodes.map(v => ({
-    sku: v.sku ?? '', title: p.title,
+    sku: v.sku ?? '', product: p.id,
     available: v.inventoryItem.inventoryLevels.nodes.reduce((n, l) => n + (l.quantities.find(q => q.name === 'available')?.quantity ?? 0), 0),
   })))
   type Variant = (typeof variants)[number]
@@ -59,7 +59,7 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
   }
   stock('low-stock', 'amber', v => (sold.get(v.sku) ?? 0) > 0 && v.available > 0 && v.available <= 7 * ((sold.get(v.sku) ?? 0) / 14),
     hit => Math.max(1, Math.floor(Math.min(...hit.map(v => (v.available * 14) / sold.get(v.sku)!)))))
-  stock('out-of-stock', 'red', v => (sold.get(v.sku) ?? 0) > 0 && v.available === 0, hit => new Set(hit.map(v => v.title)).size)
+  stock('out-of-stock', 'red', v => (sold.get(v.sku) ?? 0) > 0 && v.available === 0, hit => new Set(hit.map(v => v.product)).size)
   stock('oversold', 'red', v => v.available < 0, hit => -sum(hit.map(v => v.available)))
   return out
 }

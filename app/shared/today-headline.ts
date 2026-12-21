@@ -5,15 +5,17 @@ import { PROBLEM_KINDS } from './contract/today-kinds.ts'
 import type { ProblemKey } from './contract/today-kinds.ts'
 
 /**
- * The number the check counted for a card of `key`, as the card may show it: a whole count, or a percent to one decimal,
- * that the kind's own rule allows. Null for anything else, and for a kind that leads with money.
+ * The number the check counted for a card of `key`, as the card may show it: a whole count, or a percent as finely as
+ * its tool allows, that the kind's own rule allows. The range is held before rounding: 1.96% is not "over 2%". Null for
+ * anything else, and for a kind that leads with money.
  */
 export function headlineNumber(key: ProblemKey, v: unknown): number | null {
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money' || typeof v !== 'number') return null
-  const n = h.of === 'percent' ? Math.round(v * 10) / 10 : v
-  if (h.of === 'count' && !Number.isSafeInteger(n)) return null
-  return n >= h.min && n <= (h.max ?? Infinity) ? n : null
+  if (!(v >= h.min && v <= (h.max ?? Infinity))) return null
+  if (h.of === 'count') return Number.isSafeInteger(v) ? v : null
+  const unit = 10 ** h.decimals
+  return Math.round(v * unit) / unit
 }
 
 /**

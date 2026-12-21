@@ -63,15 +63,18 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const showsName = (n: string, name: string): boolean => new RegExp(`(?<![A-Za-z0-9#-])${escape(name)}(?![A-Za-z0-9-])`, 'i').test(n)
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 /**
- * Whether `text` says `n`, in digits or as a word up to twelve. A percent may be rounded or cut to a whole one and drops its
- * sign ("down 27%" says -26.9). One needs no number ("a product is sold out"). An order name or an id ("#2004",
- * "SB-4") is not a number.
+ * Whether `text` says `n`, in digits or as a word up to twelve. A percent may be said more or less finely than the card
+ * shows it, and drops its sign ("down 27%" says -26.9, "down 26.9%" says -27). One needs no number ("a product is sold
+ * out"). The digits of an order name or an id ("SB-4") are not a number.
  */
 export function saysNumber(text: string, n: number): boolean {
   const size = Math.abs(n)
   if (size === 1) return true
-  const said = [...text.replace(/(?<=\d),(?=\d{3})/g, '').matchAll(/(?<![\w#.]|[A-Za-z]-)\d+(?:\.\d+)?/g)].map(m => Number(m[0]))
-  if (said.some(s => s === size || s === Math.round(size) || s === Math.floor(size))) return true
+  const said = text.replace(/(?<=\d),(?=\d{3})/g, '').matchAll(/(?<![\w#.]|[A-Za-z]-)(\d+(?:\.\d+)?)(\s?%|\spercent)?/g)
+  for (const [, digits, percent] of said) {
+    const s = Number(digits)
+    if (s === size || (percent !== undefined && (s === Math.round(size) || s === Math.floor(size) || Math.round(s) === size))) return true
+  }
   return size in WORDS && new RegExp(`\\b${WORDS[size]}\\b`, 'i').test(text)
 }
 const isFixtureTool = (name: string) => /(^|__)fixture_/.test(name)

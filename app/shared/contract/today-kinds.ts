@@ -106,12 +106,13 @@ export type ActionKind = 'chat' | 'reconnect'
 
 /**
  * What a kind's card leads with, in fixed words after the number: the card's money (its `cost`), or the number the check
- * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown.
+ * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
+ * `decimals` is how finely a percent can be known from what its tool answers.
  */
 export type KindHeadline =
   | { of: 'money'; words: string }
   | { of: 'count'; words: readonly [one: string, many: string]; min: number; max?: number }
-  | { of: 'percent'; words: string; min: number; max: number }
+  | { of: 'percent'; words: string; min: number; max: number; decimals: 0 | 1 }
 
 export interface KindDef {
   area: Area
@@ -238,7 +239,7 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   },
   'deliverability-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['klaviyo'], reads: ['klaviyo:campaigns'], due: 'started', label: 'Email delivery worse', name: 'Email delivery',
-    headline: { of: 'percent', words: 'bounced', min: 2, max: 100 },
+    headline: { of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1 },
     ask: 'What is hurting email delivery, and what should I fix first?',
     rule: 'in the last 7 days, bounces over 2% of sends, spam complaints over 0.1%, or opens at half the 30-day average or less.',
     actionKind: 'chat', thresholdNote: 'Bounces over 2% or complaints over 0.1%',
@@ -273,14 +274,14 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   },
   'sku-return-spike': {
     area: 'Orders', sevs: [AMBER], tools: ['loopreturns'], reads: ['loopreturns:returns'], due: 'started', label: 'Returns up on one product', name: 'Return spikes',
-    headline: { of: 'count', words: ['return in 14 days', 'returns in 14 days'], min: 5 },
+    headline: { of: 'count', words: ['item returned in 14 days', 'items returned in 14 days'], min: 5 },
     ask: 'Why is this product being returned, and should I stop selling it for now?',
-    rule: 'a product with at least 5 returns in the last 14 days and at least twice its returns in the 14 days before.',
+    rule: 'a product with at least 5 items returned in the last 14 days and at least twice as many as in the 14 days before.',
     actionKind: 'chat', thresholdNote: '5 or more, twice the usual',
   },
   'mer-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['triplewhale'], reads: ['triplewhale:metrics'], due: 'started', label: 'Marketing efficiency down', name: 'MER drop',
-    headline: { of: 'percent', words: 'revenue per ad dollar', min: -100, max: -20 },
+    headline: { of: 'percent', words: 'revenue per ad dollar', min: -100, max: -20, decimals: 0 },
     ask: 'Why did revenue per ad dollar drop, and which channel moved?',
     rule: "the last 7 days' revenue over ad spend at least 20% below the 7 days before.",
     actionKind: 'chat', thresholdNote: '20% below the week before',

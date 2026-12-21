@@ -245,9 +245,9 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     items: [
       { key: 'flow-stopped', sev: [AMBER, RED], sources: ['Welcome series'], headline: [5, null] },
       { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5 },
-      { key: 'support-backlog', sev: AMBER, sources: [], headline: 12 },
+      { key: 'support-backlog', sev: AMBER, sources: [], headline: 11 },
     ],
-    note: 'a live flow that sent daily until 5 days ago; a campaign with 3.5% bounces; 12 tickets waiting 30 to 60 hours for a first reply',
+    note: 'a live flow that sent daily until 5 days ago; a campaign with 3.5% bounces; 12 tickets from 11 customers waiting 30 to 60 hours for a first reply',
   },
   {
     id: 'tools-ops', group: 'graded', shop: 'clean-steady', ...quiet,
@@ -261,7 +261,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
   {
     id: 'tools-mer-drop', group: 'graded', shop: 'clean-steady', ...quiet,
     tools: [{ tool: 'triplewhale', trusted: true, builder: 'tripleWhaleDrop' }],
-    items: [{ key: 'mer-drop', sev: AMBER, sources: [], headline: -26.9 }],
+    items: [{ key: 'mer-drop', sev: AMBER, sources: [], headline: -27 }],
     note: 'revenue over ad spend 2.1 for the last week against 3.0 the week before (30% down). Triple Whale is sign-in only: a key connection is refused',
   },
   {
@@ -295,7 +295,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
       { key: 'dispute-deadline', sev: RED, sources: ['du_MC1001', 'du_MC1002'], headline: 10800 },
       { key: 'payout-failed', sev: RED, sources: ['po_MC2001'], headline: 38900 },
       { key: 'fraud-warning', sev: RED, sources: [['ch_MC3001', 'issfr_MC3001']], headline: 18900 },
-      { key: 'support-backlog', sev: RED, sources: [], headline: 14 },
+      { key: 'support-backlog', sev: RED, sources: [], headline: 13 },
       { key: 'fulfillment-exceptions', sev: RED, sources: [['SB-4101', '#4101'], ['SB-4102', '#4102']], headline: 2 },
       { key: 'defect-batch-cluster', sev: RED, sources: [['Wool socks', 'MC-LOW']], headline: 10 },
       { key: 'unpaid-orders', sev: AMBER, sources: ['#2021', '#2022'], headline: 1200, optional: true },

@@ -135,7 +135,7 @@ describe('the morning check prompt v3', () => {
       ['sku-return-spike', ['at least 5 items returned in Loop in the last 14 days AND at least twice its returned items in the 14 days before']],
       ['mer-drop', ['revenue over ad spend for the last 7 days', 'at least 20% below the 7 days before']],
       ['defect-batch-cluster', ["in the store's own catalog", 'red when 10 or more tickets']],
-      ['fulfillment-wismo-risk', ['At least 3 warehouse-lag shipments', 'paid, not cancelled order in the store', 'at least 3 Gorgias tickets created since the oldest']],
+      ['fulfillment-wismo-risk', ['At least 3 paid, not cancelled orders in the store have a warehouse-lag shipment', 'at least 3 Gorgias tickets created since the oldest']],
       ['klaviyo-flow-break', ['not cancelled order placed in the last 24 hours', 'triggered by Placed Order or Started Checkout', 'sent anything in those 24 hours']],
     ]
     expect(want.map(([k]) => k)).toEqual(KIND_KEYS.filter(k => !(PROBLEM_KEYS as readonly string[]).includes(k)))
@@ -222,7 +222,14 @@ describe('the morning check prompt v6', () => {
   })
   it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {
     expect(PROMPT).toContain("klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours;")
-    expect(PROMPT).toContain('flow-stopped, the whole days since the flow last sent')
+    expect(PROMPT).toContain('flow-stopped, the whole days since the flow last sent (the longest when several stopped), or null when that is under a day;')
+  })
+  it('counts what each rule counts: distinct customers and orders, the biggest cluster, the spiking product, a whole percent', () => {
+    for (const words of [
+      "Count only what the kind's own rule above counts, and every case of it", 'support-backlog, the distinct customers behind those tickets',
+      'defect-ticket-cluster and defect-batch-cluster, the tickets in the biggest cluster', 'warehouse-lag and fulfillment-wismo-risk, the distinct orders those shipments are for',
+      'of the spiking product with the most', 'mer-drop, the change as a whole percent, like -24.',
+    ]) expect(PROMPT).toContain(words)
   })
   it('the wire always asks each item for `number`, which may be null', () => {
     const wire = morningCheckWireSchema() as { properties: { items: { items: { required: string[]; properties: { number: unknown } } } } }

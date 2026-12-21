@@ -55,7 +55,7 @@ export function leadOf(p: Pick<Problem, 'headline' | 'cost'>, d: Display): { fig
 }
 
 /**
- * The money the live cards put at stake: the sum of the amounts in the first priced card's currency, and a note that says
+ * The money cards put at stake: the sum of the amounts in the first priced card's currency, and a note that says
  * how many of the cards it covers ("at stake in 5 of 6", plain "at stake" when it covers them all). Cards priced in
  * another currency are never added in, so the note counts them apart. Null when no card has an amount.
  */
@@ -69,4 +69,14 @@ export function stakeOf(costs: readonly Money[]): { total: Money; note: string }
     total: { minor: same.reduce((t, m) => t + m.minor, 0), currency },
     note: `at stake${same.length === costs.length ? '' : ` in ${same.length} of ${costs.length}`}${other === 0 ? '' : `, plus ${other} in another currency`}`,
   }
+}
+
+/**
+ * The header's money: what the live cards put at stake, and with every card handled, nothing left of what they had. Null
+ * when no card has an amount, or had one.
+ */
+export function headerStake(live: readonly Money[], handled: readonly Money[]): { total: Money; note: string } | null {
+  if (live.length > 0) return stakeOf(live)
+  const had = stakeOf(handled)
+  return had && { total: { minor: 0, currency: had.total.currency }, note: 'nothing left at stake' }
 }

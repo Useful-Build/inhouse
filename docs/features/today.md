@@ -56,7 +56,7 @@ Today: the page frame and header (Today and New Task redesign)
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
-            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"); Day one "Two steps, then your first check runs on its
+            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card had an amount); Day one "Two steps, then your first check runs on its
             own." (or "<Store> is connected. The first check runs <when>."); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
@@ -269,7 +269,9 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             `number`, and one its kind's rule can't give is dropped and counted, the card kept. A money kind (late,
             unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A flow break leads with the
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
-            without a send. A counted kind without a
+            without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
+            cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
+            percent. A counted kind without a
             number, a card stored before the check gave one, or a kind now unknown has no `headline`, and shows its
             `cost` "at stake" or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
             rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its

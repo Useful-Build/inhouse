@@ -106,12 +106,20 @@ describe('headlineOf (failure 6)', () => {
       expect(h).toEqual({ words: kind.words })
       return
     }
-    expect(h.figure).toMatch(kind.of === 'percent' ? /^-?\d+(\.\d)?%$/ : /^\d{1,3}(,\d{3})*$/)
+    expect(h.figure).toMatch(kind.of === 'percent' ? (kind.decimals === 1 ? /^-?\d+(\.\d)?%$/ : /^-?\d+%$/) : /^\d{1,3}(,\d{3})*$/)
     const shown = Number(h.figure!.replace(/[,%]/g, ''))
-    expect(Math.abs(shown - number!)).toBeLessThanOrEqual(kind.of === 'percent' ? 0.0501 : 0)
+    expect(Math.abs(shown - number!)).toBeLessThanOrEqual(kind.of === 'percent' ? 0.501 / 10 ** kind.decimals : 0)
+    expect(number!).toBeGreaterThanOrEqual(kind.min)
     expect(shown).toBeGreaterThanOrEqual(kind.min)
     expect(shown).toBeLessThanOrEqual(kind.max ?? Infinity)
     expect(h.words).toBe(kind.of === 'percent' ? kind.words : kind.words[shown === 1 ? 0 : 1])
+  })
+  it('holds the range before rounding, and shows a percent as finely as its tool can say it', () => {
+    expect(headlineOf('deliverability-drop', 1.96)).toBeUndefined()
+    expect(headlineOf('deliverability-drop', 2.04)?.figure).toBe('2%')
+    expect(headlineOf('mer-drop', -19.96)).toBeUndefined()
+    expect(headlineOf('mer-drop', Number.NaN)).toBeUndefined()
+    expect([-26.8, -26.9, -27].map(n => headlineOf('mer-drop', n)?.figure)).toEqual(['-27%', '-27%', '-27%'])
   })
   it('reads as the approved cards do', () => {
     const said = (key: (typeof KIND_KEYS)[number], n: number) => { const h = headlineOf(key, n)!; return `${h.figure} ${h.words}` }

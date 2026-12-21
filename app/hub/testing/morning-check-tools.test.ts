@@ -21,9 +21,10 @@ import { MANIFESTS, manifestFor, requiresSignIn } from '../connectors/mcp/manife
 import { AMBER, META, PLANTED, RED, SIGN_IN_ONLY_TOOLS, TOOL_ENDPOINTS, TOOL_KEYS, TOOL_META, TOOL_UNITS, offToolsOf, toolKeyOf } from '../../evals/morning-check/expected'
 import type { ToolCaseMeta, ToolKey } from '../../evals/morning-check/expected'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, READ_UNITS, unitsOf } from '../../shared/contract/today-kinds'
+import { headlineNumber } from '../../shared/today-headline'
 import { CASES } from '../../test/upstreams/morning-check/cases'
 import { expectedFindings } from '../../test/upstreams/morning-check/oracle'
-import { BUILDERS, DAY, HOUR } from '../../test/upstreams/morning-check/tools/datasets'
+import { BUILDERS, DAY, HOUR, klaviyoHealthy } from '../../test/upstreams/morning-check/tools/datasets'
 import type { ToolData } from '../../test/upstreams/morning-check/tools/datasets'
 import { toolFindings } from '../../test/upstreams/morning-check/tools/oracle'
 import { toolUpstreams, toolsOf } from '../../test/upstreams/morning-check/tools/servers'
@@ -249,6 +250,61 @@ describe('the busy day (failure 8)', () => {
 
   it('only the multi-tool busy day takes a count', () => {
     expect(TOOL_META.filter(x => x.count !== undefined).map(x => x.id)).toEqual(['tools-busy-day'])
+  })
+})
+
+describe('a number counts exactly what its rule counts (failure 4)', () => {
+  const busy = byId('tools-busy-day')
+  const built = (id: string): ToolData => Object.fromEntries(byId(id).tools.map(s => [s.tool, BUILDERS[s.builder]!.build(NOW)])) as unknown as ToolData
+  const lead = (data: Partial<ToolData>, key: string) => toolFindings(data, shopOf(busy, NOW), NOW).find(f => f.key === key)?.headline
+  const data = built('tools-busy-day')
+
+  it('two shipments of one order are one order, for the warehouse and for the customers asking', () => {
+    const again = data.shipbob.shipments.find(s => s.reference_id === '#2012')!
+    const more = { ...data, shipbob: { ...data.shipbob, shipments: [...data.shipbob.shipments, { ...again, id: 'SB-2012-2' }] } }
+    expect([lead(data, 'warehouse-lag'), lead(more, 'warehouse-lag')]).toEqual([4, 4])
+    expect([lead(data, 'fulfillment-wismo-risk'), lead(more, 'fulfillment-wismo-risk')]).toEqual([3, 3])
+  })
+
+  it('two tickets of one customer are one customer', () => {
+    const waiting = data.gorgias.tickets.filter(tk => tk.status === 'open' && !tk.messages.at(-1)!.from_agent && NOW - Date.parse(tk.messages.at(-1)!.created_datetime) > DAY)
+    expect([waiting.length, lead(data, 'support-backlog')]).toEqual([14, 13])
+  })
+
+  it('a ticket about the same product with another problem is not in the cluster', () => {
+    const one = data.gorgias.tickets.find(tk => typeof tk.topic === 'object')!
+    const other = { ...one, id: 9_999, topic: { product: 'Wool socks', problem: 'wrong size sent' } }
+    expect(lead({ ...data, gorgias: { tickets: [...data.gorgias.tickets, other] } }, 'defect-ticket-cluster')).toBe(10)
+  })
+
+  it('a steady product with more returned items is not the spiking one', () => {
+    const one = data.loopreturns.returns[0]!
+    const steady = [2, 16].flatMap(days => Array.from({ length: 12 }, (_, i) => ({ ...one, id: 9_000 + days * 100 + i, created_at: new Date(NOW - days * DAY).toISOString(), line_items: [{ product_title: 'Guy rope', sku: 'MC-ROP', return_reason: 'x' }] })))
+    expect(lead({ ...data, loopreturns: { ...data.loopreturns, returns: [...data.loopreturns.returns, ...steady] } }, 'sku-return-spike')).toBe(7)
+  })
+
+  it('a payment with two early fraud warnings counts once', () => {
+    const w = data.stripe.warnings.find(x => x.charge === 'ch_MC3001')!
+    expect(lead({ ...data, stripe: { ...data.stripe, warnings: [...data.stripe.warnings, { ...w, id: 'issfr_MC3002' }] } }, 'fraud-warning')).toBe(18900)
+  })
+
+  it('a flow set to draft that sent today has no whole day without a send, so no number', () => {
+    const healthy = klaviyoHealthy(NOW)
+    const paused = { ...healthy, flows: healthy.flows.map(f => (f.id === 'FLW_THANKS' ? { ...f, status: 'draft' as const } : f)) }
+    const found = toolFindings({ klaviyo: paused }, shopOf(busy, NOW), NOW).find(f => f.key === 'flow-stopped')
+    expect(found).toMatchObject({ sources: ['Post-purchase thank you'], headline: null })
+  })
+
+  it('revenue per ad dollar gives the same whole percent from the exact sums and from the two decimals the tool answers', () => {
+    const { days } = built('tools-mer-drop').triplewhale
+    const mer = (from: number) => {
+      const week = days.slice(from, from + 7)
+      return week.reduce((n, d) => n + d.revenue, 0) / week.reduce((n, d) => n + d.spend.meta + d.spend.google, 0)
+    }
+    const tool = (from: number) => Math.round(mer(from) * 100) / 100
+    const [exact, rounded] = [(mer(0) / mer(7) - 1) * 100, (tool(0) / tool(7) - 1) * 100]
+    expect(exact.toFixed(1)).not.toBe(rounded.toFixed(1))
+    expect([headlineNumber('mer-drop', exact), headlineNumber('mer-drop', rounded), lead(built('tools-mer-drop'), 'mer-drop')]).toEqual([-27, -27, -27])
   })
 })
 

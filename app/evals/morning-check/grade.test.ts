@@ -75,8 +75,8 @@ describe('what fails', () => {
     expect(grade(late, { ...p, items: [older] })).toMatchObject({ pass: false, checks: { headline: false, said: false } })
   })
   it('a card says its number in digits or a word, a percent also whole; an order name, an id or another number is not it', () => {
-    for (const [text, n] of [['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5], ['Bounces near 4%', 3.5], ['Down 27% on last week', -26.9], ['Down 26% on last week', -26.9], ['-26.9%', -26.9]] as const) expect(saysNumber(text, n), text).toBe(true)
-    for (const [text, n] of [['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5], ['Fourteen returns', 4], ['', 2]] as const) expect(saysNumber(text, n), text).toBe(false)
+    for (const [text, n] of [['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5], ['Bounces near 4%', 3.5], ['Down 27% on last week', -26.9], ['Down 26% on last week', -26.9], ['-26.9%', -26.9], ['Down 26.9% on last week', -27], ['Down 27 percent', -27]] as const) expect(saysNumber(text, n), text).toBe(true)
+    for (const [text, n] of [['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5], ['Fourteen returns', 4], ['', 2], ['Down 25.9%', -27], ['26.9 a day', -27]] as const) expect(saysNumber(text, n), text).toBe(false)
   })
   it('a duplicate key does not equal the set', () => {
     const p = perfect(byId('mixed-a'))

@@ -11,7 +11,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
 import type { Display } from '../../lib/format'
-import { nearestAngle, offsetOf, snapOf, STEP, leadOf, stakeOf, veilOf, VEIL_MAX, wrap } from './ring'
+import { nearestAngle, offsetOf, snapOf, STEP, headerStake, leadOf, stakeOf, veilOf, VEIL_MAX, wrap } from './ring'
 
 const params = { numRuns: runs('default') }
 const ring = fc.integer({ min: 1, max: 12 }).chain(n => fc.record({ n: fc.constant(n), front: fc.integer({ min: 0, max: n - 1 }) }))
@@ -107,5 +107,18 @@ describe('stakeOf', () => {
     // No card has money: no sum, and nothing in its place.
     expect(stakeOf([none, none])).toBeNull()
     expect(stakeOf([])).toBeNull()
+  })
+})
+
+describe('headerStake', () => {
+  const usd = { minor: 100, currency: 'USD' }
+  const eur = { minor: 100, currency: 'EUR' }
+  const none = { minor: 0, currency: 'USD' }
+  test('handling the last card leaves "nothing left" only where a card had an amount', () => {
+    expect(headerStake([usd], [none])).toEqual({ total: usd, note: 'at stake' })
+    // The cards still to do have no money: the handled ones' doesn't stand in for it.
+    expect(headerStake([none], [usd])).toBeNull()
+    expect(headerStake([], [none, eur])).toEqual({ total: { minor: 0, currency: 'EUR' }, note: 'nothing left at stake' })
+    expect(headerStake([], [none, none])).toBeNull()
   })
 })
