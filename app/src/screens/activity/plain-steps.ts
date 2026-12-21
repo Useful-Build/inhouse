@@ -1,8 +1,7 @@
 // "How your Inhouse agent worked it out": a run's steps as plain sentences for the Activity sheet. A brand operator reads what
 // the agent did, never how: no timings, costs, token counts or model names (DESIGN.md, "Who it's for").
 import type { AgentData, Trace, TraceStep } from '../../agent/types'
-import { plainStepWords } from '../../../shared/step-words'
-import { isWrite, splitStep, stepTool, stepWords, workSteps } from '../chat/step-data'
+import { splitStep, stepTool, stepWords, plainStepWords, workSteps } from '../chat/step-data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -28,6 +27,17 @@ const saysDone = (label: string) => { const w = label.split(' ')[0].toLowerCase(
 /** A place that isn't a name reads in lower case mid-sentence ("in your tools", "in past cases"). */
 const place = (tool: string) => (/^(your|past)\b/i.test(tool) ? lower1(tool) : tool)
 
+/**
+ * A step that changed something (saved, sent, wrote) rather than read it: its row says what it did. A label that starts
+ * with a write verb is a write ("saved notes", "sent email to Sam", "created draft order #12"), unless it reads as a look
+ * at what was sent or saved: a period ("sent campaigns, last 30 days") or a bare plural of messages or files ("sent
+ * mail"). When unsure it says what it did rather than claim a read, so a change is never shown as "Checked".
+ */
+const WROTE = /^(saved|sent|created|posted|updated|wrote|drafted|deleted|changed|added|scheduled|replied|approved)\b/i
+const READ_RANGE = /,\s*(last|past|previous)\b|,\s*this\s+(week|month|quarter|year)\b|\b(last|past)\s+\d+\s+\w+$/i
+const READ_OF = /^(sent|saved)\s+(mail|emails|messages|campaigns|files|items)$/i
+export const isWrite = (text: string) => WROTE.test(text) && !READ_RANGE.test(text) && !READ_OF.test(text)
+
 /** One step as a sentence, or null for a step a person doesn't need: the run's root, a bare "Answer", a model's id. */
 function plainStep(data: AgentData, s: TraceStep): string | null {
   if (s.kind === 'root') return null
@@ -51,8 +61,9 @@ function plainStep(data: AgentData, s: TraceStep): string | null {
 /** Every step a person would follow, in order, with a repeat of the line before it dropped ("Used a tool." twice). */
 export function plainSteps(data: AgentData, trace: Trace): string[] {
   const out: string[] = []
-  // A failed finding of a tool stays, as in the chat's steps.
-  for (const s of workSteps(trace.steps, trace)) {
+  // Only among the steps a person can see, so finding a tool stays when it is the only one. A failed one stays too, as
+  // in the chat's steps.
+  for (const s of workSteps(trace.steps.filter(s => plainStep(data, s) !== null), trace)) {
     const line = plainStep(data, s)
     if (line !== null && line !== out[out.length - 1]) out.push(line)
   }

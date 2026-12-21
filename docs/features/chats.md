@@ -111,7 +111,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
             connection whose exact address we reviewed (`REVIEWED_VENDORS`) says its read from our own word lists, never
-            the server's text ("Searching messages in Slack", `shared/connected-step.ts`; a name with no listed word,
+            the server's text ("Searching messages in Slack", `shared/step-later.ts`; a name with no listed word,
             "Looking things up in …"), and its change as "Getting a change ready in …". Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
@@ -119,8 +119,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             tool" unless it failed or is the only step (`workSteps`; the trace window keeps it)); every step label uses the plain
             words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
             a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
-            and so on); old labels kept in past traces read the same way through the one alias map in that pack-free
-            file, with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
+            and so on; a step that asks or changes something says "Working on …", so its finished "Worked on …" is true
+            even when the call was refused); old labels kept in past traces read the same way through the one alias map in
+            `shared/step-later.ts`, loaded with the connected words just after the chat's code (`stepLater`), with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
             ready in {Tool}"; a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),

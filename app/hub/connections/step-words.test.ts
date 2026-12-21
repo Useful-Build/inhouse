@@ -2,7 +2,7 @@
 // "Using one of your tools" or to words that name nothing; a pack's read points at another connector; a vendor we
 // reviewed isn't one the chat treats as reviewed (or the other way round).
 import { describe, expect, it } from 'vitest'
-import { LOOKED_UP, REVIEWED_VENDORS, connectedRead } from '../../shared/connected-step'
+import { LOOKED_UP, REVIEWED_VENDORS, connectedRead } from '../../shared/step-later'
 import { knownLogoForEndpoint } from '../../shared/known-logo'
 import { PACKS } from '../../shared/packs/installed'
 import { GENERIC_LABEL, stepOf } from '../../shared/step-label'

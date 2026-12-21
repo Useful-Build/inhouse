@@ -1,6 +1,9 @@
-// What a reviewed connected tool's read does, in our own words: a verb from the tool's name picks ours, and the last
-// thing the name says it reads picks our word for it. Nothing from the server's text is ever shown: a name with no word
-// listed here says only that it looked something up. Pack-free and pure, so it loads with the chat.
+// The step words Today's first load can do without (the chat loads them just after it, src/screens/chat/step-data.ts):
+// an older stored label read as today's, and what a reviewed connected tool did.
+//
+// A read is said in our own words: a verb from the tool's name picks ours, and the last thing the name says it reads picks
+// our word for it. Nothing from the server's text is ever shown: a name with no word listed here says only that it looked
+// something up.
 
 /**
  * The vendors whose servers we reviewed: the hub's manifests (the built-in Slack and the catalog's). A connection wears
@@ -46,6 +49,9 @@ const NOUNS: ReadonlyMap<string, string> = new Map([
 /** Names whose words don't say what they read. */
 const BY_NAME: Readonly<Record<string, string>> = {
   slack_read_channel: 'Reading messages',
+  mailchimp_get_reports_id_domain_performance: 'Reading results by email domain',
+  orders_get_shipping_method: 'Reading a shipping method',
+  list_routine_runs: 'Reading routine runs',
   slack_read_thread: 'Reading a thread',
   notion_fetch: 'Reading a page',
   notion_search: 'Searching pages',
@@ -55,6 +61,7 @@ const BY_NAME: Readonly<Record<string, string>> = {
   stripe_implementation_planner: 'Looking up how it works',
   stripe_api_read: 'Reading records',
   cio_read_api: 'Reading records',
+  cio_auth_status: 'Checking the connection',
   cio_prime: 'Looking up how it works',
   cio_schema: 'Looking up how it works',
   query: 'Searching data',
@@ -85,4 +92,52 @@ export function connectedRead(vendor: string, tool: string): string {
   const said = NOUNS.get(noun)!
   const verb = words.some(w => SEARCHES.has(w)) ? 'Searching' : words.some(w => CHECKS.has(w)) || said === 'stock' ? 'Checking' : 'Reading'
   return `${verb} ${said}`
+}
+
+/**
+ * A connected tool's step, for a vendor we reviewed, with the connection's name ("Searching messages in Slack"); null for
+ * any other. A change isn't done until someone OKs it, so it is only being made ready.
+ */
+export function connectedStep(vendor: string, change: boolean, tool: string, name: string): string | null {
+  if (!REVIEWED_VENDORS.has(vendor)) return null
+  return change ? `Getting a change ready in ${name}` : `${connectedRead(vendor, tool)} in ${name}`
+}
+
+/**
+ * The labels stored in older traces, read as their new plain words so a past task reads like a new one. The templated
+ * labels ("Reading {Tool}", "Asking to change {Tool}") are the two prefix rules below.
+ */
+export const OLD_STEP_LABELS: Readonly<Record<string, string>> = {
+  Starting: 'Getting started',
+  Writing: 'Writing your answer',
+  'Running a command': 'Working it out',
+  'Running a script': 'Working through your data',
+  'Using a tool': 'Using one of your tools',
+  'Finding a tool': 'Picking the right tool',
+  'Asking a helper': 'Bringing in helpers',
+  'Writing a file': 'Making a file for you',
+  'Editing a file': 'Updating a file',
+  'Looking for files': 'Looking through your files',
+  'Searching files': 'Searching your files',
+  'Searching memory': 'Checking what it remembers',
+  'Reading memory': 'Checking what it remembers',
+  'Saving to memory': 'Remembering this for next time',
+  'Updating memory': 'Updating what it remembers',
+  'Searching past tasks': 'Looking at past tasks',
+  'Searching the Library': 'Searching your Library',
+  'Bringing a file into the task': 'Opening a file from your Library',
+  'Waiting for your approval': 'Waiting for your OK',
+  Sending: 'Sending your OK',
+}
+
+/** An old read label named the tool ("Reading Shopify"); today's go on in lower case ("Reading orders in Shopify"). */
+const OLD_READ = /^Reading (?=[A-Z])/
+const CHANGE_PREFIX = 'Asking to change '
+
+/** A step's words as today's plain words: an old stored label reads as its new one, and the new words stay as they are. */
+export function plainStepWords(label: string): string {
+  if (Object.hasOwn(OLD_STEP_LABELS, label)) return OLD_STEP_LABELS[label]!
+  if (OLD_READ.test(label)) return label.replace(OLD_READ, 'Looking at your ')
+  if (label.startsWith(CHANGE_PREFIX)) return `Getting a change ready in ${label.slice(CHANGE_PREFIX.length)}`
+  return label
 }

@@ -4,11 +4,20 @@
 // the sources draw the neutral tool tile (`KIND_ICON.tool`).
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
-import { GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS, plainStepWords } from '../../../shared/step-words'
-import { REVIEWED_VENDORS, connectedRead } from '../../../shared/connected-step'
+import { chunk } from '@/lib/lazy-route'
+import { GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS } from '../../../shared/step-words'
 import { stepOf } from '../../../shared/step-label'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * The words Today's first load can do without (shared/step-later.ts), asked for as soon as the chat's code runs so they
+ * are there before a step is. Until then an old label reads as stored and a connected tool by its name.
+ */
+export const stepLater = chunk(() => import('../../../shared/step-later'))
+void stepLater.load()
+
+export const plainStepWords = (label: string): string => stepLater.get()?.plainStepWords(label) ?? label
 
 /**
  * The logo a connected tool's steps wear, resolved as the Tools page and the composer resolve it: a built-in tool's own key;
@@ -96,8 +105,8 @@ export const GENERIC_STEP = GENERIC_LABEL
 /**
  * A step's words: an old stored label reads as its new plain words. The generic "Using one of your tools" is said again
  * from the call the step kept: a tool of ours by its own words; a connected tool we reviewed by its work and the
- * connection's name ("Searching messages in Slack"; a change isn't done until someone OKs it, so it is only being made
- * ready); any other connected tool by its name alone ("Using Kestrel Desk"). `tool`: the step's tool key (`toolOfCall`).
+ * connection's name (`connectedStep`); any other connected tool by its name alone ("Using Kestrel Desk"). `tool`: the
+ * step's tool key (`toolOfCall`).
  */
 export function stepWords(data: AgentData, label: string, tool: string | null, call?: string): string {
   const words = plainStepWords(label)
@@ -108,8 +117,8 @@ export function stepWords(data: AgentData, label: string, tool: string | null, c
   if (name === undefined) return words
   const hub = call === undefined ? null : HUB_CALL.exec(call)
   const vendor = toolLogo(data, tool)
-  if (hub === null || vendor === null || !REVIEWED_VENDORS.has(vendor)) return `Using ${name}`
-  return hub[1] === 'actions' ? `Getting a change ready in ${name}` : `${connectedRead(vendor, hub[3]!)} in ${name}`
+  const said = hub === null || vendor === null ? null : stepLater.get()?.connectedStep(vendor, hub[1] === 'actions', hub[3]!, name)
+  return said ?? `Using ${name}`
 }
 
 /** The status line's words for a screen reader: the newest step's, said as the visible line says them (`stepWords`). */
@@ -138,34 +147,11 @@ export function stepTool(data: AgentData, s: Pick<TraceStep, 'kind' | 'label' | 
   return (named !== null ? toolKeyOf(data, named) : null) ?? toolOfCall(data, s.detail)
 }
 
-/**
- * How many different tools these steps used (Details' "Tools used"): each connected tool once, by its label or its kept
- * call (`stepTool`), and a tool a label names that this reader has no record of, once by that name.
- */
-export function toolsUsed(data: AgentData, steps: readonly TraceStep[]): number {
-  return new Set(steps.flatMap(s => {
-    const key = stepTool(data, s)
-    const named = s.kind === 'tool' ? splitStep(s.label).tool : null
-    return key !== null ? [key] : named !== null ? [`name:${named.toLowerCase()}`] : []
-  })).size
-}
-
 /** A tool step's label as the tool's name and what it read; any other label is only text. */
 export function splitStep(label: string): { tool: string | null; text: string } {
   const i = label.indexOf(' · ')
   return i < 0 ? { tool: null, text: label } : { tool: label.slice(0, i), text: label.slice(i + 3) }
 }
-
-/**
- * A step that changed something (saved, sent, wrote) rather than read it: its row says what it did. A label that starts
- * with a write verb is a write ("saved notes", "sent email to Sam", "created draft order #12"), unless it reads as a look
- * at what was sent or saved: a period ("sent campaigns, last 30 days") or a bare plural of messages or files ("sent
- * mail"). When unsure it says what it did rather than claim a read, so a change is never shown as "Checked".
- */
-const WROTE = /^(saved|sent|created|posted|updated|wrote|drafted|deleted|changed|added|scheduled|replied|approved)\b/i
-const READ_RANGE = /,\s*(last|past|previous)\b|,\s*this\s+(week|month|quarter|year)\b|\b(last|past)\s+\d+\s+\w+$/i
-const READ_OF = /^(sent|saved)\s+(mail|emails|messages|campaigns|files|items)$/i
-export const isWrite = (text: string) => WROTE.test(text) && !READ_RANGE.test(text) && !READ_OF.test(text)
 
 export interface Source { id: string; /** The tool's key when it is a connected one, else null. */ tool: string | null; /** Its logo (`toolLogo`), else null. */ logo: string | null; toolName: string; title: string; read?: string; ms?: number }
 
@@ -324,26 +310,6 @@ export function mapLiveStepsToTraceRows(
     }
   })
   return buildTree(flat)
-}
-
-/**
- * Rows in a run with the same plain words, no tool's logo and nothing under them read as one row ("Using one of your
- * tools, 5 times"), their time added up: a helper's chat can call tools the reader has no record of many times over.
- * Only for what the list draws, so the steps' count stays the count of the steps.
- */
-export function foldRepeats(rows: readonly TraceRow[]): TraceRow[] {
-  const foldable = (r: TraceRow) => r.logo === null && r.children.length === 0 && r.status === 'done' && splitStep(r.label).tool === null
-  const out: TraceRow[] = []
-  for (let i = 0; i < rows.length;) {
-    const first = rows[i]!
-    let j = i + 1
-    if (foldable(first)) while (j < rows.length && foldable(rows[j]!) && rows[j]!.title === first.title) j++
-    const run = rows.slice(i, j)
-    const ms = run.reduce((sum, r) => sum + (r.endMs ?? 0) - (r.startMs ?? 0), 0)
-    out.push(run.length === 1 ? first : { ...first, title: `${first.title}, ${run.length} times`, endMs: (first.startMs ?? 0) + ms })
-    i = j
-  }
-  return out
 }
 
 /**

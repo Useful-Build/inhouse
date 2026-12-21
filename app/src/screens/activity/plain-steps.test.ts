@@ -6,7 +6,10 @@
 import { describe, expect, test } from 'vitest'
 import type { AgentData, Trace, TraceStep } from '../../agent/types'
 import traces from '../../agent/sample-data/traces.json'
+import { stepLater } from '../chat/step-data'
 import { plainSteps, sentence } from './plain-steps'
+
+await stepLater.load()
 
 const data = { tools: { details: {} } } as unknown as AgentData
 const step = (label: string, kind: TraceStep['kind'], detail = ''): TraceStep => ({ label, kind, startMs: 0, endMs: 1200, depth: 1, detail })
@@ -41,6 +44,10 @@ describe('plain steps', () => {
   test('a product label is said in the past, and a repeat of the line before is dropped (failure 3)', () => {
     expect(plainSteps(data, run(step('Searching memory', 'tool'), step('Using a tool', 'tool'), step('Using a tool', 'tool'))))
       .toEqual(['Checked what it remembers.', 'Used one of your tools.'])
+  })
+  test('finding a tool is kept when it is the only step a person can see', () => {
+    expect(plainSteps(data, run(step('claude-sonnet-5-6', 'model'), step('Picking the right tool', 'tool', 'ToolSearch'), step('Answer', 'answer'))))
+      .toEqual(['Picked the right tool.'])
   })
   test('a script is said in the past, in one plain line', () => {
     expect(plainSteps(data, run(step('Running a script', 'tool'), step('Saved the closing note', 'model')))).toEqual(['Worked through your data.', 'Saved the closing note.'])

@@ -5,11 +5,16 @@ import { describe, expect, test } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
-import { plainStepWords } from '../../../shared/step-words'
+import { CONNECTOR_NAMES, GENERIC_LABEL, stepOf } from '../../../shared/step-label'
+import { PACKS } from '../../../shared/packs/installed'
+import { isWrite } from '../activity/plain-steps'
+import { foldRepeats, toolsUsed } from './lists-data'
 import { pastWords } from './past-words'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, foldRepeats, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, isWrite, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, stepWords, workSteps, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, stepWords, stepLater, plainStepWords, workSteps, type TraceLiveOutcome, type TraceRow } from './step-data'
+
+// The old labels and the connected words load just after the chat's code.
+await stepLater.load()
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -319,7 +324,7 @@ describe('a call to a tool connected by address names the tool', () => {
     expect(GENERIC_STEP).toBe(GENERIC_LABEL)
     expect(spokenStatus(data, 'Using a tool', calls.slice(0, 2))).toBe('Searching pages in Notion')
   })
-  test('a reviewed connection says its work and an unknown one its name, live and once finished; a tool this reader has no record of keeps "Using a tool"', () => {
+  test('"Using Notion" live and once finished, with or without a logo; a tool this reader has no record of keeps "Using a tool"', () => {
     const titles = ['Looking at your Shopify', 'Searching pages in Notion', 'Reading pages in Notion', 'Using Kestrel Desk', 'Using one of your tools', 'Searching the web']
     expect(flatten(mapLiveStepsToTraceRows(data, calls, { outcome: 'done' })).map(r => r.title)).toEqual(titles)
     expect(flatten(mapTraceToTraceRows(data, stored)).filter(r => r.kind === 'tool').map(r => r.title)).toEqual(titles)
@@ -470,6 +475,28 @@ describe('a step says its work and tool', () => {
       expect(pastWords(done!.title)).toBe('Read orders in Shopify')
     }
     expect(spokenStatus(brand, GENERIC, [{ label: GENERIC, tool: 'mcp__apps__orders_search' }])).toBe('Reading orders in Shopify')
+  })
+
+  // What the Worker really sends, not the generic line: a new label must never be taken for an old one.
+  test("the server's own label reads as sent, running and finished, for every pack read and connected tool", () => {
+    const calls = [
+      ...PACKS.flatMap(p => p.reads.map(r => `mcp__apps__${r.key}`)),
+      'mcp__apps__slack_search_public', 'mcp__actions__shopify_order_tag_add', 'mcp__apps__slackworkspace_slack_read_channel',
+      'mcp__apps__stripe_stripe_api_read', 'mcp__actions__slackworkspace_slack_send_message',
+    ]
+    for (const call of calls) {
+      const sent = stepOf(call).label
+      const words = sent === GENERIC ? said(call) : sent
+      expect(plainStepWords(sent), call).toBe(sent)
+      const [live] = mapLiveStepsToTraceRows(brand, [{ label: sent, tool: call }])
+      const [done] = mapTraceToTraceRows(brand, { ...trace(), steps: [step(sent, 0, 100, 'tool', 1, call)] })
+      expect([said(call, sent), live!.title, done!.title], call).toEqual([words, words, words])
+    }
+  })
+
+  // A row can't always tell that a call was refused, so its past words must be true either way.
+  test.each(['approval_request', 'approval_withdraw', 'question_ask', 'connect_propose', 'routine_create', 'routine_update', 'routine_delete', 'routine_run_now', 'notification_send', 'skill_save', 'check_back'])('%s claims no result', tool => {
+    expect(pastWords(stepOf(`mcp__inhouse__${tool}`).label)).toMatch(/^Worked on /)
   })
 
   const picking = { label: 'Picking the right tool', tool: 'ToolSearch' }
