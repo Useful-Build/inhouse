@@ -20,7 +20,15 @@
 // account's latest generations, a teammate's too on a connection the brand shares, so it saves nothing: a person's
 // private chat keeps only the jobs it asked about.
 // A tool or a host not named here saves nothing.
+//
+// Which tools spend (the tool list a real task's agent read on house, 2026-12-21): each one that starts a paid job, rents
+// a machine or buys credits. Read from the names and what those calls did, so a doubtful one is listed: the cost of a
+// wrong entry is one approval, of a missing one a charge nobody saw. `estimate_image_cost` answers a price and a
+// `quote_ref` that `generate_image` takes in place of the whole request; the video and audio pairs are named the same way.
+import type { ToolSpend } from '../../../../shared/spend.ts'
 import type { McpManifest } from './types'
+
+const other = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other' }]))
 
 export const HIGGSFIELD_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.higgsfield.ai/mcp',
@@ -31,6 +39,18 @@ export const HIGGSFIELD_MANIFEST: McpManifest = {
   // `docs.higgsfield.ai` and the endpoint's host are not the app, so not listed.
   linkHosts: ['higgsfield.ai'],
   tools: {},
+  spends: {
+    generate_image: { makes: 'image', quotedBy: 'estimate_image_cost' },
+    generate_video: { makes: 'video', quotedBy: 'estimate_video_cost' },
+    generate_audio: { makes: 'audio', quotedBy: 'estimate_audio_cost' },
+    ...other(
+      'generate_image_batch', 'generate_video_batch', 'generate_audio_batch', 'ads_studio_generate', 'ai_influencer_generate',
+      'build_ai_influencer', 'motion_control', 'reframe', 'outpaint_image', 'remove_background', 'upscale_image', 'upscale_video',
+      'voice_change', 'separate_stems', 'create_voice', 'execute_preset', 'canvas_run', 'virality_predictor', 'video_analysis_create',
+      'apps_invoke', 'gpu_generate', 'gpu_job_start', 'gpu_rent', 'gpu_rental_generate', 'gpu_rental_exec',
+      'confirm_billing_purchase', 'renew_trial_auto_renewal',
+    ),
+  },
   mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
   mediaFields: {
     ads_studio_run_progress: ['full_url'],

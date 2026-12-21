@@ -61,6 +61,7 @@ import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRoute
 import { budgetText, type ReadBudget } from './read-budget.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
 import { savedWords } from './media-words.ts'
+import type { QuoteKeeper } from './spend-quote.ts'
 import { ToolLinksSchema } from './tool-links.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
@@ -112,10 +113,7 @@ export interface HubRouteDeps {
    * the brand's own or trusted is refused whenever its arguments carry a token (fail closed), never sent unchecked.
    */
   guard?: ArgGuardLookup
-  /**
-   * The proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call
-   * is ever admitted to propose, so `code_run` is always a plain read.
-   */
+  /** The proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call is ever admitted to propose. */
   scripts?: ScriptRouteDeps
   /**
    * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call.
@@ -128,11 +126,10 @@ export interface HubRouteDeps {
   readBudget?: ReadBudget
   /** `HUB_PRELOAD_READS`: the main search tools are listed as always loaded (hub-preload.ts). Absent: no listed tool has `_meta`. */
   preloadReads?: true
-  /**
-   * Saves the full files a connection's read named to the run's chat (egress/media.ts `saveToolMedia`), and says what
-   * became of each. Absent: nothing is fetched or saved, and the answer reads as it always did.
-   */
+  /** Saves the full files a connection's read named to the run's chat (egress/media.ts), and says what became of each. Absent: none is. */
   media?: (grant: RunGrant, connection: string, media: ToolMedia) => Promise<MediaOutcome>
+  /** Keeps the price quote a connection's read answered with, for the card of the call that spends it (spend-quote.ts). */
+  quote?: QuoteKeeper
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -770,6 +767,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         text = framedResult(entry, answerOf.data)
         toolError = answerOf.data.isError === true
         links = answerOf.data.links
+        if (!toolError) await deps.quote?.(grant, connectionOf(entry), name, args ?? {}, answerOf.data)
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }

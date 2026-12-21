@@ -84,9 +84,9 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(ringCards(page)).toHaveCount(3)
   for (const title of FINDINGS) await expect(page.locator('main [data-finding]').filter({ hasText: title })).toHaveCount(1)
   const line = page.locator('[data-approvals-line]')
-  await expect(line).toContainText('13 waiting for you')
+  await expect(line).toContainText('14 waiting for you')
   await expect(line).toContainText('Open Approvals')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('13')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('14')
   const fresh = page.locator('[data-check-line]')
   await expect(fresh).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
   // The day's four checks: one done, three to come.

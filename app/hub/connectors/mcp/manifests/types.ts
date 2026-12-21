@@ -9,6 +9,7 @@
 // before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
 // binding's own bounds (index/schemas.ts): at most 20, each a lower-case name and a value of 200 at most.
 import type { ToolClass } from '../../../index/contract'
+import type { ToolSpend } from '../../../../shared/spend.ts'
 
 /** A value the hub sets on a call, over the caller's: a JSON scalar or a list of strings. */
 export type FixedValue = string | number | boolean | readonly string[]
@@ -41,6 +42,12 @@ export type McpManifest = {
    * connect, and never a read (connections/defaults.ts). Empty: no review yet, so each tool's own hint holds.
    */
   tools: Readonly<Record<string, ToolClass>>
+  /**
+   * By the server's tool name: a tool that spends the account's balance at the service, and what it makes. `quotedBy`:
+   * the server's own read whose answer prices the call. A tool named here always asks: it is a write whatever its hint
+   * says, it can't be set to Always allow, and one set so earlier asks again (index.ts `spendOf`).
+   */
+  spends?: Readonly<Record<string, ToolSpend>>
   /** Tools the hub drops from every list and refuses by name, unless an enabled policy `shows` one. */
   hidden?: readonly string[]
   /** Arguments the hub sets on every call, over the caller's. A list leaves them out of the schema the model reads. */

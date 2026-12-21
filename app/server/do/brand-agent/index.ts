@@ -22,6 +22,8 @@ import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
+import { keepQuote, takeQuote } from './quotes.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
@@ -344,6 +346,13 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'cardFacts'>, requestId: `actions-card-facts-${crypto.randomUUID()}`,
       captureTaint: async body => { await taint.capture(body, { route: 'hub', tool: null }) }, log: entry => console.log(entry),
     }, req)
+  }
+
+  async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
+    keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
+  }
+  async takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null> {
+    return takeQuote(this.ctx.storage.sql, turnId, key)
   }
 
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------

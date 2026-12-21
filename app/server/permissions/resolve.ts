@@ -3,6 +3,7 @@
 // come from the brand's connected account (`connector_accounts.connected_at_ms`), never from the arguments; the scope,
 // the counts, the effects and `memberMay` from the operation's entry. Pure; async only for WebCrypto's digest.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
+import { callSpends } from '../../shared/spend.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { POLICY_REV } from './policy.ts'
@@ -47,7 +48,9 @@ export const resolve: ResolveFn = async (f, p) => {
     accountId = c.accountId
     accountGen = c.generation
     // The tool's mode now (the hub's word): On or Ask each time. A tool it doesn't list is refused by the entry's scope.
-    toolMode = c.writeTools.find(t => t.name === tool)?.mode
+    // A call that spends always asks: no level, and no switch, stands for a person's OK of a price.
+    const t = c.writeTools.find(x => x.name === tool)
+    toolMode = t !== undefined && callSpends(t, (args as { arguments: Record<string, unknown> }).arguments) ? 'ask' : t?.mode
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')

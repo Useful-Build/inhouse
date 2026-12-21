@@ -18,6 +18,7 @@ import { all, stmt } from '../../db/sql.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts } from '../../permissions/types.ts'
 import { safeError } from '../../safe-error.ts'
 import { CONNECTION_TOOLS_MAX, TOOL_TEXT_MAX } from '../../../shared/contract/connections.ts'
+import { SPEND_MAKES } from '../../../shared/spend.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 
 /** One confirmed write tool as the `actions` server lists it: its facts, plus the confirmed text and schema it shows. */
@@ -48,6 +49,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       policyRev: z.int().min(1),
       trusted: z.boolean(),
       mode: z.enum(['write', 'ask']),
+      spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional() }).optional(),
     })).max(WRITE_TOOLS_ANSWER_MAX),
     partial: z.literal(true).optional(),
   }),
@@ -105,7 +107,7 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<HubWriteTool
       paused: false,
       live: true,
       trusted: first.trusted,
-      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema })),
+      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.spends !== undefined ? { spends: t.spends } : {}) })),
     })
   }
   return { connections: out, ...partial }

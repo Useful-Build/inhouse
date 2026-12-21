@@ -1153,7 +1153,11 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
+            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
+            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
+            allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
+            hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
@@ -1226,6 +1230,8 @@ only)
             Admin (to the connect dialog, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
             Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its menu, a group's Always allow),
+            hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose

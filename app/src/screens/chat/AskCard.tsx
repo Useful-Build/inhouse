@@ -42,6 +42,8 @@ import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
+import { pricedNow, spendSource } from './spend-words'
+import { SpendRows } from './SpendRows'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
@@ -132,6 +134,8 @@ function SheetDetails({ card, unreviewed, args }: { card: ActionCard; unreviewed
   return (
     <div className="flex flex-col px-5">
       {card.says && <p className="m-0 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
+      <SpendRows card={card} />
+      {spendSource(card) !== null && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{spendSource(card)}</p>}
       {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
       <SingleRows card={card} args={args} />
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
@@ -454,6 +458,14 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   }, [])
   const askedNow = read === null ? 0 : read.card.serverNow.ms + (read.at > 0 ? Math.max(0, clock - read.at) : 0)
 
+  // A price's time can run out between those minutes: redrawn then, so an old price never stays on screen.
+  const priceLeft = read?.card.state === 'waiting' && read.card.spend?.price ? read.card.spend.price.until.ms - askedNow : null
+  useEffect(() => {
+    if (priceLeft === null || priceLeft <= 0 || priceLeft > 60_000) return
+    const t = setTimeout(() => setClock(Date.now()), priceLeft)
+    return () => clearTimeout(t)
+  }, [priceLeft])
+
   // The going line ("It's going out now.") lifts away as the outcome's words arrive in its place, then leaves the card:
   // it never reads on beside the outcome.
   const phaseNow = card === null ? null : gone ? 'gone' : phaseOf(card)
@@ -611,7 +623,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
+    card: pricedNow(card, askedNow), whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
   } : null
   const meta = metaOf(card, whose)
   // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
@@ -622,7 +634,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   ]
   const kickerAt = gone || phase === 'done' ? 2 : phase === 'going' ? 1 : 0
   const tone = gone ? 'mute' : kickerTone(card)
-  const title = cardTitle(card)
+  // The card with its price only while the price stands; everything pressed or sent still reads `card`.
+  const priced = pricedNow(card, askedNow)
+  const title = cardTitle(priced)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
   const args = unreviewed ? argRows(card.lines) : null
@@ -631,7 +645,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
   // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
-  const rowCap = card.says ? 0 : CARD_ROWS
+  // So does one whose rows say what a spend makes.
+  const said = !!card.says || (card.spend !== undefined && card.spend.makes !== 'other')
+  const rowCap = said ? 0 : CARD_ROWS
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain
@@ -690,7 +706,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
         </button>
       )}
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
-      {unreviewed && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
+      {!gone && <SpendRows card={priced} />}
+      {unreviewed && !card.spend && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
       {batch && rows.length > 0 && (table ? (
         <table className="mt-2 w-full border-collapse text-approval-row text-foreground-2" data-card-rows>
           <thead>
@@ -718,10 +735,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       {!batch && <SingleRows card={card} args={args} limit={rowCap} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
-        <MoreLine text={card.says ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
+        <MoreLine text={said ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
           <button type="button" className={MORE_LINK} onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`${card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
-            {card.says ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
+            aria-label={`${said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
+            {said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </button>
         </MoreLine>
       )}
@@ -758,7 +775,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
           {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
           <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
-            <CardAnswers card={drawn?.card ?? card} answers={answers} place="card" busy={busy && phase !== 'going'} unread={unread}
+            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
               onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
           </div>
@@ -768,7 +785,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps}><SheetDetails card={card} unreviewed={unreviewed} args={args} /></CardSheet>
+          <CardSheet {...cardSheetProps}><SheetDetails card={priced} unreviewed={unreviewed} args={args} /></CardSheet>
         </Suspense>
       )}
     </div>

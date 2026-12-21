@@ -422,6 +422,34 @@ demo's Larkdesk ticket chat)
             a field name, never only noted; "Always allow this tool" has no real-build spec yet (unit and server tests
             only)
 
+Approvals and chat: a call that spends a connected tool's credits (the demo's Higgsfield image)
+  Path:     test build or product -> a chat asks for an image on a connected Higgsfield -> its card in the chat or on
+            Approvals; the demo (Normal scenario) -> Approvals, as an Admin -> "Generate 1 image for 0.15 credits"
+  Selector: `[data-action-card]`, `[data-card-spend]` with `[data-spend-row="What"]`, `"Model"`, `"Balance"` or `"Price"`,
+            `[data-card-caption]`, `[data-card-more]` ("1 input", Show more), `[data-card-sheet]`
+  Expected: the title says what will be made, how many and the price ("Generate 1 image for 0.15 credits"), the rows say
+            What, Model and Balance ("1.73 credits, 1.58 after"), and the answers are Approve and No, never Allow once or
+            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." The
+            call's own arguments (often only a quote's id) wait behind Show more, exactly as they go out, under "These
+            details are from Higgsfield's quote for this call. What goes out is below, as it is sent." The price, count
+            and balance are what the tool answered our server; What and Model are what our server sent it with that quote.
+            They show only when the call carries that quote's id alone, on the same connection, in the same chat, for the
+            same person, once, within 10 minutes. Anything else (no quote, another person's or chat's, one already used,
+            one with other arguments beside it, an answer that doesn't read) leaves the title without a price, an amber
+            Price row "Higgsfield didn't give a price" and the caption "This spends credits. Ask for the price first if
+            you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
+            quote is out of date"). Every value is plain text, cut to a length, with no link or markup. Which tools spend
+            is our reviewed manifest's word, plus any call that carries a quote's id. A card of any tool that shows only an
+            id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're
+            not sure."
+  Covered:  e2e/spend-card.spec.ts (the demo: title, rows, answers, caption, Show more, No; axe and a screenshot in light
+            and dark), e2e/visual.spec.ts (act-approvals), src/screens/chat/AskCard.spend.test.ts,
+            src/screens/chat/spend-words.test.ts, shared/spend.test.ts, server/egress/spend-quote.test.ts (what counts as a
+            quote; the read that keeps it), server/do/brand-agent/quotes.test.ts (the id, connection, chat, person, one use),
+            server/outbox/spend.test.ts (known, unknown, stale, another person's; no Always allow),
+            hub/connections/spends.test.ts, src/agent/mock-actions.test.ts
+  Gaps:     no real-build spec for the priced card yet (unit and server tests only)
+
 Approvals and chat: a connected tool's write switched On (decision 0033: the switch is the approval)
   Path:     test build -> Tools -> a tool connected by address -> its page: each confirmed write tool's switch (Off, Ask
             each time, On) -> a chat that calls it, as an admin and as a member; a person's routine that calls it

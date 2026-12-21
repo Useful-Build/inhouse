@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+// The card of a call that spends, rendered. Ways it could break, written first: the raw ref is what the person reads
+// first, or can't be read at all; a price stays on screen past its time; "Always allow" shows; the review sentence takes
+// the place of what matters; a tool that only spends (no picture) loses its inputs.
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { ActionCard } from '../../agent/types'
+
+const fake = vi.hoisted(() => ({ tools: vi.fn(), answerAction: vi.fn() }))
+vi.mock('../../agent', () => ({
+  agent: { action: vi.fn(), answerAction: fake.answerAction, connections: { tools: fake.tools }, onActionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'admin' }) },
+}))
+vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
+vi.mock('./card-fold', () => ({ noteShownAction: () => undefined, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: () => void; dismissToast: () => void }) => unknown) => pick({ showToast: () => undefined, dismissToast: () => undefined }) }))
+const { AskCard } = await import('./AskCard')
+const { approveForLevel } = await import('./allow-tool')
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const NOW = 1_800_000_000_000
+const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const REF = 'quote:sampleQuoteRef00000001'
+const card = (spend: ActionCard['spend'], o: Partial<ActionCard> = {}): ActionCard => ({
+  id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: 'exact', state: 'waiting', guardrail: 'unreviewed', title: 'Generate 1 image in Higgsfield', lines: [`params.ref: "${REF}"`],
+  tool: { accountId: 'mcp:higgsfield', label: 'Higgsfield' }, records: 1, reachesCustomer: false, reversible: false, chatId: null, askedBy: 'm_A', askedAt: instant(NOW), serverNow: instant(NOW),
+  can: { allowOnce: false, alwaysAllow: false, approve: true, deny: true, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person', spend, ...o,
+})
+const MUG = { makes: 'image' as const, what: 'A plain red ceramic mug on a white table', model: 'Z Image, 1:1', count: 1 }
+const price = (leftMs: number) => ({ credits: 0.15, balance: 1.73, after: 1.58, until: instant(NOW + leftMs) })
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  // This browser's clock is hours off the server's: the price's time must not care.
+  vi.setSystemTime(NOW + 3 * 60 * 60_000)
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
+const show = async (c: ActionCard) => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { actionId: c.id, initial: c })))) }
+const title = () => host.querySelector('h3')!.textContent
+const rows = () => [...host.querySelectorAll('[data-spend-row]')].map(r => r.getAttribute('data-spend-row'))
+const answers = () => [...host.querySelectorAll('[data-card-answer]')].map(b => b.textContent)
+const caption = () => host.querySelector('[data-card-caption]')!.textContent
+
+describe('a spend\'s card', () => {
+  test('leads with the price, says what is made, and offers Approve and No only; the ref waits behind Show more', async () => {
+    await show(card({ ...MUG, price: price(600_000) }))
+    expect(title()).toBe('Generate 1 image for 0.15 credits')
+    expect(rows()).toEqual(['What', 'Model', 'Balance'])
+    expect(answers()).toEqual(['Approve', 'No'])
+    expect(caption()).toBe('Spends 0.15 Higgsfield credits now. Every spend asks first.')
+    expect(host.textContent).not.toContain(REF)
+    expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
+    const more = host.querySelector<HTMLButtonElement>('[data-card-more] button')!
+    expect(host.querySelector('[data-card-more]')!.textContent).toBe('1 inputShow more')
+    vi.useRealTimers()
+    await act(async () => { more.click() })
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain(REF), { timeout: 10_000 })
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("These details are from Higgsfield's quote for this call.")
+  })
+
+  test('drops the price the moment its time is up, with no read of the card', async () => {
+    await show(card({ ...MUG, price: price(30_000) }))
+    await act(async () => { vi.advanceTimersByTime(29_000) })
+    expect(title()).toBe('Generate 1 image for 0.15 credits')
+    await act(async () => { vi.advanceTimersByTime(1_000) })
+    expect(title()).toBe('Generate 1 image in Higgsfield')
+    expect(rows()).toEqual(['What', 'Model', 'Price'])
+    expect(host.querySelector('[data-spend-row="Price"]')!.textContent).toContain("Higgsfield's quote is out of date")
+    expect(caption()).toBe("This spends credits. Ask for the price first if you're not sure.")
+  })
+
+  test('a tool that makes something else keeps its inputs in view, with the missing price said', async () => {
+    await show(card({ makes: 'other' }, { title: 'Upscale image in Higgsfield', lines: ['image: "mug.png"', 'scale: 2'] }))
+    expect(title()).toBe('Upscale image in Higgsfield')
+    expect(rows()).toEqual(['Price'])
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
+  })
+})
+
+test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {
+  const levelTool = { name: 'generate_image', defHash: 'c'.repeat(64) }
+  fake.tools.mockResolvedValue({ generation: 1, rev: 1, tools: [{ ...levelTool, mode: 'ask', hidden: null, class: 'write', spends: true }] })
+  await expect(approveForLevel(card(undefined, { levelTool }))).rejects.toThrow()
+  expect(fake.answerAction).not.toHaveBeenCalled()
+})

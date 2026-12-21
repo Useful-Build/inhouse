@@ -6,6 +6,7 @@ import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 import { DefHashSchema, ServerToolNameSchema } from './connections.ts'
+import { SPEND_MAKES } from '../spend.ts'
 import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema } from './permissions.ts'
 
 /** An outbox action's id: `ac_` + 128 random bits (`a_` is an Activity line's). */
@@ -118,6 +119,24 @@ export const ActionBatchSchema = z.object({
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
+/** How much of a quote's own text a card keeps, in characters. */
+export const SPEND_TEXT_MAX = { what: 300, model: 80 } as const
+/**
+ * A spend, from the tool's own quote (or, with none, from the call's own arguments): outside text, cleaned and capped,
+ * shown as plain values and never as the app's words. `price` only while the quote still stands: past `until` a waiting
+ * card must not show it. Without one, `quote` says why when there was a quote: `old`, it was used or is out of date;
+ * `lost`, the call names a quote the server holds no answer for.
+ */
+export const ActionSpendSchema = z.object({
+  makes: z.enum(SPEND_MAKES),
+  what: z.string().max(SPEND_TEXT_MAX.what).optional(),
+  model: z.string().max(SPEND_TEXT_MAX.model).optional(),
+  count: z.number().int().min(1).optional(),
+  price: z.object({ credits: z.number().min(0), balance: z.number().min(0).optional(), after: z.number().min(0).optional(), until: InstantSchema }).strict().optional(),
+  quote: z.enum(['old', 'lost']).optional(),
+}).strict()
+export type ActionSpend = z.infer<typeof ActionSpendSchema>
+
 export const ActionCardSchema = z.object({
   id: ActionIdSchema,
   rev: z.number().int().min(1),
@@ -197,6 +216,8 @@ export const ActionCardSchema = z.object({
    * keeps its rows in view), and on every other card, whose title says it already.
    */
   says: z.string().optional(),
+  /** What a connected tool's call that spends makes and costs. Absent on a call that doesn't spend, and on a card stored before. */
+  spend: ActionSpendSchema.optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */

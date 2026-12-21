@@ -33,10 +33,11 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, spendOf, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
 import { mediaOf } from './media'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
+import { carriesQuote } from '../../shared/spend.ts'
 import { keepServerIcon } from './icon'
 import { mayUse, pinHolds, withStepUp, type ConnectionRecord } from './record'
 import type { AfterCallContext, ConnectionHooks } from './hooks'
@@ -297,6 +298,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   if (req.kind !== 'list') {
     const held = r0.tools.find(t => t.name === req.tool)
     if (hidden.has(req.tool) || !held) return refused('unknown_tool')
+    // A call that spends leaves only with a person's own approval of it, whatever level the tool was given earlier.
+    const spends = spendOf(manifest, req.tool) !== null || (req.kind === 'write' && carriesQuote(req.args))
+    if (spends && !(req.kind === 'write' && req.expect.authority === 'approval')) return refused('write_refused')
     const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
     if (broken !== null) return refused('invalid_args', 'no', broken)
     args = withFixed(manifest, req.tool, req.args)
