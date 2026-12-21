@@ -12,9 +12,9 @@ const cardOf = (page: Page, title: string) => log(page).locator('[data-action-ca
 /** The turn whose words include `text`, and its steps row. */
 const rowOf = (page: Page, text: string) => log(page).locator('[data-answer]').filter({ hasText: text }).locator('[data-steps]')
 
-async function start(page: Page, hash: string, width = 1440) {
+async function start(page: Page, hash: string, width = 1440, theme: 'light' | 'dark' = 'light') {
   await page.setViewportSize({ width, height: 900 })
-  await fxFor(page, undefined).seed({ scenario: 'Normal' })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
   await page.goto('/?demo' + hash)
 }
 
@@ -67,6 +67,56 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   await expect(details).toBeFocused()
+})
+
+// It would fail if: the card's title took the keyboard's focus with nothing to show it, the card folded away under the
+// keyboard and sent it to the composer, or a mouse click drew the ring too.
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: an approval answered with the keyboard keeps the focus on the card, with the app's ring, until the keyboard leaves it`, async ({ page }) => {
+    await page.clock.install()
+    await start(page, '#/chats/order-tags', 1440, theme)
+    const card = cardOf(page, WHOLESALE)
+    const title = card.getByRole('heading', { name: WHOLESALE })
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+    await card.getByRole('button', { name: 'Allow once', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(card.getByRole('button', { name: 'No', exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
+    await expect(title).toBeFocused()
+    const ring = await page.evaluate(() => { const probe = document.createElement('i'); probe.style.color = 'var(--ring)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c })
+    await expect(title).toHaveCSS('outline-style', 'solid')
+    await expect(title).toHaveCSS('outline-width', '2px')
+    await expect(title).toHaveCSS('outline-color', ring)
+    await page.screenshot({ path: test.info().outputPath(`card-keyboard-focus-${theme}.png`) })
+    // Well past the beat a settled card folds after.
+    await page.clock.runFor(5000)
+    await expect(title).toBeFocused()
+    // Past the card's own links, if it has any: the first stop outside it.
+    for (let i = 0; i < 4 && await card.evaluate(el => el.contains(document.activeElement)); i++) await page.keyboard.press('Tab')
+    expect(await card.evaluate(el => el.contains(document.activeElement))).toBe(false)
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(0)
+    await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+  })
+}
+
+test('an approval answered with the mouse draws no ring on the card', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  try {
+    // Paused, so the card can't fold before its title is checked.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await card.getByRole('button', { name: 'No', exact: true }).click()
+    const title = card.getByRole('heading', { name: WHOLESALE })
+    await expect(title).toBeFocused()
+    await expect(title).toHaveCSS('outline-style', 'none')
+  } finally {
+    await page.clock.resume()
+  }
 })
 
 test('an approval said No to in chat shows how it ended before it folds: struck, its words, then the steps row', async ({ page }) => {
