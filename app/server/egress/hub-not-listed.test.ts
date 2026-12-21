@@ -104,6 +104,29 @@ describe('a tool whose permission changed after the turn listed it', () => {
     expect((await callTool(r.deps, 'notes_search', args)).result).toEqual({ content: [{ type: 'text', text: leakText('leak', NOTES) }], isError: true })
     expect(r.calls).toEqual(['notes_search'])
   })
+
+  it("on one kept listing: refused arguments get the tool's input fields, and a tool that moved gets the call to make instead", async () => {
+    const LISTED: ToolInfo = { ...NOTES, inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } }
+    let now: unknown = { ok: true, value: [LISTED] }
+    let lists = 0
+    const r = route(() => (lists++, now), { turnCache: new HubTurnCache() })
+    await callTool(r.deps, 'notes_search')
+    r.deps.hub.callTool = async () => ({ ok: false, error: { code: 'invalid_args', message: 'The arguments were not valid.' } })
+    const refused = (await callTool(r.deps, 'notes_search')).result
+    expect(refused.isError).toBe(true)
+    expect(refused.content).toHaveLength(2)
+    expect(refused.content[0]!.text).toMatch(/^invalid_args: /)
+    expect(JSON.parse(refused.content[1]!.text)).toMatchObject({ outside: true, source: 'mcp:notes', inputFields: { required: ['query'], properties: { query: { type: 'string' } } } })
+    expect(lists).toBe(1)
+
+    now = { ok: true, value: [], notListed: { why: 'write_now', source: 'mcp:notes' } }
+    r.deps.hub.callTool = async () => ({ ok: false, error: { code: 'unknown_tool', message: 'unknown tool: notes_search' } })
+    const moved = (await callTool(r.deps, 'notes_search')).result
+    expect(moved.isError).toBe(true)
+    expect(moved.content).toHaveLength(1)
+    expect(moved.content[0]!.text).toContain('call mcp__actions__notes_search with the same input')
+    expect(lists).toBe(2)
+  })
 })
 
 describe("a tool listed cut reads as Inhouse's words, never the server's", () => {

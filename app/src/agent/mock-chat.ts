@@ -658,7 +658,7 @@ export class ChatEngine {
           const words = stepOf(tool)
           this.emit(run, { type: 'step', turnId: contTurnId, stepId: `${contTurnId}.s${sN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
         }
-        const READ_TOOL = 'mcp__apps__shopify_orders_search'
+        const READ_TOOL = 'mcp__apps__orders_search'
         const contAborted = () => isReset() || controller.signal.aborted || contTurn.interrupt.signal.aborted || contTurn.hard.signal.aborted || this.h.state.paused !== null || Boolean(this.h.state.chatDeleted[run.chatId])
         if (stepIdx === 0) {
           step('Agent')

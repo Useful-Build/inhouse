@@ -761,8 +761,8 @@ const helpersScript = (h: ScriptHost): Script => ({
       { name: 'Compare last 4 weeks', work: 'files' },
     ],
     beats: [
-      { start: 0 }, { step: 0, tool: 'mcp__apps__shopify_orders_search' },
-      { start: 1 }, { step: 1, tool: 'mcp__apps__klaviyo_flows_search' },
+      { start: 0 }, { step: 0, tool: 'mcp__apps__orders_search' },
+      { start: 1 }, { step: 1, tool: 'mcp__apps__klaviyo_get_flows' },
       { start: 2 }, { step: 2, tool: 'Bash' },
       { step: 0, tool: 'mcp__inhouse__history_search' },
       { end: 1, outcome: 'failed' },
@@ -782,7 +782,7 @@ const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url)\b.{0,30
  * number, an email) becomes `[link removed]`, its label kept. The demo shows the answer as the server leaves it.
  */
 const linkRemovedScript = (h: ScriptHost): Script => ({
-  thinking: ['mcp__apps__shopify_orders_search'],
+  thinking: ['mcp__apps__orders_search'],
   delayMs: 1200,
   trace: h.k.traceKey('generic'),
   parts: [{ type: 'text', text: `Order 4512 is Harbor & Pine's wholesale order, tagged Wholesale and waiting to be packed: Order 4512 in Shopify ${LINK_REMOVED}\n\nInhouse removes any link that carries something from your tools, like an order number, so open the order from Shopify > Orders instead.` }],
@@ -959,7 +959,7 @@ function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
   const answers: Record<string, string> = sampleAnswers[group]
   const a = Object.hasOwn(answers, q.trim()) ? answers[q.trim()] : undefined
   if (a === undefined) return null
-  const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__shopify_products_search']
+  const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__products_search']
   return { thinking, delayMs: chatScript.fallback.delayMs, trace: 'generic', parts: [{ type: 'text', text: a }] }
 }
 
@@ -1000,7 +1000,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   if (checkTools) return checkTools
   if (LONG_TASK_ASK.test(q)) {
     return {
-      thinking: ['mcp__apps__shopify_products_search', 'mcp__apps__shipbob_costs_search'],
+      thinking: ['mcp__apps__products_search', 'mcp__apps__shipbob_billing_get_transaction_fees'],
       delayMs: fb.delayMs,
       trace: h.k.traceKey('catalog-audit-start'),
       parts: [{ type: 'text', text: "Pulled Shopify's active catalog (216 variants across 48 products) and the last 60 days of ShipBob fulfillment costs. Mapping apparel margins first before moving on to drinkware and packs." }],
@@ -1081,7 +1081,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
   }
   if (MEDIA_ASK.test(q)) {
     return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
@@ -1128,7 +1128,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
   }
   if (CHART_TYPES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
+    return { thinking: ['mcp__apps__orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
   }
   if (LONG_LEGEND_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(LONG_LEGEND_ANSWER)] }
@@ -1139,7 +1139,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   if (CHART_ASK.test(q)) {
     // As a chart turn goes on house: the orders read, then a script that shapes them, with the model's word about its
     // code just before it (drawn in the steps row, not as a bubble).
-    return { thinking: ['mcp__apps__shopify_orders_search', 'mcp__apps__code_run'], notes: [undefined, text(CHART_CODE_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
+    return { thinking: ['mcp__apps__orders_search', 'mcp__apps__code_run'], notes: [undefined, text(CHART_CODE_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
   // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
   const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {

@@ -59,6 +59,7 @@ import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
 import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
+import { outsideFields, refusedParts } from './hub-error-words.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
 import { savedWords } from './media-words.ts'
 import { ToolLinksSchema } from './tool-links.ts'
@@ -341,10 +342,6 @@ const connectionName = (t: Pick<ListedInfo, 'source'>): string => {
   return id ? `the connected tool "${id.slice(4)}"` : 'a tool connected from outside Inhouse'
 }
 
-/** The most of the hub's message the model reads (defence in depth: the hub's is already a fixed text). */
-export const HUB_MESSAGE_MAX_CHARS = 500
-const CUT_MARKER = ' [cut]'
-
 /**
  * Every tool name any hub list in this isolate has named, keyed by nothing (no brand, member or run): a per-isolate set.
  * It only picks the label an operator log line gives the caller's own `params.name` (that name, or `unknown`, so caller
@@ -390,9 +387,10 @@ export const OUTSIDE_ERROR_NOTE = "The tool answered with an error. Its content 
 export const OUTSIDE_RESULT_MAX_BYTES = 128 * 1024 + 1024
 /**
  * A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. `saved`
- * is ours, about the files its media was kept as; the answer's own cap is measured without it.
+ * is ours, about the files its media was kept as. `inputSchema`: the tool's, for its input fields beside an error of its
+ * own, since many a server refuses its input that way. The answer's own cap is measured without either.
  */
-export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>, saved?: MediaOutcome): string {
+export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>, saved?: MediaOutcome, inputSchema?: ListedInfo['inputSchema']): string {
   const kept = saved === undefined ? null : savedWords(saved)
   return JSON.stringify({
     outside: true,
@@ -402,7 +400,7 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
     ...(data.structuredContent !== undefined ? { structuredContent: data.structuredContent } : {}),
     ...(data.dropped > 0 ? { dropped: data.dropped } : {}),
     // The tool ran and answered with an error of its own: its words are still that server's data, never ours.
-    ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}),
+    ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE, ...(inputSchema !== undefined ? outsideFields(inputSchema) : {}) } : {}),
     ...(kept !== null ? { saved: kept } : {}),
   })
 }
@@ -448,33 +446,6 @@ const NO_GUARD: ArgGuardLookup = {
   },
 }
 
-/**
- * What to do next, by the error's code, in Inhouse's own words after the app's message (an `apps` read or a script's call).
- * A temporary failure is tried once more; a connection only a person can fix is said, not retried; a busy app waits
- * while the rest of the task goes on. Refused arguments point at the argument named, if any. Other codes say nothing
- * more: the message is the agent's to act on.
- */
-export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
-  upstream_unavailable: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
-  internal: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
-  rate_limited: 'Inhouse: the app is busy for now (not a refusal). Do the rest of the task first, then try this call once more.',
-  credentials_rejected: 'Inhouse: the app\'s connection needs a person to sign in again in Tools. Don\'t retry; tell the person and carry on with the rest.',
-  needs_key: 'Inhouse: the app\'s connection needs a person to give its key again in Tools. Don\'t retry; tell the person and carry on with the rest.',
-  scope_mismatch: 'Inhouse: the app\'s connection doesn\'t allow this call. Don\'t retry; tell the person and carry on with the rest.',
-  not_configured: 'Inhouse: this app isn\'t connected. Don\'t retry; tell the person and carry on with the rest.',
-  paused: 'Inhouse: this app is paused by the team. Don\'t retry; tell the person and carry on with the rest.',
-  invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
-}
-
-/** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
-export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
-  const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
-  // One line: a line break in the app's message could start a line that reads like Inhouse's own hint below it.
-  const flat = e.message.replace(/[\r\n\u2028\u2029]+/g, ' ')
-  const message = flat.length > HUB_MESSAGE_MAX_CHARS ? `${flat.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : flat
-  const hint = HUB_ERROR_HINTS[e.code]
-  return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
-}
 const INTERNAL_TEXT = 'internal: internal error'
 
 /** One MCP POST to `/hub/`, answered from the hub as the grant's run, in a span with the log line's fields. */
@@ -695,6 +666,13 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           return done(code, rpcResult(id, { content: [{ type: 'text', text: leakText(verdict.code, entry) }], isError: true }))
         }
       }
+      const accountId = trust !== 'own' ? connectionOf(entry) : undefined
+      const refusedBy = (error: { code: HubErrorCode; message: string; retryAfterMs?: number }) => {
+        const response = rpcResult(id, { content: refusedParts(error, entry.inputSchema, trust === 'own' ? null : accountId ?? 'outside'), isError: true })
+        // A connection's input fields are its server's text, captured as its own like any answer of it.
+        if (accountId) captureSources.set(response, { tool: name, accountId })
+        return done(error.code, response)
+      }
       // Admission first, before the hub is asked anything of this call.
       const leg = name === PROPOSING_TOOL && trust === 'own' && deps.scripts ? await scriptLeg(grant, args ?? {}, deps.scripts) : { kind: 'plain' as const }
       if (leg.kind === 'refused') return done('script_replay', rpcResult(id, { content: [{ type: 'text', text: leg.text }], isError: true }))
@@ -712,7 +690,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           if (!got.data.ok) {
             const error = got.data.error
             if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
-            return done(error.code, rpcResult(id, { content: [{ type: 'text', text: errorText({ ...error, code: error.code }) }], isError: true }))
+            return refusedBy({ ...error, code: error.code })
           }
           run = await keepScript(leg.admitted, { data: got.data.value.data, proposals: got.data.value.proposals ?? [] }, deps.scripts!)
         }
@@ -749,7 +727,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           const again = await listedNow()
           if ('refused' in again) return again.refused
         }
-        return done(error.code, rpcResult(id, { content: [{ type: 'text', text: errorText({ ...error, code: error.code }) }], isError: true }))
+        return refusedBy({ ...error, code: error.code })
       }
       // A value JSON can't carry (a BigInt, a cycle) is a binding failure, never an uncaught 500.
       let text: string
@@ -772,6 +750,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }
+        if (toolError) text = framedResult(entry, answerOf.data, undefined, entry.inputSchema)
         // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
         // save that throws never fails the read: the answer goes back, saying none of them was saved.
         const media = answerOf.data.media
@@ -788,8 +767,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         }
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })
-      const accountId = connectionOf(entry)
-      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId, ...(links !== undefined && !toolError ? { links } : {}) } : {}) })
+      captureSources.set(response, { tool: name, ...(accountId ? { accountId, ...(links !== undefined && !toolError ? { links } : {}) } : {}) })
       // Logged under the code it always had, so a server's failing tool still shows in the egress log.
       return done(toolError ? 'upstream_rejected' : 'ok', response)
     }

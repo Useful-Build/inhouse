@@ -1,7 +1,8 @@
 // The plain words for a step: every old stored label reads as its new words (and a new label stays as it is), the two
 // templated labels read as their plain phrases, and the labels that stay are unchanged.
 import { describe, expect, test } from 'vitest'
-import { OLD_STEP_LABELS, SCRIPT_LABEL, STEP_LABELS, plainStepWords } from './step-words.ts'
+import { OLD_STEP_LABELS, plainStepWords } from './step-later.ts'
+import { SCRIPT_LABEL, STEP_LABELS } from './step-words.ts'
 
 const STAYS = [
   'Thinking', 'Planning the steps', 'Reading a file', 'Searching the web', 'Reading a web page', 'Reading a past task',

@@ -73,9 +73,9 @@ export interface RunnerPoolPort {
   >
   /**
    * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
-   * Absent where no pool runs one.
+   * `person`: whose it is (their member id), so the runner shares its waiting places fairly. Absent where no pool runs one.
    */
-  prestart?(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */
@@ -290,7 +290,8 @@ export type InternalSubmit = SubmitTurn & { outputFormat?: OutputFormat; onEnd?:
 /**
  * The payload of a turn's `onEnd` task, fixed in the step that stores the turn final. `outcome` names how it ended:
  * `done`, `failed`, `stopped`, `interrupted` or `cancelled`; `failure` is the failure code (or, for a cancelled turn,
- * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null.
+ * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null. `apiStatus`: the API error
+ * status a failed turn's query ended on, as the runner recorded it (`sdk_end`); absent when it recorded none.
  */
 export interface TurnEndPayload {
   turnId: string
@@ -299,6 +300,7 @@ export interface TurnEndPayload {
   outcome: 'done' | 'failed' | 'stopped' | 'interrupted' | 'cancelled'
   failure: string | null
   structuredOutput: unknown
+  apiStatus?: number
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------

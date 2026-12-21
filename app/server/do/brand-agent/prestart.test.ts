@@ -51,6 +51,8 @@ const spares = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart')
 const prestartTokens = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[1] as string)
 /** The tool stamp each `prestart` was sent with (none: undefined). */
 const prestartStamps = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[2] as string | undefined)
+/** Whose each `prestart` said it is. */
+const prestartPeople = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[3] as string)
 const listOnlyRows = (h: Harness) => h.sql.exec<{ token_hash: string; chat_id: string; member_id: string; session_id: string; routes_open: string; issued_at_ms: number; expires_at_ms: number }>(
   'SELECT token_hash, chat_id, member_id, session_id, routes_open, issued_at_ms, expires_at_ms FROM run_tokens WHERE list_only = 1').toArray().map(r => ({ ...r }))
 const held = (h: Harness) => h.sql.exec<{ chat_id: string; owner_id: string }>('SELECT chat_id, owner_id FROM prestart_chats').toArray().map(r => ({ ...r }))
@@ -103,6 +105,7 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(await prepare(h, 'c-b')).toBe('rate_limited')
     // Another person has their own count.
     expect(await prepare(h, 'c-c', { p: person(OTHER) })).toBe('started')
+    expect(prestartPeople(h)).toEqual([MEMBER, OTHER])
     h.clock.now += PREPARE_EVERY_MS - 1
     expect(await prepare(h, 'c-d')).toBe('rate_limited')
     h.clock.now += 1
@@ -317,6 +320,8 @@ describe("a started chat's session, resumed ahead", () => {
     h.clock.now += PREPARE_EVERY_MS
     expect(await prepare(h, 'c-stamp')).toBe('started')
     expect(prestartStamps(h)).toEqual([STAMP, undefined, STAMP])
+    // Whichever asks, the runner is told whose it is.
+    expect(prestartPeople(h)).toEqual([MEMBER, MEMBER, MEMBER])
   }, { systemPrompt: async (_turnId, _web, run) => ({ text: 'built', version: 3, ...(run === undefined ? {} : { toolStamp: (run.connectionsOff ?? []).length === 0 ? STAMP : 'b'.repeat(64) }) }) }))
 
   it('a prompt with no stamp (the copy has no lists yet) sends none: the first turn reads its lists', () => inAgent(async h => {

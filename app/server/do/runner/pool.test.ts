@@ -91,7 +91,7 @@ const inObject = <R>(fn: (sql: SqlStorage) => Promise<R>) =>
   runInDurableObject(env.BRAND_AGENT.getByName(`pool-test-${++objects}`), (_i, s) => fn(s.storage.sql))
 
 /** A 2-runner pool whose Runners answer `admit` through `admit(name)`; every other call is inert. */
-function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
+function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
   return new RunnerPool({
     sql, scheduler: sched, now: () => clock.now, size: 2, hooks,
     runner: name => ({
@@ -457,6 +457,20 @@ describe('routing', () => {
       open()
       expect(await placing).toEqual({ admitted: 'runner-1' })
       expect(sql.exec("SELECT runner FROM turns WHERE turn_id = 't_a'").one().runner).toBe('runner-1')
+    })
+  })
+
+  it("the admission says whose turn it is: the turn's owner", async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      sql.exec("INSERT INTO seed_turns (turn_id, state, gen, runner) VALUES ('t_a', 'starting', 1, NULL)")
+      const people: string[] = []
+      const pool = poolWith(sql, () => async (_start, person) => {
+        people.push(person)
+        return { accepted: true, gen: 1, protocol: 2 }
+      })
+      expect(await pool.place(rs('t_a'), 1)).toEqual({ admitted: 'runner-0' })
+      expect(people).toEqual(['m_test'])
     })
   })
 
@@ -1193,9 +1207,9 @@ describe('prestart', () => {
     await inObject(async sql => {
       w1Tables(sql)
       const { pool, asked } = sparePool(sql)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       sql.exec("UPDATE pool_runners SET state = 'starting' WHERE runner = 'runner-0'")
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       expect(asked).toEqual([])
     })
   })
@@ -1205,11 +1219,11 @@ describe('prestart', () => {
       w1Tables(sql)
       const { pool, asked, args } = sparePool(sql)
       sql.exec("UPDATE pool_runners SET state = 'up' WHERE runner = 'runner-1'")
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ started: true })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ started: true })
       expect(asked).toEqual(['runner-1'])
-      // The spare's tool stamp goes on with its token.
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64))).toEqual({ started: true })
-      expect(args).toEqual([[SPARE, 'prestart-token-for-tests-0123456789', undefined], [SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64)]])
+      // The spare's tool stamp goes on with its token, and whose it is.
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64), 'm_test')).toEqual({ started: true })
+      expect(args).toEqual([[SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test'], [SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64), 'm_test']])
     })
   })
 
@@ -1219,10 +1233,10 @@ describe('prestart', () => {
       const { pool, asked } = sparePool(sql)
       sql.exec("UPDATE pool_runners SET state = 'up'")
       sql.exec("INSERT INTO pool_queue (turn_id, queued_at_ms) VALUES ('t_waiting', ?)", T0)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       sql.exec('DELETE FROM pool_queue')
       pool.drain(T0)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       expect(asked).toEqual([])
     })
   })

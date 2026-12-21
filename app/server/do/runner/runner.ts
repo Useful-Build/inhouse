@@ -17,7 +17,7 @@ import {
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
-import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
+import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
 import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
 import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
@@ -248,10 +248,13 @@ export class RunnerCore<B> {
     })
   }
 
-  /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */
-  admit(rs: RunStart): Promise<AdmitResult> {
+  /**
+   * The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). `person`:
+   * whose turn it is, for the root alone (`PERSON_HEADER`).
+   */
+  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
     return withSpan('runner.admit', { 'inhouse.runner': this.#d.name, 'inhouse.turn_id': rs.runId }, async span => {
-      const r = await this.#admit(rs)
+      const r = await this.#admit(rs, person)
       // A typed refusal is the runner saying it's full or busy (the turn waits for room); every other answer but an
       // admission is a failure, `ambiguous` (the 15 s abort) above all.
       markOutcome(span, admitOutcome(r), !('accepted' in r) && !('refused' in r))
@@ -259,7 +262,7 @@ export class RunnerCore<B> {
     })
   }
 
-  async #admit(rs: RunStart): Promise<AdmitResult> {
+  async #admit(rs: RunStart, person?: string): Promise<AdmitResult> {
     let up: { gen: number; protocol: number | null }
     try {
       up = await this.#up()
@@ -276,7 +279,7 @@ export class RunnerCore<B> {
     try {
       res = await this.#port().fetch(`http://runner/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol) },
+        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
         body: JSON.stringify(start),
         signal: this.#timeout(ADMIT_TIMEOUT_MS),
       })
@@ -420,17 +423,17 @@ export class RunnerCore<B> {
 
   /**
    * A new chat's spare session (`SESSION_PRESTART`), with its prestart token and what its tool servers list under it
-   * (`stamp`, prompt-copy.ts `toolStamp`; none when the copy can't say): only on a container already running whose
-   * version is known and at `SPEED_VERSION` or later. Never starts a container and never negotiates: a cold or unknown one is skipped. A root
-   * answer that doesn't read throws (the caller logs it).
+   * (`stamp`, prompt-copy.ts `toolStamp`; none when the copy can't say) and whose it is (`person`, for the root alone):
+   * only on a container already running whose version is known and at `SPEED_VERSION` or later. Never starts a container
+   * and never negotiates: a cold or unknown one is skipped. A root answer that doesn't read throws (the caller logs it).
    */
-  async prestart(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer> {
+  async prestart(spare: SpareStart, token: string, stamp?: string, person?: string): Promise<PrestartAnswer> {
     if (!this.#d.container.running) return { skipped: 'not_running' }
     const protocol = this.#d.state.protocol(this.#d.state.gen())
     if (protocol === undefined || protocol === null || protocol < SPEED_VERSION) return { skipped: 'protocol' }
     const res = await this.#port().fetch('http://runner/spares', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol), [PRESTART_TOKEN_HEADER]: token, ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }) },
+      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol), [PRESTART_TOKEN_HEADER]: token, ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
       body: JSON.stringify(startForPeer(spare, protocol).start),
       signal: this.#timeout(CALL_TIMEOUT_MS),
     })

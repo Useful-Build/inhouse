@@ -462,7 +462,9 @@ export class AgentCoreStart extends AgentCoreState {
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
-        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK, keepSession: SPEED_SWITCHES.SESSION_KEEP, live: SPEED_SWITCHES.STREAM_LIVE,
+        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
+        // Nobody writes next in a routine's task or a store check's: kept, it would only take a waiting person's place.
+        keepSession: SPEED_SWITCHES.SESSION_KEEP && t.owner_id !== SYSTEM_MEMBER_ID, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id), untitled: untitledFrom(this.sql, t.chat_id, t.turn_id),

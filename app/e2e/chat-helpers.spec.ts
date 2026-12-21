@@ -82,7 +82,7 @@ test('the status line names the helpers, opens to their rows and folds them into
   await expect(rows.first().getByRole('button', { name: /Try again/ })).toHaveCount(0)
   // A row opens to what it did, in the past tense.
   await rows.first().getByRole('button').click()
-  await expect(rows.first().locator('[data-helper-step-state=done]')).toContainText(['Looked at your Shopify', 'Looked at past tasks'])
+  await expect(rows.first().locator('[data-helper-step-state=done]')).toContainText(['Read orders in Shopify', 'Looked at past tasks'])
 
   // The answer starts: the helpers fold into the steps row, characters and all, which opens to them in their final states.
   const steps = log(page).locator('[data-answer]').filter({ hasText: 'Refunds are up because of sizing' }).locator('[data-steps]')
@@ -124,7 +124,7 @@ test('a stop turns every helper still working to Stopped, and the steps row says
   await expect(steps.locator('[data-helper]')).toHaveCount(3)
   expect(await faces(steps.locator('[data-helper]'))).toEqual(crew)
   await steps.locator('[data-helper]').first().getByRole('button').click()
-  await expect(steps.locator('[data-helper]').first().locator('[data-helper-step-state]')).toContainText(['Looking at your Shopify'])
+  await expect(steps.locator('[data-helper]').first().locator('[data-helper-step-state]')).toContainText(['Reading orders in Shopify'])
 })
 
 // The rows with a working helper and one that didn't finish (its amber words and Try again) pass axe (WCAG 2.1 A and AA, as

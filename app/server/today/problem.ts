@@ -7,7 +7,7 @@ import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
-import { bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { MODEL_UNAVAILABLE_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
@@ -77,7 +77,9 @@ function words(c: Card, admins: string[]): { title: string; sub: string; next: s
         sub: 'Some of what it found may be missing.', next: c.areas.every(a => !a.includes(':')) ? checkNext : checkToolsNext,
       }
     }
-    case 'failed': return { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
+    case 'failed': return c.modelDown === true
+      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_UNAVAILABLE_TEXT} Nothing from that run was saved.`, next: 'Run the check again' }
+      : { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
     case 'not_run': return { title: c.clock === null ? "The store check hasn't run today" : `The ${clock} check hasn't run`, sub: "Today's list may be out of date.", next: checkNext }
     case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The store check can't read your store.", next: checkNext }
     case 'off': return { title: 'The store check is off', sub: "Today's list may be out of date.", next: 'The store check is off. Turn it on in Routines.' }

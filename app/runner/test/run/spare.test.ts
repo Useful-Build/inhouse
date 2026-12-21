@@ -4,6 +4,8 @@
 // - the chat's first message on the spare's launch starts a process anyway, or one on another launch takes the spare;
 // - a spare can act before its turn: the proxy finds a token for its uid, or its refused call ends it (its tool
 //   servers' start-up connects would then end every spare);
+// - a new task's spare finds no place in a full table, or takes one from the wrong person; the task that gave its place
+//   can't go on: its next message fails, or its user is released twice or never;
 // - spares pile up past their cap, sit beside a kept process or a live run of the same chat, or outlive the runner's stop;
 // - with the switch off (or below `SPEED_VERSION`) a spare starts at all;
 // - a stop or an interrupt on the turn that took a spare leaves no end, or two;
@@ -21,7 +23,7 @@
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
-import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
@@ -44,8 +46,8 @@ function launchOf(start: RunStart) {
   return launch
 }
 
-async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string) {
-  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }) }
+async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string, person?: string) {
+  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) }
   const res = await fetch(`${root.url}/spares`, { method: 'POST', headers, body: JSON.stringify(body) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
@@ -255,6 +257,35 @@ describe('a spare session process', () => {
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([])
   })
 
+  it("in a full table a new task's spare takes a waiting task's place, from the person who holds the most; that task's next message then runs on a fresh process", async () => {
+    const root = await spareRoot({ sessionKeep: true, keepMax: 3 })
+    const tasks: RunStart[] = []
+    for (const person of ['m_one', 'm_two', 'm_two']) {
+      const start = runStart({ prompt: 'one', keepSession: true })
+      await postRun(root, start, PROTOCOL_VERSION, { [PERSON_HEADER]: person })
+      tasks.push(start)
+    }
+    const [one, two] = tasks as [RunStart, RunStart, RunStart]
+    expect(await postSpare(root, launchOf(runStart()), PROTOCOL_VERSION, undefined, undefined, 'm_three')).toEqual({ status: 202, body: { started: true } })
+    await waitFor(() => root.users.released.length === 1, "the displaced task's user to be released")
+    // Not the one that has waited longest (m_one's only task), but the longest of the person with two.
+    expect(root.users.released).toEqual([two.chatId])
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended').map((l) => l.why)).toEqual(['displaced'])
+    // Nothing the root logs, and nothing a session is told, names a person.
+    expect(JSON.stringify([root.logs, [...root.egress.events.values()]])).not.toMatch(/m_(one|two|three)/)
+
+    const next = (start: RunStart, person: string) => {
+      const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+      return postRun(root, { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' }, PROTOCOL_VERSION, { [PERSON_HEADER]: person })
+    }
+    const before = spawned
+    expect((await next(two, 'm_two')).at(-1)?.type).toBe('finished')
+    expect(spawned).toBe(before + 1)
+    // Kept again, it took the place of its own person's other task: the first one's process is still there.
+    expect((await next(one, 'm_one')).at(-1)?.type).toBe('finished')
+    expect(spawned).toBe(before + 1)
+  })
+
   it.each(['interrupt', 'stop'] as const)('a %s on the turn that took the spare ends it with exactly one terminal event', async (how) => {
     const root = await spareRoot()
     const start = await spare(root, { prompt: 'hold' })
@@ -430,15 +461,13 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
 
   it("with every spare an old chat's resumed one, a new chat's ask takes the oldest one's place", async () => {
     const root = await toolsRoot()
-    const chats: string[] = []
-    for (let i = 0; i < SPARE_MAX; i++) {
-      const { start, cp } = await answered(root)
-      await resumedSpare(root, start, cp)
-      chats.push(start.chatId)
-    }
+    const [oldest, ...rest] = await Promise.all(Array.from({ length: SPARE_MAX }, () => answered(root)))
+    await resumedSpare(root, oldest!.start, oldest!.cp)
+    await Promise.all(rest.map(({ start, cp }) => resumedSpare(root, start, cp)))
+    await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length === SPARE_MAX, 'every spare to be up')
     await spare(root, {}, PRESTART)
-    expect(spareEnded(root)).toEqual(['replaced'])
-    await waitFor(() => root.users.released.includes(chats[0]!), "the oldest resumed spare's user to be released")
+    expect(spareEnded(root)).toEqual(['displaced'])
+    await waitFor(() => root.users.released.filter((c) => c === oldest!.start.chatId).length === 2, "the oldest resumed spare's user to be released")
   })
 
   it("a new chat's spare never gets the store under its prestart token", async () => {

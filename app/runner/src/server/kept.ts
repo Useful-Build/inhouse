@@ -1,31 +1,49 @@
 // The root's kept session processes (the `SESSION_KEEP` switch, src/session/keep.ts): a chat's process after a clean
 // turn, idle and holding its session user, until the chat's next start takes it, or it is ended. Between turns it is
 // in no run: its uid maps to no token, so the proxy refuses whatever it calls, and a call ends it. It is ended after
-// `KEEP_IDLE_MS`, when a start can't take it (or it is dying already: it spoke, was killed or exited), when the table
-// is full (the oldest first), when the session pool needs its user, when it says anything or exits, and on the runner's
-// stop. Ending kills its process group, waits for the exit, then releases its user (the folder is parked and wiped as
-// after any run).
+// `KEEP_IDLE_MS`, when a start can't take it (or it is dying already: it spoke, was killed or exited), when its place is
+// needed (below), when the session pool needs its user, when it says anything or exits, and on the runner's stop. Ending
+// kills its process group, waits for the exit, then releases its user (the folder is parked and wiped as after any run),
+// whatever the reason: the chat's next start then runs fresh from the store.
 //
 // The same table holds spares (the `SESSION_PRESTART` switch): a new chat's process started ahead of its first message,
 // its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
 // at start-up under its prestart token (`prestart`: the proxy gives it to the spare's `mcp` calls, and the egress lets it
 // connect and list, nothing else), or, a spare with none, are refused and connect again under the turn's token. At
-// most `SPARE_MAX` per container, each ended `SPARE_LIFE_MS` after it was added unless a start takes it (a resumed spare,
-// which stands in for the chat's kept process, after a kept process's idle wait). A chat holds at
-// most one process here, kept or spare; a spare is never added in a kept one's place, and a full table or a session pool
-// that needs a user ends spares before kept processes.
+// most `SPARE_MAX` per container and `SPARE_PER_PERSON` per person, each ended `SPARE_LIFE_MS` after it was added unless a
+// start takes it (a resumed spare, which stands in for the chat's kept process, after a kept process's idle wait). A chat
+// holds at most one process here, kept or spare.
+//
+// Whose place goes when one is needed (a spare asked for, a turn that finished): the person's who holds the most places,
+// counting the one being asked for, and of theirs the one that has waited longest. On a tie the asker's own goes. So a
+// person who opens many tasks ends their own once they hold more than anyone else, and somebody with one task waiting
+// keeps it while anybody holds two. A new chat's spare is never ended for another spare, and otherwise goes only when
+// nothing else waits: its person is on the page now. A process whose chat has a run listed is being taken: never ended
+// for a place. One running a turn, or left by a turn with a deferred call or unsaved files, is never in the table at all.
+//
+// While anything waits, the container's free memory is measured every `KEEP_MEMORY_CHECK_MS`: under `KEEP_FREE_BYTES`
+// waiting processes are ended by the same rule until it is free again, and no spare is added.
+import type { IncomingMessage } from 'node:http'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
-import { KEEP_IDLE_MS, KEEP_MAX, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
+import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
 import type { SpareWhy } from '../../../shared/protocol/index.ts'
-import { SPARE_LIFE_MS, SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { PERSON_HEADER, SPARE_LIFE_MS, SPARE_MAX, SPARE_PER_PERSON } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import type { SessionHandle } from './session-host.ts'
 import type { Timers } from './pusher.ts'
 import type { KeptLists } from './kept-tools.ts'
 
+/** Whose session it is (`PERSON_HEADER`): only ever counted by; undefined: a Worker that doesn't say. */
+export type Person = string | undefined
+export const personOf = (req: Pick<IncomingMessage, 'headers'>): Person => {
+  const said = req.headers[PERSON_HEADER]
+  return typeof said === 'string' ? said : undefined
+}
+
 export type KeptProcess = {
   chatId: string
+  person?: Person
   /** The last run on it, for the logs. */
   runId: string
   user: SessionUser
@@ -45,15 +63,16 @@ export type SparePrestart = { token: string; actions: boolean; store: boolean; l
 export type SpareProcess = Omit<KeptProcess, 'state'> & { spare: SpareState; prestart?: SparePrestart }
 
 export type KeptTable = {
-  /** Keeps a process that just went idle; past `max` the oldest kept one is ended first. */
+  /** Keeps a process that just went idle; in a full table a waiting one is ended first (the rule above). */
   park(k: KeptProcess): void
-  /** Adds a spare; false (and nothing added) when the chat holds a process here already or the spares or table are full. */
+  /** Adds a spare, making its room as `roomForSpare`; false (and nothing added) when there is none. */
   addSpare(s: SpareProcess): boolean
   /**
-   * Whether a spare may be added for this chat now: checked before one is set up (`pending`: spares being set up
-   * elsewhere, counted as if here), and again by `addSpare`.
+   * Makes room for a spare of this person's for this chat, ending the waiting processes whose places it needs, and
+   * answers null; or why there is none. Asked before one is set up, so a process that goes is gone before the new one
+   * starts (`pending`: whose spares are being set up elsewhere, counted as if here), and again by `addSpare`.
    */
-  spareRoom(chatId: string, pending?: number): null | 'chat_busy' | 'full'
+  roomForSpare(chatId: string, person: Person, pending?: readonly Person[]): null | 'chat_busy' | 'full'
   /**
    * The chat's unused spare, when it is alive and started on this launch, keep and checkpoint, given a fresh life (the
    * page said its id again): its id for the logs, or null when there's no such spare, and nothing changes.
@@ -69,13 +88,8 @@ export type KeptTable = {
   take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy | null, differs?: string) => void): KeptProcess | SpareProcess | null
   /** Resolves once the chat's kept process, if one is being ended, has exited and its user is released. */
   settled(chatId: string): Promise<void>
-  /** Ends the oldest spare, else the oldest kept process (the session pool needs a user); false when the table is empty. */
+  /** Ends one waiting process by the rule above (the session pool needs a user); false when none may go. */
   dropOldest(): Promise<boolean>
-  /**
-   * Ends the oldest resumed spare (a started chat's, which waits 15 min: out of the table at once, its user released once
-   * it exits); false when there is none. A new chat's spare (60 s) is never ended for another.
-   */
-  endOldestResumed(why: string): boolean
   /** True when `uid` is a kept (not spare) process's user. */
   hasUid(uid: number): boolean
   /** True when `uid` is a spare's user: refused by the proxy, never ended for calling. */
@@ -116,6 +130,10 @@ export function createKeptTable(deps: {
   log: (entry: Record<string, unknown>) => void
   max?: number
   idleMs?: number
+  /** The chat has a run listed: its process here is being taken right now. */
+  chatBusy?: (chatId: string) => boolean
+  /** The container's free memory (`/proc/meminfo`), null where it can't be read: then nothing is ended for it. */
+  freeBytes?: () => number | null
 }): KeptTable {
   const max = deps.max ?? KEEP_MAX
   const idleMs = deps.idleMs ?? KEEP_IDLE_MS
@@ -123,9 +141,27 @@ export function createKeptTable(deps: {
   /** Oldest first (a Map keeps insertion order; a taken process goes back in at the end). */
   const table = new Map<string, Entry>()
   const ending = new Map<string, Promise<void>>()
-  const spareCount = () => [...table.values()].filter((e) => e.kind === 'spare').length
-  /** The oldest spare's chat, else the oldest entry's. */
-  const oldest = (): string | undefined => [...table.values()].find((e) => e.kind === 'spare')?.chatId ?? table.keys().next().value
+  const spares = () => [...table.values()].filter((e) => e.kind === 'spare')
+  const newChats = (e: Entry) => e.kind === 'spare' && e.spare.expect === undefined
+  const waiting = (e: Entry) => !newChats(e)
+
+  /**
+   * The chat whose process gives its place, among those `may` allows: the rule in this file's header. `asking`: whose
+   * the place is, then whose spares are being set up, each counted as a place held (empty: the place is nobody's, as for
+   * memory). `without`: a chat already chosen to go, counted as gone. Undefined when none may go.
+   */
+  const giving = (asking: readonly Person[], may: (e: Entry) => boolean, without?: string): string | undefined => {
+    const here = [...table.values()].filter((e) => e.chatId !== without)
+    const holds = new Map<Person, number>()
+    for (const p of [...asking, ...here.map((e) => e.person)]) holds.set(p, (holds.get(p) ?? 0) + 1)
+    const rank = (e: Entry) => holds.get(e.person)! + (asking.length > 0 && e.person === asking[0] ? 0.5 : 0)
+    let gives: Entry | undefined
+    for (const e of here) {
+      if (may(e) && deps.chatBusy?.(e.chatId) !== true && (gives === undefined || rank(e) > rank(gives))) gives = e
+    }
+    return gives?.chatId
+  }
+  const givingAny = (asking: readonly Person[]) => giving(asking, waiting) ?? giving(asking, newChats)
 
   const drop = (chatId: string, why: string): Promise<void> => {
     const k = table.get(chatId)
@@ -150,8 +186,67 @@ export function createKeptTable(deps: {
   }
   /** A new chat's spare waits `SPARE_LIFE_MS`; a resumed one, standing in for the chat's kept process, as long as that would. */
   const spareLife = (s: Pick<SpareState, 'expect'>) => (s.expect === undefined ? SPARE_LIFE_MS : idleMs)
-  const spareRoom = (chatId: string, pending = 0): null | 'chat_busy' | 'full' =>
-    table.has(chatId) || ending.has(chatId) ? 'chat_busy' : spareCount() + pending >= SPARE_MAX || table.size + pending >= max ? 'full' : null
+
+  let memoryTimer: unknown
+  let unreadSaid = false
+  /**
+   * How far the free memory is under `KEEP_FREE_BYTES`; 0 when there's enough, or it can't be read (said once). A read
+   * that throws is one that can't be: thrown on, it would end the root and every running turn from the timer below.
+   */
+  const memoryShort = (): number => {
+    let free: number | null | undefined = null
+    let error: string | undefined
+    try {
+      free = deps.freeBytes?.()
+    } catch (e) {
+      error = safeError(e)
+    }
+    if (free === null && !unreadSaid) {
+      unreadSaid = true
+      deps.log({ type: 'kept_memory_unread', ...(error === undefined ? {} : { error }) })
+    }
+    return free == null ? 0 : Math.max(0, KEEP_FREE_BYTES - free)
+  }
+  /** Measures the memory once per `KEEP_MEMORY_CHECK_MS` for as long as anything waits. */
+  const watchMemory = () => {
+    if (memoryTimer !== undefined || table.size === 0) return
+    memoryTimer = deps.timers.setTimeout(() => {
+      memoryTimer = undefined
+      for (let n = Math.ceil(memoryShort() / KEEP_SESSION_BYTES); n > 0; n--) {
+        const chatId = givingAny([])
+        if (chatId === undefined) break
+        void drop(chatId, 'memory')
+      }
+      watchMemory()
+    }, KEEP_MEMORY_CHECK_MS)
+  }
+
+  /** The Worker hears one word for every cause; this line says which it was. */
+  const full = (why: 'memory' | 'person' | 'spares' | 'places') => {
+    deps.log({ type: 'spare_refused_full', why })
+    return 'full' as const
+  }
+  const roomForSpare = (chatId: string, person: Person, pending: readonly Person[] = []): null | 'chat_busy' | 'full' => {
+    if (table.has(chatId) || ending.has(chatId)) return 'chat_busy'
+    if (memoryShort() > 0) return full('memory')
+    const asking = [person, ...pending]
+    // Everyone's spares, those being set up too.
+    const held = [...spares().map((e) => e.person), ...pending]
+    const ownFull = person !== undefined && held.filter((p) => p === person).length >= SPARE_PER_PERSON
+    // Both places are found before either process ends: a refusal costs nobody theirs.
+    let spare: string | undefined
+    if (ownFull || held.length >= SPARE_MAX) {
+      spare = giving(asking, (e) => e.kind === 'spare' && waiting(e) && (!ownFull || e.person === person))
+      if (spare === undefined) return full(ownFull ? 'person' : 'spares')
+    }
+    if (table.size - (spare === undefined ? 0 : 1) + pending.length >= max) {
+      const gives = giving(asking, waiting, spare)
+      if (gives === undefined) return full('places')
+      void drop(gives, 'displaced')
+    }
+    if (spare !== undefined) void drop(spare, 'displaced')
+    return null
+  }
 
   return {
     park(k) {
@@ -164,20 +259,27 @@ export function createKeptTable(deps: {
         deps.log({ type: 'kept_session_ended', runId: old.runId, why: 'replaced' })
         old.handle.kill()
       } else if (old !== undefined) void drop(k.chatId, 'replaced')
-      while (table.size > 0 && table.size >= max) void drop(oldest()!, 'full')
+      while (table.size >= max) {
+        const gives = givingAny([k.person])
+        if (gives === undefined) break
+        void drop(gives, 'full')
+      }
       const timer = deps.timers.setTimeout(() => void drop(k.chatId, 'idle'), idleMs)
       table.set(k.chatId, { kind: 'kept', ...k, timer })
-      if (max <= 0) void drop(k.chatId, 'full')
+      // None could go (every one is being taken): this one isn't kept.
+      if (table.size > max) void drop(k.chatId, 'full')
       watchExit(k.chatId, k.handle)
+      watchMemory()
     },
     addSpare(s) {
-      if (spareRoom(s.chatId) !== null) return false
+      if (roomForSpare(s.chatId, s.person) !== null) return false
       const timer = deps.timers.setTimeout(() => void drop(s.chatId, 'unused'), spareLife(s.spare))
       table.set(s.chatId, { kind: 'spare', ...s, timer })
       watchExit(s.chatId, s.handle)
+      watchMemory()
       return true
     },
-    spareRoom,
+    roomForSpare,
     refreshSpare(chatId, spare) {
       const k = table.get(chatId)
       if (k?.kind !== 'spare' || !k.handle.alive || k.spare.launch !== spare.launch || k.spare.keep !== spare.keep || expectKey(k.spare) !== expectKey(spare)) return null
@@ -211,14 +313,8 @@ export function createKeptTable(deps: {
       return kept
     },
     settled: (chatId) => ending.get(chatId) ?? Promise.resolve(),
-    endOldestResumed(why) {
-      const chatId = [...table.values()].find((e) => e.kind === 'spare' && e.spare.expect !== undefined)?.chatId
-      if (chatId === undefined) return false
-      void drop(chatId, why)
-      return true
-    },
     async dropOldest() {
-      const chatId = oldest()
+      const chatId = givingAny([])
       if (chatId === undefined) return false
       await drop(chatId, 'pool')
       return true
@@ -231,10 +327,12 @@ export function createKeptTable(deps: {
       if (k !== undefined) void drop(k.chatId, why)
     },
     async dropAll() {
+      deps.timers.clearTimeout(memoryTimer)
+      memoryTimer = undefined
       for (const chatId of [...table.keys()]) void drop(chatId, 'stop')
       await Promise.all([...ending.values()])
     },
     size: () => table.size,
-    spares: spareCount,
+    spares: () => spares().length,
   }
 }

@@ -17,7 +17,7 @@ import activityRaw from '@sample/activity.json'
 import notificationsRaw from '@sample/notifications.json'
 import scenariosRaw from '@sample/scenarios.json'
 import modelsRaw from '@sample/models.json'
-import libraryRaw from '@sample/library.json'
+import libraryPlacesRaw from '@sample/library-places.json'
 import { keepTimesTogether } from './clock'
 import { demoAt } from './demo-clock'
 import { moneyOf } from '../lib/format'
@@ -25,7 +25,7 @@ import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
 import type { CheckReportFacts } from '../../shared/check-report'
 import type {
-  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
+  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
 } from './types'
 
@@ -47,7 +47,7 @@ const activityJson = keepTimesTogether(activityRaw)
 const notificationsJson = keepTimesTogether(notificationsRaw)
 const scenariosJson = keepTimesTogether(scenariosRaw)
 const modelsJson = keepTimesTogether(modelsRaw)
-const libraryJson = keepTimesTogether(libraryRaw)
+const libraryPlacesJson = keepTimesTogether(libraryPlacesRaw)
 
 /** A sample instant ("-1d 16:40": days from the demo's Monday and a local time), checked: anything else stops the app. */
 export const sampleAt = (what: string, v: unknown): Instant => {
@@ -427,31 +427,5 @@ const loadModels = (): { models: ModelMode[]; defaultModel: string } => {
 }
 export const { models, defaultModel } = loadModels()
 
-
-/** The Library data, checked once at load: bad sample data stops the app with a message instead of showing the wrong place or type. */
-type RawFile = Omit<LibraryFile, 'at' | 'durationMs' | 'rev'> & { at: string; durationSeconds?: number }
-const loadLibrary = (): { places: LibraryPlace[]; files: LibraryFile[] } => {
-  const places = libraryJson.places as LibraryPlace[]
-  const raw = libraryJson.files as unknown as RawFile[]
-  const kinds: LibraryKind[] = ['images', 'documents', 'code', 'media', 'other']
-  const ids = new Set<string>()
-  for (const p of places) {
-    if (!p.id || !p.name || !p.icon) throw new Error(`Library data: a place needs id, name and icon (${JSON.stringify(p)}).`)
-  }
-  for (const f of raw) {
-    for (const k of ['id', 'name', 'type', 'kind', 'place', 'from', 'by', 'size', 'at'] as const) {
-      if (typeof f[k] !== 'string' || !f[k]) throw new Error(`Library data: file "${String(f.id)}" is missing "${k}".`)
-    }
-    if (!kinds.includes(f.kind)) throw new Error(`Library data: file "${f.id}" has an unknown kind "${f.kind}".`)
-    if (!places.some(p => p.id === f.place)) throw new Error(`Library data: file "${f.id}" has an unknown place "${f.place}".`)
-    // The Size sort reads it, so an unreadable size stops the app here rather than in a sort.
-    if (!/^\d+(\.\d+)? (B|KB|MB|GB)$/.test(f.size)) throw new Error(`Library data: file "${f.id}" has an unreadable size "${f.size}".`)
-    if (ids.has(f.id)) throw new Error(`Library data: the file id "${f.id}" is used twice.`)
-    ids.add(f.id)
-  }
-  const files = raw.map(({ at, durationSeconds, ...f }): LibraryFile => ({
-    ...f, rev: 1, at: sampleAt(`the file "${f.id}"`, at), ...(durationSeconds !== undefined ? { durationMs: durationSeconds * 1000 } : {}),
-  }))
-  return { places, files }
-}
-export const library = loadLibrary()
+/** The Library's places. Its files load after Today's first load, and check both (mock-library.ts). */
+export const libraryPlaces: LibraryPlace[] = libraryPlacesJson.places

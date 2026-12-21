@@ -5,7 +5,7 @@
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
-import { bandOf } from '../../shared/today-cards'
+import { MODEL_UNAVAILABLE_TEXT, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -180,7 +180,8 @@ export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
     // The figures under it are from the last full check: say when that was, once.
     const at = status.cause === 'failed' || status.cause === 'notRun' ? lastFullCheck(ctx) : null
     const last = at ? ` Last full check ${whenText(at, now, d)}.` : ''
-    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${last}`, fix }
+    const why = status.problem.sub.startsWith(MODEL_UNAVAILABLE_TEXT) ? ` ${MODEL_UNAVAILABLE_TEXT}` : ''
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }

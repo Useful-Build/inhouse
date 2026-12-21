@@ -45,7 +45,7 @@ describe('the kept table', () => {
   })
 
   it('holds at most KEEP_MAX, ending the oldest first', async () => {
-    expect(KEEP_MAX).toBe(8)
+    expect(KEEP_MAX).toBe(16)
     const { t, log, settle } = table()
     const ps = Array.from({ length: KEEP_MAX + 3 }, (_, i) => fakeProcess(`c${i}`, 20100 + i))
     for (const p of ps) t.park(p)
@@ -114,11 +114,11 @@ describe('the kept table', () => {
   })
 
   it('30 chats parked on a table of 8: 8 kept (the newest), 22 ended `full`', async () => {
-    const { t, log, released, settle } = table()
+    const { t, log, released, settle } = table({ max: 8 })
     const ps = Array.from({ length: 30 }, (_, i) => fakeProcess(`c${i}`, 22000 + i))
     for (const p of ps) t.park(p)
     await settle()
-    expect(t.size()).toBe(KEEP_MAX)
+    expect(t.size()).toBe(8)
     expect(log.filter((l) => l.why === 'full')).toHaveLength(22)
     expect(released.sort()).toEqual(ps.slice(0, 22).map((p) => p.chatId).sort())
   })
