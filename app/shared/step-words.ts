@@ -30,10 +30,28 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   library_search: 'Searching your Library',
   library_get: 'Opening a file from your Library',
   library_delete: 'Asking to delete files from your Library',
+  approval_request: 'Asking for your OK',
+  approval_get: 'Checking an approval',
+  approval_list: 'Checking your approvals',
+  approval_withdraw: 'Taking back an approval',
+  question_ask: 'Asking you a question',
+  connect_propose: 'Suggesting a tool to connect',
+  routine_create: 'Setting up a routine',
+  routine_list: 'Looking at your routines',
+  routine_update: 'Changing a routine',
+  routine_delete: 'Deleting a routine',
+  routine_run_now: 'Starting a routine',
+  // Not "Telling": a post may still be waiting for an OK when the step ends.
+  notification_send: 'Preparing a message for your team',
+  member_find: 'Looking for a teammate',
+  skill_save: 'Saving a skill',
+  check_back: 'Setting a time to check back',
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */
 export const SCRIPT_LABEL = 'Working through your data'
+/** Code mode's listing of what a script can call (`code_describe` on the `apps` server). */
+export const DESCRIBE_LABEL = 'Checking what your tools can do'
 export const GENERIC_LABEL = 'Using one of your tools'
 
 /**

@@ -16,7 +16,7 @@ import { crewOf, type CrewKind } from './crew'
 import { HelperFace, type FaceState } from './HelperFace'
 import { helperLine, isWorking, type HelperInfo, type HelperStep } from './helpers'
 import { pastWords } from './past-words'
-import { stepWords, toolOfCall } from './step-data'
+import { stepWords, toolOfCall, workSteps } from './step-data'
 import { useChanges } from './WorkDots'
 
 /** A helper's character: picked by the tool its first step called, posed by how it's going. */
@@ -60,7 +60,10 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
   const [open, setOpen] = useState(false)
   const list = useId()
   // A step's words as the status line says them: the server's "Using one of your tools" names the tool its call went to.
-  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool))
+  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool), s.tool)
+  // Finished, its list leaves out finding a tool; the step a helper was cut off on stays.
+  const listed = h.state === 'working' ? h.steps : workSteps(h.steps)
+  const steps = h.state === 'done' || listed.at(-1) === h.steps.at(-1) ? listed : [...listed, h.steps.at(-1)!]
   const line = helperLine(h, now, frames, words)
   const { n, was } = useChanges(line.text)
   const working = isWorking(h)
@@ -99,9 +102,9 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
       </div>
       {open && (
         <ol id={list} data-helper-steps className="grid animate-step-in gap-1.5 pb-2.5 pl-13 motion-reduce:animate-none">
-          {h.steps.map((s, i) => {
+          {steps.map((s, i) => {
             // The step it was on when the turn or its own work was cut off never got done, so it keeps its words.
-            const last = i === h.steps.length - 1
+            const last = i === steps.length - 1
             const at = !last || h.state === 'done' ? 'done' : h.state
             return (
               <li key={s.id} data-helper-step-state={at} className={cn('flex min-w-0 items-center gap-2 text-sm text-foreground-3', at === 'working' && 'text-foreground', at === 'failed' && 'text-warning-text')}>

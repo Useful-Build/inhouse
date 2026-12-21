@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
-import { isFailedStep, mapTraceToTraceRows, toolsUsed, type TraceRow } from '../screens/chat/step-data'
+import { isFailedStep, mapTraceToTraceRows, splitStep, toolsUsed, type TraceRow } from '../screens/chat/step-data'
 import { plainStepWords } from '../../shared/step-words'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
@@ -84,6 +84,9 @@ function TraceBody({ id }: { id: string }) {
   }
   return <TraceSteps trace={trace} />
 }
+
+/** A tool step's name as the chat's steps say it (its work and tool); a label that names its tool itself, and any other row, keeps its own. */
+const stepName = (row: TraceRow): string => (row.kind === 'tool' && splitStep(row.label).tool === null ? row.title : plainStepWords(row.label))
 
 function RowTile({ row, vis }: { row: TraceRow; vis: boolean }) {
   const kind = row.kind ?? 'tool'
@@ -201,7 +204,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
               <span className="min-w-0 flex-1">
                 <span className="sr-only">{row.status === 'error' ? KIND_LABEL.fail : KIND_LABEL[kind]}: </span>
                 <TraceTitle data-step-name className={cn('block overflow-visible text-base text-clip whitespace-normal wrap-anywhere', kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {plainStepWords(row.label)}
+                  {stepName(row)}
                 </TraceTitle>
                 <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
                   {row.status === 'running' && (
@@ -256,7 +259,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
                   <TraceIcon className="animate-spin text-muted-foreground motion-reduce:animate-none"><Icon name="progress_activity" size={15} /></TraceIcon>
                 )}
                 <TraceTitle data-step-name className={cn(kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {plainStepWords(row.label)}
+                  {stepName(row)}
                 </TraceTitle>
                 {/* Beside the name, not after the bar: a long last step's bar ends at the window's edge. */}
                 {row.slowest && t == null && <Badge variant="warning" size="lg" className="flex-none">Slowest</Badge>}

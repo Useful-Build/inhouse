@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
-import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
+import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
+import { INHOUSE_TOOLS } from '../../mcp/registry.ts'
 import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
@@ -49,11 +50,18 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
+  it("every tool of the inhouse server has its own words, and a pack's read says its work and tool", () => {
+    expect(INHOUSE_TOOLS.length).toBeGreaterThan(0)
+    for (const t of INHOUSE_TOOLS) expect(stepLabel(`mcp__inhouse__${t.name}`), t.name).not.toBe(GENERIC_LABEL)
+    const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
+    expect(mapSdkMessage(calling('mcp__apps__orders_search'), false)).toEqual([{ kind: 'step', label: 'Reading orders in Shopify', tool: 'mcp__apps__orders_search', app: 'shopify', toolUseId: 'tu' }])
+  })
+
   it('a script is its own step ("Running a script"): code_run on the apps server; every other tool, and a lookalike name, stays "Using a tool"', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
     const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
     expect(label('mcp__apps__code_run')).toBe('Working through your data')
-    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
+    for (const other of ['mcp__actions__code_run', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
   })
   it('a built-in connector\'s tool names that connector and carries its key (U-13): a read and a proposed change', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })

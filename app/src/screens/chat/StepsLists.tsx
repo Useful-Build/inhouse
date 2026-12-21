@@ -10,7 +10,7 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { KIND_ICON, foldRepeats, mapLiveStepsToTraceRows, splitStep, type Source, type TraceRow } from './step-data'
+import { KIND_ICON, foldRepeats, mapLiveStepsToTraceRows, splitStep, workSteps, type Source, type TraceRow } from './step-data'
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
 import { pastWords } from './past-words'
@@ -70,7 +70,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
         ? (
           <div data-fold-notes className="flex flex-col gap-2">
             {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
-            {noteGroups(notes, byNote ? live : [], cards).map((g, i) => (
+            {noteGroups(notes, byNote ? workSteps(live, trace) : [], cards).map((g, i) => (
               <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
                 {g.note && g.note.part.type === 'text' && (
                   <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
