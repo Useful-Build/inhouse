@@ -20,9 +20,9 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 **Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR (decision [0040](docs/decisions/0040-agents-pick-their-models.md)). Defaults are in `~/.agents/docs/models/current.md`; without that file, choose within these limits. What always holds:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Reviewers are Opus, Sonnet or Neon. Any other model may only take the second seat, and Fable never does (§4).
+- Reviewers are Opus, Sonnet or Neon. Another model may take the second seat when one of these is unavailable, but never Carbon or Fable (§4).
 - Lane 2: one reviewer, a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
-- Lane 3 and 4: two different models, neither of them the builder's, from different providers when one is available. Only when no other provider is available may a fresh run of the builder's model take the second seat.
+- Lane 3 and 4: two different models, neither of them the builder's, from different providers when one is available. A model never reviews its own work, not even in a fresh run.
 - Effort follows how hard the review is: medium for most, high for a tough one.
 - If you can't meet these, stop and tell Wasim. Don't merge on fewer reviews.
 
