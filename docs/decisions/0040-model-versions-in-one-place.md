@@ -6,10 +6,11 @@
 
 ## Context
 
-Claude Opus 5.6 and Sonnet 5.6 shipped on 2026-12-21. The guides named 5.5 in eight places. CodeRabbit's review benchmark
-has Opus 5.6 catching 73.0% of known issues at low effort and 75.5% at high (5.5: 39.2% at low). It also posts more
-findings that are wrong: 38.5% precision at high, against 54.7% for 5.5. Both kinds of model still miss effects outside
-the diff, build and CI problems, and behaviour under failure.
+Claude Opus 5.6 and Sonnet 5.6 shipped on 2026-12-21. The guides named 5.5 on six lines. CodeRabbit's review benchmark
+has Opus 5.6 catching 73.0% to 75.5% of known issues at every effort level (5.5: 39.2% to 64.5%). For critical bugs it
+catches 80.7% at medium and 85.1% at high. It also posts more comments, and fewer of them match a known issue: 38.5% at
+high, against 54.7% for 5.5 (a correct finding the answer key lacks counts as a miss). Opus 5.6 and Sonnet 5.6 still miss
+effects outside the diff, build and CI problems, and behaviour under failure.
 
 ## Decision
 
