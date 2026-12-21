@@ -173,6 +173,8 @@ export const mixedB = (now: number): Dataset =>
  */
 export const busyDay = (now: number): Dataset => {
   const of = (sku: string) => ({ lines: [{ sku, qty: 1 }] })
+  // An order placed exactly a day ago leaves the last 24 hours while the check runs, so a count of them would depend on when it was read.
+  const offTheEdge = (o: OrderSpec): OrderSpec => (o.ageMs === DAY ? { ...o, ageMs: 20 * HOUR } : o)
   return store(now, [
     ...healthyOrders(),
     { n: 2011, ageMs: 8 * DAY, ful: 'UNFULFILLED', ...of('MC-LAN') }, { n: 2012, ageMs: 4 * DAY, ful: 'UNFULFILLED', ...of('MC-STK') }, { n: 2013, ageMs: 5 * DAY, ful: 'UNFULFILLED', ...of('MC-MUG') },
@@ -182,7 +184,7 @@ export const busyDay = (now: number): Dataset => {
     ...[2, 5, 9, 14].map((h, i): OrderSpec => ({ n: 2051 + i, ageMs: 6 * DAY, refunds: [{ agoMs: h * HOUR, amount: '25.00' }], ...of('MC-STK') })),
     ...sellers('MC-LOW', 2061, 10), ...sellers('MC-OUT', 2071, 10),
     { n: 2091, ageMs: 3 * HOUR, ful: 'UNFULFILLED', ...of('MC-MUG') },
-  ], [...BASE_SKUS, { sku: 'MC-LOW', title: 'Wool socks', available: 4 }, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
+  ].map(offTheEdge), [...BASE_SKUS, { sku: 'MC-LOW', title: 'Wool socks', available: 4 }, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
 }
 
 // ---- clean stores (no problem; the expected result is zero items, coverage complete) ----
