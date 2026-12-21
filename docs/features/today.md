@@ -354,7 +354,9 @@ Today: more tools than the store (product contract)
             say), still does. With no store, whether there is anything to read goes by the hub's word on each
             connection, never a short tool list. A paused, signed-out or
             unanswering tool leaves a complete run complete. A tool list the hub marks short (`partial`: a connection
-            it couldn't read in time) is read once more by the end and by `progress`; still short, a readable
+            it couldn't read in time) is read once more by the end, and only once by `progress` (so a hanging
+            connection holds `GET /api/today` for one 3 s list deadline, and a later read of the running check lists it
+            once it answers); still short, a readable
             connection with no tool on it is `unavailable` for that run, never `not_read`, and the end goes through
             rather than retrying. A tool switched off for the run (the slot's `toolsOff`, served as
             `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
