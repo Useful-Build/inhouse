@@ -1,4 +1,4 @@
-// Stage 1 M7-K (N77): the Shopify pack's data, the same in every bundle. Data only: its reads (key, title, line, step words) and its
+// The Shopify pack's data, the same in every bundle. Data only: its reads (key, title, line, step words) and its
 // write operations' keys, their order in `WRITE_OPERATIONS`, titles, tool label and limits. Imports types only.
 import type { PackData } from '../types.ts'
 
