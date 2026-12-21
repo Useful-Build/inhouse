@@ -8,7 +8,8 @@
 //    connection (a read for nothing, on every list and every connected call);
 //  - a reconnect's `initialize` starts costing what a list does on `actions` (it reads nothing);
 //  - a write list the hub marked short is kept for the turn (the next list in it stays short) or isn't marked, so the
-//    root takes a tool it lacks for removed and ends the kept process.
+//    root takes a tool it lacks for removed and ends the kept process; or a call to a tool such a list lacks is told
+//    there is no such tool.
 // What a kept turn costs the runner (reads, reconnects) is pinned in runner/test/run/keep.test.ts and session-kept.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -20,7 +21,7 @@ import { copiedConnection, world } from '../outbox/test-support.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { addPerson } from '../routines/test-kit.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
-import { connectedWrites, type ActionsRouteDeps } from './actions.ts'
+import { connectedCall, connectedWrites, type ActionsRouteDeps } from './actions.ts'
 import { HubTurnCache, hubRouteDeps } from './hub.ts'
 import type { ReadGatewayLike } from './hub.ts'
 import { handleEgress } from './index.ts'
@@ -90,6 +91,17 @@ describe('`actions`: one list', () => {
     expect(whole).not.toHaveProperty('_meta')
     await list()
     expect(reads(), countGuard(PATH, "`actions` hub write-list reads in one turn (a short one isn't kept, the whole one is)", FILE)).toBe(2)
+  })
+
+  it("a call to a write tool a short list lacks is refused for now, not as no such tool; a whole list's lack still is", async () => {
+    await copiedConnection(env.DB, 'mcp:notes')
+    const { h, deps } = await actionsSetup()
+    const run = { ownerId: GRANT.memberId, chatId: GRANT.chatId, connectionsOff: [] }
+    h.rpc.writeToolsAnswer = []
+    h.rpc.writeToolsPartial = true
+    expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toEqual({ refused: expect.objectContaining({ isError: true, structuredContent: expect.objectContaining({ error: 'unavailable' }) }) })
+    h.rpc.writeToolsPartial = false
+    expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toBeNull()
   })
 
   it('a reconnect\'s `initialize` reads nothing and asks the BrandAgent only for the token', async () => {

@@ -379,7 +379,7 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` listed
+ * the name is no connected write the hub lists now (refused `unavailable` when that list was short). That is the hub's whole list, on purpose: a tool `listedWrites` listed
  * short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
  * admitted.
  *
@@ -393,10 +393,11 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
   | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
-  const { connections } = await connectedWrites(d, run)
+  const { connections, partial } = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
-  if (!c || !t) return null
+  // A list short of a connection can't say the tool is gone: its connection may only be slow.
+  if (!c || !t) return partial === true ? { refused: refused('unavailable', ACTION_WORDS.unavailable) } : null
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
