@@ -51,6 +51,35 @@ describe('inputFields', () => {
     expect(r).toMatchObject({ required: ['last'], partial: true })
   })
 
+  it('a choice that says only which fields are required keeps saying it', () => {
+    const contact = { type: 'object', oneOf: [{ required: ['id'] }, { required: ['email'] }] }
+    expect(inputFields({ properties: { contact } })).toEqual({ required: [], properties: { contact } })
+  })
+
+  it.each([
+    ['prefixItems', { type: 'array', prefixItems: [{ type: 'string' }] }, { type: 'array' }],
+    ['a list of items', { type: 'array', items: [{ type: 'string' }] }, { type: 'array' }],
+    ['a rule for fields it does not name', { type: 'object', additionalProperties: { type: 'number' } }, { type: 'object' }],
+  ])('says it left something out for %s', (_what, field, shown) => {
+    expect(inputFields({ properties: { field } })).toEqual({ required: [], properties: { field: shown }, partial: true })
+  })
+
+  it('an open object with no rule for its other fields is whole; a rule at the top is left out and said', () => {
+    expect(inputFields({ properties: { args: { type: 'object', additionalProperties: {} } }, additionalProperties: {} })).toEqual({ required: [], properties: { args: { type: 'object' } } })
+    expect(inputFields({ properties: {}, additionalProperties: { type: 'string' } })).toEqual({ required: [], properties: {}, partial: true })
+  })
+
+  it('a wide field of bare `true` schemas counts against the most read', () => {
+    const wide = { anyOf: Array.from({ length: 1_000 }, () => true) }
+    // Read past the most: what comes after it is shown empty, and said to be cut.
+    expect(inputFields({ properties: { wide, after: { type: 'string' } } })).toEqual({ required: [], properties: { wide: {}, after: {} }, partial: true })
+  })
+
+  it('no optional field takes the room of a required one that was left out', () => {
+    const name = 'r'.repeat(INPUT_FIELDS_MAX_CHARS)
+    expect(inputFields({ properties: { [name]: { type: 'string' }, id: { type: 'string' }, note: { type: 'string' } }, required: [name, 'id'] })).toEqual({ required: ['id'], properties: { id: { type: 'string' } }, partial: true })
+  })
+
   it('says nothing for a schema that names no fields', () => {
     expect(inputFields({ type: 'object' })).toBeNull()
     expect(inputFields({ type: 'object', properties: [] })).toBeNull()
@@ -76,16 +105,22 @@ describe('inputFields', () => {
       required: fc.array(fc.constantFrom('a', '__proto__', 'b')),
     }, { requiredKeys: [] })),
   }))
-  test.prop([fc.dictionary(fc.oneof(fc.constantFrom('a', 'b', '__proto__'), fc.string({ maxLength: 300 })), schema, { maxKeys: 60 }), fc.array(fc.constantFrom('a', 'b', 'missing'))])(
+  test.prop([fc.dictionary(fc.oneof(fc.constantFrom('a', 'b', '__proto__'), fc.string({ maxLength: 300 })), schema, { maxKeys: 60 }), fc.array(fc.constantFrom('a', 'b', 'missing')), fc.boolean()])(
     'any schema: within the cap, only declared names, required only if declared so, no description, and it says when something is missing',
-    (properties, required) => {
+    (drawn, some, longRequired) => {
+      // Half the time every name but each fourth is required and long, so the required ones alone can go over the cap.
+      const entries = Object.entries(drawn).map(([n, v], i): [string, unknown] => [longRequired && i % 4 !== 0 ? n + 'r'.repeat(600) : n, v])
+      const properties = Object.fromEntries(entries)
+      const required: string[] = longRequired ? entries.flatMap(([n], i) => i % 4 !== 0 ? [n] : []) : some
       const r = inputFields({ type: 'object', properties, required })!
       const text = JSON.stringify(r)
       expect(text.length).toBeLessThanOrEqual(INPUT_FIELDS_MAX_CHARS)
       expect(text).not.toContain('SECRET WORDS')
       const names = Object.keys(r.properties)
       for (const n of names) expect(Object.hasOwn(properties, n)).toBe(true)
-      expect(r.required.toSorted()).toEqual(names.filter(n => (required as string[]).includes(n)).toSorted())
+      expect(r.required.toSorted()).toEqual(names.filter(n => required.includes(n)).toSorted())
+      const optional = names.filter(n => !required.includes(n))
+      if (required.some(n => Object.hasOwn(properties, n) && !names.includes(n))) expect([optional, r.partial]).toEqual([[], true])
       if (names.length < Object.keys(properties).length) expect(r.partial).toBe(true)
     },
   )

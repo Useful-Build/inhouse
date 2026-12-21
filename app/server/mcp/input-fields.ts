@@ -22,6 +22,9 @@ const TEXT_RULES = ['format', 'pattern'] as const
 const NUMBER_RULES = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'minItems', 'maxItems'] as const
 const CHOICES = ['anyOf', 'oneOf', 'allOf'] as const
 
+/** Whether an object takes fields it doesn't name, by a rule of their own; an empty rule says nothing worth a mark. */
+const takesMore = (node: Json): boolean => isObject(node.additionalProperties) && Object.keys(node.additionalProperties).length > 0
+
 /** What a `#/...` pointer names in `root`, or undefined. */
 function pointed(root: Json, ref: string): unknown {
   if (!ref.startsWith('#/')) return undefined
@@ -36,21 +39,22 @@ function pointed(root: Json, ref: string): unknown {
 
 /**
  * The fields of a tool's input schema, within `INPUT_FIELDS_MAX_CHARS`, or null when the schema names none (a tool listed
- * cut, say). Required fields go first; one too long for the room left keeps its type only, then is left out.
+ * cut, say). Required fields go first; one too long for the room left keeps its type only, then is left out. Once a
+ * required one is left out, no optional one is shown.
  */
 export function inputFields(schema: Json): InputFields | null {
   if (!isObject(schema.properties)) return null
   const declared = schema.properties
   const wanted = new Set(Array.isArray(schema.required) ? schema.required.filter(n => typeof n === 'string') : [])
   let nodes = 0
-  let partial = CHOICES.some(k => schema[k] !== undefined)
+  let partial = CHOICES.some(k => schema[k] !== undefined) || takesMore(schema)
 
   const short = (node: unknown, depth: number): Json => {
-    if (!isObject(node)) return {}
     if (++nodes > MAX_NODES || depth > MAX_DEPTH) {
       partial = true
       return {}
     }
+    if (!isObject(node)) return {}
     if (typeof node.$ref === 'string') {
       const target = pointed(schema, node.$ref)
       if (target === undefined) partial = true
@@ -68,10 +72,12 @@ export function inputFields(schema: Json): InputFields | null {
     // A bound at the largest whole number is no rule, only how a schema says "a whole number".
     for (const k of NUMBER_RULES) if (typeof node[k] === 'number' && Math.abs(node[k]) < Number.MAX_SAFE_INTEGER) out[k] = node[k]
     if (isObject(node.items)) out.items = short(node.items, depth + 1)
+    if (Array.isArray(node.items) || node.prefixItems !== undefined || takesMore(node)) partial = true
     if (isObject(node.properties)) {
       out.properties = Object.fromEntries(Object.entries(node.properties).map(([k, v]) => [k, short(v, depth + 1)]))
-      if (Array.isArray(node.required)) out.required = node.required.filter(n => typeof n === 'string')
     }
+    // Beside `properties` or alone: a choice between fields may say only which are required.
+    if (Array.isArray(node.required)) out.required = node.required.filter(n => typeof n === 'string')
     for (const k of CHOICES) if (Array.isArray(node[k])) out[k] = node[k].map(v => short(v, depth + 1))
     return out
   }
@@ -79,15 +85,20 @@ export function inputFields(schema: Json): InputFields | null {
   const names = Object.keys(declared)
   const required: string[] = []
   const kept: [string, Json][] = []
+  let requiredLeftOut = false
   let room = INPUT_FIELDS_MAX_CHARS - JSON.stringify({ required: [], properties: {}, partial: true }).length
   for (const name of [...names.filter(n => wanted.has(n)), ...names.filter(n => !wanted.has(n))]) {
+    if (requiredLeftOut && !wanted.has(name)) break
     const key = JSON.stringify(name).length + 1
     const named = wanted.has(name) ? key : 0
     const whole = short(declared[name], 0)
     const cost = (field: Json) => key + JSON.stringify(field).length + 1 + named
     const field = [whole, whole.type === undefined ? {} : { type: whole.type }].find(f => cost(f) <= room)
     if (field !== whole) partial = true
-    if (field === undefined) continue
+    if (field === undefined) {
+      requiredLeftOut ||= wanted.has(name)
+      continue
+    }
     room -= cost(field)
     kept.push([name, field])
     if (wanted.has(name)) required.push(name)
