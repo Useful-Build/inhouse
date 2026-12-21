@@ -27,7 +27,6 @@ import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
-import { takeReserved } from './prestart-hold.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 /** The ledger's answer to a start's hold. */
@@ -427,16 +426,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     }
   }
 
-  /**
-   * A start in a fresh session takes the session id its chat's `prepare` held, if any. On the chat's first start (no
-   * other turn of the chat ever had a session: not a start after a reset) with the switch on, it notes what became of
-   * that `prepare` for the turn's record (`TurnTiming.prestart`); otherwise the record has none.
-   */
-  protected takeHeldSession(t: TurnRow): string | null {
+  /** With the switch on, a start notes what became of its chat's last `prepare` for the turn's record (`TurnTiming.prestart`). */
+  protected notePrestart(t: TurnRow): void {
     const note = this.prestartNotes.take(t.chat_id, this.d.now())
-    const first = this.count('chat_id = ? AND turn_id != ? AND session_id IS NOT NULL', t.chat_id, t.turn_id) === 0
-    if (this.prestartOn && first) this.timings.prestart(t.turn_id, note)
-    return takeReserved(this.sql, t.chat_id, t.owner_id)
+    if (this.prestartOn) this.timings.prestart(t.turn_id, note)
   }
 
   /** The record of a turn the server ended itself (`by`), without the runner's half; none otherwise. */

@@ -117,12 +117,27 @@ describe('the speed bench judge', () => {
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 1400, timing: kept() }]))[0])).toEqual({ inconclusive: "the task's session was still kept: let it sit idle for 15 minutes" })
     const fresh = record(282, { user: 1, skills_write: 9, first_request: 2400 }, { spare_why: 'none' })
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: fresh }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (none)' })
-    // A resumed turn's record carries no word on the page's signal, so a missing session is never read as the bench's
-    // surroundings; a launch that differed is named.
+    // The runner's reason and the page's signal are named; a full container is still a fail here, never the bench's surroundings.
+    const pushedOut = record(282, { user: 1, skills_write: 9, first_request: 2400 }, { cold_why: 'displaced' }, { ready: 'cold', prestart: 'full' })
+    expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: pushedOut }]))[0])).toEqual({ fail: "no resumed session was waiting for the idle task (displaced, page's signal: full)" })
+    // A launch that differed is named.
     const other = record(282, { user: 1, skills_write: 9, first_request: 2400 }, { spare_why: 'another_launch', launch_differs: 'model' })
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: other }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (model)' })
     const silent = record(282, { user: 1, skills_write: 9, first_request: 2400 })
     expect(verdictOf(sendsOf(dump([{ send: 'idle', first: 5800, timing: silent }]))[0])).toEqual({ fail: 'no resumed session was waiting for the idle task (no reason recorded)' })
+  })
+
+  test('the report says for every send, returning ones too, whether a session was ready and, when not, why', () => {
+    const timed = (more, container) => record(282, { user: 1, skills_write: 9, first_request: 2400 }, container, more)
+    const out = report(judge(samplesOf(dump([
+      { send: 'new', first: 1900, timing: ahead(420, { ready: 'ahead' }) },
+      { send: 'warm1', first: 1400, timing: { ...kept(), ready: 'kept', prestart: 'none' } },
+      { send: 'idle', first: 5800, timing: timed({ ready: 'cold', prestart: 'full' }, { cold_why: 'displaced' }) },
+    ])), BUDGETS)).split('\n')
+    const pathOf = send => out.find(l => l.startsWith(`| chat-1 | ${send} |`)).split(' | ').at(-2)
+    expect(pathOf('new')).toContain('ready: ahead, ahead: started')
+    expect(pathOf('warm1')).toContain('ready: kept, ahead: none')
+    expect(pathOf('idle')).toContain('ready: cold, why: displaced, ahead: full')
   })
 
   test('a budgeted number that good samples lack breaks its budget: a build that stopped recording it never passes unseen', () => {

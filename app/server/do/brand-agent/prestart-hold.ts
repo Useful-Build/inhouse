@@ -4,13 +4,28 @@ import { SPARE_LIFE_MS } from '../../../shared/protocol/spare.ts'
 
 /** How long a prepared chat id is held for its person: a spare's own life. */
 export const PRESTART_HOLD_MS = SPARE_LIFE_MS
-/** One counted signal per person per this long. */
+/** A chat's signal counts once per this long, and a person's signals come back one per this long after a burst. */
 export const PREPARE_EVERY_MS = 30_000
+/** The signals a person may spend at once: three tasks opened in a row, and the page they started from. */
+export const PREPARE_BURST = 4
 
 export function createPrestartTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS prestart_chats (chat_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
     session_id TEXT NOT NULL, until_ms INTEGER NOT NULL)`)
   sql.exec('CREATE TABLE IF NOT EXISTS prestart_people (member_id TEXT PRIMARY KEY, at_ms INTEGER NOT NULL)')
+}
+
+/**
+ * Spends one of the person's signals; false when none is left. `at_ms` is the time their spent signals reach to at one
+ * per `PREPARE_EVERY_MS`: never further back than the burst, never past now. No row: the whole burst.
+ */
+export function spendSignal(sql: SqlStorage, memberId: string, nowMs: number): boolean {
+  // Rows this old are a whole burst again.
+  sql.exec('DELETE FROM prestart_people WHERE at_ms <= ?', nowMs - PREPARE_BURST * PREPARE_EVERY_MS)
+  const from = sql.exec<{ at_ms: number }>('SELECT at_ms FROM prestart_people WHERE member_id = ?', memberId).toArray()[0]?.at_ms ?? nowMs - PREPARE_BURST * PREPARE_EVERY_MS
+  if (from + PREPARE_EVERY_MS > nowMs) return false
+  sql.exec('INSERT OR REPLACE INTO prestart_people (member_id, at_ms) VALUES (?, ?)', memberId, from + PREPARE_EVERY_MS)
+  return true
 }
 
 /** Whether another person holds this chat id now (a send naming it is then refused as another person's chat). */

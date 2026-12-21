@@ -86,6 +86,8 @@ export type KeptTable = {
    * refused for another launch, the names of the fields that differ.
    */
   take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy | null, differs?: string) => void): KeptProcess | SpareProcess | null
+  /** Why the chat's last process here ended (the log line's `why`), said once; undefined when none did since its last run. */
+  takeEnded(chatId: string): string | undefined
   /** Resolves once the chat's kept process, if one is being ended, has exited and its user is released. */
   settled(chatId: string): Promise<void>
   /** Ends one waiting process by the rule above (the session pool needs a user); false when none may go. */
@@ -119,6 +121,8 @@ export async function wipeForKeep(users: Pick<SessionUsers, 'wipeShared'>, chatI
   }
 }
 
+/** The chats whose last end is remembered: several times what a container holds in an hour. */
+const ENDED_MAX = 256
 /** A spare's refusals as the timing record names them. */
 const SPARE_REFUSALS: Record<string, SpareWhy> = { dead: 'dead', off: 'off', 'not a first run': 'not_first_run', 'another launch': 'another_launch', 'another keep': 'another_keep' }
 /** A resumed spare's checkpoint as its life and refresh compare it. */
@@ -141,6 +145,8 @@ export function createKeptTable(deps: {
   /** Oldest first (a Map keeps insertion order; a taken process goes back in at the end). */
   const table = new Map<string, Entry>()
   const ending = new Map<string, Promise<void>>()
+  /** Each chat's last ended process's `why`, until its next run asks (the oldest go past `ENDED_MAX`). */
+  const ended = new Map<string, string>()
   const spares = () => [...table.values()].filter((e) => e.kind === 'spare')
   const newChats = (e: Entry) => e.kind === 'spare' && e.spare.expect === undefined
   const waiting = (e: Entry) => !newChats(e)
@@ -168,6 +174,9 @@ export function createKeptTable(deps: {
     table.delete(chatId)
     deps.timers.clearTimeout(k.timer)
     deps.log({ type: k.kind === 'spare' ? 'spare_session_ended' : 'kept_session_ended', runId: k.runId, why })
+    ended.delete(chatId)
+    ended.set(chatId, why)
+    if (ended.size > ENDED_MAX) ended.delete(ended.keys().next().value!)
     k.handle.kill()
     const done = k.handle.exited
       .then(() => deps.release(chatId, k.user, k.runId))
@@ -294,6 +303,11 @@ export function createKeptTable(deps: {
       }
       const { timer: _t, kind: _k, ...kept } = k
       return kept
+    },
+    takeEnded(chatId) {
+      const why = ended.get(chatId)
+      ended.delete(chatId)
+      return why
     },
     settled: (chatId) => ending.get(chatId) ?? Promise.resolve(),
     async dropOldest() {

@@ -168,10 +168,19 @@ export type RunBoot = z.infer<typeof RunBoot>
 export const SPARE_WHYS = ['none', 'setup_failed', 'dead', 'off', 'another_launch', 'another_keep', 'not_first_run'] as const
 export type SpareWhy = (typeof SPARE_WHYS)[number]
 
+/** The first version whose `timing` may say `cold_why`: a runner leaves it out for a Worker below it (`terminalForPeer`), whose strict schema would refuse the event. */
+export const COLD_WHY_VERSION = 12
+
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   spare: z.literal(true).optional(),
   spare_why: z.enum(SPARE_WHYS).optional(),
+  /**
+   * Why no waiting process served the run, first or returning (absent on one that took one): the root's own word for how
+   * the chat's last one ended, as its log line says it with `_` for spaces (`idle`, `displaced`, `memory`,
+   * `another_launch`...), `setup_failed` for a spare that never came up, or `none`: this container held none for the chat.
+   */
+  cold_why: z.string().regex(/^[a-z_]{1,40}$/).optional(),
   /**
    * The names of the launch fields that differed, sorted, when the chat's process was refused for another launch: its
    * spare's against this run's (with `spare_why: another_launch`) or, with no `spare_why`, its kept process's.

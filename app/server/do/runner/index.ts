@@ -35,6 +35,7 @@ export class Runner extends DurableObject<Env> {
         deny: props => exports.DenyEgress({ props }),
       },
       exited: (runner, gen, cameUp) => brandAgent(env).containerExited(runner, gen, cameUp),
+      up: (runner, gen, protocol) => brandAgent(env).containerUp(runner, gen, protocol),
     })
     return this.#core
   }

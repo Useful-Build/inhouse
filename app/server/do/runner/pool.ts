@@ -422,6 +422,17 @@ export class RunnerPool implements RunnerPoolPort {
       .filter(id => this.#placing.get(id)?.runner !== runner)
   }
 
+  /**
+   * A keep-warm found or started this container: a row still saying it is asleep or starting is up, so a session can
+   * start ahead on it and the next turn goes to it. Any other state is an admission's word and stays. Not under a drain
+   * (its warm-up decides), nor for a generation that has exited or is older than the one placed on.
+   */
+  containerUp(runner: string, gen: number, protocol: number): void {
+    const row = this.#d.sql.exec<{ restarts_json: string }>("SELECT restarts_json FROM pool_runners WHERE runner = ? AND state IN ('sleeping', 'starting') AND COALESCE(container_gen, 0) <= ?", runner, gen).toArray()[0]
+    if (row === undefined || this.#draining(this.#d.now()) || gen <= (JSON.parse(row.restarts_json) as Restarts).lastExitGen) return
+    this.#d.sql.exec("UPDATE pool_runners SET state = 'up', protocol = ?, container_gen = ? WHERE runner = ?", protocol, gen, runner)
+  }
+
   // ---------- drain and warm-up ----------
 
   #flag(key: 'draining_since_ms' | 'draining_until_ms'): number | null {

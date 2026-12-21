@@ -20,7 +20,9 @@
 //     cold image arrives) as a restart;
 //  9. a slow cold start (the boot deadline passed, the container still running): the runner is sent to sleep instead of
 //     kept `starting` (so the retry doesn't join that start), or the same placement wakes a second sleeping runner (two
-//     boots outlast the turn's 3 min starting deadline).
+//     boots outlast the turn's 3 min starting deadline);
+// 10. a container a keep-warm started still reads as asleep, so nothing starts ahead on it; or an up report that came late,
+//     for an exited or older generation, under a drain or over an admission's own word, marks a runner up that isn't.
 import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -722,6 +724,29 @@ describe('routing', () => {
     })
   })
 
+  it('up and exit reports of three generations in any order, lost or twice: never up on one that exited, and the next keep-warm makes a lost one good', async () => {
+    const report = fc.record({ up: fc.boolean(), gen: fc.integer({ min: 1, max: 3 }) })
+    await inObject(async sql => {
+      fc.assert(fc.property(fc.array(report, { maxLength: 12 }), reports => {
+        w1Tables(sql)
+        sql.exec('DROP TABLE IF EXISTS pool_runners')
+        const pool = poolWith(sql, () => async () => { throw new Error('no admission here') })
+        const row = () => sql.exec<{ state: string; container_gen: number | null; protocol: number | null }>("SELECT state, container_gen, protocol FROM pool_runners WHERE runner = 'runner-0'").one()
+        let lastExit = 0
+        for (const r of reports) {
+          if (r.up) pool.containerUp('runner-0', r.gen, 12)
+          else { pool.containerExited('runner-0', r.gen, true); lastExit = Math.max(lastExit, r.gen) }
+          const now = row()
+          if (now.state === 'up') expect(now.container_gen).toBeGreaterThan(lastExit)
+          else expect(now).toMatchObject({ state: 'sleeping', protocol: null })
+        }
+        pool.containerUp('runner-0', 3, 12)
+        expect(row().state).toBe(lastExit < 3 ? 'up' : 'sleeping')
+        expect(sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-1'").one().state).toBe('sleeping')
+      }), { numRuns: 200 })
+    })
+  })
+
   it('a stale attempt (the turn moved on to another gen) leaves no runner on the row after a refusal', async () => {
     await inObject(async sql => {
       w1Tables(sql)
@@ -1211,6 +1236,38 @@ describe('prestart', () => {
       sql.exec("UPDATE pool_runners SET state = 'starting' WHERE runner = 'runner-0'")
       expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       expect(asked).toEqual([])
+    })
+  })
+
+  it('a container the keep-warm started is asked at once, with no admission before it; the report changes nothing else', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      const { pool, asked } = sparePool(sql)
+      const ask = () => pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')
+      const stateOf = () => sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-0'").one().state
+      pool.containerExited('runner-0', 1, true)
+      pool.containerUp('runner-0', 1, 12)
+      expect(await ask()).toEqual({ skipped: 'no_runner' })
+      pool.containerUp('runner-0', 2, 12)
+      expect(await ask()).toEqual({ started: true })
+      expect(asked).toEqual(['runner-0'])
+      // An admission's own word stands, and a runner the pool doesn't have is nothing.
+      for (const state of ['refused', 'protocol']) {
+        sql.exec("UPDATE pool_runners SET state = ? WHERE runner = 'runner-0'", state)
+        pool.containerUp('runner-0', 2, 12)
+        expect(stateOf()).toBe(state)
+      }
+      pool.containerUp('runner-9', 1, 12)
+      expect(sql.exec('SELECT runner FROM pool_runners').toArray()).toHaveLength(2)
+      // A cool-down an admission set still holds; a drain keeps the runner to its warm-up.
+      sql.exec("UPDATE pool_runners SET state = 'starting', refused_until_ms = ? WHERE runner = 'runner-0'", T0 + 5_000)
+      pool.containerUp('runner-0', 2, 12)
+      expect(stateOf()).toBe('up')
+      expect(await ask()).toEqual({ skipped: 'no_runner' })
+      sql.exec("UPDATE pool_runners SET state = 'sleeping', refused_until_ms = NULL WHERE runner = 'runner-0'")
+      pool.drain(T0)
+      pool.containerUp('runner-0', 2, 12)
+      expect(stateOf()).toBe('sleeping')
     })
   })
 

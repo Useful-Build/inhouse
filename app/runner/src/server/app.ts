@@ -13,7 +13,6 @@ import {
   type AuditEntry,
   type BootMarks,
   type ContainerMarks,
-  type KeptFreshWhy,
   type Health,
   type ProtocolInfo,
   type RunStatus,
@@ -29,7 +28,7 @@ import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
 import { createKeptTable, personOf, wipeForKeep, type KeptProcess, type Person, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
-import { createRunNotes } from './run-note.ts'
+import { coldCode, createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
@@ -528,10 +527,10 @@ export function createRoot(deps: RootDeps): Root {
     }
 
     let toolLists: SessionRun['toolLists']
-    let toolsRemoved: KeptFreshWhy | undefined
     /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
     const startFresh = async (why: string, detail?: string): Promise<boolean> => {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
+      notes.of(live).coldWhy = coldCode(why)
       live.lists.forget()
       toolLists = undefined
       await abandon(live)
@@ -568,7 +567,7 @@ export function createRoot(deps: RootDeps): Root {
       }
       if ('lists' in now) toolLists = now.lists
       else {
-        toolsRemoved = now.why
+        notes.of(live).toolsRemoved = now.why
         if (!(await startFresh('tools_removed', now.fresh))) return
       }
     }
@@ -596,7 +595,7 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }), ...notes.of(live) },
+      timing: { t0: live.t0, marks: live.marks, ...notes.of(live) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
       onIdleTools: (tools) => live.lists.held(tools),

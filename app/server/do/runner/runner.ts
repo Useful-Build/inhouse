@@ -95,6 +95,11 @@ export interface RunnerDeps<B> {
    * `/protocol` (a start that never did is a failed start, not a restart).
    */
   exited(runner: string, gen: number, cameUp: boolean): Promise<void>
+  /**
+   * Tells the pool the kept-warm runner's container of generation `gen` is up at `protocol` (`containerUp`): a start no
+   * admission asked for, which the pool can't know of otherwise.
+   */
+  up(runner: string, gen: number, protocol: number): Promise<void>
   /** The versions this Worker speaks (the protocol's own list; a test injects another). */
   accepted?: readonly number[]
   timeout?(ms: number): AbortSignal
@@ -235,16 +240,24 @@ export class RunnerCore<B> {
     if ((await this.#d.alarm.get()) === null) await this.#d.alarm.set(this.#now() + KEEP_WARM_MS)
   }
 
-  /** A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. */
+  /**
+   * A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. Either
+   * way the pool then hears it is up: every time, not only after a start, so one missed report is made good by the next.
+   */
   #keepUp(): Promise<void> {
     return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
       if (await this.#d.draining()) return markOutcome(span, 'draining', false)
       if (this.#d.container.running) {
         markOutcome(span, 'running', false)
-        return this.touch()
+        await this.touch()
+      } else {
+        markOutcome(span, 'starting', false)
+        await this.#up()
       }
-      markOutcome(span, 'starting', false)
-      await this.#up()
+      const gen = this.#d.state.gen()
+      const protocol = this.#d.state.protocol(gen)
+      // Not known while a start is still being asked its version: the admission or the next keep-warm that learns it says.
+      if (this.#d.container.running && protocol != null) await this.#d.up(this.#d.name, gen, protocol)
     })
   }
 

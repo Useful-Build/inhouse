@@ -18,7 +18,9 @@
 //   first start uses that session id (`takeReserved`), so the runner sees the same launch. While the hold stands, another
 //   person's first send naming the id is refused as a chat that isn't theirs (`reservedByOther`). The hold is the
 //   object's row only: no chat row is made, in D1 or here.
-// - At most one signal per `PREPARE_EVERY_MS` (30 s) per person counts (`prestart_people`); the rest are dropped unread.
+// - A chat's signal counts once per `PREPARE_EVERY_MS` (30 s) from one person, and a person's signals come back one per
+//   30 s after a burst of `PREPARE_BURST` (`prestart_people`), so tasks opened in a row each get one and a person's longest
+//   run is still two a minute. The rest are dropped unread. The runner caps what one person holds (`SPARE_PER_PERSON`).
 // - The spare's tool servers connect at its start-up with a prestart token (tokens.ts `mintPrestart`): this person, this
 //   chat, the list methods only, for a spare's life; a resumed spare's also reads the chat's transcript, never writes it.
 //   The chat's next turn replaces it with its own. With it goes what those servers list, hashed (prompt-copy.ts
@@ -39,22 +41,37 @@ import type { RunnerPoolPort, SubmitTurn } from './ports.ts'
 import { buildStart, type StartWithoutToken } from './run-start.ts'
 import { LAST_ROUTES } from './core-shared.ts'
 import { safeError } from '../../safe-error.ts'
-import { PREPARE_EVERY_MS, PRESTART_HOLD_MS, reservedByOther } from './prestart-hold.ts'
+import { PREPARE_EVERY_MS, PRESTART_HOLD_MS, reservedByOther, spendSignal } from './prestart-hold.ts'
 
 export type PrestartOutcome = (typeof PRESTART_OUTCOMES)[number]
 
-/** How long a chat's note outlives its signal: a spare lives 60 s, a first send comes within that or not at all. */
-const NOTE_LIFE_MS = 10 * 60_000
+/** How long a chat's note outlives its signal: as long as the longest-waiting session it can have started (a resumed one, 15 min). */
+const NOTE_LIFE_MS = 15 * 60_000
 /** Chats noted at once; past it the oldest note goes. */
 const NOTES_MAX = 64
 
 /**
- * What became of each chat's last `prepare`, in memory only (an object restart loses it, and the first start then says
- * `none`): read once by the chat's first start for its timing record, so the speed bench can say why a spare was or
- * wasn't taken. Codes only.
+ * What became of each chat's last `prepare`, in memory only (an object restart loses it, and the next start then says
+ * `none`): read once by the chat's next start for its timing record, so a turn can say why a spare was or wasn't taken.
+ * Codes only.
  */
 export class PrestartNotes {
   readonly #notes = new Map<string, { code: PrestartNote; at: number }>()
+  /** When each person's last counted signal for each chat came. In memory: a restart costs the person one more signal, no more. */
+  readonly #counted = new Map<string, number>()
+
+  /** Whether this chat's signal from this person counted under `PREPARE_EVERY_MS` ago. */
+  countedLately(memberId: string, chatId: string, now: number): boolean {
+    const at = this.#counted.get(`${memberId} ${chatId}`)
+    return at !== undefined && now - at < PREPARE_EVERY_MS
+  }
+
+  counted(memberId: string, chatId: string, now: number): void {
+    const key = `${memberId} ${chatId}`
+    this.#counted.delete(key)
+    this.#counted.set(key, now)
+    if (this.#counted.size > NOTES_MAX) this.#counted.delete(this.#counted.keys().next().value!)
+  }
 
   /** The signal's outcome, replacing what was noted. */
   set(chatId: string, code: PrestartNote, now: number): void {
@@ -102,7 +119,7 @@ export interface PrestartDeps {
    * (`transcript`: a resumed spare's, which also reads the chat's session).
    */
   mintPrestart: (memberId: string, chatId: string, sessionId: string, transcript: boolean) => Promise<string>
-  /** Where each signal's outcome is noted for the chat's first start. */
+  /** Where each signal's outcome is noted for the chat's next start. */
   notes: PrestartNotes
 }
 
@@ -154,13 +171,11 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
   if (!d.on || send === undefined) return 'off'
   const now = d.now()
   // The rate first, so a flood costs one row read each and nothing else.
-  const last = d.sql.exec<{ at_ms: number }>('SELECT at_ms FROM prestart_people WHERE member_id = ?', memberId).toArray()[0]
-  if (last !== undefined && now - last.at_ms < PREPARE_EVERY_MS) return 'rate_limited'
-  d.sql.exec('INSERT OR REPLACE INTO prestart_people (member_id, at_ms) VALUES (?, ?)', memberId, now)
+  if (d.notes.countedLately(memberId, chatId, now) || !spendSignal(d.sql, memberId, now)) return 'rate_limited'
+  d.notes.counted(memberId, chatId, now)
   d.notes.set(chatId, 'in_flight', now)
-  // Old holds and counts go here (a hold is kept a while past its end for `takeReserved`, see above).
+  // Old holds go here (a hold is kept a while past its end for `takeReserved`, see above).
   d.sql.exec('DELETE FROM prestart_chats WHERE until_ms <= ?', now - PRESTART_HOLD_MS)
-  d.sql.exec('DELETE FROM prestart_people WHERE at_ms < ?', now - PREPARE_EVERY_MS)
   if (d.shut(memberId)) return 'busy'
   // A started chat: its resumed spare, or nothing.
   const resumed = started(d.sql, chatId) ? resumedOf(d.sql, chatId, memberId) : null
