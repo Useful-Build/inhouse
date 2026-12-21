@@ -2,6 +2,7 @@
 // morning check's slot due, wait for it to end (polling with a deadline: no fixed sleeps), read what it left behind from
 // the stored rows, grade it. Everything the outside world does is injected (`RunnerEnv`), so a unit test drives the loop with
 // fakes. `run.mjs` is the command line over the real test build.
+import { storedSkippedTools } from '../../server/today/view.ts'
 import { gapsOfSummary } from '../../server/today/words.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
 import { META, REMOTE_TOOL_META, TOOL_META, hostOf, offToolsOf } from './expected.ts'
@@ -26,6 +27,7 @@ export interface SlotRow {
   state: string
   failure: string | null
   result_text: string | null
+  skipped_tools_json?: string | null
   turn_id: string | null
   claimed_at_ms: number
 }
@@ -143,6 +145,8 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const fixed = parseFixed(slot.result_text)
   if (slot.state !== 'ended') return { ok: false, cause: `slot ${slot.state}`, calls, fixed: null }
   if (slot.failure !== null && slot.failure !== 'incomplete') return { ok: false, cause: slot.failure, calls, fixed }
+  const skipped = storedSkippedTools(slot.skipped_tools_json, slot.claimed_at_ms)
+  const notRead = skipped?.filter(s => s.reason === 'not_read').map(s => s.tool)
   const g = gapsOfSummary(slot.result_text)
   const stored = await reader.items(slot.slot_key)
   const items = stored.map(j => {
@@ -155,6 +159,7 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const found = /^found (\d+) things?\b/.exec(slot.result_text ?? '')?.[1]
   return {
     ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed,
+    ...(notRead?.length ? { notRead } : {}),
     ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
   }
 }

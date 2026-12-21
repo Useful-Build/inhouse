@@ -308,7 +308,9 @@ Today: more tools than the store (product contract)
             any single-tool card on the same records), each tool's source names, every lead kind with its own tool
             and every gap (a Shopify area bare, another tool's `<tool>:<area>`); it reads only the connected tools,
             calls only read tools, joins tools only in its own reasoning (never one tool's text in another's call)
-            and copies no ticket, note or customer text into a card. Today shows up to 15 cards a day, one per kind
+            and copies no ticket, note or customer text into a card. The multi-tool eval fails with
+            `never read <tool>` if a connected tool is enabled but never called, even during an outage.
+            An expected gap excuses only that tool's `not_read` mark. Today shows up to 15 cards a day, one per kind
             (`ITEMS_MAX`): the prompt (v5) reads that number from the constant and asks for the red ones first, then the
             amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
             area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
