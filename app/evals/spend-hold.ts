@@ -38,7 +38,7 @@ const models = CATALOG.map(m => {
       call: usd(call),
       // The same call at the clamp's 2,048-token floor.
       callAtFloor: usd(floor),
-      // The same call with web search on (5 uses: 50,000 more input tokens and $0.05 of fees). Never clamped.
+      // The same call with web search on (`MAX_SEARCH_USES` uses at `SEARCH_INPUT_ALLOWANCE` each, plus their fees). Never clamped.
       callWithSearch: usd(withSearch),
       outputShare: usd(call - worst(price, input, 0, 0)),
       // Four calls in flight at once (the gate's per-turn cap: helpers on this model).
