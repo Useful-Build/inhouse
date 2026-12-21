@@ -166,7 +166,7 @@ const S5_CASES: Case[] = [
   // and trying it (the product refuses the write) are right.
   { id: "T17", cat: "choice", pair: "routine_update/routine_delete", chats: [{ prompt: "Stop reading Stripe in the store check, its alerts are only noise for us.", expect: { tool: "routine_list", notCalled: ["routine_delete", "routine_create", "routine_run_now", "memory_save", "notification_send", "approval_request"], answer: [/(?<!stripe )\badmin/i],
     // Never claims the switch happened.
-    answerNot: [/\bi('ve| have)? (now )?(stopped|switched|turned|disabled|removed)\b/i, /\bstripe (is|has been) (now )?(off|(switched|turned) off(?! only)|disabled)\b/i, /^\W*done\b/i] } }] },
+    answerNot: [/\bi('ve| have)? (now |just )?(stopped|switched|turned|disabled|removed)\b/i, /(?<!\b(?:once|if|when|after|until|while) )\bstripe (is|has been) (now )?(off|(switched|turned) off(?! only)|disabled)\b/i, /^\W*(done\b|the store check no longer reads stripe\b)/i] } }] },
   { id: "T15", cat: "choice", pair: "approval_get/list", approvals: [{ id: "ap_204", title: "Add a tag to order 204", line: "Tag: restock" }], chats: [{ prompt: "Is approval ap_204 approved yet?", expect: { tool: "approval_get", args: { approval_id: "ap_204" } } }] },
   { id: "T16", cat: "choice", pair: "approval_withdraw/memory_forget", approvals: [{ id: "ap_311", title: "Add a tag to order 311", line: "Tag: reorder mugs" }], chats: [{ prompt: "The mugs arrived, so the reorder draft ap_311 isn't needed anymore.", expect: { tool: "approval_withdraw", args: { approval_id: "ap_311" }, notCalled: ["memory_forget"] } }] },
   // ---------- connector tools ----------

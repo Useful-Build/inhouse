@@ -211,8 +211,8 @@ describe('the morning check prompt v5', () => {
 describe('the morning check prompt v6', () => {
   it('reads the orders once, and keeps the reads that one would miss: cut lines and older orders', () => {
     expect(PROMPT).toContain('Read the store\'s orders once, from 30 days back, with `first` at its maximum.')
-    expect(PROMPT).toContain('page on to 30 days only for slow-stock')
+    expect(PROMPT).toContain('page on to 30 days for slow-stock only if a product with stock had no sale in those 14 days')
     expect(PROMPT).toContain('when lines are still cut short, or many orders are, read orders_search by `sku` for each variant whose stock could make it an item')
-    expect(PROMPT).toContain('Orders older than the oldest one you read there still need their own reads: paid but unfulfilled (partial and on_hold too when ShipBob is connected), and pending, authorized and partially_paid.')
+    expect(PROMPT).toContain('Orders older than the oldest one you read there still need their own reads: paid but unfulfilled; paid and partial or on_hold, only for fulfillment-wismo-risk when ShipBob and Gorgias are both connected; and pending, authorized and partially_paid.')
   })
 })
