@@ -13,7 +13,7 @@
 // The approval card redesign (Dec 18): a meta line (logo, tool, kicker, time) over a title that never changes, a hairline
 // that fills while the card goes out, the outcome on its own line, and the answers (CardAnswers.tsx), which fold away once
 // it's done. Its states are data attributes the looks in index.css follow (`data-phase`, `data-out`, `data-struck`).
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../../agent'
 import { useAgentData } from '../../state/store'
@@ -296,6 +296,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // Bumped after each settling read, whether it worked or not, so the next one is always scheduled.
   const [settleReads, setSettleReads] = useState(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  // The answers' fold, to tell whether the keyboard is on one of them when the card is decided elsewhere.
+  const foldRef = useRef<HTMLDivElement>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The answer pressed on this card, with the answers and the card it was pressed on: kept drawn (the pressed one marked)
@@ -347,6 +349,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     if (prev && shown.length > 0 && card.state !== 'waiting' && card.state !== NEEDS_CHECK && !pressing.current) {
       setPressed(p => p ?? { key: '', answers: shown, card: prev })
     }
+    // The keyboard on one of those answers moves to the title now, before this render disables or hides them: a browser
+    // drops focus to the page the moment its button is disabled. A press here already put it on the title.
+    if (prev && shown.length > 0 && card.state !== prev.state && !pressing.current && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
     setRead({ card, at: Date.now() })
     if (fresh) {
       setFailed(null)
@@ -482,12 +487,6 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     if (!foldsNow) return
     const t = setTimeout(() => setPressed(null), FOLD_MS)
     return () => clearTimeout(t)
-  }, [foldsNow])
-  // The folding answers go out of reach (inert) as they start to fold: a card decided elsewhere has the keyboard on one
-  // of them, which would drop to the page, so it moves to the title first. A press here already put it there.
-  const foldRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (foldsNow && foldRef.current?.contains(document.activeElement)) headingRef.current?.focus()
   }, [foldsNow])
 
   if (!card) {
