@@ -573,4 +573,20 @@ describe('the counted worst case as before (failure 5)', () => {
     expect(r.v).toMatchObject({ granted: true, worst: { maxTokens: 29_800, micro: 300_000 } })
     expect(row(h, t, 'c1')).toMatchObject({ state: 'inflight', loose: 0 })
   }))
+  it('the same on a former model id, which a turn from before the move still runs on', () => inAgent(async h => {
+    const former = 'claude-sonnet-5-5'
+    capMode(h, 9_700_000)
+    const t = await liveTurn(h)
+    const parts = partsOf(h)
+    const checkRunToken: typeof parts.checkRunToken = (hash, route) => {
+      const grant = parts.checkRunToken(hash, route)
+      return 'refused' in grant ? grant : { ...grant, model: former }
+    }
+    const worst: ModelCallWorst = { model: former, inputTokens: 1000, maxTokens: 32_000, modifiers: {}, micro: 322_000 }
+    const r = await admitModel({ ...parts, checkRunToken }, {
+      tokenHash: hashOf(h, t), callId: 'c1', model: former, searches: false,
+      call: { kind: 'counted', worst, clamp: { rate: 'input', modifiers: { fast: false, geo: null } } },
+    })
+    expect(r).toMatchObject({ granted: true, worst: { maxTokens: 29_800, micro: 300_000 } })
+  }))
 })

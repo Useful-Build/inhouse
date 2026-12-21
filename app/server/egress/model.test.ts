@@ -196,14 +196,14 @@ describe('the egress.model span (traced)', () => {
 })
 
 describe('a noisy upstream (failure 2)', () => {
-  const noisyHeaders = { 'content-type': 'application/json', 'request-id': 'req_1', 'retry-after': '3', 'anthropic-ratelimit-requests-remaining': '9', 'set-cookie': 'a=b', 'cf-ray': 'ray-internal', 'x-internal-host': '10.1.2.3', server: 'internal' }
+  const noisyHeaders = { 'content-type': 'application/json', 'request-id': 'req_1', 'retry-after': '3', 'anthropic-ratelimit-requests-remaining': '9', 'anthropic-thinking-prefix-mismatch': 'message=1', 'set-cookie': 'a=b', 'cf-ray': 'ray-internal', 'x-internal-host': '10.1.2.3', server: 'internal' }
   it('passes only allowlisted headers and the mapped error shape', async () => {
     const h = await harness()
     h.answer = async () => new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'pod 10.1.2.3 db=prod failed', trace: 'stack...' }, internal: { host: 'x' } }), { status: 500, headers: noisyHeaders })
     const res = await call(h)
     expect(res.status).toBe(500)
     expect([...res.headers].sort()).toEqual([
-      ['anthropic-ratelimit-requests-remaining', '9'], ['content-type', 'application/json'], ['request-id', 'req_1'], ['retry-after', '3'],
+      ['anthropic-ratelimit-requests-remaining', '9'], ['anthropic-thinking-prefix-mismatch', 'message=1'], ['content-type', 'application/json'], ['request-id', 'req_1'], ['retry-after', '3'],
     ])
     expect(await res.json()).toEqual({ type: 'error', error: { type: 'api_error', message: 'The model service failed.' } })
   })

@@ -7,8 +7,8 @@ import { TITLE_SYSTEM } from '../../../shared/chat-title.ts'
 import { TITLE_TEXT_MAX_CHARS } from '../../../shared/protocol/index.ts'
 import type { Fetch } from '../store/adapter.ts'
 
-/** Room for a few words and a little thinking (the side model may think at low effort). */
-export const TITLE_MAX_TOKENS = 256
+/** Room for a few words and the model's thinking, which counts toward the cap even at low effort. */
+export const TITLE_MAX_TOKENS = 1_024
 /** How long the call may take before the chat keeps its first message as its title. */
 export const TITLE_TIMEOUT_MS = 15_000
 /**
@@ -17,7 +17,7 @@ export const TITLE_TIMEOUT_MS = 15_000
  */
 export const TITLE_GRACE_MS = 2_000
 
-/** The call didn't give a title: `code` is the proxy's status, or `empty` for an answer with no text. */
+/** The call didn't give a title: `code` is the proxy's status, `empty` for an answer with no text, or `unfinished` for one that was cut. */
 export class TitleUnanswered extends Error {
   readonly code: string
   constructor(code: string) {
@@ -47,9 +47,10 @@ export async function askTitle(io: { fetch: Fetch; proxyUrl: string }, model: st
     await res.body?.cancel()
     throw new TitleUnanswered(String(res.status))
   }
-  const body = (await res.json()) as { content?: unknown }
+  const body = (await res.json()) as { content?: unknown; stop_reason?: unknown }
   const blocks = Array.isArray(body.content) ? (body.content as { type?: unknown; text?: unknown }[]) : []
   const text = blocks.flatMap((b) => (b?.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('').trim()
   if (text === '') throw new TitleUnanswered('empty')
+  if (body.stop_reason !== 'end_turn') throw new TitleUnanswered('unfinished')
   return text.slice(0, TITLE_TEXT_MAX_CHARS)
 }
