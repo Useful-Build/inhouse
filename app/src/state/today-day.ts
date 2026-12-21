@@ -214,8 +214,9 @@ export function dayCards(ctx: Ctx, now: number, d: Display, back: Readonly<Recor
     if (ids.has(id)) continue
     if (back[id]?.at.ms === row.at.ms) { returned.push(row.item); continue }
     const ask = Object.hasOwn(asked, id) ? asked[id]! : null
-    const mine = ask !== null && row.reason === 'done' && row.by === ask.by
-    handled.push({ ...row, state: mine ? 'asked' : row.reason, chatId: mine ? ask.chatId : null })
+    // Pre-flag records rely on the local task. A later explicit Done supersedes it.
+    const mine = ask !== null && row.reason === 'done' && row.asked !== false && row.by === ask.by && row.by === ctx.data.meta.currentUser.id
+    handled.push({ ...row, state: row.asked || mine ? 'asked' : row.reason, chatId: mine ? ask.chatId : null })
   }
   const all = [...listed, ...returned]
   return {

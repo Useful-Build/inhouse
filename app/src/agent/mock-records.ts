@@ -432,10 +432,10 @@ export class MockAgentRecords extends MockAgentCore {
   fileDownloadUrl = (id: string): string | null => demoFile(id)?.path ?? null
   filePreviewUrl = (id: string): string | null => demoFile(id)?.path ?? null
 
-  setAside(id: string, reason: SetAsideReason | null) {
+  setAside(id: string, reason: SetAsideReason | null, asked = false) {
     problemOf(id)
     const setAside = { ...this.state.setAside }
-    if (reason) setAside[id] = { reason, ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
+    if (reason) setAside[id] = { reason, ...(reason === 'done' ? { asked } : {}), ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
     return this.write({ setAside })
   }
 

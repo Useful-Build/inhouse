@@ -27,7 +27,7 @@ import { checkOffValue, checkReads, fillActivity, morningReadTools, todayCopy } 
 import { setNow } from './display'
 import { ideasInput } from './new-task-ideas'
 import { MORNING_CHECK, storeDisconnected } from './today'
-import { checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
+import { STATE_WORD, checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
 import { checkingTools, leadLine, receiptGroups, salesChange, sceneMeter, stillAsk, stoppedAt } from './today-scene'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -140,7 +140,7 @@ describe("the tools a check couldn't read", () => {
 describe('To do and Handled today', () => {
   const a = problem('p_a'), b = problem('p_b', { band: 'now' })
   const served = (item: Problem, clock: string) => ({ item, aside: { reason: 'done' as const, at: on(clock), by: 'm_Sam', loggedAt: on(clock), rev: 1 } })
-  const ctx = ctxOf({ todayScene: { ...NO_TODAY_SCENE, handled: [served(a, '09:00'), served(b, '10:00')] } })
+  const ctx = ctxOf({ meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, id: 'm_Sam' } }, todayScene: { ...NO_TODAY_SCENE, handled: [served(a, '09:00'), served(b, '10:00')] } })
   const ids = (cards: ReturnType<typeof dayCards>) => [cards.live.map(p => p.id), cards.handled.map(h => h.item.id)]
 
   test('handled cards come newest first', () => {
@@ -149,6 +149,16 @@ describe('To do and Handled today', () => {
   test('a card asked about by this person carries its task; set aside by someone else, it is done (failure 4)', () => {
     const asked = { p_a: { chatId: 'c_1', by: 'm_Sam', atMs: 0 }, p_b: { chatId: 'c_2', by: 'm_Ana', atMs: 0 } }
     expect(dayCards(ctx, NOW, D, {}, asked).handled.map(h => [h.item.id, h.state, h.chatId])).toEqual([['p_b', 'done', null], ['p_a', 'asked', 'c_1']])
+  })
+  test('a teammate sees Asked Inhouse without the private task, even in the same browser', () => {
+    const row = served(a, '09:00')
+    const teammate = ctxOf({ meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, id: 'm_Ana' } }, todayScene: { ...NO_TODAY_SCENE, handled: [{ item: a, aside: { ...row.aside, asked: true } }] } })
+    const saved = { p_a: { chatId: 'c_1', by: 'm_Sam', atMs: 0 } }
+    for (const local of [{}, saved]) {
+      const [card] = dayCards(teammate, NOW, D, {}, local).handled
+      expect(card).toMatchObject({ state: 'asked', chatId: null })
+      expect(STATE_WORD[card!.state]).toBe('Asked Inhouse')
+    }
   })
   test('a card brought back is to do until it is handled again', () => {
     const [row] = dayCards(ctx, NOW, D, {}, {}).handled

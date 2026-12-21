@@ -219,7 +219,7 @@ export function sceneOf(i: SceneInput): SceneName | null {
 // ---------- all handled ----------
 
 /** `by`: the member who set it aside. */
-export interface HandledRow { item: Problem; reason: HandledReason; at: Instant; by: string }
+export interface HandledRow { item: Problem; asked?: boolean | undefined; reason: HandledReason; at: Instant; by: string }
 
 const isTodayReason = (r: string | null | undefined): r is HandledReason => r === 'done' || r === 'snoozed' || r === 'dismissed'
 
@@ -236,13 +236,13 @@ export function handledToday(ctx: Ctx, now: number, d: Display): HandledRow[] {
     seen.add(item.id)
     const mine = local[item.id]
     const reason = mine ? mine.reason : aside.reason
-    if (isTodayReason(reason)) rows.push({ item, reason, at: mine?.at ?? aside.at, by: mine?.by ?? aside.by })
+    if (isTodayReason(reason)) rows.push({ item, reason, asked: (mine ?? aside).asked, at: mine?.at ?? aside.at, by: mine?.by ?? aside.by })
   }
   for (const p of ctx.data.problems) {
     const rec = local[p.id]
     // Only Today's own cards, as todayFindings shows them: never an Approvals draft or a status card.
     if (seen.has(p.id) || hasDraft(p) || statusOf(p) !== null || !rec || !isTodayReason(rec.reason) || daysBefore(rec.at, now, d) !== 0) continue
-    rows.push({ item: p, reason: rec.reason, at: rec.at, by: rec.by })
+    rows.push({ item: p, reason: rec.reason, asked: rec.asked, at: rec.at, by: rec.by })
   }
   return rows
 }
