@@ -2,7 +2,8 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { CONNECTION_NAME, personalSlugOf, slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, catalogEntryFor, personalSlugOf, slugOfName } from '../../../../shared/catalog'
+import { knownNameForEndpoint } from '../../../../shared/known-logo'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -91,6 +92,10 @@ export function nameOfHost(host: string): string {
   const words = label.replace(/[^a-z0-9]+/g, ' ').trim()
   return words === '' ? '' : words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** The name the dialog starts with for an address: a catalog tool's or a known address's own, else one from its host. */
+export const defaultName = (address: string): string =>
+  catalogEntryFor(address)?.name ?? knownNameForEndpoint(address) ?? (nameOfHost(hostOf(address)) || 'Tool')
 
 const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 

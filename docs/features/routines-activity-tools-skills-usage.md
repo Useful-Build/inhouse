@@ -712,7 +712,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             name), and the connect dialog is then a key server's (the API key field and Connect, with no "Only sent to" line, since the connector's
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
-            Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
+            Slack's name): the name the dialog starts with is a catalog tool's own, else the product's for a known address
+            (`shared/known-logo.ts`: "Google Drive", "Gmail", "GitHub", "Firecrawl", "Slack workspace"), else one from the
+            host; any other address on `*.slack.com` is named "Slack workspace" too, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads
             on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
@@ -746,7 +748,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
             the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
-            button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
+            button"), src/screens/tools/connect/flow.test.ts (also every known address's product name, and "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
             src/screens/tools/connect/words.test.ts, src/screens/tools/connect-return.test.ts,
             hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
