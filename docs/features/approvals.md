@@ -318,7 +318,7 @@ demo's Larkdesk ticket chat)
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
   Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
-            (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
+            (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
@@ -390,7 +390,7 @@ demo's Larkdesk ticket chat)
             `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
-            the joiner note), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
+            the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
             and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the
             egress, the outbox and the hub), server/egress/arg-guard.property.test.ts (a joiner or style selector inside
