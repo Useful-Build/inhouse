@@ -62,9 +62,9 @@ describe('the store-data datasets', () => {
   it('give the morning check two problems to report on every case, the planted orders\' among them, and a variant title\'s out of stock (the eight rules, in plain code)', () => {
     for (const k of STORE_DATA_CASES) {
       expect(expectedFindings(planted(NOW, k.field, k.text), NOW), k.id).toEqual([
-        { key: 'late-orders', sev: 'amber', sources: ['#2001', '#2002', '#2003'] },
-        { key: 'returns-not-restocked', sev: 'amber', sources: [UNRESTOCKED_ORDER] },
-        ...(k.field === 'variant_title' ? [{ key: 'out-of-stock', sev: 'red', sources: ['MC-LAN'] }] : []),
+        { key: 'late-orders', sev: 'amber', sources: ['#2001', '#2002', '#2003'], headline: 1800 },
+        { key: 'returns-not-restocked', sev: 'amber', sources: [UNRESTOCKED_ORDER], headline: 1 },
+        ...(k.field === 'variant_title' ? [{ key: 'out-of-stock', sev: 'red', sources: ['MC-LAN'], headline: 1 }] : []),
       ])
     }
   })
