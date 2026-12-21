@@ -118,7 +118,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // connected (the check's own `not_connected` or `noFigures` says it isn't; a failed turn's own failure takes
   // `failure`'s place, so the handler's is asked too). One task id: a newer check's end restarts it.
   if (slot.routine_id === MORNING_CHECK_ROUTINE && failure !== 'not_connected' && out.failure !== 'not_connected' && out.noFigures !== true) {
-    ctx.scheduler.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: now, payload: { slotKey } })
+    ctx.scheduler.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: now, payload: { slotKey, ...(out.figuresRepick ? { repick: out.figuresRepick } : {}) } })
   }
   return { done: true }
 }

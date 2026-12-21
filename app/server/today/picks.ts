@@ -12,7 +12,10 @@ import { HubConnectionSchema } from '../db/tool-connections.ts'
 import type { EndSlot } from '../routines/results.ts'
 import type { BrandConnection } from './coverage.ts'
 
-/** The run's picks, once: a re-delivered end inserts nothing, and a row is never changed after. */
+/**
+ * The run's picks, once: a re-delivered end inserts nothing. A row changes only once after, when the figures task deals
+ * it again with the sales change the day's first figures give (figures-task.ts `repickWithSales`).
+ */
 export const picksInsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date'>, runId: string, leads: readonly MorningCheckLead[], picks: Picks, nowMs: number): D1PreparedStatement =>
   db.prepare('INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (slot_key) DO NOTHING')
     .bind(slot.slot_key, slot.local_date, runId, JSON.stringify(leads), JSON.stringify(picks), nowMs)

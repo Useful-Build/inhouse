@@ -342,7 +342,10 @@ Today: more tools than the store (product contract)
             leave (docs/features/routines-activity-tools-skills-usage.md, "the tools the store check reads"). A stopped run stores the source it was reading and the ones it read
             before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
             it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
-            the Sales figure): none until that date's figures are read, none under a 10% move, the model's dropped.
+            the Sales figure): none under a 10% move, the model's dropped. The day's first check (a weekend's only
+            one) ends before that date's figures are read, so the figures task after it deals that run's picks again,
+            from the same inputs, with the sales change the summary gives (`today_picks` updated once, only while it
+            has none); the run's report, written at its end, doesn't list it.
             While a check runs, `progress` lists the store's four sources, then one per other connected tool. In a
             check's turn, each connection by address gets at most 30 allowed calls within 4 minutes of its first;
             past that the call is refused in fixed words telling the model to move on and name the gap
@@ -357,7 +360,8 @@ Today: more tools than the store (product contract)
             other kind in `more`, fits, a property), server/today/normalise.test.ts (the cut keeps red first for any
             order and any cap, a property; any count of kinds at any text length in any script is each a card or in
             `more` once, the cap holds and the run stays complete, a property), shared/check-report.test.ts (the report
-            counts the kinds past the cap and lists them),
+            counts the kinds past the cap and lists them), server/today/multi-tool.test.ts (the day's first check gets
+            its sales change once the figures task stores the summary, once; none with orders unread),
             the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one and a summary that found all of them, and failing when the server had to cut;

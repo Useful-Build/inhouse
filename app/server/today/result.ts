@@ -1,6 +1,6 @@
 // The store check's shared Today helpers (p4-w3.md section 3). The handler itself is check.ts; the store reads the
 // brand's currency and the item upsert from here.
-import { KIND_KEYS, PROBLEM_KINDS, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
+import { KIND_KEYS, LEADS_MAX, PROBLEM_KINDS, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, ProblemKey, TodayItem } from '../../shared/contract/today.ts'
 import { LEAD_VALUE, SEVERITIES, unitOf } from '../../shared/contract/today-kinds.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
@@ -124,4 +124,15 @@ export async function salesChangeLead(db: D1Database, localDate: string): Promis
   const currency = sales.total.currency
   const fact = `${wholeMoney(sales.total.minor, currency)} in the last 7 days, ${change > 0 ? 'up' : 'down'} from ${wholeMoney(before.minor, currency)} the 7 days before`
   return { kind: 'sales-change', tool: 'shopify', fact, value }
+}
+
+/**
+ * The leads with `sales` as the sales change: the model's own sales-change lead is replaced where it stood, or `sales`
+ * is added last, or none stays when `sales` is null (no figures for the day yet, or no clear move).
+ */
+export function withSalesLead(leads: readonly MorningCheckLead[], sales: MorningCheckLead | null): MorningCheckLead[] {
+  const at = leads.findIndex(l => l.kind === 'sales-change')
+  const rest = leads.filter(l => l.kind !== 'sales-change')
+  if (sales === null) return rest
+  return (at < 0 ? [...rest, sales] : [...rest.slice(0, at), sales, ...rest.slice(at)]).slice(0, LEADS_MAX)
 }
