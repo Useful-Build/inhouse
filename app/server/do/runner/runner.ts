@@ -17,7 +17,7 @@ import {
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
-import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
 import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
 import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
@@ -241,8 +241,9 @@ export class RunnerCore<B> {
   }
 
   /**
-   * A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. Either
-   * way the pool then hears it is up: every time, not only after a start, so one missed report is made good by the next.
+   * A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does, and ask its version if that
+   * was never learned (a start past its deadline, an object restarted during one). Otherwise start it. Either way the pool
+   * then hears it is up: every time, not only after a start, so one missed report is made good by the next.
    */
   #keepUp(): Promise<void> {
     return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
@@ -250,13 +251,15 @@ export class RunnerCore<B> {
       if (this.#d.container.running) {
         markOutcome(span, 'running', false)
         await this.touch()
+        // Shares a start already under way.
+        if (this.#d.state.protocol(this.#d.state.gen()) === undefined) await this.#up()
       } else {
         markOutcome(span, 'starting', false)
         await this.#up()
       }
       const gen = this.#d.state.gen()
       const protocol = this.#d.state.protocol(gen)
-      // Not known while a start is still being asked its version: the admission or the next keep-warm that learns it says.
+      // Null: the container is up but shares no version with this Worker, so nothing can start on it.
       if (this.#d.container.running && protocol != null) await this.#d.up(this.#d.name, gen, protocol)
     })
   }
@@ -292,7 +295,7 @@ export class RunnerCore<B> {
     try {
       res = await this.#port().fetch(`http://runner/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
+        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), [COLD_WHY_HEADER]: '1', ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
         body: JSON.stringify(start),
         signal: this.#timeout(ADMIT_TIMEOUT_MS),
       })

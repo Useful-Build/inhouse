@@ -28,7 +28,8 @@ export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): boo
 export function prepareChatAhead(chatId: string | null, modelSel: string | null, nowMs = Date.now()): boolean {
   if (agent.prepareChat === undefined) return true
   const id = chatId ?? pendingChatId()
-  for (const [said, at] of lastAt) if (nowMs - at >= PREPARE_EVERY_MS) lastAt.delete(said)
+  // `nowMs < at`: the clock stepped back, and waiting for it to catch up could take hours.
+  for (const [said, at] of lastAt) if (nowMs < at || nowMs - at >= PREPARE_EVERY_MS) lastAt.delete(said)
   if (lastAt.has(id)) return true
   // The model the question would be sent with (store.ts `runAsk` picks it the same way); none read yet: nothing to say.
   const mode = activeMode(agent.read(), agent.getSnapshot().settings, modelSel)

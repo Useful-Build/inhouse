@@ -50,20 +50,24 @@ const NOTE_LIFE_MS = 15 * 60_000
 /** Chats noted at once; past it the oldest note goes. */
 const NOTES_MAX = 64
 
+type Note = { code: PrestartNote; at: number }
+/** Under `PREPARE_EVERY_MS` since `at`; a clock that stepped back past `at` counts as after it, never as a wait until it catches up. */
+const recent = (at: number, now: number) => now >= at && now - at < PREPARE_EVERY_MS
+
 /**
  * What became of each chat's last `prepare`, in memory only (an object restart loses it, and the next start then says
  * `none`): read once by the chat's next start for its timing record, so a turn can say why a spare was or wasn't taken.
  * Codes only.
  */
 export class PrestartNotes {
-  readonly #notes = new Map<string, { code: PrestartNote; at: number }>()
+  readonly #notes = new Map<string, Note>()
   /** When each person's last counted signal for each chat came. In memory: a restart costs the person one more signal, no more. */
   readonly #counted = new Map<string, number>()
 
   /** Whether this chat's signal from this person counted under `PREPARE_EVERY_MS` ago. */
   countedLately(memberId: string, chatId: string, now: number): boolean {
     const at = this.#counted.get(`${memberId} ${chatId}`)
-    return at !== undefined && now - at < PREPARE_EVERY_MS
+    return at !== undefined && recent(at, now)
   }
 
   counted(memberId: string, chatId: string, now: number): void {
@@ -73,16 +77,22 @@ export class PrestartNotes {
     if (this.#counted.size > NOTES_MAX) this.#counted.delete(this.#counted.keys().next().value!)
   }
 
-  /** The signal's outcome, replacing what was noted. */
-  set(chatId: string, code: PrestartNote, now: number): void {
+  /**
+   * The signal's outcome, replacing what was noted. The note is the caller's to move on (`in_flight` to its outcome): once
+   * a start has read it or a later signal replaced it, it is no longer here, so moving it on says nothing.
+   */
+  set(chatId: string, code: PrestartNote, now: number): Note {
+    const note = { code, at: now }
     this.#notes.delete(chatId)
-    this.#notes.set(chatId, { code, at: now })
+    this.#notes.set(chatId, note)
     if (this.#notes.size > NOTES_MAX) this.#notes.delete(this.#notes.keys().next().value!)
+    return note
   }
 
-  /** A dropped signal, which says nothing about a chat that has a note already. */
-  setIfAbsent(chatId: string, code: PrestartNote, now: number): void {
-    if (!this.#notes.has(chatId)) this.set(chatId, code, now)
+  /** A dropped signal: it hides no note from the last `PREPARE_EVERY_MS`, whose signal is why it was dropped. */
+  dropped(chatId: string, code: PrestartNote, now: number): void {
+    const n = this.#notes.get(chatId)
+    if (n === undefined || !recent(n.at, now)) this.set(chatId, code, now)
   }
 
   /** The chat's note, taken out: `none` when no signal for it reached the object (or its note is old). */
@@ -125,13 +135,14 @@ export interface PrestartDeps {
 
 /** One `prepare` signal. Never throws: every outcome is logged (`session_prestart`) and returned. */
 export async function prepareChat(d: PrestartDeps, memberId: string, chatId: string, pickerId: string): Promise<PrestartOutcome> {
-  const outcome = await prepare(d, memberId, chatId, pickerId).catch((err: unknown) => {
+  let mine: Note | undefined
+  const outcome = await prepare(d, memberId, chatId, pickerId, note => (mine = note)).catch((err: unknown) => {
     console.error({ event: 'session_prestart_failed', error: safeError(err) })
     return 'failed' as const
   })
   console.log({ event: 'session_prestart', outcome })
-  // A dropped signal never replaces what an earlier one of the same chat left.
-  if (outcome === 'rate_limited') d.notes.setIfAbsent(chatId, outcome, d.now())
+  if (mine !== undefined) Object.assign(mine, { code: outcome, at: d.now() })
+  else if (outcome === 'rate_limited') d.notes.dropped(chatId, outcome, d.now())
   else d.notes.set(chatId, outcome, d.now())
   return outcome
 }
@@ -166,14 +177,14 @@ const sameResumed = (a: Resumed | null, b: Resumed): boolean => a !== null && a.
 const outcomeOf = (answer: Awaited<ReturnType<NonNullable<RunnerPoolPort['prestart']>>>): PrestartOutcome =>
   'started' in answer ? 'started' : 'skipped' in answer ? answer.skipped : answer.refused
 
-async function prepare(d: PrestartDeps, memberId: string, chatId: string, pickerId: string): Promise<PrestartOutcome> {
+async function prepare(d: PrestartDeps, memberId: string, chatId: string, pickerId: string, counted: (note: Note) => void): Promise<PrestartOutcome> {
   const send = d.pool.prestart?.bind(d.pool)
   if (!d.on || send === undefined) return 'off'
   const now = d.now()
   // The rate first, so a flood costs one row read each and nothing else.
   if (d.notes.countedLately(memberId, chatId, now) || !spendSignal(d.sql, memberId, now)) return 'rate_limited'
   d.notes.counted(memberId, chatId, now)
-  d.notes.set(chatId, 'in_flight', now)
+  counted(d.notes.set(chatId, 'in_flight', now))
   // Old holds go here (a hold is kept a while past its end for `takeReserved`, see above).
   d.sql.exec('DELETE FROM prestart_chats WHERE until_ms <= ?', now - PRESTART_HOLD_MS)
   if (d.shut(memberId)) return 'busy'

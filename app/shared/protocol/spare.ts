@@ -50,6 +50,13 @@ export const SPARE_PER_PERSON = 3
 export const PERSON_HEADER = 'x-inhouse-person'
 
 /**
+ * The header a `POST /runs` asks for the run's `cold_why` with (`RunTiming`). The root sends that field only on a run that
+ * carried it: a Worker that predates the field refuses an end event that has it, and one released back over a container
+ * already up would otherwise get it. A root that predates the header ignores it.
+ */
+export const COLD_WHY_HEADER = 'x-inhouse-cold-why'
+
+/**
  * The root's answer to `POST /spares`: 202 once it took the spare to set up (a failure from there is only logged), or 409
  * and why not. The Worker only logs it and never asks again for the same signal.
  */

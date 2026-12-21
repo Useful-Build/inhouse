@@ -121,6 +121,9 @@ describe("a new chat's page asks for its session ahead", () => {
     for (const id of ['c-b', 'c-c', 'c-d']) expect(await prepare(h, id)).toBe('started')
     h.clock.now += PREPARE_EVERY_MS
     expect(await prepare(h, 'c-a')).toBe('started')
+    // A clock that steps back an hour doesn't hold the chat, or the person, until it catches up.
+    h.clock.now -= HOUR
+    expect(await prepare(h, 'c-a')).toBe('started')
   }))
 
   it.each([
@@ -237,6 +240,38 @@ describe("a chat's first turn says what became of its prepare", () => {
     expect(await prepare(h, 'c-rec')).toBe('started')
     expect(await prepare(h, 'c-rec')).toBe('rate_limited')
     expect(await firstTurn(h, 'c-rec', 'key-rec002')).toBe('started')
+  }))
+
+  it('a signal dropped later than 30 s after the noted one replaces its word, and so does one after the clock stepped back', () => inAgent(async h => {
+    for (const [i, step] of [PREPARE_EVERY_MS, -HOUR].entries()) {
+      const id = `c-stale-${i}`
+      h.sql.exec('DELETE FROM prestart_people')
+      expect(await prepare(h, id)).toBe('started')
+      h.clock.now += step
+      // The person's own are spent on other tasks.
+      for (let n = 0; n < PREPARE_BURST; n++) await prepare(h, `c-spend-${i}-${n}`)
+      expect(await prepare(h, id)).toBe('rate_limited')
+      expect(await firstTurn(h, id, `key-stale-00${i}`)).toBe('rate_limited')
+    }
+  }))
+
+  it("a signal still at the runner when the task's turn starts is that turn's word alone: its outcome is not left for the next turn", () => inAgent(async h => {
+    const send = h.pool.prestart!.bind(h.pool)
+    let release!: () => void
+    const gate = new Promise<void>(r => (release = r))
+    h.pool.prestart = async (...a) => { await gate; return send(...a) }
+    const { ws } = h.connect(person(MEMBER), '2')
+    await h.say(ws!, { type: 'prepare', chatId: 'c-slow', model: 'sonnet' })
+    await settle()
+    const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
+    const first = ok(await h.submit('c-slow', 'key-slow00001'))
+    await settle()
+    release()
+    expect(await h.prepared.at(-1)).toBe('started')
+    h.push(first.turnId, ev.started(), ev.checkpoint(1, 'u1', 0), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: 1, lastUuid: 'u1', lastUuidIndex: 0 }))
+    await settle()
+    expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('in_flight')
+    expect(await firstTurn(h, 'c-slow', 'key-slow00002')).toBe('none')
   }))
 
   it('a signal that comes after the send was admitted is refused, and the first turn says so', () => inAgent(async h => {

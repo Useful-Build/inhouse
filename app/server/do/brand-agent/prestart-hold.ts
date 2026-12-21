@@ -17,11 +17,11 @@ export function createPrestartTables(sql: SqlStorage) {
 
 /**
  * Spends one of the person's signals; false when none is left. `at_ms` is the time their spent signals reach to at one
- * per `PREPARE_EVERY_MS`: never further back than the burst, never past now. No row: the whole burst.
+ * per `PREPARE_EVERY_MS`: never further back than the burst, never past now (a row past it: the clock stepped back). No row: the whole burst.
  */
 export function spendSignal(sql: SqlStorage, memberId: string, nowMs: number): boolean {
-  // Rows this old are a whole burst again.
-  sql.exec('DELETE FROM prestart_people WHERE at_ms <= ?', nowMs - PREPARE_BURST * PREPARE_EVERY_MS)
+  // Rows this old are a whole burst again, and so is one from a clock that has since stepped back: waiting for it to catch up could take hours.
+  sql.exec('DELETE FROM prestart_people WHERE at_ms <= ? OR at_ms > ?', nowMs - PREPARE_BURST * PREPARE_EVERY_MS, nowMs)
   const from = sql.exec<{ at_ms: number }>('SELECT at_ms FROM prestart_people WHERE member_id = ?', memberId).toArray()[0]?.at_ms ?? nowMs - PREPARE_BURST * PREPARE_EVERY_MS
   if (from + PREPARE_EVERY_MS > nowMs) return false
   sql.exec('INSERT OR REPLACE INTO prestart_people (member_id, at_ms) VALUES (?, ?)', memberId, from + PREPARE_EVERY_MS)

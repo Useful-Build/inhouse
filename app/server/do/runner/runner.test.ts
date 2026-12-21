@@ -22,7 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
-import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -198,6 +198,13 @@ describe('protocol versions (literal wire fixtures)', () => {
     const post = c.requests.find(r => r.path === '/runs')!
     expect(new Headers(post.init!.headers).get(PERSON_HEADER)).toBe('m_person')
     expect(String(post.init!.body)).not.toContain('m_person')
+  }))
+
+  it('an admission asks why the run started cold in a header, whatever the version', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state, [10, 9]).core.admit(RS)
+    expect(new Headers(c.requests.find(r => r.path === '/runs')!.init!.headers).get(COLD_WHY_HEADER)).toBe('1')
   }))
 
   it('a v10 Worker against the previous runner image ([9, 8]) runs on 9', t(async state => {
@@ -1043,18 +1050,50 @@ describe('kept warm', () => {
     expect(m.upReports).toHaveLength(3)
   }))
 
-  it('says nothing of a container still starting or one that shares no version', t(async state => {
+  it('says nothing of a container that shares no version, and never asks it again', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([3, 2])
     const m = make(c, state)
     await m.core.keepWarm('always')
+    const asked = c.requests.length
     await m.core.keepWarm('always')
     expect(c.starts).toHaveLength(1)
+    expect(c.requests).toHaveLength(asked)
     expect(m.upReports).toEqual([])
-    // An object restarted while its container boots: running, and its version not asked yet.
+  }))
+
+  it('a container left running with its version never learned is asked by the next alarm, and the pool is told; a failed ask is logged and tried again', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state).core.keepWarm('always')
+    // A boot past its deadline, or an object restarted during one: running, nothing stored.
     state.setProtocol(1, undefined)
-    await m.core.keepWarm('always')
+    const m = make(c, state)
+    c.route = () => { m.aborts[0]!.abort(); throw new Error('no answer yet') }
+    await m.core.alarm('always')
+    expect(m.logs.map(l => l.event)).toEqual(['keep_warm_failed'])
     expect(m.upReports).toEqual([])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 1, 10]])
+    expect(c.starts).toHaveLength(1)
+  }))
+
+  it('an alarm during a start shares it: the version is asked once, and both tell the pool', t(async state => {
+    const c = new FakeContainer()
+    let answer!: () => void
+    const ready = new Promise<void>(r => (answer = r))
+    const up = fakeRunner([10, 9])
+    c.route = async (path, init) => { await ready; return up(path, init) }
+    const m = make(c, state)
+    const both = [m.core.keepWarm('always'), settle().then(() => m.core.alarm('always'))]
+    await settle()
+    await settle()
+    answer()
+    await Promise.all(both)
+    expect(c.starts).toHaveLength(1)
+    expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(1)
+    expect(m.upReports).toEqual([['runner-0', 1, 10], ['runner-0', 1, 10]])
   }))
 
   it('a drain on: the alarm starts nothing and re-arms nothing in the container, but the loop goes on', t(async state => {

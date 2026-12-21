@@ -88,6 +88,8 @@ export type KeptTable = {
   take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy | null, differs?: string) => void): KeptProcess | SpareProcess | null
   /** Why the chat's last process here ended (the log line's `why`), said once; undefined when none did since its last run. */
   takeEnded(chatId: string): string | undefined
+  /** A run of the chat ended with its process not kept: what `takeEnded` says unless one started for it since ended. */
+  notKept(chatId: string): void
   /** Resolves once the chat's kept process, if one is being ended, has exited and its user is released. */
   settled(chatId: string): Promise<void>
   /** Ends one waiting process by the rule above (the session pool needs a user); false when none may go. */
@@ -147,6 +149,11 @@ export function createKeptTable(deps: {
   const ending = new Map<string, Promise<void>>()
   /** Each chat's last ended process's `why`, until its next run asks (the oldest go past `ENDED_MAX`). */
   const ended = new Map<string, string>()
+  const noteEnded = (chatId: string, why: string) => {
+    ended.delete(chatId)
+    ended.set(chatId, why)
+    if (ended.size > ENDED_MAX) ended.delete(ended.keys().next().value!)
+  }
   const spares = () => [...table.values()].filter((e) => e.kind === 'spare')
   const newChats = (e: Entry) => e.kind === 'spare' && e.spare.expect === undefined
   const waiting = (e: Entry) => !newChats(e)
@@ -175,9 +182,7 @@ export function createKeptTable(deps: {
     table.delete(chatId)
     deps.timers.clearTimeout(k.timer)
     deps.log({ type: k.kind === 'spare' ? 'spare_session_ended' : 'kept_session_ended', runId: k.runId, why })
-    ended.delete(chatId)
-    ended.set(chatId, why)
-    if (ended.size > ENDED_MAX) ended.delete(ended.keys().next().value!)
+    noteEnded(chatId, why)
     k.handle.kill()
     const done = k.handle.exited
       .then(() => deps.release(chatId, k.user, k.runId))
@@ -326,6 +331,7 @@ export function createKeptTable(deps: {
       ended.delete(chatId)
       return why
     },
+    notKept: (chatId) => noteEnded(chatId, 'not_kept'),
     settled: (chatId) => ending.get(chatId) ?? Promise.resolve(),
     async dropOldest() {
       const chatId = givingAny([])

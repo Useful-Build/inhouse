@@ -25,7 +25,6 @@ import { describe, expect } from 'vitest'
 import { z } from 'zod'
 import {
   ACCEPTED_VERSIONS,
-  COLD_WHY_VERSION,
   OUTPUT_SCHEMA_MAX_BYTES,
   STRUCTURED_MAX_DEPTH,
   STRUCTURED_OUTPUT_MAX_BYTES,
@@ -305,10 +304,9 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v12 accepts itself, v11 and v10 (v9 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(12)
-    expect(ACCEPTED_VERSIONS).toEqual([12, 11, 10])
-    expect(acceptsVersion('12')).toBe(true)
+  it('v11 accepts itself and v10 (current and previous; v9 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(11)
+    expect(ACCEPTED_VERSIONS).toEqual([11, 10])
     expect(acceptsVersion('11')).toBe(true)
     expect(acceptsVersion('10')).toBe(true)
     expect(acceptsVersion('9')).toBe(false)
@@ -427,24 +425,25 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
   })
 
-  // v10 is the speed milestone's bump; v11 and v12 bumped past it, so every accepted version speaks it (the v9 strips stay, for a
+  // v10 is the speed milestone's bump; v11 bumped past it, so both accepted versions speak it (the v9 strips stay, for a
   // peer no accepted version is any more).
-  it('the speed gate: v10, the oldest accepted version, so every one speaks it', () => {
+  it('the speed gate: v10, the previous version; both accepted versions speak it', () => {
     expect(SPEED_VERSION).toBe(10)
     expect(PROTOCOL_VERSION).toBeGreaterThan(SPEED_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
   })
 
-  // v11 is the tool lists' stamp; the oldest accepted version is below it, so a v10 runner is never sent a
+  // v11 is the tool lists' stamp, the current version; the one before it is below it, so a v10 runner is never sent a
   // start's `toolStamp` (the Worker drops it) and refuses one that carries it.
-  it('the tool stamp gate: v11, a version v10 is still accepted beside', () => {
+  it('the tool stamp gate: v11, the current version; the previous one is below it', () => {
     expect(TOOL_STAMP_VERSION).toBe(11)
+    expect(PROTOCOL_VERSION).toBe(TOOL_STAMP_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TOOL_STAMP_VERSION)
   })
 
-  // noFiles comes with the stamp's bump, so a v10 runner is never sent it.
-  it("the noFiles gate: the stamp's version", () => {
-    expect(NO_FILES_VERSION).toBe(TOOL_STAMP_VERSION)
+  // noFiles comes with the stamp's bump: the current version, so a runner one version back is never sent it.
+  it("the noFiles gate: the stamp's version, the current one", () => {
+    expect(NO_FILES_VERSION).toBe(PROTOCOL_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(NO_FILES_VERSION)
   })
 
@@ -1035,21 +1034,14 @@ describe('the timing record on the wire (v10)', () => {
   })
 
   it.prop([fc.integer({ min: 0, max: 40 }), fc.boolean()])('a terminal event keeps its timing exactly for a peer at v10 or above; otherwise it is the same event without it', (version, failed) => {
-    const event: Record<string, unknown> & { timing?: RunTiming } = failed ? { type: 'failed', reason: 'sdk_error', message: 'x', timing } : { ...finished, timing }
+    const event: Record<string, unknown> & { timing?: unknown } = failed ? { type: 'failed', reason: 'sdk_error', message: 'x', timing } : { ...finished, timing }
     const { timing: _, ...without } = event
     expect(terminalForPeer(event, version)).toEqual(version >= SPEED_VERSION ? event : without)
     expect(terminalForPeer(without, version)).toEqual(without)
   })
 
-  it('the cold_why gate: v12, the current version; an older Worker gets the same event without it', () => {
-    expect(COLD_WHY_VERSION).toBe(PROTOCOL_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(COLD_WHY_VERSION)
-    const event = { ...finished, timing: { ...timing, cold_why: 'displaced' } }
-    expect(RunEventBody.safeParse(event).success).toBe(true)
-    expect(terminalForPeer(event, COLD_WHY_VERSION)).toEqual(event)
-    for (const older of [COLD_WHY_VERSION - 1, SPEED_VERSION]) expect(terminalForPeer(event, older)).toEqual({ ...finished, timing })
-    expect(terminalForPeer(event, SPEED_VERSION - 1)).toEqual(finished)
-    // A code only: no words, ids or numbers.
+  it('cold_why is a code only: no words, ids or numbers', () => {
+    expect(RunTiming.safeParse({ ...timing, cold_why: 'another_launch' }).success).toBe(true)
     for (const bad of ['', 'another launch', 'chat-1', 'Displaced', 'a'.repeat(41), 1]) expect(RunTiming.safeParse({ ...timing, cold_why: bad }).success, String(bad)).toBe(false)
   })
 

@@ -147,8 +147,9 @@ Whether a session was ready for a turn, and why not, is in the record of every t
 `cold` (neither; absent when the run never got as far as a process). On a cold one `container.cold_why` is the runner's
 reason: how the chat's last waiting process there ended, in the words of its `kept_session_ended` or `spare_session_ended`
 line with `_` for spaces (`idle`, `unused`, `displaced`, `memory`, `full`, `pool`, `another_launch`, `dead`, `tools_removed`...),
-`setup_failed`, or `none` (that container held none for the chat since it started, or since the chat's last turn there).
-A runner sends it to a Worker at protocol v12 (`COLD_WHY_VERSION`); one below it says nothing.
+`not_kept` (the chat's last turn there ended with its session not kept: stopped, failed, or past what a kept one may
+carry), `setup_failed`, or `none` (that container knows of none for the chat: a new task, or the container restarted).
+The Worker asks for it on each run (`COLD_WHY_HEADER`); a run whose Worker didn't ask says nothing.
 
 The top-level `prestart` (only with `SESSION_PRESTART` on) says what became of the chat's last signal since its last turn
 (for up to 15 minutes) at the Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished), or the outcome

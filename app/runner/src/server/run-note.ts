@@ -1,12 +1,14 @@
 // What a run says of its own start for the timing record (`RunTiming`): why no waiting process served it, which launch
 // fields differed when its chat's spare or kept process was refused for another launch, and, on the container's first
 // run, how the container came up. Held beside the run, not in it.
+import type { IncomingMessage } from 'node:http'
 import type { BootMarks, KeptFreshWhy, RunBoot, SpareWhy } from '../../../shared/protocol/index.ts'
+import { COLD_WHY_HEADER } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
 import type { KeptProcess, KeptTable, SpareProcess } from './kept.ts'
 
-/** `coldWhy` and `toolsRemoved`: `RunTiming`'s `cold_why` and `tools_removed`. */
-export type RunNote = { spareWhy?: SpareWhy; coldWhy?: string; toolsRemoved?: KeptFreshWhy; launchDiffers?: string; boot?: RunBoot }
+/** `coldWhy` and `toolsRemoved`: `RunTiming`'s `cold_why` (sent only when `coldAsked`: `COLD_WHY_HEADER`) and `tools_removed`. */
+export type RunNote = { spareWhy?: SpareWhy; coldWhy?: string; coldAsked?: boolean; toolsRemoved?: KeptFreshWhy; launchDiffers?: string; boot?: RunBoot }
 
 /** The kept table's word for an end, as `cold_why` takes it: always a code its strict schema knows, or the Worker would refuse the run's end. */
 export const coldCode = (why: string) => why.replace(/[^a-z]+/g, '_').slice(0, 40)
@@ -14,6 +16,8 @@ export const coldCode = (why: string) => why.replace(/[^a-z]+/g, '_').slice(0, 4
 export type RunNotes = {
   /** The run's note (made on first ask). */
   of(run: object): RunNote
+  /** Notes whether the run's `POST /runs` asked for its `cold_why`. */
+  asked(run: object, req: IncomingMessage): void
   /**
    * `kept.take` for this run's start, writing into its note why a spare that was there wasn't taken (and the launch fields
    * that differed, for a spare or a kept process refused for another launch), or, for a chat's
@@ -45,6 +49,7 @@ export function createRunNotes(deps: {
   }
   return {
     of,
+    asked: (run, req) => void (of(run).coldAsked = req.headers[COLD_WHY_HEADER] !== undefined),
     take(kept, run, config, protocol, keep, accept) {
       const note = of(run)
       const taken = kept.take(config, protocol, keep, accept, (why, differs) => {

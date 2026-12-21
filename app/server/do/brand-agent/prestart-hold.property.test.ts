@@ -4,7 +4,8 @@
 // - a signal refused spends one, or keeps the next from coming back;
 // - one person's signals spend another's;
 // - a row left by the count before this one (the last signal's time) refuses for longer than its 30 s;
-// - the rows of people who went away stay.
+// - the rows of people who went away stay;
+// - a clock that steps back refuses until it catches up.
 // The truth is a bucket the test keeps itself: whole at 4 signals, one back per 30 s, never read from the module.
 import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
@@ -62,6 +63,14 @@ describe("a person's signals", () => {
     sql.exec("INSERT INTO prestart_people (member_id, at_ms) VALUES ('m_old', ?)", T0)
     expect(spendSignal(sql, 'm_old', T0 + EVERY - 1)).toBe(false)
     expect(spendSignal(sql, 'm_old', T0 + EVERY)).toBe(true)
+  }))
+
+  it('a clock that steps back gives the whole burst, counted from there', () => inObject(async sql => {
+    fresh(sql)
+    for (let i = 0; i < BURST; i++) spendSignal(sql, 'm_back', T0)
+    const then = T0 - 60 * 60_000
+    expect(Array.from({ length: BURST + 1 }, () => spendSignal(sql, 'm_back', then))).toEqual([true, true, true, true, false])
+    expect(spendSignal(sql, 'm_back', then + EVERY)).toBe(true)
   }))
 
   it('a person whose signals are all back leaves no row behind', () => inObject(async sql => {

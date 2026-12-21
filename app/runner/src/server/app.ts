@@ -374,6 +374,7 @@ export function createRoot(deps: RootDeps): Root {
     }
     runs.set(config.runId, live)
     chats.set(config.chatId, personOf(req))
+    notes.asked(live, req)
     // stopAll waits for this run from here: its admission, then its lifecycle.
     let settle!: () => void
     const settled = new Promise<void>((r) => (settle = r))
@@ -433,9 +434,8 @@ export function createRoot(deps: RootDeps): Root {
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
-    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from
-    // `SPEED_VERSION` only: its own switch, which a deploy can turn off while this container still has the runner's on):
-    // the last entries go after the session's end.
+    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from `SPEED_VERSION` only:
+    // its own switch, which a deploy can turn off while this container still has the runner's on): the last entries go after the session's end.
     if (deps.auditBackground === true && config.auditLate === true) {
       live.auditSender = createAuditSender((entry, expiresAt, n) => recordAudit(live, entry, expiresAt, n), {
         wait: (ms) => new Promise((resolve) => timers.setTimeout(resolve, ms)),
@@ -517,6 +517,7 @@ export function createRoot(deps: RootDeps): Root {
       // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
       await live.auditSender?.flush()
       live.token = null
+      kept.notKept(config.chatId)
       await abandon(live)
       await release(live, user)
     }

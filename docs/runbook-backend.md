@@ -427,7 +427,8 @@ never by this repo's `deploy.yml`, which ships the demo site alone. No workflow 
 repo, note the current Worker and hub version ids, then run `wrangler rollback <version-id>` on the product Worker (and
 on the hub only when the bad release changed it). A rollback doesn't undo a migration. If the bad release added one, check the
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
-If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
+If it wasn't, restore instead. A turn already running when the Worker rolls back to one from before `cold_why`
+([runbook-tracing.md](runbook-tracing.md)) can fail at its end, since its start asked for that field; turns sent after it don't. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
 
 **The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name

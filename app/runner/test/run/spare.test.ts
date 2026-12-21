@@ -22,8 +22,8 @@
 // - a first run that took no spare doesn't say why (none held, a failed setup, another launch and which fields), or one that
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
-import { COLD_WHY_VERSION, PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
-import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
@@ -45,6 +45,9 @@ function launchOf(start: RunStart) {
   const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, ...launch } = start
   return launch
 }
+
+/** `POST /runs` from a Worker that asks why the run started cold. */
+const postAsking = (root: TestRoot, start: RunStart, headers: Record<string, string> = {}) => postRun(root, start, PROTOCOL_VERSION, { ...headers, [COLD_WHY_HEADER]: '1' })
 
 async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string, person?: string) {
   const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) }
@@ -126,11 +129,11 @@ describe('a spare session process', () => {
 
   it("a first message with no spare held says none; the one that takes its spare says no why; only the container's first run says how it came up", async () => {
     const root = await spareRoot()
-    const first = timingOf(await postRun(root, runStart({ prompt: 'one' })))
+    const first = timingOf(await postAsking(root, runStart({ prompt: 'one' })))
     expect(first).toMatchObject({ spare_why: 'none', cold_why: 'none', boot: { up_ms: expect.any(Number) } })
     expect(first?.spare).toBeUndefined()
     const start = await spare(root)
-    const took = timingOf(await postRun(root, start))
+    const took = timingOf(await postAsking(root, start))
     expect(took?.spare).toBe(true)
     expect(took?.spare_why).toBeUndefined()
     expect(took?.cold_why).toBeUndefined()
@@ -149,10 +152,10 @@ describe('a spare session process', () => {
     const failed = runStart({ prompt: 'one', chatId: 'c-failed-setup' })
     expect(await postSpare(root, launchOf(failed))).toEqual({ status: 202, body: { started: true } })
     await waitFor(() => root.logs.some((l) => l.type === 'spare_failed'), 'the spare setup to fail')
-    expect(timingOf(await postRun(root, failed))).toMatchObject({ spare_why: 'setup_failed', cold_why: 'setup_failed' })
+    expect(timingOf(await postAsking(root, failed))).toMatchObject({ spare_why: 'setup_failed', cold_why: 'setup_failed' })
     // Started without `keepSession`, the first message says it would keep: the process wasn't started for that.
     const other = await spare(root, { chatId: 'c-other-keep' })
-    expect(timingOf(await postRun(root, { ...other, keepSession: true }))).toMatchObject({ spare_why: 'another_keep', cold_why: 'another_keep' })
+    expect(timingOf(await postAsking(root, { ...other, keepSession: true }))).toMatchObject({ spare_why: 'another_keep', cold_why: 'another_keep' })
   })
 
   it('asked for again on its launch, the unused spare answers started and lives on; on another launch the chat is busy', async () => {
@@ -258,23 +261,35 @@ describe('a spare session process', () => {
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([])
   })
 
-  it('a returning message says why no process waited for it, once, and says nothing when one did; a Worker below v12 is not told', async () => {
+  it('a returning message says why no process waited for it, once, and says nothing when one did; a Worker that does not ask is never told', async () => {
     const root = await spareRoot({ sessionKeep: true })
     let start = runStart({ prompt: 'one', keepSession: true })
     await postRun(root, start)
-    const next = async (over: Partial<RunStart> = {}, protocol = PROTOCOL_VERSION) => {
+    const next = async (over: Partial<RunStart> = {}, ask = true) => {
       const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
       start = { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two', ...over }
-      return timingOf(await postRun(root, start, protocol))
+      return timingOf(await (ask ? postAsking : postRun)(root, start))
     }
     // Its kept process took it.
     expect(await next()).not.toHaveProperty('cold_why')
     expect(await next({ model: 'claude-other' })).toMatchObject({ cold_why: 'another_launch', launch_differs: 'model' })
     // Kept again since: the reason above isn't said twice.
     expect(await next()).not.toHaveProperty('cold_why')
-    const older = await next({ model: 'claude-third' }, COLD_WHY_VERSION - 1)
-    expect(older?.marks).toHaveProperty('skills_write')
-    expect(older).not.toHaveProperty('cold_why')
+    const unasked = await next({ model: 'claude-third' }, false)
+    expect(unasked).toMatchObject({ launch_differs: 'model', marks: { skills_write: expect.any(Number) } })
+    expect(unasked).not.toHaveProperty('cold_why')
+  })
+
+  it("a returning message whose last session wasn't kept says that; in a container that never ran the task it says none", async () => {
+    const [root, restarted] = [await spareRoot({ sessionKeep: true }), await spareRoot({ sessionKeep: true })]
+    const start = runStart({ prompt: 'one' })
+    await postRun(root, start)
+    const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const back = () => ({ ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' })
+    expect(timingOf(await postAsking(root, back()))?.cold_why).toBe('not_kept')
+    // Another run of it that wasn't kept says so again.
+    expect(timingOf(await postAsking(root, back()))?.cold_why).toBe('not_kept')
+    expect(timingOf(await postAsking(restarted, runStart({ prompt: 'one' })))?.cold_why).toBe('none')
   })
 
   it("in a full table a new task's spare takes a waiting task's place, from the person who holds the most; that task's next message then runs on a fresh process", async () => {
@@ -296,7 +311,7 @@ describe('a spare session process', () => {
 
     const next = (start: RunStart, person: string) => {
       const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
-      return postRun(root, { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' }, PROTOCOL_VERSION, { [PERSON_HEADER]: person })
+      return postAsking(root, { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' }, { [PERSON_HEADER]: person })
     }
     const before = spawned
     const back = await next(two, 'm_two')

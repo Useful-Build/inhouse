@@ -12,14 +12,14 @@ import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
-import { COLD_WHY_VERSION, RunTiming } from './timing.ts'
+import { RunTiming } from './timing.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
-export { BootMarks, COLD_WHY_VERSION, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
+export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 
-export const PROTOCOL_VERSION = 12
+export const PROTOCOL_VERSION = 11
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -33,10 +33,9 @@ export const PROTOCOL_VERSION = 12
  * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
  * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
  * reads v9 and v10, and v8 is no longer spoken. v11 adds `RunStart.toolStamp`, optional, which a Worker sends only to a
- * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken. v12 adds `timing.cold_why` on the terminal
- * events, only toward a Worker at v12. One schema reads v10 to v12, so v10 stays spoken until a bump that would change that.
+ * runner at v11, so one schema reads v10 and v11, and v9 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 11, 10]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 10]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -114,7 +113,8 @@ export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
  * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
  * helper keys below `HELPERS_VERSION`, without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`, with its skills cut
  * to the v5 caps below `SKILL_CAPS_VERSION`, without `webFetchTyped` below `TYPED_LINKS_VERSION`, and without `titleFrom`
- * below `TITLES_VERSION`. `dropped` names what was left out (for the log).
+ * below `TITLES_VERSION`. `dropped` names
+ * what was left out (for the log).
  */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
   const out: Record<string, unknown> = { ...start }
@@ -554,11 +554,11 @@ const CheckpointState = z.strictObject({ mainEntries: z.int().nonnegative(), las
  */
 export const SdkEventUncapped = z.strictObject({ type: z.literal('sdk'), message: z.record(z.string(), z.unknown()), truncated: z.boolean() })
 
-/** A terminal event as a Worker speaking `version` may get it: without `timing` below `SPEED_VERSION`, without its `cold_why` below `COLD_WHY_VERSION`. */
-export function terminalForPeer<T extends { timing?: RunTiming | undefined }>(event: T, version: number): T {
-  if (version >= COLD_WHY_VERSION || event.timing === undefined) return event
-  const { timing: { cold_why: _, ...timing }, ...rest } = event
-  return version < SPEED_VERSION ? (rest as T) : { ...event, timing }
+/** A terminal event as a Worker speaking `version` may get it: without `timing` below `SPEED_VERSION`. */
+export function terminalForPeer<T extends { timing?: unknown }>(event: T, version: number): T {
+  if (version >= SPEED_VERSION || event.timing === undefined) return event
+  const { timing: _, ...rest } = event
+  return rest as T
 }
 
 /** A run event without its envelope. The root runner stamps `runId` and `seq`. */

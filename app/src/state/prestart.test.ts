@@ -47,6 +47,15 @@ describe("a new chat's prepare", () => {
     expect(t.sent.map(s => s.chatId)).toEqual([t.sent[0]!.chatId, t.sent[0]!.chatId])
   })
 
+  it('a clock that steps back does not hold the signal until it catches up', async () => {
+    const t = await load()
+    t.prepareNewChat(null, 10_000_000)
+    t.prepareNewChat(null, 5_000_000)
+    expect(t.sent).toHaveLength(2)
+    t.prepareNewChat(null, 5_000_001)
+    expect(t.sent).toHaveLength(2)
+  })
+
   it("a prepare that didn't go (no open socket) doesn't count its time", async () => {
     let open = false
     const t = await load(() => open)
