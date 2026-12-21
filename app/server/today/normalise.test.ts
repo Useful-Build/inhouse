@@ -40,7 +40,7 @@ const ok = (raw: unknown) => {
 
 describe('structural errors are invalid_result', () => {
   it('accepts the valid literal as it is', () => {
-    expect(ok(result())).toEqual({ result: { ...result(), more: [] }, counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
+    expect(ok(result())).toEqual({ result: { ...result(), more: [] }, counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
   })
   const MUTATIONS: [string, (r: ReturnType<typeof result>) => unknown][] = [
     ['not an object', () => 'text'],
@@ -90,12 +90,27 @@ describe('cosmetic overruns are fixed and counted', () => {
     const r = ok(result({ items: [item('late-orders', { cost: { minor: 1, currency: 'GBP' } })] }))
     expect(r.result.items).toHaveLength(1)
     expect(r.result.items[0].cost).toBeNull()
-    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+  })
+  it('nulls a number the kind can\'t show, keeps the item and counts it; a null one, or none, isn\'t counted', () => {
+    const number = (key: ProblemKey, n: unknown) => {
+      const r = ok(result({ items: [item(key, { area: PROBLEM_KINDS[key].area, sev: PROBLEM_KINDS[key].sevs[0], number: n })] }))
+      expect(r.result.items).toHaveLength(1)
+      return [r.result.items[0].number, r.counts.numbersRemoved]
+    }
+    expect(number('oversold', 4)).toEqual([4, 0])
+    expect(number('oversold', null)).toEqual([null, 0])
+    expect(number('oversold', undefined)).toEqual([undefined, 0])
+    for (const n of [0, -4, 2.5]) expect(number('oversold', n)).toEqual([null, 1])
+    // Two weeks of stock isn't low stock, and a kind that leads with money has no number.
+    expect(number('low-stock', 14)).toEqual([null, 1])
+    expect(number('late-orders', 3)).toEqual([null, 1])
+    expect(number('deliverability-drop', 2.84)).toEqual([2.8, 0])
   })
   it('cuts a 121-character title to 119 characters and an ellipsis', () => {
     const r = ok(result({ items: [item('late-orders', { title: 'a'.repeat(121) })] }))
     expect(r.result.items[0].title).toBe(`${'a'.repeat(119)}…`)
-    expect(r.counts).toEqual({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+    expect(r.counts).toEqual({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
   it('drops a found row that is not a pair, and keeps the first 6 rows and the first 10 sources', () => {
     const found = [['a', '1'], ['b', '2', '3'], ['c'], ['d', '4'], ['e', '5'], ['f', '6'], ['g', '7'], ['h', '8'], ['i', '9']]
@@ -104,7 +119,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(r.result.items[0].found).toEqual([['a', '1'], ['d', '4'], ['e', '5'], ['f', '6'], ['g', '7'], ['h', '8']])
     expect(r.result.items[0].sources.map(s => s.n)).toEqual(['#0', '#1', '#2', '#3', '#4', '#5', '#6', '#7', '#8', '#9'])
     // 2 bad rows, 1 row past 6 (7 pairs left), 2 sources past 10.
-    expect(r.counts).toEqual({ truncated: 0, dropped: 5, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 5, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
   it('keeps the first of a repeated key', () => {
     const r = ok(result({ items: [item('late-orders', { title: 'first' }), item('low-stock'), item('late-orders', { title: 'second' })] }))
@@ -117,7 +132,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     const r = ok(result({ items, gaps: ['refunds'] }))
     expect(r.result.items.map(i => i.key)).toEqual([...PROBLEM_KEYS])
     expect(r.result).toMatchObject({ coverage: 'complete', gaps: ['refunds'] })
-    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+    expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 3, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
   it('the cap itself, reached here at 3: past it the items are cut and counted, their kinds lead `more`, and the coverage and gaps stay the model\'s', () => {
     const raw = result({ gaps: ['refunds'], more: ['warehouse-lag'], items: ['oversold', 'refund-spike', 'out-of-stock', 'late-orders', 'low-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
@@ -253,7 +268,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(once.counts.rekeyed).toBe(items.filter(i => !(PROBLEM_KEYS as readonly string[]).includes(i.key)).length)
     const twice = ok(once.result)
     expect(twice.result).toEqual(once.result)
-    expect(twice.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
+    expect(twice.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
   })
 
   it('cuts a long string with an astral character at the cut without splitting the pair', () => {

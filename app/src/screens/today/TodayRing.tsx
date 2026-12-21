@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Problem } from '../../agent'
 import { citedFound, factsOf, foundView, sourceRef } from '../../../shared/today-cards'
-import { daysBefore, fmtMoney, fmtNearDay, fmtTime, hasAmount, type Display } from '../../lib/format'
+import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { useCtx, useUi } from '../../state/store'
 import { bandOfCard, listWords, MORNING_CHECK } from '../../state/today'
@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CardFace, Icon, LogoTile } from '../../ui'
 import { cn } from '@/lib/utils'
 import { prefersReducedMotion } from '../chat/reveal'
-import { HANDLED_VEIL, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
+import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
 import { ToolLogos } from './ToolLogos'
@@ -169,7 +169,7 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
   )
 }
 
-/** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the amount and its clock, the suggestion. */
+/** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the number it leads with and its clock, the suggestion. */
 function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onFlip, onFocus }: {
   p: Problem; handled: HandledCard | null; flash: boolean; isFront: boolean; side: boolean; veil: number; flipped: boolean; sheen: Tilt | null; onFlip: () => void; onFocus: () => void
 }) {
@@ -181,7 +181,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const isNew = fresh?.kind === 'new'
   const clock = isNew ? `Found at ${fresh.time}` : p.due
   const facts = p.facts ?? factsOf(p.found) ?? []
-  const amount = hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null
+  const lead = leadOf(p, d)
   const sheenStyle = { '--sheen-x': `${sheen?.sheenX ?? 50}%`, '--sheen-y': `${sheen?.sheenY ?? 0}%`, opacity: sheen ? 1 : 0 } as CSSProperties
   return (
     <CardFace data-ring-front-face inert={(isFront && flipped) || undefined} aria-hidden={(isFront && flipped) || undefined}
@@ -213,9 +213,14 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
       )}
       <div className="min-h-2 flex-1" />
       <div className="relative flex items-baseline justify-between gap-2.5">
-        <span className={cn('text-today-display font-semibold tracking-stat tabular-nums', amount ? 'text-foreground' : 'text-muted-foreground')}>{amount ?? 'Not priced'}</span>
+        {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
+        {lead && (
+          <p data-card-lead className="m-0 min-w-0 text-today-lead font-medium text-foreground-3">
+            <span className="text-today-display leading-none font-semibold tracking-stat text-foreground tabular-nums">{lead.figure}</span>{' '}<span className="inline-block">{lead.words}</span>
+          </p>
+        )}
         {clock && (
-          <span data-clock className={cn('inline-flex items-center gap-1.5 text-note font-medium', isNew ? 'text-brand-text' : band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
+          <span data-clock className={cn('ml-auto inline-flex flex-none items-center gap-1.5 text-note font-medium whitespace-nowrap', isNew ? 'text-brand-text' : band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
             <Icon name="schedule" size={13} />{clock}
           </span>
         )}

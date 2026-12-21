@@ -362,7 +362,7 @@ export const MORNING_CHECK_ANSWER = {
   items: [
     {
       key: 'late-orders', sev: '#b97a14', area: 'Orders', title: 'Orders waiting to ship', sub: 'Unfulfilled for more than 3 days',
-      cost: { minor: 13681, currency: 'USD' }, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
+      cost: { minor: 13681, currency: 'USD' }, number: null, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
       found: [['Orders', '1']], sources: [{ n: '#1001', text: 'Lite Trekking Poles, unfulfilled' }], since: null,
     },
   ],
