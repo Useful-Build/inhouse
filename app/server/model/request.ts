@@ -17,10 +17,27 @@ export const MAX_OUTPUT_TOKENS = 32_000
  * below it the call is sent as asked and refused, rather than started with too little room to answer.
  */
 export const MIN_CLAMPED_OUTPUT_TOKENS = 2_048
-/** The most web searches one call may make (`max_uses` clamped down to it, and set to it when absent). */
-export const MAX_SEARCH_USES = 5
-/** Input tokens allowed per search use (search results enter the context inside the call). */
-export const SEARCH_INPUT_ALLOWANCE = 10_000
+/**
+ * The most web searches one call may make (`max_uses` clamped down to it, and set to it when absent). One, so a call
+ * that may search holds a bounded amount: its search is held at `SEARCH_INPUT_ALLOWANCE` and the whole hold must fit
+ * under the cap before the call goes out. Every real search call measured on house (8 calls, 2026-12-11 and 12-13) made
+ * exactly one search. A second search in the same call would also read the first one's results again ("Search results
+ * count as input tokens, both while Claude keeps searching within a turn and in later conversation turns", docs below),
+ * so the allowance per use wouldn't cover it. A model that wants another search is told `max_uses_exceeded` and answers
+ * from what it found; its next call may search again.
+ */
+export const MAX_SEARCH_USES = 1
+/**
+ * Input tokens held for a call's search, on top of the search fee (`webSearchPerUse`): what its results may add to the
+ * call's input. Anthropic states no limit on a search's result size, only that results count as input tokens and "Each
+ * web search counts as one use, regardless of the number of results returned" (web search tool docs, read 2026-12-21:
+ * https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool). Measured on house: the 8 real search
+ * calls (Sonnet 5.5, one search each) read 11,713 to 16,079 input tokens in all, prompt included, so 25,000 is about
+ * 1.55x the largest whole call. Results past it can still bill past the hold; on the production route
+ * (`ADMIT_ONE_CALL`) `egress_model_over_bound` logs each such call with its real input, which is how a larger
+ * allowance would be justified.
+ */
+export const SEARCH_INPUT_ALLOWANCE = 25_000
 /** A call whose input bound (margin included, search allowance not) is over this is refused (item 22 E2). */
 export const INPUT_BOUND = 650_000
 /** The byte bound's fixed allowances (8.2 step 1, CHOICE). */
@@ -121,7 +138,7 @@ export function inspectRequest(raw: unknown, price: Price): Inspected | { refuse
   const modifiers: PriceModifiers = { fast: raw.speed === 'fast', geo: typeof raw.inference_geo === 'string' ? raw.inference_geo : null }
   if (!multipliersOf(price, modifiers)) return { refused: 'speed or inference_geo has a value the gate has no price for' }
 
-  // Tools: client tools and web search only; web search capped at 5 uses.
+  // Tools: client tools and web search only; web search capped at `MAX_SEARCH_USES` uses.
   let searchUses = 0
   let tools: unknown[] | undefined
   if (raw.tools !== undefined) {
