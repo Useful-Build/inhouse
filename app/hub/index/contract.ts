@@ -160,6 +160,9 @@ export type ToolNotListed = { why: ToolNotListedWhy; source: string }
  */
 export type ListToolsResult = { ok: true; value: ToolInfo[]; notListed?: ToolNotListed; partial?: true } | { ok: false; error: HubError }
 
+/** `listWriteTools`'s answer. `partial`: as `ListToolsResult`'s, a connection skipped for now; a reader may ignore it. */
+export type ListWriteToolsResult = { ok: true; value: WriteToolInfo[]; partial?: true } | { ok: false; error: HubError }
+
 /** Bound by the runner's egress route and by product server code that reads. Lists and runs read tools only. */
 export interface ReadGateway {
   listTools(scope: CallerScope, options?: CallToolOptions): Promise<ListToolsResult>
@@ -261,7 +264,7 @@ export interface ConnectGateway {
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
    */
-  listWriteTools(scope: CallerScope): Promise<HubResult<WriteToolInfo[]>>
+  listWriteTools(scope: CallerScope): Promise<ListWriteToolsResult>
   /**
    * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
    * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the

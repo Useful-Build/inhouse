@@ -40,7 +40,8 @@ type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
 
 /**
  * A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable.
- * `lists` is null when the hub said its read list is short (a connection it couldn't read now): no hash of it is kept.
+ * `lists` is null when the hub said its read or write list is short (a connection it couldn't read now): no hash of it
+ * is kept.
  */
 export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean; lists: string | null } | null>
 
@@ -60,9 +61,10 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
       readHubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId, log: entry => console.warn(entry) }),
     ])
     if (!tools.ok || writes === null) return null
+    const anyWrites = writes.connections.length > 0
     // A short list's hash would change the stamp now and again when the connection answers, ending the kept session.
-    if (tools.partial) return { writes: writes.length > 0, lists: null }
-    return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
+    if (tools.partial || writes.partial) return { writes: anyWrites, lists: null }
+    return { writes: anyWrites, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes: writes.connections })) }
   }
 }
 /**

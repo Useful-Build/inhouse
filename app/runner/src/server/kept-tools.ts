@@ -13,8 +13,10 @@
 // So a list that only gained tools is connected again on the kept process (src/session/tool-lists.ts), and a list that
 // lost a tool or changed one (or lacks one the CLI said it held at its `idle`) ends the kept process: the run starts a
 // fresh one, whose model sees the list as it is. A list that can't be read (twice) can't show it did neither, so it
-// ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is
-// still a list, but never a shortcut's baseline: the next turn reads its lists again (shared/list-cut.ts `PARTIAL_LIST_META`).
+// ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is read
+// once more; still short, it is still a list, but a tool it lacks is unknown rather than removed (the hub checks every
+// call, so a tool kept listed grants nothing), and it is never a shortcut's baseline: the next turn reads its lists
+// again (shared/list-cut.ts `PARTIAL_LIST_META`).
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
@@ -92,8 +94,9 @@ async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader:
 }
 
 /**
- * Each server's list, read side by side, each try cut by `signal` or after `timeoutMs`. A list unread is read once more
- * at once (a single 503 or timeout shouldn't end a healthy kept process), unless `signal` cut it.
+ * Each server's list, read side by side, each try cut by `signal` or after `timeoutMs`. A list unread or short is read
+ * once more at once (a single 503, timeout or slow connection shouldn't end a healthy kept process), unless `signal` cut
+ * it; a short list beats a second read that failed.
  */
 export async function readLists(io: { fetch: PushFetch; egressUrl: string; token: string; tokenHeader: string }, servers: readonly McpServerName[], signal: AbortSignal, timeoutMs = LIST_READ_TIMEOUT_MS): Promise<ListReads> {
   const base = io.egressUrl.replace(/\/$/, '')
@@ -101,7 +104,9 @@ export async function readLists(io: { fetch: PushFetch; egressUrl: string; token
   const reads = await Promise.all(
     servers.map(async (s) => {
       const first = await read(s)
-      return [s, 'unread' in first && !signal.aborted ? await read(s) : first] as const
+      if (!('unread' in first || first.partial === true) || signal.aborted) return [s, first] as const
+      const second = await read(s)
+      return [s, 'unread' in second && !('unread' in first) ? first : second] as const
     }),
   )
   return Object.fromEntries(reads)
@@ -122,7 +127,8 @@ export type KeptTurn = { fresh: string; why: KeptFreshWhy } | { lists: ToolLists
  * What a kept turn does with its servers' lists now, against the ones the kept process's CLI was last given:
  * `{ fresh }` (why the kept process is ended and the run starts a fresh one: a server's list lost a tool or changed
  * one, couldn't be read, or has no baseline), else `{ lists }` (each server's names now, and whether it gained a tool:
- * the session connects that one again).
+ * the session connects that one again). A short list's missing tools are unknown, not lost: its names keep the ones
+ * the CLI was given or held, so the session doesn't take them for removed either.
  */
 export function keptTurnLists(before: KeptLists, now: ListReads, servers: readonly McpServerName[]): KeptTurn {
   const lists: ToolListsNow = {}
@@ -132,15 +138,33 @@ export function keptTurnLists(before: KeptLists, now: ListReads, servers: readon
     const was = before[s]
     if (read === undefined || 'unread' in read) return fresh(s, 'list_unread')
     if (was === undefined) return fresh(s, 'no_baseline')
-    if (was.held?.some((n) => !(n in read.tools))) return fresh(s, 'tool_removed')
+    const short = read.partial === true
+    if (!short && was.held?.some((n) => !(n in read.tools))) return fresh(s, 'tool_removed')
     for (const [name, hash] of Object.entries(was.tools)) {
-      if (!(name in read.tools)) return fresh(s, 'tool_removed')
+      if (!(name in read.tools)) {
+        if (short) continue
+        return fresh(s, 'tool_removed')
+      }
       if (read.tools[name] !== hash) return fresh(s, 'tool_changed')
     }
     const names = Object.keys(read.tools)
-    lists[s] = { names, gained: names.length > Object.keys(was.tools).length }
+    const gained = names.some((n) => !(n in was.tools))
+    lists[s] = { names: short ? [...new Set([...names, ...Object.keys(was.tools), ...(was.held ?? [])])] : names, gained }
   }
   return { lists }
+}
+
+/**
+ * The lists a kept turn that goes on leaves its process: a short read keeps the baseline's entry for each tool it
+ * lacks (the CLI was given it, and nothing says it went) and stays short, so the next turn reads again.
+ */
+function keptNext(before: KeptLists, reads: ListReads): ListReads {
+  return Object.fromEntries(
+    Object.entries(reads).map(([s, read]) => {
+      const was = before[s as McpServerName]
+      return [s, was === undefined || 'unread' in read || read.partial !== true ? read : { tools: Object.assign(Object.create(null) as Record<string, string>, was.tools, read.tools), partial: true }]
+    }),
+  )
 }
 
 /**
@@ -207,7 +231,7 @@ export class RunLists {
       }
     }
     const reads = await this.#read(token)
-    this.#reads = Promise.resolve(reads)
+    this.#reads = Promise.resolve(keptNext(before, reads))
     return keptTurnLists(before, reads, this.#servers)
   }
 

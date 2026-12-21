@@ -5,7 +5,7 @@
 // micro-USD, every time in epoch ms.
 import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
-import type { ConnectionWriteTools } from './write-tools.ts'
+import type { HubWriteTools } from './write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
@@ -519,10 +519,11 @@ export interface BrandAgentRpc {
   hubAccounts(): Promise<HubAccountFacts[]>
   /**
    * The confirmed write tools of the live, unpaused connections, by connection, read now through the
-   * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused). A personal
-   * connection's only for `actingMemberId`, its owner (routines/acting.ts); null lists none.
+   * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused); `partial` when the
+   * list is short of a connection the hub couldn't read now. A personal connection's only for `actingMemberId`, its owner
+   * (routines/acting.ts); null lists none.
    */
-  writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]>
+  writeTools(actingMemberId: string | null): Promise<HubWriteTools>
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read now from the write store
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the
