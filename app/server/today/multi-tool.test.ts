@@ -189,8 +189,8 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
       "I couldn't read:", '- Stripe: needs someone to sign in again', '- Klaviyo: paused in Tools', "- Gorgias: wasn't answering", '- ShipBob', '',
       'Cards an earlier check found there stay on Today.',
     ].join('\n'))
-    // The run's own receipt is the store's: it checked nothing else.
-    expect(today.receipt!.map(r => r.key)).toHaveLength(8)
+    // The run's own receipt is the store's and ShipBob's, the one readable tool it left unread: it checked nothing else.
+    expect(today.receipt!.map(r => r.key)).toHaveLength(10)
   })
 
   it('a tool read in full is not skipped; one whose every unit was a gap is, though it was called', async () => {
@@ -364,7 +364,11 @@ describe('a stopped run and the run behind each card (failure 5)', () => {
     const second = await addSlot(at('2026-06-01T13:00:00Z'), ['orders_search'])
     await deliver(second, result([LATE]), at('2026-06-01T13:03:00Z'), hubWith([ORDERS]), listing([STRIPE]))
     const today = await read()
-    expect(today.items.map(p => [p.title, p.runChatId])).toEqual([['Title of dispute-deadline', first.chatId], ['Title of late-orders', second.chatId]])
+    // The second run never read Stripe: Stripe's card is carried, and the run's own card says what it couldn't read.
+    expect(today.items.map(p => [p.title, p.runChatId])).toEqual([
+      ['Title of dispute-deadline', first.chatId], ['Title of late-orders', second.chatId],
+      ["The 9:03 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud", undefined],
+    ])
   })
 })
 
@@ -447,5 +451,132 @@ describe('a run past the cap (failure 8)', () => {
     const report = await reportText(later.key)
     expect(report).toContain(`found ${kinds.length} things. Today shows the ${ITEMS_MAX} most urgent.`)
     expect(report).toContain(['Also found, without a card from this check:', ...[amber, ...rest.slice(ITEMS_MAX)].map(k => `- ${PROBLEM_KINDS[k].label}`)].join('\n'))
+  })
+})
+
+describe('a connected tool the turn never read (failure 9)', () => {
+  const posts: unknown[] = []
+  const delivery = {
+    async postNotice(_scope: unknown, req: unknown) { posts.push(req); return { ok: true, value: { ts: '1.1' } } },
+    async listChannels() { throw new Error('not used') },
+    async checkChannel() { throw new Error('not used') },
+  }
+  /** The end, with an alerts channel listed and the hub's delivery faked, so a post to it is seen. */
+  const end = (s: { key: string; turnId: string; runId: string }, structured: unknown, hub: Hub, connections: Connections) => {
+    const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
+    const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: at('2026-06-01T12:03:00Z'), payload, attempts: 0 }
+    return routineEnd(task, { nowMs: at('2026-06-01T12:03:00Z'), env: { DB: db, HUB: hub, HUB_CONNECT: connections, HUB_DELIVERY: delivery } as unknown as Env, scheduler, agent: { changed: () => {} } })
+  }
+  const rung = () => db.prepare("SELECT audience FROM notices WHERE template = 'routine_failed' ORDER BY audience").all<{ audience: string }>().then(r => r.results.map(n => n.audience))
+  /** A hub whose whole list answers each of `answers` in turn (the last one again after), counting its reads. */
+  const hubAnswering = (...answers: { value: ToolInfo[]; partial?: true }[]) => {
+    const hub = { reads: 0, listTools: async () => ({ ok: true as const, ...answers[Math.min(hub.reads++, answers.length - 1)]! }) }
+    return hub
+  }
+
+  beforeEach(async () => {
+    posts.length = 0
+    await db.prepare('DELETE FROM notify_channels').run()
+    await db.prepare("INSERT INTO notify_channels (channel_id, name, alerts, added_by, added_at_ms) VALUES ('C0ALERT001', 'ops-alerts', 1, 'm_system', 1)").run()
+  })
+
+  it("a complete claim that never read Klaviyo is incomplete, Today's card names Klaviyo, and no Admin or alert is told", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await end(s, result([LATE]), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({
+      failure: 'incomplete', result_text: "found 1 thing; couldn't read Klaviyo flows, Klaviyo campaigns; checked Shopify, Klaviyo",
+      skipped_tools_json: '[{"tool":"klaviyo","reason":"not_read"}]',
+    })
+    const today = await read()
+    expect(today.items.map(p => p.title)).toEqual(['Title of late-orders', "The 8:03 AM check couldn't read everything: Klaviyo flows, Klaviyo campaigns"])
+    expect(today.skippedTools?.map(t => [t.tool, t.reason])).toEqual([['klaviyo', 'not_read']])
+    // Its Activity line says it didn't go fully, as any incomplete run's does; no bell and no alerts post.
+    expect(await db.prepare('SELECT template FROM activity_lines').all<{ template: string }>().then(r => r.results.map(l => l.template))).toEqual(['routine_failed'])
+    expect([await rung(), posts]).toEqual([[], []])
+  })
+
+  it("drops the card of a readable Stripe the turn never called (counted), and its line and receipt name Stripe", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await end(s, result([LATE, DISPUTE]), hubWith([ORDERS, DISPUTES]), listing([STRIPE]))
+    expect((await slotRow(s.key))?.result_text).toBe("found 1 thing; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Shopify, Stripe (fixed: 1 unread)")
+    const today = await read()
+    expect(today.items.map(p => p.title)).toEqual(['Title of late-orders', "The 8:03 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud"])
+    // The receipt lists Stripe's kinds after the store's eight: it was there to read, and wasn't.
+    expect(today.receipt!.map(r => r.key).slice(8)).toEqual(['dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning'])
+  })
+
+  it('a paused, signed-out or unanswering Klaviyo leaves a run that read the store complete', async () => {
+    for (const over of [{ paused: true }, { state: 'sign_in_again' }, { state: 'unavailable' }]) {
+      await db.batch(['today_picks', 'today_aside', 'today_items', 'tool_calls', 'routine_slots', 'activity_lines', 'notice_reads', 'notices'].map(t => db.prepare(`DELETE FROM ${t}`)))
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await end(s, result([LATE]), hubWith([ORDERS]), listing([connection('email', 'https://mcp.klaviyo.com/mcp', over)]))
+      expect((await slotRow(s.key))?.failure, JSON.stringify(over)).toBeNull()
+      expect([await rung(), posts]).toEqual([[], []])
+    }
+  })
+
+  it('a run that read nothing still rings every Admin and posts to the alerts channel', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [])
+    await end(s, result([LATE]), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect((await slotRow(s.key))?.failure).toBe('incomplete')
+    expect(await rung()).toEqual(['admins'])
+    expect(posts).toHaveLength(1)
+  })
+
+  it("a tool list still short of Klaviyo's connection after a second read makes Klaviyo unavailable, never unread, and the run stays complete", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'email_get_flows'])
+    const hub = hubAnswering({ value: [ORDERS], partial: true })
+    await end(s, result([LATE]), hub, listing([KLAVIYO]))
+    expect(hub.reads).toBe(2)
+    expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[{"tool":"klaviyo","reason":"unavailable"}]' })
+    expect([await rung(), posts]).toEqual([[], []])
+  })
+
+  it("with no store, a list still short of Klaviyo's connection never makes the run one with nothing to read", async () => {
+    // An earlier run of the day read Klaviyo in full and found a card there.
+    const first = await addSlot(at('2026-06-01T11:00:00Z'), ['email_get_flows'])
+    await end(first, result([item('flow-stopped', 'Marketing')]), hubWith([FLOWS]), listing([KLAVIYO]))
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['email_get_flows'])
+    await end(s, result([]), hubAnswering({ value: [], partial: true }), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[{"tool":"klaviyo","reason":"unavailable"}]' })
+    // Its earlier card and the day's picks stay, and no one is told of a failure.
+    expect((await read()).items.map(p => p.title)).toEqual(['Title of flow-stopped'])
+    expect(await count('today_picks')).toBeGreaterThan(0)
+    expect([await rung(), posts]).toEqual([[], []])
+  })
+
+  it('a run whose only app call was a script read none of its tools: incomplete, and it still rings every Admin and posts', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['code_run'])
+    await end(s, result([LATE]), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', skipped_tools_json: '[{"tool":"shopify","reason":"not_read"},{"tool":"klaviyo","reason":"not_read"}]' })
+    expect(await rung()).toEqual(['admins'])
+    expect(posts).toHaveLength(1)
+  })
+
+  it('a run already incomplete for a gap of its own also names the tool it never read, and alerts as before', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await end(s, result([LATE], { coverage: 'incomplete', gaps: ['returns'] }), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', result_text: "found 1 thing; couldn't read returns, Klaviyo flows, Klaviyo campaigns; checked Shopify, Klaviyo" })
+    expect(await rung()).toEqual(['admins'])
+  })
+
+  it('a short list read again in full counts the tool as read', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'email_get_flows'])
+    const hub = hubAnswering({ value: [ORDERS], partial: true }, { value: [ORDERS, FLOWS] })
+    await end(s, result([LATE]), hub, listing([KLAVIYO]))
+    expect(hub.reads).toBe(2)
+    expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[]' })
+  })
+
+  it("the running check reads a short list again, and leaves out a connection it still can't list", async () => {
+    await addSlot(at('2026-06-01T14:50:00Z'), ['orders_search', 'email_get_flows'])
+    const sources = async (tools: ReturnType<typeof hubAnswering>) =>
+      (await read(todayStore({ db, hub: { tools, connections: listing([STRIPE, KLAVIYO]) } as never }))).progress?.sources.map(s => [s.tool, s.state])
+    const store = [['shopify', 'done'], ['shopify', 'waiting'], ['shopify', 'waiting'], ['shopify', 'waiting']]
+    const again = hubAnswering({ value: [ORDERS], partial: true }, { value: [ORDERS, DISPUTES, FLOWS] })
+    expect(await sources(again)).toEqual([...store, ['stripe', 'waiting'], ['klaviyo', 'reading']])
+    expect(again.reads).toBe(2)
+    // Still short of Stripe's: Stripe isn't shown waiting for a read the check can't make.
+    expect(await sources(hubAnswering({ value: [ORDERS, FLOWS], partial: true }))).toEqual([...store, ['klaviyo', 'reading']])
   })
 })

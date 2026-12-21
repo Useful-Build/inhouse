@@ -126,7 +126,12 @@ describe('the tools the picks ask about (failure 6)', () => {
   it('a tool connected by address that is readable gets its starter cards: Stripe, Klaviyo and Slack beside the store', async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
     await storeSales()
-    await deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, SHOPIFY, db, listing([SLACK, STRIPE, KLAVIYO]))
+    // The turn read Stripe and Klaviyo too: a connected tool it never read would make the run incomplete.
+    for (const [i, name] of ['payments_list', 'email_list'].entries()) {
+      await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'rc_picks', 'm_system', 'pre', ?, 'allow', 1, 'x', 1)").bind(s.turnId, i + 1, `mcp__apps__${name}`).run()
+    }
+    const hub = hubWith([tool('shopify'), { ...tool('mcp:payments'), name: 'payments_list' }, { ...tool('mcp:email'), name: 'email_list' }])
+    await deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, hub, db, listing([SLACK, STRIPE, KLAVIYO]))
     const picks = await served()
     // Late orders is on Today; the strongest open lead stands in the middle, each other tool's first starter beside it.
     expect(ids(picks)![0]).toEqual(['starter:klaviyo:0', 'starter:stripe:0', 'lead:sales-change', 'starter:slack:0', 'routine:monday-review'])

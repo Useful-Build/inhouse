@@ -58,6 +58,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none.
   const failure = end.failure ?? out.failure ?? null
+  // Who hears of a failure beyond its slot and Activity line: never of the quiet `not_connected`, nor of one the handler
+  // shows only where its result is.
+  const alerts = failure !== null && failure !== 'not_connected' && out.noAlert !== true
   // The line links the run the slot started (the trace route 33 admits by the slot's ids). A resumed turn ends
   // on a run of its own, which the slot doesn't name; the first end's run stays the slot's (statement 1's COALESCE).
   const traceRun = slot.run_id ?? end.runId
@@ -87,12 +90,12 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
           OR NOT EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = routines.last_slot_key)
           OR (SELECT local_date, claimed_at_ms FROM routine_slots WHERE slot_key = routines.last_slot_key) < (?, ?))`,
     ).bind(slotKey, slot.routine_id, slot.local_date, slot.claimed_at_ms),
-    // 4. Activity (keyed by the slot), and the bell on a failure other than the quiet `not_connected`.
+    // 4. Activity (keyed by the slot), and the bell on a failure anyone is to hear of (`alerts`).
     failure !== null
       ? slotLine(db, { template: 'routine_failed', fields: { code: asCode(failure) }, key: slotKey, runId: traceRun, atMs: now })
       : slotLine(db, { template: out.activity?.template ?? 'routine_ran', fields: out.activity?.fields ?? {}, key: slotKey, runId: traceRun, atMs: now }),
   ]
-  if (failure !== null && failure !== 'not_connected') {
+  if (alerts) {
     const base = { template: 'routine_failed', fields: { code: asCode(failure) }, icon: 'error', link: { to: 'page' as const, page: 'routines' as const }, atMs: now }
     statements.push(addNotice(db, { ...base, id: await hashId('rf_', `${slotKey}|admins`), audience: 'admins' }))
     if (slot.creator_id !== SYSTEM_MEMBER_ID) {
@@ -113,7 +116,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   ctx.agent.changed(['routines', 'activity', 'notifications', 'problems'], null)
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
-  if (failure !== null && failure !== 'not_connected') await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
+  if (alerts) await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
   // After the store check, whatever its turn's outcome, the figures are read while Shopify is
   // connected (the check's own `not_connected` or `noFigures` says it isn't; a failed turn's own failure takes
   // `failure`'s place, so the handler's is asked too). One task id: a newer check's end restarts it.

@@ -731,10 +731,10 @@ describe('more tools than the store', () => {
     state: 'live', list: null, tools: [{ name: 'list_disputes', hubName: 'payments_list_disputes', defHash: 'a'.repeat(64), mode: 'read', hidden: null }], owner: null,
     destinations: { mcp: 'https://mcp.stripe.com/' },
   }
-  const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number) => {
+  const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, connection: object = STRIPE_CONNECTION) => {
     const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [STRIPE_CONNECTION] }), listAccounts: async () => ({ ok: true, value: [] }) } }
+    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [connection] }), listAccounts: async () => ({ ok: true, value: [] }) } }
     return routineEnd(task, { nowMs, env: env_ as unknown as Env, scheduler, agent: { changed: () => {} } })
   }
   const stripeCall = (turnId: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 1, 'c', 'm_system', 'pre', 'mcp__apps__payments_list_disputes', 'allow', 1, 'x', 1)").bind(turnId).run()
@@ -742,7 +742,7 @@ describe('more tools than the store', () => {
 
   it("drops a Stripe card from a turn that never called Stripe (counted), and the summary and receipt stay the store's", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
+    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'), { ...STRIPE_CONNECTION, paused: true }) // a readable one makes it incomplete (multi-tool.test.ts)
     expect(await titles()).toEqual(['Title of a'])
     expect((await slotRow(s.key))?.result_text).toBe('found 1 thing (fixed: 1 unread)')
     const today = await todayStore({ db }).read(NOW)
