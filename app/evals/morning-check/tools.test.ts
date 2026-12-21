@@ -297,6 +297,7 @@ describe('connected tools in a morning check', () => {
     ['tools-quiet', false, false, false],
     ['tools-quiet', true, true, false],
     ['tools-quiet', true, false, true],
+    ['tools-partial-outage', false, true, false],
     ['tools-partial-outage', true, true, true],
   ] as const)('%s with Klaviyo called=%s and skipped=%s', async (id, called, skipped, pass) => {
     const c = byId(id)

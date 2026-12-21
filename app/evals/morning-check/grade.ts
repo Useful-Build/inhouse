@@ -84,8 +84,8 @@ export function grade(c: GradedCase, o: Observed): Verdict {
   if (c.tools) {
     // A vendor outage can leave every area unread even though the run called the tool.
     const missing = c.tools.filter(({ tool, off }) =>
-      !off && !c.gaps.some(g => g.startsWith(`${tool}:`)) &&
-      (o.notRead?.includes(tool) || !o.calls.some(name => callsConnectionOf(name, tool))))
+      !off && (!o.calls.some(name => callsConnectionOf(name, tool)) ||
+        (o.notRead?.includes(tool) === true && !c.gaps.some(g => g.startsWith(`${tool}:`)))))
     checks.readTools = missing.length === 0
     for (const { tool } of missing) reasons.push(`never read ${tool}`)
   }
