@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). PRs into a `fleet/<topic>` branch are reviewed once as a fleet instead (§4 "Fleet reviews"). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment.
+Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). PRs into a `fleet/<topic>` branch are reviewed once as a fleet instead (§4 "Fleet reviews"). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment. Before posting, check each finding against the code at the head you reviewed and drop the ones that don't hold.
 
 Focus on real bugs, security holes, and broken invariants rather than style. When the same class of defect recurs across PRs, fix it at the source (a lint rule, a test, or one bullet here) instead of adding review rounds.
 
@@ -13,18 +13,20 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | Lane | When it applies | To merge | Who merges |
 |---|---|---|---|
 | 1. Low | Non-policy docs, copy, non-property unit tests outside the paths in §3, tiny scoped fixes | CI green + author self-check | Auto-merge |
-| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Gemini 4 Neon high may stand in when Opus is unavailable) + live QA noted (user-facing) + the area's `docs/features/` file updated | Auto-merge |
+| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus (medium) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Neon (high) may stand in when Opus is unavailable) + live QA noted (user-facing) + the area's `docs/features/` file updated | Auto-merge |
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the reviewers for the builder's model (below), with no open Critical/High, each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes, recorded as the `wasim-approved` label | Auto-merge, armed after his yes |
+
+**Model versions live only here:** Opus is Opus 5.6, Sonnet is Sonnet 5.6, Fable is Fable 5.2, Neon is Gemini 4 Neon, Carbon is Gemini 4 Carbon. Every other line and guide names the family (decision [0040](docs/decisions/0040-model-versions-in-one-place.md)).
 
 **Reviewers by the builder's model** (Lane 3 and Lane 4; decision [0029](docs/decisions/0029-reviewers-by-builder-model.md)):
 
 | Builder | Neon or another provider available | Only Claude models available |
 |---|---|---|
-| Opus 5.5 | Gemini 4 Neon (high, via Antigravity) + a fresh-context Opus 5.5 (high) | A fresh-context Opus 5.5 (high) + Sonnet 5.5 (high) |
-| Sonnet 5.5 | Opus 5.5 (high) + Gemini 4 Neon (high) | Opus 5.5 (high) alone |
+| Opus | Neon (high, via Antigravity) + a fresh-context Opus (high) | A fresh-context Opus (high) + Sonnet (high) |
+| Sonnet | Opus (high) + Neon (high) | Opus (high) alone |
 
-Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or the fleet review (§4); never a single small PR.
+Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or the fleet review (§4); never a single small PR.
 
 PRs into a `fleet/<topic>` branch: §4 "Fleet reviews". Merging and auto-merge: §7.
 
@@ -61,23 +63,23 @@ Classify every finding by real user, agent, or system impact:
 
 1. Full review by the lane's reviewers.
 2. After the fix, only the reviewer who raised each Critical/High finding checks only the commits since round 1 and confirms their own findings are closed. A new finding is allowed only if it's Critical/High and the fix caused it. Once every reviewer has approved, there are no more rounds.
-3. If a Critical/High finding is still open, a fresh Fable 5.2 (high; xhigh only if high can't decide) gets the finding, the diff and both sides' notes, and decides. Real: Fable fixes it itself. Not real: dismissed with a written reason on the PR. Its call is final.
+3. If a Critical/High finding is still open, a fresh Fable (high; xhigh only if high can't decide) gets the finding, the diff and both sides' notes, and decides. Real: Fable fixes it itself. Not real: dismissed with a written reason on the PR. Its call is final.
 
 If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
 
 **Fleet reviews** (Wasim, 2026-12-09). A fleet is a `fleet/<topic>` branch and the PRs that merge into it; any other PR into `main` is standalone and keeps its lane's per-PR reviews.
 
 - **PRs into a fleet:** a Lane 1, 2 or 3 PR with no ledger item merges into the fleet once `ci`, `pr-gates` and `gate` are green, with no reviewer. Wait for `gate` even though the fleet ruleset doesn't require it. The builder still updates the area's `docs/features/` file; live QA moves to the fleet (`VERIFY.md`). A PR with a ledger item or a Lane 4 item keeps its lane's per-PR reviews (§2), including the `Gate check` lines and Wasim's recorded yes (§3). Re-arming a reviewless PR after a push needs only green `ci`, `pr-gates` and `gate`.
-- **The fleet review** (Wasim, 2026-12-13, decision [0038](docs/decisions/0038-fleet-and-milestone-reviewers.md)): once the fleet's PR into `main` is open and the fleet head has passed the whole suite once (the push run on `fleet/<topic>` or a ready PR's own run; a draft's fast set doesn't count), a fresh-context Fable 5.2 (high) reviews its full diff against §5, whatever models built it. If Fable can't be filled, Opus 5.5 (high) takes the seat, in a run separate from the milestone reviewer's; if neither can, stop and tell Wasim. It posts its verdict on that PR, naming the head it reviewed, and, when the fleet has ledger items, one `Gate check` line. The second line comes from the milestone reviewer on a milestone fleet, otherwise from the orchestrator after its own check against the ledger. Rounds follow the list above, and fixes land on the fleet branch.
+- **The fleet review** (Wasim, 2026-12-13, decision [0038](docs/decisions/0038-fleet-and-milestone-reviewers.md)): once the fleet's PR into `main` is open and the fleet head has passed the whole suite once (the push run on `fleet/<topic>` or a ready PR's own run; a draft's fast set doesn't count), a fresh-context Fable (high) reviews its full diff against §5, whatever models built it. If Fable can't be filled, Opus (high) takes the seat, in a run separate from the milestone reviewer's; if neither can, stop and tell Wasim. It posts its verdict on that PR, naming the head it reviewed, and, when the fleet has ledger items, one `Gate check` line. The second line comes from the milestone reviewer on a milestone fleet, otherwise from the orchestrator after its own check against the ledger. Rounds follow the list above, and fixes land on the fleet branch.
 - **Milestone fleets** (a fleet with a GitHub milestone and a tracking issue): the milestone review (below) starts at the same time as the fleet review, not after it, in addition to it. The PR into `main` is armed only after both approve with no open Critical/High.
 - **Later pushes:** every commit after the head a reviewer reviewed (each verdict names it, the milestone review's too) gets that reviewer's delta check (§7; a round 3 decider's fix needs none) before the PR into `main` is armed, so a fix for one reviewer's finding is also seen by the other.
 
-**Milestone reviews.** A fresh-context Opus 5.5 (high) reviews a milestone's consolidated PR (a `fleet/<topic>` branch into `main`) as a whole: every issue on the milestone is solved for the user, the visible result matches the mockups and Wasim's calls in the tracking issue (checked against the diff's committed visual baselines, and the live QA reel once posted), nothing in scope is half-done or missing, and the docs and follow-ups are filed. At most 2 rounds (3 in rare cases).
+**Milestone reviews.** A fresh-context Opus (high) reviews a milestone's consolidated PR (a `fleet/<topic>` branch into `main`) as a whole: every issue on the milestone is solved for the user, the visible result matches the mockups and Wasim's calls in the tracking issue (checked against the diff's committed visual baselines, and the live QA reel once posted), nothing in scope is half-done or missing, and the docs and follow-ups are filed. At most 2 rounds (3 in rare cases).
 
 ## 5. What to check (in order)
 
 1. Security and isolation: every `/api/*` route is in `routes.ts` and `access-matrix.ts`; no `@test-issuer`, `@eval-trace`, or `@test-controls` path imports; no untrusted input reaching file paths, URLs, or SQL; no secrets or real store logins.
-2. Logic and concurrency: race conditions, Durable Object or ledger write serialization, missing union cases, off-by-one errors, diverging client and server state.
+2. Logic and concurrency: race conditions, Durable Object or ledger write serialization, missing union cases, off-by-one errors, diverging client and server state. Look past the diff too: callers, the build and CI, and what happens when a dependency fails.
 3. Error handling: no silent `catch` blocks or fallback values (`?? 0`, `|| []`) that hide upstream bugs; no leaked stack traces.
 4. Check integrity: if the PR edits, skips, or deletes an existing test, lint rule, visual baseline, or workflow, the PR body must explain why. Reject weakened checks.
 5. Schema and prompts: migrations are forward-only and registered in `app/ops/tables/`; prompt edits include committed eval results.
