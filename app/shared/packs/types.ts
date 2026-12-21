@@ -37,6 +37,10 @@ export interface ReadData {
   readonly title: string
   /** One plain line more. */
   readonly text: string
+  /** The pack's connector it reads from (`shopify`): a task's step names it and wears its logo. */
+  readonly connector: string
+  /** A task's step while it runs, without the tool's name ("Reading orders"); finished, its first word is said in the past. */
+  readonly step: string
 }
 
 /** An installed pack's data: its id (its folder's name), the connector ids its keys start with, its reads and its operations. */

@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { agent } from '../agent'
+import { stepLater } from './chat/step-data'
 import { traceOf, useTraces } from './chat/traces'
 import { plainSteps, sentence } from './activity/plain-steps'
 import { useActivityActions } from './activity/ActionRows'
@@ -100,6 +102,8 @@ export function Activity() {
 /** One line, opened: what happened in one paragraph, its one action, and the steps behind it on request. */
 function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string; onClose: () => void }) {
   useTraces()
+  useChunk(stepLater)
+  const ctx = useCtx()
   const phone = useUi(s => s.phone)
   const { openProblem, undoHandled } = useUi.getState()
   const [stepsOpen, setStepsOpen] = useState(false)
@@ -109,7 +113,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
   const panel = useRef<HTMLDivElement>(null)
   const tap = phone ? TAP : undefined
   const trace = r.trace ? traceOf(r.trace) : null
-  const steps = trace ? plainSteps(trace) : []
+  const steps = trace ? plainSteps(ctx.data, trace) : []
   const story = [r.why, r.result, r.by, r.fix ?? ''].map(sentence).filter(Boolean).join(' ')
   const undo = ({ type, id }: Undo) => {
     onClose()

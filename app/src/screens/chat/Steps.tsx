@@ -4,13 +4,14 @@
 // only once it's here, so its list never shows empty and the header never changes size. A trace not read yet is read on
 // the same hover or focus, and on the press, so the open that needs it rarely waits.
 import { useEffect, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
 import { LogoCount, LogoTile } from '../../ui'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { sourcesOf, stepsShown } from './step-data'
+import { sourcesOf, stepLater, stepsShown } from './step-data'
 import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
@@ -88,6 +89,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
   const counted = fromHistory?.helpers
   const stopped = fromHistory?.outcome === 'stopped' || fromHistory?.outcome === 'interrupted' || fromHistory?.outcome === 'cancelled'
   const helpers = useHelpersChunk(frames.length > 0 || counted !== undefined)
+  useChunk(stepLater)
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)

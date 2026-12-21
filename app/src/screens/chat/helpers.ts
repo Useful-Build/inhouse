@@ -4,7 +4,7 @@
 // load: it imports only what the lazy chat parts already share, so no new shared chunk joins the first load.
 import type { HelperWork } from '../../../shared/contract/runs'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace'
-import { plainStepWords } from '../../../shared/step-words'
+import { plainStepWords } from './step-data'
 import { elapsedText } from '../../lib/format'
 import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
