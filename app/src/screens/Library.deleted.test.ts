@@ -33,6 +33,7 @@ const { useUi } = await import('../state/store')
 const { Library } = await import('./Library')
 const { fmtWhen } = await import('../lib/format')
 const { display, nowOf } = await import('../state/display')
+await (await import('../agent/mock-data')).libraryReady
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

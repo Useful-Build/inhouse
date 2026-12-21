@@ -16,3 +16,6 @@ const HINTS: Partial<Record<string, string>> = {
 
 /** The hint's line after the error's text, or nothing for a code without one. */
 export const hintLine = (code: string): string => (HINTS[code] === undefined ? '' : `\n${HINTS[code]}`)
+
+/** What follows the hint when hub.test.ts's `orders_search` is refused its arguments: its input fields (hub-reads.test.ts holds the rest). */
+export const ORDERS_FIELDS = { type: 'text', text: '{"inputFields":{"required":[],"properties":{"q":{"type":"string"}}}}' }

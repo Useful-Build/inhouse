@@ -4,7 +4,7 @@
 // unseen: a diff here is a planned prompt change, rewritten by hand with its eval results (Lane 4), as prompts.golden.txt.
 import { describe, expect, it } from 'vitest'
 import type { ActionState } from '../../shared/contract/actions.ts'
-import { HUB_ERROR_HINTS } from '../egress/hub.ts'
+import { HUB_ERROR_HINTS } from '../egress/hub-error-words.ts'
 import { z } from 'zod'
 import { INHOUSE_TOOLS } from '../mcp/registry.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
