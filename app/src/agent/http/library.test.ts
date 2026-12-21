@@ -193,3 +193,74 @@ describe('upload and download', () => {
     expect(agent.filePreviewUrl('../x?y')).toBe('/api/library/..%2Fx%3Fy/preview')
   })
 })
+
+describe('the deleted files', () => {
+  const GONE = 'GET /api/library?limit=100&deleted=1'
+  test('every page of what the server holds as deleted, newest first, stable between changes; the live list is untouched', async () => {
+    const { agent } = await loaded({
+      ...reads({ library: [file('f1', 1)] }),
+      [GONE]: { body: { items: [file('d3', 30, 4), file('d2', 20, 2)], nextCursor: 'c1' } },
+      'GET /api/library?limit=100&cursor=c1&deleted=1': { body: { items: [file('d1', 10, 3)], nextCursor: null } },
+    })
+    expect(agent.listDeletedFiles()).toEqual([])
+    await agent.loadDeletedFiles()
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('d3'), 4], [F('d2'), 2], [F('d1'), 3]])
+    expect(agent.listDeletedFiles(), 'stable between changes').toBe(agent.listDeletedFiles())
+    expect(agent.listFiles().map(f => f.id)).toEqual([F('f1')])
+  })
+  test("a restore of a file someone else deleted sends the rev the deleted listing gave and puts it back among the live files", async () => {
+    const { agent, calls } = await loaded({
+      ...reads({ library: [file('f1', 1)] }),
+      [GONE]: { body: { items: [file('d2', 20, 5)], nextCursor: null } },
+      'POST /api/library/restore': { body: { items: [file('d2', 20, 6)] } },
+    })
+    await agent.loadDeletedFiles()
+    await agent.restoreFiles([F('d2')])
+    expect(bodyOf(calls, '/api/library/restore')).toEqual([{ items: [{ id: F('d2'), ifRev: 5 }] }])
+    expect(agent.listDeletedFiles()).toEqual([])
+    expect(agent.listFiles().map(f => [f.id, f.rev])).toEqual([[F('d2'), 6], [F('f1'), 1]])
+  })
+  test('several files restore together, in one request', async () => {
+    const { agent, calls } = await loaded({
+      ...reads(),
+      [GONE]: { body: { items: [file('d2', 20, 5), file('d1', 10, 2)], nextCursor: null } },
+      'POST /api/library/restore': { body: { items: [file('d2', 20, 6), file('d1', 10, 3)] } },
+    })
+    await agent.loadDeletedFiles()
+    await agent.restoreFiles([F('d2'), F('d1')])
+    expect(bodyOf(calls, '/api/library/restore')).toEqual([{ items: [{ id: F('d2'), ifRev: 5 }, { id: F('d1'), ifRev: 2 }] }])
+    expect(agent.listFiles().map(f => f.id)).toEqual([F('d2'), F('d1')])
+  })
+  test('a delete made here is among the deleted files at once, and a read replaces the list with the server\'s', async () => {
+    const { agent } = await loaded({
+      ...reads({ library: [file('f2', 2), file('f1', 1)] }),
+      'POST /api/library/delete': { body: { items: [file('f2', 2, 2)] } },
+      [GONE]: { body: { items: [file('f2', 2, 2), file('d0', 5, 9)], nextCursor: null } },
+    })
+    await agent.deleteFiles([F('f2')])
+    expect(agent.listDeletedFiles().map(f => f.id)).toEqual([F('f2')])
+    await agent.loadDeletedFiles()
+    expect(agent.listDeletedFiles().map(f => [f.id, f.rev])).toEqual([[F('d0'), 9], [F('f2'), 2]])
+  })
+  test('a file restored by someone else is dropped by the next Library read, not left as a deleted one', async () => {
+    let lists = 0
+    const { agent } = await loaded({
+      ...reads(),
+      'GET /api/library?limit=100': () => ({ body: { items: ++lists === 1 ? [] : [file('d1', 10, 3)], nextCursor: null } }),
+      [GONE]: { body: { items: [file('d1', 10, 2)], nextCursor: null } },
+    })
+    await agent.loadDeletedFiles()
+    expect(agent.listDeletedFiles().map(f => f.id)).toEqual([F('d1')])
+    await agent.retry('library')
+    expect(agent.listDeletedFiles()).toEqual([])
+    expect(agent.listFiles().map(f => f.id)).toEqual([F('d1')])
+  })
+  test('a refused read rejects with its code, tells the person, and leaves the list as it was', async () => {
+    const { agent } = await loaded({ ...reads(), [GONE]: refusal(503, 'unavailable') })
+    const heard: string[] = []
+    agent.onNotice(x => { if (x.type === 'error') heard.push(x.code) })
+    await expect(agent.loadDeletedFiles()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(heard).toEqual(['unavailable'])
+    expect(agent.listDeletedFiles()).toEqual([])
+  })
+})

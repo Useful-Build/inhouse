@@ -35,7 +35,9 @@ const filesScroller = (el: HTMLElement) => el.closest('[data-files-scroll]')
 const sitsWhole = (f: LibraryFile) => f.type === 'SVG' || f.ratio === '8/5'
 
 /** The tile's preview. A preview drawn from the file itself (an iframe, PDF.js, the workbook reader) waits until the card is near. */
-function Face({ file: f, near }: { file: LibraryFile; near: boolean }) {
+function Face({ file: f, near, gone }: { file: LibraryFile; near: boolean; gone: boolean }) {
+  // A deleted file's bytes and preview answer 404, so its tile is the type's icon.
+  if (gone) return <IconFace type={f.type} />
   const picture = pictureOf(f)
   if (picture) return <PictureFace src={picture} contain={sitsWhole(f)} />
   if (f.media) return <div aria-hidden="true" className="absolute inset-0 preview-dim"><MediaFace file={f} ratio="16 / 11" /></div>
@@ -66,7 +68,8 @@ function Check({ on }: { on: boolean }) {
   )
 }
 
-export function GalleryCard({ file: f, selecting, on, onClick, menu }: { file: LibraryFile; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
+/** `onClick` absent: a card that can't be opened or picked (a deleted file outside Select). `gone`: a deleted file. */
+export function GalleryCard({ file: f, selecting, gone = false, on, onClick, menu }: { file: LibraryFile; selecting: boolean; gone?: boolean; on: boolean; onClick?: () => void; menu: ReactNode }) {
   const tile = useRef<HTMLDivElement>(null)
   const near = useNear(tile, filesScroller)
   const nameEl = useRef<HTMLSpanElement>(null)
@@ -80,23 +83,24 @@ export function GalleryCard({ file: f, selecting, on, onClick, menu }: { file: L
     setTip(o && (name || lineCut) ? { line: lineCut } : null)
   }
   const day = cardDay(f.at)
+  const Body = onClick ? 'button' : 'div'
   return (
     // The card is the list item; the button opens (or, in Select mode, picks) the file, and the menu sits over the tile.
     <div role="listitem" className="group relative min-w-0">
       <Tooltip open={tip !== null} onOpenChange={openTip}>
         <TooltipTrigger asChild>
-          <button type="button" data-file data-file-id={f.id} aria-pressed={selecting ? on : undefined} onClick={onClick}
+          <Body data-file data-file-id={f.id} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
             className="group/card block w-full rounded-2xl text-left focus-visible:outline-none">
             {/* The tile draws the focus ring and the Select ring: the rounded clip would cut the button's own. */}
             <div ref={tile} data-tile className={cn('relative aspect-16/11 overflow-hidden rounded-2xl bg-tile outline-offset-2 transition-colors group-hover:bg-tile-hover motion-reduce:transition-none',
               on && 'outline-2 outline-foreground', 'group-focus-visible/card:outline-2 group-focus-visible/card:outline-ring')}>
-              <span className="absolute top-2.5 left-2.5 z-10 flex"><TypeChip type={f.type} plain={!!pictureOf(f) && !sitsWhole(f)} /></span>
-              <Face file={f} near={near} />
+              <span className="absolute top-2.5 left-2.5 z-10 flex"><TypeChip type={f.type} plain={!gone && !!pictureOf(f) && !sitsWhole(f)} /></span>
+              <Face file={f} near={near} gone={gone} />
               {selecting && <Check on={on} />}
             </div>
             <span ref={nameEl} className="mx-0.5 mt-2.5 block truncate text-sm leading-card font-strong">{f.name}</span>
             <span ref={lineEl} className="mx-0.5 mt-0.5 block truncate text-xs text-muted-foreground">{day} · <span>{f.from}</span></span>
-          </button>
+          </Body>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-72">
           <span className="block wrap-anywhere">{f.name}</span>
