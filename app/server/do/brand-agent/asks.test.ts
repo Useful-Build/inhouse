@@ -708,15 +708,21 @@ describe('the D1 report store (failure 6)', () => {
 describe('a late result of a job that ran out, asked before its turn became the job (failure 5)', () => {
   const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
   const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
-
-  it('the action carries no job of its own, so the resume takes its asking turn\'s job: at its step limit it starts no new job', () => inAgent(async h => {
+  const sent = (id: string) => db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
+  /** The resume turn an action's result started, once delivered. */
+  const resumeOf = async (h: Harness, chat: string, id: string) => {
+    await asks(h, { texts: TEXTS }).deliver(id)
+    await settle()
+    return h.turns().find(x => x.chat_id === chat && x.client_key === resumeKey(id))!
+  }
+  /** A person's turn asks an action (no job named), becomes a job's root at its step limit, and the job runs out of budget. */
+  async function ranOut(h: Harness) {
     wireJobs(h)
     const t = await liveTurn(h)
     const id = await action(h, t.turnId, t.chat)
     // Asked while the turn was still a person's own: the action names no job.
     expect((await rowOf(db, id))!.job_id).toBeNull()
-    await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
-    // The turn hits its step limit and becomes the job's root; the job then runs out of its budget.
+    await sent(id)
     h.push(t.turnId, ...maxTurns(3))
     await settle()
     await h.tick(0)
@@ -730,15 +736,36 @@ describe('a late result of a job that ran out, asked before its turn became the 
     await h.tick(0)
     h.usage.reserve = reserve
     expect(jobsOf(h)).toEqual([expect.objectContaining({ job_id: job!.job_id, state: 'ended', outcome: 'budget' })])
-    // The action's result comes in: its resume names the asking turn's job, and at its own limit nothing starts.
-    await asks(h, { texts: TEXTS }).deliver(id)
-    await settle()
-    const [resume] = h.turns().filter(x => x.chat_id === t.chat && x.source === 'action')
-    expect(resume).toMatchObject({ asked_job_id: job!.job_id, job_id: null })
-    h.push(resume!.turn_id, ...maxTurns(7))
+    return { ...t, id, jobId: job!.job_id }
+  }
+  /** The turn runs to its step limit: it ends there, and the chat still has its one job, opened once. */
+  async function endsAtLimit(h: Harness, turnId: string, n: number) {
+    const opened = h.usage.calls.filter(c => c.method === 'openJob').length
+    h.push(turnId, ...maxTurns(n))
     await settle()
     await h.tick(0)
-    expect(h.turn(resume!.turn_id)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'max_turns', job_id: null })
+    expect(h.turn(turnId)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'max_turns', job_id: null })
     expect(jobsOf(h)).toHaveLength(1)
+    expect(h.usage.calls.filter(c => c.method === 'openJob')).toHaveLength(opened)
+  }
+
+  it('the action carries no job of its own, so the resume takes its asking turn\'s job: at its step limit it starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    // The action's result comes in: its resume names the asking turn's job, and at its own limit nothing starts.
+    const resume = await resumeOf(h, chat, id)
+    expect(resume).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, resume.turn_id, 7)
+  }))
+
+  it('a second action asked by that resume keeps the spent job: its own late result at its step limit starts no new job', () => inAgent(async h => {
+    const { chat, id, jobId } = await ranOut(h)
+    const first = await resumeOf(h, chat, id)
+    const second = await action(h, first.turn_id, chat, 2)
+    await sent(second)
+    h.push(first.turn_id, ev.started(), ev.finished('error_during_execution'), ev.released(cp(7)))
+    await settle()
+    const next = await resumeOf(h, chat, second)
+    expect(next).toMatchObject({ asked_job_id: jobId, job_id: null })
+    await endsAtLimit(h, next.turn_id, 9)
   }))
 })

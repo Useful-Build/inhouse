@@ -151,6 +151,20 @@ describe("the turn it opens (failure 4)", () => {
     expect(grant).not.toHaveProperty('personAsking')
   }, on))
 
+  it('carries the job its setting turn picked up, so a spent job\'s tail stays its tail; a person\'s own turn carries none', () => inAgent(async h => {
+    const tail = await liveTurn(h)
+    // A late resume of a job that ran out (jobs/rules.ts decides by it).
+    h.sql.exec("UPDATE turns SET asked_job_id = 'j_spent' WHERE turn_id = ?", tail.turnId)
+    cbs(h).set(tail.turnId, { minutes: 3, note: NOTE })
+    await finish(h, tail.turnId)
+    const own = await liveTurn(h)
+    cbs(h).set(own.turnId, { minutes: 3, note: NOTE })
+    await finish(h, own.turnId)
+    await h.tick(3 * MIN)
+    expect(opened(h, tail.chat)).toEqual([expect.objectContaining({ asked_job_id: 'j_spent' })])
+    expect(opened(h, own.chat)).toEqual([expect.objectContaining({ asked_job_id: null })])
+  }, on))
+
   it('a pass that runs twice for one check-back opens one turn', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     cbs(h).set(turnId, { minutes: 1, note: NOTE })

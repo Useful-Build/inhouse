@@ -101,6 +101,25 @@ describe('a job that ran out never restarts from a late result (failure 1)', () 
     expect(liveTurn(h)).toBeUndefined()
   }))
 
+  it('ended on its budget: the late result asks a question, and the answer\'s resume at its step limit starts no job either', () => inAgent(async h => {
+    const jobId = await startJob(h)
+    await endOnBudget(h)
+    const opened = openJobs(h)
+    const resume = await actionResult(h, 'act_a6_1', jobId)
+    h.push(resume, ...deferredEnd(7))
+    await settle()
+    const q = (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
+    const answered = await h.core.resumeDeferred(CHAT, 'allow', q)
+    if (!('turnId' in answered)) throw new Error(`refused ${JSON.stringify(answered)}`)
+    await settle()
+    expect(h.turn(answered.turnId)).toMatchObject({ source: 'question', job_id: null, asked_job_id: jobId })
+    await atStepLimit(h, answered.turnId, 9)
+    expect(h.turn(answered.turnId)).toMatchObject({ job_id: null, state: 'ended', outcome: 'failed', failure: 'max_turns' })
+    expect(jobsOf(h)).toHaveLength(1)
+    expect(openJobs(h)).toBe(opened)
+    expect(jobStarts(h)).toBe(1)
+  }))
+
   it('ended on its 8 hours: the same', () => inAgent(async h => {
     setTimings({ JOB_DEADLINE_MS: 20 * MIN })
     try {
