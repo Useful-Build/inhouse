@@ -305,7 +305,7 @@ describe('the Problem mapping', () => {
     const cards = [
       { ...base, cause: 'incomplete' as const, areas: ['refunds'] }, { ...base, cause: 'incomplete' as const, tooMany: true }, { ...base, cause: 'incomplete' as const, areas: ['orders'], tooMany: true },
       { ...base, cause: 'failed' as const }, { ...base, cause: 'not_run' as const, clock: null }, { ...base, cause: 'not_connected' as const }, { ...base, cause: 'off' as const, clock: null },
-      { ...base, cause: 'not_run' as const, clock: '1:00 PM' },
+      { ...base, cause: 'not_run' as const, clock: '1:00 PM' }, { ...base, cause: 'failed' as const, modelDown: true as const },
     ]
     const titles = []
     for (const c of cards) {
@@ -313,12 +313,13 @@ describe('the Problem mapping', () => {
       expect(ProblemSchema.safeParse(p).success).toBe(true)
       expect(p.sources).toEqual([])
       expect(p.logos).toEqual(['shopify'])
+      expect(p).not.toHaveProperty('headline')
       titles.push(p.title)
     }
     expect(titles).toEqual([
       "The 6:00 AM check couldn't read everything: refunds", 'The 6:00 AM check found more than 15 things; showing 15',
       "The 6:00 AM check couldn't read everything: orders. It also found more than 15 things; showing 15", "The 6:00 AM check didn't finish",
-      "The store check hasn't run today", "Shopify isn't connected yet", 'The store check is off', "The 1:00 PM check hasn't run",
+      "The store check hasn't run today", "Shopify isn't connected yet", 'The store check is off', "The 1:00 PM check hasn't run", "The 6:00 AM check didn't finish",
     ])
     expect(cardProblem(cards[5], 'p_x', 'USD').sub).toBe("The store check can't read your store.")
     expect(cardProblem(cards[6], 'p_x', 'USD').next).toBe('The store check is off. Turn it on in Routines.')
