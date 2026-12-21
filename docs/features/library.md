@@ -189,17 +189,26 @@ Library: Recently deleted
             row's "Restore <name>" button; Select -> the bar's "Restore"; the toast "Restored N files"
   Expected: the place lists every deleted file, whoever deleted it (this page, the agent's Delete card or a teammate),
             newest first, read when the page opens and again each time the place is chosen; the line under the title
-            says deleted files stay for 30 days (the retention job's trash period); a deleted file has no viewer, no
+            says deleted files stay up to 30 days (the retention job's trash period) and a task's files can go sooner if the task expires (its own retention removes them with it, whatever their Library mark says); a deleted file has no viewer, no
             Open or Download (the API answers 404 for its bytes and preview) and no preview, only its type's icon, and
             Upload isn't offered there; Restore on a row, or on every picked file in Select (instead of Download and
-            Delete), puts the files back in their own place and says "Restored N files"; Restore follows Delete's rule
+            Delete), puts the files back in their own place and says "Restored N files"; a request names 1 to 100
+            files, so past 100 picked the bar says "N selected, 100 at most" and Restore (and Delete, in a place of
+            live files) waits, and a refused Restore leaves the pick as it was; after a Restore with the keyboard the
+            focus goes to the next file's Restore button (the previous one for the last), else the search box;
+            the two lists agree by revision, so a file read as deleted at a newer revision than the live list has it
+            leaves All files at once, and a late read of either side can't bring a deleted file back or put a
+            restored one in the trash; Restore follows Delete's rule
             (route 66's matrix row is the same as route 65: members and Admins), so a file with `canDelete: false` has
             none; a failed read says "Couldn't load deleted files" with Retry; with nothing deleted it says "Nothing
             deleted". The delete toast's Undo works as before. The demo shows the sample files deleted on the page
   Covered:  src/agent/http/library.test.ts (the deleted read, newest first, restore at the server's rev, together,
-            a delete made here, a file restored elsewhere, a refused read), src/agent/mock.library-restore.test.ts (demo),
-            e2e/library-restore.spec.ts (demo: a deleted file is listed after a reload, can't be opened, Restore on a row
-            and in Select)
+            a delete made here, a file restored elsewhere, a refused read, both lists by revision in each order),
+            src/agent/mock.library-restore.test.ts (demo), src/screens/Library.deleted.test.ts (100 and 101 picked, a
+            refused Restore, no viewer for a deleted file), ops/coverage/chat-watch-connectors/retention.test.ts (a task
+            past its trash time takes a freshly deleted file with it), e2e/library-restore.spec.ts (demo: a deleted file
+            is listed after a reload, can't be opened, Restore on a row and in Select, the focus after Restore in the
+            gallery and the list)
   Gaps:     deleted files aren't searched on the server (the page filters the ones it read by name); no real-browser
             spec of the place on a product build
 

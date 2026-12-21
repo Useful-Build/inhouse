@@ -13,7 +13,7 @@ import type { TodayAsideReason } from '../../../shared/contract/today'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
-import { postLibraryWrite } from './library'
+import { postLibraryWrite, reconcileSides } from './library'
 import { putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
@@ -397,11 +397,11 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     if (this.deletedFor !== this.s.gone) { this.deletedFor = this.s.gone; this.deleted = Object.values(this.s.gone).sort(byNewest) }
     return this.deleted
   }
-  /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone`, so a restore sends each file's own rev. */
+  /** Route 62 with `deleted=1`: what the server holds as deleted replaces `gone` (so a restore sends each file's own rev), except files the live list has at a newer revision. */
   loadDeletedFiles = async (): Promise<void> => {
     try {
       const rows = await this.readLibrarySide(true)
-      if (rows !== null) this.patch({ gone: Object.fromEntries(rows.map(f => [f.id, f])) })
+      if (rows !== null) this.patch(reconcileSides(this.s.files, Object.fromEntries(rows.map(f => [f.id, f]))))
     } catch (e) { throw this.fail(e) }
   }
   /** A conflict asked for a fresh read: it starts once that write has finished. */
