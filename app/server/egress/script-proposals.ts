@@ -69,7 +69,7 @@ export type ScriptLeg =
  * Whether a script may propose a write now: an operation on the ceiling is on, or a trusted connection has a write tool
  * the hub lists now. One-door slice 4: a connected tool's write has no ceiling row, so its own listing stands for it
  * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
- * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`). A connection switched
+ * With no connection in the brand's copy the hub isn't asked: a plain read (`connectionRevs`). A connection switched
  * off for the turn's message doesn't count.
  */
 async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean> {

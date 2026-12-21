@@ -679,7 +679,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
             private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
             with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
-            an Admin confirms it. A review after connect (one the server added, or a tool an older rule left `changed`) is
+            an Admin confirms it. A tool still marked `added` that a reviewed manifest names (a list added it before the
+            review counted) takes the manifest's start at the next list, and the turn-start sync asks for that list, so
+            a reviewed read such as Slack's search stops asking with nobody on the Tools page; a level an Admin set
+            stays. A review after connect (one the server added, or a tool an older rule left `changed`) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
@@ -715,7 +718,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             name), and the connect dialog is then a key server's (the API key field and Connect, with no "Only sent to" line, since the connector's
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
-            Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
+            Slack's name): the name the dialog starts with is a catalog tool's own, else the product's for a known address
+            (`shared/known-logo.ts`: "Google Drive", "Gmail", "GitHub", "Firecrawl", "Slack workspace"), else one from the
+            host; any other address on `*.slack.com` is named "Slack workspace" too, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads
             on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
@@ -749,7 +754,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
             the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
-            button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
+            button"), src/screens/tools/connect/flow.test.ts (also every known address's product name, and "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
             src/screens/tools/connect/words.test.ts, src/screens/tools/connect-return.test.ts,
             hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
@@ -1474,7 +1479,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/recover.test.ts (the sync read lists a connection
+            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
+            level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with
             nothing confirmed),
             hub/oauth/signin-again.test.ts (a code-mode server's review and sign-in again keep its plain tools),

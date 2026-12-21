@@ -196,7 +196,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional(), helper: HelperIdSchema.optional() }),
   // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
   // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended, with its one-line
-  // finding (`summary`, the result's first sentence, capped, plain untrusted text the browser only shows as text); a turn
+  // finding (`summary`, the result's first whole sentence, capped, plain untrusted text the browser only shows as text); a turn
   // that ends first stopped it. Seconds are the browser's, from the frames' times.
   z.object({ type: z.literal('helper.started'), turnId: TurnIdSchema, helperId: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema }),
   z.object({
