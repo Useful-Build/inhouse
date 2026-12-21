@@ -280,7 +280,8 @@ export class CheckBacks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      answer = await this.p.core.submitTurn(turn, { source: 'check_back', admitIf: ours })
+      // The setting turn's job, or the one it was a resume of, so a check-back a spent job's tail sets starts no job either.
+      answer = await this.p.core.submitTurn(turn, { source: 'check_back', askedJobId: from?.job_id ?? from?.asked_job_id ?? null, admitIf: ours })
     } catch (err) {
       console.error({ event: 'check_back_submit_failed', chatId: payload.chatId, error: safeError(err) })
       return later('submit_failed')

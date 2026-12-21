@@ -34,6 +34,12 @@ export class AgentCoreStart extends AgentCoreState {
    * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
    * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
    */
+  /** The job a question's resume picks up: the parked turn's own, or the one that turn was a resume of. */
+  private parkedJobOf(parkedTurnId: string): string | null {
+    const parked = this.turn(parkedTurnId)
+    return parked?.job_id ?? parked?.asked_job_id ?? null
+  }
+
   async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
     if (who) return who
@@ -152,7 +158,9 @@ export class AgentCoreStart extends AgentCoreState {
       // A turn no request sent (a routine, a job's step, an alarm's) takes its own id, so every turn has one join key.
       t.requestId ?? turnId,
       // Whose task a resume picks up: the parked turn's job for a question, the action's for its result (jobs/rules.ts).
-      extra?.resume !== undefined ? this.turn(extra.resume.parkedTurnId)?.job_id ?? null : extra?.askedJobId ?? null,
+      // A parked turn in no job that was itself a resume passes its own on, so every turn a spent job's late resume leads
+      // to, until a person's own message, keeps deciding by that job.
+      extra?.resume !== undefined ? this.parkedJobOf(extra.resume.parkedTurnId) : extra?.askedJobId ?? null,
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
