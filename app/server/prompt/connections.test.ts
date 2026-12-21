@@ -209,9 +209,9 @@ describe('trust, leak and scripts', () => {
     expect(acting).not.toContain('`support_*`')
     // Only `desk` switched off: the switched-off line names it by its slug too, and `support` stays named as usable.
     const off = (await turnSystemPrompt({ ...prod(['shopify:store']), off: new Set(['mcp:desk']) }, 't_same_name_off')).text
-    expect(off).toContain("Switched off for this message: Help desk (`desk_*`). The person can switch it back on in the tools menu; don't call it and don't say it isn't connected.")
-    expect(off).not.toContain('Switched off for this message: Help desk.')
-    expect(off).not.toMatch(/Switched off for this message: [^.]*`support_\*`/)
+    expect(off).toContain("Switched off for this task: Help desk (`desk_*`). It's still connected; don't call it and don't say it isn't connected.")
+    expect(off).not.toContain('Switched off for this task: Help desk.')
+    expect(off).not.toMatch(/Switched off for this task: [^.]*`support_\*`/)
     expect(off).toContain(`${LINE_HEAD}Help desk (tools named \`support_*\`).`)
   })
 

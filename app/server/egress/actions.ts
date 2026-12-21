@@ -150,6 +150,8 @@ export const ACTION_WORDS = {
     `Waiting for ${name}'s OK. It's in Approvals on one card with ${others === 1 ? '1 other change' : `${others} other changes`} like it, so ${name} answers them together.`,
   notAdmitted: "That call couldn't be matched to this turn, so nothing was asked or sent.",
   unavailable: 'Actions are unavailable for a moment, so nothing was asked or sent. Try once more; if it fails again, tell the person.',
+  /** A write tool of a connection switched off for this task: neither listed nor run, and no fault to retry. */
+  connectionOff: "That tool's connection is switched off for this task, so nothing was asked or sent. Don't call it again; tell the person it's switched off.",
   /**
    * Stage 1 M4-W2, S-39: a connected tool's arguments past one of the caps, each in its own words with its limit.
    * Refused before any card, so nothing on a card is ever cut.
@@ -396,8 +398,14 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   const { connections, partial } = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
-  // A list short of a connection can't say the tool is gone: its connection may only be slow.
-  if (!c || !t) return partial === true ? { refused: refused('unavailable', ACTION_WORDS.unavailable) } : null
+  if (!c || !t) {
+    // A switched-off connection's tools aren't listed (the hub leaves them out), but its slug starts their names.
+    if (run.connectionsOff?.some(id => id.startsWith('mcp:') && name.startsWith(`${id.slice('mcp:'.length)}_`))) {
+      return { refused: refused('connection_off', ACTION_WORDS.connectionOff) }
+    }
+    // A list short of a connection can't say the tool is gone: its connection may only be slow.
+    return partial === true ? { refused: refused('unavailable', ACTION_WORDS.unavailable) } : null
+  }
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }

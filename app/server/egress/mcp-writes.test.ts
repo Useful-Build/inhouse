@@ -274,7 +274,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     const w = setup({ connections: [NOTES, desk] })
     const grant = { ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }
     expect((await list(w.deps, grant)).map(t => t.name).filter(n => !n.startsWith('shopify_'))).toEqual(['desk_ticket_reply'])
-    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'connection_off' } })
     expect(await count()).toBe(0)
     expect((await callAction(grant, 'desk_ticket_reply', ARGS, w.deps)).isError).toBeUndefined()
     expect((await w.call('notes_notes_write', ARGS)).isError).toBeUndefined()

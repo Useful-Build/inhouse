@@ -16,4 +16,9 @@ describe('who a Member is told to ask', () => {
     expect(askAdmins(['Sam', 'Dana'], 'reconnect it')).toBe('Ask Sam or Dana to reconnect it.')
     expect(askAdmins([], 'connect tools')).toBe('Ask an admin to connect tools.')
   })
+
+  test('a long first name is cut and a big team names two Admins and "another admin", so the line stays short', () => {
+    expect(askAdmins(['Bartholomew-Maximilianus-Alexander'])).toBe('Ask Bartholomew-Maximilianu….')
+    expect(askAdmins(['Sam', 'Dana', 'Priya', 'Leo'], 'reconnect it')).toBe('Ask Sam, Dana or another admin to reconnect it.')
+  })
 })

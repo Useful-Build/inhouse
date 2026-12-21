@@ -104,6 +104,19 @@ describe('`actions`: one list', () => {
     expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toBeNull()
   })
 
+  it('a call to a write tool of a switched-off connection says so, on a short list and a whole one', async () => {
+    await copiedConnection(env.DB, 'mcp:notes')
+    const { h, deps } = await actionsSetup()
+    const run = { ownerId: GRANT.memberId, chatId: GRANT.chatId, connectionsOff: ['mcp:notes'] }
+    h.rpc.writeToolsAnswer = []
+    const off = { refused: expect.objectContaining({ isError: true, structuredContent: expect.objectContaining({ error: 'connection_off' }) }) }
+    for (const partial of [true, false]) {
+      h.rpc.writeToolsPartial = partial
+      expect(await connectedCall(deps.actions, run, 'notes_notes_write', {})).toEqual(off)
+    }
+    expect(await connectedCall(deps.actions, { ...run, connectionsOff: ['mcp:note'] }, 'notes_notes_write', {})).toBeNull()
+  })
+
   it('a reconnect\'s `initialize` reads nothing and asks the BrandAgent only for the token', async () => {
     const { h, d1, deps } = await actionsSetup()
     expect((await handleEgress(egressRequest('/actions/', { body: INITIALIZE, headers: json }), deps, NO_CAPTURE)).status).toBe(200)

@@ -58,8 +58,8 @@ function memoryBucket(): R2Bucket {
  * One chat's main transcript, its store route over `r2` (work after an answer held until `later`), and its parts as
  * `raw` (the bucket under `r2`) holds them.
  */
-async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket) {
-  const g = { ...GRANT, chatId: `chunks-${++chats}` }
+async function chat(r2: R2Bucket = bucket, raw: R2Bucket = bucket, listOnly = false) {
+  const g = { ...GRANT, chatId: `chunks-${++chats}`, ...(listOnly ? { listOnly: true as const } : {}) }
   const h = await harness({ bucket: r2 }, g)
   const project = await sha(KEY.projectKey)
   const prefix = `${sessionPrefix(g.chatId, g.sessionId, project)}m/`
@@ -249,6 +249,14 @@ describe('a load with chunks is the load from the parts (failures 1, 2, 4)', () 
     const again = await c.chunksOf()
     expect(again.map(o => [o.key, o.etag, o.uploaded.getTime()])).toEqual(one.map(o => [o.key, o.etag, o.uploaded.getTime()]))
     expect(c.h.logs.filter(l => l.event === 'store_chunk_written')).toHaveLength(2)
+  })
+
+  it("a prestart token's load reads the parts and writes no chunk", async () => {
+    const c = await chat(bucket, bucket, true)
+    await writeParts(c, 0, STORE_CHUNK_PARTS)
+    expect(await c.load(part(STORE_CHUNK_PARTS - 1))).toBe(await c.fromParts(part(STORE_CHUNK_PARTS - 1)))
+    expect(await c.later()).toBe(0)
+    expect(await c.chunksOf()).toHaveLength(0)
   })
 
   it('a part whose etag changed since the listing gets no chunk, and its unread body is cancelled (it would hold a connection)', async () => {
