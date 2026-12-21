@@ -140,6 +140,8 @@ const FAILED: Record<string, string> = {
   rate_limited: 'the tool asked to slow down', connect_stale: 'the tool’s connection changed', invalid_args: 'the tool refused the details',
   definition_changed: 'the tool changed since it was reviewed', needs_key: 'the tool needs a new key', leak: 'it carried another tool’s data',
 }
+/** Why a send failed, in our own words for its closed code: Activity's line and an action's resume turn say the same. */
+export const failedWhy = (code: string): string => FAILED[code] ?? 'the tool couldn’t do it'
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 type CeilingValues = { enabled: boolean; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }
@@ -258,7 +260,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'action.withdrawn': return { what: args.by === 'agent' ? 'the agent withdrew an action' : 'withdrew an action', detail: '' }
     case 'action.lapsed': return args.reason === 'expired' ? { what: 'an action expired', detail: LAPSED.expired } : { what: 'an approval lapsed', detail: LAPSED[args.reason] }
     case 'action.sent': return { what: 'an action went out', detail: '' }
-    case 'action.failed': return { what: 'an action didn’t go out', detail: FAILED[args.code] ?? 'the tool couldn’t do it' }
+    case 'action.failed': return { what: 'an action didn’t go out', detail: failedWhy(args.code) }
     case 'action.needs_check': return { what: 'an action needs a check', detail: NEEDS_CHECK[args.why] }
     case 'action.handed_over': return { what: 'an approval went to the admins', detail: 'The person who asked can no longer approve this tool’s changes' }
     case 'action.resolved': return { what: args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }

@@ -14,10 +14,11 @@ import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionStateSchema } from '../../shared/contract/actions.ts'
+import { ConnectOutcomeSchema } from '../../shared/contract/audit.ts'
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
 import { OPERATIONS, OPERATION_KEYS } from '../outbox/operations/index.ts'
 import { ceiling, resetPermissions } from '../permissions/test-support.ts'
-import { ACTION_TEXTS, NO_ACTIONS_LINE, actingLine, adminOnly, exactOnly } from './actions.ts'
+import { ACTION_TEXTS, NO_ACTIONS_LINE, UNREADABLE_WORDS, actingLine, adminOnly, exactOnly } from './actions.ts'
 import { SYSTEM_PROMPT_V1 } from './system.ts'
 import { enabledOperations, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
@@ -104,12 +105,13 @@ describe('enabledOperations: the same list as the `actions` server', () => {
 })
 
 describe('the resume turn (ACTION_TEXTS)', () => {
-  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null }
+  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null, failCode: null, readable: true }
   test.prop([
     fc.constantFrom(...ActionStateSchema.options), fc.option(fc.stringMatching(/^[A-Za-z0-9#/:._-]{1,40}$/), { nil: null }),
     fc.boolean(), fc.option(fc.constant('ac_0123456789012345678901'), { nil: null }),
-  ])('an automatic note, a valid turn input, never a retry', (state, result, toolError, answerId) => {
-    const t = ACTION_TEXTS.result({ ...card, state, result, toolError, answerId })
+    fc.option(fc.constantFrom(...ConnectOutcomeSchema.options.filter(c => c !== 'ok'), 'a_code_from_a_newer_hub'), { nil: null }), fc.boolean(),
+  ])('an automatic note, a valid turn input, never a retry', (state, result, toolError, answerId, failCode, readable) => {
+    const t = ACTION_TEXTS.result({ ...card, state, result, toolError, answerId, failCode, readable })
     expect(t.startsWith(`${JOB_NOTE_PREFIX} `)).toBe(true)
     expect(t).toContain('"Add a tag to order 1042"')
     expect(t).toContain("Don't try the action again and don't ask for it again.")
@@ -135,6 +137,31 @@ describe('the resume turn (ACTION_TEXTS)', () => {
     expect(answered).toContain('"Add a tag to order 1042" went out (Notes). The tool\'s answer is in approval_get (approval_id: ac_0123456789012345678901): read it before you tell the person what came back.')
     // No answer to read (a compiled operation, or a resume that can't read it): no pointer.
     expect(ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes' })).not.toContain('approval_get')
+  })
+  it("a failed send says why in our words for its closed code, never the code or the tool's text", () => {
+    const failed = (failCode: string | null) => ACTION_TEXTS.result({ ...card, state: 'failed', result: null, failCode })
+    expect(failed('credentials_rejected')).toContain('"Add a tag to order 1042" didn\'t go out (the tool refused the sign-in), and nothing was changed.')
+    expect(failed('upstream_rejected')).toContain("didn't go out (the tool refused it), and nothing was changed.")
+    expect(failed('a_code_from_a_newer_hub')).toContain('didn\'t go out (the tool couldn’t do it), and nothing was changed.')
+    // A code with its underscore never reaches the text (a plain-word code such as `paused` may, as words).
+    for (const code of ConnectOutcomeSchema.options.filter(c => c.includes('_'))) expect(failed(code)).not.toContain(code)
+    // No code stored: the words without a reason, as before.
+    expect(failed(null)).toContain('"Add a tag to order 1042" didn\'t go out, and nothing was changed.')
+  })
+  it("a resume that can't read the action (a routine's run) says so, never where an answer is; the person's own resume doesn't", () => {
+    const routine = ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes desk', readable: false })
+    expect(routine).toContain('"Add a tag to order 1042" went out (Notes desk). ' + UNREADABLE_WORDS)
+    expect(routine).toContain("This run can't read the action with approval_get, so don't call it for this action")
+    expect(routine).not.toContain('approval_id')
+    const routineFailed = ACTION_TEXTS.result({ ...card, state: 'failed', result: null, failCode: 'paused', readable: false })
+    expect(routineFailed).toContain("didn't go out (the tool is paused), and nothing was changed. " + UNREADABLE_WORDS)
+    // The person who asked: exactly the words before the routine's sentence and the failure reason existed.
+    expect(ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes', answerId: 'ac_0123456789012345678901' })).toBe(
+      `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "Add a tag to order 1042" went out (Notes). ` +
+      "The tool's answer is in approval_get (approval_id: ac_0123456789012345678901): read it before you tell the person what came back. " +
+      "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. " +
+      "Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.")
+    for (const state of ActionStateSchema.options) expect(ACTION_TEXTS.result({ ...card, state, result: null })).not.toContain("can't read the action")
   })
 })
 

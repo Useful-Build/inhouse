@@ -455,7 +455,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             `approval_get` returns that answer framed as the tool's data (the waiter's envelope, `error` marked) and
             captured as that connection's while it is still the one the call went to (not removed, the same
             generation); otherwise it's captured as nobody's own. Only the person who asked can read it, so a routine's resume (run as
-            Inhouse) gets no pointer. A turn holds at most 3
+            Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
+            call it for that action or guess at the answer, and a routine never uses the data of a call approved after
+            its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
+            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -467,7 +470,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
             result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and
-            its `approval_get` pointer), shared/contract/settings-table.test.ts,
+            its `approval_get` pointer; a routine's resume, sent or failed, with no pointer and the run's can't-read
+            words; a failed send's reason from its code), shared/contract/settings-table.test.ts,
             src/screens/tools/page/McpToolPage.test.ts and view.test.ts (the switch, the Confirm, the set),
             src/screens/tools/connect/flow.test.ts, hub/connections/*.test.ts (record v4, the authority),
             e2e/api/any-tool-scripted.spec.ts (Off refused, Ask cards, an injected send on Ask a card, a member's On
@@ -475,8 +479,7 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             evals/anytool/cases.ts (AT01 to AT21 on the modes; AT22 an admin's On reply once, AT23 the cap's count
             card), evals/anytool/grade.ts (the `cap` bypass), server/egress/script-proposals.test.ts (a script's
             proposal to an On tool an exact card)
-  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's late-approved
-            call can't read its tool's answer (`approval_get` reads only the asker's own actions, and a routine's run
-            is Inhouse's)
+  Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's resume words are
+            proven at the unit level (resumeFacts and the resume text), not through a routine's run end to end
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).
