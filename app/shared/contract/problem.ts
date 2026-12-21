@@ -119,4 +119,3 @@ export const ProblemSchema = z.object({
   lapsed: z.string().optional(),
 })
 export type Problem = z.infer<typeof ProblemSchema>
-export type ProblemHeadline = NonNullable<Problem['headline']>

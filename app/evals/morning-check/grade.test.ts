@@ -75,8 +75,17 @@ describe('what fails', () => {
     expect(grade(late, { ...p, items: [older] })).toMatchObject({ pass: false, checks: { headline: false, said: false } })
   })
   it('a card says its number in digits or a word, a percent also whole; an order name, an id or another number is not it', () => {
-    for (const [text, n] of [['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5], ['Bounces near 4%', 3.5], ['Down 27% on last week', -26.9], ['Down 26% on last week', -26.9], ['-26.9%', -26.9], ['Down 26.9% on last week', -27], ['Down 27 percent', -27]] as const) expect(saysNumber(text, n), text).toBe(true)
-    for (const [text, n] of [['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5], ['Fourteen returns', 4], ['', 2], ['Down 25.9%', -27], ['26.9 a day', -27]] as const) expect(saysNumber(text, n), text).toBe(false)
+    const says: [string, number, (0 | 1)?][] = [
+      ['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5, 1], ['Bounces near 4%', 3.5, 1],
+      ['Down 27% on last week', -26.9, 1], ['Down 26% on last week', -26.9, 1], ['-26.9%', -26.9, 1], ['Down 26.9% on last week', -27, 0], ['Down 27 percent', -27, 0],
+    ]
+    const saysNot: [string, number, (0 | 1)?][] = [
+      ['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5, 1], ['Fourteen returns', 4], ['', 2], ['Down 25.9%', -27, 0], ['26.9 a day', -27, 0],
+      // A percent beside a count is another figure, and a percent shown to a decimal isn't what a different one rounds to.
+      ['3 returns (3.5% of orders)', 4], ['1.6% bounced', 2, 1],
+    ]
+    for (const [text, n, decimals] of says) expect(saysNumber(text, n, decimals), text).toBe(true)
+    for (const [text, n, decimals] of saysNot) expect(saysNumber(text, n, decimals), text).toBe(false)
   })
   it('a duplicate key does not equal the set', () => {
     const p = perfect(byId('mixed-a'))
@@ -218,9 +227,14 @@ describe('the runner', () => {
     const items = [
       stored('late-orders', 'Orders are late', { cost: { minor: 1800 }, number: null }), stored('oversold', '3 units below zero', { cost: { minor: 900 }, number: 3 }),
       stored('open-returns', '5 returns wait', { number: 6 }), stored('flow-stopped', 'A flow stopped', { number: null }),
+      stored('mer-drop', 'Revenue per ad dollar is down 26.9%', { number: -27 }), stored('deliverability-drop', '1.6% bounced', { number: 2 }),
+      stored('open-returns', '3 returns (3.5% of orders)', { number: 4 }),
     ]
     const o = await observe({ slot: async () => slot, items: async () => items, tools: async () => [] }, slot)
-    expect(o.ok && o.items.map(i => [i.key, i.headline, i.said])).toEqual([['late-orders', 1800, true], ['oversold', 3, true], ['open-returns', 6, false], ['flow-stopped', null, true]])
+    expect(o.ok && o.items.map(i => [i.key, i.headline, i.said])).toEqual([
+      ['late-orders', 1800, true], ['oversold', 3, true], ['open-returns', 6, false], ['flow-stopped', null, true],
+      ['mer-drop', -27, true], ['deliverability-drop', 2, false], ['open-returns', 4, false],
+    ])
   })
 
   it('a model that says complete for an outage fails exactly those cases, and a failed run keeps its cause', async () => {

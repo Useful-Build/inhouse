@@ -1,6 +1,7 @@
 // A Today card's big number, from the kinds table's fixed words. Apart from shared/today-cards.ts, which Today loads first:
 // this one needs the whole table (every kind's rule, question and label), and the page only reads the finished headline.
-import type { ProblemHeadline } from './contract/problem.ts'
+// No npm import may be reached from here, types included: the hub's tests use it, and where only the hub's packages are
+// installed a file outside app/hub can't resolve any.
 import { PROBLEM_KINDS } from './contract/today-kinds.ts'
 import type { ProblemKey } from './contract/today-kinds.ts'
 
@@ -22,7 +23,7 @@ export function headlineNumber(key: ProblemKey, v: unknown): number | null {
  * What a card leads with (`ProblemSchema.headline`). `number` is the item's own: undefined on an item from before the
  * check gave one, whose money is only known to be "at stake", so it takes no kind's words.
  */
-export function headlineOf(key: ProblemKey, number: number | null | undefined): ProblemHeadline | undefined {
+export function headlineOf(key: ProblemKey, number: number | null | undefined): { figure?: string; words: string } | undefined {
   if (number === undefined) return undefined
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money') return { words: h.words }

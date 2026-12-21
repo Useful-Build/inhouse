@@ -137,9 +137,10 @@ interface StoredItem { key: string; sev: string; sources: { n: string }[]; title
 
 /** A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. */
 function observedItem(it: StoredItem): ObservedItem {
-  const of = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline.of
-  const headline = (of === 'money' ? it.cost?.minor : it.number) ?? null
-  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline) }
+  const kind = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline
+  const decimals = kind?.of === 'percent' ? kind.decimals : undefined
+  const headline = (kind?.of === 'money' ? it.cost?.minor : it.number) ?? null
+  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
 }
 
 /**
