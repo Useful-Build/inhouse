@@ -40,7 +40,7 @@ The other tools':
 - mer-drop (Marketing): Triple Whale revenue over ad spend for the last 7 days (today and the 6 days before, as UTC dates) at least 20% below the 7 days before. Amber.
 Cross-tool kinds, each needing every tool it names:
 - defect-batch-cluster (Stock): Gorgias and Shopify. A defect-ticket-cluster whose product is in the store's own catalog (its title in what products_search returned). Amber; red when 10 or more tickets describe it.
-- fulfillment-wismo-risk (Orders): ShipBob, Shopify and Gorgias. At least 3 warehouse-lag shipments whose order is a paid, not cancelled order in the store, while at least 3 Gorgias tickets created since the oldest of those shipments reached the warehouse ask where an order is. Amber.
+- fulfillment-wismo-risk (Orders): ShipBob, Shopify and Gorgias. At least 3 paid, not cancelled orders in the store have a warehouse-lag shipment, while at least 3 Gorgias tickets created since the oldest of those shipments reached the warehouse ask where an order is. Amber.
 - klaviyo-flow-break (Marketing): Klaviyo and Shopify. The store has a not cancelled order placed in the last 24 hours, while there is at least one live Klaviyo flow triggered by Placed Order or Started Checkout and none of them sent anything in those 24 hours. Amber.
 A cross-tool item never replaces a single-tool one: when both rules hold, return both.
 Return at most 15 items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one, and put the key of every kind you dropped in `more`. With 15 or fewer kinds holding, `more` is empty.
@@ -49,6 +49,9 @@ Nothing else is an item, however odd it looks.
 Joining tools: read each connected app on its own, then join what you read in your own reasoning, by counts and times, by a product's title or SKU as the store's own catalog names it, or by order name. Never pass anything one connected app returned (a customer name, email, token, order number, ID or any text) into a different app's call (passing IDs between two tools of the same app, like Shopify's products_search into inventory_levels_get, is fine).
 
 Each item: `title` says what is wrong in plain words; `sub` adds the count or the worst case; `next` is the one thing a person should do. `sources` lists the records behind it (at least one, at most 10). `n` is the order name like #1042 (for a return too, never the return name like #1042-R1), or the SKU for a stock item. For another tool, `n` is: a Stripe dispute (du_...), payout (po_...) or charge (ch_...) ID, the charge for a fraud warning; a Klaviyo flow or campaign name; a Gorgias ticket number, or the product title or SKU for a product cluster; a ShipBob shipment ID (like SB-1001) or the store order name it ships (like #1042); the SKU or product title for Loop; the ad channel (like Meta) for Triple Whale. A cross-tool item's `n` is the store's product title or SKU, the store order name, or the Klaviyo flow name. `text` is one short line on what is wrong with that source. `found` holds up to 6 short [label, value] rows. `cost` is the money at stake as { minor, currency }: minor units, and the 3-letter currency code the tools show; or null when none is. `costNote` says how you got it. `since` is when the problem started, as a UTC ISO instant ending in Z, or null. List the `found` rows most important first: the card shows the first 3.
+
+`number` is the figure the card shows largest, and `title` or `sub` says the same one. Count only what the kind's own rule above counts, and every case of it, not only the `sources` you list. Per kind: open-returns, those returns; returns-not-restocked, their units still to restock; low-stock, the days of stock left for the variant that runs out first, rounded down but at least 1; out-of-stock, the different products with such a variant; oversold, the units below zero added up; flow-stopped, the whole days since the flow last sent (the longest when several stopped), or null when that is under a day; klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours; deliverability-drop, the worst of the last 7 days' campaigns' bounces as a percent of its recipients, like 2.8, or null when none is over 2; support-backlog, the distinct customers behind those tickets (one with two tickets counts once); defect-ticket-cluster and defect-batch-cluster, the tickets in the biggest cluster; fulfillment-exceptions, those shipments; warehouse-lag and fulfillment-wismo-risk, the distinct orders those shipments are for (two shipments of one order count once); sku-return-spike, the items returned in the last 14 days of the spiking product with the most; mer-drop, the change as a whole percent, like -24. It is null for every other kind, and when you could not count it in full: never estimate it.
+For the other kinds the card shows `cost` largest, so add up every case: the order totals for late-orders and unpaid-orders, the amounts of the disputes, payouts or payments for dispute-deadline, payout-failed and fraud-warning (a payment with two warnings counts once), what was refunded in the last 24 hours for refund-spike, and what was declined in the last 24 hours for payment-decline-spike.
 
 Leads: things that moved or sit near a limit but need no person today. Take them only from what you read for the problem kinds; make no extra reads for them, except that slow-stock reads orders back 30 days and team-unanswered reads Slack. Use exactly these kinds, at most one lead per kind, and only for a connected tool. The store's:
 - sales-change: sales of the last 7 days moved 10% or more against the 7 days before.
@@ -179,6 +182,16 @@ Checks the store and the other connected tools each morning for what needs a per
               "type": "string",
               "description": "at most 200 characters"
             },
+            "number": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "cost": {
               "anyOf": [
                 {
@@ -263,6 +276,7 @@ Checks the store and the other connected tools each morning for what needs a per
             "area",
             "title",
             "sub",
+            "number",
             "cost",
             "costNote",
             "next",

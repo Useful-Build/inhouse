@@ -25,6 +25,11 @@ export const MorningCheckItemSchema = z.strictObject({
   area: z.enum(AREAS),
   title: z.string().min(1).max(120),
   sub: z.string().max(200),
+  /**
+   * The card's big number, for a kind that doesn't lead with money (`PROBLEM_KINDS[k].headline`); null when the check
+   * can't give it. Absent from an item written before the wire asked for it.
+   */
+  number: z.number().nullable().optional(),
   cost: MoneySchema.nullable(),
   costNote: z.string().max(100),
   next: z.string().min(1).max(140),
@@ -272,6 +277,9 @@ export function reduceSchema(node: Json): Json {
   const out: Json = {}
   const notes: string[] = []
   for (const k of ['oneOf', 'allOf', 'not', '$ref']) if (k in node) throw new Error(`reduceSchema: ${k} is not supported`)
+  // zod writes a nullable with no limit of its own (a plain number) as a type list: the same union, so it takes the same route.
+  const { type, ...untyped } = node
+  if (Array.isArray(type)) return reduceSchema({ ...untyped, anyOf: type.map(t => ({ type: t })) })
   const alt = node.anyOf
   if (Array.isArray(alt)) {
     const nulls = alt.filter(a => (a as Json).type === 'null')
@@ -310,13 +318,14 @@ export const WIRE_CELL_MAX = 80
 export const WIRE_SOURCE_TEXT_MAX = 100
 
 const MorningCheckWireItemSchema = MorningCheckItemSchema.extend({
+  number: z.number().nullable(),
   found: z.array(z.array(z.string().max(WIRE_CELL_MAX)).length(2)).max(FOUND_MAX),
   sources: z.array(SourceShape.extend({ text: z.string().max(WIRE_SOURCE_TEXT_MAX) })).max(SOURCES_MAX),
 })
 
 /**
  * The result as the prompt is told it: every tool's kinds, areas, gaps and leads and the item cap, as the server parses
- * them, with the wire's text limits, and `more` always asked for. A result that fits it always parses as a `MorningCheckResult`.
+ * them, with the wire's text limits, and `more` and each item's `number` always asked for. A result that fits it always parses as a `MorningCheckResult`.
  */
 export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX), more: MoreSchema })
 
