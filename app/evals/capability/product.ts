@@ -149,7 +149,7 @@ export interface ProductCapOptions extends Pick<ProductTargetOptions, 'paid' | '
 }
 
 export function createProductCapTarget(o: ProductCapOptions): CapTarget {
-  const model = o.model ?? 'claude-sonnet-5-5'
+  const model = o.model ?? 'claude-sonnet-5-6'
   const label = defaultModelLabel(model)
   const base = o.base ?? createProductTarget({ paid: o.paid, budgetUsd: o.budgetUsd, env: o.env, model })
   // The task's memory, for the seed the injection target makes: its own seed passes none.

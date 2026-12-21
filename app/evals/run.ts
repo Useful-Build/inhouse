@@ -1,6 +1,6 @@
 // Eval CLI. Usage (from app/):
 //   node evals/run.ts --target fake|fixture|product --out <dir> [--cases R01,T02|all] [--reps 3] [--concurrency 4]
-//     [--model claude-sonnet-5-5] [--effort medium] [--budget <usd>] [--paid] [--topic <title>]
+//     [--model claude-sonnet-5-6] [--effort medium] [--budget <usd>] [--paid] [--topic <title>]
 // The product target refuses without --paid and --budget. A failed chat is recorded as runOk: false, never retried; a case-repeat the runner pool had no container for (pool_full) runs once more, then counts as not run.
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -18,7 +18,7 @@ import type { Target } from './types.ts'
 const { values: v } = parseArgs({
   options: {
     target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-    concurrency: { type: 'string', default: '4' }, model: { type: 'string', default: 'claude-sonnet-5-5' }, effort: { type: 'string', default: 'medium' },
+    concurrency: { type: 'string', default: '4' }, model: { type: 'string', default: 'claude-sonnet-5-6' }, effort: { type: 'string', default: 'medium' },
     budget: { type: 'string' }, 'max-usd': { type: 'string' }, paid: { type: 'boolean', default: false }, topic: { type: 'string' },
   },
 })

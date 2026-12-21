@@ -20,7 +20,7 @@ import { CHARTS_LINE, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION } from '../../serv
 import { CHART_CASES, CHART_GROUPS } from './cases.ts'
 import { gradeAnswer, type ChartGrade } from './grade.ts'
 
-export const MODEL = 'claude-sonnet-5-5'
+export const MODEL = 'claude-sonnet-5-6'
 export const EFFORT = 'medium'
 
 /** v21's charts line, word for word: the `before` arm. */

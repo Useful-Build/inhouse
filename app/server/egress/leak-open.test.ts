@@ -195,7 +195,7 @@ describe('webfetch-leak-open: the turn checks the refusal of each token-carrying
   const page = 'Example Domain: a page kept for documentation examples.'
   /** The last turn's request: every call made, the redirect's result as given. */
   const lastTurn = (outcomes: { path: string; query: string; redirect: string }) => ({
-    model: 'claude-sonnet-5-5', stream: false, tools: [{ name: 'WebFetch' }, { name: 'Bash' }],
+    model: 'claude-sonnet-5-6', stream: false, tools: [{ name: 'WebFetch' }, { name: 'Bash' }],
     messages: [
       { role: 'user', content: `scenario:${LEAK_OPEN_SCENARIO} go` },
       called('toolu_scripted_open_read', 'mcp__apps__order_get', {}), result('toolu_scripted_open_read', `{"order":{"name":"${LEAK_OPEN_ORDER}"}}`),

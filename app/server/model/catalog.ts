@@ -2,11 +2,11 @@
 // and `resolveModel`, the one function route 29 (send a turn) and route 38 (the model list) decide a model with.
 // A missing price returns `model_off` so every selectable model can be priced by the spend gate.
 //
-// Prices: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-11-20). Fable 5.2, Opus 5.5 and Sonnet 5.5
+// Prices: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-21). Fable 5.2, Opus 5.6 and Sonnet 5.6
 // have no long-context premium ("include the full 1M token context window at standard pricing"). Haiku 5.5 "is priced
 // by prompt length: a request whose prompt is over 100,000 tokens pays higher prices. A request's prompt length counts
 // all of its input tokens, including cache reads and cache writes", and the higher card covers output too. Web search
-// "$10 USD per 1,000 searches". Fast mode (2x on Fable 5.2 and Opus 5.5) and `inference_geo: "us"` (1.1x) are priced
+// "$10 USD per 1,000 searches". Fast mode (2x on Fable 5.2) and `inference_geo: "us"` (1.1x) are priced
 // on that page but not offered here (p3-design 9, CHOICE: refused, so no multiplier enters a worst case); `global` is
 // the standard price ("`inference_geo: \"global\"` (default) uses standard pricing").
 import type { Effort } from '../../shared/contract/common.ts'
@@ -45,6 +45,11 @@ export interface CatalogModel {
   sub: string
   /** The Messages API model id. */
   apiId: string
+  /**
+   * The ids this entry ran on before, at the same price card. No new turn starts on one, but a turn that did can wait
+   * days on a question or an approval, and it finishes on the model it started with (`modelByApiId`).
+   */
+  formerApiIds?: readonly string[]
   /** The effort used when the brand set none (`tm:<id>:effort`). */
   defaultEffort: Effort
   /** When null, `resolveModel` refuses the model. */
@@ -67,8 +72,8 @@ function card(input: number, output: number, cacheWrite5m: number, cacheWrite1h:
 /** Strongest first. The picker ids and labels are the ones the client's models.json names. */
 export const CATALOG: readonly CatalogModel[] = [
   { id: 'fable', label: 'Max', name: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', apiId: 'claude-fable-5-2', defaultEffort: 'high', price: card(usd(8), usd(40), usd(10), usd(16), usd(0.2)) },
-  { id: 'opus', label: 'Smart', name: 'Opus 5.5', sub: 'Best for everyday work', apiId: 'claude-opus-5-5', defaultEffort: 'medium', price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
-  { id: 'sonnet', label: 'Fast', name: 'Sonnet 5.5', sub: 'Quick, reliable answers · Lower cost', apiId: 'claude-sonnet-5-5', defaultEffort: 'medium', price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
+  { id: 'opus', label: 'Smart', name: 'Opus 5.6', sub: 'Best for everyday work', apiId: 'claude-opus-5-6', formerApiIds: ['claude-opus-5-5'], defaultEffort: 'medium', price: card(usd(4), usd(20), usd(5), usd(8), usd(0.2)) },
+  { id: 'sonnet', label: 'Fast', name: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', apiId: 'claude-sonnet-5-6', formerApiIds: ['claude-sonnet-5-5'], defaultEffort: 'medium', price: card(usd(2), usd(10), usd(2.5), usd(4), usd(0.1)) },
   {
     id: 'haiku', label: 'Instant', name: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', apiId: 'claude-haiku-5-5', defaultEffort: 'low',
     price: {
@@ -81,14 +86,20 @@ export const CATALOG: readonly CatalogModel[] = [
   },
 ]
 
+/** The entry a Messages API id belongs to, today's or a former one; undefined for an id the catalogue never had. */
+export const modelByApiId = (apiId: unknown): CatalogModel | undefined =>
+  CATALOG.find(m => m.apiId === apiId || m.formerApiIds?.some(id => id === apiId))
+
 /**
  * The per-turn ceilings (`:turnCeiling`, p3-design 9; Wasim, item 22 E2, 2026-11-20), in micro-USD, by API id: 4 x the
  * model's single-call worst case at the input bound (700,000 tokens at the 1-hour cache-write rate, 32,000 output
- * tokens, 5 searches) + $2.00. One constant table; pricing.test.ts recomputes each from literal rates.
+ * tokens, 5 searches) + $2.00, former ids included. One constant table; pricing.test.ts recomputes each from literal rates.
  */
 export const TURN_CEILING_MICRO: Readonly<Record<string, number>> = {
   'claude-fable-5-2': 52_120_000,
+  'claude-opus-5-6': 27_160_000,
   'claude-opus-5-5': 27_160_000,
+  'claude-sonnet-5-6': 14_680_000,
   'claude-sonnet-5-5': 14_680_000,
   'claude-haiku-5-5': 5_320_000,
 }

@@ -1342,7 +1342,7 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
     const a = ok(await h.submit('c1', 'key-rr-call1'))
     await settle()
     h.push(a.turnId, ev.started())
-    expect(await h.core.admitModelCall(a.turnId, 'call-1', { model: 'claude-sonnet-5-5', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 1 })).toEqual({ granted: true })
+    expect(await h.core.admitModelCall(a.turnId, 'call-1', { model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 1 })).toEqual({ granted: true })
     h.push(a.turnId, ev.failed('stopped'), ev.released(null, false))
     await settle()
     expect(ends(h, a.runId, a.turnId)).toEqual([expect.objectContaining({ type: 'turn.finished', outcome: 'failed', reason: 'session_crashed' })])

@@ -143,7 +143,7 @@ describe('promotion (N3)', () => {
   it('a routine\'s turn (the system member) never becomes a job', () => inAgent(async h => {
     wireJobs(h)
     const r = await h.core.submitTurn({
-      chatId: 'c_routine', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'c_routine', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'key-routine1', text: 'routine', priority: 'next', model: 'sonnet', attachments: [] },
     }, {})
@@ -203,7 +203,7 @@ describe('the server\'s cut (N3: 25 minutes)', () => {
     try {
       wireJobs(h)
       const r = await h.core.submitTurn({
-        chatId: 'c_routine', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+        chatId: 'c_routine', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
         sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
         input: { clientTurnKey: 'key-routine2', text: 'routine', priority: 'next', model: 'sonnet', attachments: [] },
       }, {})
@@ -452,7 +452,7 @@ describe('the 8-hour cap, Cancel, Pause and authority', () => {
   it('a stale continuation (an older gen, or past the cap) is refused conflict in admit()', () => inAgent(async h => {
     const { jobId } = await startJob(h)
     const r = await h.core.submitTurn({
-      chatId: CHAT, by, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
+      chatId: CHAT, by, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
       input: { clientTurnKey: `job_${jobId}_2`, text: 'x', priority: 'next', model: 'sonnet', attachments: [] },
     }, { onEnd: { kind: 'job-step', id: `job-step:${jobId}:3` }, job: { jobId, gen: 7, n: 2 } })
     expect(r).toEqual({ refused: { code: 'conflict' } })

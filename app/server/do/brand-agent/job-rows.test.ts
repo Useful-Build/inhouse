@@ -27,7 +27,7 @@ let chats = 0
 beforeEach(() => { CHAT = `c_m1d${++chats}_${Math.random().toString(36).slice(2, 8)}` })
 
 const turn = (key: string): SubmitTurn => ({
-  chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+  chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
   sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
   input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [] },
 })

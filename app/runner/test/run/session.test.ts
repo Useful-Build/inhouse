@@ -174,10 +174,10 @@ describe('runSession', () => {
     expect(options.env).toEqual({
       PATH: '/bin',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-5',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-5',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-6',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-6',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '600000',
     })
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
@@ -1539,7 +1539,7 @@ describe('the production wiring', () => {
   it('production cannot run a tool call unrecorded (blocked on the transport\'s nack), takes no injected host deps, and refuses a missing guard', async () => {
     const config = RunConfig.parse({
       runId: 'r1', chatId: 'chat1', sessionId: '00000000-0000-4000-8000-000000000000', resume: false, prompt: 'hi',
-      model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
+      model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
       effort: 'low', maxTurns: 1, maxBudgetUsd: 1, webFetchDomains: [],
       fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes: [] },
     })

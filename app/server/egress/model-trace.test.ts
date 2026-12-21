@@ -10,7 +10,7 @@ import type { Harness } from './testing/harness.ts'
 import { SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 
 const MSG = '/model/v1/messages'
-const body = { model: 'claude-sonnet-5-5', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
+const body = { model: 'claude-sonnet-5-6', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
 const call = (h: Harness, b: unknown = body, signal?: AbortSignal) => handleEgress(egressRequest(MSG, { body: b, ...(signal ? { signal } : {}) }), h.deps, NO_CAPTURE)
 const settle = (h: Harness) => Promise.all(h.waits)
 
@@ -30,7 +30,7 @@ describe('the generation of a whole answer', () => {
     const g = sunk[0]!
     const released = h.rpc.callsOf('releaseModelCall')[0]!.args as [string, string, { usage: { micro: number } }]
     expect(g).toMatchObject({
-      turnId: GRANT.turnId, key: `gen:${released[1]}`, type: 'generation', name: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', status: 'ok',
+      turnId: GRANT.turnId, key: `gen:${released[1]}`, type: 'generation', name: 'claude-sonnet-5-6', model: 'claude-sonnet-5-6', status: 'ok',
       chatId: GRANT.chatId, memberId: GRANT.memberId,
       input: { system: 'You are Inhouse.', messages: body.messages, tools: body.tools },
       output: { role: 'assistant', content: [{ type: 'text', text: 'Twelve.' }] },

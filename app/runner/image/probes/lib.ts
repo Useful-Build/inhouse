@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createScriptedModel, type MessagesRequest, type ScriptedTurn } from '../../../test/scripted-model/index.ts'
 
-export const PROBE_MODEL = 'claude-sonnet-5-5'
+export const PROBE_MODEL = 'claude-sonnet-5-6'
 /** The plugin the direct `plugins-not-off` variant adds: one we don't ship. */
 export const EXTRA_PLUGIN = 'probe-extra'
 export const HOME_SKILL = 'probe-home-skill'

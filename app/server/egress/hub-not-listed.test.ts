@@ -16,7 +16,7 @@ beforeEach(() => resetKnownToolsForTests())
 
 const GRANT: RunGrant = {
   turnId: 't_turn1', runId: 'r_run1', chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 }
 const NOTES: ToolInfo = { name: 'notes_search', connector: 'mcp:notes', description: 'Search the team notes.', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' }
 

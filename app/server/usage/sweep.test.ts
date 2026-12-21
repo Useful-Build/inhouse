@@ -28,7 +28,7 @@ async function inAgent<R>(tokens: [string, number, number | null][], fn: (sql: S
     createRunTokensTable(sql)
     for (const [turnId, issued, revoked] of tokens) {
       sql.exec(`INSERT INTO run_tokens (token_hash, turn_id, run_id, chat_id, member_id, session_id, model, side_model, routes_open,
-        issued_at_ms, expires_at_ms, revoked_at_ms) VALUES (?, ?, 'r', 'c', 'm', 's', 'claude-sonnet-5-5', 'claude-haiku-5-5', ',', ?, ?, ?)`,
+        issued_at_ms, expires_at_ms, revoked_at_ms) VALUES (?, ?, 'r', 'c', 'm', 's', 'claude-sonnet-5-6', 'claude-haiku-5-5', ',', ?, ?, ?)`,
       `h_${turnId}_${issued}`, turnId, issued, issued + 45 * MIN, revoked)
     }
     return fn(sql)
@@ -92,7 +92,7 @@ describe('usage-sweep', () => {
 
   it('101 older turns the reader answers null for don\'t hide a newer stranded turn', async () => {
     const old = Array.from({ length: 101 }, (_, i) => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-      VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-5', '2026-11', 0, ?)`).bind(`t_old_${String(i).padStart(3, '0')}`, T - 300 * MIN))
+      VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-6', '2026-11', 0, ?)`).bind(`t_old_${String(i).padStart(3, '0')}`, T - 300 * MIN))
     await db.batch(old)
     const reader: TurnCallsReader = (_sql, turnId) => (turnId === 'tC' ? { micro: 20_000 } : null)
     const r = await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T, turnCalls: reader }))

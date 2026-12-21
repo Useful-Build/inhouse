@@ -200,7 +200,7 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
       const apps = s.promptApps === undefined ? [['Shopify']] : s.promptApps
       s.traceReads = (s.traceReads ?? 0) + 1
       const open = s.traceReads <= (s.openReads ?? 0)
-      return json({ cost: { minor: s.costMinor, currency: 'USD' }, steps: [{ kind: 'root', detail: '' }, ...s.steps, ...(open ? [{ kind: 'model', detail: 'claude-sonnet-5-5 · in progress', costUpTo: true }] : [])], ...(versions === null ? {} : { promptVersions: versions }), ...(apps === null ? {} : { promptApps: apps }), ...(s.usage ? { usage: s.usage } : {}) })
+      return json({ cost: { minor: s.costMinor, currency: 'USD' }, steps: [{ kind: 'root', detail: '' }, ...s.steps, ...(open ? [{ kind: 'model', detail: 'claude-sonnet-5-6 · in progress', costUpTo: true }] : [])], ...(versions === null ? {} : { promptVersions: versions }), ...(apps === null ? {} : { promptApps: apps }), ...(s.usage ? { usage: s.usage } : {}) })
     }
     if (url.pathname.startsWith('/api/chats/')) {
       const answered = ++polls > s.emptyPolls

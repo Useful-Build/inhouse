@@ -25,7 +25,7 @@ const TRACE = {
   id: TURN, title: QUESTION, durationMs: 4_200, cost: { minor: 1, currency: 'USD' }, tokens: '1.2k',
   steps: [
     { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 4_200, depth: 0, detail: '1 question' },
-    { label: 'claude-sonnet-5-5', kind: 'model', startMs: 100, endMs: 4_100, depth: 1, detail: '1100 in · 100 out' },
+    { label: 'claude-sonnet-5-6', kind: 'model', startMs: 100, endMs: 4_100, depth: 1, detail: '1100 in · 100 out' },
   ],
 }
 

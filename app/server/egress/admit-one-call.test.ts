@@ -10,10 +10,11 @@
 //  7. a stream cut on the loose byte bound is booked at that bound after it told its real input (several times what it
 //     could cost), or under its usage;
 //  8. a call granted beside its extend (`unheld`) waits for the ledger before its request goes out, or keeps running
-//     after the ledger refused it.
+//     after the ledger refused it;
+//  9. a turn that started on a former model id is refused, or runs unpriced, on either path.
 import { describe, expect, it } from 'vitest'
 import { handleEgress } from './index.ts'
-import { egressRequest, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
+import { egressRequest, GRANT, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
 import type { ModelAdmitAsk, ModelCallEnd } from '../do/brand-agent/ports.ts'
 import { CATALOG } from '../model/catalog.ts'
@@ -27,7 +28,7 @@ import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 
 const MSG = '/model/v1/messages'
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 /** Claude Code's usual ask: 32,000 output tokens, which today always pays for an upstream count on Sonnet. */
 const usual = { model: SONNET, max_tokens: 32_000, messages: [{ role: 'user', content: 'hi' }] }
 const call = (h: Harness, body: unknown = usual, init: { signal?: AbortSignal; token?: string | null } = {}) =>
@@ -100,7 +101,7 @@ describe('the checks before the one call (failure 3)', () => {
     expect((await call(h, '{not json', { token: 'not-the-run-token-0123456789abcdef' })).status).toBe(401)
     expect((await call(h, '{not json')).status).toBe(400)
     // Another model with a refused beta: the model's 403 comes first, as it did.
-    const other = { ...usual, model: 'claude-opus-5-5', thinking: { type: 'nope' }, mcp_servers: [] }
+    const other = { ...usual, model: 'claude-opus-5-6', thinking: { type: 'nope' }, mcp_servers: [] }
     const res = await call(h, other)
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ error: { type: 'permission_error', message: 'This turn may not use that model.' } })
@@ -421,4 +422,18 @@ describe('a call granted beside its extend (failure 8)', () => {
     expect(a.usage.closed.get(`${turnId} ${callId}`)).toBe(worst)
     expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
   }))
+})
+
+describe('a turn that started on a former model id (failure 9)', () => {
+  it.each([true, false])('finishes on it, admitted under its own id (one-call switch %s)', async admitOneCall => {
+    const former = 'claude-sonnet-5-5'
+    const h = await harness({ admitOneCall }, { ...GRANT, model: former })
+    expect((await call(h, { ...usual, max_tokens: 1000, model: former })).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(h.upstreamCalls.map(c => c.path)).toEqual([MSG.replace('/model', '')])
+    const admitted = admitOneCall
+      ? h.rpc.callsOf('admitModel').map(c => (c.args[0] as ModelAdmitAsk).model)
+      : h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as { model: string }).model)
+    expect(admitted).toEqual([former])
+  })
 })

@@ -19,7 +19,7 @@ import type { ModelAdmitAnswer, ModelCallUsage, Refusal } from './ports.ts'
 import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const CAP = 10_000_000
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)

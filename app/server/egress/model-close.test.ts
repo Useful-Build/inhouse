@@ -1,5 +1,5 @@
 // How a model call closes (fix round 1 of #145: p3-design 8.2, 8.3) and the gate's new refusals. Every expected amount
-// is a literal written by hand. The small request is 45 bytes of text with max_tokens 1,000 on Sonnet 5.5 ($2 / $10 per
+// is a literal written by hand. The small request is 45 bytes of text with max_tokens 1,000 on Sonnet 5.6 ($2 / $10 per
 // MTok), so its admitted worst case is 45 × 2 + 1,000 × 10 = 10,090 micro-USD. Ways it can fail, written down first:
 //  1. a call that never went upstream (a connect failure, the caller gone during the confirm) is booked at its worst case;
 //  2. a whole answer is booked at its worst case because the caller left after message_stop;
@@ -15,7 +15,7 @@ import { handleEgress } from './index.ts'
 import { egressRequest, harness, sseFeed, until, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
 
-const small = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
+const small = { model: 'claude-sonnet-5-6', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
 const WORST = 10_090
 const ZERO = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
 const call = (h: Harness, body: unknown = small, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}) =>

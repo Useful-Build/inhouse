@@ -335,8 +335,8 @@ describe('helper traces and web switches (J6, J7, J8)', () => {
     expect(tr!.steps.some(s => s.kind === 'agent' && s.depth === 1 && s.label.startsWith('Researcher'))).toBe(true)
     expect(tr!.steps.some(s => s.kind === 'agent' && s.depth === 1 && s.label.startsWith('Analyst'))).toBe(true)
     expect(tr!.steps.some(s => s.kind === 'tool' && s.depth === 2 && s.label.startsWith('Bash ·'))).toBe(true)
-    expect(tr!.steps.some(s => s.kind === 'model' && s.detail.startsWith('Sonnet 5.5'))).toBe(true)
-    expect(tr!.steps.filter(s => s.kind === 'model').at(-1)?.detail.startsWith('Opus 5.5')).toBe(true)
+    expect(tr!.steps.some(s => s.kind === 'model' && s.detail.startsWith('Sonnet 5.6'))).toBe(true)
+    expect(tr!.steps.filter(s => s.kind === 'model').at(-1)?.detail.startsWith('Opus 5.6')).toBe(true)
   })
 
   test('Search the web, Read web pages, and Websites it may read change live answers and trace steps (J7, J8, H2)', async () => {

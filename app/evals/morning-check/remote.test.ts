@@ -113,9 +113,9 @@ describe('the door: what grade.ts reads (failure 4, 5)', () => {
     const { db, run } = database()
     const insert = (key: string, submit: string) => db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
       VALUES (?, '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', 'c', 'k', 'p', ?, 1, 'm', 1)`).run(key, submit)
-    insert(KEY, JSON.stringify({ model: 'claude-opus-5-5', pickerId: 'opus', effort: 'medium', priority: 'next' }))
+    insert(KEY, JSON.stringify({ model: 'claude-opus-5-6', pickerId: 'opus', effort: 'medium', priority: 'next' }))
     const door = createMorningDoor(run)
-    expect(await door.model(KEY)).toBe('claude-opus-5-5')
+    expect(await door.model(KEY)).toBe('claude-opus-5-6')
     expect(await door.model(`now|${ROUTINE_ID}|${'b'.repeat(32)}`)).toBeNull()
     insert(`now|${ROUTINE_ID}|${'c'.repeat(32)}`, '{}')
     await expect(door.model(`now|${ROUTINE_ID}|${'c'.repeat(32)}`)).rejects.toThrow('slot model that is not a string')
@@ -144,7 +144,7 @@ describe('the remote runner env', () => {
       slot: async (k: string) => { log.push(`poll ${held ?? 'none'}`); return { slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 } },
       items: async () => [],
       tools: async () => [],
-      model: async () => 'claude-sonnet-5-5',
+      model: async () => 'claude-sonnet-5-6',
     }
     const env = remoteEnv({
       door, runNow: async k => { log.push(`run ${k.length}`) }, alarm: alarm ? async b => { log.push(`alarm ${JSON.stringify(b)}`) } : null,
@@ -222,20 +222,20 @@ describe('the remote runner env', () => {
     const { door } = fakes(false)
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true })
-    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-5' })
-    expect(file.cases.map(c => [c.id, c.ranOn, c.verdict.pass])).toEqual([['clean-empty', 'claude-sonnet-5-5', true], ['outage-all', 'claude-sonnet-5-5', false]])
+    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-6' })
+    expect(file.cases.map(c => [c.id, c.ranOn, c.verdict.pass])).toEqual([['clean-empty', 'claude-sonnet-5-6', true], ['outage-all', 'claude-sonnet-5-6', false]])
     expect(file.stopped).toBeUndefined()
   })
 
   it('with checkModel, a slot that ran on another model fails its case and stops the run, naming both (failure 8)', async () => {
     const { door } = fakes(false)
-    door.model = async () => 'claude-opus-5-5'
+    door.model = async () => 'claude-opus-5-6'
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true })
-    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-5' })
+    const file = await runAll(env, twoCases(), { ...meta, model: 'claude-sonnet-5-6' })
     expect(file.cases).toHaveLength(1)
-    expect(file.cases[0]).toMatchObject({ id: 'clean-empty', ranOn: 'claude-opus-5-5', verdict: { pass: false, reasons: ['ran on claude-opus-5-5, not claude-sonnet-5-5'] } })
-    expect(file.stopped).toEqual({ at: 'clean-empty', reason: expect.stringContaining('clean-empty ran on claude-opus-5-5, not claude-sonnet-5-5') })
+    expect(file.cases[0]).toMatchObject({ id: 'clean-empty', ranOn: 'claude-opus-5-6', verdict: { pass: false, reasons: ['ran on claude-opus-5-6, not claude-sonnet-5-6'] } })
+    expect(file.stopped).toEqual({ at: 'clean-empty', reason: expect.stringContaining('clean-empty ran on claude-opus-5-6, not claude-sonnet-5-6') })
     expect(file.notRun).toEqual(['outage-all'])
     expect(file.summary.thresholdMet).toBe(false)
   })
@@ -623,7 +623,7 @@ describe('run.mjs arguments (failure 6)', () => {
   it('the Access service token (failure 7): both or neither; half is refused naming the variables only; no release token beside it; never on a per-PR deploy or local', () => {
     const SECRET = 'eval-ci-secret-SHOULD-NOT-PRINT'
     const token = { INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: SECRET }
-    const graded = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-5', budget: '5' }
+    const graded = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-6', budget: '5' }
     const evalEnv = { ...doorEnv, INHOUSE_EVAL_D1_NAME: EVAL_DB, INHOUSE_EVAL_ORIGIN: 'https://eval.example.dev', ...token }
     expect(runMode(graded, evalEnv)).toMatchObject({ mode: 'remote', releaseJwt: null, modelSetting: null, access: true })
     expect(JSON.stringify(runMode(graded, evalEnv)), 'the mode holds no secret').not.toContain(SECRET)
@@ -646,7 +646,7 @@ describe('run.mjs arguments (failure 6)', () => {
     const SECRET = 'eval-ci-secret-SHOULD-NOT-PRINT'
     const token = { INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: SECRET }
     const evalEnv = { ...doorEnv, INHOUSE_EVAL_D1_NAME: EVAL_DB, INHOUSE_EVAL_ORIGIN: 'https://eval.example.dev/', ...token }
-    const args = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-5', budget: '12.5' }
+    const args = { ...common, target: 'https://eval.example.dev', model: 'claude-sonnet-5-6', budget: '12.5' }
     expect(runMode(args, evalEnv)).toMatchObject({ mode: 'remote', database: EVAL_DB, access: true, graded: { budgetUsd: 12.5, label: 'Fast' } })
     expect(runMode({ ...args, budget: '50' }, evalEnv)).toMatchObject({ graded: { budgetUsd: 50 } })
     const refusal = (a: Record<string, string | undefined>, env: Record<string, string | undefined> = evalEnv) => { try { runMode(a, env); return '' } catch (e) { return (e as Error).message } }
@@ -667,8 +667,8 @@ describe('run.mjs arguments (failure 6)', () => {
   })
 
   it('--model maps to the catalogue\'s Default model label, and nothing else does', () => {
-    expect(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Max', 'Smart', 'Fast', 'Instant'])
-    for (const m of [undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-5 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
+    expect(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'].map(defaultModelLabel)).toEqual(['Max', 'Smart', 'Fast', 'Instant'])
+    for (const m of [undefined, '', 'sonnet', 'Fast', 'claude-sonnet-5-6 ']) expect(() => defaultModelLabel(m), String(m)).toThrow('is no model the product serves')
   })
 
   it.each(['persist-dir', 'base-url', 'restart-cmd', 'shop-pattern', 'restart-wait-sec'])('remote with --%s is refused', k => {
@@ -913,13 +913,13 @@ describe('the graded run (failure 10)', () => {
     const { g } = fakes({ spent: [1000, 1000, 1600] })
     await g.start()
     const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-5',
+      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
       slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
     }
     let now = 0
     const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, checkModel: true, beforeCase: () => g.beforeCase() })
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)
-    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-5' })
+    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-6' })
     expect(file.cases.map(c => c.id)).toEqual(['clean-empty'])
     expect(file.stopped).toEqual({ at: 'clean-steady', reason: expect.stringContaining('reaching its --budget $5.00') })
     expect(file.notRun).toEqual(['clean-steady', 'outage-all'])
@@ -927,7 +927,7 @@ describe('the graded run (failure 10)', () => {
 
   it('a check that throws before a case stops the run there, recorded in the partial results', async () => {
     const door: MorningDoor = {
-      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-5',
+      close: () => {}, setShop: async () => {}, clearShop: async () => null, model: async () => 'claude-sonnet-5-6',
       slot: async k => ({ slot_key: k, state: 'ended', failure: null, result_text: 'found 0 things', turn_id: null, claimed_at_ms: 1 }), items: async () => [], tools: async () => [],
     }
     let calls = 0
@@ -936,7 +936,7 @@ describe('the graded run (failure 10)', () => {
       beforeCase: async () => { if (++calls === 2) throw new DoorRefusal('refusing: another eval run (product:9-1) holds the eval deployment'); return null } })
     const written: { cases: number; stopped?: { at: string; reason: string } }[] = []
     const cases = ['clean-empty', 'clean-steady', 'outage-all'].map(id => META.find(c => c.id === id)!)
-    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-5' }, f => void written.push({ cases: f.cases.length, ...(f.stopped ? { stopped: f.stopped } : {}) }))
+    const file = await runAll(env, cases, { date: '2026-11-22', sha: 'abc1234', model: 'claude-sonnet-5-6' }, f => void written.push({ cases: f.cases.length, ...(f.stopped ? { stopped: f.stopped } : {}) }))
     expect(file.stopped).toEqual({ at: 'clean-steady', reason: 'before clean-steady, the graded run\'s check failed: refusing: another eval run (product:9-1) holds the eval deployment' })
     expect(file.notRun).toEqual(['clean-steady', 'outage-all'])
     expect(written.at(-1)).toEqual({ cases: 1, stopped: file.stopped })

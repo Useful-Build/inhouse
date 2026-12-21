@@ -1,7 +1,7 @@
 // The capability set's CLI, and the agent-e2e set's (`--set agent-e2e`: the same runner, also graded on its bars). From app/:
 //   node evals/capability/run.ts --target fake --out <dir> [--set capability|agent-e2e] [--cases CAP-01,CAP-02|all] [--reps 3] [--self-check]
 //   node evals/capability/run.ts --target product --paid --budget <usd> --out <dir> [--cases ...|all] [--reps 3]
-//     [--model claude-sonnet-5-5] [--topic <title>]
+//     [--model claude-sonnet-5-6] [--topic <title>]
 // The product target spends money: it refuses without --paid and --budget, and the paid runs are the orchestrator's.
 // Concurrency 1, tasks in id order; a harness stop, a budget stop or a cancel still writes the report (and fails).
 // `--self-check` (the fake dry run as a harness check): the clean set must pass the gate; every task's near-misses must
@@ -111,7 +111,7 @@ export function listenForCancel(on: (signal: string, fn: () => void) => void, ca
 
 const OPTIONS = {
   target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-  model: { type: 'string', default: 'claude-sonnet-5-5' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
+  model: { type: 'string', default: 'claude-sonnet-5-6' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
   topic: { type: 'string' }, 'self-check': { type: 'boolean', default: false }, set: { type: 'string', default: 'capability' },
 } as const
 

@@ -71,7 +71,7 @@ describe('the preload set', () => {
 // The route itself: what the model's `tools/list` carries, with the switch's dep on and off.
 const GRANT: RunGrant = {
   turnId: 't_turn1', runId: 'r_run1', chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 }
 const info = (name: string, source: string, trust: ToolInfo['trust'], description = 'Reads.'): ToolInfo =>
   ({ name, connector: source, description, inputSchema: { type: 'object' }, source, trust })

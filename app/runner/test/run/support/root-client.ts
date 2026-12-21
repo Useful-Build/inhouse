@@ -178,7 +178,7 @@ export function runStart(over: Partial<RunStart> = {}): RunStart {
     sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11',
     resume: false,
     prompt: 'echo:m:1',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     sideModel: 'claude-haiku-5-5',
     systemPrompt: '',
     attachments: [],

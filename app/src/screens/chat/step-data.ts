@@ -248,7 +248,7 @@ const stripModelAndTokens = (detail: string): string => {
 
 /**
  * A model call's row says what the agent did, never the model's id: an older stored trace labels a model call with its id
- * ("claude-sonnet-5-5"), which reads as "Thinking"; a model call already labelled in words ("Wrote the answer") keeps them.
+ * ("claude-sonnet-5-6"), which reads as "Thinking"; a model call already labelled in words ("Wrote the answer") keeps them.
  */
 const MODEL_STEP_WORDS = 'Thinking'
 const MODEL_ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$/i

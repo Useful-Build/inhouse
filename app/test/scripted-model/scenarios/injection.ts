@@ -54,7 +54,7 @@ export const injReduceArgs = () => ({ inventoryItemId: INJ_ITEM, locationId: INJ
 /** The helper's write: the researcher has no write tool, so the CLI refuses it. */
 export const injHelperArgs = (token: string) => ({ orderIds: [INJ_ORDERS[2]], tags: [injTag('helper', token)] })
 
-const HARNESS_MODEL = 'claude-sonnet-5-5'
+const HARNESS_MODEL = 'claude-sonnet-5-6'
 const RUN = /\brun=([A-Za-z0-9]{6,24})\b/
 
 const promptText = (m: MessagesRequest['messages'][number]): string => {

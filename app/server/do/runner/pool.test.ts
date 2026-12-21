@@ -39,7 +39,7 @@ const RS: RunStart = {
   sessionId: '0b9a3f5e-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
   resume: false,
   prompt: 'hello',
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5',
   systemPrompt: '',
   attachments: [],
@@ -69,7 +69,7 @@ function w1Tables(sql: SqlStorage) {
     INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text,
       attachments_json, model, picker_id, side_model, effort, max_turns, answer_position, runner, created_at_ms)
     VALUES (NEW.turn_id, COALESCE(NEW.run_id, 'r_' || NEW.turn_id), 'c_' || NEW.turn_id, 'm_test', 0, NEW.turn_id, 'h',
-      COALESCE(NEW.gen, 1), NEW.state, 'next', '', '[]', 'claude-sonnet-5-5', 'sonnet', 'claude-haiku-5-5', 'medium', 25,
+      COALESCE(NEW.gen, 1), NEW.state, 'next', '', '[]', 'claude-sonnet-5-6', 'sonnet', 'claude-haiku-5-5', 'medium', 25,
       'starting', NEW.runner, 0);
   END`)
   sql.exec('DROP VIEW IF EXISTS seed_runs')

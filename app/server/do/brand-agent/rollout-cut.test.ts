@@ -25,7 +25,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
 /** A routine's submit: the system member, an end task, as server/routines/render.ts sends it. */
 function routine(h: Harness, key: string): Promise<SendTurnResult | Refusal> {
   const t: InternalSubmit = {
-    chatId: `rc-${key}`, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+    chatId: `rc-${key}`, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
     sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null, onEnd: { kind: 'test-end', id: `test-end:${key}` },
     input: { clientTurnKey: key, text: 'check the store', priority: 'next', model: 'sonnet', attachments: [] },
   }

@@ -89,7 +89,7 @@ export interface Harness {
 
 /** Route 29's settings for every picker id in these tests: what `submit` sends. */
 const TEST_SETTINGS: PrestartSettings = {
-  model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
+  model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
   webFetchOn: true, webFetchTyped: false, webSearch: false,
 }
 
@@ -210,7 +210,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         submit(chatId, key, o = {}) {
           const { member = MEMBER, requestId, ...input } = o
           const t: SubmitTurn = {
-            chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+            chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
             sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
             input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [], ...input },
             ...(requestId === undefined ? {} : { requestId }),

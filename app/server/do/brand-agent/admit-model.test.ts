@@ -28,7 +28,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
   return r
 }
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const W = (micro: number, maxTokens = 32_000): ModelCallWorst => ({ model: SONNET, inputTokens: 1000, maxTokens, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
@@ -89,7 +89,7 @@ describe('the checks before any money (failure 1)', () => {
     const parts = partsOf(h)
     const bytes: ModelAdmitCall = { kind: 'bytes', worst: W(100_000) }
     expect(await admitModel(parts, { tokenHash: 'f'.repeat(64), callId: 'c1', model: SONNET, searches: false, call: bytes })).toEqual({ token: 'unknown' })
-    expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: 'claude-opus-5-5', searches: false, call: bytes })).toEqual({ wrongModel: true })
+    expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: 'claude-opus-5-6', searches: false, call: bytes })).toEqual({ wrongModel: true })
     // The turn started with web search off (route 29 stored it so): a search request is refused before admission.
     expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: SONNET, searches: true, call: bytes })).toEqual({ searchOff: true })
     // The side model is the turn's too.

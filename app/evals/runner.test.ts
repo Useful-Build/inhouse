@@ -18,7 +18,7 @@ const USAGE = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outp
 // canned transcript, excluded from the S5 set. (The capability cases have their own runner.)
 const LIVE_ONLY = new Set([SLACK_SEARCH_CASE.id, ...CODEMODE_CASES.map((c) => c.id)])
 const S5_SET = CASES.filter((c) => !LIVE_ONLY.has(c.id))
-const META = { target: 'fake', model: 'claude-sonnet-5-5', effort: 'medium', reps: 3, notRun: [] }
+const META = { target: 'fake', model: 'claude-sonnet-5-6', effort: 'medium', reps: 3, notRun: [] }
 
 describe('the fake target, full set end to end', () => {
   // Expected counts come from the canned table's own record (each entry says whether its transcript passes), not from the grader.

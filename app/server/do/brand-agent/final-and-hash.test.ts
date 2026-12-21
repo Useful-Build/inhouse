@@ -35,8 +35,8 @@ describe('the payload hash (failure 1)', () => {
   it('through the engine: the same input dedupes even after a settings change; a changed field is key_reused', () => inAgent(async h => {
     const first = await h.submit('c1', 'key-hash1', { text: 'same' })
     // A different resolved model, effort and turn budget (a settings change), the caller's input byte-for-byte equal.
-    const t = { chatId: 'c1', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-opus-5-5', pickerId: 'sonnet', effort: 'max' as const,
-      sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: [], input: { clientTurnKey: 'key-hash1', text: 'same', priority: 'next' as const, model: 'sonnet', attachments: [] } }
+    const t = { chatId: 'c1', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-opus-5-6', pickerId: 'sonnet', effort: 'max' as const,
+      sideModel: 'claude-opus-5-6', maxTurns: 100, webFetchDomains: [], input: { clientTurnKey: 'key-hash1', text: 'same', priority: 'next' as const, model: 'sonnet', attachments: [] } }
     expect(await h.core.submitTurn(t)).toEqual(first)
     expect(await h.submit('c1', 'key-hash1', { text: 'same', priority: 'later' })).toEqual({ refused: { code: 'conflict', reason: 'key_reused' } })
   }))

@@ -15,10 +15,10 @@ import type { TokenUsage } from './pricing.ts'
 import { createSseTally, usageOfMessage } from './tally.ts'
 
 const card = (apiId: string) => CATALOG.find(m => m.apiId === apiId)!.price!
-const SONNET = card('claude-sonnet-5-5')
-const OPUS = card('claude-opus-5-5')
+const SONNET = card('claude-sonnet-5-6')
+const OPUS = card('claude-opus-5-6')
 const HAIKU = card('claude-haiku-5-5')
-/** A test-only Opus 5.5 card that offers fast mode (2x, $8/$40) and `us` (1.1x), as the pricing page lists them. */
+/** A test-only card on Opus 5.6's rates that offers fast mode (2x, $8/$40) and `us` (1.1x); the product offers neither. */
 const OPUS_MODIFIED: Price = { ...OPUS, fastModeMultiplier: 2, geoMultipliers: { global: 1, us: 1.1 } }
 const STANDARD = { fast: false, geo: null }
 const zero: TokenUsage = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
@@ -35,7 +35,7 @@ const tallyOf = (text: string, splitAt: number[] = []) => {
 }
 
 describe('literal priced vectors (failures 1-3)', () => {
-  it('a JSON response: Sonnet 5.5, 1,000 in and 500 out = $0.002 + $0.005', () => {
+  it('a JSON response: Sonnet 5.6, 1,000 in and 500 out = $0.002 + $0.005', () => {
     const u = usageOfMessage({ type: 'message', usage: { input_tokens: 1000, output_tokens: 500 } })!
     expect(priceUsage(SONNET, STANDARD, u)).toBe(7_000)
   })
@@ -53,7 +53,7 @@ describe('literal priced vectors (failures 1-3)', () => {
     const t = tallyOf(text, [17, 140, 141, 400])
     expect(t.complete).toBe(true)
     expect(t.usage()).toEqual({ ...zero, inputTokens: 2000, cacheReadTokens: 10000, outputTokens: 300 })
-    // Opus 5.5: 2,000 × $4 + 10,000 × $0.20 + 300 × $20 per MTok = $0.008 + $0.002 + $0.006.
+    // Opus 5.6: 2,000 × $4 + 10,000 × $0.20 + 300 × $20 per MTok = $0.008 + $0.002 + $0.006.
     expect(priceUsage(OPUS, STANDARD, t.usage())).toBe(16_000)
   })
 
@@ -62,7 +62,7 @@ describe('literal priced vectors (failures 1-3)', () => {
     expect(t.complete).toBe(false)
   })
 
-  it('1-hour cache writes at the 1-hour rate: Sonnet 5.5, 50,000 written for 1 h', () => {
+  it('1-hour cache writes at the 1-hour rate: Sonnet 5.6, 50,000 written for 1 h', () => {
     const u = usageOfMessage({ usage: { input_tokens: 100, output_tokens: 200, cache_creation_input_tokens: 50000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 50000 } } })!
     // 100 × $2 + 50,000 × $4 + 200 × $10 per MTok.
     expect(priceUsage(SONNET, STANDARD, u)).toBe(202_200)
@@ -79,7 +79,7 @@ describe('literal priced vectors (failures 1-3)', () => {
     expect(priceUsage(SONNET, STANDARD, u)).toBe(52_000)
   })
 
-  it('a fast-mode call at the fast card ($8 / $40 on Opus 5.5)', () => {
+  it('a fast-mode call at the fast card ($8 / $40 on Opus 5.6)', () => {
     expect(priceUsage(OPUS_MODIFIED, { fast: true, geo: null }, { ...zero, inputTokens: 1000, outputTokens: 1000 })).toBe(48_000)
   })
 
@@ -131,20 +131,24 @@ describe('the worst case covers the bill (failure 4)', () => {
 })
 
 describe('the per-turn ceilings (failure 5)', () => {
-  // Rates per MTok, from the pricing page (read 2026-11-20): 1-hour cache write and output; Haiku on its >100K card.
+  // Rates per MTok, from the pricing page (read 2026-12-21): 1-hour cache write and output; Haiku on its >100K card.
   const rates: Record<string, [number, number]> = {
-    'claude-fable-5-2': [16, 40], 'claude-opus-5-5': [8, 20], 'claude-sonnet-5-5': [4, 10], 'claude-haiku-5-5': [1, 2.5],
+    'claude-fable-5-2': [16, 40], 'claude-opus-5-6': [8, 20], 'claude-opus-5-5': [8, 20],
+    'claude-sonnet-5-6': [4, 10], 'claude-sonnet-5-5': [4, 10], 'claude-haiku-5-5': [1, 2.5],
   }
   it('each is 4 × (700,000 at the 1-hour write rate + 32,000 output + 5 searches) + $2.00, as the table says', () => {
     for (const [model, [write1h, output]] of Object.entries(rates)) {
       const single = Math.round(700_000 * write1h + 32_000 * output) + 5 * 10_000
       expect(TURN_CEILING_MICRO[model], model).toBe(4 * single + 2_000_000)
     }
-    expect(TURN_CEILING_MICRO).toEqual({ 'claude-fable-5-2': 52_120_000, 'claude-opus-5-5': 27_160_000, 'claude-sonnet-5-5': 14_680_000, 'claude-haiku-5-5': 5_320_000 })
+    expect(TURN_CEILING_MICRO).toEqual({
+      'claude-fable-5-2': 52_120_000, 'claude-opus-5-6': 27_160_000, 'claude-opus-5-5': 27_160_000,
+      'claude-sonnet-5-6': 14_680_000, 'claude-sonnet-5-5': 14_680_000, 'claude-haiku-5-5': 5_320_000,
+    })
   })
   it("the gate's own worst case at the input bound matches the single-call figure", () => {
     const at = (apiId: string) => priceWorst(card(apiId), STANDARD, { inputTokens: 700_000, rate: 'cacheWrite1h', maxTokens: 32_000, searchUses: 5 })
-    expect([at('claude-fable-5-2'), at('claude-opus-5-5'), at('claude-sonnet-5-5'), at('claude-haiku-5-5')]).toEqual([12_530_000, 6_290_000, 3_170_000, 830_000])
+    expect([at('claude-fable-5-2'), at('claude-opus-5-6'), at('claude-sonnet-5-6'), at('claude-haiku-5-5')]).toEqual([12_530_000, 6_290_000, 3_170_000, 830_000])
   })
 })
 
@@ -153,7 +157,7 @@ describe('the per-turn ceilings (failure 5)', () => {
 // is clamped under the floor or above what it asked for.
 describe('clampMaxTokens (S-45)', () => {
   const W20K = { inputTokens: 20_000, rate: 'cacheWrite5m' as const, searchUses: 0 }
-  it("house's $10 cap with $0.60 left: an Opus 5.5 call at 20k input clamps 32,000 to 25,000, exactly at the room", () => {
+  it("house's $10 cap with $0.60 left: an Opus 5.6 call at 20k input clamps 32,000 to 25,000, exactly at the room", () => {
     // 20,000 × $5 (5-minute write) = $0.10; output $20 per MTok: ($0.60 − $0.10) / $20 per MTok = 25,000 tokens.
     expect(priceWorst(OPUS, STANDARD, { ...W20K, maxTokens: 32_000 })).toBe(740_000)
     expect(clampMaxTokens(OPUS, STANDARD, W20K, 32_000, 2_048, 600_000)).toBe(25_000)

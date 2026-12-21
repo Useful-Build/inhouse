@@ -134,7 +134,7 @@ export const EVAL_PEOPLE: Record<PersonKey, { sub: string; email: string }> = {
 const PEOPLE_KEYS: PersonKey[] = ['current', 'tom', 'lena']
 
 /** The picker ids route 29 takes, by the API model id the harness's --model names. */
-export const PICKER_OF: Record<string, string> = { 'claude-fable-5-2': 'fable', 'claude-opus-5-5': 'opus', 'claude-sonnet-5-5': 'sonnet', 'claude-haiku-5-5': 'haiku' }
+export const PICKER_OF: Record<string, string> = { 'claude-fable-5-2': 'fable', 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
 
 export interface ProductTargetOptions {
   paid: boolean
@@ -293,7 +293,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   if (!runTag || !/^[0-9]{1,20}(-[0-9]{1,6})?$/.test(runTag)) throw new ProductTargetRefusal('refusing: no run tag as a run id and attempt (INHOUSE_EVAL_RUN like 44971615417-1, or GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT), so the case persons would collide')
   const origin = opts.env[EVAL_ORIGIN_VAR]
   if (!origin) throw new ProductTargetRefusal(`refusing: ${EVAL_ORIGIN_VAR} is not set`)
-  const picker = PICKER_OF[opts.model ?? 'claude-sonnet-5-5']
+  const picker = PICKER_OF[opts.model ?? 'claude-sonnet-5-6']
   if (!picker) throw new ProductTargetRefusal(`refusing: no model picker id for ${JSON.stringify(opts.model)}`)
   // Before any call: every request to the eval origin passes its Access lock with the service token.
   const edge = accessHeaders(opts.env)

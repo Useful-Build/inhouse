@@ -34,8 +34,8 @@ export const usage = (o: Record<string, unknown> = {}) => ({
 })
 export const ALL_MODELS = [
   { id: 'fable', label: 'Max', model: 'Fable 5.2', sub: 'Complex problems and long jobs · Highest cost', effort: 'high' },
-  { id: 'opus', label: 'Smart', model: 'Opus 5.5', sub: 'Best for everyday work', effort: 'medium' },
-  { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.5', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
+  { id: 'opus', label: 'Smart', model: 'Opus 5.6', sub: 'Best for everyday work', effort: 'medium' },
+  { id: 'sonnet', label: 'Fast', model: 'Sonnet 5.6', sub: 'Quick, reliable answers · Lower cost', effort: 'medium' },
   { id: 'haiku', label: 'Instant', model: 'Haiku 5.5', sub: 'Simple lookups and sorting · Lowest cost', effort: 'low' },
 ]
 

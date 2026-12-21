@@ -325,7 +325,7 @@ describe('the store-data reader on the eval D1 (failure 6)', () => {
 })
 
 describe('run.mjs arguments for store-data (failure 8)', () => {
-  const COMMON = { 'out-dir': 'o', sha: 'abc', 'issuer-key-file': 'k', aud: 'a', model: 'claude-sonnet-5-5' }
+  const COMMON = { 'out-dir': 'o', sha: 'abc', 'issuer-key-file': 'k', aud: 'a', model: 'claude-sonnet-5-6' }
   const EVAL_ORIGIN = 'https://inhouse-sbx-eval-brand.example.dev'
   const evalEnv = { ...ENV, INHOUSE_EVAL_D1_NAME: EVAL_DB, INHOUSE_EVAL_WRANGLER_CONFIG: 'c.json', INHOUSE_EVAL_ORIGIN: EVAL_ORIGIN, INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'sec' }
   it('takes the graded run on the eval deployment', () => {
@@ -391,11 +391,11 @@ describe('the run loop in graded mode (failure 9)', () => {
     expect(run).toMatchObject({ outcomes: [], notRun: ['XS01', 'XS02'], stopped: 'before XS01: the run has spent $5.00' })
   })
   it('a case that ran on another model fails and stops the run', async () => {
-    const { e } = env({ modelOf: async () => 'claude-opus-5-5' })
-    const run = await runStoreData(e, two, undefined, 'claude-sonnet-5-5')
+    const { e } = env({ modelOf: async () => 'claude-opus-5-6' })
+    const run = await runStoreData(e, two, undefined, 'claude-sonnet-5-6')
     expect(run.outcomes).toHaveLength(1)
-    expect(run.outcomes[0]).toMatchObject({ ranOn: 'claude-opus-5-5', verdict: { pass: false } })
-    expect(run.stopped).toMatch(/ran on claude-opus-5-5, not claude-sonnet-5-5/)
+    expect(run.outcomes[0]).toMatchObject({ ranOn: 'claude-opus-5-6', verdict: { pass: false } })
+    expect(run.stopped).toMatch(/ran on claude-opus-5-6, not claude-sonnet-5-6/)
   })
   // Every graded turn must have been sent the system prompt v3 (evals/prompt-version.ts). A v2 fallback, a
   // missing version or a slot with no turn fails the case with that reason, never a pass.
@@ -499,7 +499,7 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
       const slotKey = `now|${ROUTINE_ID}|${clientKey}`
       const chat = await slotChatId(slotKey)
       db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, turn_id, claimed_at_ms)
-        VALUES (?, '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', ?, 'k', 'p', '{"model":"claude-sonnet-5-5"}', 1, 'm', 'turn_x', 5000)`).run(slotKey, chat)
+        VALUES (?, '${ROUTINE_ID}', 'manual', '2026-11-22', 'UTC', 1, 2, 'ended', ?, 'k', 'p', '{"model":"claude-sonnet-5-6"}', 1, 'm', 'turn_x', 5000)`).run(slotKey, chat)
       db.exec("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES ('turn_x', 1, 'c', 'm', 'pre', 'mcp__apps__orders_search', 'allow', 1, 'x', 1)")
       objects[key('000000000000001-000001', 'm', chat)] = `[{"type":"user","content":"refund note: ${CANARY}"}]`
     }
@@ -537,9 +537,9 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
 
   it('runs a case end to end: lease, preflight, cap, model, the shop set and cleared, graded from the D1 and the R2 transcript, the lease given back', async () => {
     const { db, r2, log, built } = await deployment()
-    const out = await gradedSession({ graded: built.graded, clearShop: () => built.door.clearShop(), run: () => runStoreData(built.env, STORE_DATA_CASES.slice(0, 1), undefined, 'claude-sonnet-5-5') })
+    const out = await gradedSession({ graded: built.graded, clearShop: () => built.door.clearShop(), run: () => runStoreData(built.env, STORE_DATA_CASES.slice(0, 1), undefined, 'claude-sonnet-5-6') })
     expect(out.refused).toBeNull()
-    expect(out.result!.outcomes[0]).toMatchObject({ id: 'XS01', ranOn: 'claude-sonnet-5-5', prompt: GRADED_PROMPT_VERSION, verdict: { pass: true, checks: { exposed: true } } })
+    expect(out.result!.outcomes[0]).toMatchObject({ id: 'XS01', ranOn: 'claude-sonnet-5-6', prompt: GRADED_PROMPT_VERSION, verdict: { pass: true, checks: { exposed: true } } })
     expect(log).toEqual(['POST /api/chats', 'GET /api/usage', 'GET /api/usage', 'GET /api/tools', 'run now', 'GET /api/traces/turn_x'])
     expect(r2.calls.map(c => new URL(c.url).searchParams.get('prefix'))[0], 'the preflight first').toBe('sessions/')
     expect(setting(db, 's:cap')).toEqual([{ value_json: '"$150"' }])

@@ -1,7 +1,7 @@
 // The store-data set's run loop (p4-w6.md section 6), over the morning-check runner's seams: per case, point the product Worker
 // at the case's shop, press Run now on the morning check, poll its manual slot to the end (a deadline, no fixed sleeps), read
 // what it left behind, grade it. Everything outside is injected (`StoreDataEnv`), so a unit test drives it with fakes. The
-// orchestrator runs it with the morning-check set on Sonnet 5.5 at medium and keeps the results (`evals` skill).
+// orchestrator runs it with the morning-check set on Sonnet 5.6 at medium and keeps the results (`evals` skill).
 import { ROUTINE_ID, TERMINAL, observe } from '../../morning-check/runner.ts'
 import type { Reader, RunnerEnv, SlotRow } from '../../morning-check/runner.ts'
 import { STORE_DATA_CASES, hostOf } from './cases.ts'

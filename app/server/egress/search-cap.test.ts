@@ -22,7 +22,7 @@ import { ev, inAgent, MEMBER, settle } from '../testing/brand-agent/core-harness
 import type { Harness as AgentHarness } from '../testing/brand-agent/core-harness.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const SONNET_PRICE = CATALOG.find(m => m.apiId === SONNET)!.price as Price
 const CAP = 10_000_000
 const ROUTES = ['one-call', 'checks'] as const
@@ -108,7 +108,7 @@ async function searchOnce(a: AgentHarness, e: EgressHarness, turnId: string, ask
 const sentCalls = (e: EgressHarness) => e.upstreamCalls.filter(c => c.path === '/v1/messages')
 
 describe('at $9.60 of a $10 cap (failure 1)', () => {
-  // Sonnet 5.5, a 9,000-token prompt, one search: I = ceil(9,000 × 1.1) + 1,000 + 25,000 = 35,900 × $2 per MTok
+  // Sonnet 5.6, a 9,000-token prompt, one search: I = ceil(9,000 × 1.1) + 1,000 + 25,000 = 35,900 × $2 per MTok
   // ($0.0718) + 32,000 × $10 per MTok ($0.32) + $0.01 a search = $0.4018, over the $0.40 left. Held at the earlier
   // 10,000-token estimate it was $0.3718 and went out; its search then brought 30,000 tokens (39,000 input), billing
   // $0.078 + $0.32 + $0.01 = $0.408, and the month ended at $10.008.

@@ -55,7 +55,7 @@ const ARGS = { folder: 'ops', text: 'Restock done' }
 const ON = { enabled: true, perDayMax: 50, loweredRev: 1 }
 
 const grantOf = (turnId: string, memberId = ASKER): RunGrant => ({
-  turnId, runId: 'r_w2', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e2', model: 'claude-sonnet-5-5',
+  turnId, runId: 'r_w2', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e2', model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 

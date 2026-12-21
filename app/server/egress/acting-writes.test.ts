@@ -26,7 +26,7 @@ const NOTES: ConnectionWriteTools = {
 const ARGS = { folder: 'ops', text: 'Restock done' }
 
 const grantOf = (turnId: string, memberId: string): RunGrant => ({
-  turnId, runId: 'r_t4', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e4', model: 'claude-sonnet-5-5',
+  turnId, runId: 'r_t4', chatId: CHAT, memberId, sessionId: '00000000-0000-4000-8000-0000000000e4', model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 

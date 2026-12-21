@@ -40,7 +40,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
 function submit(h: Harness, chatId: string, key: string, o: Partial<InternalSubmit> & { text?: string } = {}) {
   const { text = `question ${key}`, ...rest } = o
   const t: InternalSubmit = {
-    chatId, by: SYSTEM, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+    chatId, by: SYSTEM, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, onEnd: { kind: 'test-end', id: `test-end:${key}` },
     input: { clientTurnKey: key, text, priority: 'next', model: 'sonnet', attachments: [] },
     ...rest,
@@ -325,7 +325,7 @@ describe('the payload hash through the engine (failure 4)', () => {
   it('a byte-for-byte re-submit dedupes after a settings change; effort, outputFormat or onEnd changed is key_reused', () => inSeams(async h => {
     const first = ok(await base(h))
     // Resolved values changed (the model's API id, the side model, the turn budget, WebFetch's hosts): still a dedupe.
-    expect(await base(h, { model: 'claude-opus-5-5', sideModel: 'claude-opus-5-5', maxTurns: 100, webFetchDomains: ['example.com'] })).toEqual(first)
+    expect(await base(h, { model: 'claude-opus-5-6', sideModel: 'claude-opus-5-6', maxTurns: 100, webFetchDomains: ['example.com'] })).toEqual(first)
     const reused = { refused: { code: 'conflict', reason: 'key_reused' } }
     expect(await base(h, { effort: 'high' })).toEqual(reused)
     expect(await base(h, { outputFormat: { type: 'json_schema', schema: { type: 'array' } } })).toEqual(reused)
@@ -368,7 +368,7 @@ describe('G and A: who submits, and what the internal path refuses (failure 5)',
 describe('the engine takes an end task or a format only through its extra argument (failure 6, #168 r1 nit)', () => {
   it('core.submitTurn with onEnd and outputFormat on the turn itself stores neither, sends no format and ensures no end task', () => inSeams(async h => {
     const t = {
-      chatId: 'c-noextra', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium' as const,
+      chatId: 'c-noextra', by: { kind: 'person' as const, memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const,
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'k-noext-01', text: 'hi', priority: 'next' as const, model: 'sonnet', attachments: [] },
       onEnd: { kind: 'test-end', id: 'test-end:k-noext-01' }, outputFormat: { type: 'json_schema', schema: {} },
@@ -387,7 +387,7 @@ describe('route 29\'s RPC drops what only the internal path may set (failure 6)'
   it('BrandAgent.submitTurn stores neither an end task nor a format sent over RPC', async () => {
     const stub = env.BRAND_AGENT.getByName(`rpc-strip-${Math.random()}`)
     const turn = {
-      chatId: 'c-rpc', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'c-rpc', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'k-rpc-0001', text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
       onEnd: { kind: 'run-advance', id: 'run-advance:x' }, outputFormat: { type: 'json_schema', schema: {} },

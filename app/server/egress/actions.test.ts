@@ -29,7 +29,7 @@ const T0 = 1_800_000_000_000
 const CHAT = 'c_m2d_chat'
 
 const grantOf = (turnId: string, chatId = CHAT): RunGrant => ({
-  turnId, runId: 'r_m2d', chatId, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000d2', model: 'claude-sonnet-5-5',
+  turnId, runId: 'r_m2d', chatId, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000d2', model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 

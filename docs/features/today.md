@@ -201,8 +201,8 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
   Expected: the "Store check" (formerly the morning check; migrations 0900 and 0913 move the seeded row unless an admin
             changed its schedule) runs daily at 07:30 and on weekdays also at 11:30, 14:00 and 18:00 in the brand's
             zone (`more_days_mask`; any schedule edit clears it), catching up for 2 hours, so a late run never lands
-            beside the next one. It runs on the brand's default model but never below Sonnet 5.5: on Instant it runs on
-            Sonnet 5.5, or Opus 5.5 then Fable 5.2 when Sonnet is switched off, and on Haiku 5.5 only with all three off;
+            beside the next one. It runs on the brand's default model but never below Sonnet 5.6: on Instant it runs on
+            Sonnet 5.6, or Opus 5.6 then Fable 5.2 when Sonnet is switched off, and on Haiku 5.5 only with all three off;
             a resume in its chat whose asking turn is gone runs on the same rule (a team routine keeps the default;
             `routines/brand.ts` `SYSTEM_ROUTINE_FLOOR`). When a check starts, an open Today is told at once (`problems`)
             and shows its Checking scene without waiting for its next read. A card's key is its problem

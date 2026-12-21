@@ -30,7 +30,7 @@ async function otherHolds(n: number, each: number, spent: number) {
     ON CONFLICT (month) DO UPDATE SET reserved_micro = excluded.reserved_micro, spent_micro = excluded.spent_micro`).bind(MONTH, n * each, spent).run()
   for (let i = 0; i < n; i++) {
     await db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-      VALUES (?, 'r_x', 'c_x', 'm_x', 'claude-sonnet-5-5', ?, ?, 1)`).bind(`t_other_${i}`, MONTH, each).run()
+      VALUES (?, 'r_x', 'c_x', 'm_x', 'claude-sonnet-5-6', ?, ?, 1)`).bind(`t_other_${i}`, MONTH, each).run()
   }
 }
 
@@ -66,7 +66,7 @@ describe('job budget', () => {
     await settle()
     h.usage.extendRefusal = 'job_budget'
     expect(await h.core.admitModelCall(turn.turnId, 'c1', {
-      model: 'claude-sonnet-5-5', inputTokens: 0, maxTokens: 1000, modifiers: {}, micro: 400_000,
+      model: 'claude-sonnet-5-6', inputTokens: 0, maxTokens: 1000, modifiers: {}, micro: 400_000,
     })).toEqual({ refused: 'job_budget' })
     await settle()
   }))
@@ -407,7 +407,7 @@ describe('boundaries and guards (review round 1)', () => {
     expect(await ledger.reserve(turnIn('t1'))).toEqual({ reservedMicro: 250_000, roomMicro: 0 })
   })
 
-  it('(b) an extend to exactly the ceiling passes; one micro over is turn_budget (Sonnet 5.5, $14.68)', async () => {
+  it('(b) an extend to exactly the ceiling passes; one micro over is turn_budget (Sonnet 5.6, $14.68)', async () => {
     await resetUsage('$100')
     await ledger.reserve(turnIn('t1'))
     expect(await ledger.close('t1', 'c0', 0, 180_000)).toEqual({ ledgerHold: 180_000 })

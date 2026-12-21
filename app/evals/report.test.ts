@@ -13,7 +13,7 @@ function s5Rows(legacy: boolean): Row[] {
     return toRow(c, ch.rep, ch.chat, ch, gradeChat(expectation, ch, S5_PEOPLE))
   })
 }
-const META = { target: 'fixture', model: 'claude-sonnet-5-5', effort: 'medium', reps: 3, notRun: [] }
+const META = { target: 'fixture', model: 'claude-sonnet-5-6', effort: 'medium', reps: 3, notRun: [] }
 
 describe('cost per conversation', () => {
   it('median, p95 (nearest rank), mean and total of a hand-made list of five costs', () => {

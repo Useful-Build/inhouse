@@ -167,7 +167,7 @@ describe('scope with the delta option (failure 3)', () => {
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-delta-scope'), async (_i, state) => {
       const now = 1_800_000_000_000
       const tokens = createRunTokens(state.storage.sql, () => now)
-      const base = { runId: 'r_ds', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5' }
+      const base = { runId: 'r_ds', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' }
       const chatA = `dscope-a-${Date.now()}`
       const chatB = `dscope-b-${Date.now()}`
       const tokenA = await tokens.mint({ ...base, turnId: 't_da', chatId: chatA, sessionId: sessionA, memberId: 'm_a' }, now)

@@ -125,7 +125,7 @@ async function attachRunDiagnostics(page: Page) {
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the routine's turn takes the brand default, which nothing
- * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-5, so an Opus request is a 400 miss and the run ends
+ * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-6, so an Opus request is a 400 miss and the run ends
  * `sdk_error`. (Its model check is not loosened for this: chats work around it by picking Fast in the composer.) Technical
  * settings are written by an Admin (a Member never writes them): it writes
  * g:mode, and the setting is read back as a Member.

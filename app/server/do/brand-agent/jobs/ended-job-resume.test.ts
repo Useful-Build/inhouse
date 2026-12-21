@@ -70,7 +70,7 @@ async function endOnTime(h: Harness): Promise<void> {
  */
 async function actionResult(h: Harness, key: string, askedJobId: string | null): Promise<string> {
   const t: SubmitTurn = {
-    chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+    chatId: CHAT, by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
     sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
     input: { clientTurnKey: key, text: 'Automatic note from Inhouse: the action was sent.', priority: 'next', model: 'sonnet', attachments: [] },
   }

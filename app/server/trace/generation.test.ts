@@ -46,7 +46,7 @@ describe('a generation input', () => {
 })
 
 const facts: GenerationFacts = {
-  turnId: 't_g', callId: 'call_1', chatId: 'c_g', memberId: 'm_g', model: 'claude-sonnet-5-5', startMs: 1_800_000_000_000, endMs: 1_800_000_002_000,
+  turnId: 't_g', callId: 'call_1', chatId: 'c_g', memberId: 'm_g', model: 'claude-sonnet-5-6', startMs: 1_800_000_000_000, endMs: 1_800_000_002_000,
   close: 'tally', status: 200, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, webSearches: 0 },
   micro: 10, input: {}, output: {},
 }

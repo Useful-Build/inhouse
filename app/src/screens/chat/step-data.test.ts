@@ -345,7 +345,7 @@ describe('a call to a tool connected by address names the tool', () => {
 // again and again.
 describe('a stored trace reads in plain steps', () => {
   const stored: Trace = { ...trace(), steps: [
-    step('Inhouse agent', 0, 900, 'root', 0), step('claude-sonnet-5-5', 0, 100, 'model'), step('Using a tool', 100, 150, 'tool', 1, 'mcp__apps__linear_issues_list'),
+    step('Inhouse agent', 0, 900, 'root', 0), step('claude-sonnet-5-6', 0, 100, 'model'), step('Using a tool', 100, 150, 'tool', 1, 'mcp__apps__linear_issues_list'),
     step(GENERIC_LABEL, 150, 190, 'tool', 1, 'mcp__apps__linear_issues_read'), step(GENERIC_LABEL, 190, 200, 'tool', 1, 'mcp__apps__linear_cycles_list'),
     step('claude-haiku-5-5', 200, 300, 'model'), step('Shopify · orders', 300, 400, 'tool', 1, 'mcp__apps__shopify_orders_list'),
   ] }

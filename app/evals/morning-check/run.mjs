@@ -5,7 +5,7 @@
 //   node evals/morning-check/run.mjs --persist-dir <the test build's --persist-to dir> --base-url <the product Worker's origin> \
 //     --out-dir evals/morning-check/results --sha <git sha> --issuer-key-file <the test issuer's private JWK> --aud <the brand app's Access aud> \
 //     --restart-cmd 'npx wrangler dev -c wrangler.test.jsonc -c {hubConfig} --persist-to <dir> ...' \
-//     [--cases late-orders,clean-empty] [--model claude-sonnet-5-5] [--timeout-min 20] [--settle-min 2]
+//     [--cases late-orders,clean-empty] [--model claude-sonnet-5-6] [--timeout-min 20] [--settle-min 2]
 //
 // `{hubConfig}` in --restart-cmd is required: the path of a per-case copy of wrangler.hub.test.jsonc (written next to it, so its
 // relative paths hold, and removed at the end) whose `vars.SHOPIFY_SHOP` is the case's shop. A config `vars` value is the only
@@ -36,7 +36,7 @@
 // MORNING_CHECK_CAP), no --model-setting and no MORNING_CHECK_RELEASE_JWT. Before any case (remote.ts gradedRun) it takes
 // the eval lease (refused while another eval run holds it), refuses a test shop override it didn't write, pins the eval
 // brand's Spending cap to MORNING_CHECK_CAP and reads it back on route 42, and sets the brand's Default model to the
-// label --model maps to (claude-sonnet-5-5 is "Fast"). Before each case it renews the lease and stops once the run has
+// label --model maps to (claude-sonnet-5-6 is "Fast"). Before each case it renews the lease and stops once the run has
 // spent its --budget (route 42's month total, less the total at its start). On exit and on signals the lease is given
 // back. The eval brand's Default model is left set to that label (the run's last line says so). --target must be
 // INHOUSE_EVAL_ORIGIN, and the run proves it answers from EVAL_DB (a probe chat read back through the door) before it sets
@@ -91,7 +91,7 @@ import { SEED_PEOPLE } from '../../server/seed/brand.ts'
 const { values: a } = parseArgs({
   options: {
     'persist-dir': { type: 'string' }, 'base-url': { type: 'string' }, 'out-dir': { type: 'string' }, sha: { type: 'string' }, cases: { type: 'string' },
-    model: { type: 'string', default: 'claude-sonnet-5-5' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
+    model: { type: 'string', default: 'claude-sonnet-5-6' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
     'shop-pattern': { type: 'string' }, 'restart-wait-sec': { type: 'string' }, target: { type: 'string' }, 'model-setting': { type: 'string' }, budget: { type: 'string' },
     'issuer-key-file': { type: 'string' }, aud: { type: 'string' }, sub: { type: 'string', default: SEED_PEOPLE.admin.subject }, email: { type: 'string', default: SEED_PEOPLE.admin.email },
     set: { type: 'string', default: 'store' },

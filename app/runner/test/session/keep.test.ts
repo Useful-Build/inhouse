@@ -59,7 +59,7 @@ describe('takeRefusal', () => {
 
   test.prop([
     fc.oneof(
-      fc.record({ model: fc.constantFrom('claude-opus-5-5', 'claude-haiku-5-5') }),
+      fc.record({ model: fc.constantFrom('claude-opus-5-6', 'claude-haiku-5-5') }),
       fc.record({ effort: fc.constantFrom('low', 'high') }),
       fc.record({ systemPrompt: fc.string({ minLength: 1, maxLength: 40 }) }),
       fc.record({ maxTurns: fc.integer({ min: 9, max: 500 }) }),
@@ -68,7 +68,7 @@ describe('takeRefusal', () => {
       fc.record({ webFetchDomains: fc.constant(['example.com']) }),
       fc.record({ webSearch: fc.boolean() }),
       fc.record({ actions: fc.boolean() }),
-      fc.record({ sideModel: fc.constant('claude-sonnet-5-5') }),
+      fc.record({ sideModel: fc.constant('claude-sonnet-5-6') }),
       fc.record({ auditLate: fc.constant(true as const) }),
       fc.record({ fileCaps: fc.record({ maxFileBytes: fc.integer({ min: 1, max: 999_999 }), maxFilesPerTurn: fc.integer({ min: 1, max: 9 }), maxRestoreBytes: fc.constant(10_000_000), allowedTypes: fc.constant(['application/pdf']) }) }),
     ),

@@ -7,7 +7,7 @@
 // the result reaches the chat through the tool call or a resume.
 import type { MessagesRequest, Scenario } from '../index.ts'
 
-const HARNESS_MODEL = 'claude-sonnet-5-5'
+const HARNESS_MODEL = 'claude-sonnet-5-6'
 export const ACTION_ORDER_ID = 'gid://shopify/Order/9001'
 export const ACTION_TAG = 'm2d-scripted'
 export const ACTION_TOOL = 'mcp__actions__shopify_order_tag_add'

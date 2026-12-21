@@ -7,7 +7,7 @@ import type { UsageData, UsageRow } from '../../shared/contract/usage.ts'
 import { readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
-import { CATALOG } from '../model/catalog.ts'
+import { modelByApiId } from '../model/catalog.ts'
 import { START_HOLD_MICRO } from './ledger.ts'
 import { MONTH_KEY, monthName } from './month.ts'
 import type { UsageGroupRow, UsageMonthView } from './store.ts'
@@ -18,7 +18,7 @@ const QuerySchema = z.object({ month: z.string().regex(MONTH_KEY).optional() }).
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
 const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`
 
-/** "claude-sonnet-5-5" → "Sonnet 5.5" (the Usage page's model names). */
+/** "claude-sonnet-5-6" → "Sonnet 5.6" (the Usage page's model names). */
 const modelName = (apiId: string) => {
   const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(apiId)
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : apiId
@@ -32,7 +32,7 @@ const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 const modelRow = (r: UsageGroupRow): UsageRow => ({
-  name: modelName(r.key), sub: CATALOG.find(m => m.apiId === r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
+  name: modelName(r.key), sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 
 /** The view as the shared contract's `UsageData`. */

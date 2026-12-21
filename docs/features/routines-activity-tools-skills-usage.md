@@ -527,7 +527,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
             an Admin's own click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer trust ticked
             as in the product. A tool connected with no "What it's for" line gets one drafted on Connected
-            (`[data-about-draft]`, route 178: Sonnet 5.5 writes one sentence from the stored tools' names and
+            (`[data-about-draft]`, route 178: Sonnet 5.6 writes one sentence from the stored tools' names and
             descriptions, capped, as data it's told not to follow; its answer is cleaned of symbols the line can't
             hold, cut at a word past 160 characters, and keeps abbreviations such as e.g. and U.S., and must pass the
             line's own schema and carry no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
@@ -778,7 +778,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
             draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
-            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.5 and the request body,
+            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.6 and the request body,
             what the model reads and its caps, forgiving cleanup and word-boundary cutting, abbreviations, the output
             check with a property, no link or bare address, refusal and failure logs with no text, a failed, refused
             or slow model as `unavailable` with a refused answer's body cancelled, nothing written),

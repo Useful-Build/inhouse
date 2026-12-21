@@ -63,7 +63,7 @@ const config = fc
     sessionId: fc.uuid(),
     resume: fc.boolean(),
     prompt: fc.string({ minLength: 1, maxLength: 50 }),
-    model: fc.constantFrom('claude-sonnet-5-5', 'claude-opus-5-5'),
+    model: fc.constantFrom('claude-sonnet-5-6', 'claude-opus-5-6'),
     sideModel: fc.constant('claude-haiku-5-5'),
     systemPrompt: fc.string({ maxLength: 50 }),
     attachments: fc.constant([]),
@@ -460,7 +460,7 @@ describe('the guarded options', () => {
 // - a start without `agents` or `actions` changes in any way beyond: no built-ins, no forks, Bash with no network.
 describe('helpers and the actions server', () => {
   const AGENTS = { researcher: { description: 'Finds facts.', prompt: 'Research.' }, analyst: { description: 'Works numbers.', prompt: 'Analyse.' } }
-  const withHelpers = config.map((c) => RunConfig.parse({ ...c, agents: AGENTS, subagentModel: 'claude-sonnet-5-5' }))
+  const withHelpers = config.map((c) => RunConfig.parse({ ...c, agents: AGENTS, subagentModel: 'claude-sonnet-5-6' }))
 
   it.prop([config])('without agents: no definitions, and no Agent rule at all in allowedTools; forks and built-ins denied by rule', (c) => {
     const o = guards.apply(base(c), c, run)
@@ -472,14 +472,14 @@ describe('helpers and the actions server', () => {
 
   it.prop([withHelpers])('with agents: our two definitions, and exactly Agent(researcher) and Agent(analyst) pre-approved', (c) => {
     const o = guards.apply(base(c), c, run)
-    expect(o.agents).toEqual(helperDefinitions(AGENTS, 'claude-sonnet-5-5', c.webSearch === true))
+    expect(o.agents).toEqual(helperDefinitions(AGENTS, 'claude-sonnet-5-6', c.webSearch === true))
     expect((o.allowedTools ?? []).filter((r) => r === 'Agent' || r.startsWith('Agent('))).toEqual(['Agent(researcher)', 'Agent(analyst)'])
     expect((o.settings as { permissions: { deny: string[] } }).permissions.deny).toContain('Agent(fork)')
   })
 
   it.prop([config])('agents without subagentModel (or the other way round) is refused', (c) => {
     expect(() => guards.apply(base(c), { ...c, agents: AGENTS }, run)).toThrow(/agents and subagentModel/)
-    expect(() => guards.apply(base(c), { ...c, subagentModel: 'claude-sonnet-5-5' }, run)).toThrow(/agents and subagentModel/)
+    expect(() => guards.apply(base(c), { ...c, subagentModel: 'claude-sonnet-5-6' }, run)).toThrow(/agents and subagentModel/)
   })
 
   it.prop([config, fc.constantFrom(...Object.keys(HELPER_ENV)), fc.option(fc.constantFrom('0', '2', '20', '120000', ''), { nil: undefined })])(

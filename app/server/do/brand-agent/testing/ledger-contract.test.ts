@@ -23,7 +23,7 @@ type Step =
 
 /** A throw, by class: storage down (resent by the BrandAgent) or the ledger refusing for good (dropped). */
 const REFUSED = 'refused'
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
 
 /** The script. Month money after each step in the comments (reserved / spent), from W4's rules. */

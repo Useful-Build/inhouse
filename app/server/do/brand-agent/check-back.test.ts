@@ -30,7 +30,7 @@ import type { SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'
 import type { DueTask, TaskHandler } from './scheduler.ts'
 
-const SETTINGS = { model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-5' }
+const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
 const TEXTS: CheckBackTexts = { turn: p => `check-back ${p.n}, ${p.left} left, after ${p.minutes} min: ${JSON.stringify(p.note)}` }
 const NOTE = 'Image job gen_41 in Higgsfield: read it with jobs_wait.'
 const deps = (o: Partial<CheckBackDeps> = {}): CheckBackDeps => ({ texts: TEXTS, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...o })
@@ -184,7 +184,7 @@ describe("the turn it opens (failure 4)", () => {
     const task = taskOf(h, chat)
     h.sql.exec('DELETE FROM turns WHERE turn_id = ?', turnId)
     const settings = vi.fn(async () => SETTINGS)
-    expect(await cbs(h, { settings, defaultSettings: async () => ({ ...SETTINGS, pickerId: 'opus', model: 'claude-opus-5-5' }) }).due(task)).toEqual({ done: true })
+    expect(await cbs(h, { settings, defaultSettings: async () => ({ ...SETTINGS, pickerId: 'opus', model: 'claude-opus-5-6' }) }).due(task)).toEqual({ done: true })
     expect(settings).not.toHaveBeenCalled()
     expect(opened(h, chat)).toEqual([expect.objectContaining({ owner_id: MEMBER, picker_id: 'opus', client_key: checkBackKey(turnId, 1) })])
   }, on))

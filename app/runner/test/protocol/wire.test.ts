@@ -89,7 +89,7 @@ const runStartFields = fc.record({
   sessionId: fc.uuid({ version: 4 }),
   resume: fc.constant(true),
   prompt: fc.string({ maxLength: 200 }),
-  model: fc.constantFrom('claude-sonnet-5-5', 'claude-opus-5-5'),
+  model: fc.constantFrom('claude-sonnet-5-6', 'claude-opus-5-6'),
   sideModel: fc.constant('claude-haiku-5-5'),
   systemPrompt: fc.string({ maxLength: 200 }),
   attachments: fc.uniqueArray(fc.stringMatching(/^[a-z0-9-]{1,20}\.pdf$/).map((n) => `inputs/${n}`), { maxLength: ATTACHMENTS_MAX }),
@@ -202,7 +202,7 @@ describe('RunStart', () => {
     expect(start).not.toHaveProperty('subagentModel')
     const helper = { description: 'Finds facts on the web.', prompt: 'You research.\n\tCite every source.' }
     const agents = { researcher: helper, analyst: helper }
-    const parses = (extra: Record<string, unknown>) => RunStart.safeParse({ subagentModel: 'claude-sonnet-5-5', ...start, ...extra }).success
+    const parses = (extra: Record<string, unknown>) => RunStart.safeParse({ subagentModel: 'claude-sonnet-5-6', ...start, ...extra }).success
     expect(parses({ agents, actions: true })).toBe(true)
     expect(parses({ subagentModel: undefined, actions: false })).toBe(true)
     // agents and subagentModel come together.

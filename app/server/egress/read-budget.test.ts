@@ -12,7 +12,7 @@ const db = env.DB
 const T0 = 1_800_000_000_000
 const GRANT: RunGrant = {
   turnId: 't_budget', runId: 'r_budget', chatId: 'rc_budget', memberId: 'm_system', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 }
 let n = 0
 const call = (tool: string, atMs = T0, decision = 'allow', hook = 'PreToolUse') => db.prepare(
