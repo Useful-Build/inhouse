@@ -148,14 +148,15 @@ export function createKeptTable(deps: {
   /**
    * The chat whose process gives its place, among those `may` allows: the rule in this file's header. `asking`: whose
    * the place is, then whose spares are being set up, each counted as a place held (empty: the place is nobody's, as for
-   * memory). Undefined when none may go.
+   * memory). `without`: a chat already chosen to go, counted as gone. Undefined when none may go.
    */
-  const giving = (asking: readonly Person[], may: (e: Entry) => boolean): string | undefined => {
+  const giving = (asking: readonly Person[], may: (e: Entry) => boolean, without?: string): string | undefined => {
+    const here = [...table.values()].filter((e) => e.chatId !== without)
     const holds = new Map<Person, number>()
-    for (const p of [...asking, ...[...table.values()].map((e) => e.person)]) holds.set(p, (holds.get(p) ?? 0) + 1)
-    const rank = (e: Entry) => holds.get(e.person)! + (e.person === asking[0] ? 0.5 : 0)
+    for (const p of [...asking, ...here.map((e) => e.person)]) holds.set(p, (holds.get(p) ?? 0) + 1)
+    const rank = (e: Entry) => holds.get(e.person)! + (asking.length > 0 && e.person === asking[0] ? 0.5 : 0)
     let gives: Entry | undefined
-    for (const e of table.values()) {
+    for (const e of here) {
       if (may(e) && deps.chatBusy?.(e.chatId) !== true && (gives === undefined || rank(e) > rank(gives))) gives = e
     }
     return gives?.chatId
@@ -188,12 +189,21 @@ export function createKeptTable(deps: {
 
   let memoryTimer: unknown
   let unreadSaid = false
-  /** How far the free memory is under `KEEP_FREE_BYTES`; 0 when there's enough, or it can't be read (said once). */
+  /**
+   * How far the free memory is under `KEEP_FREE_BYTES`; 0 when there's enough, or it can't be read (said once). A read
+   * that throws is one that can't be: thrown on, it would end the root and every running turn from the timer below.
+   */
   const memoryShort = (): number => {
-    const free = deps.freeBytes?.()
+    let free: number | null | undefined = null
+    let error: string | undefined
+    try {
+      free = deps.freeBytes?.()
+    } catch (e) {
+      error = safeError(e)
+    }
     if (free === null && !unreadSaid) {
       unreadSaid = true
-      deps.log({ type: 'kept_memory_unread' })
+      deps.log({ type: 'kept_memory_unread', ...(error === undefined ? {} : { error }) })
     }
     return free == null ? 0 : Math.max(0, KEEP_FREE_BYTES - free)
   }
@@ -211,23 +221,30 @@ export function createKeptTable(deps: {
     }, KEEP_MEMORY_CHECK_MS)
   }
 
+  /** The Worker hears one word for every cause; this line says which it was. */
+  const full = (why: 'memory' | 'person' | 'spares' | 'places') => {
+    deps.log({ type: 'spare_refused_full', why })
+    return 'full' as const
+  }
   const roomForSpare = (chatId: string, person: Person, pending: readonly Person[] = []): null | 'chat_busy' | 'full' => {
     if (table.has(chatId) || ending.has(chatId)) return 'chat_busy'
-    if (memoryShort() > 0) return 'full'
+    if (memoryShort() > 0) return full('memory')
     const asking = [person, ...pending]
     // Everyone's spares, those being set up too.
     const held = [...spares().map((e) => e.person), ...pending]
     const ownFull = person !== undefined && held.filter((p) => p === person).length >= SPARE_PER_PERSON
+    // Both places are found before either process ends: a refusal costs nobody theirs.
+    let spare: string | undefined
     if (ownFull || held.length >= SPARE_MAX) {
-      const gives = giving(asking, (e) => e.kind === 'spare' && waiting(e) && (!ownFull || e.person === person))
-      if (gives === undefined) return 'full'
+      spare = giving(asking, (e) => e.kind === 'spare' && waiting(e) && (!ownFull || e.person === person))
+      if (spare === undefined) return full(ownFull ? 'person' : 'spares')
+    }
+    if (table.size - (spare === undefined ? 0 : 1) + pending.length >= max) {
+      const gives = giving(asking, waiting, spare)
+      if (gives === undefined) return full('places')
       void drop(gives, 'displaced')
     }
-    if (table.size + pending.length >= max) {
-      const gives = giving(asking, waiting)
-      if (gives === undefined) return 'full'
-      void drop(gives, 'displaced')
-    }
+    if (spare !== undefined) void drop(spare, 'displaced')
     return null
   }
 
@@ -310,6 +327,8 @@ export function createKeptTable(deps: {
       if (k !== undefined) void drop(k.chatId, why)
     },
     async dropAll() {
+      deps.timers.clearTimeout(memoryTimer)
+      memoryTimer = undefined
       for (const chatId of [...table.keys()]) void drop(chatId, 'stop')
       await Promise.all([...ending.values()])
     },

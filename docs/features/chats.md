@@ -1956,7 +1956,7 @@ Chat: a follow-up reuses the chat's session process
             delta base moving on), runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the
             same stored conversation, per-turn usage, a fresh resume of a kept store, the shell's folder),
             server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn),
-            server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch),
+            server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch, a routine's never),
             e2e/api/long-chat-soak.spec.ts (sandbox deploy, named runs only: `-f full=true -f only="api/long-chat-soak.spec.ts"`;
             20 chats of 25 long answers and one of 200 short ones, every turn done, each turn's timing record printed)
   Gaps:     the time saved is measured on the sandbox bench, not by a test. Measured on the sandbox (2026-12-20, the
