@@ -263,8 +263,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
             server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
             SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
-            scrubbed; a title, list item or table row with no full stop isn't run into it, and a decimal, "a.m." or a
-            stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
+            scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
+            keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut

@@ -320,6 +320,22 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
       'Sales fell (see the note. It is long) on Tuesday.',
     ]) expect(helperSummary(`${one} Next sentence.`)).toBe(one)
   })
+  it('keeps a lead-in that ends in a colon with what it introduces', () => {
+    expect(helperSummary('I could not confirm any of these:\n- Refunds rose 40% last week.'))
+      .toBe('I could not confirm any of these: Refunds rose 40% last week.')
+    expect(helperSummary('What I ruled out:\n\nRefunds rose 40% last week.')).toBe('What I ruled out: Refunds rose 40% last week.')
+    expect(helperSummary('The weeks I read:\n| Week |\n|---|\n\nRefunds rose.')).toBe('Refunds rose.')
+  })
+  it('never joins a list item to the line before it, and takes a sentence of the prose over one of an item', () => {
+    const report = 'Refund count (store time)\n- week before: 1 refund\n- last week: 3 refunds.\n\nRefunds rose by two.'
+    expect(helperSummary(report)).toBe('Refunds rose by two.')
+  })
+  it('reads "No." before a number and a lone capital as part of the sentence', () => {
+    expect(helperSummary('Order No. 1042 was refunded twice. More.')).toBe('Order No. 1042 was refunded twice.')
+    expect(helperSummary('A. Refunds rose. More.')).toBe('A. Refunds rose.')
+    expect(helperSummary('No. Nothing was refunded.')).toBe('No.')
+    expect(helperSummary('No.')).toBe('No.')
+  })
   it('cuts a long finding before a bracket it would otherwise cut through', () => {
     const report = 'Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96 (2,796 cents) and nothing else'
     expect(helperSummary(report)).toBe('Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96…')
