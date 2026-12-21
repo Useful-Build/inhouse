@@ -261,9 +261,11 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             A row: the helper's character (40px), its name (the main agent's own short description of it, shown only as
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
-            server sent one (plain text only, the first sentence of its report, inside the Agent SDK's hand-back frame and
-            never the frame or its tools-used tag, markdown stripped, known secrets
-            scrubbed, cut to 140 characters at a word boundary), else "Done"; or an amber "Didn't finish" with Try again,
+            server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
+            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
+            scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
+            keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
@@ -305,7 +307,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
             reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
-            first sentence and markdown stripped), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
             the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
@@ -358,7 +360,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             within 2 seconds, `FRESH_MS`), one request not two, unless a change was heard since that read went out (a
             newer `action.updated`, Approvals changed); one store keeps each action's card (card-fold.ts), so the
             card and its fold never disagree; a question's settled read goes out with the open list only for
-            one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            one last read settled (one in the open list is never read by its id); an approval answered with the keyboard keeps the focus on its title and stays in the thread until the keyboard leaves it, then folds; one answered with the mouse (or any other card) that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
@@ -378,7 +380,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
-            hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
+            hold: each leaves live; answered with the keyboard, the ring on the card's title in both themes, and the card there until Tab; a question answered from the composer never shows in the thread; the row holds each,
             the same after a reload; 1440, 1100), e2e/question-composer.spec.ts (the order-tags question answered in the
             composer or on Approvals folds into its turn's steps)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet)
@@ -1344,7 +1346,10 @@ Chat: chart cards
             eight stages is refused there with a plain sentence); every label is
             React text, and a source line that is one web address is a link only by the answer's own link rules
             (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
-            code block's number
+            code block's number; a row with more cells than the header, because a label's commas weren't quoted, still
+            draws when it reads one way (the label, then one number per series); it is refused when a piece of the label
+            is a number ("Visited, 1200, 100%" may be a column the header doesn't name), bar a spaced year that completes
+            a date ("Jan 5, 2026"), or when it could read two ways
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
@@ -1352,7 +1357,8 @@ Chat: chart cards
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
             shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
-            refused, also as a property), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
+            refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
+            ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
             viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the
             demo's blocks, its plain chart answer has no Mermaid fence and its long-legend chart has eight series),
             e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming height equals drawn
@@ -1639,7 +1645,8 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             tool's logo and name, the kicker in its state's colour, when it was asked on the server's clock, Open), a title
             that never changes after an answer (struck through on a No or a take back), a hairline `[data-card-line]` that
             fills while the card goes out and completes once it's done, the outcome in its own line `[data-card-outcome]`
-            (`aria-live`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
+            (`aria-live`; a card that's gone says "This isn't there any more." there), the title taking the focus after an
+            answer with the app's focus ring when the keyboard gave it (`:focus-visible`), rows, more, says, the risk line and the routine line stepping back to muted-foreground once
             done (`data-out`; by colour, not the board's .6 fade, which broke the contrast floor), and the answers
             (`CardAnswers`) folding away (`[data-card-fold="folded"]`, inert, then gone after the fold), also when the
             card was answered elsewhere; the time moves on each minute from the server's clock; the logo sits on its

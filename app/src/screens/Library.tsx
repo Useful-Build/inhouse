@@ -19,6 +19,7 @@ import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
 import { TypeBadge } from './library/Previews'
 import { GalleryCard } from './library/GalleryCard'
+import { listedAt } from './library/card-text'
 import { FilterSheet } from './library/FilterSheet'
 import { closeFile, leaveFile, pushFile, replaceFile, useOpenFileId, useWide } from './library/route'
 import { OPEN, openSource } from './library/source'
@@ -34,9 +35,10 @@ const TABS: [Tab, string, string][] = [['all', 'All', 'stacks'], ['images', 'Ima
 const VIEWS: [LibraryView, string, string][] = [['gallery', 'Gallery', 'grid_view'], ['list', 'List', 'view_list']]
 type Sort = 'Newest' | 'Oldest' | 'Name' | 'Size'
 const SORTS: Sort[] = ['Newest', 'Oldest', 'Name', 'Size']
-const SORT_BY: Record<Sort, (a: LibraryFile, b: LibraryFile) => number> = {
-  Newest: (a, b) => b.at.ms - a.at.ms,
-  Oldest: (a, b) => a.at.ms - b.at.ms,
+// `gone`: the deleted files, whose date is when they were deleted.
+const SORT_BY: Record<Sort, (a: LibraryFile, b: LibraryFile, gone: boolean) => number> = {
+  Newest: (a, b, gone) => listedAt(b, gone).ms - listedAt(a, gone).ms,
+  Oldest: (a, b, gone) => listedAt(a, gone).ms - listedAt(b, gone).ms,
   Name: (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }),
   Size: (a, b) => sizeBytes(b.size) - sizeBytes(a.size),
 }
@@ -92,7 +94,7 @@ export function Library() {
     return deletedFiles.filter(f => f.name.toLowerCase().includes(needle))
   }, [deletedFiles, q])
   const matching = useMemo(() => (inDeleted ? searchedDeleted : searched.filter(f => place === 'all' || f.place === place)), [inDeleted, searchedDeleted, searched, place])
-  const shown = useMemo(() => matching.filter(f => tab === 'all' || f.kind === tab).sort(SORT_BY[sort]), [matching, tab, sort])
+  const shown = useMemo(() => matching.filter(f => tab === 'all' || f.kind === tab).sort((a, b) => SORT_BY[sort](a, b, inDeleted)), [matching, tab, sort, inDeleted])
   const count = (k: Tab) => (k === 'all' ? matching.length : matching.filter(f => f.kind === k).length)
   const placeOf = (id: string): LibraryPlace => {
     const p = places.find(x => x.id === id)
@@ -347,7 +349,7 @@ export function Library() {
             {/* The columns need room: in a narrow list (the container, not the window) each row is a name over its details. */}
             <div className="hidden items-center gap-1 border-b border-divider @2xl:flex">
               <div className={`mono-label grid flex-1 ${LIST_COLS} gap-3.5 px-3 py-2.5`}>
-                <span>Name</span><span>Type</span><span>Place</span><span className="text-right">Size</span><span>Date</span>
+                <span>Name</span><span>Type</span><span>Place</span><span className="text-right">Size</span><span>{inDeleted ? 'Deleted' : 'Date'}</span>
               </div>
               {/* Room for each row's menu button (or Restore). */}
               <span aria-hidden="true" className={inDeleted ? cn('h-8 flex-none', RESTORE_W) : 'size-8 flex-none'} />
@@ -416,13 +418,13 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
         {thumb}
         <span className="min-w-0">
           <span className="block text-base font-strong wrap-anywhere">{f.name}</span>
-          <span className="block text-xs text-pretty text-muted-foreground wrap-anywhere @2xl:hidden">{picture && `${f.type} · `}{f.size} · {f.from}</span>
+          <span className="block text-xs text-pretty text-muted-foreground wrap-anywhere @2xl:hidden">{picture && `${f.type} · `}{f.size} · {f.from}{gone && ` · Deleted ${fmtWhen(listedAt(f, gone), nowOf(), display())}`}</span>
         </span>
       </span>
       <span className="hidden font-mono text-xs text-foreground-3 @2xl:block">{f.type}</span>
       <span className="hidden min-w-0 text-foreground-3 text-pretty wrap-anywhere @2xl:block">{f.from}</span>
       <span className="hidden text-right text-foreground-3 tabular-nums @2xl:block">{f.size}</span>
-      <span className="hidden text-foreground-3 tabular-nums @2xl:block">{fmtWhen(f.at, nowOf(), display())}</span>
+      <span className="hidden text-foreground-3 tabular-nums @2xl:block">{fmtWhen(listedAt(f, gone), nowOf(), display())}</span>
     </Body>
     {menu ?? (!phone && <span aria-hidden="true" className={gone ? cn('h-8 flex-none', RESTORE_W) : 'size-8 flex-none'} />)}
     </div>

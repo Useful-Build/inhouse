@@ -347,12 +347,15 @@ function xKindOf(rows: readonly ChartRow[]): ChartXKind {
 /** Where a CSV record sits, for a detail: the header row, or data row N (1-based, blank lines not counted). */
 const rowName = (record: number): string => (record === 0 ? 'The header row' : `Row ${record}`)
 
+/** One cell: its trimmed text, and the text between its commas exactly as written (null for a quoted cell). */
+type CsvCell = { text: string; raw: string | null }
+
 /**
  * RFC 4180 records, cells trimmed, blank lines skipped. A quoted cell may hold commas and doubled quotes but not a line
  * break: chart text is one line per label.
  */
-function parseCsv(text: string): string[][] | ChartBlockError {
-  const records: string[][] = []
+function parseCsv(text: string): CsvCell[][] | ChartBlockError {
+  const records: CsvCell[][] = []
   let i = 0
   while (i < text.length) {
     const newline = text.indexOf('\n', i)
@@ -362,9 +365,11 @@ function parseCsv(text: string): string[][] | ChartBlockError {
       continue
     }
     const where = rowName(records.length)
-    const record: string[] = []
+    const record: CsvCell[] = []
     for (;;) {
       let cell = ''
+      let raw: string | null = null
+      const fieldStart = i
       while (text[i] === ' ' || text[i] === '\t') i++
       if (text[i] === '"') {
         const close = closingQuote(text, i + 1)
@@ -383,8 +388,9 @@ function parseCsv(text: string): string[][] | ChartBlockError {
           i++
         }
         cell = text.slice(start, i)
+        raw = text.slice(fieldStart, i)
       }
-      record.push(cell.trim())
+      record.push({ text: cell.trim(), raw })
       if (text[i] === ',') { i++; continue }
       i++
       break
@@ -404,6 +410,42 @@ function closingQuote(text: string, from: number): number | 'open' | 'line_break
     i++
   }
   return 'open'
+}
+
+const isNumberText = (text: string): boolean => typeof parseNumberCell(text) === 'number'
+
+/** Digits with no word among them, bar a thousand or million suffix: "1,2", "~300", "1.2k". */
+const FIGURE = /^[^\p{L}]*\d[^\p{L}]*(?:[kmb][^\p{L}]*)?$/iu
+const YEAR = /^(?:19|20)\d\d$/
+const ENDS_IN_MONTH = /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?: \d{1,2}(?:st|nd|rd|th)?)?$/
+
+/**
+ * A row with more cells than the header, read as a label whose commas weren't quoted: the label and then one number per
+ * series. A figure among the label's pieces may be the cell of a column the header doesn't name, so the only one kept is
+ * a spaced year that completes a date. Null when the row can't be read this way or could be read a second way, so a value
+ * is never guessed.
+ */
+function joinLabel(cells: readonly CsvCell[], width: number): string[] | null {
+  const split = cells.length - width + 1
+  const values = cells.slice(split).map(cell => cell.text)
+  if (!values.every(isNumberText)) return null
+  const pieces: string[] = []
+  let lastIsYear = false
+  for (const { text, raw } of cells.slice(0, split)) {
+    if (raw === null || text === '') return null
+    lastIsYear = isNumberText(text) || FIGURE.test(text)
+    if (lastIsYear && !(YEAR.test(text) && /^[ \t]/.test(raw) && ENDS_IN_MONTH.test(pieces.join(',').trimEnd()))) return null
+    pieces.push(raw)
+  }
+  // A year can also be the first value, with a thousands comma splitting a later one.
+  if (lastIsYear) {
+    for (let at = split; at < cells.length - 1; at++) {
+      const left = cells[at]!.raw
+      const right = cells[at + 1]!.raw
+      if (left !== null && right !== null && isNumberText(`${left},${right}`)) return null
+    }
+  }
+  return [pieces.join(',').trim(), ...values]
 }
 
 function foldPieSlices(rows: ChartRow[]): ChartRow[] | ChartBlockError {
@@ -525,7 +567,7 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
   if (records.length === 0) return fail('no_rows', 'The chart has no header row or data rows.')
   if (records.length === 1) return fail('no_rows', 'The chart has a header row but no data rows.')
 
-  const header = records[0]!
+  const header = records[0]!.map(cell => cell.text)
   const data = records.slice(1)
   const twoColumn = type === 'pie' || type === 'funnel'
   if (twoColumn && header.length !== 2) return fail('bad_header', `A ${type} chart needs exactly two columns, label and value; the header row has ${header.length}.`)
@@ -549,9 +591,10 @@ export function readChartBlock(source: string, fenceWord?: string): ChartBlock |
   // A pie's slices and a funnel's stages are each keyed by their label (colour, legend toggle, tooltip), so two rows with
   // one label would draw as one thing twice.
   const labelRows = new Map<string, number>()
-  for (const [r, cells] of data.entries()) {
+  for (const [r, record] of data.entries()) {
     const where = `Row ${r + 1}`
-    if (cells.length !== header.length) return fail('bad_csv', `${where} has ${cells.length} cells but the header row has ${header.length}.`)
+    const cells = record.length > header.length ? joinLabel(record, header.length) : record.map(cell => cell.text)
+    if (cells?.length !== header.length) return fail('bad_csv', `${where} has ${record.length} cells but the header row has ${header.length}.`)
     const x = cells[0]!
     const xLong = tooLong(x, `${where}'s label`, CHART_MAX_LABEL_LENGTH)
     if (xLong) return xLong

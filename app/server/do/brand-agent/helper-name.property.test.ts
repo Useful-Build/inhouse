@@ -54,6 +54,7 @@ const findingWords = fc.array(fc.oneof(
   fc.constantFrom(
     ' ', '\n', '\t', '\u202e', '\u200b', '\u0000', '\u{1F642}',
     '# ', '## ', '**', '__', '~~', '*', '_', '`', '```', '~~~', '- ', '+ ', '1. ', '> ',
+    '(', ')', '. ', 'a.m. ', 'word '.repeat(9), '| ',
     '[link](https://example.test/a.b)', '![img](https://example.test/a.png)', '[ref][1]', KNOWN,
   ),
 ), { maxLength: 40 }).map(xs => xs.join(''))
@@ -78,6 +79,15 @@ test.prop([fc.oneof(findingWords, fc.string({ unit: 'binary', maxLength: 300 }))
     expect(summary).not.toMatch(/^\s*(?:[-*+]|\d+[.)])\s/)
     // 4: cleaning twice gives the same finding.
     expect(helperSummary(summary, [KNOWN])).toBe(summary)
+  },
+)
+
+const plainWords = fc.array(fc.constantFrom('refunds', 'rose', '$27.96', 'Monday'), { minLength: 1, maxLength: 12 }).map(xs => xs.join(' '))
+test.prop([fc.array(fc.tuple(plainWords, plainWords), { minLength: 1, maxLength: 8 })], { numRuns: runs('default') })(
+  'a long finding is never cut inside a bracket',
+  (parts) => {
+    const summary = helperSummary(parts.map(([out, inside]) => `${out} (${inside})`).join(' '))!
+    expect(summary.split('(').length).toBe(summary.split(')').length)
   },
 )
 

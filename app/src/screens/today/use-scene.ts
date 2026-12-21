@@ -3,7 +3,7 @@ import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import type { Ctx } from '../../state/derive'
 import { useCtx } from '../../state/store'
-import { checkStatus, morningCheck, STORE, whenText } from '../../state/today'
+import { checkStatus, lastFullCheck, morningCheck, STORE, whenText } from '../../state/today'
 import { checkingTools, sceneMeter, stoppedAt, type SceneMeter } from '../../state/today-scene'
 import type { SceneProps } from './TodayScenes'
 
@@ -18,9 +18,9 @@ export function nextCheckLabel(ctx: Ctx, now: number, d: Display): string {
   return `${days === 0 ? 'Today' : days === -1 ? 'Tomorrow' : fmtNearDay(next, now, d)} at ${fmtTime(next, d)}`
 }
 
-/** The last full check, as a row says it ("Yesterday, 6:01 AM"): the newest figures, else the check's last run. */
+/** The last full check, as a row says it ("Yesterday, 6:01 AM"). */
 export const lastFullOf = (ctx: Ctx, now: number, d: Display): string | null => {
-  const at = ctx.data.todaySummary?.asOf ?? null
+  const at = lastFullCheck(ctx)
   return at ? cap1(whenText(at, now, d)) : null
 }
 
@@ -42,7 +42,7 @@ export function useSceneMeter({ scene, steps, now, d }: Pick<SceneProps, 'scene'
     case 'failed': {
       const stopped = stoppedAt(ctx)
       if (stopped && checkStatus(ctx)?.cause === 'failed') return sceneMeter({ scene, lastFull: null, read: stopped.read.length, tools: stopped.read.length + stopped.notRead.length })
-      const at = ctx.data.todaySummary?.asOf
+      const at = lastFullCheck(ctx)
       const ago = at ? daysBefore(at, now, d) : null
       return sceneMeter({ scene, lastFull: at ? cap1(ago === 0 ? 'today' : ago === 1 ? 'yesterday' : fmtNearDay(at, now, d)) : null })
     }

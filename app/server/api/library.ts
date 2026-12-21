@@ -24,7 +24,7 @@ async function view(c: ApiCtx, rows: readonly LibraryRow[]): Promise<LibraryFile
   return Promise.all(rows.map(async r => libraryFile(r, viewer, r.deleted_at_ms === null ? await library.textPreview(r) : undefined)))
 }
 
-/** Row 62, `GET /api/library?cursor&limit&deleted`: a page of listed files, newest first. */
+/** Row 62, `GET /api/library?cursor&limit&deleted`: a page of listed files, newest first (deleted ones: last deleted first). */
 export async function listLibrary(c: ApiCtx): Promise<Response> {
   const q = readQuery(c.request, LibraryQuerySchema)
   if ('error' in q) return q.error

@@ -30,6 +30,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     id: row.id, name: row.name, type, kind, size: formatSize(row.bytes), at: instantOf(row.at_ms), rev: row.rev,
     // OC 4: anyone the Library lists a file to may delete or restore it.
     canDelete: true,
+    ...(row.deleted_at_ms !== null ? { deletedAt: instantOf(row.deleted_at_ms) } : {}),
     // The trash lists names and metadata only: a withdrawn output's contents never travel through row 62.
     // An SVG's picture comes from its preview (served as SVG with a script-free CSP); the download sends bytes only.
     ...(kind === 'images' && row.deleted_at_ms === null ? { src: row.content_type === 'image/svg+xml' ? libraryPreviewPath(row.id) : libraryDownloadPath(row.id), alt: '' } : {}),
