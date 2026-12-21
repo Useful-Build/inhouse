@@ -1,7 +1,7 @@
 // The tool servers' lists across a kept process's turns (`SESSION_KEEP`, src/server/kept.ts), read by the root with the
 // run's token (the egress's `/mcp/`, `/hub/` and `/actions/`, as the proxy would for the session), so it can decide
-// before the run goes to the kept process. What the pinned CLI (2.1.328) does, read in its code and seen against a
-// stub server (test/run/kept-tools.test.ts):
+// before the run goes to the kept process. What the CLI does, read in the code of 2.1.328 and seen on
+// the pinned one against a stub server (test/run/kept-tools.test.ts):
 // - a server connected once keeps its tool list until it is reconnected, and makes no request between turns; its
 //   connection is stateless HTTP, so the next turn's calls go out under that turn's token as they are;
 // - its control loop awaits each `mcp_reconnect` before it reads the next, so servers reconnect one after another, each
