@@ -69,6 +69,12 @@ export const ProblemSchema = z.object({
   /** The money at stake, shown on the card ("$1,190"). */
   cost: MoneySchema,
   costNote: z.string(),
+  /**
+   * What Today's card leads with, from the kinds table's fixed words (`PROBLEM_KINDS[k].headline`): `figure` before
+   * `words` ("4" "units short"), or with no figure the card's `cost` before them. Missing (an older item, or one whose
+   * number the check couldn't give): the card's `cost` "at stake", or nothing when it has none.
+   */
+  headline: z.object({ figure: z.string().optional(), words: z.string() }).optional(),
   /** Today's band (see `BANDS`). Today's items carry it; Approvals and the demo's drafts don't need it. */
   band: BandSchema.optional(),
   /** The card back's "The rule": the fixed definition of the card's kind (shared/contract/today.ts `PROBLEM_KINDS`). */
@@ -113,3 +119,4 @@ export const ProblemSchema = z.object({
   lapsed: z.string().optional(),
 })
 export type Problem = z.infer<typeof ProblemSchema>
+export type ProblemHeadline = NonNullable<Problem['headline']>

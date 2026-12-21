@@ -8,13 +8,13 @@ import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/cont
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
-import { bandOf, SKIP } from '../../shared/today-cards'
+import { bandOf, headlineNumber, headlineOf, SKIP } from '../../shared/today-cards'
 import { moneyOf } from '../lib/format'
 import { CHECK_RUN, sampleAt } from './data'
 
-/** A finding as scenarios.json writes it: the card's words, its tool, its amount in dollars (null: not priced) and its rows. `also`: the other tools it was found across. */
+/** A finding as scenarios.json writes it: its problem kind and the number the check counted (null: the kind leads with money), the card's words, its tool, its amount in dollars (null: none) and its rows. `also`: the other tools it was found across. */
 type RawFinding = {
-  id: string; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
+  id: string; kind: string; number: number | null; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
   facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string; also?: readonly { tool: string; read: string }[]
 }
 const pair = (what: string, r: readonly string[]): [string, string] => {
@@ -34,10 +34,14 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
     if (f.facts.length < 1 || f.facts.length > 3) throw new Error(`Sample data: ${w} needs 1 to 3 facts.`)
     if (f.amount !== null && !(f.amount > 0)) throw new Error(`Sample data: ${w} has an amount that isn't one.`)
     if (!f.question?.trim()) throw new Error(`Sample data: ${w} has no question for Ask Inhouse.`)
+    const kind = KIND_KEYS.find(k => k === f.kind)
+    if (!kind) throw new Error(`Sample data: ${w} is of the kind "${f.kind}", which the check doesn't have.`)
+    const headline = headlineOf(kind, f.number)
+    if (!headline || headlineNumber(kind, f.number) !== f.number) throw new Error(`Sample data: ${w} has a number its kind can't show.`)
     const reads = [{ tool: f.tool, read: f.read }, ...(f.also ?? [])]
     return {
       id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: reads.map(r => r.tool),
-      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
+      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', headline, band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
       found: f.found.map(r => pair(w, r)), facts: f.facts.map(r => { const [label, value] = pair(w, r); return { label, value, note: '' } }),
       sources: reads.map(({ tool, read }, i) => {
         const [source, text] = read.split(': ')

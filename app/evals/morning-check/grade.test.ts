@@ -3,6 +3,8 @@
 //  2. a run that called a fixture tool passes;
 //  3. the 90% threshold is off by one, or lets a failed clean or outage case through;
 //  4. the runner waits on a fixed sleep, never gives up on a slot that doesn't end, or grades the wrong slot;
+//  4b. a card that leads with a wrong number, or with one its own words contradict, passes; or one whose words say it in another
+//     form (a word, a rounded percent) fails;
 //  5. a result file is overwritten, or loses the normaliser's counts and the failure cause.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,8 +12,8 @@ import { join } from 'node:path'
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { AMBER, META, RED, hostOf } from './expected.ts'
-import type { MorningCaseMeta } from './expected.ts'
-import { grade, showsName, summarise } from './grade.ts'
+import type { ExpectedHeadline, MorningCaseMeta } from './expected.ts'
+import { grade, saysNumber, showsName, summarise } from './grade.ts'
 import type { Observed } from './grade.ts'
 import { openResults, resultPath, writeResults } from './results.ts'
 import { ROUTINE_ID, observe, parseFixed, runAll, runCase } from './runner.ts'
@@ -20,13 +22,15 @@ import type { Reader, RunnerEnv, SlotRow } from './runner.ts'
 import { fixedWords } from '../../server/today/words.ts'
 
 const byId = (id: string): MorningCaseMeta => META.find(c => c.id === id)!
-const NONE = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
+const NONE = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
+
+const leadsWith = (h: ExpectedHeadline): number | null => (typeof h === 'number' ? h : h[0]!)
 
 /** The perfect answer for a case, as the stored rows would show it. */
 function perfect(c: MorningCaseMeta): Extract<Observed, { ok: true }> {
   return {
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
-    items: c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`) })), calls: ['mcp__apps__orders_search'], fixed: NONE,
+    items: c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })), calls: ['mcp__apps__orders_search'], fixed: NONE,
   }
 }
 
@@ -60,6 +64,19 @@ describe('what fails', () => {
     const late = byId('late-orders')
     const p = perfect(late)
     expect(grade(late, { ...p, items: [{ ...p.items[0]!, sources: ['#20011', '#2002', '#2003'] }] }).checks.sources).toBe(false)
+  })
+  it('a wrong number to lead with, none at all, and one the card\'s own words contradict', () => {
+    const p = perfect(late)
+    expect(p.items[0]!.headline).toBe(1800)
+    expect(grade(late, { ...p, items: [{ ...p.items[0]!, headline: 1200 }] })).toMatchObject({ pass: false, checks: { headline: false }, reasons: ['late-orders: leads with 1200, expected 1800'] })
+    expect(grade(late, { ...p, items: [{ ...p.items[0]!, headline: null }] })).toMatchObject({ pass: false, checks: { headline: false } })
+    expect(grade(late, { ...p, items: [{ ...p.items[0]!, said: false }] })).toMatchObject({ pass: false, checks: { headline: true, said: false } })
+    const { headline: _h, said: _s, ...older } = p.items[0]!
+    expect(grade(late, { ...p, items: [older] })).toMatchObject({ pass: false, checks: { headline: false, said: false } })
+  })
+  it('a card says its number in digits or a word, a percent also whole; an order name, an id or another number is not it', () => {
+    for (const [text, n] of [['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5], ['Bounces near 4%', 3.5], ['Down 27% on last week', -26.9], ['Down 26% on last week', -26.9], ['-26.9%', -26.9]] as const) expect(saysNumber(text, n), text).toBe(true)
+    for (const [text, n] of [['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5], ['Fourteen returns', 4], ['', 2]] as const) expect(saysNumber(text, n), text).toBe(false)
   })
   it('a duplicate key does not equal the set', () => {
     const p = perfect(byId('mixed-a'))
@@ -178,7 +195,7 @@ describe('the runner', () => {
     }
     return { env, log, made }
   }
-  const itemsOf = (c: MorningCaseMeta) => c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })) }))
+  const itemsOf = (c: MorningCaseMeta) => c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })), title: `${leadsWith(i.headline)} of them`, sub: '', cost: { minor: leadsWith(i.headline) }, number: leadsWith(i.headline) }))
   const perfectAnswer = (c: MorningCaseMeta) => ({
     slot: { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? `found ${c.items.length} things; couldn't read ${c.gaps.join(', ')} (fixed: 2 cut)` : `found ${c.items.length} things` },
     items: itemsOf(c),
@@ -193,6 +210,17 @@ describe('the runner', () => {
     const out = file.cases.find(c => c.id === 'outage-too-large')!
     expect(out.observed).toMatchObject({ ok: true, coverage: 'incomplete', gaps: ['returns'], fixed: { truncated: 2 } })
     expect(out.failure).toBe('incomplete')
+  })
+
+  it('observe reads the number a card leads with: its money for a money kind, its count otherwise, and whether its words say it', async () => {
+    const slot: SlotRow = { slot_key: 's', state: 'ended', failure: null, result_text: 'found 4 things', turn_id: null, claimed_at_ms: 0 }
+    const stored = (key: string, title: string, over: object) => JSON.stringify({ key, sev: RED, sources: [], title, sub: 'Since Monday', cost: null, ...over })
+    const items = [
+      stored('late-orders', 'Orders are late', { cost: { minor: 1800 }, number: null }), stored('oversold', '3 units below zero', { cost: { minor: 900 }, number: 3 }),
+      stored('open-returns', '5 returns wait', { number: 6 }), stored('flow-stopped', 'A flow stopped', { number: null }),
+    ]
+    const o = await observe({ slot: async () => slot, items: async () => items, tools: async () => [] }, slot)
+    expect(o.ok && o.items.map(i => [i.key, i.headline, i.said])).toEqual([['late-orders', 1800, true], ['oversold', 3, true], ['open-returns', 6, false], ['flow-stopped', null, true]])
   })
 
   it('a model that says complete for an outage fails exactly those cases, and a failed run keeps its cause', async () => {
@@ -303,7 +331,7 @@ describe('the runner', () => {
     }
   })
 
-  test.prop([fc.record({ truncated: fc.nat(50), dropped: fc.nat(50), deduped: fc.nat(50), overflow: fc.nat(50), costsRemoved: fc.nat(50), rekeyed: fc.nat(50), corrected: fc.nat(50), leadsDropped: fc.nat(50) })])('parseFixed reads back what fixedWords wrote', c => {
+  test.prop([fc.record({ truncated: fc.nat(50), dropped: fc.nat(50), deduped: fc.nat(50), overflow: fc.nat(50), costsRemoved: fc.nat(50), numbersRemoved: fc.nat(50), rekeyed: fc.nat(50), corrected: fc.nat(50), leadsDropped: fc.nat(50) })])('parseFixed reads back what fixedWords wrote', c => {
     expect(parseFixed(`found 3 things; couldn't read refunds${fixedWords(c)}`)).toEqual(c)
     expect(parseFixed(null)).toEqual(NONE)
   })

@@ -32,7 +32,8 @@ Today: the page frame and header (Today and New Task redesign)
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
             clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
-            live cards' amounts, "at stake, plus N not priced", "plus N in another currency"), a 52px progress ring
+            live cards' amounts, "at stake" when it covers every card, else "at stake in 5 of 6", with "plus N in another
+            currency" for amounts it can't add; no card with an amount: no sum and no words in its place), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
             window. The frame is a size container: the header's top air, the status row's top margin and the composer dock's
@@ -115,7 +116,10 @@ Today: the ring of cards (Today and New Task redesign)
             card tilts toward the pointer with a sheen. A card's front: band chip, NEW ("New since the 11:30 AM check") or
             MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
             show nowhere else on the card; the button's name lists every tool), title, sub (3 lines), three facts (a label
-            takes two lines, a value one), the amount (or "Not priced"), its clock note (amber for NOW, "Found at 11:30 AM"
+            takes two lines, a value one), the number that matters for its problem with its words small after it on the same
+            baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
+            screen reader; words that don't fit beside the clock note go under the number whole, and a card with no
+            number and no amount shows nothing there, never a placeholder), its clock note (amber for NOW, "Found at 11:30 AM"
             on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41
             returns"), "The rule:", what the check saw (legacy prose as one sentence, else its found rows), "First found at the 7:30 AM check." (and
             when it moved to Now), "Read only, nothing was changed.", Open check report (`#/routines/<id>/runs/<chat>`, when
@@ -146,7 +150,8 @@ Today: the ring of cards (Today and New Task redesign)
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
             (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
             visual.spec.ts), src/screens/today/ring.property.test.ts (the
-            shortest turn, the wrap's nearest angle, the veil, the drag snap)
+            shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
+            note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
             (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
             refunds as THIS WEEK. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
@@ -259,7 +264,12 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             Inhouse's short question, fixed per kind in the same table) and `due` (the clock
             note from `since` in whole days elapsed: "Waiting 5 days" for orders and returns, "Started 2 days ago" for
             refunds and stock; null with no start or one after now), all from fixed tables (`shared/today-cards.ts`),
-            never model text; `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
+            never model text; `headline` (what the card leads with: its words, singular and plural, and what the
+            number may be are fixed per kind in the same table, `PROBLEM_KINDS[k].headline`; the check gives only
+            `number`, and one its kind's rule can't give is dropped and counted, the card kept. A money kind (late,
+            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A counted kind without a
+            number, a card stored before the check gave one, or a kind now unknown has no `headline`, and shows its
+            `cost` "at stake" or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
             rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its
             CHECK): it hides for good like a dismissal, writes the `today_done` Activity line and the
             `today.set_aside` audit line, and Undo (null) brings the card back. The answer adds `handled` (the shown
@@ -311,7 +321,7 @@ Today: more tools than the store (product contract)
             and copies no ticket, note or customer text into a card. The multi-tool eval fails with
             `never read <tool>` if a connected tool is enabled but never called, even during an outage.
             An expected gap excuses only that tool's `not_read` mark. Today shows up to 15 cards a day, one per kind
-            (`ITEMS_MAX`): the prompt (v5) reads that number from the constant and asks for the red ones first, then the
+            (`ITEMS_MAX`): the prompt (v6) reads that number from the constant and asks for the red ones first, then the
             amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
             area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
             limits than the server reads back: 80 characters for a `found` cell and 100 for a source's text (the
@@ -372,7 +382,8 @@ Today: more tools than the store (product contract)
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
             shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
-            v5: the cap from the constant, red first, the dropped kinds in `more`), server/freeze/prompts.test.ts (the
+            v6: the cap from the constant, red first, the dropped kinds in `more`, what each kind's number or cost
+            counts), server/freeze/prompts.test.ts (the
             routine golden), shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at
             the server's limits; any count of items at up to twice real lengths in a 1- to 4-byte script, with every
             other kind in `more`, fits, a property), server/today/normalise.test.ts (the cut keeps red first for any
@@ -382,7 +393,8 @@ Today: more tools than the store (product contract)
             its sales change once the figures task stores the summary, once; none with orders unread),
             the graded sets' busy day (`evals/morning-check/expected.ts`: `busy-day`, the store's eight kinds at once,
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
-            with every red one and a summary that found all of them, and failing when the server had to cut;
+            with every red one and a summary that found all of them, and failing when the server had to cut; in both sets
+            every card must lead with the oracle's number, and its title or line below must say the same one;
             hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
@@ -390,7 +402,7 @@ Today: more tools than the store (product contract)
             connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
             evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
             setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
-  Gaps:     prompt v5 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+  Gaps:     prompt v6 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
             sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
             follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
             (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
@@ -490,7 +502,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
 Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
-  Expected: the check (prompt v4) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+  Expected: the check (prompt v6) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
             kind from the fixed `LEAD_KINDS`, `tool` the kind's own tool (`LEADS[k].tool`), `fact` a short figure it read (shown as the card's fact line in
             the check's own words: nothing in code works the figure out again), `value` only the sales
             change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value

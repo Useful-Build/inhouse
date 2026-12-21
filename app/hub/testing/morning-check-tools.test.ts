@@ -197,17 +197,19 @@ describe('the literal expectations equal what the rules find (failure 4)', () =>
         const f = got.find(x => x.key === want.key)!
         expect(typeof want.sev === 'string' ? [want.sev] : want.sev, `${c.id} ${want.key}`).toContain(sevOf(f.sev))
         for (const name of want.sources) expect(typeof name === 'string' ? f.sources.includes(name) : name.some(n => f.sources.includes(n)), `${c.id} ${want.key} ${String(name)}`).toBe(true)
+        // Its number first: a list's other value (null) is only what the check may fall back to.
+        expect([want.headline].flat()[0], `${c.id} ${want.key}`).toBe(f.headline)
       }
     })
 
     it(`${c.id}: the same findings on any day and hour, and 20 minutes into the run`, () => {
-      const keys = (now: number) => found(now).map(f => `${f.key}:${f.sev}`).sort()
+      const keys = (now: number) => found(now).map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
       const base = keys(NOW)
       for (const shift of [-90 * DAY, -3 * HOUR, 5 * HOUR + 17 * 60_000, 11 * DAY, 400 * DAY + 7 * HOUR]) expect(keys(NOW + shift), `${c.id} at ${shift}`).toEqual(base)
       // A dataset is built at the case's first request; the check reads it up to 20 minutes later.
       const late = (now: number) => {
         const data: Partial<ToolData> = Object.fromEntries(healthy.map(s => [s.tool, BUILDERS[s.builder]!.build(now)]))
-        return [...expectedFindings(shopOf(c, now), now + 20 * 60_000), ...toolFindings(data, shopOf(c, now), now + 20 * 60_000)].map(f => `${f.key}:${f.sev}`).sort()
+        return [...expectedFindings(shopOf(c, now), now + 20 * 60_000), ...toolFindings(data, shopOf(c, now), now + 20 * 60_000)].map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
       }
       expect(late(NOW), c.id).toEqual(base)
     })

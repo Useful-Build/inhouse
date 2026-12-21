@@ -54,7 +54,7 @@ export const stripFixed = (text: string): string => text.replace(/ \(fixed: [^)]
  * dropped, 1 cost removed, 1 lead dropped)`. `unread` counts the items and leads dropped because the run made no call
  * to a tool their kind needs.
  */
-export function fixedWords(c: { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number; unread?: number }): string {
-  const parts = [[c.truncated, 'cut'], [c.dropped, 'dropped'], [c.deduped, 'repeated'], [c.overflow, 'over the cap'], [c.costsRemoved, c.costsRemoved === 1 ? 'cost removed' : 'costs removed'], [c.rekeyed, 'rekeyed'], [c.corrected, 'corrected'], [c.leadsDropped, c.leadsDropped === 1 ? 'lead dropped' : 'leads dropped'], [c.unread ?? 0, 'unread']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`)
+export function fixedWords(c: { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; numbersRemoved: number; rekeyed: number; corrected: number; leadsDropped: number; unread?: number }): string {
+  const parts = [[c.truncated, 'cut'], [c.dropped, 'dropped'], [c.deduped, 'repeated'], [c.overflow, 'over the cap'], [c.costsRemoved, c.costsRemoved === 1 ? 'cost removed' : 'costs removed'], [c.numbersRemoved, c.numbersRemoved === 1 ? 'number removed' : 'numbers removed'], [c.rekeyed, 'rekeyed'], [c.corrected, 'corrected'], [c.leadsDropped, c.leadsDropped === 1 ? 'lead dropped' : 'leads dropped'], [c.unread ?? 0, 'unread']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`)
   return parts.length > 0 ? ` (fixed: ${parts.join(', ')})` : ''
 }

@@ -1,8 +1,9 @@
 // What a Today card shows beside the check's own words, derived in code, never model text: its band (now, today or this
-// week), its clock note ("Waiting 5 days") and its facts row; and a scene with nothing to show. Plain values only (no
+// week), its clock note ("Waiting 5 days"), its big number and its facts row; and a scene with nothing to show. Plain values only (no
 // schema), so the demo and the HTTP client can use them without loading zod.
-import type { Band, ProblemFact } from './contract/problem.ts'
-import type { DueStyle } from './contract/today-kinds.ts'
+import type { Band, ProblemFact, ProblemHeadline } from './contract/problem.ts'
+import { PROBLEM_KINDS } from './contract/today-kinds.ts'
+import type { DueStyle, ProblemKey } from './contract/today-kinds.ts'
 import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 
 /** The check's red: what makes a card urgent (shared/contract/today.ts `SEVERITIES`). */
@@ -25,6 +26,31 @@ export function dueOf(style: DueStyle, sinceMs: number | null, nowMs: number): s
   const days = Math.floor((nowMs - sinceMs) / DAY_MS)
   if (style === 'waiting') return days === 0 ? 'Waiting under a day' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`
   return days === 0 ? 'Started under a day ago' : `Started ${days} ${days === 1 ? 'day' : 'days'} ago`
+}
+
+/**
+ * The number the check counted for a card of `key`, as the card may show it: a whole count, or a percent to one decimal,
+ * that the kind's own rule allows. Null for anything else, and for a kind that leads with money.
+ */
+export function headlineNumber(key: ProblemKey, v: unknown): number | null {
+  const h = PROBLEM_KINDS[key].headline
+  if (h.of === 'money' || typeof v !== 'number') return null
+  const n = h.of === 'percent' ? Math.round(v * 10) / 10 : v
+  if (h.of === 'count' && !Number.isSafeInteger(n)) return null
+  return n >= h.min && n <= (h.max ?? Infinity) ? n : null
+}
+
+/**
+ * What a card leads with (`ProblemSchema.headline`). `number` is the item's own: undefined on an item from before the
+ * check gave one, whose money is only known to be "at stake", so it takes no kind's words.
+ */
+export function headlineOf(key: ProblemKey, number: number | null | undefined): ProblemHeadline | undefined {
+  if (number === undefined) return undefined
+  const h = PROBLEM_KINDS[key].headline
+  if (h.of === 'money') return { words: h.words }
+  const n = headlineNumber(key, number)
+  if (n === null) return undefined
+  return h.of === 'percent' ? { figure: `${n}%`, words: h.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
 }
 
 /** Today's scenes with nothing to show: before the first read, and in the demo's scenarios that set none. */

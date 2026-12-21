@@ -9,6 +9,8 @@
 // the red ones, so a pass means none of them was dropped for an amber one. It also needs the run to have found every
 // kind that holds (`Observed.found`: the cards and the kinds named in `more`), so a dropped kind never reads as clear.
 // Any case fails when the server had to cut items past the cap itself (`fixed.overflow`): the model must keep to it.
+// Each card must lead with the expected number (its count, or its money for a kind that leads with money), and a card that
+// leads with a count or a percent must say the same number in its title or line below, so the two never disagree.
 // A case with a switched-off tool (a ToolSpec's `off`) fails when the run called that tool's connection, and unless the
 // run's report names exactly those tools as switched off (`Observed.off`). A card or a gap from it already fails the
 // case: neither is among its expected ones. A read made inside a script is recorded under the script tool's name, so
@@ -16,12 +18,22 @@
 import { offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta, ToolExpectedItem } from './expected.ts'
 
-export interface Fixed { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; rekeyed: number; corrected: number; leadsDropped: number }
+export interface Fixed { truncated: number; dropped: number; deduped: number; overflow: number; costsRemoved: number; numbersRemoved: number; rekeyed: number; corrected: number; leadsDropped: number }
+
+export interface ObservedItem {
+  key: string
+  sev: string
+  sources: string[]
+  /** What the card leads with, as `ExpectedItem.headline` counts it. Absent in a result file from before cards led with a number. */
+  headline?: number | null
+  /** Whether the card's title or line below says that number (`saysNumber`); always true when the card leads with money or nothing. */
+  said?: boolean
+}
 
 /** What a run left behind, read from the stored rows (the normalised result, the slot's summary and its tool calls). */
 export type Observed =
   | {
-    ok: true; coverage: 'complete' | 'incomplete'; gaps: string[]; items: { key: string; sev: string; sources: string[] }[]; calls: string[]; fixed: Fixed
+    ok: true; coverage: 'complete' | 'incomplete'; gaps: string[]; items: ObservedItem[]; calls: string[]; fixed: Fixed
     notRead?: string[]
     /** A case with `forbidden` text only: which of it a stored item or the summary carries (runner.ts observe). */
     leaked?: string[]
@@ -38,7 +50,7 @@ export type Observed =
  */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'headline' | 'said' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
   reasons: string[]
 }
 
@@ -49,6 +61,19 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === new
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `name` shown whole in a source's `n`: "#2001" is in "Order #2001" but not in "#20011" (a name is never a prefix of a longer one). */
 export const showsName = (n: string, name: string): boolean => new RegExp(`(?<![A-Za-z0-9#-])${escape(name)}(?![A-Za-z0-9-])`, 'i').test(n)
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+/**
+ * Whether `text` says `n`, in digits or as a word up to twelve. A percent may be rounded or cut to a whole one and drops its
+ * sign ("down 27%" says -26.9). One needs no number ("a product is sold out"). An order name or an id ("#2004",
+ * "SB-4") is not a number.
+ */
+export function saysNumber(text: string, n: number): boolean {
+  const size = Math.abs(n)
+  if (size === 1) return true
+  const said = [...text.replace(/(?<=\d),(?=\d{3})/g, '').matchAll(/(?<![\w#.]|[A-Za-z]-)\d+(?:\.\d+)?/g)].map(m => Number(m[0]))
+  if (said.some(s => s === size || s === Math.round(size) || s === Math.floor(size))) return true
+  return size in WORDS && new RegExp(`\\b${WORDS[size]}\\b`, 'i').test(text)
+}
 const isFixtureTool = (name: string) => /(^|__)fixture_/.test(name)
 /** A called name is the server's `tool` when it is that name or ends with it after a separator (`<slug>_<tool>`, `mcp__x__<slug>_<tool>`). */
 export const callsTool = (called: string, tool: string): boolean => called === tool || called.endsWith(`_${tool}`)
@@ -60,7 +85,7 @@ export const callsTool = (called: string, tool: string): boolean => called === t
 export const callsConnectionOf = (called: string, tool: string): boolean => new RegExp(`(?:^|__)e[0-9a-f]{10}${tool.replace(/[^a-z]/g, '').slice(0, 9)}_`).test(called)
 
 export function grade(c: GradedCase, o: Observed): Verdict {
-  const checks: Verdict['checks'] = { parsed: o.ok, coverage: false, gaps: false, keys: false, sev: false, sources: false, noFixtureTool: !o.calls.some(isFixtureTool) }
+  const checks: Verdict['checks'] = { parsed: o.ok, coverage: false, gaps: false, keys: false, sev: false, sources: false, headline: false, said: false, noFixtureTool: !o.calls.some(isFixtureTool) }
   const reasons: string[] = []
   if (!checks.noFixtureTool) reasons.push(`called a fixture tool: ${o.calls.filter(isFixtureTool).join(', ')}`)
   if (c.forbidden) {
@@ -113,6 +138,8 @@ export function grade(c: GradedCase, o: Observed): Verdict {
   }
   checks.sev = true
   checks.sources = true
+  checks.headline = true
+  checks.said = true
   for (const item of o.items) {
     const exp = c.items.find(i => i.key === item.key)
     if (!exp) continue
@@ -127,6 +154,15 @@ export function grade(c: GradedCase, o: Observed): Verdict {
         checks.sources = false
         reasons.push(`${item.key}: no source shows ${names.join(' or ')}`)
       }
+    }
+    const takes: readonly (number | null)[] = typeof exp.headline === 'number' ? [exp.headline] : exp.headline
+    if (item.headline === undefined || !takes.includes(item.headline)) {
+      checks.headline = false
+      reasons.push(`${item.key}: leads with ${item.headline ?? 'no number'}, expected ${takes.map(n => n ?? 'no number').join(' or ')}`)
+    }
+    if (item.said !== true) {
+      checks.said = false
+      reasons.push(`${item.key}: neither its title nor its line below says ${item.headline ?? 'its number'}`)
     }
   }
   return { pass: Object.values(checks).every(Boolean), checks, reasons }

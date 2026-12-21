@@ -3,6 +3,8 @@
 // three cross-tool kinds, the `<tool>:<area>` gaps, and how tools are joined without one tool's text reaching another.
 // v4 holds as many items as the server stores (ITEMS_MAX, read from the contract so the two can't drift apart), the
 // red ones first. v5 names every kind dropped past that cap in `more`, so no kind that holds reads as clear.
+// v6 asks each item for `number`, the figure its card leads with (its words are PROBLEM_KINDS[k].headline, in code), and
+// says which money `cost` is for the kinds that lead with money.
 // Orchestrator only: a change is a new version with a graded-set run (app/evals/morning-check, both sets). The JSON
 // shape is not here: the runner passes the reduced wire schema as `outputFormat`. Each kind's thresholds are the ones
 // the graded sets' oracles apply (test/upstreams/morning-check/oracle.ts and tools/oracle.ts). The lead kinds'
@@ -10,9 +12,9 @@
 import { ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { ITEMS_MAX } from '../../../../shared/contract/today-kinds.ts'
 
-export const MORNING_CHECK_PROMPT_VERSION = 5
+export const MORNING_CHECK_PROMPT_VERSION = 6
 
-export const MORNING_CHECK_PROMPT_V5 = [
+export const MORNING_CHECK_PROMPT_V6 = [
   ROUTINE_PREAMBLE,
   '',
   "Job: check the brand's Shopify store and its other connected tools for problems that need a person today, and what is worth a look, and return them as the structured result.",
@@ -63,6 +65,9 @@ export const MORNING_CHECK_PROMPT_V5 = [
   'Joining tools: read each connected app on its own, then join what you read in your own reasoning, by counts and times, by a product\'s title or SKU as the store\'s own catalog names it, or by order name. Never pass anything one connected app returned (a customer name, email, token, order number, ID or any text) into a different app\'s call (passing IDs between two tools of the same app, like Shopify\'s products_search into inventory_levels_get, is fine).',
   '',
   'Each item: `title` says what is wrong in plain words; `sub` adds the count or the worst case; `next` is the one thing a person should do. `sources` lists the records behind it (at least one, at most 10). `n` is the order name like #1042 (for a return too, never the return name like #1042-R1), or the SKU for a stock item. For another tool, `n` is: a Stripe dispute (du_...), payout (po_...) or charge (ch_...) ID, the charge for a fraud warning; a Klaviyo flow or campaign name; a Gorgias ticket number, or the product title or SKU for a product cluster; a ShipBob shipment ID (like SB-1001) or the store order name it ships (like #1042); the SKU or product title for Loop; the ad channel (like Meta) for Triple Whale. A cross-tool item\'s `n` is the store\'s product title or SKU, the store order name, or the Klaviyo flow name. `text` is one short line on what is wrong with that source. `found` holds up to 6 short [label, value] rows. `cost` is the money at stake as { minor, currency }: minor units, and the 3-letter currency code the tools show; or null when none is. `costNote` says how you got it. `since` is when the problem started, as a UTC ISO instant ending in Z, or null. List the `found` rows most important first: the card shows the first 3.',
+  '',
+  '`number` is the figure the card shows largest, and `title` or `sub` says the same one. Count every case, not only the `sources` you list. Per kind: open-returns, the returns; returns-not-restocked, the units to restock; low-stock, the days of stock left for the variant that runs out first, rounded down but at least 1; out-of-stock, the products with such a variant; oversold, the units below zero added up; flow-stopped, the whole days since the flow last sent (the longest when several stopped); klaviyo-flow-break, the whole days since any of those flows last sent; deliverability-drop, the worst campaign\'s bounces as a percent of its recipients, like 2.8, or null when none is over 2; support-backlog, the customers waiting; defect-ticket-cluster and defect-batch-cluster, the tickets about the product with the most; fulfillment-exceptions and warehouse-lag, the shipments; sku-return-spike, the items returned in the last 14 days of the product with the most; mer-drop, the change as a percent, like -24; fulfillment-wismo-risk, the late orders. It is null for every other kind, and when you could not count it in full: never estimate it.',
+  'For the other kinds the card shows `cost` largest, so add up every case: the order totals for late-orders and unpaid-orders, the amounts of the disputes, payouts or payments for dispute-deadline, payout-failed and fraud-warning, what was refunded in the last 24 hours for refund-spike, and what was declined in the last 24 hours for payment-decline-spike.',
   '',
   'Leads: things that moved or sit near a limit but need no person today. Take them only from what you read for the problem kinds; make no extra reads for them, except that slow-stock reads orders back 30 days and team-unanswered reads Slack. Use exactly these kinds, at most one lead per kind, and only for a connected tool. The store\'s:',
   '- sales-change: sales of the last 7 days moved 10% or more against the 7 days before.',

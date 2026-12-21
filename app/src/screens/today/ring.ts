@@ -1,7 +1,8 @@
 // The ring's maths (Today on a computer): the cards stand on a cylinder, the front one facing the person, the others at
 // their shortest way round from it, so the cards before the front one are on the left. Numbers from the approved board.
-import type { Money } from '../../agent/types'
-import { hasAmount } from '../../lib/format'
+// Then the figures over them: what each card leads with, and the money they put at stake together.
+import type { Money, Problem } from '../../agent/types'
+import { fmtMoney, hasAmount, type Display } from '../../lib/format'
 
 /** Degrees between two cards round the ring. */
 export const STEP = 40
@@ -45,26 +46,27 @@ export const veilOf = (angle: number, extra = 0): number => Math.min(VEIL_MAX, (
 export const snapOf = (dragDeg: number): number => Math.round(-dragDeg / STEP) || 0
 
 /**
- * The money the live cards put at stake: the sum of the amounts in the first priced card's currency; cards with no
- * amount are `unpriced`, and cards priced in another currency `otherCurrency` (never added into the sum).
+ * What a card leads with: the figure its check counted, else its money, each with the words after it. Null when it has
+ * neither, and the card then shows nothing there.
  */
-export function stakeOf(costs: readonly Money[]): { total: Money | null; unpriced: number; otherCurrency: number } {
-  const priced = costs.filter(hasAmount)
-  const currency = priced[0]?.currency
-  const same = priced.filter(m => m.currency === currency)
-  return {
-    total: currency === undefined ? null : { minor: same.reduce((t, m) => t + m.minor, 0), currency },
-    unpriced: costs.length - priced.length,
-    otherCurrency: priced.length - same.length,
-  }
+export function leadOf(p: Pick<Problem, 'headline' | 'cost'>, d: Display): { figure: string; words: string } | null {
+  const figure = p.headline?.figure ?? (hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null)
+  return figure === null ? null : { figure, words: p.headline?.words ?? 'at stake' }
 }
 
 /**
- * The note under the money: "at stake", ", plus 1 not priced" when a card has no amount. With no card priced the money
- * reads "Not priced", so the note only counts the cards ("1 card with no amount").
+ * The money the live cards put at stake: the sum of the amounts in the first priced card's currency, and a note that says
+ * how many of the cards it covers ("at stake in 5 of 6", plain "at stake" when it covers them all). Cards priced in
+ * another currency are never added in, so the note counts them apart. Null when no card has an amount.
  */
-export function stakeNote(s: { total: Money | null; unpriced: number; otherCurrency: number }): string {
-  if (s.total === null) return `${s.unpriced} ${s.unpriced === 1 ? 'card' : 'cards'} with no amount`
-  const plus = [s.unpriced ? `${s.unpriced} not priced` : '', s.otherCurrency ? `${s.otherCurrency} in another currency` : ''].filter(Boolean)
-  return `at stake${plus.map(p => `, plus ${p}`).join('')}`
+export function stakeOf(costs: readonly Money[]): { total: Money; note: string } | null {
+  const priced = costs.filter(hasAmount)
+  const currency = priced[0]?.currency
+  if (currency === undefined) return null
+  const same = priced.filter(m => m.currency === currency)
+  const other = priced.length - same.length
+  return {
+    total: { minor: same.reduce((t, m) => t + m.minor, 0), currency },
+    note: `at stake${same.length === costs.length ? '' : ` in ${same.length} of ${costs.length}`}${other === 0 ? '' : `, plus ${other} in another currency`}`,
+  }
 }
