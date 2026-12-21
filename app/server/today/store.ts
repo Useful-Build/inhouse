@@ -19,7 +19,7 @@ import { cardId } from './ids.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
-import { isKindTool, toolOwners } from './coverage.ts'
+import { isKindTool, shortListed, toolOwners } from './coverage.ts'
 import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, ProgressPlan, RoutineFacts, SlotFacts } from './view.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
@@ -97,14 +97,18 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     if (hub === undefined) return undefined
     try {
       const requestId = await hashId('tdp_', turnId)
-      const tools = plainAnswer(await hub.tools.listTools({ kind: 'server', job: 'today', requestId }))
+      const once = async () => plainAnswer(await hub.tools.listTools({ kind: 'server', job: 'today', requestId }))
+      // A short list is read once more, and one still short leaves out the connection it is short of, as the end does.
+      const first = await once()
+      const tools = first.ok && first.partial === true ? await once() : first
       const listed = tools.ok ? tools.value : []
       if (!tools.ok && tools.error.code !== 'not_configured') {
         console.error({ event: 'today_progress_hub_failed', code: tools.error.code })
         return undefined
       }
       // A tool switched off for this run isn't one it reads: it never shows as waiting.
-      const readable = readableOf(await brandConnections(hub.connections, requestId)).filter(c => c.logo === null || !off.includes(c.logo))
+      const connections = shortListed(await brandConnections(hub.connections, requestId), listed, tools.ok && tools.partial === true)
+      const readable = readableOf(connections).filter(c => c.logo === null || !off.includes(c.logo))
       const store = listed.some(t => t.connector === 'shopify')
       return { owners: toolOwners(listed, readable), tools: [...(store ? ['shopify' as const] : []), ...readable.flatMap(c => (isKindTool(c.logo) ? [c.logo] : []))] }
     } catch (e) {

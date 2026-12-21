@@ -337,7 +337,15 @@ Today: more tools than the store (product contract)
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
-            the cards it didn't find again. A tool switched off for the run (the slot's `toolsOff`, served as
+            the cards it didn't find again. A `complete` result that left a connected tool `not_read` is incomplete,
+            with every unit of that tool a gap, so Today's card names it ("couldn't read everything: Klaviyo flows,
+            Klaviyo campaigns"); that holds for the store too (its own cards still keep their backstop). Such a run
+            writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
+            (`noAlert` on the handler's output); a run that read nothing at all still does. A paused, signed-out or
+            unanswering tool leaves a complete run complete. A tool list the hub marks short (`partial`: a connection
+            it couldn't read in time) is read once more by the end and by `progress`; still short, a readable
+            connection with no tool on it is `unavailable` for that run, never `not_read`, and the end goes through
+            rather than retrying. A tool switched off for the run (the slot's `toolsOff`, served as
             `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
             leave (docs/features/routines-activity-tools-skills-usage.md, "the tools the store check reads"). A stopped run stores the source it was reading and the ones it read
             before (`stoppedMeta`, with its failed card); each card's `runChatId` is the chat of the run that found
@@ -349,7 +357,7 @@ Today: more tools than the store (product contract)
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts,
+            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
             v5: the cap from the constant, red first, the dropped kinds in `more`), server/freeze/prompts.test.ts (the
             routine golden), shared/contract/today.test.ts (15 items at every wire limit fit under 60 KiB, and don't at
@@ -375,7 +383,8 @@ Today: more tools than the store (product contract)
             leaves out `mer-drop`: Triple Whale takes a sign-in only, so no graded case can connect it (the oracle
             test adds its data and finds all 23 kinds). A result whose every text sits at its wire limit in a 3-byte
             script is over the 64 KiB cap and saves nothing; real cards are about a third of that (#2193); the progress card needs the hub's lists while a check runs (a hub that can't answer shows the store's
-            sources); a script's reads count for no tool by name
+            sources); a script's reads count for no tool by name, so a check whose turn read a tool only through
+            `code_run` (its prompt says never to) is incomplete for that tool
 
 Today: the scenes' data from the server (product, Today and New Task redesign)
   Path:     `GET /api/today` `previous`, `skippedTool`, `progress`, `receipt`
@@ -419,7 +428,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
             Clear: "ALL CLEAR", "The 2:00 PM check", "Took 3 min", "I ran 18 checks across 6 tools. None need you." (the real
             counts of what was read), a row for each tool it couldn't read with its fix, then a row per tool ("8 checks
             passed") that opens to its checks, the first one open (a kind the run found reads "Handled"; a check that missed
-            only whole tools other than the store is still clear); with no recent run
+            only whole tools other than the store, paused, signed out or not answering, is still clear); with no recent run
             (`receipt` null) no count and no ALL CLEAR: "NEXT CHECK", "No recent check to show." and when the next
             check runs; the store's figures from the last full check (Sales, Waiting to ship, Refunds; one it
             couldn't read is left out), each with its tool's logo, over a line that says the Sales figure's own change ("Sales

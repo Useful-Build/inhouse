@@ -77,6 +77,17 @@ export type Unreadable = Exclude<TodaySkippedTool['reason'], 'not_read'>
 /** A brand-wide connection as the hub lists it: its verified logo, whether the server can read it now, and why not. */
 export interface BrandConnection { accountId: string; logo: string | null; readable: boolean; why: Unreadable | null }
 
+/**
+ * The connections as a short tool list (the hub's `partial`) leaves them: the hub left out a connection it couldn't
+ * read in time, without saying which, so a readable connection with no tool on the list is `unavailable` for this run.
+ * Never `not_read`: the turn may well have read it, and one slow connection at the end isn't a tool the turn skipped.
+ */
+export function shortListed(connections: readonly BrandConnection[], tools: readonly Pick<ToolInfo, 'connector'>[], partial: boolean): BrandConnection[] {
+  if (!partial) return [...connections]
+  const listed = new Set(tools.map(t => t.connector))
+  return connections.map(c => (c.readable && !listed.has(c.accountId) ? { ...c, readable: false, why: 'unavailable' } : c))
+}
+
 /** A tool the run couldn't read at all, and why: from the hub's word and the turn's own calls, never the model's. */
 export interface SkippedTool { tool: CheckTool; reason: TodaySkippedTool['reason'] }
 

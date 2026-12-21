@@ -34,6 +34,11 @@ export interface ResultOutput {
   summary: string | null
   /** `invalid_result`, `incomplete`, `not_connected` or `run_failed`: kept on the slot when the BrandAgent gave no failure. */
   failure?: string
+  /**
+   * True when the failure is shown where the run's result is (its slot, Today's card) and nowhere else: no Admin's or
+   * maker's bell, no alerts post. A check that left a connected tool unread is the model's slip, not an outage.
+   */
+  noAlert?: true
   /** The Activity line on success instead of "Ran a routine" (a system routine's own words). */
   activity?: { template: ActivityTemplateId; fields: FieldValues }
   /**

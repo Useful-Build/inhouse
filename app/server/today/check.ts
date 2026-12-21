@@ -19,7 +19,7 @@ import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../rou
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
-import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead } from './result.ts'
@@ -66,13 +66,23 @@ const notConnected = (db: D1Database): ResultOutput => ({
   statements: storeCleared(db), summary: "Shopify isn't connected", failure: 'not_connected', noFigures: true, report: stoppedReport('not_connected'),
 })
 
-/** The hub's tools, by name and connector: none when it says nothing is set up; any other hub error throws, so the end is retried. */
-async function hubTools(ctx: ResultContext, slot: EndSlot): Promise<Pick<ToolInfo, 'name' | 'connector'>[]> {
-  // Copied and released at once (shared/rpc-answer.ts), a backstop: this runs inside BrandAgent (routine-end).
-  const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId: await hashId('mc_', slot.slot_key) }))
-  if (tools.ok) return tools.value
-  if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
-  return []
+/**
+ * The hub's tools, by name and connector, and whether the list is short of a connection it couldn't read in time: none
+ * when it says nothing is set up; any other hub error throws, so the end is retried. A short list is read once more, and
+ * one still short goes through as it is (`shortListed`): a throw would retry the end, and a connection that errors every
+ * time would hold it until the scheduler gives up on it.
+ */
+async function hubTools(ctx: ResultContext, slot: EndSlot): Promise<{ tools: Pick<ToolInfo, 'name' | 'connector'>[]; partial: boolean }> {
+  const requestId = await hashId('mc_', slot.slot_key)
+  const once = async () => {
+    // Copied and released at once (shared/rpc-answer.ts), a backstop: this runs inside BrandAgent (routine-end).
+    const tools = plainAnswer(await ctx.hub.listTools({ kind: 'server', job: JOB, requestId }))
+    if (tools.ok) return { tools: tools.value, partial: tools.partial === true }
+    if (tools.error.code !== 'not_configured') throw new Error(`morning check: the hub's tool list failed (${tools.error.code})`)
+    return { tools: [], partial: false }
+  }
+  const first = await once()
+  return first.partial ? once() : first
 }
 
 export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler['run']>[1], ctx: ResultContext): Promise<ResultOutput & { normalised?: Normalised }> {
@@ -80,13 +90,14 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   if (slot.state === 'ended') return { statements: [], summary: null }
   // 0. What can the check read? The store when the hub lists a Shopify tool; else any brand-wide connection it can read
   // now. With neither, nothing ran that Today could show.
-  const tools = await hubTools(ctx, slot)
+  const { tools, partial } = await hubTools(ctx, slot)
   const shopify = tools.some(t => t.connector === SHOPIFY)
   // The tools an Admin switched off for the check, as the slot was made with them: the turn couldn't list or call their
   // connections, so here they stand as if never connected (no read, no gap, no skipped tool, and no earlier card kept).
-  // The day's picks still ask about them: a person's own task reads them as before.
+  // The day's picks still ask about them: a person's own task reads them as before. A connection a short list left out
+  // is unavailable to the check's account of its read (the picks still ask about it).
   const off = new Set(slot.toolsOff ?? [])
-  const inCheck = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  const inCheck = (all: readonly BrandConnection[]) => shortListed(all, tools, partial).filter(c => c.logo === null || !off.has(c.logo))
   /** The switched-off tools the brand has connected: the ones a report says were left out. */
   const offNamed = (all: readonly BrandConnection[]) => KIND_TOOLS.filter(t => off.has(t) && all.some(c => c.logo === t))
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
@@ -173,6 +184,19 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     coverage = 'incomplete'
     leads = []
   }
+  // 2b''. A connected tool the turn never read makes a `complete` claim incomplete, with every unit of that tool a gap,
+  // so Today's card names it. It comes after every rule above, so none can turn it back into a complete run. Only a
+  // `not_read` tool: a paused, signed-out or unanswering one has its own notice and leaves the run as it was. The card
+  // is the whole of it: unlike a run that read nothing, one that skipped a tool rings no Admin and posts no alert (`noAlert`).
+  let unreadOnly = false
+  if (coverage === 'complete') {
+    const unreadTools = account(conns, gaps).skipped.filter(s => s.reason === 'not_read')
+    if (unreadTools.length > 0) {
+      coverage = 'incomplete'
+      gaps = [...new Set([...gaps, ...skippedGaps(unreadTools)])]
+      unreadOnly = true
+    }
+  }
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
   if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)
@@ -237,7 +261,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // What it found: a card for each item, and the kinds past the cap. Finding more than Today shows is no failure.
   const found = items.length + more.length
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
-  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(found, gaps, items.length) + tail, failure: 'incomplete' }
+  if (coverage === 'incomplete') return { ...base, report, summary: incompleteSummary(found, gaps, items.length) + tail, failure: 'incomplete', ...(unreadOnly ? { noAlert: true as const } : {}) }
   return { ...base, report, summary: foundWords(found, items.length) + tail, activity: { template: 'morning_check_ran', fields: { items: found } } }
 }
 
