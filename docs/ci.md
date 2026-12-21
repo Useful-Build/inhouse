@@ -1,7 +1,7 @@
 # How CI runs
 
-The mechanics behind `VERIFY.md` §3 and §4: which job runs what, the sandbox deploy, the test inventory, the deep tier and
-the scorecard. The rules (what must pass, when to re-run, what a PR body shows) stay in `VERIFY.md` and `REVIEW.md`; this
+The mechanics behind `VERIFY.md` §3 and §4: which job runs what, the sandbox deploy, the test inventory, flakes, artifacts,
+the deep tier and the scorecard. The rules (what must pass, when to re-run, what a PR body shows) stay in `VERIFY.md` and `REVIEW.md`; this
 file only says how the pipeline does it, and the workflow files' own headers win when they disagree.
 
 ## Jobs
@@ -70,6 +70,21 @@ To change a count on purpose: change the number in the file the message names, i
 - One-shot layout reads in specs: `npm run lint` (`scripts/check-layout-reads.mjs`) refuses `expect(await <a layout read>)` (`boundingBox()`, `scrollTop`, `offsetHeight` and the like, directly or through a helper in the same spec) and names `expect.poll` as the fix. The sites from before the rule are counted by file in `scripts/check-layout-reads.allow.json`, and a count can only go down.
 - The deep tier (`deep.yml`, nightly on main): the unit suite in 10 seed shares, each budgeted property and each with no count of its own at 1,000 draws or more across them, a property with a fixed count of its own at 10 times it (the ones under 100 are pinned in `scripts/prop-fixed-runs.test.mjs`), the deep-only tests, and the planted-fault check `scripts/planted-faults.mjs` on 2 fixed seeds.
 - `scorecard.yml`'s Monday `scorecard` job reports push to green, runner wait, job-minutes, cancelled runs and failed queue groups for the last 7 days (`node scripts/ci-scorecard.mjs`, the method in its header).
+
+## Flakes and quarantine
+
+The rules (what counts as infra, real or flaky) are in `VERIFY.md` §4.
+
+- The flake ledger counts for you: `scorecard.yml`'s daily `ledger` job reads every failed merge-queue group, names its failed tests with any seed and path, and opens one `flake` issue per test whose group its PR requeued unchanged and passed. A second hit within 7 days adds `flake-due` with the owner (the test's area) and the due date, that day. A failure that printed a property's seed files as `bug` with its replay, not `flake`. A hit files nothing when its test is no longer on main, its issue was closed after it, or another change edited the test's file since.
+- Quarantine lane (decision D8): `app/quarantine.json`, checked by `npm run lint` (`scripts/check-quarantine.mjs`, terms in `scripts/quarantine.mjs`). A quarantined test still runs and reports on every PR and queue run; only its failure in the `desktop` project stops blocking. At most 5 entries, each with the spec file, the full test title, its `flake` issue, an owner and an expiry at most 3 working days out; lint fails when an entry is past its expiry. Never for a test on the do-not-touch list (`DO_NOT_TOUCH` in `scripts/quarantine.mjs`: API, real, smoke, ship and product specs, the phone smoke, a11y, visual and CSP specs, and any spec the Firefox or WebKit projects run) and never for a test that is the only witness of a behaviour. In and out by PR (Lane 4); out needs 20 green repeats.
+- Property seeds: every unit run prints its run seed first, `Property seed <n>`, with each property tier's count, and a failed property ends with its `Replay:` command. The merge queue runs one pinned seed, so a counterexample there is the change's own. The deep tier opens one `deep` issue when it fails; replay a share with the `PROP_TIER`, `PROP_SHARE` and `PROP_SEED` its summary prints.
+
+## Screenshots and artifacts
+
+- Every CI run that isn't cancelled uploads its Playwright output as the `playwright-shard-<n>`, `playwright-shard-visual` and `playwright-test-build-<leg>` artifacts (`api`, `real-1`, `real-2`, `contract`). On a green run the shard artifacts hold the named screenshots specs take of the screens they test (`page.screenshot` into `outputPath`, mostly light, at the spec's width); the test-build artifacts hold reports only. On a failing run they also hold the failure screenshots and traces (CI records no video; the trace holds a snapshot of every step).
+- Intentional UI change: when the `visual` job's shots changed, its summary prints the command that downloads its `visual-baseline-patch` artifact over the checkout and stages the new PNGs; inspect each, then commit. Or run `gh workflow run baselines --ref <branch>`. It uploads the new desktop Linux PNGs as the `visual-baselines` artifact (add `-f phone=true` for the frozen phone ones, only when asked). Download them into `app/e2e/visual.spec.ts-snapshots/`, look at each one and commit only the desktop PNGs unless phone was asked. Then inspect each changed PNG in the PR's file view (GitHub shows before and after).
+- Flow check: use the PR's Workers Preview URL (the demo build, deployed by `preview.yml` as soon as `ci` has built it, about 2 to 3 minutes after the push). The preview comment's `ci on this commit` line says whether `ci` is still running, passed or failed; a preview whose `ci` failed runs code that didn't pass. For product or container behavior, use the PR sandbox deploy (above).
+- Animated transitions: check frame by frame, not with spaced screenshots. Run `gh workflow run motion --ref <branch>` (add `-f phone=true` for the 390px loop); it records 30 fps video and per-frame JSON at desktop (the 390px loop runs only with `PHONE=1`) and uploads them as the `motion` artifact, even on failure.
 
 ## Targeted runs
 

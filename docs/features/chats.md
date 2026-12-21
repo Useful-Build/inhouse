@@ -2040,7 +2040,7 @@ Chat: a chat's session starts before its next message
 Chat: what the agent says about searches, files, paid steps and its own work
   Path:     any task -> the agent's answer; a request that needs an approval -> the card
   Selector: no screen of its own; the answer card and the approval card
-  Expected: the agent is told (prompt v24) to try one wider search before it says nothing was found, and then to say where
+  Expected: the agent is told (prompt v25) to try one wider search before it says nothing was found, and then to say where
             it looked and for what period; to say a read that failed as a failed read, never as nothing there; to say in
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a

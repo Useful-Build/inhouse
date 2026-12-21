@@ -38,7 +38,7 @@ tracker's.
 | [0026](0026-one-agent-replaces-watch-act-run.md) | One agent with a proactive switch replaces Watch, Act and Run (the switch was dropped by 0030) | Master plan 2026-11-24 |
 | [0027](0027-learn-from-executor-dont-run-it.md) | Learn from Executor's sign-in code, don't run it (team parts amended by 0032) | Connect any tool 2026-11-26 |
 | [0028](0028-merge-lanes-and-merge-queue.md) | Merge lanes, a merge queue, and narrow re-runs | Merge policy walk-through 2026-11-27 |
-| [0029](0029-reviewers-by-builder-model.md) | Reviewers by the builder's model, Fable for escalation and milestones (item 3 amended by 0038) | Stage 1 build 2026-11-30 and 2026-12-01 |
+| [0029](0029-reviewers-by-builder-model.md) | Reviewers by the builder's model, Fable for escalation and milestones (item 3 amended by 0038, items 1 to 3 replaced by 0040) | Stage 1 build 2026-11-30 and 2026-12-01 |
 | [0030](0030-m6-lab-then-house-and-drop-proactive-mode.md) | M6 "lab, then house", and proactive mode (M5) dropped (team parts amended by 0032) | Stage 1 build 2026-12-01 and 2026-12-02 |
 | [0031](0031-desktop-first-phone-frozen.md) | Desktop web first, phone frozen | Wasim, 2026-12-05 |
 | [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) (item 6 superseded by 0033) | Wasim, 2026-12-06 |
@@ -46,7 +46,8 @@ tracker's.
 | [0034](0034-staff-traces-carry-content.md) | Staff traces carry full content; credentials never (clarifies 0032 item 4) | Wasim, 2026-12-08 |
 | [0035](0035-session-kept-between-messages.md) | A chat's session process is kept between its messages (the SDK's budget on a kept query covers 5 turns; the ledger holds each turn) | Speed P11, Wasim's Y5, 2026-12-10 |
 | [0036](0036-session-started-ahead.md) | A new chat's session process is started ahead of its first message (a spare with no token; the chat id held 60 s for its person) | Speed P12, standing yes of 2026-12-10 |
-| [0038](0038-fleet-and-milestone-reviewers.md) | Fable reviews the fleet diff, Opus the milestone, both at once (amends 0029 item 3) | UI polish 2, Wasim 2026-12-13 |
+| [0038](0038-fleet-and-milestone-reviewers.md) | Fable reviews the fleet diff, Opus the milestone, both at once (amends 0029 item 3; models no longer fixed, 0040) | UI polish 2, Wasim 2026-12-13 |
+| [0040](0040-agents-pick-their-models.md) | The agent picks its workers and reviewers, model and effort, within limits (replaces 0029 items 1 to 3, amends 0038) | Wasim 2026-12-21 |
 
 `PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
