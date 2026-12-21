@@ -4,6 +4,7 @@
 // finish offers Try again, which only puts the words in the composer. A row opens to the helper's steps. A row that comes
 // in while the list is open fades up (`animate-step-in`); with reduced motion nothing moves.
 import { useEffect, useId, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { firstTool } from '../../../shared/steps-summary'
 import type { AgentData } from '../../agent/types'
@@ -16,7 +17,7 @@ import { crewOf, type CrewKind } from './crew'
 import { HelperFace, type FaceState } from './HelperFace'
 import { helperLine, isWorking, type HelperInfo, type HelperStep } from './helpers'
 import { pastWords } from './past-words'
-import { stepWords, toolOfCall, workSteps } from './step-data'
+import { stepLater, stepWords, toolOfCall, workSteps } from './step-data'
 import { useChanges } from './WorkDots'
 
 /** A helper's character: picked by the tool its first step called, posed by how it's going. */
@@ -56,6 +57,7 @@ export function HelperRows({ helpers, id, className }: { helpers: readonly Helpe
 
 function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const phone = useUi(s => s.phone)
   const [open, setOpen] = useState(false)
   const list = useId()

@@ -12,10 +12,11 @@ const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * The words Today's first load can do without (shared/step-later.ts), asked for as soon as the chat's code runs so they
- * are there before a step is. Until then an old label reads as stored and a connected tool by its name.
+ * are usually there before a step is. Until then an old label reads as stored and a connected tool by its name, so each
+ * component that draws step words calls `useChunk(stepLater)`: it draws again when they arrive.
  */
 export const stepLater = chunk(() => import('../../../shared/step-later'))
-void stepLater.load()
+stepLater.load().catch((e: unknown) => { console.warn('Inhouse: could not load the step words.', e) })
 
 export const plainStepWords = (label: string): string => stepLater.get()?.plainStepWords(label) ?? label
 

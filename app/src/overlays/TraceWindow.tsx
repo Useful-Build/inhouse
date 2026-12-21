@@ -2,9 +2,10 @@
 // and in Technical view a slim duration bar per row (D2) plus a Code Block detail drawer. Plain view shows prose only
 // and never mounts a CodeBlock, s.detail, s.io, model ids, or token counts.
 import { useEffect, useRef, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
-import { isFailedStep, mapTraceToTraceRows, plainStepWords, splitStep, type TraceRow } from '../screens/chat/step-data'
+import { isFailedStep, mapTraceToTraceRows, plainStepWords, splitStep, stepLater, type TraceRow } from '../screens/chat/step-data'
 import { toolsUsed } from '../screens/chat/lists-data'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
@@ -140,6 +141,7 @@ function TechDetail({ row, dur }: { row: TraceRow; dur: string }) {
 
 function TraceSteps({ trace }: { trace: TraceData }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const close = useUi(s => s.closeOverlays)
   const phone = useUi(s => s.phone)
   const [tech, setTech] = useState(false)
