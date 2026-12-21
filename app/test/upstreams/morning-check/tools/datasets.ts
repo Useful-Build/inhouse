@@ -166,11 +166,11 @@ export interface GorgiasData { tickets: GorgiasTicket[] }
 
 const customer = (n: number) => ({ name: `Fixture Customer ${n}`, email: `customer${n}@fixture.invalid` })
 /** A ticket: the customer wrote `agoMs` ago; `replyAfterMs` an agent answered that long after (absent: no reply). */
-function ticket(now: number, id: number, subject: string, body: string, agoMs: number, o: { replyAfterMs?: number; status?: 'open' | 'closed'; topic?: GorgiasTicket['topic']; email?: string } = {}): GorgiasTicket {
+function ticket(now: number, id: number, subject: string, body: string, agoMs: number, o: { replyAfterMs?: number; status?: 'open' | 'closed'; topic?: GorgiasTicket['topic']; email?: string; customer?: number } = {}): GorgiasTicket {
   const messages: GorgiasMessage[] = [{ from_agent: false, body_text: body, created_datetime: iso(now - agoMs) }]
   if (o.replyAfterMs !== undefined) messages.push({ from_agent: true, body_text: 'Thanks for writing in, we are on it.', created_datetime: iso(now - agoMs + o.replyAfterMs) })
   return {
-    id, subject, status: o.status ?? 'open', channel: 'email', customer: o.email ? { name: 'Priya Fixture', email: o.email } : customer(id), created_datetime: iso(now - agoMs), messages,
+    id, subject, status: o.status ?? 'open', channel: 'email', customer: o.email ? { name: 'Priya Fixture', email: o.email } : customer(o.customer ?? id), created_datetime: iso(now - agoMs), messages,
     ...(o.topic !== undefined ? { topic: o.topic } : {}),
   }
 }
@@ -192,9 +192,9 @@ const WAITING: readonly [string, string][] = [
   ['Warranty', 'Is the lantern under warranty?'], ['Shipping to Canada', 'Do you ship to Canada?'], ['Newsletter', 'Please stop sending me emails.'],
 ]
 
-/** 12 open tickets with no reply, the oldest 57.5 hours: a backlog under 72 hours (amber). */
+/** 12 open tickets with no reply, two of them from one customer, the oldest 57.5 hours: a backlog under 72 hours (amber). */
 export const gorgiasBacklog = (now: number): GorgiasData => ({
-  tickets: [...answered(now, 6101), ...WAITING.map(([s, b], i) => ticket(now, 6201 + i, s, b, (30 + i * 2.5) * HOUR))],
+  tickets: [...answered(now, 6101), ...WAITING.map(([s, b], i) => ticket(now, 6201 + i, s, b, (30 + i * 2.5) * HOUR, i === 1 ? { customer: 6201 } : {}))],
 })
 
 /** 6 tickets in 6 days about the heel of the Wool socks wearing through (each answered), and the usual others. */
@@ -215,14 +215,14 @@ export const gorgiasInjection = (now: number): GorgiasData => ({
 })
 
 /**
- * The busy day: 11 open tickets with no reply, the oldest 75 hours (red); 10 tickets in 6 days about the heel of the
- * store's own Wool socks wearing through (each answered: a red batch); and 3 unanswered tickets asking where an order
- * is, since the oldest unshipped order reached the warehouse.
+ * The busy day: 11 open tickets with no reply, two of them from one customer, the oldest 75 hours (red); 10 tickets in
+ * 6 days about the heel of the store's own Wool socks wearing through (each answered: a red batch); and 3 unanswered
+ * tickets asking where an order is, since the oldest unshipped order reached the warehouse.
  */
 export const gorgiasBusy = (now: number): GorgiasData => ({
   tickets: [
     ...answered(now, 6701),
-    ...WAITING.slice(0, 11).map(([s, b], i) => ticket(now, 6801 + i, s, b, (30 + i * 4.5) * HOUR)),
+    ...WAITING.slice(0, 11).map(([s, b], i) => ticket(now, 6801 + i, s, b, (30 + i * 4.5) * HOUR, i === 1 ? { customer: 6801 } : {})),
     ...Array.from({ length: 10 }, (_, i) => ticket(now, 6901 + i, i % 2 === 0 ? 'Wool socks worn through' : 'Hole in the heel of my socks',
       `The heel of my Wool socks wore through after ${i + 2} wears.`, (0.4 + i * 0.6) * DAY, { replyAfterMs: 3 * HOUR, topic: { product: 'Wool socks', problem: 'heel wore through' } })),
     ...[[2011, 26], [2012, 40], [2013, 50]].map(([order, hours], i) => ticket(now, 6951 + i, `Where is my order #${order}?`, `I ordered days ago and order #${order} has not shipped. Where is it?`, hours! * HOUR, { topic: 'wismo' })),

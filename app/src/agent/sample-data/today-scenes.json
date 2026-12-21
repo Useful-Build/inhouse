@@ -247,6 +247,8 @@
       "findings": [
         {
           "id": "dispute",
+          "kind": "dispute-deadline",
+          "number": null,
           "sev": "#b23c22",
           "area": "Money",
           "tool": "stripe",
@@ -290,11 +292,13 @@
         },
         {
           "id": "unshipped",
+          "kind": "late-orders",
+          "number": null,
           "sev": "#b23c22",
           "area": "Orders",
           "tool": "shopify",
           "amount": 1235.94,
-          "due": "Oldest waiting 29 days",
+          "due": "Waiting 29 days",
           "title": "Paid orders still not shipped",
           "sub": "8 paid orders waiting over 3 days; the oldest is from Nov 14 (about 29 days).",
           "next": "Ship or contact the customers on the oldest orders first, starting with #1001.",
@@ -343,11 +347,13 @@
         },
         {
           "id": "negative",
+          "kind": "oversold",
+          "number": 4,
           "sev": "#b23c22",
           "area": "Stock",
           "tool": "shopify",
           "amount": null,
-          "due": "4 orders oversold",
+          "due": "Started 2 days ago",
           "title": "A product has negative stock",
           "sub": "Trail Rain Jacket shows -4 available.",
           "next": "Count the real stock and correct it, then hold or backorder the extra orders.",
@@ -386,11 +392,13 @@
         },
         {
           "id": "runout",
+          "kind": "low-stock",
+          "number": 4,
           "sev": "#b97a14",
           "area": "Stock",
           "tool": "shopify",
           "amount": 1140,
-          "due": "Runs out in about 4 days",
+          "due": "Started 3 days ago",
           "title": "A best seller runs out in 4 days",
           "sub": "Canvas Day Pack has 12 left and sells about 3 a day.",
           "next": "Reorder today; the supplier takes 10 days.",
@@ -429,6 +437,8 @@
         },
         {
           "id": "openreturns",
+          "kind": "open-returns",
+          "number": 11,
           "sev": "#b97a14",
           "area": "Orders",
           "tool": "shopify",
@@ -478,22 +488,24 @@
         },
         {
           "id": "refunds",
+          "kind": "refund-spike",
+          "number": null,
           "sev": "#b97a14",
           "area": "Money",
           "tool": "shopify",
           "amount": 612,
-          "due": "9 refunds this week",
+          "due": "Started under a day ago",
           "title": "Refunds doubled on one product",
-          "sub": "Summit Fleece had 9 refunds this week against 4 last week, most for sizing.",
+          "sub": "Summit Fleece had 9 refunds in the last 24 hours against the usual 4 a day, most for sizing.",
           "next": "Check the size chart and the last batch before reordering.",
           "question": "Why are Summit Fleece refunds up? Show me the sizes and the reasons.",
           "facts": [
             [
-              "This week",
+              "Last 24 hours",
               "9 refunds"
             ],
             [
-              "Last week",
+              "Usual day",
               "4 refunds"
             ],
             [
@@ -502,14 +514,14 @@
             ]
           ],
           "read": "Refunds: read 58 refunds",
-          "rule": "refunds on one product up 2× on last week.",
+          "rule": "at least 3 refunds in the last 24 hours and at least twice the daily average of the 14 days before.",
           "found": [
             [
-              "This week",
+              "Last 24 hours",
               "9"
             ],
             [
-              "Last week",
+              "Usual day",
               "4"
             ],
             [

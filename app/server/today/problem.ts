@@ -8,6 +8,7 @@ import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
 import { MODEL_UNAVAILABLE_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { headlineOf } from '../../shared/today-headline.ts'
 import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
@@ -20,7 +21,7 @@ const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS,
 
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
- * clock note. The band, the rule, the question, the fix, the logos, the clock note and the facts row come from fixed
+ * clock note. The band, the rule, the question, the fix, the logos, the clock note, the big number's words and the facts row come from fixed
  * tables (shared/today-cards.ts, the kinds table), never from the model's words; a key from before the kinds were
  * enforced, or of a kind a newer build added, has no rule or question, and is Shopify's. A source of a one-tool kind
  * wears that tool's logo; a cross-tool kind's sources can't say which tool each came from, so they wear none and name
@@ -33,6 +34,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
   const tools = def?.tools ?? ['shopify']
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
   const facts = factsOf(found)
+  const headline = kind === null ? undefined : headlineOf(kind, item.number)
   const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }
   return {
     id: item.id,
@@ -43,6 +45,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
     logos: [...tools],
     cost,
     costNote: item.cost === null ? '' : item.costNote,
+    ...(headline === undefined ? {} : { headline }),
     band: bandOf(item),
     ...(def === null ? {} : { rule: def.rule, question: def.ask, actionKind: def.actionKind, ...(def.fix === undefined ? {} : { fix: def.fix }) }),
     // A key from before the kinds says when it started.

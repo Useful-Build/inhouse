@@ -223,13 +223,13 @@ describe('the words', () => {
     expect(gapsOfSummary("found more than 10 things; showing 10; couldn't read orders")).toEqual({ areas: ['orders'], tooMany: true })
     expect(gapsOfSummary("found more than 10 things; showing 10 (fixed: 1 over the cap)")).toEqual({ areas: [], tooMany: true })
     expect(gapsOfSummary("found 2 things; couldn't read refunds (fixed: 3 cut)")).toEqual({ areas: ['refunds'], tooMany: false })
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe('')
-    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 1 cost removed)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 costs removed)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0, rekeyed: 2, corrected: 3, leadsDropped: 0 })).toBe(' (fixed: 1 repeated, 2 rekeyed, 3 corrected)')
-    expect(fixedWords({ truncated: 0, dropped: 1, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })).toBe(' (fixed: 1 dropped, 1 lead dropped)')
-    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 3 })).toBe(' (fixed: 3 leads dropped)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe('')
+    expect(fixedWords({ truncated: 2, dropped: 0, deduped: 1, overflow: 3, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 cut, 1 repeated, 3 over the cap)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 1 cost removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 2, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })).toBe(' (fixed: 2 costs removed)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 1, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 2, corrected: 3, leadsDropped: 0 })).toBe(' (fixed: 1 repeated, 2 rekeyed, 3 corrected)')
+    expect(fixedWords({ truncated: 0, dropped: 1, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })).toBe(' (fixed: 1 dropped, 1 lead dropped)')
+    expect(fixedWords({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 3 })).toBe(' (fixed: 3 leads dropped)')
     expect(gapsOfSummary(null)).toEqual({ areas: [], tooMany: false })
   })
   it('the tail of fixed counts never reaches the product text: resultWords drops it, the stored text keeps it', () => {
@@ -239,7 +239,7 @@ describe('the words', () => {
     expect(stripFixed('found 1 thing (fixed: 1 cut) and more')).toBe('found 1 thing (fixed: 1 cut) and more')
     const slot = { state: 'ended' as const, failure: 'incomplete', outcome: 'done', reason: null }
     expect(resultWords({ ...slot, result_text: stored })).toBe("found 3 things; couldn't read refunds")
-    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })}` })).toBe('found 4 things')
+    expect(resultWords({ ...slot, result_text: `found 4 things${fixedWords({ truncated: 1, dropped: 2, deduped: 3, overflow: 4, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 1 })}` })).toBe('found 4 things')
     expect(resultWords({ ...slot, result_text: 'found 4 things' })).toBe('found 4 things')
     expect(gapsOfSummary(stored).areas).toEqual(['refunds'])
   })
@@ -268,6 +268,20 @@ describe('the Problem mapping', () => {
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
+  })
+  it('leads with the kind\'s own words: its number, or its money; no model word reaches them', () => {
+    const lead = (over: object) => toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms).headline
+    expect(lead({ key: 'oversold', area: 'Stock', number: 4 })).toEqual({ figure: '4', words: 'units short' })
+    expect(lead({ key: 'oversold', area: 'Stock', number: 1 })).toEqual({ figure: '1', words: 'unit short' })
+    expect(lead({ key: 'deliverability-drop', area: 'Money', number: 2.8 })).toEqual({ figure: '2.8%', words: 'bounced' })
+    expect(lead({ key: 'refund-spike', area: 'Money', number: null })).toEqual({ words: 'refunded in 24 hours' })
+  })
+  it('an item stored before cards led with a number, one with none, and one of a kind now unknown carry no headline: the card shows its money or nothing', () => {
+    for (const over of [{ key: 'oversold' }, { key: 'refund-spike' }, { key: 'oversold', number: null }, { key: 'oversold', number: 0 }, { key: 'old-slug', number: 4 }]) {
+      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms)
+      expect(p, JSON.stringify(over)).not.toHaveProperty('headline')
+      expect(ProblemSchema.safeParse(p).success).toBe(true)
+    }
   })
   it('a null cost is zero in the brand currency with an empty note', () => {
     const p = toProblem({ ...item, cost: null }, 'GBP', foundAt.ms, foundAt.ms)
@@ -492,7 +506,7 @@ describe('more tools than the store (failures 8 to 11)', () => {
   })
   it('reads back every gap and tool a summary was written with, fixed counts and all', () => {
     const gaps = ['orders', 'stripe:disputes', 'loopreturns:returns', 'triplewhale:metrics']
-    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loopreturns', 'triplewhale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
+    const text = incompleteSummary(2, gaps) + checkedWords(['shopify', 'stripe', 'loopreturns', 'triplewhale']) + fixedWords({ truncated: 1, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0, unread: 2 })
     expect(text).toBe("found 2 things; couldn't read orders, Stripe disputes, Loop returns, Triple Whale metrics; checked Shopify, Stripe, Loop, Triple Whale (fixed: 1 cut, 2 unread)")
     expect(gapsOfSummary(text)).toEqual({ areas: gaps, tooMany: false })
     expect(toolsOfSummary(text)).toEqual(['shopify', 'stripe', 'loopreturns', 'triplewhale'])
