@@ -20,7 +20,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 - Name batches or flow files. One call films every flow into one fresh run folder, `verify/<branch>/qa/<UTC stamp>-<names>/` in the main checkout (gitignored), and builds one `qa-reel.mp4`, `raw.mp4`, `steps/` and `report.md`. `--run <dir>` picks the folder (it must be empty), `--interval <ms>` overrides every flow's frame interval, `--title` names the report.
 - Exit: 0 PASS, 1 a flow failed or crashed or the speed bench failed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 5 the speed bench was inconclusive, 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over), 130 stopped by Ctrl-C or SIGTERM (temp copies and the lock are removed).
 - One Aside run at a time. A run opens tabs in Wasim's main Aside window, so tell him if he's at the Mac.
-- Then follow the skill: look at every still and a contact sheet of the reel, re-run a failed flow once into a fresh folder (fails again: a finding; passes: flaky, with both reels), and report the verdict first. In PR text and comments write `house`, never its origin. Reels and reports stay local; one leaves the Mac only with Wasim's OK.
+- Then follow the skill: look at every still and a contact sheet of the reel, re-run a failed flow once into a fresh folder, except a speed bench over budget or off its path, which is a finding at once (fails again: a finding; passes: flaky, with both reels), and report the verdict first. In PR text and comments write `house`, never its origin. Reels and reports stay local; one leaves the Mac only with Wasim's OK.
 
 ## Batches
 

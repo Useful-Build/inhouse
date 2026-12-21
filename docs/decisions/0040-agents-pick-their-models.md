@@ -1,8 +1,8 @@
-# 0040. The agent picks its workers and reviewers, within three limits
+# 0040. The agent picks its workers and reviewers, within limits
 
-- Status: proposed, 2026-12-21 (accepted when Wasim approves the PR)
+- Status: accepted, 2026-12-21 (Wasim)
 - Replaces: [0029](0029-reviewers-by-builder-model.md) items 1 to 3 (reviewers by the builder's model)
-- Amends: [0038](0038-fleet-and-milestone-reviewers.md) (its two parallel reviews stay, the models are no longer fixed)
+- Amends: [0038](0038-fleet-and-milestone-reviewers.md) (its two parallel reviews stay; Fable no longer does the fleet review)
 - Rules: `AGENTS.md` §5, `REVIEW.md` §2 and §4
 
 ## Context
@@ -19,23 +19,26 @@ a check before they're posted.
 
 1. The agent that owns the work decides whether to build it or start workers, and picks each worker's and reviewer's model
    and effort. Defaults live in the global setup (`~/.agents/docs/models/current.md`), not in this repo.
-2. Three limits hold: a reviewer has a fresh context and wrote none of the PR; every Lane 2 review and at least one of the
-   two Lane 3 or 4 reviews is by Opus or a stronger model; the two Lane 3 or 4 reviewers are different models,
-   from different providers when one is available.
+2. The limits: a reviewer has a fresh context and wrote none of the PR. Reviewers are Opus, Sonnet or
+   Neon; any other model but Fable may take the second seat. A Lane 2 reviewer is a different model from the builder, so Sonnet may review Opus's
+   work alone (0029 judged an older Sonnet too weak for that). Lane 3 and 4 get two different models,
+   neither the builder's, from different providers when one is available; a fresh run of the builder's model takes the
+   second seat only when no other provider is available. No lane requires an Opus seat any more. Effort follows how hard the review is: medium for most, high for a tough one.
 3. The lanes, the number of reviews, the Gate ledger, the 3-round cap and Wasim's Lane 4 approval don't change, with two
    exceptions that add a review: a Sonnet-built Lane 3 PR with only Claude models available gets two reviewers (it had
    one), and so does a fleet without a milestone.
 4. A reviewer checks each finding against the code before posting it. A builder who disputes a Critical/High sends the
    evidence back to that reviewer and never dismisses it alone.
-5. The round 3 decider is the strongest model available that hasn't reviewed the PR, and the stuck rule escalates to a
-   stronger model. Neither names Fable any more. A re-run that only confirms a failure no longer counts as an attempt.
+5. Fable is the last resort, for a finding or bug no other model could solve: one round at xhigh to investigate and fix,
+   then a fresh Opus reviews the fix (it used to need no check). Fable does no fleet, milestone or routine review. The
+   stuck rule tries a different model first. A re-run that only confirms a failure no longer counts as an attempt.
 6. Both `Gate check` lines come from the two reviewers. The orchestrator used to post the second when one reviewer was
    enough; that case no longer exists.
 7. If the limits can't be met, the PR waits for Wasim. The milestone review may now go to round 3 like any other.
 
 ## Consequences
 
-- A model launch changes no line in this repo.
+- A new version changes no line in this repo. A new model family does.
 - Reviews can differ in depth from PR to PR. The PR names its reviewers, so a weak pick is visible. If bugs start reaching
   `main` past a review, put a floor back on the lane where it happened.
 - Older records keep the models they were written with.

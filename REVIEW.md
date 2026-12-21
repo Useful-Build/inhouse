@@ -17,11 +17,13 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + 2 fresh-context reviews (below) with no open Critical/High, each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes, recorded as the `wasim-approved` label | Auto-merge, armed after his yes |
 
-**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR (decision [0040](docs/decisions/0040-agents-pick-their-models.md)). Defaults are in `~/.agents/docs/models/current.md`; without that file, use the strongest model you have at high effort. What always holds:
+**Reviewers.** The agent that owns the PR picks each reviewer's model and effort to fit the change, and names them in the PR (decision [0040](docs/decisions/0040-agents-pick-their-models.md)). Defaults are in `~/.agents/docs/models/current.md`; without that file, choose within these limits. What always holds:
 
 - A reviewer starts in a fresh context and wrote none of the PR.
-- Every Lane 2 review, and at least one of the two Lane 3 or 4 reviews, is by Opus or a stronger model (the list is in `current.md`).
-- The two Lane 3 or 4 reviewers are different models, from different providers when one is available.
+- Reviewers are Opus, Sonnet or Neon. Any other model may only take the second seat, and Fable never does (§4).
+- Lane 2: one reviewer, a different model from the builder (Sonnet reviews Opus's work, Opus reviews Sonnet's).
+- Lane 3 and 4: two different models, neither of them the builder's, from different providers when one is available. Only when no other provider is available may a fresh run of the builder's model take the second seat.
+- Effort follows how hard the review is: medium for most, high for a tough one.
 - If you can't meet these, stop and tell Wasim. Don't merge on fewer reviews.
 
 PRs into a `fleet/<topic>` branch: §4 "Fleet reviews". Merging and auto-merge: §7.
@@ -59,9 +61,9 @@ Classify every finding by real user, agent, or system impact:
 
 1. Full review by the lane's reviewers.
 2. After the fix, only the reviewer who raised each Critical/High finding checks only the commits since round 1 and confirms their own findings are closed. A new finding is allowed only if it's Critical/High and the fix caused it. Once every reviewer has approved, there are no more rounds. If you think a finding is wrong, reply with `file:line` evidence and its reviewer rechecks it in round 2; you never dismiss a Critical/High yourself.
-3. If a Critical/High finding is still open, a fresh decider gets the finding, the diff and both sides' notes, and decides. It's the strongest model available and hasn't reviewed this PR. Real: the decider fixes it itself. Not real: dismissed with a written reason on the PR. Its call is final.
+3. If a Critical/High finding is still open after round 2, Fable gets one round (xhigh) with the finding, the diff and both sides' notes. Real: Fable investigates and fixes it, then a fresh Opus reviews that fix. Not real: Fable dismisses it with a written reason on the PR. Fable does no other reviews.
 
-If the decider can't settle it, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
+If it's still open after that, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
 
 **Fleet reviews** (Wasim, 2026-12-09). A fleet is a `fleet/<topic>` branch and the PRs that merge into it; any other PR into `main` is standalone and keeps its lane's per-PR reviews.
 
@@ -69,7 +71,7 @@ If the decider can't settle it, stop and send Wasim the short stuck report (`AGE
 - **The fleet's PR into `main` gets two reviews at once** (decision [0038](docs/decisions/0038-fleet-and-milestone-reviewers.md)), by two reviewers picked as in §2 for Lane 3. They start once the PR is open and the fleet head has passed the whole suite once (the push run or a ready PR's own run; a draft's fast set doesn't count). Each posts its verdict on the PR, naming the head it reviewed, plus its own `Gate check` line when the fleet has ledger items. The PR is armed only after both approve with no open Critical/High. It also needs Wasim's yes on its content (§7). Rounds follow the list above, and fixes land on the fleet branch.
   - **Fleet review (bugs):** the full diff against §5.
   - **Milestone review (outcome):** every issue is solved for the user, the visible result matches the mockups and Wasim's calls in the tracking issue (checked against the committed visual baselines, and the live QA reel once posted), nothing in scope is half-done, and the docs and follow-ups are filed.
-- **Later pushes:** every commit after the head a reviewer reviewed (each verdict names it, the milestone review's too) gets that reviewer's delta check (§7; a round 3 decider's fix needs none) before the PR into `main` is armed, so a fix for one reviewer's finding is also seen by the other.
+- **Later pushes:** every commit after the head a reviewer reviewed (each verdict names it, the milestone review's too) gets that reviewer's delta check (§7; Fable's round 3 fix gets the fresh Opus review instead) before the PR into `main` is armed, so a fix for one reviewer's finding is also seen by the other.
 
 ## 5. What to check (in order)
 
@@ -92,7 +94,7 @@ Every finding must cite `file:line`, severity (`Critical`, `High`, `Medium`, or 
 
 Work lands straight into `main` in small PRs, through the merge queue (decision [0028](docs/decisions/0028-merge-lanes-and-merge-queue.md)): `ci`, `pr-gates` and `gate` green, every `e2e`, `unit`, `test-build`, `runner`, `hub`, `ignore-scripts` and `inventory` job a **pass**, or skipped by design for a stated reason: a docs-only PR (the `changes` job says so) or a draft PR (its `e2e` and `test-build` wait for it to be marked ready, `VERIFY.md` §4). Merge only after a ready PR's own run passed every job, the lane's reviews (and live QA, where needed) done; PRs into a fleet follow §4 "Fleet reviews" instead.
 
-- Arming: auto-merge is armed only after that, on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers (on a fleet's PR, the reviewers §4 names) checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by the round 3 decider needs no delta check: its call is final. Lane 1 needs only CI.
+- Arming: auto-merge is armed only after that, on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers (on a fleet's PR, the reviewers §4 names) checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). Fable's round 3 fix gets the fresh Opus review (§4) as its delta check. Lane 1 needs only CI.
 - Never update a branch from `main` just to merge; the queue tests each PR on top of `main`.
 - After the merge: the agent that merged watches `deploy.yml` pass on `main` and cleans up its worktrees. If a merge breaks production, roll back as a stopgap, then land a revert PR through the queue (a rollback holds only until the next merge).
 - Ship reel: when a milestone changed something a user sees, record the ship reel (`ship.yml`) on its last PR while the PR is still open (it refuses a closed PR), before arming auto-merge. When a milestone's last PR lands, send Wasim one message with the reel (if there is one) plus the next milestone's tracking issue and Gate ledger. It's a review, not a merge gate.
