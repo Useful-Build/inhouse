@@ -1,7 +1,7 @@
 // `POST /spares` (the `SESSION_PRESTART` switch, `SPEED_VERSION` only): the Worker asks for a chat's session process ahead
 // of its next message: a new chat's, or a started chat's resumed from its checkpoint (`expect`), which a chat whose kept
 // process is still here never gets (`chat_busy`). The root answers at once, then sets the spare up in the background: a session user of its
-// own (the pool is asked once, and never ends a kept process for it), the brand's skills, the process, and on its `ready`
+// own (the pool is asked once, and never ends a waiting process for it), the brand's skills, the process, and on its `ready`
 // the launch instead of a run (src/server/session-host.ts `spare`). The Worker's prestart token (`PRESTART_TOKEN_HEADER`,
 // absent from an older Worker) goes with the spare into the table, so its CLI's tool servers connect at start-up under
 // it, and the root reads their lists under it too, for the first turn to compare (or, on the Worker's equal stamp,
@@ -18,7 +18,7 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { launchKey } from '../session/keep.ts'
 import { safeError } from '../safe-error.ts'
 import { json, readJson } from './answer.ts'
-import type { KeptTable, SparePrestart } from './kept.ts'
+import { personOf, type KeptTable, type Person, type SparePrestart } from './kept.ts'
 import type { KeptLists } from './kept-tools.ts'
 import type { Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
@@ -67,13 +67,13 @@ export function createSpares(deps: {
   /** The tool servers' lists read on the egress under a prestart token (the `actions` server's too, when `actions`). */
   readLists: (token: string, actions: boolean) => Promise<KeptLists>
 }): Spares {
-  const pending = new Map<string, Promise<void>>()
+  const pending = new Map<string, { person: Person; done: Promise<void> }>()
   /** Chats whose spare setup failed, until their first run asks (bounded: the oldest goes past `FAILED_MAX`). */
   const failed = new Set<string>()
   const keepOf = (launch: SpareStart) => deps.sessionKeep && launch.keepSession === true && launch.webFetchTyped === undefined
 
   /** Sets the spare up; true once it is in the kept table. */
-  async function setUp(id: string, launch: SpareStart, protocol: number, token: string | null, stamp: string | null): Promise<boolean> {
+  async function setUp(id: string, launch: SpareStart, person: Person, protocol: number, token: string | null, stamp: string | null): Promise<boolean> {
     const { chatId } = launch
     let user: SessionUser
     try {
@@ -140,7 +140,7 @@ export function createSpares(deps: {
     // The lists are read as its CLI connects them: the first turn's baseline, so it connects again only what differs.
     const prestart = (t: string): SparePrestart => ({ token: t, actions: launch.actions === true, store: launch.expect !== undefined, lists: deps.readLists(t, launch.actions === true), ...(stamp === null ? {} : { stamp }) })
     const spare = { launch: launchKey(launch, protocol), keep, bornAt, ...(launch.expect === undefined ? {} : { expect: launch.expect }) }
-    if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, runId: id, user, handle, spare, ...(token === null ? {} : { prestart: prestart(token) }) })) {
+    if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, person, runId: id, user, handle, spare, ...(token === null ? {} : { prestart: prestart(token) }) })) {
       deps.log({ type: 'spare_started', runId: id })
       return true
     }
@@ -175,13 +175,12 @@ export function createSpares(deps: {
         deps.log({ type: 'spare_refreshed', runId: refreshed })
         return json(res, 202, { started: true })
       }
-      // A full table: the oldest resumed spare (an old chat's page, held 15 min) gives its place to this newer ask.
-      let room = deps.kept.spareRoom(chatId, pending.size)
-      if (room === 'full' && deps.kept.endOldestResumed('replaced')) room = deps.kept.spareRoom(chatId, pending.size)
+      const person = personOf(req)
+      const room = deps.kept.roomForSpare(chatId, person, [...pending.values()].map((p) => p.person))
       if (room !== null) return json(res, 409, { refused: room })
       const id = `s_${randomBytes(9).toString('base64url')}`
       failed.delete(chatId)
-      const setup = setUp(id, launch, protocol, token, stamp)
+      const setup = setUp(id, launch, person, protocol, token, stamp)
         .catch((e: unknown) => {
           deps.log({ type: 'spare_failed', runId: id, why: 'setup', error: safeError(e) })
           return false
@@ -193,11 +192,11 @@ export function createSpares(deps: {
           }
           pending.delete(chatId)
         })
-      pending.set(chatId, setup)
+      pending.set(chatId, { person, done: setup })
       json(res, 202, { started: true })
     },
-    setup: (chatId) => pending.get(chatId),
+    setup: (chatId) => pending.get(chatId)?.done,
     failed: (chatId) => failed.delete(chatId),
-    settled: async () => void (await Promise.all([...pending.values()])),
+    settled: async () => void (await Promise.all([...pending.values()].map((p) => p.done))),
   }
 }

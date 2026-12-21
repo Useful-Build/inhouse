@@ -1912,7 +1912,7 @@ Chat: a follow-up reuses the chat's session process
             the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
-            8 per container, oldest ended first; 20 turns or 30 minutes per process. Off (the Worker's switch, read on
+            16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process. Off (the Worker's switch, read on
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
@@ -1957,8 +1957,10 @@ Chat: a chat's session starts before its next message
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
             random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
-            it starts fresh, as before). At most 2 spares per container: a new chat's lasts 60 s, a resumed one (below) 15 min, and a
-            full container ends its oldest resumed spare for a new one; a spare never ends a kept process.
+            it starts fresh, as before). At most 4 spares per container and 3 per person: a new chat's lasts 60 s, a resumed one (below) 15 min.
+            With all 16 of a container's places held by waiting tasks, a new task's spare takes one: from the person holding
+            the most, their longest-waiting task, never one with a turn running or about to run. That task's next message
+            starts fresh and works as before.
             The spare's tool servers connect at its start-up under a prestart token (this person, this chat, the list
             methods only, 60 s), so the first question finds them connected (`mcp_ready`, no reconnect) unless a list
             changed since. The page's ask carries what those servers list, hashed (the first turn's own tool stamp, with
@@ -1974,8 +1976,9 @@ Chat: a chat's session starts before its next message
             as a kept process would (15 min). Off: as before
   Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
             cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
-            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, cap 2, never displacing a kept process, one process a
-            chat, the launch, keep and resume rules, switch off), runner/test/run/session-spare.test.ts (the session core's
+            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, the caps, whose place a new task takes, short memory, one process a
+            chat, the launch, keep and resume rules, switch off), runner/test/run/kept-table.property.test.ts (opens, sends, finishes, expiries, displacements and restarts in any order:
+            never over a cap, never a busy process ended, never another task's), runner/test/run/session-spare.test.ts (the session core's
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
             its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
             start's, v1 and smoke sockets, a bad id, once per 30 s, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
@@ -1997,10 +2000,9 @@ Chat: a chat's session starts before its next message
             a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
             admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a
             resumed spare not taken says `spare_why: none` (the record has no code for another checkpoint yet); a kept
-            process pushed out of a full container (8 kept) gets no resumed spare; a resumed spare outlives its 60 s
+            process pushed out of a full container (16 waiting) gets no resumed spare; a resumed spare outlives its 60 s
             prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
-            connects that server again under the turn's token; a full set of spares gives the oldest unused one's place
-            to the newest ask
+            connects that server again under the turn's token
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

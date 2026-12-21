@@ -203,7 +203,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     return 'unbuildable'
   }
   // A resumed spare holds nothing here: the runner takes it only for this very checkpoint.
-  if (resumed !== null) return outcomeOf(await d.mintPrestart(memberId, chatId, sessionId, true).then(token => send(spare, token, stamp)))
+  if (resumed !== null) return outcomeOf(await d.mintPrestart(memberId, chatId, sessionId, true).then(token => send(spare, token, stamp, memberId)))
   // Held before the send (a first send of another person's meanwhile is refused), and only kept for a spare the runner
   // started: anything else puts the hold back as it was (a first send that took it meanwhile leaves nothing to undo).
   d.sql.exec('INSERT OR REPLACE INTO prestart_chats (chat_id, owner_id, session_id, until_ms) VALUES (?, ?, ?, ?)', chatId, memberId, sessionId, at + PRESTART_HOLD_MS)
@@ -211,7 +211,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     ? d.sql.exec('DELETE FROM prestart_chats WHERE chat_id = ? AND owner_id = ? AND session_id = ?', chatId, memberId, sessionId)
     : d.sql.exec('UPDATE prestart_chats SET until_ms = ? WHERE chat_id = ? AND owner_id = ? AND session_id = ?', held.until_ms, chatId, memberId, sessionId)
   // Minted only now, for a spare about to be asked for: the runner's own refusals leave it unused, to expire.
-  const answer = await d.mintPrestart(memberId, chatId, sessionId, false).then(token => send(spare, token, stamp)).catch((err: unknown) => {
+  const answer = await d.mintPrestart(memberId, chatId, sessionId, false).then(token => send(spare, token, stamp, memberId)).catch((err: unknown) => {
     undo()
     throw err
   })
@@ -257,5 +257,5 @@ async function rollover(d: RolloverDeps, turn: { chatId: string; ownerId: string
     console.error({ event: 'session_rollover_unbuildable', error: safeError(err) })
     return 'unbuildable'
   }
-  return outcomeOf(await d.mintPrestart(turn.ownerId, turn.chatId, resumed.sessionId, true).then(token => send(spare, token)))
+  return outcomeOf(await d.mintPrestart(turn.ownerId, turn.chatId, resumed.sessionId, true).then(token => send(spare, token, undefined, turn.ownerId)))
 }
