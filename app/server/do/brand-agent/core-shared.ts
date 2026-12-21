@@ -101,6 +101,8 @@ export interface TurnRow {
   titled: number | null
   // A question's or an action's resume: the job its asking turn was in (the parked turn's, the action's); null for none.
   asked_job_id: string | null
+  // The price quotes its reads answered with (JSON list, quotes.ts), null for none.
+  quotes_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 

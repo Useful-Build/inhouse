@@ -68,7 +68,7 @@ describe('the demo actions', () => {
   test('three batches (a list, a table and one that partly went out), an admins card and the single cards, newest first; none where the scenario hides them', () => {
     const { a, hide } = world()
     expect(a.list().map(c => [c.title, c.approverKind, c.batch?.itemCount ?? null, c.state])).toEqual([
-      ['Tag 450 orders as “VIP”', 'person', 450, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
+      ['Tag 450 orders as “VIP”', 'person', 450, 'waiting'], ['Generate 1 image in Higgsfield', 'person', null, 'waiting'], ['Restock 12 items', 'person', 12, 'waiting'], [PRIYA, 'person', null, 'waiting'],
       ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], ['Add a tag to order 4466', 'person', null, 'waiting'], [SENT, 'person', null, 'sent'],
       ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'], [DRAFT, 'person', null, 'sent'], ['Remove 12 units of stock from item 8031', 'person', null, 'failed'],
       [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
@@ -127,7 +127,14 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
+  })
+  test('the card that spends has a live price and offers Approve and No only', () => {
+    const { a } = world(), card = byTitle(a, 'Generate 1 image in Higgsfield')
+    expect(card.spend).toMatchObject({ makes: 'image', count: 1, price: { credits: 0.15, balance: 1.73, after: 1.58 } })
+    expect(card.spend!.price!.until.ms).toBeGreaterThan(card.serverNow.ms)
+    expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
+    expect(card.levelTool).toBeUndefined()
   })
   test('the admins card: an admin answers it; a stale rev is a conflict with the card as it is now', () => {
     const { a } = world()

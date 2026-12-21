@@ -2,7 +2,7 @@
 // data in sample-data/actions.json. A 450-change batch in a chat of the signed-in admin's, a 12-item restock past their Add
 // stock permission (a table with its total), a teammate's refund that only an admin may approve (an admins card), two ask cards
 // (Allow once, Always allow, No; one nudged to Always allow), a card that needs a check, a teammate's card the admin can only
-// watch (Waiting on your team), and one that went out yesterday under a permission. They show in the Normal scenario (the demo
+// watch (Waiting on your team), an image to generate with its quoted price (Approve or No only), and one that went out yesterday under a permission. They show in the Normal scenario (the demo
 // has no stages, as the product); in the other scenarios the lists are empty and every answer is refused (not found). Answers
 // follow the outbox's rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card
 // showed them, Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold,
@@ -17,8 +17,7 @@ import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
 import { routineRunOf, type SampleRunRef } from './mock-routine-run'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
-import { AgentError } from './types'
+import { AgentError, type ActionCard, type ActionChoice, type ActionFilter, type ActionItem, type ActionItemsPage, type ActionResolution, type BatchCovers, type CeilingList, type CeilingRow, type CeilingValues, type MessagePart, type Permission, type Question, type StoredMessage, type UpdateCeilingInput } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
@@ -27,6 +26,7 @@ import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
 import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
 import { isSnapshot } from './mock-actions-snapshot'
+import { spendRow } from './mock-spend'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -350,7 +350,7 @@ export class MockActions {
   constructor(h: MockActionsHost) { this.h = h; this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions() }
 
   private fresh(): Row[] {
-    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), closeTicketRow(this.h, 'admin'), closeTicketRow(this.h, 'member'), ...raw.singles.map(s => singleRow(this.h, s))]
+    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), closeTicketRow(this.h, 'admin'), closeTicketRow(this.h, 'member'), spendRow(this.h.meId), ...raw.singles.map(s => singleRow(this.h, s))]
   }
   /** The questions asked of this person, open: each lives 7 days (the server's expiry). */
   private freshQuestions(): QRow[] {

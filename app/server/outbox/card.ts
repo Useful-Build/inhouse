@@ -16,6 +16,8 @@ import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import type { BatchSummary } from './batch/rows.ts'
+import { cardSpend } from './spend.ts'
+import type { StoredSpend } from './spend.ts'
 import { batchMovedText, batchTitle, FAILED_TEXT, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
@@ -33,6 +35,8 @@ export interface StoredCard {
    * a card offers "Always allow this tool". Absent on every other card, and on one stored before.
    */
   askMode?: true
+  /** What a call that spends makes and costs (spend.ts). Absent on every other card, and on one stored before. */
+  spend?: StoredSpend
 }
 
 /** "50 orders", "1 order"; just the number with no noun. */
@@ -155,7 +159,10 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed' && stored.askMode === true
     && viewer.role === 'admin' && own && waiting ? toolOfScope(row.scope_json) : null
   const plain = plainOf(row, stored.label)
-  const says = saysOf(row, stored.label)
+  // A spend's rows say what it makes; the sentence made from the tool's name would only say it again, less well.
+  const says = stored.spend !== undefined && stored.spend.makes !== 'other' ? null : saysOf(row, stored.label)
+  // The price as it stood when the person approved, or when the card ended without that; until then, as it stands now.
+  const spend = stored.spend === undefined ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -218,6 +225,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(levelTool !== null ? { levelTool } : {}),
     ...(plain !== null ? { plain } : {}),
     ...(says !== null ? { says } : {}),
+    ...(spend !== null ? { spend } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })

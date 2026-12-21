@@ -68,6 +68,14 @@ function readPath(line: string): { path: string; end: number } | null {
   return i > 0 ? { path: line.slice(0, i), end: i } : null
 }
 
+/** A line whose name says it only points at something (an id, an order id, a params.ref, the first of a list of ids): no words a person can judge. */
+const POINTER_LINE = /^(?:[^:]*[.\]])?(?:ids?|refs?|uuid|key|[A-Za-z0-9_-]*(?:_(?:ids?|refs?|uuid)|[a-z0-9](?:Ids?|Refs?|Uuid)))(?:\[\d+\])*: /
+/** Whether all a connected tool's card shows is ids (its yes and no values aside), so it can't say it shows what goes out. */
+export function onlyPointers(lines: readonly string[]): boolean {
+  const said = lines.filter(l => !/: (?:true|false|null)$/.test(l))
+  return said.length > 0 && said.every(l => POINTER_LINE.test(l))
+}
+
 /** S-39: what the card says when a value holds a joiner. Ours, like every word on the card. */
 export const JOINER_NOTE = 'Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.'
 

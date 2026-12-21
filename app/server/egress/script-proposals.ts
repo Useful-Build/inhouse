@@ -136,7 +136,7 @@ export async function requestProposals(
     markScriptPlain: (...a) => d.rpc.markScriptPlain(...a),
     askNoted: (...a) => d.rpc.askNoted(...a), beginAskWait: (...a) => d.rpc.beginAskWait(...a), endAskWait: (...a) => d.rpc.endAskWait(...a),
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
-    cardFacts: (...a) => d.rpc.cardFacts(...a),
+    cardFacts: (...a) => d.rpc.cardFacts(...a), takeQuote: (...a) => d.rpc.takeQuote(...a),
     hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
     // Every proposal of the set is the same run's, so the one acting member's list stands for all of them.
     writeTools: acting => (writes ??= d.rpc.writeTools(acting)),
@@ -180,7 +180,7 @@ export async function requestProposals(
     db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
       db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc),
-      ...(connections ? { connections: async () => connections! } : {}),
+      ...(connections ? { connections: async () => connections!, takeQuote: (turnId, key) => rpc.takeQuote(turnId, key) } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })
