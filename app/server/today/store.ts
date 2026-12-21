@@ -2,6 +2,7 @@
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
 // (`StoredTodayItemSchema`: a kind, area or severity a newer build stored still reads, for a rollback) and fail loud on
 // a row that doesn't parse.
+import { adminNames } from '../../shared/admins.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { StoredTodayItemSchema, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
@@ -147,7 +148,10 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
     )
     const items = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
-    const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency)))
+    const admins = view.cards.length === 0 ? [] : adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
+      "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
+    )))
+    const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins)))
     const chats = await runChats(items.map(i => i.item.routineRun))
     const problems = [...items.map(i => {
       const chat = chats.get(i.item.routineRun)

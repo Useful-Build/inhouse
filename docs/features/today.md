@@ -26,7 +26,7 @@ Today: the page frame and header (Today and New Task redesign)
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
             checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
-            2:00 PM. Ask an admin to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
+            2:00 PM. Ask Sara to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
@@ -155,6 +155,8 @@ Today: the ring of cards (Today and New Task redesign)
 Today: first-day checklist and Hide setup
   Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
   Selector: `[data-setup]`, `[data-setup-step]`, `[data-hide-setup]`, `[data-finish-setup]`, Tools `[data-show-setup]`
+  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is named.
+  Covered:  src/screens/today-connect.test.ts, src/state/today-day.test.ts and server/today/today.test.ts
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
             connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
@@ -162,7 +164,7 @@ Today: first-day checklist and Hide setup
             place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
             steps left" under the greeting, lasts through a reload (kept in this browser, per person:
             `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
-            "Ask an admin to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
+            "Ask Sara to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
             setup", and Finish setup back to Hide setup; the checklist goes once the store's first check is in (the
             optional team step doesn't keep it), and a hidden flag is cleared then; Tools offers Show setup only once
             Today's lists are read; the composer stays docked at the foot while the checklist shows or hides. The demo's

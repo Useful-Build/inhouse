@@ -1,9 +1,10 @@
 // Day one: the setup steps on the left (connect the store, its first check, the team), with the button on the step to do;
 // on the right an example of a morning (three cards and the checks the store gets), then a few questions that need no
 // tools.
+import { adminNames, askAdmins } from '@/lib/admins'
 import { PROBLEM_KEYS, PROBLEM_KINDS } from '../../../../shared/contract/today-kinds'
 import { TOPICS } from '../../../../shared/picks'
-import { useUi } from '../../../state/store'
+import { useCtx, useUi } from '../../../state/store'
 import { STORE, stepsLeft, stepsLeftText, type SetupStep } from '../../../state/today'
 import { chipText } from '../../../state/today-scene'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
   steps: SetupStep[]; connects: boolean; storeName: string; nextLabel: string; setupHidden: boolean; onHideSetup: () => void; onShowSetup: () => void
   onAsk: (question: string) => void
 }) {
+  const ctx = useCtx()
   const { openTool, openSettings } = useUi.getState()
   // Hidden checklist: the way back, then the questions.
   if (setupHidden) {
@@ -58,7 +60,7 @@ export function First({ steps, connects, storeName, nextLabel, setupHidden, onHi
                       {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-semibold text-muted-foreground">Optional</span>}
                     </span>
                     <span className="mt-0.75 block text-sm text-muted-foreground">{s.text}</span>
-                    {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.75 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
+                    {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.75 block text-sm text-foreground-2">{askAdmins(adminNames(ctx.data.people.members), `connect ${storeName}`)}</span>}
                     {button && (
                       <button type="button" onClick={button.go}
                         className={cn('mt-2.5 h-8.5 rounded-full px-3.5 font-semibold transition',

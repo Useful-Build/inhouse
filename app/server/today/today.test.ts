@@ -462,6 +462,7 @@ describe("the scenes' data on route 57", () => {
     await deliver(y, result(['a', 'b']), at('2026-05-31T10:03:00Z'))
     const n = await addSlot({ state: 'ended', failure: 'not_connected', text: "Shopify isn't connected", claimed: at('2026-06-01T10:00:00Z'), ended: at('2026-06-01T10:00:30Z') })
     const notConnected = await store().read(NOW)
+    expect(notConnected.items[0]?.next).toBe('Ask Name to check the Shopify connection')
     expect([titlesOf(notConnected.items), notConnected.previous]).toEqual([["Shopify isn't connected yet"], []])
     await db.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(n.key).run()
     // No slot today and the check off past its 6:00 time: the "is off" card alone.

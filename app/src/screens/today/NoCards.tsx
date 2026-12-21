@@ -1,6 +1,7 @@
 // Today with no finding cards, as it was before the redesign's scenes: the list that's loading or failed, day one's
 // checklist, the quiet day's figures and the sample questions. The phone shows these under its greeting (decision 0031,
 // phone frozen); on a computer the scenes stand in the page's middle (TodayScenes.tsx).
+import { adminNames, askAdmins } from '@/lib/admins'
 import type { ReactNode } from 'react'
 import type { Instant } from '../../agent'
 import type { TodaySummary } from '../../../shared/contract/today'
@@ -129,7 +130,7 @@ export function Checklist({ steps, connects, onHide }: { steps: SetupStep[]; con
                 {s.optional && <span className="inline-flex h-5 items-center rounded-full border border-input px-1.75 text-2xs font-strong text-muted-foreground">Optional</span>}
               </span>
               <span className="mt-0.5 block text-sm text-pretty text-muted-foreground">{s.text}</span>
-              {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">Ask an admin to connect {storeName}.</span>}
+              {s.key === 'store' && s.state === 'todo' && !connects && <span data-setup-note className="mt-0.5 block text-sm text-foreground-2">{askAdmins(adminNames(ctx.data.people.members), `connect ${storeName}`)}</span>}
             </span>
             {action(s)}
           </li>
