@@ -23,7 +23,7 @@
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
-  'shipbob', 'loopreturns', 'triplewhale',
+  'shipbob', 'loopreturns', 'triplewhale', 'higgsfield',
 ] as const
 export type CatalogKey = (typeof CATALOG_KEYS)[number]
 
@@ -182,6 +182,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     signIn: { issuer: 'https://mcp.triplewhale.com', authorize: 'https://mcp.triplewhale.com/authorize', token: 'https://mcp.triplewhale.com/token', registration: 'https://mcp.triplewhale.com/register' },
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
     source: { url: 'https://kb.triplewhale.com/en/articles/15656798-triple-whale-mcp', read: READ_STORE, note: 'Needs Moby on the Triple Whale plan (Foundation, Automate or Enterprise). The sign-in asks read access only.' },
+  },
+  {
+    // Its login server is on another host than the endpoint, an issuer with a path.
+    key: 'higgsfield', name: 'Higgsfield', line: 'Images, videos and audio, made with your Higgsfield credits.',
+    endpoint: 'https://mcp.higgsfield.ai/mcp',
+    signIn: { issuer: 'https://higgsfield.ai/_clerk', authorize: 'https://higgsfield.ai/_clerk/oauth/authorize', token: 'https://higgsfield.ai/_clerk/oauth/token', registration: 'https://higgsfield.ai/_clerk/oauth/register' },
+    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: true,
+    source: { url: 'https://higgsfield.ai/mcp', read: '2026-12-21' },
   },
 ]
 

@@ -86,7 +86,7 @@ describe('the proposal (failure 2)', () => {
   })
   it('an open entry is listed and makes a catalog card by its key or exact endpoint; a closed entry stays unlisted: its key is refused, and its endpoint is an address card like any other', () => {
     const listed = listedCatalog()
-    expect(listed.map(e => e.key)).toEqual(['klaviyo', 'notion', 'linear', 'airtable', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'customerio', 'shipbob', 'loopreturns', 'triplewhale'])
+    expect(listed.map(e => e.key)).toEqual(['klaviyo', 'notion', 'linear', 'airtable', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'customerio', 'shipbob', 'loopreturns', 'triplewhale', 'higgsfield'])
     for (const e of CATALOG) {
       if (e.closed === undefined) {
         const card = { ok: { proposal: { kind: 'catalog', catalogKey: e.key }, name: e.name, question: `Connect ${e.name}?` } }
@@ -101,7 +101,7 @@ describe('the proposal (failure 2)', () => {
     // With a test's own slice listed, only that slice makes catalog cards: another open entry stays an address.
     expect(proposalOf(parse({ address: 'https://mcp.notion.com/mcp', reason: 'Notion.' }), LISTED)).toMatchObject({ ok: { proposal: { kind: 'address' } } })
     expect(proposalOf(parse({ catalogKey: 'notion' }), LISTED)).toEqual({ refused: 'unknown_tool' })
-    expect(PROPOSAL_REFUSAL_TEXT.unknown_tool).toBe("No card was shown: that isn't a tool Inhouse lists. The keys are klaviyo, notion, linear, airtable, mailchimp, gorgias, stripe, paypal, customerio, shipbob, loopreturns, triplewhale. For any other tool, propose its own address with a reason.")
+    expect(PROPOSAL_REFUSAL_TEXT.unknown_tool).toBe("No card was shown: that isn't a tool Inhouse lists. The keys are klaviyo, notion, linear, airtable, mailchimp, gorgias, stripe, paypal, customerio, shipbob, loopreturns, triplewhale, higgsfield. For any other tool, propose its own address with a reason.")
   })
   it('the key is described by the listed tools: every open entry, never a closed one', () => {
     expect(ConnectProposeInputSchema.shape.catalogKey.description).toBe(catalogKeyWords(listedCatalog()))

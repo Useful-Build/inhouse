@@ -49,7 +49,7 @@ describe('loadManifests', () => {
   it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint), 'https://mcp.higgsfield.ai/mcp'])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
     for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
   })
 })
@@ -101,9 +101,10 @@ describe('the catalog\'s manifests', () => {
       expect(matches, e.key).toHaveLength(1)
       expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
       expect(matches[0]!.settings, e.key).toEqual({})
-      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's docs name no whole list,
-      // and a partial one would make every tool it misses ask, so the server's own hints hold there.
-      const unreviewed = e.closed !== undefined || e.key === 'linear'
+      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's and
+      // Higgsfield's docs name no whole list, and a partial one would make every tool it misses ask, so the server's own
+      // hints hold there.
+      const unreviewed = e.closed !== undefined || e.key === 'linear' || e.key === 'higgsfield'
       expect(Object.keys(matches[0]!.tools).length === 0, e.key).toBe(unreviewed)
       // The nightly check reads the catalog's resource; the sign-in takes it because it covers the endpoint, or because
       // the manifest pins it.

@@ -809,16 +809,16 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
   Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
-            <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
+            <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 16 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            `catalogEntryFor(address)`): 17 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
             Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
-            Triple Whale, read 2026-12-15), each with its exact endpoint,
+            Triple Whale, read 2026-12-15; then Higgsfield, read 2026-12-21), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
-            Not connected grid offers all 12 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
-            Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale), with no proof gate or Preview badge; a
+            Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
             closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
             Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
@@ -836,8 +836,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
             sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
-            list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
@@ -855,7 +855,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 16) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 17) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -889,7 +889,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
             Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
@@ -908,7 +908,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
-  Gaps:     the 12 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+  Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
             until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a

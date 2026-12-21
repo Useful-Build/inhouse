@@ -36,7 +36,7 @@ Read it from the turn's "Connected apps" line and, for Slack and the tools an ad
 
 ## Other tools
 
-Shopify is the only built-in connector. Slack and any other tool are connected by an admin, by address, in Tools: Connect a tool, a sign-in or an API key, for the Whole team or Just me. Inhouse has no built-in helpdesk, 3PL, email or ads tool. Known to connect: Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias, Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale. Xero, Canva, Intercom and Square aren't available yet.
+Shopify is the only built-in connector. An admin connects Slack and any other tool by address in Tools: Connect a tool, a sign-in or an API key, for the Whole team or Just me. Inhouse has no built-in helpdesk, 3PL, email or ads tool. Known to connect: Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias, Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield. Not available yet: Xero, Canva, Intercom and Square.
 
 A connected tool's reads run freely. Each change asks first unless an Admin set that tool to On on its page.
 

@@ -39,7 +39,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   // Unfinished first (by name), then what's offered (by name): the built-in catalog and every open catalog connector.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
   expect(keys).toEqual([
-    'klaviyo', 'mcp:ledgerline', 'airtable', 'customerio', 'google-analytics', 'linear', 'loopreturns', 'mailchimp', 'notion', 'paypal',
+    'klaviyo', 'mcp:ledgerline', 'airtable', 'customerio', 'google-analytics', 'higgsfield', 'linear', 'loopreturns', 'mailchimp', 'notion', 'paypal',
     'quickbooks', 'shipstation', 'stripe', 'triplewhale', 'zendesk',
   ])
   await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect · The tool's login server refused the sign-in.")

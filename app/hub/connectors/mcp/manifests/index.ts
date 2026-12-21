@@ -25,8 +25,7 @@ import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
 /**
- * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order,
- * then Higgsfield, which is connected by its address and reviewed for where its files are.
+ * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order.
  */
 export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,

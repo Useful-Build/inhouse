@@ -1,5 +1,5 @@
-// Higgsfield's hosted MCP server (pictures and videos made from a brief), connected by its address: it has no catalog
-// card yet, so this is the one manifest that isn't a catalog entry's. Its help page
+// Higgsfield's hosted MCP server (pictures and videos made from a brief), a catalog entry: its sign-in facts and source
+// are its entry in shared/catalog.ts. Its help page
 // (https://higgsfield-enterprise-help.higgsfield.app/docs/mcp-cli-integrations, read 2026-12-17) names this endpoint and
 // no tool list, so no tool is classed and each tool's own `readOnlyHint` holds (connections/defaults.ts), as for Linear.
 //
