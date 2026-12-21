@@ -300,7 +300,7 @@ export const sanitize = (raw: unknown): Loaded => {
 export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed'; summary?: string }
 
 export type Script = {
-  /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
+  /** The tools its steps call, as the SDK names them (`mcp__apps__orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
   /** Progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live,
    *  but a note just before a code mode call draws in the steps row). A note may be a table the agent showed on the way (it

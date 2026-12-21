@@ -3,6 +3,7 @@
 // Details at the foot) and the answer's sources. Loaded on demand, outside
 // Today's first load (scripts/check-bundle.mjs): Steps.tsx keeps the two headers, preloads this at idle and on a header's
 // hover or focus, and opens a header only once it's here, so a list never shows empty or changes the header's size.
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { fmtDuration, type Display } from '../../lib/format'
 import { display } from '../../state/display'
@@ -10,9 +11,10 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { KIND_ICON, foldRepeats, mapLiveStepsToTraceRows, splitStep, type Source, type TraceRow } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, splitStep, stepLater, workSteps, type Source, type TraceRow } from './step-data'
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
+import { foldRepeats } from './lists-data'
 import { pastWords } from './past-words'
 import { CardSteps } from './CardSteps'
 import type { HelperFrame, TurnStep } from './view'
@@ -56,6 +58,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
   trace: TraceData | null | undefined; traceId: string; meta: string
 }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const phone = useUi(s => s.phone)
   const openTrace = useUi(s => s.openTrace)
   const d = display()
@@ -70,7 +73,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
         ? (
           <div data-fold-notes className="flex flex-col gap-2">
             {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
-            {noteGroups(notes, byNote ? live : [], cards).map((g, i) => (
+            {noteGroups(notes, byNote ? workSteps(live, trace) : [], cards).map((g, i) => (
               <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
                 {g.note && g.note.part.type === 'text' && (
                   <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">

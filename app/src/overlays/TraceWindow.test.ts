@@ -15,6 +15,7 @@ vi.stubGlobal('localStorage', {
 const { demo } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { TraceWindow } = await import('./TraceWindow')
+const { stepLater } = await import('../screens/chat/step-data')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -72,6 +73,8 @@ describe('TraceWindow failed tool step', () => {
 
   test('a stored trace step reads in the new plain words', async () => {
     await openTrace('ticket-refund')
+    // The alias for an old label loads after the chat's code; the window draws again when it's in.
+    await act(async () => { await stepLater.load() })
     const rows = [...document.body.querySelectorAll('[data-testid="trace-row"]')]
     expect(rows.some(r => r.textContent?.includes('Working through your data'))).toBe(true)
     expect(rows.some(r => r.textContent?.includes('Running a script'))).toBe(false)

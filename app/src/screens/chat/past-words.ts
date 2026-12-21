@@ -2,10 +2,12 @@
 // The steps' words are fixed (the server picks them from the tool's name), and each starts with one of these verbs; a tool's
 // own words ("Shopify · orders") start with none of them and stay. Loaded with the lists, outside Today's first load.
 const PAST: Readonly<Record<string, string>> = {
-  Asking: 'Asked', Bringing: 'Brought', Checking: 'Checked', Editing: 'Edited', Finding: 'Found', Following: 'Followed',
-  Forgetting: 'Forgot', Getting: 'Got', Looking: 'Looked', Making: 'Made', Opening: 'Opened', Picking: 'Picked',
-  Planning: 'Planned', Reading: 'Read', Remembering: 'Remembered', Running: 'Ran', Saving: 'Saved', Searching: 'Searched',
-  Thinking: 'Thought', Updating: 'Updated', Using: 'Used', Working: 'Worked', Writing: 'Wrote',
+  Asking: 'Asked', Bringing: 'Brought', Changing: 'Changed', Checking: 'Checked', Deleting: 'Deleted', Editing: 'Edited',
+  Finding: 'Found', Following: 'Followed', Forgetting: 'Forgot', Getting: 'Got', Looking: 'Looked', Making: 'Made',
+  Opening: 'Opened', Picking: 'Picked', Planning: 'Planned', Preparing: 'Prepared', Reading: 'Read',
+  Remembering: 'Remembered', Running: 'Ran', Saving: 'Saved', Searching: 'Searched', Setting: 'Set', Starting: 'Started',
+  Suggesting: 'Suggested', Taking: 'Took', Thinking: 'Thought', Updating: 'Updated', Using: 'Used', Working: 'Worked',
+  Writing: 'Wrote',
 }
 
 export const pastWords = (words: string): string => words.replace(/^[A-Z][a-z]+(?= |$)/, verb => (Object.hasOwn(PAST, verb) ? PAST[verb]! : verb))

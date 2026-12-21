@@ -31,7 +31,7 @@ import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
-import { spokenStatus } from './chat/step-data'
+import { spokenStatus, stepLater } from './chat/step-data'
 import { answerText, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
@@ -160,6 +160,7 @@ const FoldHold = lazy(async () => {
 
 function Thread() {
   useTraces()
+  useChunk(stepLater)
   useCardFolds()
   useRecheckOpenCards()
   const ctx = useCtx()

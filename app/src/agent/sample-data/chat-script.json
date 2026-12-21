@@ -74,8 +74,8 @@
     {
       "match": "stuck",
       "thinking": [
-        "mcp__apps__shopify_orders_search",
-        "mcp__apps__shipbob_shipments_search"
+        "mcp__apps__orders_search",
+        "mcp__apps__shipbob_search_shipments"
       ],
       "delayMs": 2600,
       "reply": "same text and table as the first seed turn",
@@ -85,8 +85,8 @@
       "match": "every|each|daily|weekly|remind|routine|schedule",
       "thinking": [
         "TodoWrite",
-        "mcp__inhouse__routine_save",
-        "mcp__apps__shopify_orders_search"
+        "mcp__inhouse__routine_create",
+        "mcp__apps__orders_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -149,7 +149,7 @@
       "match": "refund",
       "thinking": [
         "mcp__inhouse__memory_search",
-        "mcp__apps__gorgias_tickets_search"
+        "mcp__apps__gorgias_search_tickets"
       ],
       "delayMs": 2600,
       "reply": [
@@ -165,7 +165,7 @@
       "match": "friday|feature|email",
       "thinking": [
         "mcp__inhouse__memory_search",
-        "mcp__apps__shopify_inventory_levels_get"
+        "mcp__apps__inventory_levels_get"
       ],
       "delayMs": 2600,
       "reply": [
@@ -180,9 +180,9 @@
     {
       "match": "black friday|run out",
       "thinking": [
-        "mcp__apps__shopify_products_search",
+        "mcp__apps__products_search",
         "mcp__apps__cin7_purchase_orders_search",
-        "mcp__apps__shopify_inventory_levels_get"
+        "mcp__apps__inventory_levels_get"
       ],
       "notes": [
         "I'll check this month's sales pace for each product in Shopify.",
@@ -202,8 +202,8 @@
       "match": "purchase order|running late",
       "thinking": [
         "mcp__apps__cin7_purchase_orders_search",
-        "mcp__apps__shopify_inventory_levels_get",
-        "mcp__apps__shopify_products_search"
+        "mcp__apps__inventory_levels_get",
+        "mcp__apps__products_search"
       ],
       "notes": [
         "I'll pull the open purchase orders from Cin7.",

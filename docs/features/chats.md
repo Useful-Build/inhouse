@@ -108,13 +108,21 @@ Chat: status line while it works (U-01, U-13, U-18)
             blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
-            (a built-in connector's read says "Looking at your Shopify" with its logo; the server's "Using one of your
-            tools" for a call to a tool connected by address names it, "Using Notion", in the line, the steps list, the
-            trace window and what a screen reader hears, from the call the step keeps); every step label uses the plain
+            (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
+            orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
+            connection whose exact address we reviewed (`REVIEWED_VENDORS`) says its read from our own word lists, never
+            the server's text ("Searching messages in Slack", `shared/step-later.ts`; a name with no listed word,
+            "Looking things up in …"), and its change as "Getting a change ready in …". Any other connection by address
+            says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
+            the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
+            the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
+            tool" unless it failed or is the only step (`workSteps`; the trace window keeps it)); every step label uses the plain
             words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
             a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
-            and so on); old labels kept in past traces read the same way through the one alias map in that pack-free
-            file, with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
+            and so on; a step that changes something says "Working on …", so its finished "Worked on …" is true even
+            when the call was refused, and a request for an OK or a team message says "Preparing …"); old labels kept in past traces read the same way through the one alias map in
+            `shared/step-later.ts`, loaded with the connected words just after the chat's code (`stepLater`; whatever drew a step before that draws
+            it again, and a failed load is tried by the next to mount), with "Reading {Tool}" as "Looking at your {Tool}" and "Asking to change {Tool}" as "Getting a change
             ready in {Tool}"; a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
@@ -134,6 +142,8 @@ Chat: status line while it works (U-01, U-13, U-18)
   Covered:  src/screens/chat/LiveSteps.test.ts (each state's move, a step's from its tool; the seam on a change of move and
             never on the first; the old words only drawn by CSS), src/screens/chat/step-data.test.ts (`moveOf`),
             src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past),
+            hub/connections/step-words.test.ts (every registry tool and every read a manifest classes has its own words),
+            src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question; property:
@@ -305,7 +315,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
             says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
-            reads a run of rows with the same plain words and no tool logo as one ("Using one of your tools, 5 times").
+            reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
