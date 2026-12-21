@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
-import { HubTurnCache, handleHub, listedTool, NOT_LISTED_TEXT, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+import { HubTurnCache, handleHub, listedTool, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps } from './hub.ts'
+import { NOT_LISTED_TEXT } from './not-listed-words.ts'
 import { listedDescription } from './listed-writes.ts'
 
 beforeEach(() => resetKnownToolsForTests())
@@ -47,6 +48,7 @@ describe("a call the per-call check didn't find says why, in our words", () => {
     ['needs_key', `${DIDNT_RUN} "notes" needs its key given again. Don't retry: tell the person, so an Admin can give "notes" its key again on the Tools page (or they can, if it's their own connection).`],
     ['paused', `${DIDNT_RUN} "notes" is paused. Don't retry: tell the person, so an Admin can resume "notes" on the Tools page (or they can, if it's their own connection).`],
     ['tool_gone', `${DIDNT_RUN} "notes" no longer offers this tool: its server dropped or renamed it. Don't retry it: look for another tool that does the job, or tell the person this tool is gone from "notes".`],
+    ['write_now', `${DIDNT_RUN} Its permission on "notes" changed, so it runs as an action now: call mcp__actions__notes_notes_search with the same input. If you don't have that tool yet, tell the person its permission changed and that you can use it from their next message.`],
   ])('%s', async (why, text) => {
     const r = route(empty({ why, source: 'mcp:notes' }))
     expect(await callTool(r.deps, 'notes_notes_search')).toEqual({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }], isError: true } })
@@ -71,6 +73,19 @@ describe("a call the per-call check didn't find says why, in our words", () => {
     const r = route(() => ({ ok: true, value: [NOTES], notListed: { why: 'paused', source: 'mcp:notes' } }))
     expect((await callTool(r.deps, 'notes_search')).result.isError).toBeUndefined()
     expect(r.calls).toEqual(['notes_search'])
+  })
+})
+
+describe('a tool whose permission changed after the turn listed it', () => {
+  it('a listing the turn kept no longer hides why: the call says which tool to call now', async () => {
+    let now: unknown = { ok: true, value: [NOTES] }
+    const r = route(() => now, { turnCache: new HubTurnCache() })
+    expect((await callTool(r.deps, 'notes_search')).result.isError).toBeUndefined()
+    now = { ok: true, value: [], notListed: { why: 'write_now', source: 'mcp:notes' } }
+    r.deps.hub.callTool = async () => ({ ok: false, error: { code: 'unknown_tool', message: 'unknown tool: notes_search' } })
+    const moved = (await callTool(r.deps, 'notes_search')).result
+    expect(moved.isError).toBe(true)
+    expect(moved.content[0]!.text).toContain('call mcp__actions__notes_search with the same input')
   })
 })
 

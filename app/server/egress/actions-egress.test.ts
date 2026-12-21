@@ -4,12 +4,17 @@
 //     and logged as the `actions` path, before any BrandAgent call or D1 read);
 //  2. the token is checked against any route but `mcp`, so `/actions/` stays open after `mcp` closes;
 //  3. the answer skips the leak check's capture (it runs on every `/hub/`, `/mcp/` and `/actions/` answer);
-//  4. the egress's sources name the hub's connect or delivery binding (the P5 boundary; the accounts come from BrandAgent).
+//  4. a tool that became a read mid-turn (Always allow on its card) is answered "no such tool", or runs any way but the
+//     `/hub/` route's: past its leak check, uncaptured, or when the hub no longer lists it as a read;
+//  5. the egress's sources name the hub's connect or delivery binding (the P5 boundary; the accounts come from BrandAgent).
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { TokenRefusal } from '../do/brand-agent/tokens.ts'
-import type { ActionsRouteDeps } from './actions.ts'
+import type { ToolInfo, ToolNotListed } from '../../hub/index/contract.ts'
+import { copiedConnection } from '../outbox/test-support.ts'
+import { ACTION_WORDS, type ActionsRouteDeps } from './actions.ts'
 import type { EgressDeps } from './deps.ts'
+import { HubTurnCache, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, FakeEgressRpc, harness, NO_CAPTURE, TOKEN } from './testing/harness.ts'
 
@@ -53,6 +58,52 @@ describe('/actions/ through the egress', () => {
     const res = await handleEgress(egressRequest('/actions/', { body: list, headers: json }), h.deps, NO_CAPTURE)
     expect(res.status).toBe(404)
     expect(h.rpc.calls).toEqual([])
+  })
+
+  describe('a call to a tool whose permission changed after the turn listed it', () => {
+    const CALL = { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'notes_notes_search', arguments: { query: 'fern' } } }
+    const LISTED: ToolInfo = { name: 'notes_notes_search', connector: 'mcp:notes', description: 'Search.', inputSchema: { type: 'object' }, source: 'mcp:notes', trust: 'untrusted' }
+    async function moved(listed: ToolInfo[], partial = false, notListed?: ToolNotListed) {
+      const s = await setup()
+      s.h.rpc.writeToolsAnswer = []
+      s.h.rpc.writeToolsPartial = partial
+      const calls: unknown[][] = []
+      const hub: ReadGatewayLike = {
+        listTools: async () => ({ ok: true, value: listed, ...(notListed ? { notListed } : {}) }),
+        callTool: async (_scope, name, args) => (calls.push([name, args]), { ok: true, value: { data: { texts: ['two notes'], dropped: 0 } } }),
+      }
+      const guard = { ownTokens: async () => new Set<string>(), anyTainted: async () => false }
+      const captured: unknown[] = []
+      await copiedConnection(env.DB, 'mcp:notes')
+      try {
+        const res = await handleEgress(egressRequest('/actions/', { body: CALL, headers: json }), { ...s.deps, hub: { ...hubRouteDeps(hub, () => {}, guard), turnCache: new HubTurnCache() } }, { captureTaint: async (_b, source) => { captured.push(source) } })
+        return { body: (await res.json()) as { id: number; result: { content: { text: string }[]; isError?: boolean } }, calls, captured, rpc: s.h.rpc }
+      } finally {
+        await copiedConnection(env.DB, null)
+      }
+    }
+
+    it.each([['the whole write list', false], ['a write list short of another connection', true]])('a read now runs as the read it is, framed and captured as its connection\'s, with no card (%s)', async (_what, partial) => {
+      const r = await moved([LISTED], partial)
+      expect(r.calls).toEqual([['notes_notes_search', { query: 'fern' }]])
+      expect(r.body.id).toBe(7)
+      expect(JSON.parse(r.body.result.content[0]!.text)).toMatchObject({ outside: true, source: 'mcp:notes', content: ['two notes'] })
+      expect(r.captured).toEqual([{ route: 'hub', tool: 'notes_notes_search', accountId: 'mcp:notes' }])
+      expect(r.rpc.callsOf('admitAction')).toEqual([])
+    })
+
+    it('one that is no read either is never run, and says so in the action\'s own words', async () => {
+      const r = await moved([])
+      expect(r.calls).toEqual([])
+      expect(r.body.result).toMatchObject({ isError: true, content: [{ type: 'text', text: ACTION_WORDS.unknownTool }] })
+      expect(r.captured).toEqual([{ route: 'mcp' }])
+    })
+
+    it('one the hub says is an action keeps the action\'s own words, never "call the action", which this call was', async () => {
+      const r = await moved([], true, { why: 'write_now', source: 'mcp:notes' })
+      expect(r.calls).toEqual([])
+      expect(r.body.result).toMatchObject({ isError: true, content: [{ type: 'text', text: ACTION_WORDS.unavailable }] })
+    })
   })
 
   it('the egress\'s sources never name the connect or delivery binding (P5): the accounts come from BrandAgent', async () => {
