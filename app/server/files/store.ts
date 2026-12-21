@@ -176,17 +176,18 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
   }
 
   return {
-    /** A page of listed files, newest first (ties by id), live ones or deleted ones only. */
+    /** A page of live files, newest first, or of deleted ones, last deleted first (ties by id). */
     async page(q: { deleted: boolean; limit: number; before: { atMs: number; id: string } | null }): Promise<{ rows: LibraryRow[]; last: { atMs: number; id: string } | null }> {
       const b = q.before
+      const key = q.deleted ? 'deleted_at_ms' : 'at_ms'
       const found = await all<LibraryRow>(db, stmt(
         `SELECT * FROM (${LISTED}) WHERE (deleted_at_ms IS NOT NULL) = ?
-          AND (? IS NULL OR at_ms < ? OR (at_ms = ? AND id < ?)) ORDER BY at_ms DESC, id DESC LIMIT ?`,
+          AND (? IS NULL OR ${key} < ? OR (${key} = ? AND id < ?)) ORDER BY ${key} DESC, id DESC LIMIT ?`,
         q.deleted ? 1 : 0, b?.atMs ?? null, b?.atMs ?? null, b?.atMs ?? null, b?.id ?? null, q.limit + 1,
       ))
       const rows = found.slice(0, q.limit)
       const lastRow = rows[rows.length - 1]
-      return { rows, last: found.length > q.limit && lastRow ? { atMs: lastRow.at_ms, id: lastRow.id } : null }
+      return { rows, last: found.length > q.limit && lastRow ? { atMs: lastRow[key]!, id: lastRow.id } : null }
     },
 
     /** The listed files with these ids (deleted or not), by id: an id the Library doesn't list is absent. */
