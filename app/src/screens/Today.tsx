@@ -83,7 +83,7 @@ function useTodayView() {
   })
   useClearDoneSetup(me, ready && !setupOpen(steps) && setupHidden)
   const summary = ctx.data.todaySummary
-  const line = checkLine(ctx, now, d, summary?.asOf ?? null)
+  const line = checkLine(ctx, now, d)
   const approvals = approvalsLine(waiting.count, waiting.forYou)
   const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
   return { ctx, d, now, me, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }

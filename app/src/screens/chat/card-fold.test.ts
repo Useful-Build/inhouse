@@ -197,7 +197,7 @@ describe('cardFoldOf', () => {
       const { agent, cardFoldOf, noteAction, showCard, SHOWN_SETTLE_MS } = await load()
       vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
       const part = { type: 'ask', actionId: A } as const
-      const hide = showCard(A)
+      const hide = showCard(A, () => false)
       noteAction(card('waiting', 1))
       noteAction(card('approved', 2))
       noteAction(card('sent', 3))
@@ -210,6 +210,26 @@ describe('cardFoldOf', () => {
       again.noteAction(card('waiting', 1))
       again.noteAction(card('sent', 2))
       expect(again.cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a card the keyboard is on stays past its beat, and folds once the keyboard leaves it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { agent, cardFoldOf, noteAction, showCard, KEYS_RECHECK_MS, SHOWN_SETTLE_MS } = await load()
+      vi.spyOn(agent, 'action').mockReturnValue(new Promise(() => {}))
+      const part = { type: 'ask', actionId: A } as const
+      let keysOn = true
+      showCard(A, () => keysOn)
+      noteAction(card('waiting', 1))
+      noteAction(card('sent', 2))
+      vi.advanceTimersByTime(SHOWN_SETTLE_MS * 20)
+      expect(cardFoldOf(part)).toBeNull()
+      keysOn = false
+      vi.advanceTimersByTime(KEYS_RECHECK_MS)
+      expect(cardFoldOf(part)).toMatchObject({ kind: 'action', card: { state: 'sent' } })
     } finally {
       vi.useRealTimers()
     }

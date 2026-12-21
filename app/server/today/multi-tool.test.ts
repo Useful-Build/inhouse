@@ -665,15 +665,17 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[]' })
   })
 
-  it("the running check reads a short list again, and leaves out a connection it still can't list", async () => {
+  it('the running check reads the list once, so one hanging connection costs Today one deadline, and leaves that connection out', async () => {
     await addSlot(at('2026-06-01T14:50:00Z'), ['orders_search', 'email_get_flows'])
     const sources = async (tools: ReturnType<typeof hubAnswering>) =>
       (await read(todayStore({ db, hub: { tools, connections: listing([STRIPE, KLAVIYO]) } as never }))).progress?.sources.map(s => [s.tool, s.state])
     const store = [['shopify', 'done'], ['shopify', 'waiting'], ['shopify', 'waiting'], ['shopify', 'waiting']]
-    const again = hubAnswering({ value: [ORDERS], partial: true }, { value: [ORDERS, DISPUTES, FLOWS] })
-    expect(await sources(again)).toEqual([...store, ['stripe', 'waiting'], ['klaviyo', 'reading']])
-    expect(again.reads).toBe(2)
-    // Still short of Stripe's: Stripe isn't shown waiting for a read the check can't make.
-    expect(await sources(hubAnswering({ value: [ORDERS, FLOWS], partial: true }))).toEqual([...store, ['klaviyo', 'reading']])
+    // Each short answer is one the hub gave only at its list deadline. Stripe's connection is the hanging one, so it
+    // isn't shown waiting for a read the check can't make.
+    const hanging = hubAnswering({ value: [ORDERS, FLOWS], partial: true })
+    expect(await sources(hanging)).toEqual([...store, ['klaviyo', 'reading']])
+    expect(hanging.reads).toBe(1)
+    // The page's next read, with the connection answering, lists it.
+    expect(await sources(hubAnswering({ value: [ORDERS, DISPUTES, FLOWS] }))).toEqual([...store, ['stripe', 'waiting'], ['klaviyo', 'reading']])
   })
 })

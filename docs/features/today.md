@@ -19,7 +19,9 @@ Today: the page frame and header (Today and New Task redesign)
             today: 7:30 AM done, ... and 6:00 PM still to come", a tooltip too: filled once it ran, outlined while it's to
             come, amber for one that stopped; a weekend's one check is one dot) with "Checked 2:00 PM. Next at 6:00 PM."
             from `check.lastAt` and `check.nextAt` (the check's own time, not the minute it ended; the routine's last and
-            next when the server sends neither), or the amber line with its fix for a status card or a store that isn't
+            next when the server sends neither; every "Last full check" on Today is `check.lastAt` too, not the
+            time the figures were read, which a check that then fails also writes; with no `lastAt` it's that time,
+            except after a failed check on a server that sends `nextAt`, where it's left out), or the amber line with its fix for a status card or a store that isn't
             connected; a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
@@ -352,7 +354,9 @@ Today: more tools than the store (product contract)
             say), still does. With no store, whether there is anything to read goes by the hub's word on each
             connection, never a short tool list. A paused, signed-out or
             unanswering tool leaves a complete run complete. A tool list the hub marks short (`partial`: a connection
-            it couldn't read in time) is read once more by the end and by `progress`; still short, a readable
+            it couldn't read in time) is read once more by the end, and only once by `progress` (so a hanging
+            connection holds `GET /api/today` for one 3 s list deadline, and a later read of the running check lists it
+            once it answers); still short, a readable
             connection with no tool on it is `unavailable` for that run, never `not_read`, and the end goes through
             rather than retrying. A tool switched off for the run (the slot's `toolsOff`, served as
             `offTools`) is none of that: no receipt row of its kinds, no gap, no skipped tool, and its earlier cards
