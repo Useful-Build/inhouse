@@ -268,10 +268,18 @@ describe('the gate and the tally against server-side compaction and unknown beta
 
 describe('account state stays out of the member\'s view (failure 7)', () => {
   it('an invalid_request_error about credit or billing gets the fixed message', async () => {
-    for (const message of ['Your credit balance is too low to access the Anthropic API.', 'This organization has been disabled.', 'Invalid API key for workspace w1']) {
+    const refused = 'The model refused the request.'
+    const notNow = "The model service isn't taking requests right now. Try again later."
+    const cases = [
+      ['Your credit balance is too low to access the Anthropic API.', notNow], ['You have reached your specified API usage limits.', notNow],
+      ['This organization has been disabled.', refused], ['Invalid API key for workspace w1', refused],
+      // A request's own field that shares an account word is still the request's fault, never called an outage.
+      ['tools.4.custom.input_schema.properties.account: invalid', refused],
+    ] as const
+    for (const [message, shown] of cases) {
       const h = await harness()
       h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message } }, { status: 400 })
-      expect(await (await call(h)).json(), message).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'The model refused the request.' } })
+      expect(await (await call(h)).json(), message).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: shown } })
     }
   })
 })

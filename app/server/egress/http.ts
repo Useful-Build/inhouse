@@ -49,17 +49,26 @@ const FIXED_MESSAGE: Record<MessagesErrorType, string> = {
 const PASSED_MESSAGE_MAX = 500
 /** A message that reveals the account's state (credit, billing, keys, limits) gets the fixed text instead. */
 const ACCOUNT_STATE = /\b(credits?|balance|billing|payments?|invoices?|plans?|quotas?|spend(ing)?|organi[sz]ations?|workspaces?|accounts?|api[ _-]?keys?|usage limits?)\b/i
+/**
+ * Our account can't be served (the API answers 400 `invalid_request_error` once credit runs out or a spend limit is
+ * reached: its errors page, read 2026-12-21). Nothing is wrong with the request, so the person is told that. Narrower
+ * than `ACCOUNT_STATE`, whose words a refused request can hold too (a tool field named `account`).
+ */
+const ACCOUNT_LIMIT = /\b(credit balance|usage limits?|spend(ing)? (limit|cap)s?)\b/i
+const ACCOUNT_LIMIT_MESSAGE = "The model service isn't taking requests right now. Try again later."
 
 /**
  * An upstream error answer mapped to the Messages API's error shape (8.1): its status, a documented type (its own when
  * it's one, else the status's), and a message: the upstream's own only for `invalid_request_error`, else a fixed one.
  * `anthropic`: the body was the API's own `{ type: 'error', error: { type } }` (the model refused it, nothing billed);
- * anything else (a gateway 5xx or 524 after forwarding) may have reached the model.
+ * anything else (a gateway 5xx or 524 after forwarding) may have reached the model. `account`: refused for our
+ * account's credit or limit (`ACCOUNT_LIMIT`), for the log.
  */
-export async function mapUpstreamError(res: Response, headers: Headers): Promise<{ response: Response; anthropic: boolean }> {
+export async function mapUpstreamError(res: Response, headers: Headers): Promise<{ response: Response; anthropic: boolean; account: boolean }> {
   let type = typeForStatus(res.status)
   let message = FIXED_MESSAGE[type]
   let anthropic = false
+  let account = false
   try {
     const body = (await res.json()) as { type?: unknown; error?: { type?: unknown; message?: unknown } }
     const t = body?.error?.type
@@ -68,11 +77,16 @@ export async function mapUpstreamError(res: Response, headers: Headers): Promise
       anthropic = true
     }
     const m = body?.error?.message
-    message = type === 'invalid_request_error' && typeof m === 'string' && !ACCOUNT_STATE.test(m) ? m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX) : FIXED_MESSAGE[type]
+    message = FIXED_MESSAGE[type]
+    if (type === 'invalid_request_error' && typeof m === 'string') {
+      account = ACCOUNT_LIMIT.test(m)
+      if (account) message = ACCOUNT_LIMIT_MESSAGE
+      else if (m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
+    }
   } catch {
     message = FIXED_MESSAGE[type]
   }
-  return { response: messagesError(res.status, type, message, headers), anthropic }
+  return { response: messagesError(res.status, type, message, headers), anthropic, account }
 }
 
 /** Request headers the model route forwards upstream (the Messages API's own, 8.1); `anthropic-beta` by value below. */
