@@ -706,8 +706,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
     // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
-    // A tool that spends always asks: it can't be set to Always allow.
-    if (t.mode === 'write' && spendOf(manifest, t.name) !== null) return { ok: false, code: 'invalid_args', detail: 'spends' }
+    // A tool that spends always asks: it can't be set to Always allow, and a read held from before the review isn't kept.
+    if ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null) return { ok: false, code: 'invalid_args', detail: 'spends' }
     // The same floor from the tool's class (defaults.ts `classOn`: a manifest's word, else the server's own read-only
     // hint), whatever the transport; a read already held at this hash (confirmed before this floor) is kept, not granted.
     if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOn(r, manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }

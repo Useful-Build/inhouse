@@ -33,10 +33,10 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, spendOf, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
 import { mediaOf } from './media'
 import { channelInfo } from '../connectors/slack/web'
-import { classedBy } from './defaults'
+import { classedBy, judgedAs } from './defaults'
 import { carriesQuote } from '../../shared/spend.ts'
 import { keepServerIcon } from './icon'
 import { mayUse, pinHolds, withStepUp, type ConnectionRecord } from './record'
@@ -255,7 +255,10 @@ export const wireSteps = (wire: readonly WireEvent[]): string =>
   wire.slice(0, 12).map(e => `${e.rpc === null ? e.method.slice(0, 6).toLowerCase() : STEP_NAMES[e.rpc] ?? 'other'}:${e.fate}:${e.answer ?? ''}:${e.status ?? ''}@${e.atMs ?? ''}+${e.ms ?? ''}`).join(' ')
 
 async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
-  const r0 = host.read()
+  const manifests = await loadManifests()
+  /** The record as this call's checks judge it: a tool that spends asks, whatever level is stored. */
+  const judged = () => judgedAs(host.read(), manifests)
+  const r0 = judged()
   if (!r0) return refused('not_configured')
   const fence = fenceOf(r0)
   const startRefusal = (r: ConnectionRecord): HubErrorCode | null => {
@@ -280,7 +283,7 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   const pin = req.kind === 'list' ? null : callPinOf(r0, req.tool)
   /** After every await: the record again, the fence and the hook. */
   const recheck = (): HubErrorCode | null => {
-    const r = host.read()
+    const r = judged()
     return callStopCode(r, fence, req, pin) ?? host.hooks.beforeCall({ record: r!, request: req, fence, nowMs: host.now() })
   }
 
@@ -289,18 +292,18 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
   // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
   // sending an argument the tool doesn't declare, breaking its rules or expanding a refused field never leaves, and its fixed arguments replace
   // the caller's (manifests/index.ts).
-  const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
+  const manifest = manifestFor(r0.binding.destinations!.mcp, manifests)
   const policies = (await host.policies?.()) ?? []
   const hidden = hiddenTools(manifest, policies)
-  const movedAfterManifest = recheck()
-  if (movedAfterManifest) return refused(movedAfterManifest)
+  const movedAfterPolicies = recheck()
+  if (movedAfterPolicies) return refused(movedAfterPolicies)
   let args: Record<string, unknown> = {}
   if (req.kind !== 'list') {
     const held = r0.tools.find(t => t.name === req.tool)
     if (hidden.has(req.tool) || !held) return refused('unknown_tool')
-    // A call that spends leaves only with a person's own approval of it, whatever level the tool was given earlier.
-    const spends = spendOf(manifest, req.tool) !== null || (req.kind === 'write' && carriesQuote(req.args))
-    if (spends && !(req.kind === 'write' && req.expect.authority === 'approval')) return refused('write_refused')
+    // A call that carries a quote leaves only with a person's own approval of it, on a tool the review doesn't name too
+    // (one it names asks already: `judged`).
+    if (req.kind === 'write' && req.expect.authority !== 'approval' && carriesQuote(req.args)) return refused('write_refused')
     const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
     if (broken !== null) return refused('invalid_args', 'no', broken)
     args = withFixed(manifest, req.tool, req.args)

@@ -74,6 +74,18 @@ describe('a spend\'s card', () => {
     expect(caption()).toBe("This spends credits. Ask for the price first if you're not sure.")
   })
 
+  test('approved after its price ran out: the old price never comes back while the answer is out', async () => {
+    fake.answerAction.mockReturnValueOnce(new Promise(() => undefined))
+    await show(card({ ...MUG, price: price(30_000) }))
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    expect(title()).toBe('Generate 1 image in Higgsfield')
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].find(b => b.textContent === 'Approve')!.click() })
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+    expect(title()).toBe('Generate 1 image in Higgsfield')
+    expect(host.textContent).not.toContain('0.15')
+    fake.answerAction.mockReset()
+  })
+
   test('a tool that makes something else keeps its inputs in view, with the missing price said', async () => {
     await show(card({ makes: 'other' }, { title: 'Upscale image in Higgsfield', lines: ['image: "mug.png"', 'scale: 2'] }))
     expect(title()).toBe('Upscale image in Higgsfield')

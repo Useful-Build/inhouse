@@ -35,7 +35,7 @@ import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { connectionRevs } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
-import { callSpends } from '../../shared/spend.ts'
+import { callSpends, CONSENT_KEYS } from '../../shared/spend.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
@@ -423,9 +423,6 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   if (why !== null) return { refused: argsRefused(why) }
   return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' && !callSpends(t, args) ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
 }
-
-/** The names a vendor's write tool gives its "the person agreed" switch: called without it, the tool only previews. */
-const CONSENT_KEYS = ['confirm', 'confirmed'] as const
 
 /**
  * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called

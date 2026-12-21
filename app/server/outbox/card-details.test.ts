@@ -87,6 +87,7 @@ describe('the text rules (failure 1)', () => {
     expect(cardText('Visit https://evil.example now', 80)).toBe('Visit [link removed] now')
     expect(cardText('A'.repeat(500), 80)).toBe(`${'A'.repeat(79)}…`)
     expect([...cardText('🧵'.repeat(500), 80)!]).toHaveLength(80)
+    expect(cardText(`${'A'.repeat(78)}🇬🇧🇬🇧`, 80)).toBe(`${'A'.repeat(78)}…`)
     expect(cardText('​ ‮', 80)).toBeUndefined()
     // #573: a markup character that splits a host never joins it back after the link check.
     expect(cardText('pay at evil`.example/x', 80)).toBe('pay at [link removed]')

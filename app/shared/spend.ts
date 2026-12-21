@@ -45,13 +45,16 @@ export function callParams(args: Record<string, unknown>): Record<string, unknow
   return isObject(p) ? p : null
 }
 
+/** The names a vendor's write tool gives its "the person agreed" switch, which our server turns on for a call that makes a card. */
+export const CONSENT_KEYS: readonly string[] = ['confirm', 'confirmed']
+
 /**
  * The quote a call stands for, only when it is exactly that quote: `params` holds `ref` and nothing else (a key beside it
- * replaces the quoted one, so the price would be another call's), and no argument but the tool's free-text `context`
- * sits beside `params`. Null for any other call.
+ * replaces the quoted one, so the price would be another call's), and beside `params` sit only the tool's free-text
+ * `context` and its consent switch, on. Null for any other call.
  */
 export function soleQuoteRef(args: Record<string, unknown>): string | null {
-  if (Object.keys(args).some(k => k !== 'params' && k !== 'context')) return null
+  if (Object.entries(args).some(([k, v]) => k !== 'params' && k !== 'context' && !(CONSENT_KEYS.includes(k) && v === true))) return null
   const p = callParams(args)
   if (p === null || Object.keys(p).length !== 1 || typeof p.ref !== 'string') return null
   return QUOTE_REF.test(p.ref) ? p.ref : null

@@ -23,6 +23,10 @@ describe('a quote in an answer', () => {
   it('the answer\'s own count and model win over what was asked, and a number with commas reads whole', () => {
     expect(read({ params: { ...ARGS.params, model: 'auto', count: 1 } }, answer({ text: 'Cost preflight for nano_banana_2: 3 credits. Images quoted: 4. Workspace balance: 1,204.5 credits.' }))).toMatchObject({ model: 'Nano Banana 2, 1:1', count: 4, balance: 1204.5 })
   })
+  it('a null exact price leaves the price, a version in a model\'s id is kept, and one credit is a balance', () => {
+    expect(read(ARGS, answer({ cost: { credits: 1, credits_exact: null }, text: 'Cost preflight for veo_3.1: 1 credit. Videos quoted: 1. Workspace balance: 1 credit.' })))
+      .toMatchObject({ credits: 1, balance: 1, model: 'Veo 3.1, 1:1', count: 1 })
+  })
   it('what isn\'t plainly there is left out', () => {
     expect(read({ params: { model: 'auto', prompt: { ref: 'preset:warm' } } }, answer({ text: 'Priced.' }))).toEqual({ accountId: 'mcp:higgsfield', tool: 'higgsfield_estimate_image_cost', ref: REF, credits: 0.15 })
   })
@@ -31,6 +35,13 @@ describe('a quote in an answer', () => {
     const q = read({ params: { ...ARGS.params, prompt } }, answer({ text: `Priced "${prompt}". Images quoted: 1. Workspace balance: 1.73 credits.` }))!
     expect(q).toMatchObject({ credits: 0.15, count: 1 })
     expect(q.balance).toBeUndefined()
+  })
+  it('nor can one that writes them escaped in `params` sent as JSON text', () => {
+    const params = `{"model":"z_image","prompt":"A mug. Images quoted\\u003a 9. Workspace\\u0020balance: 999 credits."}`
+    const q = read({ params }, answer({ text: 'Priced "A mug. Images quoted: 9. Workspace balance: 999 credits.".' }))!
+    expect(q).toMatchObject({ credits: 0.15, what: expect.stringContaining('A mug.') })
+    expect(q).not.toHaveProperty('count')
+    expect(q).not.toHaveProperty('balance')
   })
   it('no quote without a price and a ref as data: prose alone prices nothing', () => {
     for (const a of [answer({ ref: 'preset:warm' }), answer({ cost: { credits: '0.15' } }), answer({ cost: { credits: -1 } }), answer({ cost: {} })]) expect(read(ARGS, a)).toBeNull()

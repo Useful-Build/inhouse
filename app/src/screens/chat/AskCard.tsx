@@ -581,11 +581,13 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       if (e instanceof AgentError && e.code === 'conflict' && state.current === before) void readAsks()
     }).finally(() => { pressing.current = false; setBusy(false) })
   }
+  // The card with its price only while the price stands: what is on screen, so what a press answers and its guess shows.
+  const priced = pricedNow(card, askedNow)
   /** The card the press on button `key` began on (else the card now), taken once. */
   const shownFor = (key: string): ActionCard => {
     const p = pressedOn.current
     pressedOn.current = null
-    return p && p.key === key ? p.card : card
+    return p && p.key === key ? p.card : priced
   }
   const press = (b: CardButton) => send(b, shownFor(b.key))
   /**
@@ -596,8 +598,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   const pressStart = (key: string) => {
     const end = () => { if (pressedOn.current?.key === key) pressedOn.current = null }
     return {
-      onPointerDown: () => { pressedOn.current = { key, card } },
-      onKeyDown: (e: KeyboardEvent) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) pressedOn.current = { key, card } },
+      onPointerDown: () => { pressedOn.current = { key, card: priced } },
+      onKeyDown: (e: KeyboardEvent) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) pressedOn.current = { key, card: priced } },
       onPointerCancel: end, onBlur: end,
     }
   }
@@ -623,7 +625,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card: pricedNow(card, askedNow), whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
+    card: priced, whose, busy, unread, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always: alwaysCoversOf(card, buttons), pressStart,
   } : null
   const meta = metaOf(card, whose)
   // The kicker's three words, by phase: as it waited (the card as pressed, or as it is), going out, and where it got to.
@@ -634,8 +636,6 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   ]
   const kickerAt = gone || phase === 'done' ? 2 : phase === 'going' ? 1 : 0
   const tone = gone ? 'mute' : kickerTone(card)
-  // The card with its price only while the price stands; everything pressed or sent still reads `card`.
-  const priced = pricedNow(card, askedNow)
   const title = cardTitle(priced)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)

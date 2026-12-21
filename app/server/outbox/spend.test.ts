@@ -3,7 +3,8 @@
 //  2. a stale, used or unmatched quote, or one with a key beside its ref, shows a price;
 //  3. "Always allow" is offered, or a level set earlier (or a routine, or a quote on a tool no review names) lets it run;
 //  4. what goes out differs from what the agent sent, or the price reaches the words the agent reads back;
-//  5. a waiting card keeps its price past its time, or an approved one loses the price the person approved.
+//  5. a waiting card keeps its price past its time, or an approved or ended one changes what it said;
+//  6. an emoji in the prompt makes a card its own schema refuses, so no card of the task reads.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
@@ -86,6 +87,19 @@ describe('a call that carries only a quote\'s ref', () => {
     expect(c.title).toBe('Generate 2 images in Higgsfield')
   })
 
+  it('a prompt of emoji past the cap still reads as a card, cut between characters', async () => {
+    for (const [prompt, kept] of [['🧵' + 'a'.repeat(299), 300], ['🧵'.repeat(400), 300], ['a'.repeat(298) + '🇬🇧🇬🇧', 299], ['a'.repeat(298) + '👍🏽👍🏽', 299]] as const) {
+      const { what } = (await card({ params: { prompt } })).spend!
+      expect([...what!], prompt.slice(-8)).toHaveLength(kept)
+      expect(what!.endsWith('…') ? prompt.startsWith(what!.slice(0, -1)) : what === prompt).toBe(true)
+      expect(what).not.toMatch(/[🇬👍]…$/u)
+    }
+  })
+
+  it('the consent switch our server turns on beside the ref leaves the call that quote', async () => {
+    expect((await card({ params: { ref: REF }, confirm: true })).spend?.price?.credits).toBe(0.15)
+  })
+
   it('the same call again is answered from the card that waits, and takes no second quote', async () => {
     const first = await waiting({ params: { ref: REF } })
     expect((await waiting({ params: { ref: REF } })).id).toBe(first.id)
@@ -104,6 +118,28 @@ describe('the price in time', () => {
   })
 })
 
+describe('a card that ended with no approval', () => {
+  const late = T0 + QUOTE_FRESH_MS
+  it.each(['denied', 'withdrawn', 'expired'] as const)('%s: says what it said then, however late it is read', async state => {
+    const row = await waiting({ params: { ref: REF } })
+    const ended = (atMs: number) => ({ ...row, state, final_at_ms: atMs })
+    expect(cardOf(ended(T0 + 1_000), AN_ADMIN, late).spend?.price?.credits).toBe(0.15)
+    expect(cardOf(ended(late), AN_ADMIN, late + 1_000).spend).toMatchObject({ quote: 'old' })
+  })
+  it('a No, as the store writes it', async () => {
+    const row = await waiting({ params: { ref: REF } })
+    await port(T0 + 1_000).answer(AN_ADMIN, row.id, { choice: 'deny', ifRev: row.rev })
+    const after = (await rowOf(db, row.id))!
+    expect(after.state).toBe('denied')
+    expect(cardOf(after, AN_ADMIN, late).spend?.price?.credits).toBe(0.15)
+  })
+  it('one that failed keeps the price that was approved; one whose approval lapsed waits again, so its price can run out', async () => {
+    const row = await waiting({ params: { ref: REF } })
+    expect(cardOf({ ...row, state: 'failed', approved_at_ms: T0 + 1_000, final_at_ms: late }, AN_ADMIN, late).spend?.price?.credits).toBe(0.15)
+    expect(cardOf({ ...row, lapsed_reason: 'paused' }, AN_ADMIN, late).spend).toMatchObject({ quote: 'old' })
+  })
+})
+
 describe('it asks every time', () => {
   it('on a tool the hub still lists as Always allow, in a chat and in a person\'s routine', async () => {
     tools = [connection({ mode: 'write' })]
@@ -114,7 +150,7 @@ describe('it asks every time', () => {
   it('a call that carries a quote asks on a tool no review names; the same tool without one still runs', async () => {
     tools = [connection({ mode: 'write', spends: undefined })]
     const row = await waiting({ params: { ref: REF } })
-    expect(cardOf(row, AN_ADMIN, T0)).toMatchObject({ spend: { makes: 'other', quote: 'lost' } })
+    expect(cardOf(row, AN_ADMIN, T0)).toMatchObject({ spend: { makes: 'other', quote: 'lost', maybe: true } })
     expect(cardOf(row, AN_ADMIN, T0)).not.toHaveProperty('levelTool')
     expect(await request({ text: 'hello' })).toMatchObject({ outcome: 'approved', action: { approved_by: 'switch' } })
   })

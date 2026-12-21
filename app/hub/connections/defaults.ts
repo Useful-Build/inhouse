@@ -40,6 +40,14 @@ export function shownOf<R extends Pick<ConnectionRecord, 'tools'>>(r: R, hidden:
 export const spendsAsk = <R extends Pick<ConnectionRecord, 'tools'>>(r: R, manifest: McpManifest | null): R =>
   manifest?.spends === undefined ? r : { ...r, tools: r.tools.map(t => ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null ? { ...t, mode: 'ask' as const } : t)) }
 
+/**
+ * The record as every send, recheck and drift check judges it (call.ts, write-call.ts): the levels the lists show
+ * (`spendsAsk`), never the stored ones, so a tool shown as asking is also sent as one. Synchronous, for a last check with
+ * no await before its send.
+ */
+export const judgedAs = (r: ConnectionRecord | null, manifests: readonly McpManifest[]): ConnectionRecord | null =>
+  r === null ? null : spendsAsk(r, manifestOf(r, manifests))
+
 /** The record now, less the tools its manifest hides under the policies on now (`shownOf`), each tool that spends asking (`spendsAsk`); null with no record. */
 export async function shownNow(ctx: Pick<ObjectOpContext, 'read' | 'policies'>): Promise<ConnectionRecord | null> {
   const manifests = await loadManifests()

@@ -34,11 +34,11 @@ export function spendRows(card: Spending): SpendRow[] {
 export function spendCaption(card: Spending): string | null {
   if (!card.spend) return null
   const { price } = card.spend
-  if (price === undefined) return "This spends credits. Ask for the price first if you're not sure."
+  if (price === undefined) return `This ${card.spend.maybe ? 'may spend' : 'spends'} credits. Ask for the price first if you're not sure.`
   const amount = creditAmount(price.credits)
   return `Spends ${amount} ${card.tool.label} ${amount === '1' ? 'credit' : 'credits'} now. Every spend asks first.`
 }
 
 /** In the panel, over the call's own inputs: where the rows come from. */
 export const spendSource = (card: Spending): string | null =>
-  card.spend?.price !== undefined || card.spend?.quote === 'old' ? `These details are from ${card.tool.label}'s quote for this call. What goes out is below, as it is sent.` : null
+  card.spend?.price !== undefined || card.spend?.quote === 'old' ? `These details are from ${card.tool.label}'s quote for this call. What goes out is below, as it's sent.` : null

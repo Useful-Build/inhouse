@@ -284,7 +284,7 @@ describe('the same tool reconnected keeps its mark, and an old card still never 
     const id = await ask('mcp:notes')
     // Reconnected: the same id, so the mark still names it, and the member's Approve passes the product's checks.
     expect(await port(T0 + 1).answer(MEMBER, id, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
-    const record = { generation: 8, policyRev: 3, paused: false, tools: [{ name: 'notes_write', hubName: 'notes_notes_write', mode: 'write', defHash: HASH }] }
+    const record = { binding: { destinations: null }, generation: 8, policyRev: 3, paused: false, tools: [{ name: 'notes_write', hubName: 'notes_notes_write', mode: 'write', defHash: HASH }] }
     const reached: unknown[] = []
     const ctx = { accountId: 'mcp:notes', read: () => record, now: () => HOLD_OVER }
     const gateway: WriteGateway = {

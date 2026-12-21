@@ -3,7 +3,8 @@
 //  1. its hint says read-only and it starts, or is confirmed, as a read; or a confirm sets it to Always allow;
 //  2. a level set before the review named it still lets it run: the list says `write`, or the send goes out on the switch;
 //  3. a call that carries a quote goes out on the switch on a tool nobody named;
-//  4. a person's own approval of the call is refused too, or a tool that doesn't spend is held.
+//  4. one stored as a read shows as asking, and its approved send is then refused; or its old level is confirmed again;
+//  5. a person's own approval of the call is refused too, or a tool that doesn't spend is held.
 import type { Tool } from '@modelcontextprotocol/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
@@ -52,6 +53,15 @@ describe('its level', () => {
     expect(set(r, 'note', 'write').ok).toBe(true)
   })
 
+  it('a level stored before the review named it, a read or Always allow, can\'t be confirmed again', async () => {
+    const r = await stored()
+    for (const mode of ['read', 'write'] as const) {
+      const held = { ...r, tools: r.tools.map(t => (t.name === 'make_image' ? { ...t, mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null } : t)) }
+      expect(set(held, 'make_image', mode), mode).toEqual({ ok: false, code: 'invalid_args', detail: 'spends' })
+      expect(set(held, 'make_image', 'ask').ok, mode).toBe(true)
+    }
+  })
+
   it('one set to Always allow before the review named it asks again, and the list names what it makes and what prices it', async () => {
     const r = await stored()
     const before = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: t.name === 'price_image' ? 'read' as const : 'write' as const, confirmedHash: t.defHash, hidden: null })) }
@@ -73,12 +83,13 @@ describe('its send', () => {
     expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding(OPEN, { path: 'none' }) })).ok).toBe(true)
     expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID })).ok).toBe(true)
     const r = w.raw(ID) as ConnectionRecord
-    expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_write', defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, mode: 'write' }] })).ok).toBe(true)
+    const at = (name: string, mode: 'read' | 'write') => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })
+    expect((await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [at('notes_write', 'write'), at('notes_search', 'read')] })).ok).toBe(true)
     fx.log.clear()
   })
-  const send = (authority: 'switch' | 'approval', args: Record<string, unknown> = { folder: 'ops', text: 'ship it' }) => {
+  const send = (authority: 'switch' | 'approval', args: Record<string, unknown> = { folder: 'ops', text: 'ship it' }, tool = 'notes_write') => {
     const r = w.raw(ID) as ConnectionRecord
-    return mcpWriteVia(w.object(ID), { accountId: ID, tool: 'notes_write', args, expect: { generation: r.generation, defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, policyRev: r.policyRev, authority } })
+    return mcpWriteVia(w.object(ID), { accountId: ID, tool, args, expect: { generation: r.generation, defHash: r.tools.find(t => t.name === tool)!.defHash, policyRev: r.policyRev, authority } })
   }
   const calls = () => fx.log.for(new URL(OPEN).host, new URL(OPEN).pathname).filter(e => e.rpc === 'tools/call').length
 
@@ -90,6 +101,19 @@ describe('its send', () => {
     expect(calls(), 'nothing more left').toBe(1)
     expect(await send('approval')).toMatchObject({ ok: true })
     expect(calls()).toBe(2)
+  })
+
+  it('on a tool stored as a read: sent on a person\'s approval once the review names it, refused on the switch, and no longer read', async () => {
+    const read = () => w.object(ID).connectionOp(ID, 'readCall', { hubName: 'helpdesk_notes_search', args: { query: 'fern' } })
+    expect(await read()).toMatchObject({ ok: true })
+    review.on = [spending(OPEN, { notes_search: { makes: 'other' } })]
+    fx.log.clear()
+    expect(await read()).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(await send('switch', { query: 'fern' }, 'notes_search')).toMatchObject({ ok: false, sent: 'no' })
+    expect(calls()).toBe(0)
+    expect(await send('approval', { query: 'fern' }, 'notes_search')).toMatchObject({ ok: true })
+    expect(calls()).toBe(1)
+    expect((w.raw(ID) as ConnectionRecord).tools.find(t => t.name === 'notes_search')!.mode, 'the stored level is left as it was').toBe('read')
   })
 
   it('a call that carries a quote never goes out on the switch, on a tool no review names', async () => {

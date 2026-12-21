@@ -33,6 +33,9 @@ describe('a spend', () => {
     expect(said(card({ makes: 'image', quote: 'lost' }))).toEqual({ title: 'Generate 1 image in Higgsfield', rows: ['What: Not known. The call points to an earlier quote.', "Price: Higgsfield didn't give a price (!)"], caption })
     expect(said(card({ ...mug, quote: 'old' })).rows.at(-1)).toBe("Price: Higgsfield's quote is out of date (!)")
   })
+  it('on a tool no review names, only a call that looks like a quote: it may spend', () => {
+    expect(said(card({ makes: 'other', quote: 'lost', maybe: true })).caption).toBe("This may spend credits. Ask for the price first if you're not sure.")
+  })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })
     expect(pricedNow(c, NOW + 59_999)).toBe(c)

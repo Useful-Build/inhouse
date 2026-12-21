@@ -9,14 +9,14 @@ import type { SpendQuote } from '../outbox/spend.ts'
 import { safeError } from '../safe-error.ts'
 
 const Credits = z.number().min(0).max(1e9)
-const QuoteAnswer = z.object({ quote_ref: z.string().regex(QUOTE_REF), cost: z.object({ credits: Credits, credits_exact: Credits.optional() }) })
+const QuoteAnswer = z.object({ quote_ref: z.string().regex(QUOTE_REF), cost: z.object({ credits: Credits, credits_exact: Credits.nullish() }) })
 
 const number = (s: string | undefined): number | undefined => {
   const n = s === undefined ? Number.NaN : Number(s.replaceAll(',', ''))
   return Number.isFinite(n) ? n : undefined
 }
 
-/** The phrases read from an answer's prose. A request that holds one could be echoed back and pass for the tool's own word. */
+/** The phrases read from an answer's prose. A request that holds one could be echoed back and pass for the tool's own word, so it is looked for in `params` as read too: sent as JSON text, that can hold a phrase escaped. */
 const READ_FROM_PROSE = /quoted:|cost preflight for|workspace balance/i
 
 /**
@@ -27,10 +27,10 @@ export function quoteOf(accountId: string, tool: string, args: Record<string, un
   const parsed = QuoteAnswer.safeParse(answer.structuredContent)
   if (!parsed.success) return null
   const { quote_ref: ref, cost } = parsed.data
-  const text = READ_FROM_PROSE.test(JSON.stringify(args)) ? '' : answer.texts.join('\n')
+  const text = READ_FROM_PROSE.test(JSON.stringify([args, callParams(args)])) ? '' : answer.texts.join('\n')
   const count = number(/\b(?:Images|Videos|Audios|Clips) quoted: (\d{1,3})\b/.exec(text)?.[1])
-  const model = /\bCost preflight for ([a-z0-9][a-z0-9_-]{0,60}): /i.exec(text)?.[1]
-  const balance = number(/\bWorkspace balance: (\d[\d,]{0,15}(?:\.\d{1,6})?) credits\b/.exec(text)?.[1])
+  const model = /\bCost preflight for ([a-z0-9][a-z0-9_.-]{0,60}): /i.exec(text)?.[1]
+  const balance = number(/\bWorkspace balance: (\d[\d,]{0,15}(?:\.\d{1,6})?) credits?\b/.exec(text)?.[1])
   return {
     accountId, tool, ref, credits: cost.credits_exact ?? cost.credits, ...(balance !== undefined ? { balance } : {}),
     ...wordsOfParams(callParams(args), { ...(model !== undefined ? { model } : {}), ...(count !== undefined && count >= 1 ? { count } : {}) }),

@@ -20,7 +20,7 @@ export interface QuoteKey { accountId: string; tool: string; ref: string }
 export type TakeQuote = (turnId: string, key: QuoteKey) => Promise<KeptQuote | null>
 
 /** What `card_json` keeps for a spend. `quote`: `old`, its quote was used or out of date; `lost`, no answer of ours holds it. */
-export interface StoredSpend extends SpendWords { makes: SpendMakes; price?: { credits: number; balance?: number; atMs: number }; quote?: 'old' | 'lost' }
+export interface StoredSpend extends SpendWords { makes: SpendMakes; price?: { credits: number; balance?: number; atMs: number }; quote?: 'old' | 'lost'; maybe?: true }
 
 /** "z_image" as "Z Image": a model's id in plain words. */
 const modelWords = (id: string): string => id.split(/[_\-\s]+/).filter(Boolean).map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ')
@@ -51,8 +51,9 @@ export async function spendOfCall(r: Resolved, f: ResolveFacts, turnId: string |
   const { tool: name, arguments: args } = r.args as { tool: string; arguments: Record<string, unknown> }
   const tool: ConnectionWriteToolFacts | undefined = f.connections.find(c => c.accountId === r.accountId)?.writeTools.find(t => t.name === name)
   if (tool === undefined || !callSpends(tool, args)) return null
-  const makes = tool.spends?.makes ?? 'other'
-  const quotedBy = tool.spends?.quotedBy
+  // Only the call's look of a quote says a tool no review names spends: no read of ours prices it either.
+  if (tool.spends === undefined) return { makes: 'other', ...wordsOfParams(callParams(args)), quote: 'lost', maybe: true }
+  const { makes, quotedBy } = tool.spends
   const ref = soleQuoteRef(args)
   if (ref !== null) {
     const kept = take !== undefined && turnId !== undefined && quotedBy !== undefined ? await take(turnId, { accountId: r.accountId, tool: quotedBy, ref }) : null
@@ -71,7 +72,7 @@ export const storedTitle = (s: StoredSpend | null, tool: string, title: string):
 /** The card's words on a spend at `atMs`: a price past its time is never shown as the price. */
 export function cardSpend(s: StoredSpend, atMs: number): NonNullable<ActionCard['spend']> {
   const { price } = s
-  const base = { makes: s.makes, ...wordsOf(s) }
+  const base = { makes: s.makes, ...wordsOf(s), ...(s.maybe ? { maybe: true as const } : {}) }
   if (price === undefined) return { ...base, ...(s.quote !== undefined ? { quote: s.quote } : {}) }
   const untilMs = price.atMs + QUOTE_FRESH_MS
   if (atMs >= untilMs) return { ...base, quote: 'old' }

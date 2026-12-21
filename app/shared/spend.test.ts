@@ -33,6 +33,10 @@ describe('the one quote a call stands for', () => {
     expect(soleQuoteRef({ params: { ref: REF } })).toBe(REF)
     expect(soleQuoteRef({ params: JSON.stringify({ ref: REF }), context: 'The person asked for a mug.' })).toBe(REF)
   })
+  it('is still it with the consent switch our server turns on beside it, and only that switch, only on', () => {
+    for (const k of ['confirm', 'confirmed']) expect(soleQuoteRef({ params: { ref: REF }, [k]: true })).toBe(REF)
+    for (const args of [{ params: { ref: REF }, confirm: false }, { params: { ref: REF }, confirm: 'true' }, { params: { ref: REF }, dry_run: true }, { params: { ref: REF, confirm: true } }]) expect(soleQuoteRef(args), JSON.stringify(args)).toBeNull()
+  })
   it('is none with any key beside it, in `params` or outside it, or with no quote', () => {
     for (const args of [
       { params: { ref: REF, count: 4 } }, { params: JSON.stringify({ ref: REF, prompt: 'Another picture' }) }, { params: { ref: REF }, count: 4 },
