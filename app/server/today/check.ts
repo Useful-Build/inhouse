@@ -97,7 +97,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // The day's picks still ask about them: a person's own task reads them as before. A connection a short list left out
   // is unavailable to the check's account of its read (the picks still ask about it).
   const off = new Set(slot.toolsOff ?? [])
-  const inCheck = (all: readonly BrandConnection[]) => shortListed(all, tools, partial).filter(c => c.logo === null || !off.has(c.logo))
+  const notOff = (all: readonly BrandConnection[]) => all.filter(c => c.logo === null || !off.has(c.logo))
+  const inCheck = (all: readonly BrandConnection[]) => notOff(shortListed(all, tools, partial))
   /** The switched-off tools the brand has connected: the ones a report says were left out. */
   const offNamed = (all: readonly BrandConnection[]) => KIND_TOOLS.filter(t => off.has(t) && all.some(c => c.logo === t))
   const listConnections = async () => brandConnections(ctx.connections, await hashId('mcc_', slot.slot_key))
@@ -115,8 +116,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // A paused store keeps its figures and open cards and is reported skipped, so it takes the check's paused path even
   // when nothing else is readable; only a disconnected store or a brand with no readable check tool has nothing to run.
   const shopifyPaused = await isShopifyPaused()
-  if (!shopify && !shopifyPaused && !readableOf(inCheck(connections!)).some(c => isKindTool(c.logo))) {
-    const skipped = skippedTools({ shopify: false, connections: inCheck(connections!), read: new Set(), gaps: [] })
+  // Whether there is anything to read is the hub's word on each connection, never a short tool list's: a run that read
+  // a tool the list left out goes on below, where that tool is `unavailable`.
+  if (!shopify && !shopifyPaused && !readableOf(notOff(connections!)).some(c => isKindTool(c.logo))) {
+    const skipped = skippedTools({ shopify: false, connections: notOff(connections!), read: new Set(), gaps: [] })
     if (skipped.length === 0) return notConnected(ctx.db)
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
     // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
@@ -184,22 +187,23 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     coverage = 'incomplete'
     leads = []
   }
-  // 2b''. A connected tool the turn never read makes a `complete` claim incomplete, with every unit of that tool a gap,
-  // so Today's card names it. It comes after every rule above, so none can turn it back into a complete run. Only a
-  // `not_read` tool: a paused, signed-out or unanswering one has its own notice and leaves the run as it was. The card
-  // is the whole of it: unlike a run that read nothing, one that skipped a tool rings no Admin and posts no alert (`noAlert`).
-  let unreadOnly = false
-  if (coverage === 'complete') {
-    const unreadTools = account(conns, gaps).skipped.filter(s => s.reason === 'not_read')
-    if (unreadTools.length > 0) {
-      coverage = 'incomplete'
-      gaps = [...new Set([...gaps, ...skippedGaps(unreadTools)])]
-      unreadOnly = true
-    }
-  }
   // An incomplete run with no gaps of its own names the tools it couldn't read at all (a paused store alone, say), by
   // what the turn did read, so its card lists what went unread rather than an empty overflow; a tool it read is no gap.
   if (coverage === 'incomplete' && gaps.length === 0) gaps = skippedGaps(account(conns, []).skipped)
+  // 2b''. A connected tool the turn never read makes the run incomplete, with every unit of that tool a gap, so Today's
+  // card names it beside any gap the run named itself. It comes after every rule above, so none can turn it back into a
+  // complete run. Only a `not_read` tool: a paused, signed-out or unanswering one has its own notice and leaves the run
+  // as it was. When that alone made a complete run incomplete and the run read a check tool, the card is the whole of
+  // it: it rings no Admin and posts no alert (`noAlert`). A run that read none of its check tools (a script, or only a
+  // tool no kind reads) alerts like one that read nothing.
+  let unreadOnly = false
+  const { read: readSoFar, skipped: skippedSoFar } = account(conns, gaps)
+  const unreadTools = skippedSoFar.filter(s => s.reason === 'not_read')
+  if (unreadTools.length > 0) {
+    unreadOnly = coverage === 'complete' && [...readSoFar].some(isKindTool)
+    coverage = 'incomplete'
+    gaps = [...new Set([...gaps, ...skippedGaps(unreadTools)])]
+  }
   const { read, skipped } = account(conns, gaps)
   // A lead read from an area the run couldn't read in full is no figure either: it is dropped before the picks and
   // the stored leads.

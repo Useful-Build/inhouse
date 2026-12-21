@@ -532,6 +532,34 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect([await rung(), posts]).toEqual([[], []])
   })
 
+  it("with no store, a list still short of Klaviyo's connection never makes the run one with nothing to read", async () => {
+    // An earlier run of the day read Klaviyo in full and found a card there.
+    const first = await addSlot(at('2026-06-01T11:00:00Z'), ['email_get_flows'])
+    await end(first, result([item('flow-stopped', 'Marketing')]), hubWith([FLOWS]), listing([KLAVIYO]))
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['email_get_flows'])
+    await end(s, result([]), hubAnswering({ value: [], partial: true }), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: null, skipped_tools_json: '[{"tool":"klaviyo","reason":"unavailable"}]' })
+    // Its earlier card and the day's picks stay, and no one is told of a failure.
+    expect((await read()).items.map(p => p.title)).toEqual(['Title of flow-stopped'])
+    expect(await count('today_picks')).toBeGreaterThan(0)
+    expect([await rung(), posts]).toEqual([[], []])
+  })
+
+  it('a run whose only app call was a script read none of its tools: incomplete, and it still rings every Admin and posts', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['code_run'])
+    await end(s, result([LATE]), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', skipped_tools_json: '[{"tool":"shopify","reason":"not_read"},{"tool":"klaviyo","reason":"not_read"}]' })
+    expect(await rung()).toEqual(['admins'])
+    expect(posts).toHaveLength(1)
+  })
+
+  it('a run already incomplete for a gap of its own also names the tool it never read, and alerts as before', async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await end(s, result([LATE], { coverage: 'incomplete', gaps: ['returns'] }), hubWith([ORDERS, FLOWS]), listing([KLAVIYO]))
+    expect(await slotRow(s.key)).toMatchObject({ failure: 'incomplete', result_text: "found 1 thing; couldn't read returns, Klaviyo flows, Klaviyo campaigns; checked Shopify, Klaviyo" })
+    expect(await rung()).toEqual(['admins'])
+  })
+
   it('a short list read again in full counts the tool as read', async () => {
     const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'email_get_flows'])
     const hub = hubAnswering({ value: [ORDERS], partial: true }, { value: [ORDERS, FLOWS] })

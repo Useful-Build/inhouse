@@ -337,11 +337,14 @@ Today: more tools than the store (product contract)
             whose login ended (`login_expired`), paused or `unavailable`, or one readable but never called or with
             every unit a gap (`not_read`); they are stored on the slot and served as `skippedTools`, mark their kinds
             `notRead` on the receipt, and keep their earlier cards on a complete run too, while a tool it read clears
-            the cards it didn't find again. A `complete` result that left a connected tool `not_read` is incomplete,
-            with every unit of that tool a gap, so Today's card names it ("couldn't read everything: Klaviyo flows,
-            Klaviyo campaigns"); that holds for the store too (its own cards still keep their backstop). Such a run
-            writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
-            (`noAlert` on the handler's output); a run that read nothing at all still does. A paused, signed-out or
+            the cards it didn't find again. A result that left a connected tool `not_read` is incomplete, with every
+            unit of that tool a gap beside any gap it named itself, so Today's card names it ("couldn't read
+            everything: Klaviyo flows, Klaviyo campaigns"); that holds for the store too (its own cards still keep
+            their backstop). When that alone made a complete run incomplete and the run read at least one check tool,
+            it writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
+            (`noAlert` on the handler's output); a run that read nothing, or none of its check tools (only a script,
+            say), still does. With no store, whether there is anything to read goes by the hub's word on each
+            connection, never a short tool list. A paused, signed-out or
             unanswering tool leaves a complete run complete. A tool list the hub marks short (`partial`: a connection
             it couldn't read in time) is read once more by the end and by `progress`; still short, a readable
             connection with no tool on it is `unavailable` for that run, never `not_read`, and the end goes through
