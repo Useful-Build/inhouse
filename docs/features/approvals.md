@@ -388,7 +388,7 @@ demo's Larkdesk ticket chat)
             `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
-            the joiner note, an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
+            the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
             and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the
             egress, the outbox and the hub), server/egress/arg-guard.property.test.ts (a joiner or style selector inside
