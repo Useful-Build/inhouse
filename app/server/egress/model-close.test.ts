@@ -268,10 +268,39 @@ describe('the gate and the tally against server-side compaction and unknown beta
 
 describe('account state stays out of the member\'s view (failure 7)', () => {
   it('an invalid_request_error about credit or billing gets the fixed message', async () => {
-    for (const message of ['Your credit balance is too low to access the Anthropic API.', 'This organization has been disabled.', 'Invalid API key for workspace w1']) {
+    const refused = 'The model refused the request.'
+    const notNow = "The model service isn't taking requests right now. Try again later."
+    const cases = [
+      ['Your credit balance is too low to access the Anthropic API.', notNow], ['You have reached your specified API usage limits.', notNow],
+      ['This organization has been disabled.', refused], ['Invalid API key for workspace w1', refused],
+      // A request's own field that shares an account word is still the request's fault, never called an outage.
+      ['tools.4.custom.input_schema.properties.account: invalid', refused],
+    ] as const
+    for (const [message, shown] of cases) {
       const h = await harness()
       h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message } }, { status: 400 })
-      expect(await (await call(h)).json(), message).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'The model refused the request.' } })
+      expect(await (await call(h)).json(), message).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: shown } })
+    }
+  })
+  it("every other way the API says our account can't be served reads the same, is logged as the account's and bills nothing; a rate limit keeps its own words", async () => {
+    const notNow = "The model service isn't taking requests right now. Try again later."
+    const cases = [
+      // 402 is billing whatever its words; a 429 is the spend cap by its code, or by its words where the code is missing.
+      { status: 402, type: 'billing_error', message: 'Card ending 4242 was declined.', shown: notNow, account: true },
+      { status: 429, type: 'rate_limit_error', message: 'no', details: { error_code: 'enforced_spend_limit_reached' }, shown: notNow, account: true },
+      { status: 429, type: 'rate_limit_error', message: 'You have reached your API usage limits: ...', shown: notNow, account: true },
+      { status: 429, type: 'rate_limit_error', message: 'This request would exceed the rate limit of 50 requests per minute.', details: null, shown: 'The model service is rate limiting; try again shortly.', account: false },
+      { status: 401, type: 'authentication_error', message: 'invalid x-api-key', shown: notNow, account: false },
+    ]
+    for (const { status, type, message, details, shown, account } of cases) {
+      const h = await harness()
+      h.answer = async () => Response.json({ type: 'error', error: { type, message, ...(details === undefined ? {} : { details }) } }, { status })
+      const res = await call(h)
+      expect([res.status, await res.json()], message).toEqual([status, { type: 'error', error: { type, message: shown } }])
+      await settle(h)
+      expect(releases(h), message).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
+      expect(h.logs, message).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status, account })
+      expect(JSON.stringify(h.logs), message).not.toContain(message)
     }
   })
 })

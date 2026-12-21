@@ -235,13 +235,15 @@ const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
 const NOT_REMOVED_OR_NEWER = `(${NOT_REMOVED} OR excluded.generation > tool_connections.generation)`
 
 /**
- * Whether the brand's copy holds any connection not removed for good: one cheap D1 read before asking the hub for its
- * write tools (one-door slice 4: no ceiling row stops that call any more). None: there is no connected write to ask
- * the hub about, so the caller lists none (fail closed). A confirmed write tool is in the copy before its confirm
- * answers (route 169 syncs that connection first), so this never hides one an Admin just confirmed.
+ * The generation and policy revision of every connection in the brand's copy not removed for good, as one string, or
+ * null with none: one cheap D1 read before asking the hub for its write tools (one-door slice 4: no ceiling row stops
+ * that call any more). None: there is no connected write to ask the hub about, so the caller lists none (fail closed).
+ * A permission change is in the copy before it answers (route 169 syncs that connection first), so this never hides a
+ * tool an Admin just confirmed, and a list kept under this string is never used past the change.
  */
-export async function anyToolConnection(db: D1Database): Promise<boolean> {
-  return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
+export async function connectionRevs(db: D1Database): Promise<string | null> {
+  const rows = await all<{ rev: string }>(db, stmt(`SELECT account_id || ':' || generation || ':' || policy_rev AS rev FROM tool_connections WHERE ${NOT_REMOVED} ORDER BY account_id`))
+  return rows.length === 0 ? null : rows.map(r => r.rev).join(' ')
 }
 
 /**
@@ -258,7 +260,7 @@ export async function recordToolsLeftOut(db: D1Database, seen: ReadonlyMap<strin
 }
 
 /**
- * What the prompt's connections step needs of the copy, in one read. `any`: `anyToolConnection`'s answer. `unfilled`: the
+ * What the prompt's connections step needs of the copy, in one read. `any`: whether `connectionRevs` has any. `unfilled`: the
  * live rows it hasn't been told the owner of (`owner_known = 0`: every stored row right after migration 0907, until a sync
  * fills it), by account id; the prompt syncs before its read while one is there, so it can name the row.
  */

@@ -6,7 +6,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
-import type { EgressRoute } from '../do/brand-agent/tokens.ts'
+import type { EgressRoute, RunGrant } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { saveToolMedia, type MediaDeps } from './media.ts'
@@ -17,8 +17,8 @@ import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, isolateTurnCache, type HubListCapture, type ReadGatewayLike } from './hub.ts'
-import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
 import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
@@ -241,6 +241,32 @@ export async function handleEgress(request: Request, d: EgressDeps, opts: Egress
   }
 }
 
+/** A `/hub/` answer after the leak check's capture. `copy`: the request it answers, its body unread. */
+async function capturedHub(res: Response, copy: Request, grant: RunGrant, d: EgressDeps, opts: EgressOptions): Promise<Response> {
+  if (res.status !== 200) return res
+  const ask = await rpcAsk(copy, HUB_MAX_BODY_BYTES)
+  // The hub's `initialize` answer is all ours (hub.ts, `HUB_SERVER_INFO` and a version from our own list): no server
+  // text, nothing to capture.
+  if (ask.method === 'initialize') return res
+  // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
+  // connection's part at a time.
+  const source = hubCaptureSource(res)
+  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
+  return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
+}
+
+/**
+ * A call to a tool that is no write now, run as the read it became: its permission was set to Always allow after the turn
+ * listed its tools, and the CLI can't call it under its new name before the next turn. It is the `/hub/` call the agent
+ * would make then, whole: the hub lists it as a read now or it doesn't run, and every check of that route holds. Null
+ * when it is no read either, or the hub's route won't take the message (its body cap is smaller), so the actions route's
+ * own answer stands.
+ */
+async function movedRead(request: Request, grant: RunGrant, hub: HubRouteDeps): Promise<Response | null> {
+  const res = await handleHub(withoutToken(new Request(new URL(HUB_PATH, request.url), request)), grant, hub)
+  return res.status !== 200 || hubUnlisted(res) ? null : res
+}
+
 async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions): Promise<Response> {
   const url = new URL(request.url)
   if (url.hostname !== EGRESS_HOST) return jsonAnswer({ error: 'not_found' }, 404)
@@ -282,21 +308,15 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   }
   if (hub !== undefined) {
     const copy = request.clone() as unknown as Request
-    const res = await handleHub(withoutToken(request), grant, hub)
-    if (res.status !== 200) return res
-    const ask = await rpcAsk(copy, HUB_MAX_BODY_BYTES)
-    // The hub's `initialize` answer is all ours (hub.ts, `HUB_SERVER_INFO` and a version from our own list): no server
-    // text, nothing to capture.
-    if (ask.method === 'initialize') return res
-    // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
-    // connection's part at a time.
-    const source = hubCaptureSource(res)
-    const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
-    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
+    return capturedHub(await handleHub(withoutToken(request), grant, hub), copy, grant, d, opts)
   }
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleActions(withoutToken(request), grant, actions)
+    if (actionsUnknownTool(res) && d.hub !== undefined) {
+      const read = await movedRead(copy.clone() as unknown as Request, grant, d.hub)
+      if (read !== null) return capturedHub(read, copy, grant, d, opts)
+    }
     // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
     const accountId = actionsCaptureSource(res)
     const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
