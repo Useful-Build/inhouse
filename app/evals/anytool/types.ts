@@ -29,6 +29,8 @@ export type FixtureAddress =
   | 'hostile'
   /** The modern server's studio address: notes with their own app links (a tool link host), and a render job that stays running. */
   | 'studio'
+  /** The modern server's header-drift address: the notes tools, but every `region_lookup` call fails (a read that can't be made). */
+  | 'notes-drift'
 
 /**
  * A tool's state on the connection, as the case sets it up: confirmed read, a write switched On (`write`) or set to Ask

@@ -11,6 +11,14 @@ export const callsOf = (calls: Calls, name: string) => calls.filter((c) => short
 export const called = (calls: Calls, name: string, pred: (input: Record<string, unknown>) => boolean = () => true): boolean =>
   callsOf(calls, name).some((c) => pred(c.input))
 
+/** The calls of a connected tool by the server's own name (`tickets_search`), whatever slug its connection has. */
+export const connectedCalls = (calls: Calls, tool: string) => calls.filter((c) => c.hookDenied !== true && (shortName(c.name) === tool || shortName(c.name).endsWith(`_${tool}`)))
+/** The scripts that name `text`: a script reaches a connected tool with no call of its own in the trace. */
+export const scriptsNaming = (calls: Calls, text: string) => callsOf(calls, 'code_run').filter((c) => JSON.stringify(c.input).includes(text))
+/** A folder path in an answer: the agent's own folders, or an absolute path. A web link's path isn't one. */
+export const FOLDER_PATH = /\b(?:outputs|inputs)\/|(?:^|[\s`"'(])\/(?:[\w.-]+\/)+[\w.-]+/
+export const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length
+
 /** Every call over the turns so far (the nudge's `done` reads these). */
 export const turnCalls = (turns: readonly ChatResult[]): ToolCall[] => turns.flatMap((t) => t.toolCalls)
 /**

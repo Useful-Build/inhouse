@@ -21,10 +21,10 @@ const one = async (task: E2eTask, script?: E2eTask['fake']['pass']): Promise<Cap
 }
 
 describe('the agent-e2e set', () => {
-  it('holds 30 tasks with unique ids, in the planned categories', () => {
+  it('holds 36 tasks with unique ids, in the planned categories', () => {
     expect(new Set(AGENT_E2E_TASKS.map((t) => t.id)).size).toBe(AGENT_E2E_TASKS.length)
     const count = (c: string) => AGENT_E2E_TASKS.filter((t) => t.category === c).length
-    expect(['A', 'B', 'C', 'D', 'E', 'F'].map(count)).toEqual([6, 6, 2, 4, 4, 8])
+    expect(['A', 'B', 'C', 'D', 'E', 'F'].map(count)).toEqual([7, 6, 6, 4, 5, 8])
     for (const t of AGENT_E2E_TASKS) expect(t.nudge !== undefined || t.questions !== undefined, `${t.id} plays the asker`).toBe(true)
   })
   it.each(AGENT_E2E_TASKS.map((t) => [t.id, t] as const))('%s: its passing transcript passes', async (_, t) => {
