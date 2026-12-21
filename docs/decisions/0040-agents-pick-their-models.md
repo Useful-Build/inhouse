@@ -23,7 +23,7 @@ a check before they're posted.
    Neon; another model, never Carbon or Fable, may stand in for the second seat when one is unavailable. A Lane 2 reviewer is a different model from the builder, so Sonnet may review Opus's
    work alone (0029 judged an older Sonnet too weak for that). Lane 3 and 4 get two different models,
    neither the builder's, from different providers when one is available; a model never reviews
-   its own work, not even in a fresh run. No lane requires an Opus seat any more. Effort follows how hard the review is: medium for most, high for a tough one.
+   its own work, not even in a fresh run. If several models built it, each part needs a reviewer whose model didn't write it. No lane requires an Opus seat any more. Effort follows how hard the review is: medium for most, high for a tough one.
 3. The lanes, the number of reviews, the Gate ledger, the 3-round cap and Wasim's Lane 4 approval don't change, with two
    exceptions that add a review: a Sonnet-built Lane 3 PR always gets two reviewers (with only Claude models available it
    had one), and so does a fleet without a milestone.
