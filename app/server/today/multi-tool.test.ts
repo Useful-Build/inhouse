@@ -5,7 +5,8 @@
 //  3. a skipped tool's reason comes from the model (or is missing) instead of the hub's word and the turn's calls;
 //  4. a complete run that couldn't read a tool clears that tool's earlier card, or keeps a card a tool it read resolved;
 //  5. a stopped run's step and what it read before are lost, or a card can't open the run that found it;
-//  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure);
+//  6. the sales change's percent is the model's, not the stored figures' (so it disagrees with the Sales figure), or the
+//     day's first check never gets one because it ends before the day's figures are read;
 //  7. the running check lists only the store's sources while other tools are connected;
 //  8. a run that finds more kinds than Today shows ends as a failure (the routine-failed line, bell and alert, an amber
 //     line on Today), drops a red card for an amber one, or clears the earlier card of a kind it cut though it holds.
@@ -21,6 +22,8 @@ import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { todayStore } from './store.ts'
+import { addDays } from './figures.ts'
+import { todayFigures } from './figures-task.ts'
 
 const db = env.DB
 const ROUTINE = 'routine-morning-check'
@@ -407,6 +410,70 @@ describe('the sales change from the stored figures (failure 6)', () => {
     await deliver(s, result([], { coverage: 'incomplete', gaps: [] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([{ ...STRIPE, paused: true }]))
     expect(JSON.parse((await slotRow(s.key))!.skipped_tools_json as string)).toEqual([{ tool: 'stripe', reason: 'paused' }])
     expect((await storedLeads()).map((l: { kind: string }) => l.kind)).toEqual(['sales-change'])
+  })
+
+  describe("the day's first check, before the day's figures are read", () => {
+    /** The store's figures as the hub's figure tools answer them: $20 a day in the last 7 days, $10 a day the 7 before. */
+    const figuresHub = {
+      listTools: async () => ({ ok: true as const, value: [] }),
+      callTool: async (_scope: unknown, name: string, args: Record<string, unknown>) => {
+        if (name === 'figures_waiting_page') return { ok: true, value: { data: { count: 0, oldest: null, nextCursor: null } } }
+        const days: { date: string; minor: number; n: number }[] = []
+        for (let d = args.from as string; d < (args.to as string); d = addDays(d, 1)) days.push({ date: d, minor: d >= addDays(DAY, -7) ? 2000 : 1000, n: 1 })
+        const page = { currency: 'USD', mixedCurrency: false, nextCursor: null }
+        if (name === 'figures_sales_page') return { ok: true, value: { data: { ...page, days: days.map(d => ({ date: d.date, minor: d.minor, orders: d.n })) } } }
+        return { ok: true, value: { data: { ...page, days: [], ordersOverRefundCap: 0, overCapFrom: null, undatedRefunds: 0 } } }
+      },
+    }
+    /** The figures task the check's end scheduled, run as the scheduler would run it. */
+    const runFigures = async () => {
+      const t = figuresTasks().at(-1)!
+      await todayFigures({ id: t.id, kind: t.kind, gen: 1, dueAtMs: t.dueAtMs, payload: t.payload, attempts: 0 }, { nowMs: at('2026-06-01T12:04:00Z'), env: { DB: db, HUB: figuresHub } as unknown as Env, scheduler })
+    }
+    const pickIds = async () => (await read()).picks?.sets.flat().map(c => c.id) ?? []
+
+    it('gets the sales change in its leads and its picks once the figures task stores the summary', async () => {
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect([await storedLeads(), await pickIds()]).toEqual([[], expect.not.arrayContaining(['lead:sales-change'])])
+      const rows = () => db.prepare('SELECT slot_key, run_id, leads_json, picks_json FROM today_picks ORDER BY slot_key').all<Record<string, string>>().then(r => r.results)
+      const checkRow = await rows()
+      await runFigures()
+      // The check's own row stays as it was (backups copy a row once); the deal with the sales change is a row beside it.
+      const after = await rows()
+      expect(after[0]).toEqual(checkRow[0])
+      expect(after.map(r => [r.slot_key, r.run_id])).toEqual([[s.key, s.runId], [`${s.key}#sales`, s.runId]])
+      expect(JSON.parse(after[1]!.leads_json!)).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$140 in the last 7 days, up from $70 the 7 days before', value: '100.0%' }])
+      expect(await pickIds()).toContain('lead:sales-change')
+      // The figures task again (a retry, a later run of it) deals nothing new.
+      await runFigures()
+      expect(await rows()).toEqual(after)
+    })
+
+    it("an older check that ends after it, overtaken, leaves its figures task and its re-deal in place", async () => {
+      const morning = await addSlot(at('2026-06-01T10:00:00Z'), ['orders_search'])
+      await db.prepare("UPDATE routine_slots SET kind = 'scheduled', local_time = '06:00' WHERE slot_key = ?").bind(morning.key).run()
+      const later = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(later, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      await deliver(morning, result([LATE]), at('2026-06-01T12:03:30Z'), hubWith([ORDERS]), listing([]))
+      expect(figuresTasks().at(-1)!.payload).toMatchObject({ slotKey: later.key, repick: { runId: later.runId } })
+      await runFigures()
+      expect(await pickIds()).toContain('lead:sales-change')
+    })
+
+    it("gets none when it couldn't read orders, and a later check's own picks aren't dealt again", async () => {
+      const gapped = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+      await deliver(gapped, result([], { coverage: 'incomplete', gaps: ['orders'] }), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(figuresTasks().at(-1)!.payload).toEqual({ slotKey: gapped.key })
+      await runFigures()
+      expect(await storedLeads()).toEqual([])
+      // A later check of the day, with the day's summary there: it gives its own sales change, and no re-deal is asked.
+      await db.prepare('DELETE FROM today_picks').run()
+      const later = await addSlot(at('2026-06-01T13:00:00Z'), ['orders_search'])
+      await deliver(later, result([]), at('2026-06-01T13:03:00Z'), hubWith([ORDERS]), listing([]))
+      expect(figuresTasks().at(-1)!.payload).toEqual({ slotKey: later.key })
+      expect((await storedLeads()).map((l: { value: string }) => l.value)).toEqual(['100.0%'])
+    })
   })
 })
 

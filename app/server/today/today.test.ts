@@ -683,7 +683,8 @@ describe('Today build 2, PR 3: the figures after the check, and the summary on r
       const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') + i, kind: 'manual' })
       const endMs = at('2026-06-01T10:03:00Z') + i
       await deliver(s, structured, endMs, e)
-      expect(figuresTasks().at(-1)).toEqual({ id: 'today-figures', kind: 'today-figures', dueAtMs: endMs, payload: { slotKey: s.key } })
+      // A run that stored picks asks for them dealt again once the day's figures are in; the failed turn (i = 1) stored none.
+      expect(figuresTasks().at(-1)).toEqual({ id: 'today-figures', kind: 'today-figures', dueAtMs: endMs, payload: { slotKey: s.key, ...(i === 1 ? {} : { repick: expect.objectContaining({ localDate: DAY, runId: s.runId, leads: [] }) }) } })
     }
     expect(figuresTasks()).toHaveLength(ends.length)
     const off = await addSlot({ claimed: at('2026-06-01T11:00:00Z'), kind: 'manual' })

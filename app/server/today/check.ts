@@ -9,7 +9,7 @@
 //
 // What the run read, couldn't read and why comes from the hub's lists and the turn's own allowed calls, never from the
 // model's claims: a tool connected but never called, or one whose login ended, is skipped, and its earlier cards stay.
-import { KIND_KEYS, LEADS_MAX, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
+import { KIND_KEYS, PROBLEM_KINDS, morningCheckWireSchema } from '../../shared/contract/today.ts'
 import type { MorningCheckLead, TodayItem } from '../../shared/contract/today.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
 import { LEADS } from '../../shared/picks.ts'
@@ -22,7 +22,8 @@ import type { Normalised } from './normalise.ts'
 import { KIND_TOOLS, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
-import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead } from './result.ts'
+import type { FiguresRepick } from './figures-task.ts'
+import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
@@ -217,7 +218,8 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const unread = [...gaps, ...skippedGaps(skipped)]
   // The sales change stands only beside a run that read what that lead reads, as every lead does.
   const unreadUnits = new Set(unread.map(unitOf))
-  leads = await withSalesChange(ctx.db, slot, kept.leads, shopify && !LEADS['sales-change'].reads.some(u => unreadUnits.has(u)))
+  const salesAllowed = shopify && !LEADS['sales-change'].reads.some(u => unreadUnits.has(u))
+  leads = await withSalesChange(ctx.db, slot, kept.leads, salesAllowed)
   // 2c. The items, with their ids for the date.
   const foundAt = { iso: new Date(ctx.nowMs).toISOString(), ms: ctx.nowMs }
   const items: TodayItem[] = await Promise.all(kept.items.map(async i => {
@@ -238,11 +240,17 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const skipAreas = [...new Set([...items.map(i => i.area), ...(coverage === 'incomplete' ? kindsReadFrom(gaps).map(k => PROBLEM_KINDS[k].area) : [])])]
   // The readable tools: the built-in ones the tool list names (Shopify), and those connected by address, by vendor;
   // and the connections no starter table names, each with its saved name.
+  let figuresRepick: FiguresRepick | undefined
   if (!overtaken) {
     const readable = readableOf(everyConnection)
     const custom = await customTools(ctx.db, readable)
-    const picks = dayPicks({ leads, skipAreas, readable: [...tools.map(t => t.connector), ...starterToolsOf(readable)], custom, fromRun: slot.slot_key })
+    const picksInput = { leads, skipAreas, readable: [...tools.map(t => t.connector), ...starterToolsOf(readable)], custom }
+    const picks = dayPicks({ ...picksInput, fromRun: slot.slot_key })
     if (picks !== null) statements.push(picksInsert(ctx.db, slot, ctx.runId, leads, picks, ctx.nowMs))
+    // The day's first check (a weekend's only one) runs before its figures are read, so it has no sales change to
+    // give: the figures task that follows deals its picks again, with this run's own inputs, once the day's summary
+    // says there is one.
+    if (picks !== null && salesAllowed && !leads.some(l => l.kind === 'sales-change')) figuresRepick = { localDate: slot.local_date, runId: ctx.runId, ...picksInput }
   }
   // 5. A bell notice for the team only when the run adds an id not yet stored for the date (dedupe rule 7): the day's
   // first find says what it found, a later check names only its new ones. An overtaken run rings nothing. A hashed id:
@@ -254,8 +262,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
       fields: { items: fresh }, icon: 'alert', link: { to: 'page', page: 'today' }, atMs: ctx.nowMs, waiting: true,
     }))
   }
-  // An overtaken run records no account of its read on its slot: Today never shows it.
-  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures ? { noFigures: true as const } : {}) }
+  // An overtaken run records no account of its read on its slot: Today never shows it. Nor does it read the figures: the
+  // newer check's own figures task does, and one scheduled now would take its place (one task id) and drop its re-pick.
+  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures || overtaken ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
@@ -275,11 +284,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
  * `allowed` false (no store, or a run that couldn't read what the lead reads): none.
  */
 async function withSalesChange(db: D1Database, slot: EndSlot, leads: readonly MorningCheckLead[], allowed: boolean): Promise<MorningCheckLead[]> {
-  const sales = allowed ? await salesChangeLead(db, slot.local_date) : null
-  const at = leads.findIndex(l => l.kind === 'sales-change')
-  const rest = leads.filter(l => l.kind !== 'sales-change')
-  if (sales === null) return rest
-  return (at < 0 ? [...rest, sales] : [...rest.slice(0, at), sales, ...rest.slice(at)]).slice(0, LEADS_MAX)
+  return withSalesLead(leads, allowed ? await salesChangeLead(db, slot.local_date) : null)
 }
 
 /** The tools an Admin switched off for the check now (`t:check_off`, the routine sheet's "Reads" list): none when unset or reset. */

@@ -12,7 +12,8 @@
 // hub with no Shopify (`not_configured`) or paused (`paused`) ends the task with nothing written. A throw (a broken
 // answer or payload, our own call refused as `invalid_args` or `unknown_tool`, D1) retries the task with the
 // scheduler's backoff, payload kept.
-// Every write is an idempotent upsert keyed by date, so a retried or doubled run writes nothing twice.
+// Every write is an idempotent upsert keyed by date, so a retried or doubled run writes nothing twice. Once the summary
+// is stored, a check that had no summary to give its sales change from has its picks dealt again with it (`repick`).
 import { z } from 'zod'
 import type { CallerScope, HubResult, ReadGateway } from '../../hub/index/contract.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -22,7 +23,11 @@ import { hashId } from '../routines/keys.ts'
 import { intlZone } from '../routines/slots.ts'
 import { addPage, newScan, scanDays, summarise, unreadDays, windowDays } from './figures.ts'
 import type { DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
-import { brandCurrency, brandZone } from './result.ts'
+import { brandCurrency, brandZone, salesChangeLead, withSalesLead } from './result.ts'
+import { LEADS_MAX, MorningCheckLeadSchema } from '../../shared/contract/today.ts'
+import { AREAS } from '../../shared/contract/today-kinds.ts'
+import { dayPicks } from '../../shared/day-picks.ts'
+import { salesDealInsert } from './picks.ts'
 
 export const FIGURES_TASK = 'today-figures'
 /** Pages one run may read across the three scans: 40 sales pages are 10,000 orders. */
@@ -39,9 +44,20 @@ export type FiguresContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>
 type Progress<S, R> = { s: 'todo' } | { s: 'reading'; scan: S } | { s: 'read'; result: R } | { s: 'unread'; why: string }
 interface WaitScan { after: string | null; count: number; oldestMs: number | null }
 
-/** The task's payload: `routine-end` sends `{ slotKey }`; a re-arm carries the whole state. */
+/**
+ * What a check dealt its picks from, sent when the sales change could stand beside it but had no figures yet: the
+ * slot's date, its run, and `dayPicks`' inputs as the check gave them.
+ */
+const RepickSchema = z.object({
+  localDate: z.string(), runId: z.string().min(1), leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX), skipAreas: z.array(z.enum(AREAS)), readable: z.array(z.string()),
+  custom: z.array(z.object({ tool: z.string(), name: z.string(), about: z.string() })),
+})
+export type FiguresRepick = z.infer<typeof RepickSchema>
+
+/** The task's payload: `routine-end` sends `{ slotKey, repick? }`; a re-arm carries the whole state. */
 export interface FiguresState {
   slotKey: string
+  repick?: FiguresRepick
   run: number
   /** D and the zone at the check's first run, kept across its re-arms so they read one window. */
   today: string
@@ -68,11 +84,11 @@ const zScan = z.object({
   currencies: z.array(z.string()), mixed: z.boolean(), overCapFromMs: z.number().int().nullable(), undated: z.number().int(),
 })
 const StateSchema = z.object({
-  slotKey: z.string().min(1), run: z.number().int().min(1), today: z.string(), tz: z.string(),
+  slotKey: z.string().min(1), repick: RepickSchema.optional(), run: z.number().int().min(1), today: z.string(), tz: z.string(),
   sales: zProgress(zScan, z.null()), refunds: zProgress(zScan, z.null()),
   waiting: zProgress(z.object({ after: z.string().nullable(), count: z.number().int(), oldestMs: z.number().int().nullable() }), z.object({ count: z.number().int(), oldestMs: z.number().int().nullable() })),
 })
-const Start = z.object({ slotKey: z.string().min(1) })
+const Start = z.object({ slotKey: z.string().min(1), repick: RepickSchema.optional() })
 
 type StopKind = 'rate_limited' | 'not_configured' | 'paused'
 /** Ends a run's reads: the hub is rate limited (re-arm after `retryAfterMs`), has no Shopify or is paused. */
@@ -104,9 +120,23 @@ const readRows = async (db: D1Database, today: string): Promise<DayRow[]> => {
   return (await db.prepare(`SELECT ${ROW_COLUMNS} FROM today_figure_days WHERE local_date >= ? AND local_date <= ?`).bind(days[0], days[days.length - 1]).all<DayRow>()).results
 }
 
-async function firstState(db: D1Database, slotKey: string, nowMs: number): Promise<FiguresState> {
+async function firstState(db: D1Database, start: z.infer<typeof Start>, nowMs: number): Promise<FiguresState> {
   const tz = await brandZone(db)
-  return { slotKey, run: 1, today: intlZone(tz)(nowMs).date, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' } }
+  return { ...start, run: 1, today: intlZone(tz)(nowMs).date, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' } }
+}
+
+/**
+ * The check's picks dealt again with the sales change the summary just stored gives, when it gives one: stored once
+ * beside the check's own row (`salesDealInsert`), so a re-run or a later delivery writes nothing more.
+ */
+async function repickWithSales(db: D1Database, slotKey: string, r: FiguresRepick, nowMs: number): Promise<void> {
+  const sales = await salesChangeLead(db, r.localDate)
+  if (sales === null) return
+  const leads = withSalesLead(r.leads, sales)
+  const picks = dayPicks({ leads, skipAreas: r.skipAreas, readable: r.readable, custom: r.custom, fromRun: slotKey })
+  // The check dealt picks from these same tools, so there are some.
+  if (picks === null) throw new Error('today-figures: the check\'s picks dealt none again')
+  await salesDealInsert(db, slotKey, r.runId, leads, picks, nowMs).run()
 }
 
 export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
@@ -114,7 +144,7 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
   const now = ctx.nowMs
   // A re-arm's payload carries `run`; one that doesn't parse throws (falling back to a first run would reset the run cap).
   const payload = task.payload
-  const state: FiguresState = typeof payload === 'object' && payload !== null && 'run' in payload ? StateSchema.parse(payload) : await firstState(db, Start.parse(payload).slotKey, now)
+  const state: FiguresState = typeof payload === 'object' && payload !== null && 'run' in payload ? StateSchema.parse(payload) : await firstState(db, Start.parse(payload), now)
   const hub: Hub = withTestShop(ctx.env.HUB as unknown as Pick<ReadGateway, 'listTools' | 'callTool'>, db, ctx.env as Env & { INHOUSE_TEST_BUILD?: string })
   const localDate = (ms: number) => intlZone(state.tz)(ms).date
   let budget = RUN_PAGES
@@ -233,5 +263,6 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     `INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)
       ON CONFLICT (local_date) DO UPDATE SET as_of_ms = excluded.as_of_ms, summary_json = excluded.summary_json WHERE excluded.as_of_ms >= today_summaries.as_of_ms`,
   ).bind(state.today, now, JSON.stringify(summary)).run()
+  if (state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
   return { done: true }
 }
