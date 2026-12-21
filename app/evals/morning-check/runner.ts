@@ -4,11 +4,11 @@
 // fakes. `run.mjs` is the command line over the real test build.
 import { storedSkippedTools } from '../../server/today/view.ts'
 import { gapsOfSummary } from '../../server/today/words.ts'
-import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import { META, REMOTE_TOOL_META, TOOL_META, hostOf, offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
-import { grade, summarise } from './grade.ts'
-import type { Fixed, Observed } from './grade.ts'
+import { grade, saysNumber, summarise } from './grade.ts'
+import type { Fixed, Observed, ObservedItem } from './grade.ts'
 import type { CaseResult, ResultFile } from './results.ts'
 import { promptFailure, promptReason } from '../prompt-version.ts'
 import type { PromptSent } from '../prompt-version.ts'
@@ -114,14 +114,14 @@ export interface RunnerEnv {
   beforeCase?(): Promise<string | null>
 }
 
-const ZERO: Fixed = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
+const ZERO: Fixed = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
 
 /** The inverse of `fixedWords` (server/today/words.ts): the normaliser's counts from a summary's tail. */
 export function parseFixed(text: string | null): Fixed {
   const inside = /\(fixed: ([^)]*)\)/.exec(text ?? '')?.[1]
   if (inside === undefined) return { ...ZERO }
   const n = (word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(inside)?.[1] ?? 0)
-  return { truncated: n('cut'), dropped: n('dropped'), deduped: n('repeated'), overflow: n('over the cap'), costsRemoved: n('costs? removed'), rekeyed: n('rekeyed'), corrected: n('corrected'), leadsDropped: n('leads? dropped') }
+  return { truncated: n('cut'), dropped: n('dropped'), deduped: n('repeated'), overflow: n('over the cap'), costsRemoved: n('costs? removed'), numbersRemoved: n('numbers? removed'), rekeyed: n('rekeyed'), corrected: n('corrected'), leadsDropped: n('leads? dropped') }
 }
 
 /**
@@ -133,7 +133,15 @@ export function offOfReport(report: string | null): string[] {
   return CHECK_TOOLS.filter(t => names.includes(CHECK_TOOL_NAMES[t]))
 }
 
-interface StoredItem { key: string; sev: string; sources: { n: string }[] }
+interface StoredItem { key: string; sev: string; sources: { n: string }[]; title: string; sub: string; cost: { minor: number } | null; number?: number | null }
+
+/** A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. */
+function observedItem(it: StoredItem): ObservedItem {
+  const kind = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline
+  const decimals = kind?.of === 'percent' ? kind.decimals : undefined
+  const headline = (kind?.of === 'money' ? it.cost?.minor : it.number) ?? null
+  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
+}
 
 /**
  * What the slot left: the stored items, the gaps and coverage the summary names, the tools the turn called. `watch`: text
@@ -149,10 +157,7 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const notRead = skipped?.filter(s => s.reason === 'not_read').map(s => s.tool)
   const g = gapsOfSummary(slot.result_text)
   const stored = await reader.items(slot.slot_key)
-  const items = stored.map(j => {
-    const it = JSON.parse(j) as StoredItem
-    return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n) }
-  })
+  const items = stored.map(j => observedItem(JSON.parse(j) as StoredItem))
   const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
   const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
   const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))

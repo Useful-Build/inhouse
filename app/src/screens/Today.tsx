@@ -37,7 +37,7 @@ import { gateOf } from './list-gate'
 import { prefersReducedMotion } from './chat/reveal'
 import { COLUMN, FinishSetup, NoCardsContent } from './today/NoCards'
 import { LIST_WORDS } from './today/lists'
-import { stakeNote, stakeOf } from './today/ring'
+import { headerStake } from './today/ring'
 import { useRing } from './today/ring-state'
 import { useTodayFit } from './today/fit'
 import { BAND_LOOK } from './today/bands'
@@ -301,7 +301,7 @@ function DeskToday() {
   let side: ReactNode
   if (scene && shown === 'scene') side = <TodaySceneSide {...scene} />
   else {
-    const stake = stakeOf(live.map(p => p.cost))
+    const stake = headerStake(live.map(p => p.cost), handled.map(h => h.item.cost))
     const how = new Map(handled.map(h => [h.item.id, h]))
     const all = [...live, ...handled.map(h => h.item)]
     const bands: BandDotsRow[] = BAND_ORDER.flatMap(b => {
@@ -317,10 +317,7 @@ function DeskToday() {
         }),
       }]
     })
-    const none = { minor: 0, currency: handled[0]?.item.cost.currency ?? 'USD' }
-    side = live.length > 0
-      ? <CardsSide stake={stake.total ? fmtMoney(stake.total, d, { cents: 'always' }) : 'Not priced'} note={stakeNote(stake)} done={handled.length} total={all.length} bands={bands} />
-      : <CardsSide stake={fmtMoney(none, d, { cents: 'always' })} note="nothing left at stake" done={handled.length} total={all.length} bands={bands} />
+    side = <CardsSide stake={stake && { total: fmtMoney(stake.total, d, { cents: 'always' }), note: stake.note }} done={handled.length} total={all.length} bands={bands} />
   }
 
   const front = live[todoRing.front]

@@ -48,11 +48,12 @@ describe('the cases', () => {
       for (const want of c.items) {
         const have = found.find(f => f.key === want.key)!.sources
         for (const name of want.sources) expect(Array.isArray(name) ? name.some(n => have.includes(n)) : have.includes(name as string), `${c.id} ${want.key} ${String(name)}`).toBe(true)
+        expect([want.headline].flat(), `${c.id} ${want.key}`).toContain(found.find(f => f.key === want.key)!.headline)
       }
     })
 
     it(`${c.id}: the same findings on any day and hour`, () => {
-      const keys = (now: number) => expectedFindings(c.build(now), now).map(f => `${f.key}:${f.sev}`).sort()
+      const keys = (now: number) => expectedFindings(c.build(now), now).map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
       const base = keys(NOW)
       for (const shift of [-90 * DAY, -3 * HOUR, 5 * HOUR + 17 * 60_000, 11 * DAY, 400 * DAY + 7 * HOUR]) expect(keys(NOW + shift), `${c.id} at ${shift}`).toEqual(base)
     })
