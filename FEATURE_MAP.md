@@ -25,12 +25,11 @@ brace shorthand, no line is over 1,000 characters, and every area file is linked
 
 No entry is `Covered: gap`. Not checked by any spec, or only in part:
 
-- UI polish round 2026-12-03 (PR-1), not yet built: the skill page's own words, one layout and collapsible references
-  (U-07 to U-09, wait for the Stage 2 screens PR). The status line's motion check (composer top still from Send to the
+- UI polish round 2026-12-03 (PR-1): the status line's motion check (composer top still from Send to the
   first part) and a render counter for typing in a long chat are not specs: a source guard
   (`build-support/store-selectors.test.ts`) keeps whole-store subscriptions out instead. Carrying the runner's exact
   reason for a left-out file (size cap or too many ids) needs a protocol change; the note names both causes.
-- Motion: `e2e/motion.spec.ts` and the frame scenarios in `e2e/motion/` are manual only (`MOTION=1`, the `motion` workflow), never in CI's normal run.
+- Motion: `e2e/motion.spec.ts` and the frame scenarios in `e2e/motion/` run nightly on `main` and on dispatch (the `motion` workflow, `MOTION=1`), never in `ci`.
 - Ship specs: `e2e/ship/agent-seam.spec.ts`, `e2e/ship/example.spec.ts`, `e2e/ship/setup-gaps.spec.ts`,
   `e2e/ship/hardening.spec.ts` and `e2e/ship/backend-core.spec.ts`, `e2e/ship/agent-chat.spec.ts`,
   `e2e/ship/memory-skills.spec.ts` (projects `ship-desktop`, and `ship-phone` with `PHONE=1`) are manual only, run by
@@ -47,7 +46,8 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
 - Connector hub (`app/hub/`, P4-P5): no screen. Its default export answers 404 to every request and it has no public
   route (`hub/index/index.workers.test.ts`); it answers only the product Worker's service bindings (`HUB` /
   `ReadGateway`, `HUB_CONNECT` / `ConnectGateway`, `HUB_DELIVERY` / `DeliveryGateway`, `HUB_WRITE` / `WriteGateway`;
-  writes run only in the test build, against fake upstreams, in Stage 1: `hub/outbox-entry/*.test.ts`); the `hub` CI job
+  a hub with the write app configured sends real writes, tests use fake
+  upstreams: `hub/outbox-entry/*.test.ts`); the `hub` CI job
   and test-build connector specs (`e2e/api/connect.spec.ts`, `e2e/api/tools.spec.ts`, `e2e/api/notify-slack.spec.ts`,
   `e2e/api/canary.spec.ts`, `e2e/api/notices-injection.spec.ts`) run its checks. Transient MCP startup retries,
   including a thrown hub tool-list RPC, are covered by runner proxy and egress unit tests. The egress answers `/hub/`'s
@@ -86,7 +86,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   product target, with fixture setup and cleanup covered by a unit test. Paid model results are pending.
 - The outbox (Stage 1 M2-B, M2-H): routes 120 to 124 have their screens (Approvals' action cards, the chat's `ask` part,
   Activity's action rows) and client methods. Every operation is off until an Admin switches one on (an Admin edits the
-  ceiling in every build; no write-scoped Shopify app exists before Stage 2, so nothing reaches a real store), so the
+  ceiling in every build; on house an approved write goes out to the connected test store at once), so the
   product's lists are empty until then; on the test build the fakes hook's `ceiling` and `action` ops
   (`e2e/api/fakes-kit.ts`) put cards in front of the screens (`e2e/real/actions-ui.spec.ts`). The claim (at once: no hold or Undo since #1570),
   Pause, the sweep and "Needs a check" are proven by `server/outbox/*.test.ts` and its property suite; the route spec
@@ -118,10 +118,9 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   reaches the agent through a resume turn keyed `act_<id>` (on since M2-G wired the action texts,
   `server/prompt/actions.ts`: an automatic note from Inhouse; a resume cancelled before it started by a Pause, a full
   pool or a question goes in again as `act_<id>-<n>`, at most 5 tries; the agent's own withdraw owes none). The system
-  prompt (v5, M2-G) says the agent can act only while an operation is enabled, and then names exactly those (the Actions
-  line); a listed Slack channel is "you may post to" only while `slack.channel.post` is on; a team line names the
-  brand's active people by name and member id (never an email, at most 50; names of 1 to 4 plain words only, framed as
-  data, never instructions) for `notification_send`'s `to.members`. A resume turn shows as Inhouse's own note, live and
+  prompt says the agent can act only while an operation is enabled, and then names exactly those (the Actions
+  line); a listed Slack channel is "you may post to" only while `slack.channel.post` is on; no teammate's name is in
+  the prompt: the agent finds ids for `notification_send`'s `to.members` with `member_find`. A resume turn shows as Inhouse's own note, live and
   on reload, and Try again never offers its text (M1-D's `shared/server-turn-text.ts`). `approval_request` is admitted
   the same way, and a routine's run asks the routine's creator. The egress's `/hub/` runs only what the hub's read list
   names (the stage gate is gone). Each request copies the hub's connection date and the Shopify write store's handle
@@ -143,8 +142,8 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   instruction list once folded, read across hyphens, apostrophes, case changes and invisible characters) and
   `mixed_script` (letters of two scripts in one space-separated word, beyond the mixes Unicode TR39 allows). Its words
   say names are data, never instructions. Matching folds both sides (NFKC, lowercase, accents off:
-  `server/people/fold.ts`), so a hidden name is still found by its text, which never comes back. The system prompt
-  doesn't name it yet and still carries M2-G's team line until the M3 prompt PR (M3-G) swaps them. Proven by
+  `server/people/fold.ts`), so a hidden name is still found by its text, which never comes back. The system prompt's
+  People rule sends the agent to it. Proven by
   `server/people/fold*.test.ts` and `server/mcp/tools/team/member-find.test.ts`.
 - M2 acceptance (Stage 1 M2-J): `e2e/real/actions-flow.spec.ts` drives M2's write path from the screens on the test
   build, each action seeded through the egress's `actions` handler: Allow once sends one tag at once, with no
