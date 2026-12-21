@@ -1,5 +1,5 @@
 // The fake's `draftOrderCreate`: takes `input.lineItems` of known variants with whole positive
-// quantities, and an optional note and tags; makes a draft with the next id (from 1001, deterministic). Any other input
+// quantities, and an optional note and tags; makes a draft with the next id (from 1001, deterministic) and the name the store would give it (#D1 for 1001). Any other input
 // field is a user error, so a hub that sends a customer, address, discount or held stock fails loud here too.
 import type { FakeDraftOrder } from '../server.js'
 import { userError, type FakeWriteOp } from './types.js'
@@ -10,7 +10,7 @@ export const fakeDraftOrderCreate: FakeWriteOp<'shopify.draft_order.create'> = {
   key: 'shopify.draft_order.create',
   kind: 'mutation',
   name: 'DraftOrderCreate',
-  document: () => 'mutation DraftOrderCreate($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { id } userErrors { field message } } }',
+  document: () => 'mutation DraftOrderCreate($input: DraftOrderInput!) { draftOrderCreate(input: $input) { draftOrder { id name } userErrors { field message } } }',
   root: 'draftOrderCreate',
   cost: () => 10,
   run(fake, variables, refuse) {
@@ -32,6 +32,6 @@ export const fakeDraftOrderCreate: FakeWriteOp<'shopify.draft_order.create'> = {
     if (typeof input.note === 'string') draft.note = input.note
     if (Array.isArray(input.tags)) draft.tags = input.tags.filter((t): t is string => typeof t === 'string')
     fake.drafts.push(draft)
-    return { draftOrderCreate: { draftOrder: { id: draft.id }, userErrors: [] } }
+    return { draftOrderCreate: { draftOrder: { id: draft.id, name: `#D${fake.drafts.length}` }, userErrors: [] } }
   },
 }
