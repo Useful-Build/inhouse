@@ -13,7 +13,6 @@ import {
   type AuditEntry,
   type BootMarks,
   type ContainerMarks,
-  type KeptFreshWhy,
   type Health,
   type ProtocolInfo,
   type RunStatus,
@@ -29,7 +28,7 @@ import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
 import { createKeptTable, personOf, wipeForKeep, type KeptProcess, type Person, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
-import { createRunNotes } from './run-note.ts'
+import { coldCode, createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
@@ -375,6 +374,7 @@ export function createRoot(deps: RootDeps): Root {
     }
     runs.set(config.runId, live)
     chats.set(config.chatId, personOf(req))
+    notes.asked(live, req)
     // stopAll waits for this run from here: its admission, then its lifecycle.
     let settle!: () => void
     const settled = new Promise<void>((r) => (settle = r))
@@ -434,9 +434,8 @@ export function createRoot(deps: RootDeps): Root {
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
-    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from
-    // `SPEED_VERSION` only: its own switch, which a deploy can turn off while this container still has the runner's on):
-    // the last entries go after the session's end.
+    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from `SPEED_VERSION` only:
+    // its own switch, which a deploy can turn off while this container still has the runner's on): the last entries go after the session's end.
     if (deps.auditBackground === true && config.auditLate === true) {
       live.auditSender = createAuditSender((entry, expiresAt, n) => recordAudit(live, entry, expiresAt, n), {
         wait: (ms) => new Promise((resolve) => timers.setTimeout(resolve, ms)),
@@ -518,6 +517,7 @@ export function createRoot(deps: RootDeps): Root {
       // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
       await live.auditSender?.flush()
       live.token = null
+      kept.notKept(config.chatId)
       await abandon(live)
       await release(live, user)
     }
@@ -528,10 +528,10 @@ export function createRoot(deps: RootDeps): Root {
     }
 
     let toolLists: SessionRun['toolLists']
-    let toolsRemoved: KeptFreshWhy | undefined
     /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
     const startFresh = async (why: string, detail?: string): Promise<boolean> => {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
+      notes.of(live).coldWhy = coldCode(why)
       live.lists.forget()
       toolLists = undefined
       await abandon(live)
@@ -568,7 +568,7 @@ export function createRoot(deps: RootDeps): Root {
       }
       if ('lists' in now) toolLists = now.lists
       else {
-        toolsRemoved = now.why
+        notes.of(live).toolsRemoved = now.why
         if (!(await startFresh('tools_removed', now.fresh))) return
       }
     }
@@ -596,7 +596,7 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }), ...notes.of(live) },
+      timing: { t0: live.t0, marks: live.marks, ...notes.of(live) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
       onIdleTools: (tools) => live.lists.held(tools),

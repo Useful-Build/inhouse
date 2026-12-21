@@ -114,8 +114,8 @@ export const WorkerEndSchema = z.enum(['container_exited', 'runner_lost', 'runne
 export type WorkerEnd = z.infer<typeof WorkerEndSchema>
 
 /**
- * What became of a new chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
- * `off` the switch was off, `rate_limited` the person's one signal per 30 s was spent, `refused` the chat had a turn
+ * What became of a chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
+ * `off` the switch was off, `rate_limited` the chat had one under 30 s ago or the person's signals were spent, `refused` the chat had a turn
  * admitted already (the first send beat the signal), was deleted, or another person's, `busy` the object was paused or
  * draining, `model_off` the composer's model can't be used, `unbuildable` the launch couldn't be built, `no_runner` no
  * running container was free (or a drain or a queue), `not_running` / `protocol` / `no_route` the container wasn't
@@ -123,9 +123,11 @@ export type WorkerEnd = z.infer<typeof WorkerEndSchema>
  * runner took the spare to set up, `failed` the ask threw.
  */
 export const PRESTART_OUTCOMES = ['off', 'rate_limited', 'refused', 'busy', 'model_off', 'unbuildable', 'no_runner', 'not_running', 'protocol', 'no_route', 'full', 'chat_busy', 'stopping', 'started', 'failed'] as const
-/** On a chat's first start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
+/** On a turn's start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
 export const PRESTART_NOTES = ['none', 'in_flight', ...PRESTART_OUTCOMES] as const
 export type PrestartNote = (typeof PRESTART_NOTES)[number]
+/** What served a turn (`TurnTiming.ready`). */
+export const TURN_READY = ['kept', 'ahead', 'cold'] as const
 
 /**
  * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers and fixed codes only:
@@ -152,6 +154,8 @@ export const TurnTimingSchema = z.object({
      * differed when the chat's spare (`another_launch`) or, with no `spare_why`, its kept process was refused for them.
      */
     spare_why: z.enum(SPARE_WHYS).optional(),
+    /** Why no waiting process served the run (`RunTiming.cold_why`): the runner's code. */
+    cold_why: z.string().optional(),
     launch_differs: z.string().optional(),
     /** The container's first run only: how the container came up (`RunBoot`). */
     boot: z.object(RunBoot.shape).optional(),
@@ -173,7 +177,12 @@ export const TurnTimingSchema = z.object({
   }).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),
-  /** A chat's first start only: what became of its `prepare` (`PRESTART_NOTES`). Absent on every other turn and with the switch off. */
+  /**
+   * What served the turn: the chat's session `kept` from its last one, one started `ahead` of the message (`container.spare`),
+   * or neither (`cold`, with `container.cold_why`). Absent when the run never got as far as a process.
+   */
+  ready: z.enum(TURN_READY).optional(),
+  /** What became of the chat's last `prepare` before this turn (`PRESTART_NOTES`). Absent with the switch off. */
   prestart: z.enum(PRESTART_NOTES).optional(),
   /** The server ended the turn itself as `session_crashed`, and on what (`WorkerEndSchema`); absent when the runner did. */
   ended_by: WorkerEndSchema.optional(),

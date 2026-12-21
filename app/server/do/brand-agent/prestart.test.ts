@@ -2,7 +2,8 @@
 // engine's harness (real SQLite, the test D1, the fake pool). Ways it could fail, written first:
 // - a v1 socket, the smoke member's, or a message with a bad id starts something;
 // - a chat with a turn, another person's chat, a deleted one, or an id another person holds gets a spare;
-// - more than one signal per 30 s per person counts;
+// - a chat's signal counts twice within 30 s, or spends one of the person's again; three chats opened in a row don't each
+//   get theirs, or a person gets more than their burst;
 // - the spare's launch isn't what the chat's first turn then sends (another session id, model, prompt or flag), so
 //   the runner would never take it; or the launch carries anything of a turn (a token, a message, an attachment);
 // - an id held by one person can be taken by another's first send, or the hold makes a chat row anywhere;
@@ -10,7 +11,8 @@
 // - with the switch off anything is read, held or sent;
 // - the chat's first turn doesn't say what became of its signal (none reached the object, one dropped by the limit, one
 //   refused because the send came first, one the runner took), or a dropped signal hides an earlier one's outcome.
-// - a turn that isn't the chat's first start (a start after a reset) says it, or any turn does with the switch off.
+// - a later turn (a returning one, a start after a reset) says nothing, or says an earlier turn's signal again; or any turn
+//   says it with the switch off.
 // - the spare goes without its prestart token, or with one that isn't list-only, this person's, this chat's and short;
 //   or one is minted for a signal that is refused (another person's chat, a deleted one, one with a turn).
 // - a started chat's page or released turn gets no resumed spare, or one on another session or checkpoint than the chat's
@@ -26,7 +28,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { MEMBER, MIN, OTHER, T0, d1Chat, ev, inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SocketPrincipal } from './sockets.ts'
 import type { Refusal } from './ports.ts'
-import { PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
+import { PREPARE_BURST, PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
 import { hashRunToken, PRESTART_TOKEN_TTL_MS } from './tokens.ts'
 
 const HOUR = 60 * MIN
@@ -99,18 +101,29 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(held(h)).toEqual([])
   }))
 
-  it('counts one signal per 30 s per person: the rest are dropped unread', () => inAgent(async h => {
-    expect(PREPARE_EVERY_MS).toBe(30_000)
-    expect(await prepare(h, 'c-a')).toBe('started')
-    expect(await prepare(h, 'c-b')).toBe('rate_limited')
+  it('tasks opened in a row each count, up to a burst of 4 per person, then one per 30 s: the rest are dropped unread', () => inAgent(async h => {
+    expect([PREPARE_BURST, PREPARE_EVERY_MS]).toEqual([4, 30_000])
+    for (const id of ['c-a', 'c-b', 'c-c', 'c-d']) expect(await prepare(h, id)).toBe('started')
+    expect(await prepare(h, 'c-e')).toBe('rate_limited')
     // Another person has their own count.
-    expect(await prepare(h, 'c-c', { p: person(OTHER) })).toBe('started')
-    expect(prestartPeople(h)).toEqual([MEMBER, OTHER])
+    expect(await prepare(h, 'c-f', { p: person(OTHER) })).toBe('started')
+    expect(prestartPeople(h)).toEqual([MEMBER, MEMBER, MEMBER, MEMBER, OTHER])
     h.clock.now += PREPARE_EVERY_MS - 1
-    expect(await prepare(h, 'c-d')).toBe('rate_limited')
+    expect(await prepare(h, 'c-g')).toBe('rate_limited')
     h.clock.now += 1
-    expect(await prepare(h, 'c-e')).toBe('started')
-    expect(spares(h).map(s => s.chatId)).toEqual(['c-a', 'c-c', 'c-e'])
+    expect(await prepare(h, 'c-g')).toBe('started')
+    expect(spares(h).map(s => s.chatId)).toEqual(['c-a', 'c-b', 'c-c', 'c-d', 'c-f', 'c-g'])
+  }))
+
+  it("a chat's own signal counts once per 30 s, and its repeats spend none of the person's", () => inAgent(async h => {
+    expect(await prepare(h, 'c-a')).toBe('started')
+    for (let i = 0; i < 10; i++) expect(await prepare(h, 'c-a')).toBe('rate_limited')
+    for (const id of ['c-b', 'c-c', 'c-d']) expect(await prepare(h, id)).toBe('started')
+    h.clock.now += PREPARE_EVERY_MS
+    expect(await prepare(h, 'c-a')).toBe('started')
+    // A clock that steps back an hour doesn't hold the chat, or the person, until it catches up.
+    h.clock.now -= HOUR
+    expect(await prepare(h, 'c-a')).toBe('started')
   }))
 
   it.each([
@@ -217,7 +230,7 @@ describe("a chat's first turn says what became of its prepare", () => {
     ['the runner took the spare', async h => { await prepare(h, 'c-rec') }, 'started'],
     ['the runner skipped it', async h => { h.pool.prestartAnswer = { skipped: 'no_route' }; await prepare(h, 'c-rec') }, 'no_route'],
     ['the switch was off', async h => { h.core.prestartOn = false; await prepare(h, 'c-rec') }, undefined],
-    ['the person already spent their one signal', async h => { await prepare(h, 'c-other'); await prepare(h, 'c-rec') }, 'rate_limited'],
+    ['the person already spent their signals', async h => { for (let i = 0; i < PREPARE_BURST; i++) await prepare(h, `c-other-${i}`); await prepare(h, 'c-rec') }, 'rate_limited'],
   ])('%s: %s', (_what, given, note) => inAgent(async h => {
     await given(h)
     expect(await firstTurn(h, 'c-rec', 'key-rec001')).toBe(note)
@@ -229,6 +242,38 @@ describe("a chat's first turn says what became of its prepare", () => {
     expect(await firstTurn(h, 'c-rec', 'key-rec002')).toBe('started')
   }))
 
+  it('a signal dropped later than 30 s after the noted one replaces its word, and so does one after the clock stepped back', () => inAgent(async h => {
+    for (const [i, step] of [PREPARE_EVERY_MS, -HOUR].entries()) {
+      const id = `c-stale-${i}`
+      h.sql.exec('DELETE FROM prestart_people')
+      expect(await prepare(h, id)).toBe('started')
+      h.clock.now += step
+      // The person's own are spent on other tasks.
+      for (let n = 0; n < PREPARE_BURST; n++) await prepare(h, `c-spend-${i}-${n}`)
+      expect(await prepare(h, id)).toBe('rate_limited')
+      expect(await firstTurn(h, id, `key-stale-00${i}`)).toBe('rate_limited')
+    }
+  }))
+
+  it("a signal still at the runner when the task's turn starts is that turn's word alone: its outcome is not left for the next turn", () => inAgent(async h => {
+    const send = h.pool.prestart!.bind(h.pool)
+    let release!: () => void
+    const gate = new Promise<void>(r => (release = r))
+    h.pool.prestart = async (...a) => { await gate; return send(...a) }
+    const { ws } = h.connect(person(MEMBER), '2')
+    await h.say(ws!, { type: 'prepare', chatId: 'c-slow', model: 'sonnet' })
+    await settle()
+    const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
+    const first = ok(await h.submit('c-slow', 'key-slow00001'))
+    await settle()
+    release()
+    expect(await h.prepared.at(-1)).toBe('started')
+    h.push(first.turnId, ev.started(), ev.checkpoint(1, 'u1', 0), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: 1, lastUuid: 'u1', lastUuidIndex: 0 }))
+    await settle()
+    expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('in_flight')
+    expect(await firstTurn(h, 'c-slow', 'key-slow00002')).toBe('none')
+  }))
+
   it('a signal that comes after the send was admitted is refused, and the first turn says so', () => inAgent(async h => {
     const a = ok(await h.submit('c-late', 'key-late001'))
     expect(await prepare(h, 'c-late')).toBe('refused')
@@ -238,7 +283,7 @@ describe("a chat's first turn says what became of its prepare", () => {
     expect(recordOf(h, a.runId, a.turnId)?.prestart).toBe('refused')
   }))
 
-  it("only a chat's first start says it: a later turn of the chat has no word", () => inAgent(async h => {
+  it("a returning turn says its own: what became of the signal since the last turn, never that turn's again", () => inAgent(async h => {
     const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
     const answer = (turnId: string, entries: number) => h.push(turnId, ev.started(), ev.checkpoint(entries, `u${entries}`, entries - 1), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: entries, lastUuid: `u${entries}`, lastUuidIndex: entries - 1 }))
     expect(await prepare(h, 'c-two')).toBe('started')
@@ -246,15 +291,22 @@ describe("a chat's first turn says what became of its prepare", () => {
     await settle()
     answer(first.turnId, 1)
     await settle()
+    // The page is open still and says nothing more; then the person comes back and it does.
     const next = ok(await h.submit('c-two', 'key-two00002'))
     await settle()
     answer(next.turnId, 2)
     await settle()
-    expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
-    expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')
+    h.clock.now += PREPARE_EVERY_MS
+    h.pool.prestartAnswer = { refused: 'chat_busy' }
+    expect(await prepare(h, 'c-two')).toBe('chat_busy')
+    const back = ok(await h.submit('c-two', 'key-two00003'))
+    await settle()
+    answer(back.turnId, 3)
+    await settle()
+    expect([first, next, back].map(t => recordOf(h, t.runId, t.turnId)?.prestart)).toEqual(['started', 'none', 'chat_busy'])
   }))
 
-  it("a start in a fresh session after the chat's session was reset has no word: it isn't the chat's first", () => inAgent(async h => {
+  it("a start in a fresh session after the chat's session was reset says its own too", () => inAgent(async h => {
     const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
     const answer = (turnId: string) => h.push(turnId, ev.started(), ev.checkpoint(1, 'u1', 0), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: 1, lastUuid: 'u1', lastUuidIndex: 0 }))
     expect(await prepare(h, 'c-reset')).toBe('started')
@@ -268,7 +320,7 @@ describe("a chat's first turn says what became of its prepare", () => {
     answer(next.turnId)
     await settle()
     expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
-    expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')
+    expect(recordOf(h, next.runId, next.turnId)?.prestart).toBe('none')
   }))
 })
 

@@ -22,7 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
-import { PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -137,6 +137,8 @@ interface Made {
   /** The object's one alarm (`at`: when it is set for, null for none) and whether the pool has a drain on. */
   alarm: { at: number | null; sets: number }
   drain: { on: boolean }
+  /** Every up report to the pool. */
+  upReports: [string, number, number][]
 }
 const NOW = 1_700_000_000_000
 function make(container: FakeContainer, state: RunnerState, accepted?: readonly number[], name = 'runner-0'): Made {
@@ -146,6 +148,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
   const logs: Record<string, unknown>[] = []
   const alarm = { at: null as number | null, sets: 0 }
   const drain = { on: false }
+  const upReports: [string, number, number][] = []
   const core = new RunnerCore<Binding>({
     name,
     container,
@@ -159,6 +162,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
       deny: props => ({ kind: 'deny', props }),
     },
     exited: async (runner, gen, cameUp) => { exits.push([runner, gen, container.starts.length]); ups.push([gen, cameUp]) },
+    up: async (runner, gen, protocol) => { upReports.push([runner, gen, protocol]) },
     accepted,
     timeout: () => {
       const c = new AbortController()
@@ -168,7 +172,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
     wait: async () => {},
     log: e => void logs.push(e),
   })
-  return { core, exits, ups, aborts, logs, alarm, drain }
+  return { core, exits, ups, aborts, logs, alarm, drain, upReports }
 }
 
 const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).get('x-inhouse-protocol')
@@ -194,6 +198,13 @@ describe('protocol versions (literal wire fixtures)', () => {
     const post = c.requests.find(r => r.path === '/runs')!
     expect(new Headers(post.init!.headers).get(PERSON_HEADER)).toBe('m_person')
     expect(String(post.init!.body)).not.toContain('m_person')
+  }))
+
+  it('an admission asks why the run started cold in a header, whatever the version', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state, [10, 9]).core.admit(RS)
+    expect(new Headers(c.requests.find(r => r.path === '/runs')!.init!.headers).get(COLD_WHY_HEADER)).toBe('1')
   }))
 
   it('a v10 Worker against the previous runner image ([9, 8]) runs on 9', t(async state => {
@@ -626,6 +637,7 @@ describe('a slow cold start (failure 8)', () => {
       alarm: { get: async () => null, set: async () => {} }, draining: async () => false,
       bindings: { egress: props => ({ kind: 'egress', props }), web: props => ({ kind: 'web', props }), deny: props => ({ kind: 'deny', props }) },
       exited: async () => {},
+      up: async () => {},
       timeout: ms => { const a = new AbortController(); timers.push({ at: clock + ms, c: a }); return a.signal },
       wait: async ms => {
         clock += ms
@@ -982,7 +994,9 @@ describe('warm', () => {
 //     container, instead of re-arming the limit of the one that runs;
 //  b. a drain on still starts or re-arms the container, or ends the alarm's loop;
 //  c. a failed start throws out of the alarm (the platform retries it) or leaves no next alarm;
-//  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container.
+//  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container;
+//  e. the pool isn't told the container is up (so it still reads as asleep and nothing starts ahead on it), is told only
+//     once so a lost report is never made good, or is told of one still starting, sharing no version, or under a drain.
 describe('kept warm', () => {
   const FIVE_MIN = 5 * 60_000
   const askedPaths = (c: FakeContainer) => c.requests.map(r => r.path)
@@ -1018,6 +1032,68 @@ describe('kept warm', () => {
     await m.core.alarm('always')
     expect(c.starts).toHaveLength(2)
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+  }))
+
+  it('tells the pool the container is up: after a start, and again each time it is found running, also under its new generation', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 1, 10], ['runner-0', 1, 10]])
+    c.exit(1)
+    await settle()
+    await m.core.alarm('always')
+    expect(m.upReports.at(-1)).toEqual(['runner-0', 2, 10])
+    m.drain.on = true
+    await m.core.alarm('always')
+    expect(m.upReports).toHaveLength(3)
+  }))
+
+  it('says nothing of a container that shares no version, and never asks it again', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([3, 2])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    const asked = c.requests.length
+    await m.core.keepWarm('always')
+    expect(c.starts).toHaveLength(1)
+    expect(c.requests).toHaveLength(asked)
+    expect(m.upReports).toEqual([])
+  }))
+
+  it('a container left running with its version never learned is asked by the next alarm, and the pool is told; a failed ask is logged and tried again', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state).core.keepWarm('always')
+    // A boot past its deadline, or an object restarted during one: running, nothing stored.
+    state.setProtocol(1, undefined)
+    const m = make(c, state)
+    c.route = () => { m.aborts[0]!.abort(); throw new Error('no answer yet') }
+    await m.core.alarm('always')
+    expect(m.logs.map(l => l.event)).toEqual(['keep_warm_failed'])
+    expect(m.upReports).toEqual([])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 1, 10]])
+    expect(c.starts).toHaveLength(1)
+  }))
+
+  it('an alarm during a start shares it: the version is asked once, and both tell the pool', t(async state => {
+    const c = new FakeContainer()
+    let answer!: () => void
+    const ready = new Promise<void>(r => (answer = r))
+    const up = fakeRunner([10, 9])
+    c.route = async (path, init) => { await ready; return up(path, init) }
+    const m = make(c, state)
+    const both = [m.core.keepWarm('always'), settle().then(() => m.core.alarm('always'))]
+    await settle()
+    await settle()
+    answer()
+    await Promise.all(both)
+    expect(c.starts).toHaveLength(1)
+    expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(1)
+    expect(m.upReports).toEqual([['runner-0', 1, 10], ['runner-0', 1, 10]])
   }))
 
   it('a drain on: the alarm starts nothing and re-arms nothing in the container, but the loop goes on', t(async state => {

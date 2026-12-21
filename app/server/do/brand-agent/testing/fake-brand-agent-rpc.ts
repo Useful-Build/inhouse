@@ -112,6 +112,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async getTrace(id: string, scope: RunScope): Promise<Trace | null> { this.log('getTrace', id, scope); return null }
   async onMemberRemoved(memberId: string) { this.log('onMemberRemoved', memberId) }
   async containerExited(runner: string, gen: number, cameUp: boolean) { this.log('containerExited', runner, gen, cameUp) }
+  async containerUp(runner: string, gen: number, protocol: number) { this.log('containerUp', runner, gen, protocol) }
   async poolHealth() { this.log('poolHealth'); return this.poolHealthAnswer }
   async runsHealth() { this.log('runsHealth'); return this.runsHealthAnswer }
   async drain() { this.log('drain'); return this.drainAnswer }

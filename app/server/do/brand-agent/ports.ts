@@ -98,6 +98,8 @@ export interface RunnerPoolPort {
   warmup(): Promise<{ ok: true } | Refusal>
   /** A container exited: the turn ids the BrandAgent fences, or null when this generation was already reported. */
   containerExited(runner: string, gen: number, cameUp: boolean): string[] | null
+  /** A keep-warm says this container is up (no admission did): the pool's row for it follows. */
+  containerUp(runner: string, gen: number, protocol: number): void
   /** The `pool-retry` task's work (its handler only gets `ctx.ports.pool`): try the placement queue again. */
   retryQueue(): Promise<void>
   /** Takes a turn out of the placement queue (the BrandAgent cancelled it); nothing when it isn't queued. */
@@ -443,6 +445,8 @@ export interface BrandAgentRpc {
   onMemberRemoved(memberId: string): Promise<void>
   /** A Runner's container exited: the pool names that runner's turns once per generation, and the BrandAgent fences them. */
   containerExited(runner: string, gen: number, cameUp: boolean): Promise<void>
+  /** A Runner's keep-warm has its container up (`RunnerPoolPort.containerUp`). */
+  containerUp(runner: string, gen: number, protocol: number): Promise<void>
   poolHealth(): Promise<PoolHealth>
   runsHealth(): Promise<RunsHealth>
   /** `drain`, `drainState` and `warmup` delegate to the pool (`RunnerPoolPort`). */

@@ -439,6 +439,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async containerExited(runner: string, gen: number, cameUp: boolean): Promise<void> {
     this.core.containerExited(runner, gen, cameUp)
   }
+  async containerUp(runner: string, gen: number, protocol: number): Promise<void> {
+    this.ports.pool.containerUp(runner, gen, protocol)
+  }
   async poolHealth(): Promise<PoolHealth> {
     return this.ports.pool.health()
   }

@@ -90,7 +90,7 @@ export const BEAT_EVERY_MS = 25_000
 export const BEAT_WAIT_MS = 10_000
 /** A heartbeat timer this much later than it was set for (beyond its own wait) means the page was suspended meanwhile. More than a hidden tab's throttled timers run late (about a minute), so a tab in the background is not taken for one that slept. */
 export const SLEPT_MS = 120_000
-/** A `prepare` asked before the socket opened is sent when it opens only within this long (the server counts one signal per 30 s). */
+/** A `prepare` asked before the socket opened is sent when it opens only within this long (a chat's signal counts once per 30 s). */
 export const PREPARE_HOLD_MS = 30_000
 
 export class ChatSocket {

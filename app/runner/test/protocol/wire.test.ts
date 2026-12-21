@@ -1040,6 +1040,11 @@ describe('the timing record on the wire (v10)', () => {
     expect(terminalForPeer(without, version)).toEqual(without)
   })
 
+  it('cold_why is a code only: no words, ids or numbers', () => {
+    expect(RunTiming.safeParse({ ...timing, cold_why: 'another_launch' }).success).toBe(true)
+    for (const bad of ['', 'another launch', 'chat-1', 'Displaced', 'a'.repeat(41), 1]) expect(RunTiming.safeParse({ ...timing, cold_why: bad }).success, String(bad)).toBe(false)
+  })
+
   it('GET /boot: three durations, each a whole number of ms or null', () => {
     expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12 }).success).toBe(true)
     expect(BootMarks.safeParse({ ca_wait_ms: null, node_start_ms: null, listen_ms: null }).success).toBe(true)

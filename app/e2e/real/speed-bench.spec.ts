@@ -448,7 +448,7 @@ async function openMetrics(page: Page): Promise<Record<string, number>> {
 // ---------- S1 to S4: sending ----------
 
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
-const SPARE_NOTE = 'the page says the new chat ahead as a real one does (once its socket is open, and on the first key); the server takes one such signal per 30 s per person. S2-spare waits that out between runs; S2-fresh does not. spare_taken and spare_wait_ms (how long the first start waited on the spare still being set up) are per run, and `spare` counts what became of each signal (prestart) and why no spare was taken (spare_why)'
+const SPARE_NOTE = 'the page says the new chat ahead as a real one does (once its socket is open, and on the first key); the server takes 4 such signals in a row per person, then one per 30 s. S2-spare waits that out between runs; S2-fresh does not, so its first few runs may still take one started ahead. spare_taken and spare_wait_ms (how long the first start waited on the spare still being set up) are per run, and `spare` counts what became of each signal (prestart) and why no spare was taken (spare_why)'
 
 /**
  * The brand's default model is Fast, as e2e/api/questions.spec.ts makes it (an Admin writes it; left Fast): the scripted

@@ -1,7 +1,7 @@
 // A new chat's session started ahead (`SESSION_PRESTART`): while a new chat's page is open, the agent is told the id
 // its first question will use (made ahead, store-helpers.ts `pendingChatId`) and the composer's model, so the server
 // can start the chat's session before the question comes. Said when the page opens and on the first key typed, at most
-// once every 30 s from this tab (the server counts one per 30 s per person too). On a page just loaded the socket isn't
+// once every 30 s for each chat from this tab, so chats opened in a row each say theirs (the server caps a person's own). On a page just loaded the socket isn't
 // open yet: the client holds the signal for the open (stream/socket.ts), so a hard load of a new chat still says it.
 // Nothing the person typed is sent. A model picked after it was said isn't said again: that first question then just
 // starts as it always did. A started chat's page says its own id the same way (open, first key typed), so the server can
@@ -10,10 +10,11 @@ import { agent } from '../agent'
 import { activeMode } from './derive'
 import { pendingChatId } from './store-helpers'
 
-/** At most one `prepare` per this long from this tab. */
+/** At most one `prepare` per this long for one chat. */
 export const PREPARE_EVERY_MS = 30_000
 
-let lastAt: number | null = null
+/** When each chat's last went. */
+const lastAt = new Map<string, number>()
 
 /**
  * A new chat's page opened, or its first key was typed. `modelSel`: the composer's pick (null: the default). False when
@@ -26,11 +27,14 @@ export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): boo
 /** A chat's page opened, or its first key was typed: `chatId` null for a new chat's (the id its first question will use). */
 export function prepareChatAhead(chatId: string | null, modelSel: string | null, nowMs = Date.now()): boolean {
   if (agent.prepareChat === undefined) return true
-  if (lastAt !== null && nowMs - lastAt < PREPARE_EVERY_MS) return true
+  const id = chatId ?? pendingChatId()
+  // `nowMs < at`: the clock stepped back, and waiting for it to catch up could take hours.
+  for (const [said, at] of lastAt) if (nowMs < at || nowMs - at >= PREPARE_EVERY_MS) lastAt.delete(said)
+  if (lastAt.has(id)) return true
   // The model the question would be sent with (store.ts `runAsk` picks it the same way); none read yet: nothing to say.
   const mode = activeMode(agent.read(), agent.getSnapshot().settings, modelSel)
   if (!mode) return false
-  if (agent.prepareChat(chatId ?? pendingChatId(), mode.id)) lastAt = nowMs
+  if (agent.prepareChat(id, mode.id)) lastAt.set(id, nowMs)
   return true
 }
 
