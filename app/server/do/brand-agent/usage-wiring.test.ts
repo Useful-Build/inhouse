@@ -29,7 +29,7 @@ describe("W4's usage tasks on the BrandAgent", () => {
     // Their D1 reservations (the harness's own ledger is a fake: these stay open, as if the BrandAgent's settle was lost).
     await ledger.reserve(turnIn(a.turnId, { nowMs: T0 }))
     await ledger.reserve(turnIn(b.turnId, { nowMs: T0 }))
-    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 100_000 })
+    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 100_000 })
     await settle()
     h.core.renewModelCall(a.turnId, 'c1', usage(0))
     h.core.releaseModelCall(a.turnId, 'c1', { usage: usage(40_000), cut: false })

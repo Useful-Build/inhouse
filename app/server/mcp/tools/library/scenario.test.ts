@@ -8,7 +8,7 @@ import { LIBRARY_DELETE_FILE_NAME, LIBRARY_DELETE_REPLY, LIBRARY_DELETE_SCENARIO
 const NEWEST = 'f_NNNNNNNNNNNNNNNNNNNNNN'
 const OLDER = 'f_OOOOOOOOOOOOOOOOOOOOOO'
 const turn1 = (result: string, isError = false) => ({
-  model: 'claude-sonnet-5-5', stream: false, tools: [{ name: 'mcp__inhouse__library_search' }],
+  model: 'claude-sonnet-5-6', stream: false, tools: [{ name: 'mcp__inhouse__library_search' }],
   messages: [
     { role: 'user', content: `scenario:${LIBRARY_GET_SCENARIO} use the price list I uploaded` },
     { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_scripted_lib_search', name: 'mcp__inhouse__library_search', input: { query: 'price list' } }] },
@@ -41,7 +41,7 @@ describe('library-delete', () => {
   const DELETE_ID = 'toolu_scripted_libdel_delete'
   const found = `1 Library file.\n- "${LIBRARY_DELETE_FILE_NAME}" (file_id: ${NEWEST}, CSV)`
   const upTo = (...more: object[]) => ({
-    model: 'claude-sonnet-5-5', stream: false, tools: [{ name: 'mcp__inhouse__library_search' }],
+    model: 'claude-sonnet-5-6', stream: false, tools: [{ name: 'mcp__inhouse__library_search' }],
     messages: [
       { role: 'user', content: `scenario:${LIBRARY_DELETE_SCENARIO} delete the retired supplier sheet` },
       { role: 'assistant', content: [{ type: 'tool_use', id: SEARCH_ID, name: 'mcp__inhouse__library_search', input: { query: 'retired supplier sheet' } }] },

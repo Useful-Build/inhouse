@@ -131,7 +131,7 @@ describe('route 33: the trace', () => {
     h.push(a.turnId, { type: 'audit', entry: { hook: 'PreToolUse', toolName: 'Read', decision: 'allow', input: {} } })
     h.push(a.turnId, { type: 'audit', entry: { hook: 'PreToolUse', toolName: 'Bash', decision: 'deny', input: {} } })
     h.clock.now = T0 + 2 * SEC
-    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 100_000 })
+    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 100_000 })
     await settle()
     h.core.renewModelCall(a.turnId, 'c1', usage(0, 0, 0))
     h.clock.now = T0 + 5 * SEC
@@ -148,7 +148,7 @@ describe('route 33: the trace', () => {
         { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 8000, depth: 0, detail: '1 question' },
         { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read' },
         { label: 'Bash', kind: 'fail', startMs: 1000, endMs: 1000, depth: 1, detail: 'PreToolUse · deny' },
-        { label: 'claude-sonnet-5-5', kind: 'model', startMs: 2000, endMs: 5000, depth: 1, detail: '1200 in · 300 out' },
+        { label: 'claude-sonnet-5-6', kind: 'model', startMs: 2000, endMs: 5000, depth: 1, detail: '1200 in · 300 out' },
       ],
     }
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })).toEqual({ id: a.turnId, ...want })
@@ -165,7 +165,7 @@ describe('route 33: the trace', () => {
     await settle()
     h.clock.now = T0 + 1 * SEC
     h.push(a.turnId, ev.started())
-    const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+    const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
     for (const id of ['c1', 'c2', 'c3', 'c4']) {
       void h.core.admitModelCall(a.turnId, id, worst)
       await settle()
@@ -178,10 +178,10 @@ describe('route 33: the trace', () => {
     await settle()
     h.clock.now = T0 + 6 * SEC
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'model')).toEqual([
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: '1200 in · 300 out' },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: 'claude-sonnet-5-5 · refused by the model service' },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress', costUpTo: true },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress · 400 in · 50 out so far', costUpTo: true },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: '1200 in · 300 out' },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: 'claude-sonnet-5-6 · refused by the model service' },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-6 · in progress', costUpTo: true },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-6 · in progress · 400 in · 50 out so far', costUpTo: true },
     ])
   }))
 
@@ -437,7 +437,7 @@ describe('route 33: usage (N92)', () => {
     await settle()
     h.clock.now = T0 + 1 * SEC
     h.push(a.turnId, ev.started())
-    const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+    const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
     const admit = async (id: string) => { void h.core.admitModelCall(a.turnId, id, worst); await settle(); h.core.renewModelCall(a.turnId, id, usage(0, 0, 0)) }
     await admit('c1')
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.usage).toBeUndefined()
@@ -452,7 +452,7 @@ describe('route 33: usage (N92)', () => {
 })
 
 describe('route 33: usage across turns and refused calls (N92)', () => {
-  const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+  const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
   const close = async (h: Parameters<Parameters<typeof inAgent>[0]>[0], turnId: string, id: string, u: ReturnType<typeof usage> & { refused?: true }) => {
     void h.core.admitModelCall(turnId, id, worst)
     await settle()
@@ -515,7 +515,7 @@ describe('the runs signal', () => {
     const cap = ok(await h.submit('c4', 'key-sig04'))
     await settle()
     h.usage.extendRefusal = 'cap_reached'
-    void h.core.admitModelCall(cap.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
+    void h.core.admitModelCall(cap.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
     await settle()
     h.push(cap.turnId, ev.released(null, false))
     ids.push(cap.turnId)
@@ -564,7 +564,7 @@ describe('the runs signal', () => {
       const t = ok(await h.submit(`f${n + 1}`, key()))
       await settle()
       h.usage.extendRefusal = 'held'
-      void h.core.admitModelCall(t.turnId, 'x1', { model: 'claude-sonnet-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
+      void h.core.admitModelCall(t.turnId, 'x1', { model: 'claude-sonnet-5-6', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
       await settle()
       h.usage.extendRefusal = null
       h.push(t.turnId, ev.released(null, false))

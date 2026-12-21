@@ -11,7 +11,7 @@ import type { TurnFacts } from './turn-spans.ts'
 const T = 1_800_000_000_000
 const base: TurnFacts = {
   turnId: 't_a', runId: 'r_a', chatId: 'c_a', memberId: 'm_alice', memberName: 'Alice', requestId: 'req-1',
-  text: 'How many orders came in today?', answer: 'Twelve orders.', model: 'claude-sonnet-5-5',
+  text: 'How many orders came in today?', answer: 'Twelve orders.', model: 'claude-sonnet-5-6',
   outcome: 'done', failure: null, cancelWhy: null, createdAtMs: T, startedAtMs: T + 200, endedAtMs: T + 9_000,
   promptVersion: 9, jobId: null, source: 'person',
   ledger: { reservedMicro: 250_000, settledMicro: 41_000, how: 'settled' },
@@ -27,7 +27,7 @@ describe('the turn root', () => {
       turnId: 't_a', key: ROOT_KEY, name: 'turn', type: 'agent', startMs: T, endMs: T + 9_000, status: 'ok',
       attributes: {
         'inhouse.turn_id': 't_a', 'inhouse.run_id': 'r_a', 'inhouse.chat_id': 'c_a', 'inhouse.request_id': 'req-1', 'inhouse.outcome': 'done',
-        'inhouse.model': 'claude-sonnet-5-5', 'inhouse.prompt_version': 9, 'inhouse.source': 'person', 'inhouse.queue_wait_ms': 200,
+        'inhouse.model': 'claude-sonnet-5-6', 'inhouse.prompt_version': 9, 'inhouse.source': 'person', 'inhouse.queue_wait_ms': 200,
         'inhouse.reserved_micro': 250_000, 'inhouse.settled_micro': 41_000, 'inhouse.ledger': 'settled',
       },
       input: 'How many orders came in today?', output: 'Twelve orders.',
@@ -163,7 +163,7 @@ describe('approvals and waits', () => {
   it("a call's generation (built in the egress) lands in the turn's trace, a child of the turn root", async () => {
     const [root] = buildTurnSpans(base)
     const gen = generationSpan({
-      turnId: 't_a', callId: 'call_1', chatId: 'c_a', memberId: 'm_alice', model: 'claude-sonnet-5-5', startMs: T + 300, endMs: T + 2_000,
+      turnId: 't_a', callId: 'call_1', chatId: 'c_a', memberId: 'm_alice', model: 'claude-sonnet-5-6', startMs: T + 300, endMs: T + 2_000,
       close: 'tally', status: 200, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, webSearches: 0 },
       micro: 10, input: {}, output: {},
     })

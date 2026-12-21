@@ -27,7 +27,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
   return r
 }
-const W = (micro: number): ModelCallWorst => ({ model: 'claude-sonnet-5-5', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro })
+const W = (micro: number): ModelCallWorst => ({ model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
 /** A live turn on chat `chat`. */
@@ -875,14 +875,14 @@ describe('#159 round 1 lows', () => {
 })
 
 // The hold at a tight cap. The fake in cap mode keeps the money as the real ledger does (W4's rules, $0.05 extend
-// unit). Sonnet 5.5 at 20,000 input tokens (5-minute writes, $2.50 per MTok) and 32,000 output ($10 per MTok): worst
+// unit). Sonnet 5.6 at 20,000 input tokens (5-minute writes, $2.50 per MTok) and 32,000 output ($10 per MTok): worst
 // $0.05 + $0.32 = $0.37. Fails if the room lets a call's worst case pass what the ledger can grant (refused after the
 // clamp), counts a sibling's money as free, or asks the ledger when the call already fits the turn's hold.
 describe('the room a lone call may hold at a tight cap (S-45)', () => {
   const tightCap = (h: Harness, spent: number) => {
     h.usage.capMicro = 10_000_000
     h.usage.spent = spent
-    h.usage.ceilings = { 'claude-sonnet-5-5': 14_680_000 }
+    h.usage.ceilings = { 'claude-sonnet-5-6': 14_680_000 }
     h.usage.unitMicro = 50_000
   }
 

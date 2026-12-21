@@ -564,7 +564,7 @@ describe('scope on the real run tokens, files too (failure 3, acceptance 6)', ()
       const tokens = createRunTokens(state.storage.sql, () => now)
       const chatA = await newChat()
       const chatB = await newChat()
-      const base = { runId: 'r_f', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', sessionId: GRANT.sessionId }
+      const base = { runId: 'r_f', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', sessionId: GRANT.sessionId }
       const tokenA = await tokens.mint({ ...base, turnId: 't_fa', chatId: chatA, memberId: 'm_a' }, now)
       const tokenB = await tokens.mint({ ...base, turnId: 't_fb', chatId: chatB, memberId: 'm_b' }, now)
       const h = await harness({ files, bucket: env.FILES, rpc: new FakeEgressRpc(tokens, () => now), newFileId: () => `f_s_${uniq()}` })

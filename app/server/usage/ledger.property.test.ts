@@ -16,12 +16,12 @@ const START = 250_000
 const UNIT = 50_000
 /** An amount rounded down to whole extend units, as the ledger's room is. */
 const units = (micro: number) => Math.floor(micro / UNIT) * UNIT
-const CEILING: Record<string, number> = { 'claude-sonnet-5-5': 14_680_000, 'claude-haiku-5-5': 5_320_000 }
+const CEILING: Record<string, number> = { 'claude-sonnet-5-6': 14_680_000, 'claude-haiku-5-5': 5_320_000 }
 
 const callArb = fc.integer({ min: 10_000, max: 3_000_000 }).chain(worst =>
   fc.record({ worst: fc.constant(worst), actual: fc.integer({ min: 0, max: worst }) }))
 const turnArb = fc.record({
-  model: fc.constantFrom('claude-sonnet-5-5', 'claude-haiku-5-5'),
+  model: fc.constantFrom('claude-sonnet-5-6', 'claude-haiku-5-5'),
   calls: fc.array(callArb, { minLength: 0, maxLength: 5 }),
 })
 const historyArb = fc.record({
@@ -169,7 +169,7 @@ describe('the ledger under generated histories', () => {
   // `cap_reached` and `budget_busy`/`held` confused, a closed job taking a hold, the root counted twice or not at all
   // (settled before or after openJob), a retry moving either pool twice.
   it('charges each root once and keeps both pools under their limits through generated job histories', async () => {
-    const SONNET_CEILING = CEILING['claude-sonnet-5-5']
+    const SONNET_CEILING = CEILING['claude-sonnet-5-6']
     const jobArb = fc.record({ budgetUnits: fc.integer({ min: 5, max: 60 }), finalRoot: fc.boolean(), rootCost: fc.integer({ min: 0, max: START }) })
     const opArb = fc.record({
       kind: fc.constantFrom('reserve', 'reserve', 'extend', 'extend', 'extend', 'close', 'close', 'settle', 'release', 'closeJob'),

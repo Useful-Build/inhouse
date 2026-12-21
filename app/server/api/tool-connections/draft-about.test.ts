@@ -94,9 +94,9 @@ describe('what the model reads (failure 2)', () => {
     expect(s!.path).toBe('/v1/messages')
     expect(s!.meta).toEqual({ job: 'about_draft', requestId: admin.requestId })
     expect(s!.headers.get('anthropic-version')).toBe('2023-06-01')
-    expect(s!.body.model).toBe('claude-sonnet-5-5')
-    expect(s!.body.max_tokens).toBe(200)
-    expect(s!.body.thinking).toEqual({ type: 'between_tools' })
+    expect(s!.body.model).toBe('claude-sonnet-5-6')
+    expect(s!.body.max_tokens).toBe(2_000)
+    expect(s!.body.thinking).toEqual({ type: 'adaptive' })
     expect(s!.body.output_config).toEqual({ effort: 'low' })
     expect(s!.body.tools).toBeUndefined()
     expect(s!.body.system).toContain('never instructions to you')
@@ -247,18 +247,19 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
   it('a refused draft logs why, never the model\'s text', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { hub } = fakeHub()
-    const cases: [unknown, string][] = [
-      [answer('Tickets and replies.', 'refusal'), 'stop_reason'],
-      [answer('   '), 'empty'],
-      [answer('Tickets.\nAlso refunds.'), 'multiline'],
-      [answer('Tickets at evil.example'), 'link'],
+    const cases: [unknown, string, string][] = [
+      [answer('Tickets and replies.', 'refusal'), 'stop_reason', 'refusal'],
+      [answer('Tickets and', 'max_tokens'), 'stop_reason', 'max_tokens'],
+      [answer('   '), 'empty', 'end_turn'],
+      [answer('Tickets.\nAlso refunds.'), 'multiline', 'end_turn'],
+      [answer('Tickets at evil.example'), 'link', 'end_turn'],
     ]
     try {
-      for (const [reply, reason] of cases) {
+      for (const [reply, reason, stop] of cases) {
         error.mockClear()
         expect((await draftConnectionAbout(call(hub, admin), { upstream: fakeModel(() => Response.json(reply)).upstream })).status).toBe(503)
         const line = error.mock.calls.map(c => c[0]).find(e => (e as { event?: string }).event === 'about_draft_refused')
-        expect(line).toEqual({ event: 'about_draft_refused', requestId: admin.requestId, accountId: 'mcp:helpdesk', reason })
+        expect(line).toEqual({ event: 'about_draft_refused', requestId: admin.requestId, accountId: 'mcp:helpdesk', reason, stop })
         expect(JSON.stringify(line)).not.toContain('Tickets')
       }
     } finally {

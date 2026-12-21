@@ -17,8 +17,8 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   return r
 }
 const HAIKU = 'claude-haiku-5-5'
-const SONNET = 'claude-sonnet-5-5'
-const OPUS = 'claude-opus-5-5'
+const SONNET = 'claude-sonnet-5-6'
+const OPUS = 'claude-opus-5-6'
 
 /** A person's turn on Opus as route 29 resolves it with everything on: Haiku beside it, Sonnet for its helpers, search on. */
 const opusTurn = (h: Harness, chatId: string, key: string) => {

@@ -3,7 +3,7 @@
 // with its running usage) and closed exactly once from a `finally` that also runs when the caller goes away.
 // `POST /model/v1/messages/count_tokens` (the CLI's own counts) passes unpriced, at most 50 per turn.
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
-import { CATALOG, resolveModel } from '../model/catalog.ts'
+import { modelByApiId, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { InputRate, PriceModifiers, TokenUsage } from '../model/pricing.ts'
@@ -67,7 +67,7 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
     return messagesError(403, 'permission_error', 'This turn may not use that model.')
   }
   // The switched-off model (item 13): W1's resolveModel decides, from the brand's settings as they are now.
-  const entry = CATALOG.find(m => m.apiId === model)
+  const entry = modelByApiId(model)
   const settingsSince = d.now()
   const settings = await d.settings()
   const settingsMs = Math.max(0, d.now() - settingsSince)
@@ -254,7 +254,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   const body = parseJson(bytes)
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return early(messagesError(400, 'invalid_request_error', 'The body is not a JSON object.'))
   model = (body as { model?: unknown }).model
-  const entry = CATALOG.find(m => m.apiId === model)
+  const entry = modelByApiId(model)
   if (typeof model !== 'string' || !entry) return early(notThisModel())
   const headers = modelRequestHeaders(request.headers)
   if (!(headers instanceof Headers)) return early(messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`))

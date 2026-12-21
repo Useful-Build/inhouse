@@ -174,10 +174,10 @@ describe('runSession', () => {
     expect(options.env).toEqual({
       PATH: '/bin',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-5',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-5',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-6',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-6',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '600000',
     })
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
@@ -1539,7 +1539,7 @@ describe('the production wiring', () => {
   it('production cannot run a tool call unrecorded (blocked on the transport\'s nack), takes no injected host deps, and refuses a missing guard', async () => {
     const config = RunConfig.parse({
       runId: 'r1', chatId: 'chat1', sessionId: '00000000-0000-4000-8000-000000000000', resume: false, prompt: 'hi',
-      model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
+      model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
       effort: 'low', maxTurns: 1, maxBudgetUsd: 1, webFetchDomains: [],
       fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes: [] },
     })
@@ -1771,7 +1771,7 @@ describe("runSession: a new chat's title", () => {
     }
     return { egress, asked }
   }
-  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }] })
+  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
   it("a start with titleFrom asks the side model once and sends its answer as a title event before the run's end", async () => {
     const t = titled(named('Best sellers by channel'))
@@ -1881,7 +1881,7 @@ describe('runSession: a streaming run (the root asked `live`)', () => {
     egress.fetch = async (url, init) => {
       if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
       await answered
-      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }] })
+      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }], stop_reason: 'end_turn' })
     }
     const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
     h.deliver({ type: 'run', live: true, config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })

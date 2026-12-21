@@ -30,7 +30,7 @@ const place = (tool: string) => (/^(your|past)\b/i.test(tool) ? lower1(tool) : t
 /** One step as a sentence, or null for a step a person doesn't need: the run's root, a bare "Answer", a model's id. */
 function plainStep(s: TraceStep): string | null {
   if (s.kind === 'root') return null
-  // A real run's model step is labelled with the model's id ("claude-sonnet-5-5"): mechanics, so it's left out.
+  // A real run's model step is labelled with the model's id ("claude-sonnet-5-6"): mechanics, so it's left out.
   if (s.kind === 'model' && !/\s/.test(s.label.trim())) return null
   if (s.kind === 'answer' && s.label.trim().toLowerCase() === 'answer') return null
   // "Waiting for ShipBob (rate limit)": the reason in brackets is mechanics.

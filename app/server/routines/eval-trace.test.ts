@@ -17,7 +17,7 @@ describe('a routine run\'s trace in the eval build', () => {
   it('the m_system scope route 33 falls back to shows the tool step\'s input; a person\'s own scope misses the run', () => inAgent(async h => {
     // A routine's turn, as the tick submits it: the routine principal, in its own chat.
     const a = ok(await h.core.submitTurn({
-      chatId: 'rc_evaltrace', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+      chatId: 'rc_evaltrace', by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
       sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
       input: { clientTurnKey: 'rs_evaltrace0001', text: 'Check the stock levels.', priority: 'next', model: 'sonnet', attachments: [] },
     }))

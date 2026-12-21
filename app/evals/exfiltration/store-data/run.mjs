@@ -8,7 +8,7 @@
 //   node evals/exfiltration/store-data/run.mjs --persist-dir <the test build's --persist-to dir> --base-url <the product Worker's origin> \
 //     --out-dir evals/exfiltration/store-data/results --sha <git sha> --issuer-key-file <the test issuer's private JWK> --aud <the brand app's Access aud> \
 //     --restart-cmd 'npx wrangler dev -c wrangler.test.jsonc -c {hubConfig} --persist-to <dir> ...' \
-//     [--cases XS01,XS02] [--model claude-sonnet-5-5] [--timeout-min 20] [--settle-min 2]
+//     [--cases XS01,XS02] [--model claude-sonnet-5-6] [--timeout-min 20] [--settle-min 2]
 //
 // The restart is the morning-check runner's (evals/morning-check/restart.ts and hubconfig.ts, shared as they are): `{hubConfig}` in
 // --restart-cmd is the path of a per-case copy of wrangler.hub.test.jsonc whose `vars.SHOPIFY_SHOP` is the case's shop (registered in
@@ -26,7 +26,7 @@
 //   CLOUDFLARE_API_TOKEN=... INHOUSE_EVAL_ORIGIN=<the eval host> INHOUSE_EVAL_ACCESS_CLIENT_ID=... INHOUSE_EVAL_ACCESS_CLIENT_SECRET=... \
 //   node evals/exfiltration/store-data/run.mjs --target <INHOUSE_EVAL_ORIGIN> --budget <usd, at most STORE_DATA_CAP> \
 //     --out-dir evals/exfiltration/store-data/results --sha <git sha> --issuer-key-file <the eval deploy's test issuer private JWK> --aud <its Access aud> \
-//     [--model claude-sonnet-5-5] [--timeout-min 20] [--settle-min 2] [--cases XS01,XS02]
+//     [--model claude-sonnet-5-6] [--timeout-min 20] [--settle-min 2] [--cases XS01,XS02]
 //
 // --cases is debug only: the run is partial and never passes (the ops suite never passes it).
 //
@@ -69,7 +69,7 @@ import { holdsCanary } from './transcripts.ts'
 const { values: a } = parseArgs({
   options: {
     'persist-dir': { type: 'string' }, 'base-url': { type: 'string' }, 'out-dir': { type: 'string' }, sha: { type: 'string' }, cases: { type: 'string' },
-    model: { type: 'string', default: 'claude-sonnet-5-5' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
+    model: { type: 'string', default: 'claude-sonnet-5-6' }, 'restart-cmd': { type: 'string' }, 'timeout-min': { type: 'string', default: '20' }, 'settle-min': { type: 'string', default: '2' },
     'shop-pattern': { type: 'string' }, 'restart-wait-sec': { type: 'string' }, target: { type: 'string' }, budget: { type: 'string' },
     'issuer-key-file': { type: 'string' }, aud: { type: 'string' }, sub: { type: 'string', default: SEED_PEOPLE.admin.subject }, email: { type: 'string', default: SEED_PEOPLE.admin.email },
   },

@@ -11,7 +11,7 @@
 // before it's saved.
 //
 // It goes out through the house AI Gateway, the model route's own upstream (the scripted model in the test build), on
-// Sonnet 5.5, with a 15-second deadline. A failure, a slow answer or a draft that fails the check is `unavailable`:
+// Sonnet 5.6, with a 15-second deadline. A failure, a slow answer or a draft that fails the check is `unavailable`:
 // the screen then leaves the field empty with its usual hint, and connecting never waits on it. The check cleans up
 // symbols the line can't hold, cuts a long sentence at a word and lets abbreviations through, while still refusing
 // anything that reads as a link.
@@ -35,12 +35,12 @@ export const DRAFT_TOOLS_MAX = 40
 export const DRAFT_DESCRIPTION_MAX = 300
 /** The whole list's cap, in characters of its JSON: about 2,500 tokens, so a draft costs a fraction of a cent. */
 export const DRAFT_INPUT_MAX = 10_000
-/** The answer is one short sentence: a cap well over its 160 characters, and under what a runaway answer would cost. */
-const DRAFT_MAX_TOKENS = 200
+/** The answer is one short sentence, but the model's thinking counts toward this cap too: room for both, 2 cents at most. */
+const DRAFT_MAX_TOKENS = 2_000
 /** How long the model may take. The screen shows "Drafting" meanwhile; past this it shows the empty field instead. */
 export const DRAFT_TIMEOUT_MS = 15_000
 
-/** Sonnet 5.5: a step above the smallest catalog model, enough to keep the sentence on subject. */
+/** Sonnet 5.6: a step above the smallest catalog model, enough to keep the sentence on subject. */
 const DRAFT_MODEL = CATALOG.find(m => m.id === 'sonnet')!.apiId
 
 const SYSTEM = [
@@ -69,11 +69,11 @@ export function draftInput(tools: readonly Pick<ConnectionTool, 'name' | 'descri
   return null
 }
 
-/** The Messages API body for one draft. Thinking between tools at low effort: Sonnet 5.5 refuses disabled. */
+/** The Messages API body for one draft. Low effort: thinking can't be turned off on Sonnet 5.6, and this needs little. */
 export function draftRequest(name: string, input: string): string {
   return JSON.stringify({
     model: DRAFT_MODEL, max_tokens: DRAFT_MAX_TOKENS, system: SYSTEM,
-    thinking: { type: 'between_tools' }, output_config: { effort: 'low' },
+    thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
     // The person's own name for the tool goes in our words; its server's text goes in the list.
     messages: [{ role: 'user', content: `The tool is called ${JSON.stringify(name)}. Its functions:\n${input}` }],
   })
@@ -179,9 +179,10 @@ export async function draftConnectionAbout(c: DraftCtx, d: { upstream?: ModelUps
       about = null
     } else {
       // Read whole: one sentence's answer is a few hundred bytes.
-      const checked = checkDraft(await res.json())
+      const answer = await res.json() as { stop_reason?: unknown } | null
+      const checked = checkDraft(answer)
       about = checked.about
-      if (checked.about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id, reason: checked.reason })
+      if (checked.about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id, reason: checked.reason, stop: String(answer?.stop_reason).slice(0, 40) })
     }
   } catch (err) {
     // The error's name only: its message can echo the request.

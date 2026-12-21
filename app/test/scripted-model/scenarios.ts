@@ -19,7 +19,7 @@ import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
 
 /** The model every harness run asks for (the harness's `RunStart`). */
-export const HARNESS_MODEL = 'claude-sonnet-5-5'
+export const HARNESS_MODEL = 'claude-sonnet-5-6'
 
 /** The text blocks of `speed-long-answer`'s one answer: with the question, a turn stores this many plus one messages. */
 export const SPEED_LONG_ANSWER_BLOCKS = 19

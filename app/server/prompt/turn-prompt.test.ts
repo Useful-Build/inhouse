@@ -200,7 +200,7 @@ describe("the turn's own lines and the web line (v9)", () => {
     const seen: unknown[] = []
     await inAgent(async h => {
       const base = {
-        by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+        by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
         maxTurns: 25, webFetchDomains: [] as string[], webSearch: false,
       } as const
       const input = (key: string) => ({ clientTurnKey: key, text: 'q', priority: 'next' as const, model: 'sonnet', attachments: [] })

@@ -13,7 +13,7 @@ const run = (...steps: TraceStep[]): Trace => ({ id: 't', title: 'A run', durati
 
 describe('plain steps', () => {
   test('no root, no model id, no bracketed reason, no bare Answer (failure 1)', () => {
-    expect(plainSteps(run(step('claude-sonnet-5-5', 'model', '120 in · 40 out'), step('Waiting for ShipBob (rate limit)', 'wait'), step('Answer', 'answer'))))
+    expect(plainSteps(run(step('claude-sonnet-5-6', 'model', '120 in · 40 out'), step('Waiting for ShipBob (rate limit)', 'wait'), step('Answer', 'answer'))))
       .toEqual(['Waited for ShipBob.'])
   })
   test('tool steps read as sentences; a write says what it did (failure 2)', () => {

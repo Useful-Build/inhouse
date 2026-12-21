@@ -30,15 +30,15 @@ test.beforeAll(async ({ request }) => {
   writeSql('INSERT INTO usage_months (month, cap_micro, spent_micro) VALUES (?, ?, ?)', '2025-02', 10_000_000, 10_000_000)
   const turn = (id: string, chat: string, member: string, model: string, month: string, micro: number) =>
     writeSql('INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, settled_micro, final, source, created_at_ms, settled_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, \'tally\', ?, ?)', id, `r_${id}`, chat, member, model, month, micro, micro, at, at)
-  turn(TURNS[0]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-5', '2025-01', 7_000_000)
+  turn(TURNS[0]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-6', '2025-01', 7_000_000)
   turn(TURNS[1]!, CHATS[1]!, l.memberId, 'claude-haiku-5-5', '2025-01', 5_345_678)
-  turn(TURNS[2]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-5', '2025-02', 10_000_000)
+  turn(TURNS[2]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-6', '2025-02', 10_000_000)
   // March: a question, and a routine's run. The routine is soft-deleted and its slot ended, so no other spec or the tick sees it.
   writeSql('INSERT INTO usage_months (month, cap_micro, spent_micro) VALUES (?, ?, ?)', '2025-03', 100_000_000, 8_000_000)
   writeSql("INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, deleted_at_ms, creator_id, checked_until_ms, created_at_ms, updated_at_ms) VALUES (?, 'team', 'agent', 'E2E usage routine', 'Check the stock levels.', 127, 6, 0, 'skip', 0, 0, ?, ?, ?, ?, ?)", ROUTINE.id, at, d.memberId, at, at, at)
   writeSql("INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, turn_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms) VALUES (?, ?, 'scheduled', '2025-03-10', '06:00', 'America/New_York', ?, ?, 'ended', ?, ?, 'rs_e2eUsageRoutineKey001', 'x', '{}', 1, 'm_system', ?)", ROUTINE.slotKey, ROUTINE.id, at, at + 600_000, ROUTINE.chat, TURNS[4]!, Date.now())
-  turn(TURNS[3]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-5', '2025-03', 5_000_000)
-  turn(TURNS[4]!, ROUTINE.chat, 'm_system', 'claude-sonnet-5-5', '2025-03', 3_000_000)
+  turn(TURNS[3]!, CHATS[0]!, d.memberId, 'claude-sonnet-5-6', '2025-03', 5_000_000)
+  turn(TURNS[4]!, ROUTINE.chat, 'm_system', 'claude-sonnet-5-6', '2025-03', 3_000_000)
 })
 test.afterAll(() => {
   if (process.env.E2E_TEST_BUILD_REMOTE) return // nothing was seeded: writeSql skips there, and a skip inside a hook is not relied on

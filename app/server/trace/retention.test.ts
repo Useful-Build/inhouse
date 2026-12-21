@@ -37,7 +37,7 @@ async function addTurns(rows: { id: string; at: number; member?: string }[]) {
   await db.prepare("INSERT OR IGNORE INTO usage_months (month, cap_micro) VALUES ('2026-01', 0)").run()
   if (rows.length === 0) return
   await db.batch(rows.map(r => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-    VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-5', '2026-01', 0, ?)`).bind(r.id, r.member ?? 'm_x', r.at)))
+    VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-6', '2026-01', 0, ?)`).bind(r.id, r.member ?? 'm_x', r.at)))
 }
 
 beforeEach(async () => {

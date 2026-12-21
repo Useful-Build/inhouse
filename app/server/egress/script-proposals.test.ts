@@ -130,7 +130,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {} }
   const { hub, calls, lists } = fakeHub(answers)
   const grant: RunGrant = {
-    turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
+    turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-6',
     sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000, ...(o.connectionsOff ? { connectionsOff: o.connectionsOff } : {}),
   }
   const run = async (args: Record<string, unknown> = CODE) => {

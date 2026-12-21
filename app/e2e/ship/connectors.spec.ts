@@ -128,7 +128,7 @@ function namedApps(prompt: string): string[] {
 const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
 
 /**
- * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
+ * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-6, and an Opus
  * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
  * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
  */

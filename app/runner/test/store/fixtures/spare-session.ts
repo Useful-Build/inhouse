@@ -38,7 +38,7 @@ const warm = await startup({
   options: {
     cwd: env.WORK_DIR!,
     env: cliEnv,
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     settingSources: [],
     permissionMode: 'dontAsk',
     allowedTools: ['mcp__inhouse'],

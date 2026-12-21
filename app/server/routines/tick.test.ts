@@ -449,7 +449,7 @@ describe('several times a day and monthly (S-44)', () => {
   })
 })
 
-describe('the model a routine runs on (a system routine runs on at least Sonnet 5.5)', () => {
+describe('the model a routine runs on (a system routine runs on at least Sonnet 5.6)', () => {
   const sysRoutine = () => insertRoutine(routine({
     id: 'routine-test-check', origin: 'system', kind: 'agent', prompt_ref: 'test-system-check', need: 0, creator_id: 'm_system', checked_until_ms: six(D1) - MIN,
   }))
@@ -466,28 +466,28 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
     for (const m of ['sonnet', 'opus', 'fable']) await setSetting(`tm:${m}:on`, null)
   })
 
-  it('a brand on Instant: the system routine runs on Sonnet 5.5, a team routine on the brand\'s Haiku 5.5', async () => {
+  it('a brand on Instant: the system routine runs on Sonnet 5.6, a team routine on the brand\'s Haiku 5.5', async () => {
     await setSetting('g:mode', 'Instant')
     const h = harness()
     const sys = await sysRoutine()
     const team = await teamRoutine()
     await h.tick(six(D1))
-    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-sonnet-5-5', 'sonnet']], sent: [['claude-sonnet-5-5', 'sonnet']] })
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-sonnet-5-6', 'sonnet']], sent: [['claude-sonnet-5-6', 'sonnet']] })
     expect(await modelsOf(team.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
   })
 
-  it('Run now on Instant: the system routine runs on Sonnet 5.5, a team routine on Haiku 5.5', async () => {
+  it('Run now on Instant: the system routine runs on Sonnet 5.6, a team routine on Haiku 5.5', async () => {
     await setSetting('g:mode', 'Instant')
     const sys = await sysRoutine()
     const team = await teamRoutine()
     const by = { actorId: CREATOR, requestId: 'req-floor', nowMs: six(D1) - 5 * MIN }
     expect('ok' in await runNow(db, sys.id, 'floor-sys-1', by)).toBe(true)
     expect('ok' in await runNow(db, team.id, 'floor-team-1', by)).toBe(true)
-    expect((await modelsOf(sys.id)).stored).toEqual([['claude-sonnet-5-5', 'sonnet']])
+    expect((await modelsOf(sys.id)).stored).toEqual([['claude-sonnet-5-6', 'sonnet']])
     expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
   })
 
-  it.each([['Smart', 'claude-opus-5-5', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-5', 'sonnet']])(
+  it.each([['Smart', 'claude-opus-5-6', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-6', 'sonnet']])(
     'a brand on %s: both kinds keep the brand\'s model', async (label, apiId, pickerId) => {
       await setSetting('g:mode', label)
       const h = harness()
@@ -510,7 +510,7 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
       if ('refused' in s) throw new Error('refused')
       return [s.model, s.pickerId]
     }
-    expect(await resumeOn((await slotsOf(sys.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-5', 'sonnet'])
+    expect(await resumeOn((await slotsOf(sys.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-6', 'sonnet'])
     expect(await resumeOn((await slotsOf(team.id))[0]!.chat_id)).toEqual(['claude-haiku-5-5', 'haiku'])
     expect(await resumeOn('c_a_person_chat')).toEqual(['claude-haiku-5-5', 'haiku'])
   })
@@ -527,7 +527,7 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
   })
 
   it.each([
-    [['sonnet'], 'claude-opus-5-5', 'opus'],
+    [['sonnet'], 'claude-opus-5-6', 'opus'],
     [['sonnet', 'opus'], 'claude-fable-5-2', 'fable'],
   ])('%j switched off on Instant: the system routine runs on the weakest model left at or above the floor', async (off, apiId, pickerId) => {
     await setSetting('g:mode', 'Instant')

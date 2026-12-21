@@ -223,7 +223,7 @@ describe("who is asked (failure 2)", () => {
     await d1Chat(chatId, 'm_system')
   }
   const routineSubmit = (h: Harness, chatId: string) => () => internalSubmit(h.core, h.sql, h.registry, {
-    chatId, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
+    chatId, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key-r-${String(++n).padStart(6, '0')}`, text: 'routine', priority: 'next', model: 'sonnet', attachments: [] },
   } satisfies InternalSubmit)
 

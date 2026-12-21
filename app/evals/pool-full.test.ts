@@ -14,7 +14,7 @@ import { runEvals } from './runner.ts'
 import { createFakeTarget } from './targets/fake.ts'
 import type { ChatResult, Target } from './types.ts'
 
-const META = { target: 'fake', model: 'claude-sonnet-5-5', effort: 'medium', reps: 1 }
+const META = { target: 'fake', model: 'claude-sonnet-5-6', effort: 'medium', reps: 1 }
 const byId = (...ids: string[]) => ids.map((id) => CASES.find((c) => c.id === id)!)
 const poolFull = (r: ChatResult, costUsd = 0): ChatResult => ({ ...r, runOk: false, failure: POOL_FULL_FAILURE, costUsd })
 

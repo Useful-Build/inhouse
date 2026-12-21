@@ -603,7 +603,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)
     // Straight to the BrandAgent (route 29 would refuse from D1 first): the chat is refused there too.
     const answer = await brandAgent(env).submitTurn({
-      chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+      chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
       maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
     })
     expect(answer).toEqual({ refused: { code: 'not_found' } })
@@ -611,7 +611,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
 
   /** A send straight to the BrandAgent (route 29 would refuse from D1 first): what the object itself says. */
   const agentSend = (id: string) => brandAgent(env).submitTurn({
-    chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+    chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
   })
   /** Stores whose `statesOf` runs `between` after its read, before the handler goes on (a request landing in the gap). */

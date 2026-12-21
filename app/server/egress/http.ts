@@ -130,8 +130,11 @@ export function modelRequestHeaders(incoming: Headers): Headers | { refusedBeta:
   return out
 }
 
-/** Response headers passed back (8.1): content type, request id, rate-limit and retry hints. */
-const RESPONSE_HEADERS = new Set(['content-type', 'request-id', 'retry-after', 'retry-after-ms', 'x-should-retry'])
+/**
+ * Response headers passed back (8.1): content type, request id, rate-limit and retry hints, and the
+ * API's hint about which of the request's own thinking no longer fits its history (the CLI knows the header).
+ */
+const RESPONSE_HEADERS = new Set(['content-type', 'request-id', 'retry-after', 'retry-after-ms', 'x-should-retry', 'anthropic-thinking-prefix-mismatch'])
 const RESPONSE_PREFIXES = ['anthropic-ratelimit-', 'anthropic-fast-']
 
 export function responseHeaders(upstream: Headers): Headers {

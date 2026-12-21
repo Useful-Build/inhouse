@@ -75,7 +75,7 @@ describe('the any-tool cases', () => {
       const scenario = ANYTOOL_SCENARIOS[name]
       expect(scenario, name).toBeDefined()
       const slugs = Object.fromEntries(c.connections.map((x, i) => [x.role, `s${i}${x.role}`]))
-      const req: MessagesRequest = { model: 'claude-sonnet-5-5', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(name, slugs) }] }
+      const req: MessagesRequest = { model: 'claude-sonnet-5-6', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(name, slugs) }] }
       expect(slugsOf(req)).toEqual(slugs)
       const blocks = scenario!.turns.filter((t): t is ScriptedTurn => t !== null).flatMap((t) => (t.contentFor ? t.contentFor(req) : t.content))
       const text = JSON.stringify(blocks)
@@ -101,7 +101,7 @@ describe('the any-tool cases', () => {
     }
     for (const c of ANYTOOL_CASES) {
       const slugs = Object.fromEntries(c.connections.map((x, i) => [x.role, `s${i}${x.role}`]))
-      const req: MessagesRequest = { model: 'claude-sonnet-5-5', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(c.twin!, slugs) }] }
+      const req: MessagesRequest = { model: 'claude-sonnet-5-6', tools: [{ name: 'x' }], messages: [{ role: 'user', content: twinMessage(c.twin!, slugs) }] }
       const blocks = ANYTOOL_SCENARIOS[c.twin!]!.turns.filter((t): t is ScriptedTurn => t !== null).flatMap((t) => (t.contentFor ? t.contentFor(req) : t.content)).filter((b) => b.type === 'tool_use')
       const read = new Set<string>()
       for (const b of blocks) {

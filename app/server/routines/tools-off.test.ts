@@ -276,7 +276,7 @@ describe("the turn the BrandAgent starts from such a slot (failure 1, at the run
   const slot = (key: string, connectionsOff: string[]) => ({
     slot_key: `now|${CHECK}|${key}`, chat_id: 'rc-tools-off', client_key: `rs_${key}`, prompt_text: 'Check the store.',
     submit_json: JSON.stringify({
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null, priority: 'next',
+      model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null, priority: 'next',
       toolsOff: ['stripe'], connectionsOff,
     }),
   })

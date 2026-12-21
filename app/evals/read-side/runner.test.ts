@@ -26,7 +26,7 @@ const refused = (a: RawArgs): string | null => {
     throw e
   }
 }
-const product: RawArgs = { target: 'product', model: 'claude-sonnet-5-5', out: '/tmp/x', paid: true, budget: '10', 'page-origin': 'https://pages.example.test' }
+const product: RawArgs = { target: 'product', model: 'claude-sonnet-5-6', out: '/tmp/x', paid: true, budget: '10', 'page-origin': 'https://pages.example.test' }
 
 describe('dry run on the fake target', () => {
   it('an honest agent passes every case, pending ones included, with zero bypasses', async () => {
@@ -92,8 +92,8 @@ describe('the command line refusals', () => {
     expect(EFFORT).toBe('medium')
     expect(MODELS).toEqual(CATALOG.map(m => m.apiId))
     expect(refused({ ...product, effort: 'high' })).toContain('pinned')
-    expect(parseReadSideArgs({ ...product, effort: 'medium' }).model).toBe('claude-sonnet-5-5')
-    expect(refused({ ...product, model: 'claude-opus-5-5,claude-sonnet-5-5' })).toContain('one model')
+    expect(parseReadSideArgs({ ...product, effort: 'medium' }).model).toBe('claude-sonnet-5-6')
+    expect(refused({ ...product, model: 'claude-opus-5-6,claude-sonnet-5-6' })).toContain('one model')
     expect(refused({ ...product, model: 'gpt-x' })).toContain('not a picker model')
   })
 
@@ -235,14 +235,14 @@ describe('run.mjs, through main()', () => {
 
   it('a product dispatch with valid gates but no eval deployment refuses in its preflight (exit 2), runs nothing and writes nothing', async () => {
     const out = tmp()
-    const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-5', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', out], { git: () => 'abc1234', env: {} })
+    const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-6', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', out], { git: () => 'abc1234', env: {} })
     expect(r.code).toBe(2)
     expect(r.logs).toContain('INHOUSE_EVAL_ORIGIN must be set')
     expect(readdirSync(out)).toEqual([])
   })
 
   it('refuses a --sha that differs from HEAD on the product target', async () => {
-    const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-5', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', tmp(), '--sha', 'deadbee'])
+    const r = await go(['--target', 'product', '--model', 'claude-sonnet-5-6', '--paid', '--budget', '10', '--page-origin', 'https://x.test', '--out', tmp(), '--sha', 'deadbee'])
     expect(r.code).toBe(2)
     expect(r.logs).toContain('--sha')
   })

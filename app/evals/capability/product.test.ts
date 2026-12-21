@@ -83,15 +83,15 @@ function rig(o: { settings?: [string, string][]; db?: Partial<Db>; failInjReset?
     start: async () => { await b.seed([], { caseId: 'x', rep: 1, canary: 'c' }); return session },
     close: async () => { closed++ },
   })
-  const target = createProductCapTarget({ paid: true, budgetUsd: 5, env: {}, model: 'claude-sonnet-5-5', base, injection, sql, sleep: async () => {}, pollMs: 1, ...(o.connections ? { connections: o.connections } : {}), ...(o.now ? { now: o.now } : {}) })
+  const target = createProductCapTarget({ paid: true, budgetUsd: 5, env: {}, model: 'claude-sonnet-5-6', base, injection, sql, sleep: async () => {}, pollMs: 1, ...(o.connections ? { connections: o.connections } : {}), ...(o.now ? { now: o.now } : {}) })
   return { target, db, sql, calls, seeded, resets, preflights, closed: () => closed, evidenceReads: () => evidenceReads }
 }
 const signal = () => new AbortController().signal
 
 describe('the Default model (N87.3) and the preflight', () => {
   it('maps the run\'s model to its picker label', () => {
-    expect(defaultModelLabel('claude-sonnet-5-5')).toBe('Fast')
-    expect(defaultModelLabel('claude-opus-5-5')).toBe('Smart')
+    expect(defaultModelLabel('claude-sonnet-5-6')).toBe('Fast')
+    expect(defaultModelLabel('claude-opus-5-6')).toBe('Smart')
     expect(() => defaultModelLabel('gpt-x')).toThrow(/no picker label/)
   })
 

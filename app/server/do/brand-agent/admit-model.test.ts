@@ -28,7 +28,7 @@ const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
   return r
 }
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const W = (micro: number, maxTokens = 32_000): ModelCallWorst => ({ model: SONNET, inputTokens: 1000, maxTokens, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
@@ -89,7 +89,7 @@ describe('the checks before any money (failure 1)', () => {
     const parts = partsOf(h)
     const bytes: ModelAdmitCall = { kind: 'bytes', worst: W(100_000) }
     expect(await admitModel(parts, { tokenHash: 'f'.repeat(64), callId: 'c1', model: SONNET, searches: false, call: bytes })).toEqual({ token: 'unknown' })
-    expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: 'claude-opus-5-5', searches: false, call: bytes })).toEqual({ wrongModel: true })
+    expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: 'claude-opus-5-6', searches: false, call: bytes })).toEqual({ wrongModel: true })
     // The turn started with web search off (route 29 stored it so): a search request is refused before admission.
     expect(await admitModel(parts, { tokenHash: hashOf(h, t), callId: 'c1', model: SONNET, searches: true, call: bytes })).toEqual({ searchOff: true })
     // The side model is the turn's too.
@@ -572,5 +572,21 @@ describe('the counted worst case as before (failure 5)', () => {
     // Clamped to what fits $0.30: (300,000 − 2,000) / 10 = 29,800 output tokens.
     expect(r.v).toMatchObject({ granted: true, worst: { maxTokens: 29_800, micro: 300_000 } })
     expect(row(h, t, 'c1')).toMatchObject({ state: 'inflight', loose: 0 })
+  }))
+  it('the same on a former model id, which a turn from before the move still runs on', () => inAgent(async h => {
+    const former = 'claude-sonnet-5-5'
+    capMode(h, 9_700_000)
+    const t = await liveTurn(h)
+    const parts = partsOf(h)
+    const checkRunToken: typeof parts.checkRunToken = (hash, route) => {
+      const grant = parts.checkRunToken(hash, route)
+      return 'refused' in grant ? grant : { ...grant, model: former }
+    }
+    const worst: ModelCallWorst = { model: former, inputTokens: 1000, maxTokens: 32_000, modifiers: {}, micro: 322_000 }
+    const r = await admitModel({ ...parts, checkRunToken }, {
+      tokenHash: hashOf(h, t), callId: 'c1', model: former, searches: false,
+      call: { kind: 'counted', worst, clamp: { rate: 'input', modifiers: { fast: false, geo: null } } },
+    })
+    expect(r).toMatchObject({ granted: true, worst: { maxTokens: 29_800, micro: 300_000 } })
   }))
 })

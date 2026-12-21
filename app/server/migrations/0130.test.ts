@@ -24,7 +24,7 @@ describe('0130_usage', () => {
   it('refuses negative holds, orphan turns, other sources, repeated extends and a second state row (failure 2)', async () => {
     await db.prepare("INSERT INTO usage_months (month, cap_micro) VALUES ('2026-01', 1000000)").run()
     expect(await fails("UPDATE usage_months SET reserved_micro = -1 WHERE month = '2026-01'")).toBe(true)
-    const turn = "INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, source) VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-5', ?, 250000, 1, ?)"
+    const turn = "INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, source) VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-6', ?, 250000, 1, ?)"
     expect(await fails(turn, 't_orphan', '2099-01', null)).toBe(true)
     expect(await fails(turn, 't_src', '2026-01', 'runner')).toBe(true)
     expect(await fails(turn, 't_ok', '2026-01', 'tally')).toBe(false)

@@ -170,7 +170,7 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([{ ownerId: alice }])
     expect(r.body).toMatchObject({ position: 'starting' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({
-      model: 'claude-sonnet-5-5', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
+      model: 'claude-sonnet-5-6', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
       web_fetch_json: '["docs.example.test","shop.example.test"]',
     })
   })

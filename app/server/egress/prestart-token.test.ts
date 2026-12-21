@@ -103,9 +103,9 @@ describe('a prestart token', () => {
     const d: EgressDeps = { ...deps, upstream: (path, init) => (upstream.push(path), Promise.resolve(Response.json({ init: !!init }))) }
     for (const path of ['/model/v1/messages', '/files/inputs/a.txt', '/store/load', '/events/push', '/audit/entry']) {
       // A closed `events` route is the 410 a run's own closed route gives; every other refusal is the 401.
-      expect((await ask(d, path, token, { body: { model: 'claude-sonnet-5-5' } })).status, path).toBe(path.startsWith('/events/') ? 410 : 401)
+      expect((await ask(d, path, token, { body: { model: 'claude-sonnet-5-6' } })).status, path).toBe(path.startsWith('/events/') ? 410 : 401)
     }
-    for (const admitOneCall of [true, false]) expect((await ask({ ...d, admitOneCall }, '/model/v1/messages', token, { body: { model: 'claude-sonnet-5-5' } })).status).toBe(401)
+    for (const admitOneCall of [true, false]) expect((await ask({ ...d, admitOneCall }, '/model/v1/messages', token, { body: { model: 'claude-sonnet-5-6' } })).status).toBe(401)
     expect(upstream).toEqual([])
   }))
 
@@ -165,7 +165,7 @@ describe('a prestart token', () => {
       expect(mcpCalls.filter(c => (c as { method?: string }).method === 'tools/call')).toEqual([])
       expect(scopes.every(s => s.kind === 'run')).toBe(true)
       for (const path of ['/model/v1/messages', '/files/inputs/a.txt', '/events/push', '/audit/entry']) {
-        expect((await ask(d, path, token, { body: { model: 'claude-sonnet-5-5' } })).status, path).toBe(path.startsWith('/events/') ? 410 : 401)
+        expect((await ask(d, path, token, { body: { model: 'claude-sonnet-5-6' } })).status, path).toBe(path.startsWith('/events/') ? 410 : 401)
       }
       expect(upstream).toEqual([])
       clock.now = NOW + PRESTART_TOKEN_TTL_MS

@@ -104,7 +104,7 @@ describe('scope on the real run tokens (failure 1, acceptance 6)', () => {
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-scope'), async (_i, state) => {
       const now = 1_800_000_000_000
       const tokens = createRunTokens(state.storage.sql, () => now)
-      const base = { runId: 'r_s', memberId: 'm_a', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5' }
+      const base = { runId: 'r_s', memberId: 'm_a', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' }
       const chatA = `scope-a-${Date.now()}`
       const chatB = `scope-b-${Date.now()}`
       const tokenA = await tokens.mint({ ...base, turnId: 't_a', chatId: chatA, sessionId: sessionA }, now)
@@ -156,7 +156,7 @@ describe('a refused run token on the session and files routes (acceptance 6)', (
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-refused'), async (_i, state) => {
       const now = 1_800_000_000_000
       const tokens = createRunTokens(state.storage.sql, () => now)
-      const base = { runId: 'r_r', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5' }
+      const base = { runId: 'r_r', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' }
       const chatA = `refused-a-${Date.now()}`
       const chatB = `refused-b-${Date.now()}`
       const tokenA = await tokens.mint({ ...base, turnId: 't_ra', chatId: chatA, sessionId: sessionA, memberId: 'm_a' }, now)
@@ -212,7 +212,7 @@ describe('an append whose token is revoked while its body is read', () => {
       const tokens = createRunTokens(state.storage.sql, () => now)
       const chatId = `recheck-${Date.now()}`
       const sessionId = '00000000-0000-4000-8000-0000000000c1'
-      const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
+      const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
       const rpc = new FakeEgressRpc(tokens, () => now)
       const h = await harness({ bucket, rpc })
       const body = new TextEncoder().encode(JSON.stringify({ key: { projectKey: 'p', sessionId }, entries: [{ type: 'user', uuid: 'late' }], part: '000000000000001-000001' }))

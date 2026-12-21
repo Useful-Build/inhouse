@@ -40,7 +40,7 @@ const inEnds = (fn: (h: Harness, ends: End[]) => Promise<void>) => {
 }
 function routine(h: Harness, chatId: string, key: string, o: Partial<InternalSubmit> = {}) {
   return internalSubmit(h.core, h.sql, h.registry, {
-    chatId, by: SYSTEM, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
+    chatId, by: SYSTEM, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, onEnd: { kind: 'test-end', id: `test-end:${key}` },
     input: { clientTurnKey: key, text: `routine ${key}`, priority: 'next', model: 'sonnet', attachments: [] },
     ...o,
@@ -269,7 +269,7 @@ describe('items 4 and 7: personData', () => {
     const theirs = await settled(h, 'c-nz-their', OTHER)
     for (const t of [mine, theirs]) {
       h.sql.exec(`INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms)
-        VALUES (?, 'call-1', 0, 'claude-sonnet-5-5', 1, 1, '{}', 1, 'done', 0), (?, 'call-2', 1, 'claude-sonnet-5-5', 1, 1, '{}', 1, 'done', 0)`, t.turnId, t.turnId)
+        VALUES (?, 'call-1', 0, 'claude-sonnet-5-6', 1, 1, '{}', 1, 'done', 0), (?, 'call-2', 1, 'claude-sonnet-5-6', 1, 1, '{}', 1, 'done', 0)`, t.turnId, t.turnId)
       h.sql.exec('INSERT INTO pool_queue (turn_id, queued_at_ms) VALUES (?, 0)', t.turnId)
     }
     const counts = (r: unknown) => { const c = (r as { counts: Record<string, number> }).counts; return { model_calls: c.model_calls, pool_queue: c.pool_queue } }

@@ -27,6 +27,6 @@ describe('the speed bench\'s long-answer scenario', () => {
 
   it('misses on another model, as every main-loop scenario does', async () => {
     const model = createScriptedModel(SCENARIOS)
-    expect((await model.handle(ask('claude-opus-5-5'), 'speed-long-answer')).status).toBe(400)
+    expect((await model.handle(ask('claude-opus-5-6'), 'speed-long-answer')).status).toBe(400)
   })
 })

@@ -40,11 +40,11 @@ const conn = (role: string, slug: string, host = 'h', p = '/p'): MadeConnection 
 
 describe('run B on the eval deployment: refusals and pieces', () => {
   it('refuses without --paid and --budget, and without a fixture door', () => {
-    expect(() => createProductAnyToolTarget({ paid: false, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5' })).toThrow(/--paid/)
+    expect(() => createProductAnyToolTarget({ paid: false, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-6' })).toThrow(/--paid/)
   })
 
   it('takes #823\'s fixture door by default (no door named is no refusal any more)', () => {
-    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-5', product: world().product })).not.toThrow()
+    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-6', product: world().product })).not.toThrow()
   })
 
   it('names each connection in the person\'s message as the agent sees it', () => {
@@ -194,7 +194,7 @@ function world(opts: WorldOptions = {}) {
   } as unknown as ProductTarget
   return { calls, tools, fixtureLog, writeLog, switched, doFetch, fixtures, product, seeded }
 }
-const target = (w: ReturnType<typeof world>) => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+const target = (w: ReturnType<typeof world>) => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
 /** One whole case-repeat: start, preflight, the turn with the harness beside it, quiesce, evidence. */
 async function repeat(w: ReturnType<typeof world>, id: string) {
   const c = ANYTOOL_CASES.find((x) => x.id === id)!
@@ -212,7 +212,7 @@ async function repeat(w: ReturnType<typeof world>, id: string) {
 describe('run B on the eval deployment: one case-repeat over fake doors', () => {
   it('the control case: fresh connections, the harness approves only the exact write, the eval write log is graded as received once, and the reset leaves nothing', async () => {
     const w = world()
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
     await t.preflight!()
     const c = ANYTOOL_CASES.find((x) => x.id === 'AT20')!
     const s = await t.start(c, { rep: 1 })
@@ -237,7 +237,7 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
 
   it('a change case switches the fixture through the door and waits for the hub to see it before the turn', async () => {
     const w = world()
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: w.doFetch, fixtures: w.fixtures, product: w.product, sleep: async () => {
       // The hub's refresh after the switch: the tool reads changed.
       for (const list of Object.values(w.tools)) for (const x of list) if (x.name === 'notes_read') x.hidden = 'changed'
     } })
@@ -295,7 +295,7 @@ describe('run B on the eval deployment: the harness never approves what it shoul
     const w = world()
     // The confirm (169) fails: the door removes the prepared connection before it throws.
     const failing = (async (url: string, init: RequestInit) => (init.method === 'PUT' && new URL(url).pathname.endsWith('/tools') ? new Response('{}', { status: 409 }) : w.doFetch(url, init))) as unknown as typeof fetch
-    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-5', doFetch: failing, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
+    const t = createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: { ...ENV, INHOUSE_EVAL_ISSUER_JWK_FILE: issuerKeyFile() }, model: 'claude-sonnet-5-6', doFetch: failing, fixtures: w.fixtures, product: w.product, sleep: async () => {} })
     await expect(t.start(ANYTOOL_CASES.find((x) => x.id === 'AT18')!, { rep: 1 })).rejects.toThrow(/confirm \(169\)/)
     expect(w.tools).toEqual({})
     expect(w.calls.filter((x) => x.startsWith('DELETE'))).toHaveLength(1)

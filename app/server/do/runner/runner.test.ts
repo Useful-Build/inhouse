@@ -108,7 +108,7 @@ const RS: RunStart = {
   sessionId: '0b9a3f5e-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
   resume: false,
   prompt: 'hello',
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5',
   systemPrompt: '',
   attachments: [],
@@ -314,7 +314,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   // skills reach a v3 runner; the helper keys (agents, subagentModel, actions) reach only a v4 runner, all three or none.
   const skills = [{ name: 'weekly-report', description: 'Writes the weekly report.', body: 'Read the orders.' }]
   const agents = { researcher: { description: 'Finds facts.', prompt: 'Research.' }, analyst: { description: 'Works numbers.', prompt: 'Analyse.' } }
-  const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-5', actions: true }
+  const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-6', actions: true }
   const sentBody = (c: FakeContainer) => JSON.parse(String(c.requests.find(r => r.path === '/runs')!.init?.body)) as Record<string, unknown>
 
   it('a [6, 5] runner gets the helper keys and brand skills as sent', t(async state => {
@@ -323,7 +323,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(await make(c, state, [7, 6]).core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 6 })
     const sent = sentBody(c)
     expect(sent.agents).toEqual(agents)
-    expect(sent.subagentModel).toBe('claude-sonnet-5-5')
+    expect(sent.subagentModel).toBe('claude-sonnet-5-6')
     expect(sent.actions).toBe(true)
     expect(sent.brandSkills).toEqual(skills)
   }))

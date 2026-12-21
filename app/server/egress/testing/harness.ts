@@ -39,7 +39,7 @@ export interface UpstreamCall {
 export const TOKEN = 'run-token-for-tests-0123456789abcdef'
 export const GRANT: RunGrant = {
   turnId: 't_turn1', runId: 'r_run1', chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 }
 
 export interface Harness {

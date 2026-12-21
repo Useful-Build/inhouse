@@ -43,7 +43,7 @@ function endKind(log: { id: string; payload: unknown }[]): TaskHandler {
 /** A routine-shaped submit (the system member, an end task) into `chatId`. */
 function routine(h: Harness, chatId: string, key: string, o: Partial<InternalSubmit> = {}) {
   return internalSubmit(h.core, h.sql, h.registry, {
-    chatId, by: SYSTEM, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
+    chatId, by: SYSTEM, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, onEnd: { kind: 'test-end', id: `test-end:${key}` },
     input: { clientTurnKey: key, text: `routine ${key}`, priority: 'next', model: 'sonnet', attachments: [] },
     ...o,
@@ -241,7 +241,7 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
     const r = ok(await h.core.resumeDeferred('c-res', 'allow', qid(a.turnId))); await settle()
     expect(r.position).toBe('starting')
     expect(h.turn(r.turnId)).toMatchObject({
-      text: '', priority: 'next', owner_id: MEMBER, client_key: `resume_${qid(a.turnId)}`, model: 'claude-sonnet-5-5',
+      text: '', priority: 'next', owner_id: MEMBER, client_key: `resume_${qid(a.turnId)}`, model: 'claude-sonnet-5-6',
       resume_json: JSON.stringify({ questionId: qid(a.turnId), decision: 'allow', toolUseId: 'tu_9' }),
     })
     expect(chatRow(h, 'c-res')).toEqual({ session: 'resumable', waiting_json: null })

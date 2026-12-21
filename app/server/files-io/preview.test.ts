@@ -51,7 +51,7 @@ async function setup(o: { deckBytes?: number } = {}) {
     return id
   }
   const deckId = await save('outputs/Q3 review.pptx', PPTX_TYPE, deck, o.deckBytes)
-  const h = await harness({ files, bucket: env.FILES, newFileId }, { turnId, runId: 'r_preview', chatId, memberId: OWNER, sessionId: '00000000-0000-4000-8000-00000000000b', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000 })
+  const h = await harness({ files, bucket: env.FILES, newFileId }, { turnId, runId: 'r_preview', chatId, memberId: OWNER, sessionId: '00000000-0000-4000-8000-00000000000b', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000 })
   const put = async (body: Uint8Array, over: { path?: string; of?: string; sha?: string; length?: number } = {}) =>
     handleEgress(egressRequest(`/files/${encodeURI(over.path ?? 'outputs/Q3 review.pptx')}`, {
       method: 'PUT', body: new TextDecoder().decode(body),

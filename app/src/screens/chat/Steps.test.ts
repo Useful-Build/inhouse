@@ -34,7 +34,7 @@ const trace: Trace = {
   steps: [
     { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 12_400, depth: 0, detail: '1 question' },
     { label: 'Shopify · orders', kind: 'tool', startMs: 100, endMs: 100, depth: 1, detail: '' },
-    { label: 'claude-sonnet-5-5', kind: 'model', startMs: 0, endMs: 12_000, depth: 1, detail: '1 in · 1 out' },
+    { label: 'claude-sonnet-5-6', kind: 'model', startMs: 0, endMs: 12_000, depth: 1, detail: '1 in · 1 out' },
   ],
 }
 const summary = { count: 2, durationMs: 12_400 }

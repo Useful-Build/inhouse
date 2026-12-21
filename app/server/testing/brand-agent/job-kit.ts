@@ -20,8 +20,8 @@ export function fakeJobDeps(): FakeJobDeps {
     sent: [],
     member: { active: true, throws: false },
     settingsAnswer: {
-      model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25,
-      webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25,
+      webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6',
     },
     notifyThrows: { on: false },
     texts: { carryOn: CARRY_ON, afterCutOff: AFTER_CUT_OFF },
