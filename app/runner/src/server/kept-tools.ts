@@ -13,10 +13,10 @@
 // So a list that only gained tools is connected again on the kept process (src/session/tool-lists.ts), and a list that
 // lost a tool or changed one (or lacks one the CLI said it held at its `idle`) ends the kept process: the run starts a
 // fresh one, whose model sees the list as it is. A list that can't be read (twice) can't show it did neither, so it
-// ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is read
-// once more; still short, it is still a list, but a tool it lacks is unknown rather than removed (the hub checks every
-// call, so a tool kept listed grants nothing), and it is never a shortcut's baseline: the next turn reads its lists
-// again (shared/list-cut.ts `PARTIAL_LIST_META`).
+// ends it too. A list the egress marks short (`_meta` `inhouse/partial`: the hub left a connection out for now) is still
+// a list, but a tool it lacks is unknown rather than removed (the hub checks every call, so a tool kept listed grants
+// nothing), and it is never a shortcut's baseline: the next turn reads its lists again (shared/list-cut.ts
+// `PARTIAL_LIST_META`). It isn't read again at once: a slow connection is usually still slow, and the turn would wait.
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
@@ -94,9 +94,8 @@ async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader:
 }
 
 /**
- * Each server's list, read side by side, each try cut by `signal` or after `timeoutMs`. A list unread or short is read
- * once more at once (a single 503, timeout or slow connection shouldn't end a healthy kept process), unless `signal` cut
- * it; a short list beats a second read that failed.
+ * Each server's list, read side by side, each try cut by `signal` or after `timeoutMs`. A list unread is read once more
+ * at once (a single 503 or timeout shouldn't end a healthy kept process), unless `signal` cut it.
  */
 export async function readLists(io: { fetch: PushFetch; egressUrl: string; token: string; tokenHeader: string }, servers: readonly McpServerName[], signal: AbortSignal, timeoutMs = LIST_READ_TIMEOUT_MS): Promise<ListReads> {
   const base = io.egressUrl.replace(/\/$/, '')
@@ -104,9 +103,7 @@ export async function readLists(io: { fetch: PushFetch; egressUrl: string; token
   const reads = await Promise.all(
     servers.map(async (s) => {
       const first = await read(s)
-      if (!('unread' in first || first.partial === true) || signal.aborted) return [s, first] as const
-      const second = await read(s)
-      return [s, 'unread' in second && !('unread' in first) ? first : second] as const
+      return [s, 'unread' in first && !signal.aborted ? await read(s) : first] as const
     }),
   )
   return Object.fromEntries(reads)

@@ -8,8 +8,8 @@
 //   counts as read;
 // - a list the egress marked short (a connection the hub couldn't read now) is taken as a stamp's whole list, so the
 //   turn goes on without that connection's tools, or loses its kept process when the connection comes back;
-// - a short list (read twice) ends a kept process for a tool it only left out, or hides a tool it did change, or
-//   becomes the next baseline so the connection's tools look gained or lost later;
+// - a short list ends a kept process for a tool it only left out, or hides a tool it did change, or becomes the next
+//   baseline so the connection's tools look gained or lost later, or is read again while the turn waits;
 // - a read goes out without the run's token, or the reads wait on each other;
 // - the session keeps a server whose CLI holds a tool the root no longer read, or says nothing of its tools.
 import { describe, expect, it } from 'vitest'
@@ -82,17 +82,10 @@ describe('readLists', () => {
     expect(reads.inhouse).not.toHaveProperty('partial')
   })
 
-  it('a short list is read once more: a whole second answer counts; short twice stays short; a failed second keeps the first', async () => {
-    let calls = 0
-    const back = egress({ '/hub/': () => (++calls === 1 ? short([tool('desk_search')])() : Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [tool('desk_search'), tool('klav_profiles')] } })) })
-    expect((await back.read(['apps'])).apps).toEqual({ tools: { desk_search: expect.any(String), klav_profiles: expect.any(String) } })
-    expect(calls).toBe(2)
+  it('a short list is read once, not again: the turn waits on no second read of a slow connection', async () => {
     const slow = egress({ '/hub/': short([tool('desk_search')]) })
-    expect((await slow.read(['apps'])).apps).toMatchObject({ partial: true })
-    expect(slow.seen.tokens).toHaveLength(2)
-    let tries = 0
-    const failing = egress({ '/hub/': () => (++tries === 1 ? short([tool('desk_search')])() : new Response('no', { status: 503 })) })
-    expect((await failing.read(['apps'])).apps).toEqual({ tools: { desk_search: expect.any(String) }, partial: true })
+    expect((await slow.read(['apps'])).apps).toEqual({ tools: { desk_search: expect.any(String) }, partial: true })
+    expect(slow.seen.tokens).toHaveLength(1)
   })
 
   it('a hung read is cut at its cap, unread; the others are read', async () => {
@@ -239,12 +232,12 @@ describe('RunLists', () => {
       expect(await lists.settled()).not.toHaveProperty('apps.partial')
     })
 
-    it('a different stamp whose read is short of a connection (twice) goes on kept; the next baseline keeps the missing tools and stays short', async () => {
+    it('a different stamp whose read is short of a connection goes on kept, read once; the next baseline keeps the missing tools and stays short', async () => {
       const before = keptLists(await egress({ ...BEFORE, '/hub/': [tool('desk_search'), tool('klav_profiles')] }).read(['inhouse', 'apps']))
       const live = egress({ ...BEFORE, '/hub/': short([tool('desk_search')]) })
       const lists = new RunLists(io(live.fetch), false)
       await expect(lists.kept('tok', before, { was: STAMP, now: 'b'.repeat(64) })).resolves.toEqual({ lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search', 'klav_profiles'], gained: false } } })
-      expect(live.seen.tokens).toEqual(['tok', 'tok', 'tok'])
+      expect(live.seen.tokens).toEqual(['tok', 'tok'])
       const next = await lists.settled()
       expect(next.apps).toEqual({ tools: before.apps!.tools, partial: true })
       // The connection back and whole next turn: nothing gained or lost against what the CLI was given.
