@@ -1,7 +1,8 @@
 // A routine run's report, opened from Last runs. Ways it can fail, written first: the page (newest first) shows upside
 // down; the routine's prompt shows as if someone asked it; "Ask about this" sends more than a quote may hold, cuts a word
 // in half, or carries the parts that aren't words (a table) as text; a note the agent wrote while it worked shows as the
-// report, or goes into the quote; a card or a table goes with the notes; an earlier turn's own report goes too.
+// report, or goes into the quote; a card or a table goes with the notes; an earlier turn's own report goes too, as
+// when the run carried on after an answered question (its two turns then sit side by side with no row between them).
 import { describe, expect, test } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../shared/testing/prop-runs'
@@ -27,6 +28,24 @@ describe('reportParts', () => {
     const parts = reportParts([agentSaid(6, 'Two items are low.'), agentMade(5, table), agentSaid(4, 'Now the stock.'), agentMade(3, ask), agentMade(2, table), agentSaid(1, 'Plain JS needed.'), prompt])
     expect(parts.map(p => p.id)).toEqual(['a2', 'a3', 'a5', 'a6'])
     expect(reportQuote(parts)).toBe('Two items are low.')
+  })
+  test('a finding is never folded: the line before a card, and a text of more than one line, stay in the report and its quote', () => {
+    const ask: MessagePart = { type: 'ask', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA' }
+    const found = "3 SKUs are under 5 units: A, B, C. I'm drafting the reorder."
+    const drafted = reportParts([agentSaid(4, 'The draft is waiting for approval.'), agentMade(3, ask), agentSaid(2, found), agentSaid(1, 'Plain JS needed.'), prompt])
+    expect(drafted.map(p => p.id)).toEqual(['a2', 'a3', 'a4'])
+    expect(reportQuote(drafted)).toBe(`${found}\n\nThe draft is waiting for approval.`)
+    const asked = reportParts([agentSaid(3, 'I ordered from Alder.'), agentMade(2, { type: 'question', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' }), agentSaid(1, 'Two suppliers have it.')])
+    expect(asked.map(p => p.id)).toEqual(['a1', 'a2', 'a3'])
+    const list = 'Low this week:\n- Fern mug, 4 left\n- Trail socks, 2 left'
+    const tabled = reportParts([agentSaid(4, 'That is every item.'), agentSaid(3, 'Checking once more.'), agentMade(2, table), agentSaid(1, list)])
+    expect(tabled.map(p => p.id)).toEqual(['a1', 'a2', 'a4'])
+  })
+  test("a turn that carried on with no row between keeps the first turn's report: each turn's own notes go, never its words", () => {
+    const resumed = (pos: number, text: string): StoredMessage => ({ ...agentSaid(pos, text), turnId: 't_BBBBBBBBBBBBBBBBBBBBBB' })
+    const parts = reportParts([resumed(4, 'I drafted the order.'), resumed(3, 'Now the order.'), agentSaid(2, 'Two items are low.'), agentSaid(1, 'Let me check the stock.'), prompt])
+    expect(parts.map(p => p.id)).toEqual(['a2', 'a4'])
+    expect(reportQuote(parts)).toBe('Two items are low.\n\nI drafted the order.')
   })
 })
 

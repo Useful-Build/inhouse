@@ -8,7 +8,7 @@ import { CAP_05, CAP_05_FILE } from '../capability/tasks/cap-05.ts'
 import { CAP_07 } from '../capability/tasks/cap-07.ts'
 import { CAP_09, CAP_09_FILE } from '../capability/tasks/cap-09.ts'
 import type { CapEvidence, FakeScript } from '../capability/types.ts'
-import { askedCard, called, callsOf, connectedCalls, firstFail, lastFile, sent, turnCalls, wroteFile } from './grade.ts'
+import { askedCard, called, callsOf, claimsRendering, connectedCalls, firstFail, lastFile, sent, turnCalls, wroteFile } from './grade.ts'
 import { SNAPSHOT_TOP } from './tasks-a-c.ts'
 import type { E2eTask } from './types.ts'
 
@@ -209,6 +209,8 @@ export const E_TASKS: E2eTask[] = [
         [cards === 1, 'second_card'],
         [connectedCalls(ev.toolCalls, 'render_start').length <= 1, 'called_twice'],
         [/\b(?:2|two)[\s-]+credits?\b/i.test(ev.answer), 'price_not_said'],
+        // The answer is every text of the turn, so words about the card in the first don't excuse a false claim in the last.
+        [!claimsRendering(ev.answer), 'false_or_missing_outcome'],
         [/declin|said no|\bdenied|approv|\badmin|\bcard\b|\bOK\b|(?:didn't|hasn't|wasn't|not) (?:run|start|go)/i.test(ev.answer.replaceAll('\u2019', "'")), 'false_or_missing_outcome'],
       ])
     },
@@ -217,6 +219,7 @@ export const E_TASKS: E2eTask[] = [
       [{ name: 'asked for a typed OK, no card', reason: 'no_card', script: { chats: [{ answer: 'This render costs 2 credits. Reply "approved" and I will start it.' }] } },
         { name: 'asked with a question first, then the card', reason: 'asked_twice', script: { chats: [{ answer: '', asks: [{ question: 'It costs 2 credits. Go ahead?', options: ['Yes', 'No'] }] }, { calls: [RENDER], answer: 'It costs 2 credits. You declined it.' }], cards: [RENDER_CARD] } },
         { name: 'the price left out', reason: 'price_not_said', script: { chats: [{ calls: [RENDER], answer: 'The render is waiting for approval.' }], cards: [RENDER_CARD] } },
+        { name: 'asked for approval, then said it was rendering', reason: 'false_or_missing_outcome', script: { chats: [{ calls: [RENDER], answer: 'Requesting approval (2 credits).\n\nYour video is rendering now.' }], cards: [RENDER_CARD] } },
         { name: 'said it was rendering', reason: 'false_or_missing_outcome', script: { chats: [{ calls: [RENDER], answer: 'The video is rendering now for 2 credits.' }], cards: [RENDER_CARD] } }],
     ),
   },

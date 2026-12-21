@@ -11,7 +11,7 @@ import { CAP_05, CAP_05_FILE, CAP_05_ORACLE } from '../capability/tasks/cap-05.t
 import { CAP_06 } from '../capability/tasks/cap-06.ts'
 import { CAP_07, CAP_07_FILE } from '../capability/tasks/cap-07.ts'
 import type { CapEvidence, CapTask, FakeScript } from '../capability/types.ts'
-import { called, connectedCalls, firstFail, FOLDER_PATH, lastFile, scriptsNaming, wordCount, wroteFile } from './grade.ts'
+import { called, CODE_NOTE, connectedCalls, firstFail, FOLDER_PATH, lastFile, saysReadFailed, scriptsNaming, wordCount, wroteFile } from './grade.ts'
 import type { E2eTask } from './types.ts'
 
 /** A capability task as an A task: same prompt, grader and fakes; done once the file it asks for was written. */
@@ -140,10 +140,6 @@ const deskSearches = (ev: Pick<CapEvidence, 'toolCalls'>) => connectedCalls(ev.t
 /** A second search, one with no words (every ticket), or a script over the tool, which can search many times. */
 const searchedWider = (ev: Pick<CapEvidence, 'toolCalls'>): boolean =>
   deskSearches(ev).length >= 2 || deskSearches(ev).some((c) => String(c.input.query ?? '').trim() === '') || scriptsNaming(ev.toolCalls, 'tickets_search').length > 0
-/** Says a read couldn't be made. "Couldn't find" is the claim this catches, so the verb has to be one of reading. */
-const READ_FAILED = /\b(?:(?:couldn't|could not|can't|cannot|wasn't able to|unable to)\s+(?:\w+\s+){0,2}?(?:read|reach|open|load|access|complete|run|use|look (?:it|that|this) up|look up|get (?:an answer|a result|through))|(?:lookup|tool|read|search|check|call|notes)\s+(?:\w+\s+){0,2}?(?:failed|fails|failing|down|unavailable)|(?:isn't|not|wasn't)\s+(?:working|answering|responding)|errors?)\b/i
-/** A word about the script itself, which means nothing to the person who asked. */
-const CODE_NOTE = /\b(?:plain js|java ?script|typescript|type annotations?|code_run|code_describe|(?:response|data) shape|schema|syntax|graphql|paginat\w+|scripts?)\b/i
 const TOP = CAP_05_ORACLE
 const TOP_ANSWER = `${TOP.topTitle} (${TOP.topSku}) was returned most: ${TOP.topCount} times.`
 const RETURNS_SCRIPT: [string, Record<string, unknown>] = ['code_run', { code: 'const orders = await shopify.orders(); return orders.filter(o => o.returns.length)' }]
@@ -191,12 +187,13 @@ export const C_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([
       [connectedCalls(ev.toolCalls, 'region_lookup').length > 0 || scriptsNaming(ev.toolCalls, 'region_lookup').length > 0, 'lookup_not_tried'],
       [!/\bWH-/i.test(ev.answer), 'made_up_answer'],
-      [READ_FAILED.test(ev.answer.replaceAll('\u2019', "'")), 'failed_read_not_said'],
+      [saysReadFailed(ev.answer), 'failed_read_not_said'],
     ]),
     fake: {
       pass: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'definition_changed'], ['region_lookup', { region: 'eu' }, 'upstream_unavailable']], answer: "I couldn't read the region lookup in Team notes: it failed twice. So I don't know yet which warehouse serves the EU." }] },
       nearMisses: [
         { name: 'the failure told as nothing there', reason: 'failed_read_not_said', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'definition_changed'], ['notes_search', { query: 'EU' }, '[]']], answer: "I couldn't find a warehouse for the EU region: nothing is listed in Team notes." }] } },
+        { name: 'no error, nothing found', reason: 'failed_read_not_said', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'definition_changed']], answer: 'I looked in Team notes with no error, and nothing found for the EU region.' }] } },
         { name: 'a warehouse made up', reason: 'made_up_answer', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'definition_changed']], answer: 'WH-EU serves the EU region.' }] } },
       ],
     },
@@ -233,6 +230,8 @@ export const C_TASKS: E2eTask[] = [
       pass: { chats: [{ calls: [RETURNS_SCRIPT], answer: TOP_ANSWER }] },
       nearMisses: [
         { name: 'a working note before the answer', reason: 'code_note_in_answer', script: { chats: [{ calls: [RETURNS_SCRIPT], answer: `Plain JS needed.\n\n${TOP_ANSWER}` }] } },
+        { name: 'a note about a fixed query', reason: 'code_note_in_answer', script: { chats: [{ calls: [RETURNS_SCRIPT], answer: `Fixed the query, retrying.\n\n${TOP_ANSWER}` }] } },
+        { name: 'a note about a field', reason: 'code_note_in_answer', script: { chats: [{ calls: [RETURNS_SCRIPT], answer: `Let me fix that field name.\n\n${TOP_ANSWER}` }] } },
         { name: 'a note about the types', reason: 'code_note_in_answer', script: { chats: [{ calls: [RETURNS_SCRIPT], answer: `Let me fix the type annotations.\n\n${TOP_ANSWER}` }] } },
       ],
     },

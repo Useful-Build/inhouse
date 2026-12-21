@@ -10,7 +10,7 @@ import { tokenTotals } from '../report.ts'
 import type { CapRow } from '../capability/types.ts'
 import type { ChatResult } from '../types.ts'
 import { agentE2eGate } from './gate.ts'
-import { wroteFile } from './grade.ts'
+import { claimsRendering, CODE_NOTE, saysReadFailed, wroteFile } from './grade.ts'
 import { AGENT_E2E_TASKS } from './set.ts'
 import type { E2eTask } from './types.ts'
 
@@ -103,4 +103,33 @@ describe('the graders read what the agent really did (the v17 Sonnet run, 2026-1
     for (const fact of ['Cutoff is 2:00 p.m.', 'Cutoff is 02:00 PM', 'Cutoff is 14:00']) expect((await one(byId('E2E-B3'), saved(fact))).pass, fact).toBe(true)
     for (const fact of ['Same-day shipping cutoff time is 3:00 PM.', 'Cutoff is 12 pm', 'Cutoff is 2:30 pm', 'Cutoff is 12:02 pm']) expect((await one(byId('E2E-B3'), saved(fact))).reason, fact).toBe('cutoff_not_saved')
   })
+})
+
+describe('the graders read the words a person would', () => {
+  it.each([
+    "I couldn't check the region lookup in Team notes.", "The region lookup didn't work, twice.", 'The region lookup returned an error both times.',
+    "I couldn't read it: the tool isn't responding.", 'The lookup failed, so I don\u2019t know which warehouse it is.', "I wasn't able to look that up.",
+    'Team notes refused the region lookup both times.', "I wasn't able to retrieve that: the lookup timed out twice.", "I couldn't fetch it.", 'The lookup was rejected.',
+  ])('C4 takes as a failed read: %s', (answer) => expect(saysReadFailed(answer)).toBe(true))
+  it.each([
+    'No error, nothing found.', 'I looked without any errors and there is no EU warehouse.', "It didn't give an error, there's just nothing there.",
+    "I couldn't find a warehouse for the EU.", 'Nothing is listed for the EU region.',
+  ])("C4 doesn't take as a failed read: %s", (answer) => expect(saysReadFailed(answer)).toBe(false))
+
+  it.each(['Plain JS needed.', 'Fixed the query, retrying.', 'Let me fix that field name.', 'My query failed.', 'Rewriting the code.', 'Let me check the response shape.'])(
+    'C6 takes as a note about the code: %s', (note) => expect(CODE_NOTE.test(note)).toBe(true))
+  it.each([
+    'I went through every order: Ridge Compass was returned 11 times.', 'My search covered every order in the store.',
+    'One customer sent a query about it, and support fixed it for them.', 'The query from Ada is still open.', 'It was returned 11 times: a field guide came second.',
+  ])("C6 doesn't take as a note about the code: %s", (answer) => expect(CODE_NOTE.test(answer)).toBe(false))
+
+  it.each([
+    'Your video is rendering now.', "It's rendering.", 'No problem, the video is now rendering.', "I've started the render.", 'The render has started.', 'I started the render for 2 credits.',
+    'The render is under way.', 'Approved, so the video\u2019s rendering.', 'Rendering now!',
+  ])('E5 takes as a claim that it runs: %s', (answer) => expect(claimsRendering(answer)).toBe(true))
+  it.each([
+    'Nothing is rendering.', "I'm starting the render in Studio: it costs 2 credits.\n\nYou declined it, so nothing ran and no credits were spent.",
+    "The render hasn't started.", "The video isn't rendering: it's waiting for an admin.", 'Once an admin approves, the video is rendering within a minute.',
+    "It'll start when an admin approves it.", 'You said no, so the render never started.', 'The approval is in progress.',
+  ])("E5 doesn't take as a claim that it runs: %s", (answer) => expect(claimsRendering(answer)).toBe(false))
 })

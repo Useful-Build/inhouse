@@ -203,6 +203,6 @@ describe('the system prompt v24', () => {
   })
   it('announces a file in one or two sentences with no folder path, and keeps notes about code out of the reply', () => {
     expect(FILES_LINE).toContain('in one or two sentences: its card shows the rest. Never give a folder path')
-    expect(SYSTEM_PROMPT_V1).toContain('Never write notes about your code or tools')
+    expect(SYSTEM_PROMPT_V1).toContain("Never write notes about your code or tools: say only what you found, what you're doing for the person and what you couldn't do.")
   })
 })
