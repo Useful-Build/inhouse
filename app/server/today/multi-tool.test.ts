@@ -495,6 +495,16 @@ describe('a connected tool the turn never read (failure 9)', () => {
     expect([await rung(), posts]).toEqual([[], []])
   })
 
+  it("drops the card of a readable Stripe the turn never called (counted), and its line and receipt name Stripe", async () => {
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
+    await end(s, result([LATE, DISPUTE]), hubWith([ORDERS, DISPUTES]), listing([STRIPE]))
+    expect((await slotRow(s.key))?.result_text).toBe("found 1 thing; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Shopify, Stripe (fixed: 1 unread)")
+    const today = await read()
+    expect(today.items.map(p => p.title)).toEqual(['Title of late-orders', "The 8:03 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud"])
+    // The receipt lists Stripe's kinds after the store's eight: it was there to read, and wasn't.
+    expect(today.receipt!.map(r => r.key).slice(8)).toEqual(['dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning'])
+  })
+
   it('a paused, signed-out or unanswering Klaviyo leaves a run that read the store complete', async () => {
     for (const over of [{ paused: true }, { state: 'sign_in_again' }, { state: 'unavailable' }]) {
       await db.batch(['today_picks', 'today_aside', 'today_items', 'tool_calls', 'routine_slots', 'activity_lines', 'notice_reads', 'notices'].map(t => db.prepare(`DELETE FROM ${t}`)))

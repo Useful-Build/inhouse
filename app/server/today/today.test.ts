@@ -742,22 +742,11 @@ describe('more tools than the store', () => {
 
   it("drops a Stripe card from a turn that never called Stripe (counted), and the summary and receipt stay the store's", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    // A paused Stripe: one the run could read but never did makes it incomplete (the test below).
-    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'), { ...STRIPE_CONNECTION, paused: true })
+    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'), { ...STRIPE_CONNECTION, paused: true }) // a readable one makes it incomplete (multi-tool.test.ts)
     expect(await titles()).toEqual(['Title of a'])
     expect((await slotRow(s.key))?.result_text).toBe('found 1 thing (fixed: 1 unread)')
     const today = await todayStore({ db }).read(NOW)
     expect(today.receipt!.map(r => r.key)).toEqual(Object.keys(PROBLEM_KINDS).slice(0, 8))
-  })
-
-  it('drops the card of a readable Stripe the turn never called too, and the run is incomplete, naming Stripe', async () => {
-    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliverWith(s, result(['a'], { items: [item('a'), dispute('#b97a14')] }), at('2026-06-01T10:03:00Z'))
-    expect(await titles()).toEqual(['Title of a', "The 6:00 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud"])
-    expect((await slotRow(s.key))?.result_text).toBe("found 1 thing; couldn't read Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud; checked Shopify, Stripe (fixed: 1 unread)")
-    // The receipt lists Stripe's kinds too: it was there to read, and wasn't.
-    const today = await todayStore({ db }).read(NOW)
-    expect(today.receipt!.map(r => r.key)).toEqual([...Object.keys(PROBLEM_KINDS).slice(0, 8), 'dispute-deadline', 'payout-failed', 'payment-decline-spike', 'fraud-warning'])
   })
 
   it("keeps it when the turn called Stripe: the summary names the tools checked and the receipt lists Stripe's kinds", async () => {
