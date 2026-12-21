@@ -94,8 +94,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.clock.runFor(5000)
     await expect(title).toBeFocused()
     // Past the card's own links, if it has any: the first stop outside it.
-    for (let i = 0; i < 4 && await card.evaluate(el => el.contains(document.activeElement)); i++) await page.keyboard.press('Tab')
-    expect(await card.evaluate(el => el.contains(document.activeElement))).toBe(false)
+    // Asked of the page, not the card: the card may fold away the moment the keyboard leaves it.
+    const keysOnCard = () => page.evaluate(() => document.activeElement?.closest('[data-action-card]') != null)
+    for (let i = 0; i < 4 && await keysOnCard(); i++) await page.keyboard.press('Tab')
+    expect(await keysOnCard()).toBe(false)
     await page.clock.runFor(1000)
     await expect(card).toHaveCount(0)
     await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
