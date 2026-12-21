@@ -137,13 +137,13 @@ describe('when the count runs (failure 2)', () => {
     expect(timingOf(h)).toMatchObject({ token_ms: 0, settings_ms: 0, room_ms: 0, confirm_ms: 0, count_ms: 5, admit_ms: 10 })
   })
 
-  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` is this call\'s 503, never a fence', async () => {
+  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` answers that refusal, never a fence', async () => {
     const h = await oneCall()
     const grant = h.rpc.grants.values().next().value!
     h.rpc.admitModelAnswer = async () => ({ count: true, grant })
     h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
     const res = await call(h)
-    expect(res.status).toBe(503)
+    expect([res.status, await res.json()]).toMatchObject([400, { error: { message: 'no' } }])
     expect(asks(h)).toEqual(['bytes', 'bytes'])
     expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
   })

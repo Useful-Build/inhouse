@@ -744,9 +744,10 @@ Chat: the model service refuses or can't measure a step
   Selector: the turn's error line
   Expected: a step goes out only when its size is known: from its bytes when they fit the 650,000-token limit, else from
             the model service's own count. Only a step whose count is over the limit says "This task is too long for the
-            model to read. Start a new task to carry on." When the count is refused and the bytes don't fit, the step ends
-            with the model service's own reason; a refusal about our credit or spend limit says "The model service isn't
-            taking requests right now. Try again later." and nothing about the account. A count that's rate limited, down
+            model to read. Start a new task to carry on." When the count is refused and the bytes don't fit the
+            limit or the room left for the turn, the step ends with the model service's own reason; a refusal about our
+            credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
+            later." and nothing about the account. A count that's rate limited, down
             or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try again in a
             moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out
   Covered:  server/egress/count-answers.property.test.ts (every count answer at sizes on both sides of the limit),

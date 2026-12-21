@@ -113,10 +113,10 @@ const COUNT_AGAIN: ReadonlySet<number> = new Set([408, 409, 429])
 async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<number | Response | 'unavailable'> {
   try {
     const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta })
-    if (res.status >= 400 && res.status < 500 && !COUNT_AGAIN.has(res.status)) {
+    if (res.status >= 400 && res.status < 500) {
       const mapped = await mapUpstreamError(res, responseHeaders(res.headers))
       d.log({ event: 'egress_model_refused', route: 'model', call: 'count', status: res.status, account: mapped.account })
-      return mapped.response
+      return COUNT_AGAIN.has(res.status) ? 'unavailable' : mapped.response
     }
     if (!res.ok) {
       await res.body?.cancel()
@@ -289,8 +289,9 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
     if (typeof counted !== 'number') {
       // The count refused the request (a 4xx). When its bytes can't hold it either, that refusal is the answer: nothing
-      // measured its input, so it's never called too long. Else the byte bound is all there is, held loose, so a refusal
-      // on it is this call's 503 (the turn goes on), never a refused or fenced turn.
+      // measured its input, so it's never called too long. Else the byte bound is all there is, held loose: a gate that
+      // still wants a count has no room for it on its bytes, so the refusal is the answer then too (sending the same
+      // call again would only be refused again), never a refused or fenced turn.
       if (!bytesHold(insp)) return counted
       if (insp.searchUses > 0) {
         // A call that may search never rides: the byte bound (a true upper bound on its prompt) is held firm, as a
@@ -300,7 +301,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
         if ('count' in a) throw new Error('the gate answered count for a firm call')
       } else {
         ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
-        if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
+        if ('count' in a) return counted
       }
     } else {
       const input = countedInput(counted)

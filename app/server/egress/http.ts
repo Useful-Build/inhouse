@@ -5,13 +5,13 @@ import type { EgressDeps } from './deps.ts'
 /** The header the root runner's proxy adds (app/runner/src/proxy/server.ts `RUN_TOKEN_HEADER`). Never forwarded. */
 export const RUN_TOKEN_HEADER = 'x-inhouse-run-token'
 
-/** The Messages API's error types (https://platform.claude.com/docs/en/api/errors, read 2026-11-20). */
+/** The Messages API's error types (https://platform.claude.com/docs/en/api/errors, read 2026-12-21). */
 export type MessagesErrorType =
-  | 'invalid_request_error' | 'authentication_error' | 'permission_error' | 'not_found_error' | 'request_too_large'
+  | 'invalid_request_error' | 'authentication_error' | 'billing_error' | 'permission_error' | 'not_found_error' | 'request_too_large'
   | 'rate_limit_error' | 'api_error' | 'overloaded_error'
 
 const ERROR_TYPES: readonly MessagesErrorType[] = [
-  'invalid_request_error', 'authentication_error', 'permission_error', 'not_found_error', 'request_too_large', 'rate_limit_error',
+  'invalid_request_error', 'authentication_error', 'billing_error', 'permission_error', 'not_found_error', 'request_too_large', 'rate_limit_error',
   'api_error', 'overloaded_error',
 ]
 
@@ -26,6 +26,7 @@ export function messagesError(status: number, type: MessagesErrorType, message: 
 function typeForStatus(status: number): MessagesErrorType {
   if (status === 400) return 'invalid_request_error'
   if (status === 401) return 'authentication_error'
+  if (status === 402) return 'billing_error'
   if (status === 403) return 'permission_error'
   if (status === 404) return 'not_found_error'
   if (status === 413) return 'request_too_large'
@@ -34,10 +35,14 @@ function typeForStatus(status: number): MessagesErrorType {
   return 'api_error'
 }
 
+/** What the person reads when our account can't be served: nothing is wrong with their request. */
+const ACCOUNT_LIMIT_MESSAGE = "The model service isn't taking requests right now. Try again later."
+
 /** The fixed message per type: an upstream's own text can carry internal detail (8.1), so only these go back... */
 const FIXED_MESSAGE: Record<MessagesErrorType, string> = {
   invalid_request_error: 'The model refused the request.',
-  authentication_error: 'The model service refused our credentials.',
+  authentication_error: ACCOUNT_LIMIT_MESSAGE,
+  billing_error: ACCOUNT_LIMIT_MESSAGE,
   permission_error: 'The model service refused the request.',
   not_found_error: 'The model service has no such resource.',
   request_too_large: 'The request is too large.',
@@ -50,12 +55,13 @@ const PASSED_MESSAGE_MAX = 500
 /** A message that reveals the account's state (credit, billing, keys, limits) gets the fixed text instead. */
 const ACCOUNT_STATE = /\b(credits?|balance|billing|payments?|invoices?|plans?|quotas?|spend(ing)?|organi[sz]ations?|workspaces?|accounts?|api[ _-]?keys?|usage limits?)\b/i
 /**
- * Our account can't be served (the API answers 400 `invalid_request_error` once credit runs out or a spend limit is
- * reached: its errors page, read 2026-12-21). Nothing is wrong with the request, so the person is told that. Narrower
+ * Our account can't be served: the API answers a 400 `invalid_request_error` or a 429 `rate_limit_error` once credit
+ * runs out or a spend limit is reached, and a 402 for billing (its errors page, read 2026-12-21). Narrower
  * than `ACCOUNT_STATE`, whose words a refused request can hold too (a tool field named `account`).
  */
 const ACCOUNT_LIMIT = /\b(credit balance|usage limits?|spend(ing)? (limit|cap)s?)\b/i
-const ACCOUNT_LIMIT_MESSAGE = "The model service isn't taking requests right now. Try again later."
+/** The code a 429 carries at the usage tier's spend cap; one for our rate has none, and passes by itself. */
+const SPEND_CAP_CODE = 'enforced_spend_limit_reached'
 
 /**
  * An upstream error answer mapped to the Messages API's error shape (8.1): its status, a documented type (its own when
@@ -68,9 +74,9 @@ export async function mapUpstreamError(res: Response, headers: Headers): Promise
   let type = typeForStatus(res.status)
   let message = FIXED_MESSAGE[type]
   let anthropic = false
-  let account = false
+  let account = res.status === 402
   try {
-    const body = (await res.json()) as { type?: unknown; error?: { type?: unknown; message?: unknown } }
+    const body = (await res.json()) as { type?: unknown; error?: { type?: unknown; message?: unknown; details?: { error_code?: unknown } | null } }
     const t = body?.error?.type
     if (body?.type === 'error' && typeof t === 'string' && (ERROR_TYPES as readonly string[]).includes(t)) {
       type = t as MessagesErrorType
@@ -78,11 +84,10 @@ export async function mapUpstreamError(res: Response, headers: Headers): Promise
     }
     const m = body?.error?.message
     message = FIXED_MESSAGE[type]
-    if (type === 'invalid_request_error' && typeof m === 'string') {
-      account = ACCOUNT_LIMIT.test(m)
-      if (account) message = ACCOUNT_LIMIT_MESSAGE
-      else if (m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
-    }
+    account ||= body?.error?.details?.error_code === SPEND_CAP_CODE
+      || ((type === 'invalid_request_error' || type === 'rate_limit_error') && typeof m === 'string' && ACCOUNT_LIMIT.test(m))
+    if (account) message = ACCOUNT_LIMIT_MESSAGE
+    else if (type === 'invalid_request_error' && typeof m === 'string' && m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
   } catch {
     message = FIXED_MESSAGE[type]
   }

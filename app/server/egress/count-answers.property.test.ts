@@ -5,7 +5,8 @@
 //  2. a call goes out whose input nothing bounds: over the bound on its bytes with no count, or a PDF whose pages can't
 //     be read held on a guess;
 //  3. a request whose bytes alone fit the bound is refused for good because its count failed;
-//  4. a passing count failure (rate limited, down, timed out, unreadable) is answered as a refusal the CLI won't retry;
+//  4. a passing count failure (rate limited, down, timed out, unreadable) is answered as a refusal the CLI won't retry,
+//     or a refusal as a failure it retries for nothing;
 //  5. the hold is under what the call can really cost;
 //  6. a person reads the gate's own words (its name, its number).
 import { fc, test } from '@fast-check/vitest'
@@ -47,15 +48,17 @@ const bodyOf = (s: Shape) => ({
   ...(s.search ? { tools: [{ type: 'web_search_20250305', name: 'web_search' }] } : {}),
 })
 
-/** `gateCounts`: the one check answers `count` to the first byte-bound ask, as it does near the cap. */
-async function send(route: Route, body: object, count: CountAnswer, gateCounts = false): Promise<{ h: Harness; res: Response; message: string }> {
+/** How often the one check answers `count` to a byte-bound ask, as it does near the cap: never, once, or each time. */
+const GATE_COUNTS = ['never', 'once', 'always'] as const
+type GateCounts = (typeof GATE_COUNTS)[number]
+async function send(route: Route, body: object, count: CountAnswer, gateCounts: GateCounts = 'never'): Promise<{ h: Harness; res: Response; message: string }> {
   const h = await harness(route === 'one-call' ? { admitOneCall: true } : {})
   h.settings['t:websearch'] = true
-  if (route === 'one-call' && gateCounts) {
+  if (route === 'one-call' && gateCounts !== 'never') {
     const grant = h.rpc.grants.values().next().value!
     let asked = false
     h.rpc.admitModelAnswer = async ask => {
-      if (ask.call.kind === 'check' || (ask.call.kind === 'bytes' && !asked)) {
+      if (ask.call.kind === 'check' || (ask.call.kind === 'bytes' && (!asked || gateCounts === 'always'))) {
         asked = true
         return { count: true, grant }
       }
@@ -118,6 +121,25 @@ describe.each(ROUTES)('a refused count on a request over the byte bound (failure
   })
 })
 
+describe('a refused count on a request whose bytes fit, with no room for it on them (failure 4)', () => {
+  it("answers the model service's refusal, which nothing retries, and sends nothing", async () => {
+    const { h, res, message } = await send('one-call', bodyOf({ textBytes: 400_000, packedPdf: false, search: false, maxTokens: 32_000 }), refusal(400, 'You have reached your specified API usage limits.'), 'always')
+    expect(res.status).toBe(400)
+    expect(message).toBe("The model service isn't taking requests right now. Try again later.")
+    expect(sentCalls(h)).toEqual([])
+  })
+})
+
+describe.each(ROUTES)('a count rate limited: %s', route => {
+  it.each([['enforced_spend_limit_reached', true], [undefined, false]])('with the code %s is sent again, and logged by its status and whether it is our account', async (code, account) => {
+    const body = JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'secret detail', ...(code === undefined ? {} : { details: { error_code: code } }) } })
+    const { h, res } = await send(route, bodyOf({ textBytes: 700_000, packedPdf: false, search: false, maxTokens: 32_000 }), { status: 429, body })
+    expect(res.status).toBe(503)
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account })
+    expect(JSON.stringify(h.logs)).not.toContain('secret detail')
+  })
+})
+
 // The refusals the API documents, the ones it says to retry, and a gateway's own bodies.
 const RETRIED = [408, 409, 429, 500, 502, 503, 504, 529]
 const answerArb: fc.Arbitrary<CountAnswer> = fc.oneof(
@@ -135,7 +157,7 @@ const shapeArb: fc.Arbitrary<Shape> = fc.record({
   packedPdf: fc.boolean(), search: fc.boolean(), maxTokens: fc.integer({ min: 1, max: 40_000 }),
 })
 
-test.prop([fc.constantFrom(...ROUTES), shapeArb, answerArb, fc.boolean(), fc.double({ min: 0, max: 1, noNaN: true })], { numRuns: runs('default') })(
+test.prop([fc.constantFrom(...ROUTES), shapeArb, answerArb, fc.constantFrom(...GATE_COUNTS), fc.double({ min: 0, max: 1, noNaN: true })], { numRuns: runs('default') })(
   'any count answer, any size: only a bounded call is sent, its hold covers its real cost, and only a measured input is called too long (failures 1 to 6)',
   async (route, shape, count, gateCounts, density) => {
     const body = bodyOf(shape)
@@ -172,8 +194,9 @@ test.prop([fc.constantFrom(...ROUTES), shapeArb, answerArb, fc.boolean(), fc.dou
     // A passing failure is a 503, which the CLI sends again by itself.
     else if (passing) expect(res.status).toBe(503)
     else {
-      // A refused count ends the call only when nothing else bounds it, with the refusal's own status.
-      expect(bytesFit).toBe(false)
+      // A refused count ends the call, with the refusal's own status, only when nothing else bounds it or the gate has no
+      // room for it on its bytes (a search is held firm on them instead).
+      expect(bytesFit && !(route === 'one-call' && gateCounts === 'always' && !shape.search)).toBe(false)
       expect(res.status).toBe((count as { status: number }).status)
     }
   },
