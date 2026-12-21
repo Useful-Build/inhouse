@@ -1433,7 +1433,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
-            our note, so the agent can read what went wrong and fix its arguments (an error whose only payload is
+            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (the
+            fields, server/mcp/input-fields.ts: each one's name, type, rules and allowed values, and which are required,
+            in 3,000 characters at most, `partial` when any is left out or cut short; a call the hub refuses as
+            `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
+            connection's are framed and captured as its data) (an error whose only payload is
             `structuredContent` carries that JSON as its text; one with nothing to hand on, and a script's read, still
             get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then a last
             part "cut here: N more bytes"; the leak check reads the whole kept answer, JSON cut short included, and a
@@ -1478,7 +1482,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
             refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
-            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's),
+            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's; the
+            input fields after a refused call), server/mcp/input-fields.test.ts (what they say and their cap, a property
+            over any schema), server/mcp/server/index.test.ts (an `inhouse` tool's refused arguments),
             hub/codemode/list-cap.test.ts, shared/contract/tool-text.test.ts (the product's cap and reasons equal the
             hub's), ops/backup/tables.test.ts (a brand's whole copy fits one backup snapshot),
             server/egress/actions.test.ts (the listing's 200-tool and 512 KiB bound),

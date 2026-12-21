@@ -165,6 +165,17 @@ describe('tools/call (failure 3)', () => {
       expect(dataOf(r), JSON.stringify(args)).toEqual({ error: 'invalid_arguments' })
     }
   })
+  it("bad arguments are answered with the tool's own input fields, so the next call can be right", async () => {
+    const r = await call('routine_create', { name: 'Stock', days: '["mon"]' })
+    const [said, fields] = r.content[0]!.text.split(' Its input fields: ')
+    expect(said).toContain("The arguments don't fit routine_create: ")
+    expect(JSON.parse(fields!)).toMatchObject({
+      required: expect.arrayContaining(['instruction', 'time']),
+      properties: { days: { anyOf: [{ const: 'daily' }, { const: 'weekdays' }, { type: 'array', items: { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } }] }, missed: { enum: ['skip', 'catch_up'] } },
+    })
+    // The model reads `message` in place of the text.
+    expect(r.structuredContent!.message).toBe(r.content[0]!.text)
+  })
 })
 
 describe("a routine's run (the system row, A1's ask H) (failure 4)", () => {
