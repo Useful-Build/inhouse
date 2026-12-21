@@ -199,8 +199,13 @@ Today: failed morning check (product)
   Expected: if the previous local date's latest check failed, its card is still visible (before the deadline on a due
             day, all day on a day off, never from two days back, never with no routine). A morning with no known failure
             stays empty before the deadline. After the deadline, a missing check shows the usual "hasn't run today"
-            card.
-  Covered:  server/today/view.test.ts
+            card. A check that ended because the model service refused it or didn't answer (by the API status the runner
+            recorded; stored as `model_unavailable`) says so: "The model service wasn't available. Nothing from that run
+            was saved." with "Run the check again", never "check the Shopify connection", and names no tool as what
+            failed; the amber line says it too. Any other failed check, and every one stored before this, reads as before.
+  Covered:  server/today/view.test.ts, server/today/model-down.test.ts, src/state/today.test.ts
+  Gaps:     the status can't tell a refusal at the account's limit from a request that was wrong or too long (both 400),
+            so those say the model service wasn't available too. The demo's failed check shows the other cause
 
 Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
   Path:     Today, the bell, Activity, `GET /api/today`

@@ -45,6 +45,14 @@ const leadOnly = (g: string): boolean => {
 export const SHOPIFY = 'shopify'
 const JOB = 'morning-check'
 
+/**
+ * Whether a run's query ended because the model service refused it or didn't answer, by the API status alone: 400 (what
+ * the service answers at a spend limit), 401, 402 and 429, and every 5xx (the spend gate answers one itself when the
+ * service gives nothing). 403, 404, 413 and 499 are left out: the gate answers those for reasons of its own. Known gap:
+ * a 400 can also be a request that was wrong or too long, which a status can't tell apart; running again is still the step.
+ */
+const modelUnavailable = (status: number | undefined): boolean => status !== undefined && ([400, 401, 402, 429].includes(status) || status >= 500)
+
 /** The instant an item's `since` names, or null when it isn't one (the SDK doesn't enforce `format`, L-7). */
 const instantOrNull = (s: string | null) => {
   if (s === null) return null
@@ -150,14 +158,16 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })
   /** A run that saved nothing: what it was reading when it stopped, and the store's figures gone if the store is. */
-  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean): Promise<ResultOutput> => {
+  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean, modelDown = false): Promise<ResultOutput> => {
     const a = account(inCheck(connections ??= await listConnections()), [])
-    const stopped = stoppedStepsOf(calls, a.plan, finished)
-    return { ...storeOff, summary, failure, meta: metaOf(a.skipped, stopped), report: stoppedReport(failure === 'invalid_result' ? 'invalid' : 'didnt_finish', stopped.failedStep) }
+    // The model is asked again only once a read has answered, so a run it ended stopped on no tool.
+    const stopped = stoppedStepsOf(calls, a.plan, finished || modelDown)
+    const why = modelDown ? 'model_unavailable' : failure === 'invalid_result' ? 'invalid' : 'didnt_finish'
+    return { ...storeOff, summary, failure, ...(modelDown ? { turnFailure: 'model_unavailable' as const } : {}), meta: metaOf(a.skipped, stopped), report: stoppedReport(why, stopped.failedStep) }
   }
   // 1. A turn that didn't finish (stopped, interrupted, cancelled, failed), or ended with no structured output.
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
-    return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null)
+    return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null, end.failure === 'sdk_error' && modelUnavailable(end.apiStatus))
   }
   // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
   console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })

@@ -5,6 +5,9 @@ import type { Band, ProblemFact } from './contract/problem.ts'
 import type { DueStyle } from './contract/today-kinds.ts'
 import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 
+/** Why a check stopped when the model service refused it or didn't answer: the run report, Today's card and its line say it. */
+export const MODEL_UNAVAILABLE_TEXT = "The model service wasn't available."
+
 /** The check's red: what makes a card urgent (shared/contract/today.ts `SEVERITIES`). */
 const RED = '#b23c22'
 const DAY_MS = 86_400_000
