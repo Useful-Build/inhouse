@@ -339,9 +339,17 @@ describe('a label with unquoted commas (failure 6)', () => {
     },
   )
 
-  it.prop([commaLabelArb, fc.integer({ min: 1900, max: 2100 })], { numRuns: runs('default') })(
-    'keeps a spaced number that is part of the label, like a year', (label, year) => {
-      expect(readRow(1, `${label}, ${year}, 7`)).toMatchObject({ rows: [{ x: `${label}, ${year}`, values: [7] }] })
+  const dateArb = fc.constantFrom('Jan 5', 'January', 'Sept 30th', 'Week of May', '5 Dec', 'Signups, Feb. 1')
+  it.prop([dateArb, fc.integer({ min: 1900, max: 2099 }), fc.integer({ min: 0, max: 999 })], { numRuns: runs('default') })(
+    'keeps a spaced year that completes a date in the label', (date, year, value) => {
+      expect(readRow(1, `${date}, ${year}, ${value}`)).toMatchObject({ rows: [{ x: `${date}, ${year}`, values: [value] }] })
+    },
+  )
+
+  // Without a month before it, a number is as likely a count in a column the header doesn't name.
+  it.prop([fc.oneof(wordArb, commaLabelArb).filter(label => !/(?:Jan 5)$/.test(label)), fc.integer({ min: 0, max: 9999 }), fc.integer({ min: 0, max: 999 })], { numRuns: runs('default') })(
+    'refuses a row with a number between the label and the value', (label, number, value) => {
+      expect(readRow(1, `${label}, ${number}, ${value}`)).toMatchObject({ error: 'bad_csv' })
     },
   )
 
@@ -373,6 +381,11 @@ describe('a label with unquoted commas (failure 6)', () => {
 
   it.each([
     ['two numbers where the header names one value', 'North,12,15'],
+    ['a count before a percent', 'Visited, 1200, 100%'],
+    ['a count that looks like a year', 'Visited, 1950, 100%'],
+    ['two money amounts where the header names one value', 'North, $12, $15'],
+    ['a count with a suffix', 'Visited, 1.2k, 100%'],
+    ['a year with no month before it', '2026, Paris, 5'],
     ['only numbers before the value', '12, 15, 20'],
     ['a value that is not a number', 'Paris, France, abc'],
     ['a gap for a value', 'Paris, France,'],

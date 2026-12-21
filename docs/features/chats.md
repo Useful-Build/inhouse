@@ -1345,8 +1345,9 @@ Chat: chart cards
             React text, and a source line that is one web address is a link only by the answer's own link rules
             (`linkTarget`, `toolLinkTarget`); a chart in a note before a tool step draws there too; a chart block takes no
             code block's number; a row with more cells than the header, because a label's commas weren't quoted, still
-            draws when it reads one way (the label, then one number per series); it is refused when it could read two
-            ways (a thousands comma, "Paris, 75,200") or holds a bare number right against a comma in the label
+            draws when it reads one way (the label, then one number per series); it is refused when a piece of the label
+            is a number ("Visited, 1200, 100%" may be a column the header doesn't name), bar a spaced year that completes
+            a date ("Jan 5, 2026"), or when it could read two ways
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
