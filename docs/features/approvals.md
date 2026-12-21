@@ -114,7 +114,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             approval can cover."; once answered the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a card's outcome names an order as the shop does ("Sent. order #1042: vip", "Orders #1042, #1043 went
-            out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; the
+            out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
+            says "refund on order #1042: 24.90 USD" with no refund id, a draft order its store name ("draft order #D12: 3
+            items") and a stock change only its quantity ("stock +20"), none with a location or item number; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
@@ -161,7 +163,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             check, Waiting on your team, the bell, Pause; axe and screenshots in light and dark),
             src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo: the two
             questions, answering one, the bell's "A question is waiting", the late answer; axe and screenshots in light
-            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts, server/outbox/words.test.ts and server/outbox/m3x-carryovers.test.ts (an outcome never holds an internal order number), src/screens/chat/card-logo.test.ts (a catalog tool, a channel and a connected tool draw their logo),
+            and dark), e2e/visual.spec.ts (act-approvals, act-chat-order-tags), src/screens/chat/AskCard.test.ts, server/outbox/words.test.ts and server/outbox/m3x-carryovers.test.ts (an outcome never holds an internal order, refund, location or item number) and app/hub/outbox-entry/shopify-ops.test.ts (a draft order comes back with its name), src/screens/chat/card-logo.test.ts (a catalog tool, a channel and a connected tool draw their logo),
             src/screens/chat/ask-card.property.test.ts, src/screens/approvals/agent-asks.test.ts,
             src/agent/http/actions.test.ts, src/agent/mock-actions.test.ts, server/outbox/demo-parity.test.ts (the
             demo's words, limits and ceiling rows are the server's), src/agent/contract/agent.contract.test.ts (both

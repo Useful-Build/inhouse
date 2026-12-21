@@ -56,7 +56,7 @@ describe('order words never carry Shopify\'s internal numbers', () => {
   it('a sent ref names each order as the shop does', () => {
     expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }), names)).toBe('Sent. order #1311: vip')
     expect(sentText(JSON.stringify({ ref: 'orders 9001, 9002: removed vip' }), names)).toBe('Sent. orders #1311, #1312: removed vip')
-    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund 77 on order #1312: 10.00 USD')
+    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund on order #1312: 10.00 USD')
     // A tag that reads as an order is the change, not an order to name.
     expect(sentText(JSON.stringify({ ref: 'order 9001: order 9002' }), names)).toBe('Sent. order #1311: order 9002')
   })
@@ -68,8 +68,15 @@ describe('order words never carry Shopify\'s internal numbers', () => {
   })
 
   it('a draft order keeps its own number and a ref-less result says only Sent', () => {
-    expect(sentText(JSON.stringify({ ref: 'draft order 1234: 2 items' }), names)).toBe('Sent. draft order 1234: 2 items')
+    // The hub's ref carries the draft's store name ("#D12"), the number a store owner knows it by.
+    expect(sentText(JSON.stringify({ ref: 'draft order #D12: 2 items' }), names)).toBe('Sent. draft order #D12: 2 items')
     expect(sentText(null, names)).toBe('Sent.')
+  })
+
+  it('a refund drops its own id and a stock change drops its location and item numbers', () => {
+    expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9001: 10.00 USD' }), names)).toBe('Sent. refund on order #1311: 10.00 USD')
+    expect(sentText(JSON.stringify({ ref: 'stock +20 at location 601 (item 8001)' }))).toBe('Sent. stock +20')
+    expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
   })
 
   it('the groups of a partly-sent call', () => {

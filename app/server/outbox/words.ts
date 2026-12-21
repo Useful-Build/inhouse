@@ -130,9 +130,13 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ...") and a stock change's location and item ids. */
+const REF_REFUND_ID = /^refund \d+ on /
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$/
+
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
- * ("order #1042: VIP"), never by Shopify's internal number.
+ * ("order #1042: VIP"), never by Shopify's internal numbers. The stored ref keeps them as the audit text.
  */
 export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
@@ -140,7 +144,9 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
   const cut = ref.indexOf(': ')
   const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
-  return `${SENT_TEXT} ${head.replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))}${tail}`
+  const words = head.replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '')
+    .replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))
+  return `${SENT_TEXT} ${words}${tail}`
 }
 
 /** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
