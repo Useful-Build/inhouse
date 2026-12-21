@@ -99,7 +99,11 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // types and when each fits; one shared axis, never two; a title that states the finding; a source line; colour only when
 // it means something), a Markdown table or a plain sentence when that serves better, and Mermaid only for diagrams: the
 // prompt's diagram list drops `xychart-beta`, `pie` and `quadrantChart`, which old answers still draw.
-export const SYSTEM_PROMPT_VERSION = 22
+// v23: the static block is v22's, byte for byte. The turn lines name the connected tools switched off for this message
+// (connected.ts `switchedOffLine`) in place of "No apps are connected yet." or "say the store isn't connected"; an action's
+// resume turn says why a send failed in our words for its closed code, and a resume that can't read the action with
+// `approval_get` (a routine's run) says so (actions.ts).
+export const SYSTEM_PROMPT_VERSION = 23
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

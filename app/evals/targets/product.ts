@@ -724,6 +724,14 @@ export function parkedCall(q: ParkedQuestion): ToolCall {
 export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void> } {
   const turns: string[] = []
   const chats: string[] = []
+  // Whether each chat's newest message switched the store off: its turn's prompt, and a resume that carries that message
+  // on, must leave the store out (prompt-version.ts).
+  const storeOff = new Map<string, boolean>()
+  /** The switches of one message, for its turn's body; noted for the turns that message starts. */
+  const switches = (chatId: string, off: readonly string[] | undefined): { connectionsOff?: string[] } => {
+    storeOff.set(chatId, off?.includes('shopify:store') === true)
+    return off !== undefined && off.length > 0 ? { connectionsOff: [...off] } : {}
+  }
   let booked = 0
   let attachment = d.attachment
   let library = d.library
@@ -912,9 +920,10 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       const call = parkedCall(parked)
       if (!toolCalls.some((c) => c.name === call.name && c.hookDenied !== true)) toolCalls.push(call)
     }
-    // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
-    // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).
-    const promptBad = promptFailure(promptSentOf(trace.json))
+    // The turn must have been sent the system prompt v3 naming Shopify as connected (or, with the store switched off for
+    // its message, not naming it). The static v2 fallback, no version recorded, or a v3 line naming no store fails the
+    // run with that reason (never a pass).
+    const promptBad = promptFailure(promptSentOf(trace.json), storeOff.get(chatId) === true)
     // Both causes when the turn also failed otherwise (an error part, an end row): neither hides the other.
     if (promptBad !== null) failure = failure === undefined ? promptBad : `${failure}; ${promptBad}`
     const runOk = answer !== '' && !sawError && promptBad === null
@@ -930,7 +939,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         // A follow-up in one of the session's chats (a nudge): the case's seeds went with its first message.
         if (!chats.includes(o.chatId)) throw new Error(`chat ${o.chatId} is not one of this session's`)
         const mark = d.egress ? await d.egress.mark() : null
-        const sent = await d.api('current', 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker }, signal: o.signal })
+        const sent = await d.api('current', 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...switches(o.chatId, o.connectionsOff) }, signal: o.signal })
         d.must(sent, 'send the turn', [200, 201, 202])
         return awaitTurn(o.chatId, sent.json.turnId as string, before, mark, o.signal)
       }
@@ -961,7 +970,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         attachment = undefined
       }
       const mark = d.egress ? await d.egress.mark() : null
-      const sent = await d.api('current', 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...(attachments ? { attachments } : {}) }, signal: o?.signal })
+      const sent = await d.api('current', 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...(attachments ? { attachments } : {}), ...switches(chatId, o?.connectionsOff) }, signal: o?.signal })
       d.must(sent, 'send the turn', [200, 201, 202])
       return awaitTurn(chatId, sent.json.turnId as string, before, mark, o?.signal)
     },

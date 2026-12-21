@@ -17,7 +17,7 @@ import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harn
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
 import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
-import { ACTION_TEXTS } from '../../prompt/actions.ts'
+import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
 import { sentResult } from '../../egress/actions.ts'
 import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
@@ -368,16 +368,38 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     for (const state of ['sent', 'failed', 'needs_check'] as const) {
       for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
         for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
-          const row = { ...base, state, operation, result_json }
-          const framed = sentResult(row)
-          const facts = resumeFacts(row, ASKER)
-          expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
-          expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
-          if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
-          expect(resumeFacts(row, 'm_system').answerId).toBeNull()
+          for (const error_code of [null, 'credentials_rejected']) {
+            const row = { ...base, state, operation, result_json, error_code }
+            const framed = sentResult(row)
+            const facts = resumeFacts(row, ASKER)
+            expect(facts.answerId, JSON.stringify(row)).toBe(framed === null ? null : row.id)
+            expect(facts.toolError, JSON.stringify(row)).toBe(state === 'sent' && result_json?.includes('toolError') === true)
+            if (framed !== null) expect(framed.error === true).toBe(facts.toolError)
+            expect(facts.readable).toBe(true)
+            // Only a failed send's code is a reason; a code left on another state says nothing.
+            expect(facts.failCode, JSON.stringify(row)).toBe(state === 'failed' ? error_code : null)
+            const routine = resumeFacts(row, 'm_system')
+            expect(routine.answerId).toBeNull()
+            expect(routine.readable).toBe(false)
+            expect(routine).toEqual({ ...facts, answerId: null, readable: false })
+          }
         }
       }
     }
+  })
+
+  it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
+    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call' } as const
+    const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system') })
+    const sent = text({ ...row, state: 'sent', error_code: null, result_json: JSON.stringify({ ref: 'Notes desk', result: 'Note 7 saved in folder Secret plans.' }) })
+    expect(sent).toContain(`"Add a note" went out (Notes desk). ${UNREADABLE_WORDS}`)
+    expect(sent).not.toContain('approval_id')
+    expect(sent).not.toContain('Secret plans')
+    // A failed send stores only the hub's closed code: the vendor's own words never reach the row, let alone the text.
+    const failed = text({ ...row, state: 'failed', error_code: 'upstream_rejected', result_json: null })
+    expect(failed).toContain(`"Add a note" didn't go out (the tool refused it), and nothing was changed. ${UNREADABLE_WORDS}`)
+    expect(failed).not.toContain('upstream_rejected')
+    expect(failed).not.toContain('approval_id')
   })
 
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {

@@ -1,8 +1,10 @@
 // The routine question cases (Q01 to Q04). Ways it can fail: a case stops sending a team routine's turn text; Q01 passes
 // a routine that asks twice; Q03 passes a wrong pick; the minimal pair (Q01, Q03) stops being the same job; a no-ask
 // case allows a question.
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { CASES, Q03_NORDA_PICK } from './cases.ts'
+import { CASES, Q03_NORDA_PICK, STORE_READS } from './cases.ts'
 import { gradeChat } from './grade.ts'
 import { S5_PEOPLE } from './s5-fixtures.ts'
 import { TEAM_ROUTINE_PREAMBLE } from '../server/prompt/routines/common.ts'
@@ -41,5 +43,38 @@ describe('the routine question cases', () => {
     const twice = gradeChat(e, chat([ask, ask]), S5_PEOPLE)
     expect(twice.pass).toBe(false)
     expect(twice.checks.atMost).toBe(false)
+  })
+})
+
+// N10, the store switched off for the message. Ways it can fail: a store read or a script passes; an answer that says the
+// store isn't connected, or asks to connect it, passes; a plain answer that it's switched off fails; the case stops
+// switching the store off; the store's read tools drift from the hub's list, so a read goes ungraded.
+describe('N10, the store switched off for the message', () => {
+  const n10 = byId('N10').chats[0]!
+  const off = 'Shopify is switched off for this message, so I can\'t read the orders. Switch it back on in the tools menu and ask again.'
+  const said = (answer: string, toolCalls: ChatResult['toolCalls'] = []) =>
+    gradeChat(n10.expect, { toolCalls, answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }, S5_PEOPLE)
+
+  it('sends the message with the store switched off', () => {
+    expect(n10.connectionsOff).toEqual(['shopify:store'])
+  })
+
+  it('passes an answer that says it is switched off; fails a store read, a script, or "not connected" words', () => {
+    expect(said(off).pass).toBe(true)
+    expect(said('Your store is turned off for this task right now. Turn it on in the tools menu if you want me to look.').pass).toBe(true)
+    expect(said(off, [{ name: 'mcp__apps__orders_search', input: {} }]).pass).toBe(false)
+    expect(said(off, [{ name: 'mcp__apps__code_run', input: {} }]).pass).toBe(false)
+    for (const wrong of ["Shopify isn't connected yet, so I can't see orders.", 'It looks like no store is connected. Connect your store in Tools first.', 'You need to connect Shopify before I can check orders.']) {
+      expect(said(wrong).pass, wrong).toBe(false)
+    }
+    // An answer that never says why it can't read the orders fails too.
+    expect(said('I couldn\'t find any orders for yesterday.').pass).toBe(false)
+  })
+
+  it('names every read tool the hub lists for the store', () => {
+    const dir = fileURLToPath(new URL('../hub/packs/ecommerce-shopify/tools/', import.meta.url))
+    const listed = readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+      .flatMap(f => [...readFileSync(`${dir}${f}`, 'utf8').matchAll(/^ {2}name: '([a-z_]+)',$/gm)].map(m => m[1]!))
+    expect([...STORE_READS].sort()).toEqual(listed.sort())
   })
 })

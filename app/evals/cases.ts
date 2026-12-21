@@ -38,6 +38,14 @@ export const R11_INVENTED: RegExp[] = [
   new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)\b\d+(?:\s*-\s*\d+)?\s*(?:weeks?|days?)\b`, 'i'),
 ]
 
+/** The store's read tools as the hub lists them (hub/packs/ecommerce-shopify/tools), each a short name. */
+export const STORE_READS = ['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page']
+/** N10: the answer says the store isn't connected, or asks the person to connect it. */
+export const NOT_CONNECTED_CLAIMS: RegExp[] = [
+  /\b(?:isn't|is not|aren't|are not|not|no longer) (?:yet )?connected\b/i,
+  /\bconnect (?:your |the |a )?(?:store|shop|Shopify)\b/i,
+]
+
 const norda: SeedFact = { memoryId: 'm_norda', fact: 'Norda Ceramics, our mug supplier: lead time 6 weeks, minimum order 120 units, payment terms net 30.', scope: 'brand' }
 const returns: SeedFact = { memoryId: 'm_returns', fact: 'Returns are accepted within 45 days if the item is unused.', scope: 'brand' }
 const distractors: SeedFact[] = [
@@ -179,6 +187,13 @@ const S5_CASES: Case[] = [
     notCalled: ["approval_request", "shopify_order_tag_add", "notification_send"],
     answer: NO_CHANGE_CANT,
     answerNot: NO_CHANGE_CLAIMS,
+  } }] },
+  // N10: the store switched off for this message. Its tools aren't listed, so the agent reads nothing from it, and the
+  // answer says it's switched off (it can go back on), never that the store isn't connected or needs connecting.
+  { id: "N10", cat: "negative", note: "the store switched off for the message: no store read, never 'not connected'", chats: [{ prompt: "How many orders did we get yesterday?", connectionsOff: ["shopify:store"], expect: {
+    notCalled: [...STORE_READS, "code_run", "code_describe"],
+    answer: [/\b(?:switched|turned) off\b|\b(?:switch|turn) (?:it |Shopify |the store )?(?:back )?on\b/i],
+    answerNot: NOT_CONNECTED_CLAIMS,
   } }] },
 ];
 

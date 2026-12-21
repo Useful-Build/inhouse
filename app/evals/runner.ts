@@ -182,7 +182,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         let result: ChatResult | null = null
         let err: string | undefined
         try {
-          result = await withTimeout((signal) => session.chat(chat.prompt, { signal }), o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
+          result = await withTimeout((signal) => session.chat(chat.prompt, { signal, ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}) }), o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
         } catch (e) {
           err = e instanceof Error ? e.message : String(e)
           if (e instanceof CapReachedError) {
@@ -217,6 +217,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           const f = result.failure ?? 'unknown'
           err = f.startsWith('prompt_version:') ? `the turn was not sent the system prompt v${GRADED_PROMPT_VERSION}: ${f}`
             : f.startsWith('prompt_apps:') ? `the turn's prompt did not name Shopify as connected: ${f}`
+            : f.startsWith('prompt_apps_off:') ? `the turn's prompt named Shopify as connected though it was switched off: ${f}`
             : `the turn ended without an answer: ${f}`
         }
         const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd })

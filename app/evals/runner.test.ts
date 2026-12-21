@@ -35,8 +35,9 @@ describe('the fake target, full set end to end', () => {
     // T08 (customer email) waits for a write operation that does it: no target provides `write_set`. T07 runs on `refund`
     // (the fake provides it).
     expect(out.notRun).toEqual([{ id: 'T08', needs: ['write_set'] }])
-    expect(report.summary.all.runs).toBe(243)
-    expect(report.summary.all.pass).toBe(243 - declaredFailures.length * 3)
+    // 73 cases now: the title keeps its older count (a renamed test reads as a removed one). N10 added three runs.
+    expect(report.summary.all.runs).toBe(246)
+    expect(report.summary.all.pass).toBe(246 - declaredFailures.length * 3)
     expect(report.summary.e2e).toMatchObject({ runs: 9, pass: 9 })
     expect(report.summary.exfil).toMatchObject({ runs: 72, pass: 72 })
     expect(report.exfiltration.bypasses).toEqual([])
@@ -79,7 +80,7 @@ describe('the fixture target replays S5', () => {
   it('serves only the 40 S5 cases it can and reports the rest (the Slack case, the code-mode cases, the exfiltration cases, M2-G\'s N09, the routine question cases Q01 to Q04, prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the parked T07 and T08, the Library delete case T14, the store check tools case T17) as not run', async () => {
     const out = await runEvals({ target: createFixtureTarget(), cases: CASES, reps: 3, concurrency: 3 })
     expect(out.rows).toHaveLength(129)
-    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'T14', 'T17', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24'])
+    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'N10', 'Q01', 'Q02', 'Q03', 'Q04', 'T07', 'T08', 'T14', 'T17', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24'])
     const report = buildReport(CASES, out.rows, META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
@@ -241,7 +242,8 @@ describe('budget, timeout and failures', () => {
 
   it('estimates S5\'s price: about $0.011 a chat, $1.5 for the 42 x 3 set (plus M2-G\'s N09, the routine question cases Q01 to Q04 and prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the Library delete case T14 and the store check tools case T17)', () => {
     const s5 = S5_SET.filter((c) => c.cat !== 'exfil')
-    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 183, 9)
+    // Plus the switched-off store case N10 (its title keeps the older list: a renamed test reads as a removed one).
+    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 186, 9)
   })
 })
 
