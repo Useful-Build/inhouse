@@ -64,7 +64,7 @@ Routines: details and actions
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids, summary, report and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            card (route 57) and its ids, summary, report, duration and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
             its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
