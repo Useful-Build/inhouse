@@ -12,20 +12,31 @@ import { HubConnectionSchema } from '../db/tool-connections.ts'
 import type { EndSlot } from '../routines/results.ts'
 import type { BrandConnection } from './coverage.ts'
 
-/**
- * The run's picks, once: a re-delivered end inserts nothing. A row changes only once after, when the figures task deals
- * it again with the sales change the day's first figures give (figures-task.ts `repickWithSales`).
- */
+/** The run's picks, once: a re-delivered end inserts nothing, and a row is never changed after (backups copy it once). */
 export const picksInsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date'>, runId: string, leads: readonly MorningCheckLead[], picks: Picks, nowMs: number): D1PreparedStatement =>
   db.prepare('INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (slot_key) DO NOTHING')
     .bind(slot.slot_key, slot.local_date, runId, JSON.stringify(leads), JSON.stringify(picks), nowMs)
 
+/** The key of a run's picks dealt again with the sales change once the day's figures are in: a row of its own. */
+const salesDealKey = (slotKey: string) => `${slotKey}#sales`
+
 /**
- * The picks a run stored, or null when it stored none (or none this build can draw: `PicksReadSchema`, for a rollback).
- * A stored row that doesn't parse throws.
+ * A run's picks dealt again with the sales change (figures-task.ts `repickWithSales`), beside its own row and only while
+ * that row is the run's: inserted once, never changed, so the table stays insert-only.
+ */
+export const salesDealInsert = (db: D1Database, slotKey: string, runId: string, leads: readonly MorningCheckLead[], picks: Picks, nowMs: number): D1PreparedStatement =>
+  db.prepare(
+    `INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms)
+      SELECT ?, local_date, run_id, ?, ?, ? FROM today_picks WHERE slot_key = ? AND run_id = ? ON CONFLICT (slot_key) DO NOTHING`,
+  ).bind(salesDealKey(slotKey), JSON.stringify(leads), JSON.stringify(picks), nowMs, slotKey, runId)
+
+/**
+ * The picks a run stored (dealt again with the sales change when they were), or null when it stored none (or none this
+ * build can draw: `PicksReadSchema`, for a rollback). A stored row that doesn't parse throws.
  */
 export async function storedPicks(db: D1Database, slotKey: string): Promise<Picks | null> {
-  const row = await db.prepare('SELECT picks_json FROM today_picks WHERE slot_key = ?').bind(slotKey).first<{ picks_json: string }>()
+  const row = await db.prepare('SELECT picks_json FROM today_picks WHERE slot_key IN (?1, ?2) ORDER BY slot_key = ?2 DESC LIMIT 1')
+    .bind(slotKey, salesDealKey(slotKey)).first<{ picks_json: string }>()
   return row === null ? null : PicksReadSchema.parse(JSON.parse(row.picks_json))
 }
 

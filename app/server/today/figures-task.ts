@@ -27,6 +27,7 @@ import { brandCurrency, brandZone, salesChangeLead, withSalesLead } from './resu
 import { LEADS_MAX, MorningCheckLeadSchema } from '../../shared/contract/today.ts'
 import { AREAS } from '../../shared/contract/today-kinds.ts'
 import { dayPicks } from '../../shared/day-picks.ts'
+import { salesDealInsert } from './picks.ts'
 
 export const FIGURES_TASK = 'today-figures'
 /** Pages one run may read across the three scans: 40 sales pages are 10,000 orders. */
@@ -125,20 +126,17 @@ async function firstState(db: D1Database, start: z.infer<typeof Start>, nowMs: n
 }
 
 /**
- * The check's picks dealt again with the sales change the summary just stored gives, when it gives one. Only the
- * check's own row changes, and only while it has no sales change, so a re-run or a later delivery writes nothing more.
+ * The check's picks dealt again with the sales change the summary just stored gives, when it gives one: stored once
+ * beside the check's own row (`salesDealInsert`), so a re-run or a later delivery writes nothing more.
  */
-async function repickWithSales(db: D1Database, slotKey: string, r: FiguresRepick): Promise<void> {
+async function repickWithSales(db: D1Database, slotKey: string, r: FiguresRepick, nowMs: number): Promise<void> {
   const sales = await salesChangeLead(db, r.localDate)
   if (sales === null) return
   const leads = withSalesLead(r.leads, sales)
   const picks = dayPicks({ leads, skipAreas: r.skipAreas, readable: r.readable, custom: r.custom, fromRun: slotKey })
   // The check dealt picks from these same tools, so there are some.
   if (picks === null) throw new Error('today-figures: the check\'s picks dealt none again')
-  await db.prepare(
-    `UPDATE today_picks SET leads_json = ?, picks_json = ? WHERE slot_key = ? AND run_id = ?
-      AND NOT EXISTS (SELECT 1 FROM json_each(today_picks.leads_json) WHERE json_extract(value, '$.kind') = 'sales-change')`,
-  ).bind(JSON.stringify(leads), JSON.stringify(picks), slotKey, r.runId).run()
+  await salesDealInsert(db, slotKey, r.runId, leads, picks, nowMs).run()
 }
 
 export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<TaskResult> {
@@ -265,6 +263,6 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     `INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)
       ON CONFLICT (local_date) DO UPDATE SET as_of_ms = excluded.as_of_ms, summary_json = excluded.summary_json WHERE excluded.as_of_ms >= today_summaries.as_of_ms`,
   ).bind(state.today, now, JSON.stringify(summary)).run()
-  if (state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick)
+  if (state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
   return { done: true }
 }

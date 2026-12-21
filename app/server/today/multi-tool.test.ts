@@ -432,13 +432,18 @@ describe('the sales change from the stored figures (failure 6)', () => {
       const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'])
       await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]))
       expect([await storedLeads(), await pickIds()]).toEqual([[], expect.not.arrayContaining(['lead:sales-change'])])
+      const rows = () => db.prepare('SELECT slot_key, run_id, leads_json, picks_json FROM today_picks ORDER BY slot_key').all<Record<string, string>>().then(r => r.results)
+      const checkRow = await rows()
       await runFigures()
-      expect(await storedLeads()).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$140 in the last 7 days, up from $70 the 7 days before', value: '100.0%' }])
+      // The check's own row stays as it was (backups copy a row once); the deal with the sales change is a row beside it.
+      const after = await rows()
+      expect(after[0]).toEqual(checkRow[0])
+      expect(after.map(r => [r.slot_key, r.run_id])).toEqual([[s.key, s.runId], [`${s.key}#sales`, s.runId]])
+      expect(JSON.parse(after[1]!.leads_json!)).toEqual([{ kind: 'sales-change', tool: 'shopify', fact: '$140 in the last 7 days, up from $70 the 7 days before', value: '100.0%' }])
       expect(await pickIds()).toContain('lead:sales-change')
       // The figures task again (a retry, a later run of it) deals nothing new.
-      const picks = await db.prepare('SELECT picks_json FROM today_picks').first<string>('picks_json')
       await runFigures()
-      expect(await db.prepare('SELECT picks_json FROM today_picks').first<string>('picks_json')).toBe(picks)
+      expect(await rows()).toEqual(after)
     })
 
     it("gets none when it couldn't read orders, and a later check's own picks aren't dealt again", async () => {

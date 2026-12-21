@@ -344,8 +344,9 @@ Today: more tools than the store (product contract)
             it. The sales-change lead's percent and figures come from the day's stored summary (the same weeks as
             the Sales figure): none under a 10% move, the model's dropped. The day's first check (a weekend's only
             one) ends before that date's figures are read, so the figures task after it deals that run's picks again,
-            from the same inputs, with the sales change the summary gives (`today_picks` updated once, only while it
-            has none); the run's report, written at its end, doesn't list it.
+            from the same inputs, with the sales change the summary gives (stored once as a `today_picks` row of its
+            own, `<slot>#sales`, which route 57 serves over the run's first; the table stays insert-only for backups);
+            the run's report, written at its end, doesn't list it.
             While a check runs, `progress` lists the store's four sources, then one per other connected tool. In a
             check's turn, each connection by address gets at most 30 allowed calls within 4 minutes of its first;
             past that the call is refused in fixed words telling the model to move on and name the gap
