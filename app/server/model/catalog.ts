@@ -48,6 +48,7 @@ export interface CatalogModel {
   /**
    * The ids this entry ran on before, at the same price card. No new turn starts on one, but a turn that did can wait
    * days on a question or an approval, and it finishes on the model it started with (`modelByApiId`).
+   * To go back a version, swap the ids and keep every ceiling below: a turn waiting on the newer id needs them too.
    */
   formerApiIds?: readonly string[]
   /** The effort used when the brand set none (`tm:<id>:effort`). */

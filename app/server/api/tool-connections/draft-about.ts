@@ -179,9 +179,10 @@ export async function draftConnectionAbout(c: DraftCtx, d: { upstream?: ModelUps
       about = null
     } else {
       // Read whole: one sentence's answer is a few hundred bytes.
-      const checked = checkDraft(await res.json())
+      const answer = await res.json() as { stop_reason?: unknown } | null
+      const checked = checkDraft(answer)
       about = checked.about
-      if (checked.about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id, reason: checked.reason })
+      if (checked.about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id, reason: checked.reason, stop: String(answer?.stop_reason).slice(0, 40) })
     }
   } catch (err) {
     // The error's name only: its message can echo the request.
