@@ -182,6 +182,11 @@ describe('Ask Inhouse', () => {
     expect(counts()).toEqual(['To do5', 'Handled today1'])
     await press(/^Handled today/)
     expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
+    const saved = useTodayVisit.getState().asked
+    act(() => useTodayVisit.setState({ asked: {} }))
+    expect(q('article[data-front] [data-band-chip]')?.textContent).toBe('ASKED INHOUSE')
+    expect(document.body.textContent).not.toContain('Open task')
+    act(() => useTodayVisit.setState({ asked: saved }))
     await press('Open task')
     expect(useUi.getState()).toMatchObject({ page: 'chats', chatId })
   })

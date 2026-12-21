@@ -98,8 +98,10 @@ Today: To do and Handled today (Wave 4)
             task), src/state/today-day.test.ts (every card in exactly one list), e2e/today-ring.spec.ts,
             e2e/today-scenes.spec.ts, e2e/today-fit.spec.ts (the handled list's gap below the switch, the switch to front
             card gap the same with the composer open)
-  Gaps:     the server has no "asked" reason, so an asked card is saved as done: Activity and everyone else read "Done",
-            and only the browser that asked knows its task (`inhouse.ui.todayAsked.v1`, three days)
+  Expected: Today shows "Asked Inhouse" to everyone. Only the asker in the original browser sees Open task.
+            The server stores a flag with Done. The task link stays local (`inhouse.ui.todayAsked.v1`, three days).
+  Covered:  server/today/today.test.ts, src/agent/http/today.test.ts and src/state/today-day.test.ts
+  Gaps:     Activity still records Done. Older cards have no shared flag.
 
 Today: the ring of cards (Today and New Task redesign)
   Path:     Today on a computer with findings

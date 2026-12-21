@@ -268,7 +268,8 @@ export const sanitize = (raw: unknown): Loaded => {
     setAside: recConv(raw.setAside, (x): SetAsideRecord | null => {
       if (!isRec(x) || !SET_ASIDE.includes(x.reason as SetAsideReason)) return null
       const stamp = savedStamp(x, byId), loggedAt = savedLoggedAt(x)
-      return stamp && loggedAt ? { reason: x.reason as SetAsideReason, ...stamp, loggedAt } : null
+      if (x.asked !== undefined && (x.reason !== 'done' || typeof x.asked !== 'boolean')) return null
+      return stamp && loggedAt ? { reason: x.reason as SetAsideReason, asked: x.asked, ...stamp, loggedAt } : null
     }, k => drop(`setAside.${k}`)),
     routinesDeleted: Object.fromEntries(Object.keys(flagsOf(raw.routinesDeleted)).filter(known).map(id => [id, true as const])),
     // In the order `runRoutine` writes a run, so a state saved now loads as it was saved.

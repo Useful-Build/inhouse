@@ -562,7 +562,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected withToday(s: Slices, problems: Problem[], aside: Record<string, TodayAside>): Slices {
     const listed = new Set(problems.map(p => p.id))
     const setAside: Record<string, SetAsideRecord> = {}
-    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, at: r.at, by: r.by, loggedAt: r.loggedAt }
+    for (const [id, r] of Object.entries(aside)) if (r.reason !== null && !listed.has(id)) setAside[id] = { reason: r.reason, asked: r.asked, at: r.at, by: r.by, loggedAt: r.loggedAt }
     const asideStash = Object.fromEntries(Object.entries(s.asideStash).filter(([id]) => id in setAside))
     const handled = s.todayScene.handled.flatMap(h => (listed.has(h.item.id) || aside[h.item.id]?.reason === null ? [] : [{ ...h, aside: aside[h.item.id] ?? h.aside }]))
     return { ...s, problems, aside, asideStash, state: { ...s.state, setAside }, todayScene: { ...s.todayScene, handled } }

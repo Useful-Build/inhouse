@@ -33,6 +33,7 @@ import type { RunAccess } from '../routines/run-access.ts'
 export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
 
 interface AsideRow {
+  asked: number | null
   item_id: string
   reason: 'snoozed' | 'dismissed' | 'declined' | 'done' | null
   by: string
@@ -46,7 +47,7 @@ const endedAt = (s: SlotFacts): number => {
   if (s.ended_at_ms === null) throw new Error(`today: the shown run ${s.slot_key} has no end time`)
   return s.ended_at_ms
 }
-const record = (r: AsideRow): TodayAside => ({ reason: r.reason, at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
+const record = (r: AsideRow): TodayAside => ({ reason: r.reason, ...(r.asked === null || r.reason !== 'done' ? {} : { asked: r.asked === 1 }), at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
@@ -202,7 +203,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     // D1 binds at most 100 parameters per statement: look the rows up in chunks.
     for (let i = 0; i < ids.length; i += 90) {
       const chunk = ids.slice(i, i + 90)
-      rows.push(...await all<AsideRow>(db, stmt(`SELECT item_id, reason, by, at_ms, rev FROM today_aside WHERE item_id IN (${chunk.map(() => '?').join(',')})`, ...chunk)))
+      rows.push(...await all<AsideRow>(db, stmt(`SELECT item_id, reason, asked, by, at_ms, rev FROM today_aside WHERE item_id IN (${chunk.map(() => '?').join(',')})`, ...chunk)))
     }
     return rows
   }
@@ -255,17 +256,18 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
      * line, in one batch. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
-    async setAside(w: { id: string; reason: TodayAsideReason | null; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
+    async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
       const known = current.ids.includes(w.id) || (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM today_items WHERE id = ?', w.id))) !== null
       if (!known) return { refused: 'not_found' }
       const stamp = writeStamp(at.requestId)
+      const asked = w.asked ? 1 : 0
       const change = w.ifRev === 0
         ? stmt(
-          'INSERT INTO today_aside (item_id, reason, by, at_ms, rev, req_id) SELECT ?, ?, ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM today_aside WHERE item_id = ?)',
-          w.id, w.reason, at.actorId, at.nowMs, stamp, w.id,
+          'INSERT INTO today_aside (item_id, reason, asked, by, at_ms, rev, req_id) SELECT ?, ?, ?, ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM today_aside WHERE item_id = ?)',
+          w.id, w.reason, asked, at.actorId, at.nowMs, stamp, w.id,
         )
-        : stmt('UPDATE today_aside SET reason = ?, by = ?, at_ms = ?, rev = rev + 1, req_id = ? WHERE item_id = ? AND rev = ?', w.reason, at.actorId, at.nowMs, stamp, w.id, w.ifRev)
+        : stmt('UPDATE today_aside SET reason = ?, asked = ?, by = ?, at_ms = ?, rev = rev + 1, req_id = ? WHERE item_id = ? AND rev = ?', w.reason, asked, at.actorId, at.nowMs, stamp, w.id, w.ifRev)
       const line = auditInsert(
         { atMs: at.nowMs, actorId: at.actorId, args: { action: 'today.set_aside', itemId: w.id, reason: w.reason }, target: null, requestId: at.requestId },
         { table: 'today_aside', where: 'item_id = ?', params: [w.id], stamp },
@@ -279,7 +281,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
         ))
       }
       const [result] = await storage('D1', () => db.batch(batch))
-      const now = await first<AsideRow>(db, stmt('SELECT item_id, reason, by, at_ms, rev FROM today_aside WHERE item_id = ?', w.id))
+      const now = await first<AsideRow>(db, stmt('SELECT item_id, reason, asked, by, at_ms, rev FROM today_aside WHERE item_id = ?', w.id))
       if (result.meta.changes > 0 && now) return { ok: record(now) }
       // Nothing matched: the row isn't at `ifRev` (a stale write, or a first write over an existing row).
       return now ? { conflict: record(now) } : { refused: 'not_found' }

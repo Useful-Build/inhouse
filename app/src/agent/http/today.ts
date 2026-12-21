@@ -8,5 +8,5 @@ import type { Contract, Transport } from './transport'
 export const readToday = (http: Transport): Promise<TodayAnswer> => http.call({ method: 'GET', path: '/api/today', schema: 'today' })
 
 /** Route 58: a snooze, a dismissal, a done or an Undo (`null`), against the record's rev (0: none yet). Answers the record. */
-export const putAside = (http: Transport, k: Contract, id: string, reason: TodayAsideReason | null, ifRev: number): Promise<TodayAside> =>
-  http.call({ method: 'PUT', path: `/api/today/${encodeURIComponent(id)}/aside`, schema: 'todayAside', json: k.BODIES.todayAside.parse({ reason, ifRev }) })
+export const putAside = (http: Transport, k: Contract, id: string, reason: TodayAsideReason | null, ifRev: number, asked = false): Promise<TodayAside> =>
+  http.call({ method: 'PUT', path: `/api/today/${encodeURIComponent(id)}/aside`, schema: 'todayAside', json: k.BODIES.todayAside.parse({ reason, ifRev, ...(asked ? { asked } : {}) }) })

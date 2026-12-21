@@ -42,6 +42,7 @@ export type SetAsideReason = z.infer<typeof SetAsideReasonSchema>
 /** When and why a problem was set aside. A snooze lasts until the day after `at`; the mock's date never moves, so it keeps it all demo. */
 export const SetAsideRecordSchema = z.object({
   reason: SetAsideReasonSchema,
+  asked: z.boolean().optional(),
   /** When, on the agent's clock (the demo clock in the demo). */
   at: InstantSchema,
   /** Who set it aside: the member's id. */

@@ -37,7 +37,7 @@ export async function putAside(c: ApiCtx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, SetAsideBodySchema)
   if ('error' in body) return body.error
-  const done = await storesOf(c).today.setAside({ id: id.data, reason: body.ok.reason, ifRev: body.ok.ifRev }, writer(c))
+  const done = await storesOf(c).today.setAside({ id: id.data, ...body.ok }, writer(c))
   if ('ok' in done) return apiJson(done.ok)
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })
   return apiError('not_found')

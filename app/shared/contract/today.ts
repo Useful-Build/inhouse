@@ -96,6 +96,7 @@ export type StoredTodayItem = z.infer<typeof StoredTodayItemSchema>
 /** A set-aside record as Today serves it: `reason` null is an Undo (the row stays, so its `rev` guards the next write). */
 export const TodayAsideSchema = z.strictObject({
   reason: SetAsideReasonSchema.nullable(),
+  asked: z.boolean().optional(),
   at: InstantSchema,
   by: z.string(),
   loggedAt: InstantSchema,
@@ -253,8 +254,9 @@ export const TODAY_ASIDE_REASONS = ['snoozed', 'dismissed', 'done'] as const
 export type TodayAsideReason = (typeof TODAY_ASIDE_REASONS)[number]
 export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(TODAY_ASIDE_REASONS).nullable(),
+  asked: z.literal(true).optional(),
   ifRev: z.number().int().min(0),
-})
+}).refine(body => !body.asked || body.reason === 'done')
 
 /** The wire limits that go into a field's description, because the model can't be held to them (p4-w3.md section 2). */
 type Json = Record<string, unknown>

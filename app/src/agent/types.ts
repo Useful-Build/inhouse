@@ -338,7 +338,7 @@ export interface AgentClient {
   filePreviewUrl(id: string): string | null
 
   /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
-  setAside(id: string, reason: SetAsideReason | null): Promise<void>
+  setAside(id: string, reason: SetAsideReason | null, asked?: boolean): Promise<void>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
