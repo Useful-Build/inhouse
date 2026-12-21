@@ -22,7 +22,7 @@ import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
-import { hintLine } from './hub-hints.fixture.ts'
+import { hintLine, ORDERS_FIELDS } from './hub-hints.fixture.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -167,7 +167,7 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code, message: 'Fixed text.' } })
     expect((await call(f, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.${hintLine(code)}` }], isError: true },
+      jsonrpc: '2.0', id: 8, result: { content: [{ type: 'text', text: `${code}: Fixed text.${hintLine(code)}` }, ...(code === 'invalid_args' ? [ORDERS_FIELDS] : [])], isError: true },
     })
   })
 
@@ -232,11 +232,11 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     const f = fake()
     f.call = async () => ({ ok: false, error: { code: 'invalid_args', message: `${'m'.repeat(500)}TAIL` } })
     expect((await call(f, { jsonrpc: '2.0', id: 25, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 25, result: { content: [{ type: 'text', text: `invalid_args: ${'m'.repeat(500)} [cut]${hintLine('invalid_args')}` }], isError: true },
+      jsonrpc: '2.0', id: 25, result: { content: [{ type: 'text', text: `invalid_args: ${'m'.repeat(500)} [cut]${hintLine('invalid_args')}` }, ORDERS_FIELDS], isError: true },
     })
     f.call = async () => ({ ok: false, error: { code: 'invalid_args', message: 'm'.repeat(500) } })
     expect((await call(f, { jsonrpc: '2.0', id: 26, method: 'tools/call', params: { name: 'orders_search' } })).body).toEqual({
-      jsonrpc: '2.0', id: 26, result: { content: [{ type: 'text', text: `invalid_args: ${'m'.repeat(500)}${hintLine('invalid_args')}` }], isError: true },
+      jsonrpc: '2.0', id: 26, result: { content: [{ type: 'text', text: `invalid_args: ${'m'.repeat(500)}${hintLine('invalid_args')}` }, ORDERS_FIELDS], isError: true },
     })
   })
 

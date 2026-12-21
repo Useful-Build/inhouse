@@ -54,7 +54,7 @@ const ALWAYS_LOAD_INHOUSE_TOOLS = new Set(
 const offers = (r: MessagesRequest, tool: string): boolean =>
   Array.isArray(r.tools) && r.tools.some((t) => t.name === tool || (t.defer_loading === true && deferrable(tool)))
 
-// The six always-loaded `inhouse` tools must be present by name: if the `inhouse` MCP server didn't connect, the
+// The always-loaded `inhouse` tools must be present by name: if the `inhouse` MCP server didn't connect, the
 // placeholder must not hide their absence and let turn 0 emit a call the CLI rejects locally.
 const deferrable = (tool: string): boolean =>
   (BUILT_IN_TOOLS as readonly string[]).includes(tool) ||

@@ -16,7 +16,7 @@ import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
 import { CHECK_OFF_SETTING, checkToolsOff, MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, backgroundLoad, todayWithout, connectedVendors } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, libraryReady, sampleFiles, backgroundLoad, todayWithout, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
 import type { Made } from './mock-connections'
@@ -120,9 +120,9 @@ export class MockAgentCore {
     // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
     if (!started) this.commit({})
-    // The scenes' chunk lands after the first load: tell the listeners, so a scenario of its own reads its data.
+    // The scenes and the Library's files land after the first load: tell the listeners, so a scenario of its own and the Library read their data.
     // A failed load is reported once, by its background-load entry (mock-data.ts); here it only means no one is told.
-    scenesReady.then(() => this.listeners.forEach(l => l()), () => undefined)
+    for (const ready of [scenesReady, libraryReady]) ready.then(() => this.listeners.forEach(l => l()), () => undefined)
     this.sendApproved()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     backgroundLoad(this.loadEngine())
@@ -227,7 +227,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = dataFor(this.demo.scenario)
-    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
+    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles()]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -268,7 +268,7 @@ export class MockAgentCore {
   }
   private overlay(base: AgentData): AgentData {
     const failed = this.failed
-    const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
+    const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : k === 'library' && !sampleFiles() ? { status: 'loading' } : base.resources[k])
     const revs = this.server.revs
     const sampleSkills = this.skillBodies
     const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
@@ -634,8 +634,9 @@ export class MockAgentCore {
 
   protected loadEngine = async (): Promise<ChatEngine> => {
     if (!this.engine) {
-      // The recorded traces come with the engine: a run's end reads its last trace at once (`traceOf` is synchronous).
-      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces()])
+      // The recorded traces and the Library's files come with the engine: a run's end reads its last trace at once
+      // (`traceOf` is synchronous), and a delete card reads the file it names.
+      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces(), libraryReady])
       this.engine ??= new Engine(this as unknown as Host)
     }
     return this.engine
