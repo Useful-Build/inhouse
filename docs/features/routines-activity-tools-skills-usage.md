@@ -1333,7 +1333,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
   Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
-            allow and Generate image is Needs approval. Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
+            allow and Generate image is Needs approval, never Always allow ("Spends credits, so each use needs approval.").
+            Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
@@ -1357,7 +1358,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
-            src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
+            src/agent/mock.connections.test.ts (the summary and the page's read say the same; Higgsfield's one tool that spends; the refusals; which
             scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)

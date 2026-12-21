@@ -481,7 +481,8 @@
           "hidden": null,
           "readOnlyHint": false,
           "class": "write",
-          "start": "ask"
+          "start": "ask",
+          "spends": true
         }
       ]
     }

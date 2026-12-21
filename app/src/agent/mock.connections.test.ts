@@ -285,7 +285,10 @@ describe('the tools connected by address, as an Admin reads them', () => {
     const entry = catalogEntry('higgsfield')!
     expect(destinations).toMatchObject({ mcp: entry.endpoint, ...entry.signIn })
     expect(a.read().tools.details[HIGGS]!.connection).toMatchObject({ state: 'live', logo: knownLogoForEndpoint(entry.endpoint) })
-    expect((await a.connections.tools(HIGGS)).tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['estimate_image_cost', 'read', null], ['job_status', 'read', null], ['show_generations', 'read', null], ['generate_image', 'ask', null]])
+    const { tools } = await a.connections.tools(HIGGS)
+    expect(tools.map(x => [x.name, x.mode, x.hidden])).toEqual([['estimate_image_cost', 'read', null], ['job_status', 'read', null], ['show_generations', 'read', null], ['generate_image', 'ask', null]])
+    // Only making an image spends, so its page never offers Always allow there.
+    expect(tools.filter(x => x.spends).map(x => x.name)).toEqual(['generate_image'])
     // A new name keeps the logo: it comes from the address.
     await a.connections.update(HIGGS, { ifRev: (await a.connections.read(HIGGS)).rev, name: 'Studio' })
     expect(a.read().tools.details[HIGGS]).toMatchObject({ name: 'Studio', connection: { logo: 'higgsfield' } })

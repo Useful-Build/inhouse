@@ -202,6 +202,8 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   })
   await start(page, '#/today')
   expect(applied, 'fixture applied to the bundle').toBe(true)
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
   await todayField(page).click()
   // Klaviyo is still being connected (its tool details say so), so the agent reads nine of the ten (Larkdesk, Tidewell and
   // Higgsfield, connected by address, are three of them): the row, the count and the menu all say nine.

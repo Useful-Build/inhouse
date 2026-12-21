@@ -290,8 +290,9 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
 })
 
 test('Library: sample data with an unknown place stops the app with a message', async ({ page }) => {
-  // Break one file's place in the built bundle, as bad JSON would.
-  await page.route('**/assets/*.js', async route => {
+  // Break one file's place in the built bundle, as bad JSON would. Only the chunk that holds the files is read: the error
+  // can come while the page still loads other scripts, and one read here then would outlive the test.
+  await page.route(/\/assets\/mock-library-[^/]*\.js(\?.*)?$/, async route => {
     const res = await route.fetch()
     const body = await res.text()
     await route.fulfill({ response: res, body: body.replace(/(place["']?\s*:\s*)([`"'])approvals\2/, '$1$2nowhere$2') })
