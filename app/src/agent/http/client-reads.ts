@@ -476,18 +476,25 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
+  /**
+   * Route 62, every page of the live files or of the deleted ones (null: none was). A read a Library write overtook (it
+   * finished, or is still on its way, after the read began) may predate it: its answer would undo what the write did. Read
+   * again once the writes are done, a few times at most.
+   */
+  protected async readLibrarySide(deleted: boolean): Promise<LibraryFile[] | null> {
+    for (let tries = 0; tries < 3; tries++) {
+      await this.lanes.get('library')
+      const finished = this.libraryWritesDone
+      const read = await readLibrary(this.http, deleted)
+      if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) return read
+    }
+    return null
+  }
+
   /** Route 62, every page. */
   protected async loadLibrary(refresh = false) {
     try {
-      let files: LibraryFile[] | null = null
-      // A read a Library write overtook (it finished, or is still on its way, after the read began) may predate it: its
-      // answer would undo what the write did. Read again once the writes are done, a few times at most.
-      for (let tries = 0; files === null && tries < 3; tries++) {
-        await this.lanes.get('library')
-        const finished = this.libraryWritesDone
-        const read = await readLibrary(this.http)
-        if (this.libraryWritesDone === finished && this.libraryInFlight.size === 0) files = read
-      }
+      const files = await this.readLibrarySide(false)
       if (files === null) return
       // A file this client holds as deleted that the server lists live was restored elsewhere: it isn't ours to undo now.
       const live = new Set(files.map(f => f.id))
@@ -770,14 +777,6 @@ export class HttpAgentReads extends HttpAgentBase {
       return true
     }
   }
-  /**
-   * Rows 65 and 66: the files leave the list (or come back) at once; the write sends each file's `rev` as it is when the
-   * write leaves (one lane, so an Undo waits for its delete's answer and sends the rev that answer gave). While a later
-   * write in the lane is still on its way, an answer or a refusal only folds in the revisions it carries and leaves the
-   * files on the side that later write put them (no blink). A refusal puts the files back with their latest revision. A
-   * `conflict` takes the revisions it carries and reads the Library again, so a file someone else deleted doesn't stay.
-   * A restore skips ids this client no longer holds as deleted (an Undo joined to a delete that was refused).
-   */
   /** Library writes on their way, per file id (how many name it), and how many have finished: what `loadLibrary` checks. */
   protected libraryInFlight = new Map<string, number>()
   protected libraryWritesDone = 0

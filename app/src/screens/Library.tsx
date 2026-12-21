@@ -1,11 +1,13 @@
 // Library: every file Inhouse agent made or the team shared, in one place. Left panel for where files come from,
-// filter tabs, two views (a gallery of previews, and a list), Select for Download and Delete, and a viewer window.
+// filter tabs, two views (a gallery of previews, and a list), Select for Download and Delete, a viewer window, and a
+// "Recently deleted" place that lists deleted files with Restore (they can't be opened: the server has no bytes to serve).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent, demo } from '../agent'
-import type { LibraryFile, LibraryKind, LibraryPlace } from '../agent'
+import { AgentError } from '../agent'
+import type { AgentErrorCode, LibraryFile, LibraryKind, LibraryPlace } from '../agent'
 import type { LibraryView } from '../state/store'
-import { useAgentData, useLibraryFiles, useUi } from '../state/store'
+import { useAgentData, useDeletedFiles, useLibraryFiles, useUi } from '../state/store'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -41,12 +43,16 @@ const SORT_BY: Record<Sort, (a: LibraryFile, b: LibraryFile) => number> = {
 const FILE_DELETE = 'library-delete'
 /** The last delete and its Undo, so the next delete can join it while its toast is still showing. */
 let lastDelete: { ids: string[]; undo: () => void } | null = null
+/** The place that lists deleted files. The server purges them after this long (the data map's trash period). */
+const DELETED = 'deleted'
+const KEPT_FOR = "Deleted files stay here for 30 days, then they're gone for good."
 const plural = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Loading: the widths of the placeholder cards' name lines. */
 const SKELETON_WIDTHS = ['w-3/4', 'w-3/5', 'w-4/5', 'w-1/2', 'w-2/3', 'w-3/5']
 
 export function Library() {
   const files = useLibraryFiles()
+  const deletedFiles = useDeletedFiles()
   const data = useAgentData()
   const places = data.library.places
   const phone = useUi(s => s.phone)
@@ -66,6 +72,10 @@ export function Library() {
   // An open file has its own link, so Back closes it and a link opens it (see library/route.ts).
   const openId = useOpenFileId()
   const [confirm, setConfirm] = useState(false)
+  // The deleted files are read when the page opens (for the place's count) and again each time the place is chosen.
+  const [deletedRead, setDeletedRead] = useState<'loading' | 'ready' | AgentErrorCode>('loading')
+  const readDeleted = () => { agent.loadDeletedFiles().then(() => setDeletedRead('ready'), (e: unknown) => setDeletedRead(e instanceof AgentError ? e.code : 'unknown')) }
+  useEffect(readDeleted, [])
   const [filters, setFilters] = useState(false)
   // The filter sheet is a phone's; leaving the phone layout closes it, so it doesn't reopen on the next shrink.
   if (!phone && filters) setFilters(false)
@@ -75,7 +85,12 @@ export function Library() {
     const needle = q.trim().toLowerCase()
     return files.filter(f => f.name.toLowerCase().includes(needle))
   }, [files, q])
-  const matching = useMemo(() => searched.filter(f => place === 'all' || f.place === place), [searched, place])
+  const inDeleted = place === DELETED
+  const searchedDeleted = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return deletedFiles.filter(f => f.name.toLowerCase().includes(needle))
+  }, [deletedFiles, q])
+  const matching = useMemo(() => (inDeleted ? searchedDeleted : searched.filter(f => place === 'all' || f.place === place)), [inDeleted, searchedDeleted, searched, place])
   const shown = useMemo(() => matching.filter(f => tab === 'all' || f.kind === tab).sort(SORT_BY[sort]), [matching, tab, sort])
   const count = (k: Tab) => (k === 'all' ? matching.length : matching.filter(f => f.kind === k).length)
   const placeOf = (id: string): LibraryPlace => {
@@ -83,11 +98,11 @@ export function Library() {
     if (!p) throw new Error(`Library: unknown place "${id}".`)
     return p
   }
-  const title = place === 'all' ? 'All files' : placeOf(place).name
+  const title = place === 'all' ? 'All files' : inDeleted ? 'Recently deleted' : placeOf(place).name
   const open = files.find(f => f.id === openId)
   const pickedIds = shown.filter(f => picked[f.id]).map(f => f.id)
-  // Delete shows only when every picked file may be deleted (`canDelete` absent means yes).
-  const mayDelete = shown.every(f => !picked[f.id] || f.canDelete !== false)
+  // Delete, and Restore in the deleted place (the same rule on the server), show only when every picked file may be changed (`canDelete` absent means yes).
+  const mayChange = shown.every(f => !picked[f.id] || f.canDelete !== false)
   // The viewer steps through what the page shows: this tab, place and search, in this order.
   const at = open ? shown.indexOf(open) : -1
   const prevId = at > 0 ? shown[at - 1].id : null
@@ -125,12 +140,14 @@ export function Library() {
   const endSelect = () => { setSelecting(false); setPicked({}) }
   // A pick only makes sense for what is on screen, so changing the tab, place or search clears it.
   const pickTab = (k: Tab) => { setTab(k); setPicked({}) }
-  const pickPlace = (id: string) => { setPlace(id); setPicked({}) }
+  const pickPlace = (id: string) => { setPlace(id); setPicked({}); if (id === DELETED) readDeleted() }
   const search = (v: string) => { setQ(v); setPicked({}) }
   const click = (f: LibraryFile) => {
     if (!selecting) { pushFile(f.id); return }
     setPicked(p => { const n = { ...p }; if (n[f.id]) delete n[f.id]; else n[f.id] = true; return n })
   }
+  // A deleted file can't be opened (the server has no bytes to serve it), so outside Select its card or row is a plain block.
+  const onClickOf = (f: LibraryFile) => (inDeleted && !selecting ? undefined : () => click(f))
   // Each file from its own download URL (an attachment, so the page stays); the demo has none.
   const download = (ids: string[]) => {
     const urls = ids.map(id => agent.fileDownloadUrl(id))
@@ -158,6 +175,10 @@ export function Library() {
     // U-17: "Deleted" once the delete is taken; a refusal has the agent's own notice instead.
     agent.deleteFiles(gone).then(() => showToast(`Deleted ${plural(ids.length)}`, { icon: 'delete', undo, key: FILE_DELETE }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
+  // The client tells a refusal itself; the files come back into their own place at once.
+  const restore = (ids: string[]) => {
+    agent.restoreFiles(ids).then(() => showToast(`Restored ${plural(ids.length)}`, { icon: 'check_circle' }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
+  }
 
   // After a delete from a file's menu, focus goes to the next file, else the one before, else the list, else the
   // search box (the list is gone when the last file or search match was deleted), else the page.
@@ -177,19 +198,25 @@ export function Library() {
       ;(el ?? list.current ?? box ?? document.querySelector<HTMLElement>('main'))?.focus()
     }, 0)
   })
-  const removeOne = (f: LibraryFile) => {
+  const leaveList = (f: LibraryFile, then: (ids: string[]) => void) => {
     const i = shown.indexOf(f)
     focusAfter.current = (shown[i + 1] ?? shown[i - 1])?.id ?? ''
-    remove([f.id])
+    then([f.id])
   }
+  const removeOne = (f: LibraryFile) => leaveList(f, remove)
+  const restoreOne = (f: LibraryFile) => leaveList(f, restore)
 
   // Each file's menu. None in Select mode, where a click picks.
-  const menuFor = (f: LibraryFile) => selecting ? null : (
+  const menuFor = (f: LibraryFile) => selecting ? null : inDeleted ? (
+    f.canDelete === false ? null : (
+      <Button variant="outline" size="sm" aria-label={`Restore ${f.name}`} className={cn('bg-card shadow-xs', RESTORE_W)} onClick={() => restoreOne(f)}>Restore</Button>
+    )
+  ) : (
     <FileMenu file={f} phone={phone} onOpen={() => pushFile(f.id)} onDownload={() => download([f.id])}
       onSource={f.link ? () => openSource(f) : undefined} onDelete={f.canDelete === false ? undefined : () => removeOne(f)} />
   )
 
-  const panelItem = (id: string, name: string, icon: string, n: number) => {
+  const panelItem = (id: string, name: string, icon: string, n: number | undefined) => {
     const active = place === id
     return chips ? (
       // A place filters the files, so it's pressed, not the current page. The same selected look as the side menus.
@@ -205,15 +232,18 @@ export function Library() {
   const gate = gateOf(data, 'library')
   const loading = gate.state === 'loading'
   // No files at all (first day): the controls have nothing to act on, so they aren't shown.
-  const empty = !loading && files.length === 0
+  const pool = inDeleted ? deletedFiles : files
+  const empty = !loading && pool.length === 0
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
   const mayUpload = demo === null
+  // Nothing is added to the deleted place.
+  const mayAdd = mayUpload && !inDeleted
   // The input sits outside the header, which swaps its actions when the files arrive: a file picked then isn't lost with a remounted input.
   const uploadInputEl = mayUpload ? (
     <input ref={uploadInput} type="file" multiple hidden aria-label="Files to upload" onChange={e => { void upload([...(e.target.files ?? [])]); e.target.value = '' }} />
   ) : null
-  const uploadButton = mayUpload ? (
+  const uploadButton = mayAdd ? (
     <Button variant="outline" size="lg" className={cn(phone && TAP_ROW)} onClick={() => uploadInput.current?.click()}><Icon name="upload_file" size={17} />Upload</Button>
   ) : null
   const selectButton = (
@@ -231,13 +261,14 @@ export function Library() {
           <nav aria-label="Library places" className={phone ? 'flex gap-2 overflow-x-auto px-(--app-pad-x) py-1.5' : chips ? 'flex flex-wrap gap-2' : 'flex flex-col gap-px'}>
             {panelItem('all', 'All files', 'stacks', searched.length)}
             {places.map(p => panelItem(p.id, p.name, p.icon, searched.filter(f => f.place === p.id).length))}
+            {panelItem(DELETED, 'Recently deleted', 'delete', deletedRead === 'ready' ? searchedDeleted.length : undefined)}
           </nav>
         </EdgeFade>
       </aside>
 
       <section ref={filesArea} aria-label={title} className={phone ? 'min-w-0 flex-1' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
         {uploadInputEl}
-        <PageHeader title={title} truncate actions={phone || empty ? (uploadButton ?? undefined) : <>
+        <PageHeader title={title} truncate description={inDeleted ? KEPT_FOR : undefined} actions={phone || empty ? (uploadButton ?? undefined) : <>
           <Select label="Sort" value={sort} options={SORTS} onChange={v => setSort(v as Sort)} minWidth={120} />
           <Segmented label="View" value={view} options={VIEWS} onChange={setView} />
           {selectButton}
@@ -290,10 +321,13 @@ export function Library() {
           </div>
         ) : gate.state !== 'ready' ? (
           <ListGate {...gate} what="the Library" />
-        ) : files.length === 0 ? (
+        ) : inDeleted && deletedRead !== 'ready' ? (
+          <ListGate state={deletedRead === 'loading' ? 'loading' : 'error'} error={deletedRead === 'loading' ? undefined : deletedRead} what="deleted files"
+            onRetry={() => { setDeletedRead('loading'); readDeleted() }} />
+        ) : pool.length === 0 ? (
           <EmptyState className="mt-4">
-            <span className="block text-md font-strong text-foreground">No files yet</span>
-            <span className="mt-1 block text-pretty">The files your Inhouse agent makes and your team shares will show up here.</span>
+            <span className="block text-md font-strong text-foreground">{inDeleted ? 'Nothing deleted' : 'No files yet'}</span>
+            <span className="mt-1 block text-pretty">{inDeleted ? 'Files deleted from the library show up here, so you can restore them.' : 'The files your Inhouse agent makes and your team shares will show up here.'}</span>
           </EmptyState>
         ) : shown.length === 0 ? (
           <div className="my-10 flex flex-col items-center gap-3">
@@ -309,15 +343,15 @@ export function Library() {
               <div className={`mono-label grid flex-1 ${LIST_COLS} gap-3.5 px-3 py-2.5`}>
                 <span>Name</span><span>Type</span><span>Place</span><span className="text-right">Size</span><span>Date</span>
               </div>
-              {/* Room for each row's menu button. */}
-              <span aria-hidden="true" className="size-8 flex-none" />
+              {/* Room for each row's menu button (or Restore). */}
+              <span aria-hidden="true" className={inDeleted ? cn('h-8 flex-none', RESTORE_W) : 'size-8 flex-none'} />
             </div>
-            {shown.map(f => <Row key={f.id} file={f} phone={phone} selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
+            {shown.map(f => <Row key={f.id} file={f} phone={phone} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
           </div>
         ) : (
           // Room around each tile for the Select and focus rings it draws outside itself.
           <CardGrid ref={list} tabIndex={-1} role="list" aria-label="Files" size="sm" className={cn('mt-4 p-1', GALLERY_GAPS)}>
-            {shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} on={!!picked[f.id]} onClick={() => click(f)} menu={menuFor(f)} />)}
+            {shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
           </CardGrid>
         )}
         </div>
@@ -326,8 +360,12 @@ export function Library() {
       {selecting && (
         <SelectionBar label="Selected files" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select files'} over={filesArea}>
           {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(shown.map(f => [f.id, true as const])))}>Select all</Button>}
-          <Button variant="inverse" disabled={!pickedIds.length} onClick={() => { download(pickedIds); endSelect() }} className={cn(phone && TAP_ROW)}><Icon name="download" size={17} />Download</Button>
-          {mayDelete && <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={() => setConfirm(true)} className={cn(phone && TAP_ROW)}><Icon name="delete" size={17} />Delete</Button>}
+          {inDeleted ? (
+            mayChange && <Button variant="inverse" disabled={!pickedIds.length} onClick={() => { restore(pickedIds); endSelect() }} className={cn(phone && TAP_ROW)}><Icon name="undo" size={17} />Restore</Button>
+          ) : <>
+            <Button variant="inverse" disabled={!pickedIds.length} onClick={() => { download(pickedIds); endSelect() }} className={cn(phone && TAP_ROW)}><Icon name="download" size={17} />Download</Button>
+            {mayChange && <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={() => setConfirm(true)} className={cn(phone && TAP_ROW)}><Icon name="delete" size={17} />Delete</Button>}
+          </>}
         </SelectionBar>
       )}
 
@@ -349,19 +387,23 @@ export function Library() {
 /** The gallery's spacing: the rows further apart than the tiles, so each name reads with its own tile. */
 const GALLERY_GAPS = 'gap-x-4.5 gap-y-6.5'
 const LIST_COLS = 'grid-cols-library-list'
+/** Restore's width, the same on a row and in the column header's spacer, so the columns line up. */
+const RESTORE_W = 'w-20'
 /** The same columns, from a list 42rem wide. */
 const LIST_COLS_AT = '@2xl:grid-cols-library-list'
 
-function Row({ file: f, phone, selecting, on, onClick, menu }: { file: LibraryFile; phone: boolean; selecting: boolean; on: boolean; onClick: () => void; menu: ReactNode }) {
+/** `onClick` absent: a block that can't be opened or picked (a deleted file outside Select). `gone`: a deleted file, which has no preview to draw. */
+function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: LibraryFile; phone: boolean; selecting: boolean; gone: boolean; on: boolean; onClick?: () => void; menu: ReactNode }) {
   // No previews in a phone's rows: the type badge only.
-  const picture = phone ? undefined : pictureOf(f)
+  const picture = phone || gone ? undefined : pictureOf(f)
+  const Body = onClick ? 'button' : 'div'
   const thumb = picture
     ? <img src={picture} alt="" loading="lazy" className="block size-9 flex-none rounded-lg object-cover preview-dim" />
     : <TypeBadge type={f.type} size={36} />
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>
     {/* The list is a container: from 42rem wide the row is columns, below it a name over its details. */}
-    <button type="button" data-file data-file-id={f.id} aria-pressed={selecting ? on : undefined} onClick={onClick}
+    <Body data-file data-file-id={f.id} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
       className={`box-border flex min-h-13.5 min-w-0 flex-1 items-center gap-3.5 rounded-lg px-3 py-2 text-left text-sm @2xl:grid ${LIST_COLS_AT}`}>
       <span className="flex min-w-0 flex-1 items-center gap-3">
         {selecting && <span aria-hidden="true" className={`box-border flex size-5 flex-none items-center justify-center rounded-full text-primary-foreground ${on ? 'bg-primary' : 'border-hairline border-border-strong bg-card'}`}>{on && <Icon name="check" size={14} weight={500} />}</span>}
@@ -375,8 +417,8 @@ function Row({ file: f, phone, selecting, on, onClick, menu }: { file: LibraryFi
       <span className="hidden min-w-0 text-foreground-3 text-pretty wrap-anywhere @2xl:block">{f.from}</span>
       <span className="hidden text-right text-foreground-3 tabular-nums @2xl:block">{f.size}</span>
       <span className="hidden text-foreground-3 tabular-nums @2xl:block">{fmtWhen(f.at, nowOf(), display())}</span>
-    </button>
-    {menu ?? (!phone && <span aria-hidden="true" className="size-8 flex-none" />)}
+    </Body>
+    {menu ?? (!phone && <span aria-hidden="true" className={gone ? cn('h-8 flex-none', RESTORE_W) : 'size-8 flex-none'} />)}
     </div>
   )
 }

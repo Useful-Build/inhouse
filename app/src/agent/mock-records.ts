@@ -408,6 +408,20 @@ export class MockAgentRecords extends MockAgentCore {
     }
     return this.files
   }
+  private goneFor: LibraryFile[] | null = null
+  private gone: LibraryFile[] = []
+  /** The sample files that were deleted, newest first; rebuilt only when what is deleted changes. */
+  listDeletedFiles = () => {
+    const live = this.listFiles()
+    if (this.goneFor !== live) {
+      this.goneFor = live
+      const deleted = this.state.libraryDeleted
+      this.gone = isNoData(this.demo.scenario) ? [] : library.files.filter(f => deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) })).sort((a, b) => b.at.ms - a.at.ms)
+    }
+    return this.gone
+  }
+  /** Nothing to read: the demo holds its deleted files itself. */
+  loadDeletedFiles = (): Promise<void> => Promise.resolve()
   /** The first stale record among `ids`, as a rejection, or null. */
   private staleAmong(prefix: string, ids: string[]) {
     for (const id of ids) { const s = this.conflict(`${prefix}:${id}`, 1, () => ({ id, rev: this.rev(`${prefix}:${id}`, 1) })); if (s) return s }

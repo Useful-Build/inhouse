@@ -324,8 +324,15 @@ export interface AgentClient {
   // library
   /** Every file in the Library that wasn't deleted, newest first. Stable between changes. Follows the demo scenario. */
   listFiles(): LibraryFile[]
+  /**
+   * The deleted files, newest first, as last read (`loadDeletedFiles`) plus what this client deleted since. Stable between
+   * changes. The demo has its sample files it deleted.
+   */
+  listDeletedFiles(): LibraryFile[]
+  /** Reads the deleted files (route 62, `deleted=1`), each with the revision a restore sends. Rejects with the read's `AgentError`. */
+  loadDeletedFiles(): Promise<void>
   deleteFiles(ids: string[]): Promise<void>
-  /** Undo a delete. */
+  /** Brings deleted files back: an Undo, or any file `listDeletedFiles` lists, whoever deleted it. Ids it doesn't list are skipped. */
   restoreFiles(ids: string[]): Promise<void>
   /** Adds files to the Library and answers them. Rejects with an `AgentError` (the demo: `unavailable`, with a notice, since nothing is kept). */
   uploadFiles(files: File[]): Promise<LibraryFile[]>
