@@ -209,9 +209,10 @@ describe('the morning check prompt v5', () => {
 })
 
 describe('the morning check prompt v6', () => {
-  it('reads the orders once over the longest window, and keeps the reads that window would miss', () => {
-    expect(PROMPT).toContain('One read of the store\'s orders over the longest window you need, with `first` at its maximum and every page read')
-    expect(PROMPT).toContain('order_get has the rest of an order whose moreLines is true')
-    expect(PROMPT).toContain('Orders placed before that window still need their own reads: paid but unfulfilled, and each unpaid status.')
+  it('reads the orders once, and keeps the reads that one would miss: cut lines and older orders', () => {
+    expect(PROMPT).toContain('Read the store\'s orders once, from 30 days back, with `first` at its maximum.')
+    expect(PROMPT).toContain('page on to 30 days only for slow-stock')
+    expect(PROMPT).toContain('when lines are still cut short, or many orders are, read orders_search by `sku` for each variant whose stock could make it an item')
+    expect(PROMPT).toContain('Orders older than the oldest one you read there still need their own reads: paid but unfulfilled, and pending, authorized and partially_paid.')
   })
 })
