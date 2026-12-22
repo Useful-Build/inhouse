@@ -447,8 +447,10 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money and convert currency, PayPal's pay order and check out cart, ShipBob's
             create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with its first six
-            inputs on the card (never folded behind Show more), no Price row, no word of credits and the
-            caption "This moves real money. Every payment asks first." A read that carries one (the agent's, a helper's or a
+            inputs on the card, the amount before the others (never folded behind Show more), no Price row, no word of
+            credits and the caption "This moves real money. Every payment asks first.", or, when no input says how much
+            (PayPal's pay order sends an order id alone), "This moves real money, and this card doesn't say how much. Ask
+            for the amount if you're not sure." A read that carries one (the agent's, a helper's or a
             script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
             action that asks, or to say an admin can set the tool to Needs approval. A card of any tool that shows only an
             id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're

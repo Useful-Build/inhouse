@@ -104,10 +104,11 @@ describe('a spend\'s card', () => {
   })
 
   test('a payment keeps its amount in view when the card leads with a sentence or carries several inputs', async () => {
-    const lines = ['from: "acct_1"', 'to: "acct_2"', 'note: "June"', 'amount: 5000', 'currency: "usd"']
+    const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'amount: 5000']
     await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', says: 'Send money in Stripe to acct_2.', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
     expect(host.querySelector('[data-card-says]')).not.toBeNull()
-    expect(host.querySelectorAll('[data-arg]')).toHaveLength(5)
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(6)
+    expect(host.querySelector('[data-arg]')!.textContent).toBe('Amount5000')
   })
 })
 

@@ -42,7 +42,7 @@ import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
-import { pricedNow, spendSource } from './spend-words'
+import { amountFirst, pricedNow, spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
@@ -639,7 +639,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   const title = cardTitle(priced)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
-  const args = unreviewed ? argRows(card.lines) : null
+  const args = unreviewed ? argRows(amountFirst(card)) : null
   const risk = gone || unreviewed ? null : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []

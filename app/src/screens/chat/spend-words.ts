@@ -6,6 +6,21 @@ import { creditAmount, creditsText } from '../../../shared/spend'
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
 type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
 
+const MONEY_WORDS = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid'])
+/** What a name with a money word in it says instead of how much: a price's id, an amount's currency. */
+const NOT_MONEY = new Set(['id', 'ids', 'currency', 'code', 'type', 'count', 'name'])
+
+/** Whether an input's line ("amount.value: 25") says how much money: by its name's own words, with a digit in its value. */
+export function saysAmount(line: string): boolean {
+  const at = line.indexOf(': ')
+  const words = line.slice(0, at).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean)
+  return at > 0 && /\d/.test(line.slice(at)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
+}
+
+/** A payment's inputs with how much first, so the card's first rows always hold it; any other card's as they came. */
+export const amountFirst = (card: Pick<ActionCard, 'movesMoney' | 'lines'>): string[] =>
+  card.movesMoney ? [...card.lines.filter(saysAmount), ...card.lines.filter(l => !saysAmount(l))] : card.lines
+
 /** The card at `nowMs` (the server's clock): one still waiting past its price's time loses the price, and says the quote is old. */
 export function pricedNow<C extends Spending>(card: C, nowMs: number): C {
   if (card.state !== 'waiting' || !card.spend?.price || nowMs < card.spend.price.until.ms) return card
@@ -31,8 +46,11 @@ export function spendRows(card: Spending): SpendRow[] {
 }
 
 /** Under Approve: what pressing it spends. */
-export function spendCaption(card: Spending): string | null {
-  if (card.movesMoney) return 'This moves real money. Every payment asks first.'
+export function spendCaption(card: Spending & Pick<ActionCard, 'lines'>): string | null {
+  if (card.movesMoney) {
+    return card.lines.some(saysAmount) ? 'This moves real money. Every payment asks first.'
+      : "This moves real money, and this card doesn't say how much. Ask for the amount if you're not sure."
+  }
   if (!card.spend) return null
   const { price } = card.spend
   if (price === undefined) return `This ${card.spend.maybe ? 'may spend' : 'spends'} credits. Ask for the price first if you're not sure.`
