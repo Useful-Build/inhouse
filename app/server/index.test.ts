@@ -1,15 +1,14 @@
 // The product Worker's answer under the two paths Access opens without a sign-in, the client ID page and the diagram
 // frame's script. An Access path covers its sub-paths, so whatever answers there answers past Access. Ways it could fail:
-//  1. a sub-path falls to the assets binding, whose single-page fallback answers the app's page;
+//  1. a sub-path gets the app's page, as any other path no file has does;
 //  2. the 404 drops the security headers;
-//  3. the open paths themselves stop answering: the client ID page stops being route 170's document, or the script
-//     stops coming from the assets binding;
+//  3. the client ID page stops being route 170's document, or a build without the script answers the app's page there;
 //  4. a near path that is not under an open path (a sibling with the same prefix) is caught as one;
-//  5. another spelling of an open path, or a path under one, falls to the assets binding: Access matches paths
+//  5. another spelling of an open path, or a path under one, gets the app's page: Access matches paths
 //     case-insensitively, so /OAUTH/CLIENT.JSON/x is open too (#1077);
-//  6. a percent-encoded spelling gets past the check: the assets binding decodes the path, so /oauth/client.json%2Fx
-//     is /oauth/client.json/x there; and a path that doesn't decode is never handed on.
-// That `run_worker_first` sends these paths here at all is the configs' (scripts/check-product-config.test.mjs)
+//  6. a percent-encoded spelling gets past the check, or a path that doesn't decode is handed on;
+//  7. a missing script or font gets the app's page, or a 404 a browser may keep.
+// That these paths reach the Worker at all is the configs' (scripts/check-product-config.test.mjs)
 // and the test build's (e2e/api/connect-signin.spec.ts).
 import { env, tracing } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +21,7 @@ const CONFIG = JSON.stringify({ teamDomain: 'https://example-team.cloudflareacce
 const ASSET_BODY = 'the assets binding answered'
 
 function serve(path: string, init: RequestInit = {}) {
-  const assets = vi.fn(async () => new Response(ASSET_BODY))
+  const assets = vi.fn(async (_asked: Request) => new Response(ASSET_BODY))
   const e = { ...env, INHOUSE_ACCESS: CONFIG, ASSETS: { fetch: assets } } as unknown as Env
   return { assets, res: worker.fetch(new Request(`${BRAND}${path}`, init) as never, e, {} as ExecutionContext) }
 }
@@ -94,18 +93,36 @@ describe('the open paths themselves, and their neighbours', () => {
     expect(((await r.json()) as { client_id: string }).client_id).toBe(`${BRAND}/oauth/client.json`)
     expect(assets).not.toHaveBeenCalled()
   })
-  it('the diagram frame\'s script, and paths beside the open paths, go to the assets binding', async () => {
+  it('a build without the diagram frame\'s script answers a 404 there, never the app\'s page', async () => {
+    for (const path of ['/diagram-frame.js', '/diagram-frame.js?d=1']) {
+      const { assets, res } = serve(path)
+      expect((await res).status, path).toBe(404)
+      expect(assets, path).not.toHaveBeenCalled()
+    }
+  })
+  it('paths beside the open paths, and any other path no file has, get the app\'s page, asked for as /', async () => {
     for (const path of [
-      '/diagram-frame.js', '/diagram-frame.js?d=1', '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x',
-      // Any other path with a dot now reaches the Worker too (run_worker_first's `/*.*`): it still gets the assets binding.
+      '/diagram-frame.jsx', '/diagram-frame.js.map', '/oauth/client.jsonx', '/oauth/x',
       '/OAUTH/CLIENT.JSONX', '/Diagram-Frame.js.map', '/x/oauth/client.json/y', '/index.html', '/wp-login.php',
-      // The app's page and its routes (served before the Worker in a deployment; handed on if one ever reaches it).
-      '/', '/chat',
+      '/chat', '/chat/c_123?q=1', '/assets',
     ]) {
+      const { assets, res } = serve(path, { method: 'HEAD', headers: { 'If-None-Match': '"x"' } })
+      await res
+      expect(assets, path).toHaveBeenCalledTimes(1)
+      const asked = assets.mock.calls[0]![0]
+      expect([asked.url, asked.method, asked.headers.get('If-None-Match')], path).toEqual([`${BRAND}/`, 'HEAD', '"x"'])
+    }
+  })
+})
+
+describe('a missing file in a folder a browser keeps', () => {
+  it('is an empty 404 that is never stored, with the security headers', async () => {
+    for (const path of ['/assets/index-gone.js', '/assets/x/y.css', '/assets/', '/fonts/gone.woff2']) {
       const { assets, res } = serve(path)
       const r = await res
-      expect(await r.text(), path).toBe(ASSET_BODY)
-      expect(assets, path).toHaveBeenCalledTimes(1)
+      expect([r.status, r.headers.get('Cache-Control'), await r.text()], path).toEqual([404, 'no-store', ''])
+      expect(r.headers.get('X-Content-Type-Options'), path).toBe('nosniff')
+      expect(assets, path).not.toHaveBeenCalled()
     }
   })
 })
