@@ -6,6 +6,8 @@ import { CHECK_TOOLS, CHECK_TOOL_NAMES, PROBLEM_KINDS, gapWords, unitOf, unitPar
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { leadQuestion } from '../../shared/picks.ts'
+import { isModelStop } from '../../shared/today-cards.ts'
+import type { ModelStop } from '../../shared/today-cards.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import type { SkippedTool } from './coverage.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
@@ -43,7 +45,7 @@ export function resultReport(r: {
 }
 
 /** The report of a run that saved nothing. `failedStep`: the source it was on when it stopped (view.ts `stoppedStepsOf`). */
-export function stoppedReport(why: 'not_connected' | 'didnt_finish' | 'invalid' | 'model_unavailable', failedStep: string | null = null): string {
+export function stoppedReport(why: 'not_connected' | 'didnt_finish' | 'invalid' | ModelStop, failedStep: string | null = null): string {
   return checkReport({ state: 'stopped', why, reading: failedStep === null ? null : stepWords(failedStep) })
 }
 
@@ -64,7 +66,7 @@ export function checkRunReport(s: ReportSlot): string | null {
   if (s.report_text !== null) return s.report_text
   if (s.failure === 'not_connected') return stoppedReport('not_connected')
   if (s.failure === 'invalid_result') return stoppedReport('invalid')
-  if (s.failure === 'model_unavailable') return stoppedReport('model_unavailable')
+  if (isModelStop(s.failure)) return stoppedReport(s.failure)
   if (s.failure !== null && s.failure !== 'incomplete') return stoppedReport('didnt_finish', s.failed_step)
   const text = s.result_text ?? ''
   const { areas, tooMany } = gapsOfSummary(text)

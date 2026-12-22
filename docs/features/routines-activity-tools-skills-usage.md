@@ -251,8 +251,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
             "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
             finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
-            and "Run the check again." when the model service ended it; a result that couldn't be used; no
-            store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
+            and "Run the check again." when the model service ended it, or our own limit in its place ("The check read
+            more than the model can take in one run.", "The check waited too long for its budget."); a result that couldn't be
+            used; no store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
             words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
             search finds it); a check that ended before reports were kept gets the same words at read time from its
             summary, failure and step ("This check ran before reports listed each card, so they aren't listed here."),
@@ -1456,7 +1457,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
-            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (the
+            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (once
+            per tool and turn, again after 5 minutes, and never on an error its words show is a rate limit, a timeout or a
+            sign-in; the
             fields, server/mcp/input-fields.ts: each one's name, type, rules and allowed values, and which are required,
             in 3,000 characters at most, `partial` when any is left out or cut short; a call the hub refuses as
             `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a

@@ -762,9 +762,9 @@ Chat: the model service refuses or can't measure a step
             model to read. Start a new task to carry on." When the count is refused and the bytes don't fit the
             limit or the room left for the turn, the step ends with the model service's own reason; a refusal about our
             credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
-            later." and nothing about the account. At our AI Gateway's own spend limit the step, or its count, ends at once
-            with "The service's spending limit is reached, so your Inhouse agent can't answer right now. Write to Inhouse
-            support at ..." and isn't sent again. Any other rate limit is sent again by the engine. A count that's rate
+            later." and nothing about the account. A step, or its count, at a spend limit ends at once and isn't sent again;
+            at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
+            answer right now. Write to Inhouse support at ...". Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
             for one refused before the model ran: the model service's own error, or a 401, 402, 404, 413 or 429 from it or

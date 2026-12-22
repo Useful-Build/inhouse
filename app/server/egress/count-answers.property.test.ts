@@ -51,7 +51,7 @@ const bodyOf = (s: Shape) => ({
 /** How often the one check answers `count` to a byte-bound ask, as it does near the cap: never, once, or each time. */
 const GATE_COUNTS = ['never', 'once', 'always'] as const
 type GateCounts = (typeof GATE_COUNTS)[number]
-async function send(route: Route, body: object, count: CountAnswer, gateCounts: GateCounts = 'never'): Promise<{ h: Harness; res: Response; message: string }> {
+async function send(route: Route, body: object, count: CountAnswer, gateCounts: GateCounts = 'never'): Promise<{ h: Harness; res: Response; message: string; ownLimit: string | undefined }> {
   const h = await harness(route === 'one-call' ? { admitOneCall: true } : {})
   h.settings['t:websearch'] = true
   if (route === 'one-call' && gateCounts !== 'never') {
@@ -74,7 +74,8 @@ async function send(route: Route, body: object, count: CountAnswer, gateCounts: 
   const res = await handleEgress(egressRequest('/model/v1/messages', { body }), h.deps, NO_CAPTURE)
   const text = await res.text()
   await Promise.all(h.waits)
-  return { h, res, message: res.ok ? '' : (JSON.parse(text) as { error: { message: string } }).error.message }
+  const error = res.ok ? undefined : (JSON.parse(text) as { error: { message: string; details?: { error_code: string } } }).error
+  return { h, res, message: error?.message ?? '', ownLimit: error?.details?.error_code }
 }
 
 const sentCalls = (h: Harness) => h.upstreamCalls.filter(c => c.path === '/v1/messages')
@@ -114,8 +115,9 @@ describe.each(ROUTES)('a refused count on a request over the byte bound (failure
   })
 
   it('a counted input over the bound says the task is too long, in plain words', async () => {
-    const { h, res, message } = await send(route, bodyOf(over), { tokens: 600_000 })
+    const { h, res, message, ownLimit } = await send(route, bodyOf(over), { tokens: 600_000 })
     expect(res.status).toBe(400)
+    expect(ownLimit).toBe('input_too_long')
     expect(message).toBe('This task is too long for the model to read. Start a new task to carry on.')
     expect(sentCalls(h)).toEqual([])
   })
@@ -131,11 +133,23 @@ describe('a refused count on a request whose bytes fit, with no room for it on t
 })
 
 describe.each(ROUTES)('a count rate limited: %s', route => {
-  it.each([['enforced_spend_limit_reached', true], [undefined, false]])('with the code %s is sent again, and logged by its status and whether it is our account', async (code, account) => {
-    const body = JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'secret detail', ...(code === undefined ? {} : { details: { error_code: code } }) } })
-    const { h, res } = await send(route, bodyOf({ textBytes: 700_000, packedPdf: false, search: false, maxTokens: 32_000 }), { status: 429, body })
+  const limited = (code?: string) => send(route, bodyOf({ textBytes: 700_000, packedPdf: false, search: false, maxTokens: 32_000 }), {
+    status: 429, body: JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'secret detail', ...(code === undefined ? {} : { details: { error_code: code } }) } }),
+  })
+
+  it.each([[undefined, false]])('with the code %s is sent again, and logged by its status and whether it is our account', async (code, account) => {
+    const { h, res } = await limited(code)
     expect(res.status).toBe(503)
     expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account })
+    expect(JSON.stringify(h.logs)).not.toContain('secret detail')
+  })
+
+  it("at our account's spend cap ends the call at once, in the words a refused generation gets, and holds nothing", async () => {
+    const { h, res, message } = await limited('enforced_spend_limit_reached')
+    expect([res.status, message]).toEqual([400, "The model service isn't taking requests right now. Try again later."])
+    expect(sentCalls(h)).toEqual([])
+    expect(held(h)).toEqual([])
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account: true })
     expect(JSON.stringify(h.logs)).not.toContain('secret detail')
   })
 })
@@ -143,16 +157,16 @@ describe.each(ROUTES)('a count rate limited: %s', route => {
 describe.each(ROUTES)("a count at the gateway's spend limit: %s", route => {
   const over = bodyOf({ textBytes: 700_000, packedPdf: false, search: false, maxTokens: 32_000 })
   it.each([
-    [JSON.stringify({ success: false, error: { message: 'Spending limit exceeded', bucket: 'b', spent: 2, limit: 1 } }), 'gateway', ['success', 'error'], ['message', 'bucket', 'spent', 'limit']],
-    [JSON.stringify({ errors: [{ message: 'SPEND LIMIT reached' }] }), 'other', ['errors'], []],
-    ['Spending limit exceeded', 'other', [], []],
-  ] as const)('ends the call with its own words, not as a count to send again: %s', async (body, shape, keys, errorKeys) => {
+    [JSON.stringify({ success: false, error: { message: 'Spending limit exceeded', bucket: 'b', spent: 2, limit: 1 } }), 'gateway', ['success', 'error'], ['message', 'bucket', 'spent', 'limit'], undefined],
+    [JSON.stringify({ errors: [{ message: 'SPEND LIMIT reached' }] }), 'other', ['errors'], [], [{ keys: ['message'] }]],
+    ['Spending limit exceeded', 'other', [], [], undefined],
+  ] as const)('ends the call with its own words, not as a count to send again: %s', async (body, shape, keys, errorKeys, errors) => {
     const { h, res, message } = await send(route, over, { status: 429, body })
     expect(res.status).toBe(400)
     expect(message).toContain("The service's spending limit is reached")
     expect(sentCalls(h)).toEqual([])
     expect(held(h)).toEqual([])
-    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account: true, shape, keys, error_keys: errorKeys })
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account: true, shape, keys, error_keys: errorKeys, ...(errors === undefined ? {} : { errors }) })
   })
 
   it("the gateway's rate limit is still a count to send again", async () => {
@@ -185,7 +199,7 @@ test.prop([fc.constantFrom(...ROUTES), shapeArb, answerArb, fc.constantFrom(...G
     const body = bodyOf(shape)
     const price = priceOf(body.model)
     const insp = inspectRequest(body, price) as Inspected
-    const { h, res, message } = await send(route, body, count, gateCounts)
+    const { h, res, message, ownLimit } = await send(route, body, count, gateCounts)
     const bytesFit = !shape.packedPdf && insp.byteBound <= INPUT_BOUND
     const counted = 'tokens' in count ? count.tokens : null
     const wasCounted = countCalls(h).length > 0
@@ -212,6 +226,7 @@ test.prop([fc.constantFrom(...ROUTES), shapeArb, answerArb, fc.constantFrom(...G
     // Refused only after a count was asked for: its bytes alone never refuse a request.
     expect(wasCounted).toBe(true)
     expect(message.includes('too long')).toBe(measuredOver)
+    expect(ownLimit).toBe(measuredOver ? 'input_too_long' : undefined)
     if (measuredOver) expect(res.status).toBe(400)
     // A passing failure is a 503, which the CLI sends again by itself.
     else if (passing) expect(res.status).toBe(503)

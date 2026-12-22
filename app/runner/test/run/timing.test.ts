@@ -3,7 +3,7 @@
 // terminal event with one (its whole stream refused) or a `/boot` answer; the root's marks are missing, out of order or
 // taken from the session; a tool call loses its id or its duration; a mark is spread to make the phases add up.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BootMarks, PROTOCOL_HEADER, RunTiming, SDK_END_MAX, type RunEvent } from '../../../shared/protocol/index.ts'
+import { BootMarks, OWN_LIMITS, PROTOCOL_HEADER, RunTiming, SDK_END_MAX, type RunEvent } from '../../../shared/protocol/index.ts'
 import { TEST_BOOT_MARKS, postRun, protocolHeaders, runStart, startTestRoot, type TestRoot } from './support/root-client.ts'
 import { spawnFixture } from './support/test-seams.ts'
 import { SessionTiming } from '../../src/session/timing.ts'
@@ -111,6 +111,16 @@ describe('how the SDK ended the query', () => {
       errors: [{ at: 800, status: null, error: 'invalid_request' }], errors_n: 1,
     })
     expect(JSON.stringify(record)).not.toContain('secret')
+  })
+
+  it("keeps our own gate's limit when the result's code is one, and drops any other code", () => {
+    const endOn = (code: unknown) => {
+      const t = new SessionTiming(0, () => 5)
+      t.see({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, api_error_code: code } as never)
+      return RunTiming.parse(t.record()).sdk_end
+    }
+    for (const limit of OWN_LIMITS) expect(endOn(limit)).toMatchObject({ api_status: 400, own_limit: limit })
+    for (const other of ['enforced_spend_limit_reached', 7, undefined]) expect(endOn(other)).not.toHaveProperty('own_limit')
   })
 
   it('keeps the first retries up to its cap and counts the rest', () => {
