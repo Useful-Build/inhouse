@@ -109,7 +109,7 @@ Test build: the product Worker's API and app (P2)
             404 under both open paths), e2e/real/skeleton.spec.ts, e2e/real/start-errors.spec.ts,
             server/auth/authenticate.test.ts, server/auth/config.test.ts, server/api/socket.test.ts,
             server/index.test.ts and scripts/check-product-config.test.mjs (the 404 under both open paths, and each
-            product config's `run_worker_first`)
+            product config's routing)
   Gaps:     a deployed test build has no second hostname reaching the same Worker, so the other-host cases run only on
             the local test build; the Access Bypass on the two open paths is the house's (the ops repo), so the test
             build checks only the Worker's half
@@ -519,10 +519,10 @@ Crashes and error reports
             template (only the app's own page, tab and API words; a skill, tool or file name shows as `:id`), the last
             request id and the last 10 breadcrumbs (kinds, ids, codes and times, never text); a store failure, a socket
             attach failure and a run that started for the open chat but wasn't followed in 10 s send one too, at most 1
-            per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; in the
-            demo a missing file under /assets/ or /fonts/ is a 404 no browser stores, never the app's page; no .map is
-            served
-  Covered:  e2e/client-errors.spec.ts, src/breadcrumbs.test.ts, src/breadcrumbs.property.test.ts,
+            per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; a
+            missing file under /assets/ or /fonts/ is a 404 no browser stores, never the app's page; no .map is served
+  Covered:  e2e/client-errors.spec.ts, e2e/api/connect-signin.spec.ts and server/index.test.ts (a missing file in
+            the product), src/breadcrumbs.test.ts, src/breadcrumbs.property.test.ts,
             src/report-error.test.ts, src/state/store-live.test.ts, server/client-error.test.ts
 
 Route titles and focus
