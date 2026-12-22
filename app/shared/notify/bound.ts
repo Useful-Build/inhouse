@@ -114,8 +114,12 @@ export function boundBody(body: string, opts: { escape: boolean; max: number }):
 /** `APP_ORIGIN` as the hub var must hold it: an https origin with no path. */
 export const isAppOrigin = (v: unknown): v is string => typeof v === 'string' && /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$/.test(v)
 
-/** Step 5. `*title*`, a line break, the text, and the app link when there is one. Title and text are already escaped. */
+/**
+ * Step 5. `*title*`, a line break, the text, and the app link when there is one. A text that only repeats its title is
+ * one plain line, its link beside it. Title and text are already escaped.
+ */
 export function composeSlack(escapedTitle: string, escapedText: string, appLink: { origin: string; path: string } | null): string {
-  const head = `*${escapedTitle}*\n${escapedText}`
-  return appLink ? `${head}\n<${appLink.origin}${appLink.path}|Open in Inhouse>` : head
+  const oneLine = escapedTitle === escapedText
+  const head = oneLine ? escapedText : `*${escapedTitle}*\n${escapedText}`
+  return appLink ? `${head}${oneLine ? ' ' : '\n'}<${appLink.origin}${appLink.path}|${appLink.path === '/' ? 'Open Today' : 'Open in Inhouse'}>` : head
 }

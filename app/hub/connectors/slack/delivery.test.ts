@@ -252,7 +252,7 @@ describe('the app link comes only from the typed link', () => {
   ] as const)('%o opens %s', async (link, path) => {
     const w = await connected()
     expect(code(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x', link }))).toBe('ok')
-    expect(w.web.posts[0]!.text).toBe(`*T*\nx\n<https://app.example.com${path}|Open in Inhouse>`)
+    expect(w.web.posts[0]!.text).toBe(`*T*\nx\n<https://app.example.com${path}|${link.kind === 'today' ? 'Open Today' : 'Open in Inhouse'}>`)
   })
 
   it('a malformed link is dropped (and logged), the post still goes', async () => {

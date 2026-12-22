@@ -14,6 +14,8 @@ export const AlertsPermissionSchema = z.object({ id: PermissionIdSchema, scope: 
 /** A listed channel. `name` is display only (re-read from Slack on every save); the id is the key. */
 export const NotifyChannelSchema = z.object({
   channelId: SlackChannelIdSchema, name: z.string().min(1).max(80), alerts: z.boolean(), permission: AlertsPermissionSchema.optional(),
+  /** On the morning summary's channel only. `on`: whether it may post there now (its permission ends when Slack is reconnected or someone removes it). */
+  summary: z.object({ on: z.boolean() }).optional(),
 })
 export type NotifyChannel = z.infer<typeof NotifyChannelSchema>
 
@@ -49,8 +51,11 @@ export const PutNotifyChannelsSchema = z.strictObject({
   channelIds: z.array(SlackChannelIdSchema).max(50),
   /** Absent or null: no alerts channel. */
   alertsChannelId: SlackChannelIdSchema.nullable().optional(),
+  /** Null turns the morning summary off. Absent (a tab from before it): it stays where it is, while that channel is still listed. */
+  summaryChannelId: SlackChannelIdSchema.nullable().optional(),
   ifRev: z.number().int().min(0),
 }).refine(b => !b.alertsChannelId || b.channelIds.includes(b.alertsChannelId), { path: ['alertsChannelId'], message: 'The alerts channel must be one of the listed channels' })
+  .refine(b => !b.summaryChannelId || b.channelIds.includes(b.summaryChannelId), { path: ['summaryChannelId'], message: "The morning summary's channel must be one of the listed channels" })
 export type PutNotifyChannels = z.infer<typeof PutNotifyChannelsSchema>
 
 /**

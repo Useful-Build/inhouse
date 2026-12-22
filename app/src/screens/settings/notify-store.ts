@@ -86,7 +86,7 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     return known ? `#${known.name}` : 'That channel'
   }
 
-  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null }): Promise<void> {
+  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null; summaryChannelId?: string | null }): Promise<void> {
     const l = s.list
     if (!l || s.busy) return
     set({ busy: true })
@@ -158,5 +158,6 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     add: (id: string) => save(l => ({ channelIds: [...l.channels.map(c => c.channelId), id], alertsChannelId: alertsOf(l) })),
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
     setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),
+    setSummary: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: alertsOf(l), summaryChannelId: id })),
   }
 }
