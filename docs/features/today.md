@@ -662,12 +662,14 @@ Today: fixing a problem from its card
             when there is one. Only the starter gets Open task. While a fix works or waits, Done alone takes the card off
             Today, and its Undo brings it back with no fix.
             A finished fix moves its card to Handled today: stamped CLOSED whatever its verdict (orders put on hold are `done` too),
-            with the server's line in place of the old problem's detail and number, and Open task for its starter. It can't
+            with the server's line and who started it under the title, in place of the old problem's detail and number, and
+            Open task for its starter. It can't
             be brought back, and Today never says "fixed" by itself. The page follows without a reload (the notice of a
             start, a close or an approval, and a read every 10 s while a fix works).
-            The demo: Normal's oversold jacket plays the whole story (press, a card, Change something, a new version with a
-            second change, both approved, "All 6 changes done."); its low stock card reads and stops with nothing proposed;
-            Busy morning shows a guide, a missing step, a teammate at work and a stopped fix. In memory only, as the demo's
+            The demo: Normal's oversold jacket plays the whole story (press, one card with two steps, Change something, a
+            new version with a third, one yes, "All 7 changes done."); its low stock card reads and stops with nothing proposed;
+            Busy morning shows a guide, a missing step, a teammate at work and a stopped fix, whose Try again runs a
+            fix that stops at its second step and then offers what is left. In memory only, as the demo's
             tasks are: a reload starts the card afresh
   Covered:  e2e/today-fix.spec.ts (the demo's story and states; axe and screenshots in light and dark), e2e/real/today-fix.spec.ts
             (a stopped fix taken over on the test build, and the teammate's open Today following), src/screens/today/fix-look.test.ts,
