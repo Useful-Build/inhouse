@@ -314,6 +314,7 @@ const otherLines = [
     added: z.array(SlackChannelIdSchema).max(100),
     removed: z.array(SlackChannelIdSchema).max(100),
     alerts: SlackChannelIdSchema.nullable().optional(),
+    summary: SlackChannelIdSchema.nullable().optional(),
   }),
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),

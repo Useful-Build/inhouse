@@ -203,7 +203,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     kind: 'rows',
     why: 'route 73: listed channels without attribution or internal request ids',
     where: () => ({ where: 'removed_at_ms IS NULL', params: [] }),
-    project: ({ channel_id, name, alerts }) => ({ channel_id, name, alerts }),
+    project: ({ channel_id, name, alerts, summary }) => ({ channel_id, name, alerts, summary }),
   },
   notify_channel_list: {
     kind: 'rows',

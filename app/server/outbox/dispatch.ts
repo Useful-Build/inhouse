@@ -40,6 +40,7 @@ import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
+import { SUMMARY_CHAT } from '../today/ids.ts'
 import { LAPSE_TEXT, needsCheckText, orderNamesOf, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 
@@ -139,7 +140,8 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
     actionId: row.id, attempt: row.attempt, requestId, accountId: row.account_id,
     expect: expectOf(row.operation, row.account_gen, scope, row.id, row.approved_by),
     operation: row.operation,
-    args: requestArgs(row.operation, scope, args),
+    // Today's link comes from the row being the summary's own, so no agent's post can carry one.
+    args: { ...requestArgs(row.operation, scope, args) as Record<string, unknown>, ...(row.chat_id === SUMMARY_CHAT ? { link: { kind: 'today' } } : {}) },
     idempotencyKey: `${row.id}:1`,
     ...actingOf(row),
   }

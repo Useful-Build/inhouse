@@ -592,6 +592,20 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(w.web.posts[0]!.unfurl_media).toBe('false')
   })
 
+  it('the morning summary keeps its lines, and a product title in it can\'t tag anyone or make a link beside the one to Today', async () => {
+    const { w, deps, connectedAtMs } = await slackOutboxWorld()
+    const r = await runWriteAction(deps, baseSlackReq({
+      expect: { connectedAtMs },
+      args: { channelId: 'C0TEST0001', title: '2 things need the team today', text: '• <!channel> Jacket <https://evil.example.com|sale> is oversold by 2\n• R&D Pack @here is sold out', link: { kind: 'today' } },
+    }))
+    expect(r.ok).toBe(true)
+    const text = w.web.posts[0]!.text!
+    expect(text).toMatch(/^\*2 things need the team today\*\n• &lt;!channel&gt; Jacket \[link removed\].*is oversold by 2\n• R&amp;D Pack here is sold out\n<https:\/\/[^|>]+\/\|Open Today>$/)
+    expect(text.match(/</g)).toHaveLength(1)
+    const other = await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args: { channelId: 'C0TEST0001', text: 'x', link: { kind: 'chat', id: 'c_1' } } }))
+    expect(other).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+  })
+
   it('refuses paused account and changed connectedAtMs with sent: no (before and during awaited channel check)', async () => {
     const { w, stub, deps, connectedAtMs } = await slackOutboxWorld()
     // Wrong connectedAtMs
