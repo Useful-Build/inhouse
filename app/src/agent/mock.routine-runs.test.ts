@@ -306,6 +306,18 @@ describe('the demo: a routine\'s runs', () => {
     expect(rows.map(r => r.text)).toContain('Amazon payout check: found a $1,240 gap')
   })
 
+  test("a Member's Activity has the check's line filled in too, with no steps to open", () => {
+    const agent = fresh()
+    const lines = () => activityRows({ S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() })
+    agent.setDemo({ scenario: 'Normal' })
+    const admin = lines()
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const member = lines()
+    expect(member.map(r => [r.text, r.result])).toEqual(admin.map(r => [r.text, r.result]))
+    expect(member.filter(r => /[{}]/.test(r.text + r.result))).toEqual([])
+    expect(member.find(r => r.text.startsWith('Morning check'))).toMatchObject({ text: 'Morning check: read 3 tools, found 5 things', trace: undefined })
+  })
+
   test('the built-in check runs four times a day on weekdays; a scenario with its own check lists that day\'s runs', async () => {
     const agent = fresh()
     await agent.preload()

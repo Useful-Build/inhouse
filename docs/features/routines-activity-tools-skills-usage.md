@@ -370,8 +370,10 @@ Activity: log
             newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
             words); every time sits on one line; the tabs and the search filter both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
-            someone; a drafted line still shows under All); the Klaviyo line takes its date from the data
-  Covered:  e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
+            someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
+            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
+  Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
+            e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, src/screens/activity/action-rows.test.ts (the timeline)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
@@ -393,7 +395,7 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Covered:  e2e/real/actions-ui.spec.ts, src/agent/mock.asking.test.ts (the demo's Stop allowing this),
             src/screens/activity/action-rows.test.ts, src/screens/approvals/agent-asks.test.ts,
             shared/plain-tool-call.test.ts, server/outbox/level-after-send.test.ts (the card's plain words)
-  Gaps:     a read is told from its tool's name only (a server's `readOnlyHint` would have classed it read): a write
+  Gaps:     a read is told from its tool's name only, even one an Admin set to ask first: a write
             tool named like a read ("get_and_archive") is left out of Activity, never out of the audit log
 
 Activity: a line's side sheet

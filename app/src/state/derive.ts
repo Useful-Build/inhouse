@@ -858,10 +858,13 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       undo: { type: 'setAside', id: p.id }, why: `${p.title}.`, result: line.result, by: `${byName(ctx.data, rec.by)}, at ${fmtTime(rec.at, d0)}. Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}.` })
   }
   const { today, earlier } = ctx.data.activity
-  // The demo's first line is the morning check (its trace is `morning`), with `{read}` and `{result}` filled from state. The
+  // The demo's first line is the morning check (its trace is `morning`; a Member's copy has none, as they may not read its
+  // steps, so its routine tells), with `{read}` and `{result}` filled from state. The
   // product's lines are the server's, already complete, and its traces are run ids: every one of today's goes through the
-  // generic row below, as the earlier days' do. Keyed on the trace, which a member's name can't set.
-  const morning = today[0]?.trace === 'morning' && today[0].text.includes('{read}') ? today[0] : undefined
+  // generic row below, as the earlier days' do. Keyed on the trace or the routine, which a member's name can't set.
+  const first = today[0]
+  const isMorning = first?.trace === 'morning' || (first?.trace === undefined && first?.run?.routineId === 'routine-morning-check')
+  const morning = isMorning && first?.text.includes('{read}') ? first : undefined
   /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages: none. */
   const below = (e: { minStage?: string }) => !ctx.noStages && ((e.minStage === 'Act' && S < 1) || (e.minStage === 'Run' && S < 2))
   if (!morning) {
