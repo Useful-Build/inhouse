@@ -3,6 +3,7 @@
 // holds it now and the month's spend, so a raised cap clears them at once. Money is shown in USD cents (`Money.minor`):
 // the ledger is micro-USD, rounded half up to the cent here and only here.
 import { z } from 'zod'
+import { modelName } from '../../shared/model-name.ts'
 import type { UsageData, UsageRow } from '../../shared/contract/usage.ts'
 import { readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
@@ -18,12 +19,6 @@ const QuerySchema = z.object({ month: z.string().regex(MONTH_KEY).optional() }).
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
 const questions = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`
 
-/** "claude-sonnet-5-6" → "Sonnet 5.6" (the Usage page's model names). */
-const modelName = (apiId: string) => {
-  const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(apiId)
-  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : apiId
-}
-
 const personRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Former member', sub: questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
@@ -32,7 +27,7 @@ const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 const modelRow = (r: UsageGroupRow): UsageRow => ({
-  name: modelName(r.key), sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
+  name: modelName(r.key) ?? r.key, sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 
 /** The view as the shared contract's `UsageData`. */

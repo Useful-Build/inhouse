@@ -6,7 +6,7 @@ import { CREATOR_PERSONAL } from '../routines/run-access.ts'
 
 /**
  * A line as read, with the creator of the routine whose run its trace is, looked up by the trace as route 33 does
- * (`routineRunCreator`: a slot naming that run or turn in the routine principal's chat), else null. By the trace, not the
+ * (`routineRunOf`: a slot naming that run or turn in the routine principal's chat), else null. By the trace, not the
  * line's key: a lost run's line is keyed `<slot_key>|lost`. `trace_run`: that run's routine, chat and what
  * `mayReadRunChat` reads, as JSON, so the line opens the run's report for a viewer who may read it.
  */

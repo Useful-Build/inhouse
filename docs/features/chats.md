@@ -1421,6 +1421,18 @@ Chat: steps, sources and the answer's own cards
             700px and your bubble about 600px at 1440; an answer that cites nothing has its steps line and no Sources
             pill)
 
+Chat: the steps window ("What your Inhouse agent did")
+  Path:     a steps list's Details, a Today card's back -> Steps, a routine run's Steps, Activity
+  Selector: dialog "What your Inhouse agent did", the Plain / Technical switch, `[data-testid="trace-row"]`
+  Expected: under the title, the question that was asked; for a routine's run, the routine's name and when it ran
+            ("Store check, 6:34 PM", with the day before the time for an earlier day), never its instructions (route 33
+            sends the name and time, not the turn's text). Plain view names a model call by the model's name ("Sonnet
+            5.6"); Technical keeps the id. A "Problems" (Technical "Errors") count above 0 is a button that opens the
+            failed step, moves focus to its row and scrolls to it, the next one on each press
+  Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33)
+  Gaps:     the turns the product writes itself in a task (a job's next step, a check-back) still show the start of
+            their own text on that line
+
 Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
   Path:     a chat -> ask a question -> scroll up while it streams -> Jump to latest; Show more on a long message
   Selector: role "log" "Conversation" (`aria-busy` while an answer's words still come), its scroll box
