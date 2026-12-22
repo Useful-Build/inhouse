@@ -107,6 +107,11 @@ describe('the status cards', () => {
     })
   })
 
+  test('a check that tries again by itself says when on the line, after why it stopped', () => {
+    const card = { ...status('failed', "The 6:00 AM check didn't finish"), sub: "The model service wasn't available. It tries again by itself at 6:47 AM. Nothing from that run was saved." }
+    expect(checkLine(ctxOf({ problems: [card] }), NOW, D)?.text).toBe("The 6:00 AM check didn't finish. The model service wasn't available. It tries again by itself at 6:47 AM.")
+  })
+
   test('a check one of our own limits ended says that limit on the line, never the model service', () => {
     for (const why of ['The check read more than the model can take in one run.', 'The check waited too long for its budget.']) {
       const card = { ...status('failed', "The 6:00 AM check didn't finish"), sub: `${why} Nothing from that run was saved.` }

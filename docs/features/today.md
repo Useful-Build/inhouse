@@ -212,10 +212,18 @@ Today: failed morning check (product)
             failed; the amber line says it too. One our own limit ended says that instead, in the same places: "The check
             read more than the model can take in one run." (`input_too_long`) or "The check waited too long for its
             budget." (`budget_wait`). Any other failed check, and every one stored before this, reads as before.
-  Covered:  server/today/view.test.ts, server/today/model-down.test.ts, src/state/today.test.ts
+            A scheduled check the model service ended tries once more by itself, 45 minutes after it ended
+            (`server/routines/retry.ts`), and until then the card and the amber line say so: "It tries again by itself
+            at 8:20 AM." The second try is a run of its own (slot key plus `|retry`) under the first one's time. There is
+            only ever one, and none once the check is switched off, edited or deleted, a later scheduled check or a Run
+            now took its place (a Run now that failed too doesn't), or the check's 2 hours to catch up are over. On a
+            paused brand the second try is refused like any run. No other failure gets one. The bell and the alerts
+            channel still hear of the first failure at once.
+  Covered:  server/today/view.test.ts, server/today/model-down.test.ts, server/routines/retry.test.ts (with a
+            property over any order), src/state/today.test.ts
   Gaps:     the status can't tell a refusal at the account's limit from a request the service found wrong (both 400),
             so those say the model service wasn't available too (our own size limit is told
-            apart). The demo's failed check shows the other cause
+            apart), and get the second try too. The run's report still says "Run the check again.". The demo's failed check shows the other cause
 
 Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
   Path:     Today, the bell, Activity, `GET /api/today`
