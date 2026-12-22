@@ -591,12 +591,26 @@ Today: a problem being fixed (product contract)
             stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays), and
             an Undo doesn't open it again. In a fix's task every change waits for a card, open or closed (Approvals:
             "every change in a fix asks first").
+            Results are counted from the task's changes, item by item (`server/today/fix-result.ts`), never from the
+            agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
+            `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
+            `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed. A setting that was already right
+            is named as that, and closes the fix as `cleared`. A change sent back with "Change
+            something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.
+            One that went through in part only (some of an order's shipments) never counts as done, even marked sent.
+            The exact same change made again after it didn't go out counts once, as the later try. A fix closes when its
+            agent's turn finished and nothing is left to change, or when a later check read the area and no longer found
+            it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the
+            2:00 PM check." once, only for kinds whose rule reads what is so now (`clearMeansFixed`). After the last
+            change's result the resume note gives the agent the counts and tells it to read the records again.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
-            server/today/fixes.test.ts, server/api/today-fix.test.ts (the route on the real BrandAgent),
+            server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
+            server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179)
   Gaps:     no button, state or demo of it on screen yet; an open Today isn't told when a fix's state changes mid-task,
-            only when one starts or closes; starting a fix writes no Activity line
+            only when one starts or closes; starting a fix writes no Activity line; a fix
+            whose agent found nothing to change stays stopped until the next check, since only the agent's words say so
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

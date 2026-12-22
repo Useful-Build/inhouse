@@ -1,7 +1,7 @@
 // The fixes of Today's problems (`today_fixes`): the open ones with what their tasks say now, the claim that starts one,
 // and the close a set-aside makes. A kind has at most one open fix; the table's unique index decides it, never a read.
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { ProblemKey, TodayFix } from '../../shared/contract/today.ts'
+import type { FixVerdict, ProblemKey, TodayFix, TodayFixed } from '../../shared/contract/today.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import { randomId } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
@@ -11,8 +11,11 @@ import type { Stmt } from '../db/sql.ts'
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
 
-/** Why a fix closed: its card was set aside, or someone else started a stopped one again. */
-export type FixOutcome = 'set_aside' | 'replaced'
+/**
+ * Why a fix closed: its card was set aside, someone else started a stopped one again, or its counted result (which
+ * moves on if its task makes more changes after it closed).
+ */
+export type FixOutcome = 'set_aside' | 'replaced' | FixVerdict
 
 export interface OpenFix {
   id: string
@@ -63,13 +66,30 @@ export function busyOf(fixes: readonly OpenFix[], tasks: FixTasks | undefined): 
   return tasks.busyChats(fixes.map(f => f.chat_id))
 }
 
+const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+
 /** A fix as this viewer sees it: the task's id only on their own. */
-export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number): TodayFix => ({
+export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number, result?: TodayFix['result'] | null): TodayFix => ({
   state: fixState(f, busy.includes(f.chat_id), nowMs),
   by: f.started_by,
-  startedAt: { iso: new Date(f.started_at_ms).toISOString(), ms: f.started_at_ms },
+  startedAt: instant(f.started_at_ms),
   taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
+  ...(result ? { result } : {}),
 })
+
+/** How long Today shows a closed fix's result: past the next morning's check for one that closed in the evening. */
+export const FIXED_SHOWN_MS = 86_400_000
+
+/** The fixes closed by their counted result in the last day, as this viewer sees them. A kind this build has no words for is left out. */
+export async function closedFixes(db: D1Database, viewerId: string | null, nowMs: number): Promise<TodayFixed[]> {
+  const rows = await all<{ kind: string; item_id: string; chat_id: string; started_by: string; closed_at_ms: number; outcome: FixVerdict; line: string; gone: number }>(db, stmt(
+    `SELECT f.kind, f.item_id, f.chat_id, f.started_by, f.closed_at_ms, f.outcome, f.line, ${GONE} AS gone
+     FROM today_fixes f WHERE f.closed_at_ms > ? AND f.line IS NOT NULL ORDER BY f.closed_at_ms DESC, f.id`, nowMs - FIXED_SHOWN_MS))
+  return rows.filter(f => Object.hasOwn(PROBLEM_KINDS, f.kind)).map(f => ({
+    kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, cardId: f.item_id, result: { verdict: f.outcome, line: f.line }, by: f.started_by,
+    closedAt: instant(f.closed_at_ms), taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
+  }))
+}
 
 /** The kind a stored item names, or null when this build has no rule for it (or there's no such item). */
 export async function kindOfItem(db: D1Database, itemId: string): Promise<ProblemKey | null> {
@@ -78,7 +98,7 @@ export async function kindOfItem(db: D1Database, itemId: string): Promise<Proble
 }
 
 /** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way. */
-const stillStopped = (f: OpenFix, nowMs: number) => ({
+export const stillStopped = (f: Pick<OpenFix, 'id' | 'started_at_ms'>, nowMs: number) => ({
   sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR NOT (${ASKING} OR ${MOVING}))`,
   params: [f.id, f.started_at_ms, nowMs, nowMs],
 })
