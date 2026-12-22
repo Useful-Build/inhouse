@@ -326,7 +326,16 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
       'Orders peak at 9 a.m. and again at 6 p.m. Tuesday.',
       'The drop began Dec. 6 vs. Monday.',
       'Sales fell (see the note. It is long) on Tuesday.',
+      'Revenue rose (up 20%!) Shopify led.',
+      'Revenue rose [is that right?] Shopify led.',
+      'Revenue rose (it was up (20%!).) Shopify led.',
+      // A sentence wholly in brackets ends with its bracket, whatever marks come before it.
+      '(Note: the store is slow.)',
+      '"(Note: the store is slow (again!).)"',
+      '\u26a0 (Note: the store is slow!)',
     ]) expect(helperSummary(`${one} Next sentence.`)).toBe(one)
+    // A line that ends with the bracket ends there: the next line is another finding.
+    expect(helperSummary('Revenue rose (up 20%!)\nShopify led.')).toBe('Revenue rose (up 20%!)')
   })
   it('keeps a lead-in that ends in a colon with what it introduces', () => {
     expect(helperSummary('I could not confirm any of these:\n- Refunds rose 40% last week.'))
