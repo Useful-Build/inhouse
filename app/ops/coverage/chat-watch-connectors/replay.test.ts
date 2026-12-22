@@ -172,7 +172,7 @@ describe('person runners (failure 3)', () => {
     await addNotice(db, { id: pNotice, audience: 'member', member: p, atMs: NOW })
     await addRead(db, p, pNotice, NOW)
     const runners: Readonly<Record<string, PersonRunner>> = personRunners({ db, bucket })
-    expect(Object.keys(runners).sort()).toEqual(['chat_files', 'chat_messages', 'chats', 'files/', 'notices', 'questions', 'sessions/', 'tool_calls'])
+    expect(Object.keys(runners).sort()).toEqual(['chat_files', 'chat_messages', 'chats', 'files/', 'notices', 'outbox_actions', 'questions', 'sessions/', 'tool_calls'])
     for (const served of ['chat_messages', 'tool_calls', 'chat_files', 'files/', 'sessions/']) expect(await runners[served].deletePerson(p), served).toEqual({ ok: 0 })
     expect(await has('chats', 'id = ?', pChat)).toBe(1)
     expect(await runners.chats.deletePerson(p)).toEqual({ ok: 8 })
