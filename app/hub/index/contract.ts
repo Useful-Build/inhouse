@@ -3,6 +3,7 @@
 // with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
 // pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
 import type { WriteOperationKey } from '../../shared/packs/installed.ts'
+import type { ToolSpend } from '../../shared/spend.ts'
 
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
@@ -145,10 +146,11 @@ export type CallToolValue = { data: unknown; proposals?: ScriptProposal[] }
 
 /**
  * Why a connection's read tool the per-call check asked for by name isn't listed now: the connection needs a sign-in or
- * its key again, it's paused, or the server no longer lists the tool (dropped or renamed). `source` is its account
- * (`mcp:<slug>`). Never for a name no connection holds as a read tool, nor for someone else's personal connection.
+ * its key again, it's paused, the server no longer lists the tool (dropped or renamed), or the tool is set to run as a
+ * write now (On or Ask each time). `source` is its account (`mcp:<slug>`). Never for a name no connection holds, nor for
+ * someone else's personal connection.
  */
-export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone'
+export type ToolNotListedWhy = 'sign_in_again' | 'needs_key' | 'paused' | 'tool_gone' | 'write_now'
 export type ToolNotListed = { why: ToolNotListedWhy; source: string }
 
 /**
@@ -470,6 +472,8 @@ export type ConnectionTool = {
   rejectedWhy: ToolRefusal | null
   /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
   added: boolean
+  /** The review says it spends the account's balance, so it always asks and can't be set to Always allow. */
+  spends?: true
 }
 
 /**
@@ -527,6 +531,8 @@ export type WriteToolInfo = {
   trusted: boolean
   /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
   mode: 'write' | 'ask'
+  /** The tool spends the account's balance, so it is always `ask`. Absent: the review doesn't say so. */
+  spends?: ToolSpend
 }
 
 // ---- The facts an approval card shows ----

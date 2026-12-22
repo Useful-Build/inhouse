@@ -441,12 +441,12 @@ test('A narrow window (900px): the placeholder and a long tools label stop short
   const edge = async (l: Locator) => { await atRest(page); const b = (await l.boundingBox())!; return { left: b.x, right: b.x + b.width } }
   await expect.poll(async () => (await edge(model)).left - (await edge(todayField(page))).right).toBeGreaterThanOrEqual(0)
 
-  // A tool switched off writes the label out ("7 of 8 tools on in this task"): it truncates before the picker.
+  // A tool switched off writes the label out ("8 of 9 tools on in this task"): it truncates before the picker.
   await todayField(page).click()
   await tools(page).click()
   await page.getByRole('menu').getByRole('menuitemcheckbox', { name: /Shopify/ }).click()
   await page.keyboard.press('Escape')
-  await expect(tools(page)).toContainText('7 of 8 tools on in this task')
+  await expect(tools(page)).toContainText('8 of 9 tools on in this task')
   await expect.poll(async () => (await edge(model)).left - (await edge(tools(page))).right).toBeGreaterThanOrEqual(0)
 })
 

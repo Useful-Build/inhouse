@@ -7,6 +7,7 @@ import type { MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from
 import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
+import { headlineNumber } from '../../shared/today-headline.ts'
 
 export interface Normalised {
   /** Strings cut to their maximum (ending `…`). */
@@ -19,6 +20,8 @@ export interface Normalised {
   overflow: number
   /** Costs nulled for a currency other than the brand's (the item stays). */
   costsRemoved: number
+  /** Headline numbers nulled for not being one its kind can show (the item stays). */
+  numbersRemoved: number
   /** Keys of the form `<kind>-<suffix>` put back to their kind (`low-stock-mc-low` is `low-stock`). */
   rekeyed: number
   /** Items whose area or severity wasn't their kind's, set to it. */
@@ -130,7 +133,7 @@ function normaliseMore(raw: unknown, taken: ReadonlySet<unknown>, counts: Normal
  */
 export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
-  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
+  const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
   const fit = (v: unknown, max: number): unknown => {
     if (typeof v !== 'string' || v.length <= max) return v
     counts.truncated++
@@ -166,6 +169,11 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
         if (!(k.sevs as readonly unknown[]).includes(next.sev)) {
           next.sev = k.sevs[0]
           counts.corrected++
+        }
+        // A number the kind can't show is none: the finding matters more than its headline. A missing one stays missing.
+        if (it.number !== undefined) {
+          next.number = headlineNumber(kind, it.number)
+          if (next.number === null && it.number !== null) counts.numbersRemoved++
         }
       }
       for (const [field, max] of Object.entries(ITEM_MAX)) if (field in next) next[field] = fit(next[field], max)

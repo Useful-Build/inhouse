@@ -22,6 +22,8 @@ import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
+import { keepQuote, takeQuote } from './quotes.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
@@ -346,6 +348,13 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     }, req)
   }
 
+  async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
+    keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
+  }
+  async takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null> {
+    return takeQuote(this.ctx.storage.sql, turnId, key)
+  }
+
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
@@ -429,6 +438,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the pool ----------
   async containerExited(runner: string, gen: number, cameUp: boolean): Promise<void> {
     this.core.containerExited(runner, gen, cameUp)
+  }
+  async containerUp(runner: string, gen: number, protocol: number): Promise<void> {
+    this.ports.pool.containerUp(runner, gen, protocol)
   }
   async poolHealth(): Promise<PoolHealth> {
     return this.ports.pool.health()

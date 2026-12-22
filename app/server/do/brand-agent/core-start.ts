@@ -25,7 +25,7 @@ import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-sh
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
-import { reservedByOther } from './prestart-hold.ts'
+import { reservedByOther, takeReserved } from './prestart-hold.ts'
 
 export class AgentCoreStart extends AgentCoreState {
   // ---------- submit (4.3) ----------
@@ -442,10 +442,12 @@ export class AgentCoreStart extends AgentCoreState {
     if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
       return this.cancelUnstarted(t, 'session_unusable')
     }
+    this.notePrestart(t)
     let sessionId: string
     let expect: StartWithoutToken['expect'] = null
     if (!cs || cs.session === 'none' || cs.session_id === null) {
-      sessionId = this.takeHeldSession(t) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
+      // The id its chat's `prepare` held, if any: the spare was started under it.
+      sessionId = takeReserved(this.sql, t.chat_id, t.owner_id) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
       this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none' WHERE chat_id = ?", sessionId, t.chat_id)
     } else if (cs.session === 'resumable' && cs.checkpoint_main_entries !== null && cs.checkpoint_main_entries >= 1) {
       sessionId = cs.session_id
@@ -462,7 +464,9 @@ export class AgentCoreStart extends AgentCoreState {
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
-        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK, keepSession: SPEED_SWITCHES.SESSION_KEEP, live: SPEED_SWITCHES.STREAM_LIVE,
+        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
+        // Nobody writes next in a routine's task or a store check's: kept, it would only take a waiting person's place.
+        keepSession: SPEED_SWITCHES.SESSION_KEEP && t.owner_id !== SYSTEM_MEMBER_ID, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id), untitled: untitledFrom(this.sql, t.chat_id, t.turn_id),

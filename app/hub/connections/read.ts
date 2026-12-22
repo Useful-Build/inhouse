@@ -45,9 +45,10 @@ import { cutConnectionAnswer } from '../registry/cut'
 import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
-import { WRITE_TOOLS } from './write'
+import { WRITE_TOOLS, writeToolsOf } from './write'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
+import { carriesQuote } from '../../shared/spend.ts'
 import type { ConnectionState, ToolNotListedWhy } from '../index/contract'
 
 /** The two operations inside a connection's object (hooks.ts `objectOps`). */
@@ -74,11 +75,13 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
 }
 
 /**
- * Why a read tool the record holds by this name isn't listed now, or null: listed, or never one of its read tools (a
- * made-up name gets no reason). The connection's own state comes first,
- * since nothing of it runs until that is fixed; then a tool the server no longer lists, on a connection that lists the rest.
+ * Why a tool the record holds by this name isn't listed as a read now, or null: listed, or blocked, or one the record
+ * doesn't hold (a made-up name gets no reason). A tool that runs as a write now (its permission changed after the agent
+ * read its list) is said as such. For a read, the connection's own state comes first, since nothing of it runs until that
+ * is fixed; then a tool the server no longer lists, on a connection that lists the rest.
  */
 export function whyNotListedOf(r: ConnectionRecord, hubName: string): ToolNotListedWhy | null {
+  if (writeToolsOf(r).some(t => t.hubName === hubName)) return 'write_now'
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || tool.mode !== 'read' || readToolsOf(r).tools.some(t => t.hubName === hubName)) return null
   if (r.paused) return 'paused'
@@ -154,6 +157,9 @@ export function refusedArgOf(message: string, args: Record<string, unknown>, sch
   return Object.hasOwn(args, arg) || declared ? arg : null
 }
 
+/** What a read that carries a quote is refused with, for the agent to act on: said here, so a script's call reads it too. */
+export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a call a person approved may. Nothing was sent; don't retry. If one of your actions takes the quote, use that: it asks the person first. If none does, tell the person an admin can set this tool to Needs approval in Tools"
+
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
@@ -175,7 +181,8 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   // argument the call sent or the tool declares, named so the model can fix it (`refusedArgOf`).
   if (!res.ok) {
     const arg = res.error.code === 'invalid_args' ? refusedArgOf(res.error.message, args, tool.inputSchema) : null
-    return { ...err(res.error.code, arg === null ? hubName : `${hubName}; argument ${arg}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
+    const why = arg !== null ? `argument ${arg}` : res.error.code === 'write_refused' && carriesQuote(args) ? QUOTE_NEEDS_OK : null
+    return { ...err(res.error.code, why === null ? hubName : `${hubName}; ${why}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   }
   if (res.value.kind !== 'read') return err('internal', hubName)
   // A script reads data, never a server's error words: its tool error stays a refusal (the bytes it read are charged).
@@ -204,7 +211,7 @@ const ReadSetSchema = z.strictObject({
 const MediaSchema = z.strictObject({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(MEDIA_MAX_URL_CHARS)).min(1).max(MEDIA_MAX_URLS), cut: z.int().min(1).optional() })
 const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional(), media: MediaSchema.optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
-const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone']).nullable()
+const WhyAnswerSchema = z.enum(['sign_in_again', 'needs_key', 'paused', 'tool_gone', 'write_now']).nullable()
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
   set.tools.map(t => ({ name: t.hubName, accountId: set.accountId, trusted: set.trusted, description: t.description, inputSchema: t.inputSchema }))

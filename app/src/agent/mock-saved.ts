@@ -123,6 +123,8 @@ export interface Server {
   /** The sample's own skills deleted (by name), and when one was last changed in a chat. */
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
+  /** When each deleted Library file was deleted. */
+  filesDeleted: Record<string, Instant>
   /** The sample's own skills whose sharing a person changed (by name), over the sample's own. */
   skillsSharing: Record<string, BrandSkillVisibility>
   /** When the person last opened each chat (`openedChat`), by id, over the sample's own `openedAt`. */
@@ -145,7 +147,7 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -178,6 +180,7 @@ const savedServer = (v: unknown): Server => {
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
+    filesDeleted: recOf(v.filesDeleted, isInstant),
     skillsSharing: recOf(v.skillsSharing, (x): x is BrandSkillVisibility => x === 'private' || x === 'team'),
     chatsOpened: recOf(v.chatsOpened, isInstant),
     toolPauses: recOf(v.toolPauses, (x): x is { by: string; at: Instant } => isRec(x) && str(x.by) && isInstant(x.at)),
@@ -297,7 +300,7 @@ export const sanitize = (raw: unknown): Loaded => {
 export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed'; summary?: string }
 
 export type Script = {
-  /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
+  /** The tools its steps call, as the SDK names them (`mcp__apps__orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
   /** Progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live,
    *  but a note just before a code mode call draws in the steps row). A note may be a table the agent showed on the way (it

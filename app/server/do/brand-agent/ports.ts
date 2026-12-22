@@ -8,6 +8,7 @@ import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { HubWriteTools } from './write-tools.ts'
 import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
@@ -73,9 +74,9 @@ export interface RunnerPoolPort {
   >
   /**
    * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
-   * Absent where no pool runs one.
+   * `person`: whose it is (their member id), so the runner shares its waiting places fairly. Absent where no pool runs one.
    */
-  prestart?(spare: SpareStart, token: string, stamp?: string): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */
@@ -97,6 +98,8 @@ export interface RunnerPoolPort {
   warmup(): Promise<{ ok: true } | Refusal>
   /** A container exited: the turn ids the BrandAgent fences, or null when this generation was already reported. */
   containerExited(runner: string, gen: number, cameUp: boolean): string[] | null
+  /** A keep-warm says this container is up (no admission did): the pool's row for it follows. */
+  containerUp(runner: string, gen: number, protocol: number): void
   /** The `pool-retry` task's work (its handler only gets `ctx.ports.pool`): try the placement queue again. */
   retryQueue(): Promise<void>
   /** Takes a turn out of the placement queue (the BrandAgent cancelled it); nothing when it isn't queued. */
@@ -212,8 +215,8 @@ export interface ModelCallUsage {
   webSearches: number
   micro: number
   /**
-   * Set only on the close of a call the model service answered with its own error (`{ type: 'error' }`, any status):
-   * nothing ran and nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
+   * Set only on the close of a call refused before any generation (the model service's own error, or a status that only
+   * comes before one, whoever sent it: egress/http.ts `mapUpstreamError`): nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
    */
   refused?: true
 }
@@ -290,7 +293,8 @@ export type InternalSubmit = SubmitTurn & { outputFormat?: OutputFormat; onEnd?:
 /**
  * The payload of a turn's `onEnd` task, fixed in the step that stores the turn final. `outcome` names how it ended:
  * `done`, `failed`, `stopped`, `interrupted` or `cancelled`; `failure` is the failure code (or, for a cancelled turn,
- * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null.
+ * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null. `apiStatus`: the API error
+ * status a failed turn's query ended on, as the runner recorded it (`sdk_end`); absent when it recorded none.
  */
 export interface TurnEndPayload {
   turnId: string
@@ -299,6 +303,7 @@ export interface TurnEndPayload {
   outcome: 'done' | 'failed' | 'stopped' | 'interrupted' | 'cancelled'
   failure: string | null
   structuredOutput: unknown
+  apiStatus?: number
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------
@@ -440,6 +445,8 @@ export interface BrandAgentRpc {
   onMemberRemoved(memberId: string): Promise<void>
   /** A Runner's container exited: the pool names that runner's turns once per generation, and the BrandAgent fences them. */
   containerExited(runner: string, gen: number, cameUp: boolean): Promise<void>
+  /** A Runner's keep-warm has its container up (`RunnerPoolPort.containerUp`). */
+  containerUp(runner: string, gen: number, protocol: number): Promise<void>
   poolHealth(): Promise<PoolHealth>
   runsHealth(): Promise<RunsHealth>
   /** `drain`, `drainState` and `warmup` delegate to the pool (`RunnerPoolPort`). */
@@ -530,6 +537,10 @@ export interface BrandAgentRpc {
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
+  keepQuote(turnId: string, quote: SpendQuote): Promise<void>
+  /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */
+  takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null>
   /**
    * The live lane: a run's live frames, its token checked on the `events` route and the frames sent
    * to the sockets that follow the run live, in one call. Never stored. `scope`: a batch of another turn than the token's.

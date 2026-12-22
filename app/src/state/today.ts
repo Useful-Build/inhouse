@@ -5,7 +5,7 @@
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
-import { bandOf } from '../../shared/today-cards'
+import { MODEL_UNAVAILABLE_TEXT, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -154,11 +154,23 @@ export const nextText = (at: Instant, now: number, d: Display): string => {
 }
 
 /**
+ * When the last full check ran, for every "Last full check" the page says. The check's own time comes first: a check
+ * that fails still writes the figures, so their time only stands in when the server names no last check, and never
+ * after a failed one, or with today's not run yet, on a server that does send check times (it sends the next).
+ */
+export function lastFullCheck(ctx: Ctx): Instant | null {
+  const { lastAt, nextAt } = ctx.data.todayCheck
+  const cause = checkStatus(ctx)?.cause
+  if (lastAt === null && nextAt !== null && (cause === 'failed' || cause === 'notRun')) return null
+  return lastAt ?? ctx.data.todaySummary?.asOf ?? null
+}
+
+/**
  * The freshness line. A status card turns it amber with its fix: "Run the check again" when this person may run it, else
  * "View routine"; a check that's off opens the routine; a store that isn't connected opens Tools. Otherwise "Checked
  * 6:01 AM. Next check tomorrow at 6:00 AM." from the morning check, or nothing when it has never run.
  */
-export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instant | null): CheckLine | null {
+export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
   const status = checkStatus(ctx)
   const routine = morningCheck(ctx)
   if (status) {
@@ -167,8 +179,10 @@ export function checkLine(ctx: Ctx, now: number, d: Display, summaryAsOf: Instan
       : status.cause === 'off' || !canRun ? (routine ? { kind: 'routine', label: 'View routine' } : null)
         : { kind: 'run', label: 'Run the check again' }
     // The figures under it are from the last full check: say when that was, once.
-    const last = summaryAsOf && (status.cause === 'failed' || status.cause === 'notRun') ? ` Last full check ${whenText(summaryAsOf, now, d)}.` : ''
-    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${last}`, fix }
+    const at = status.cause === 'failed' || status.cause === 'notRun' ? lastFullCheck(ctx) : null
+    const last = at ? ` Last full check ${whenText(at, now, d)}.` : ''
+    const why = status.problem.sub.startsWith(MODEL_UNAVAILABLE_TEXT) ? ` ${MODEL_UNAVAILABLE_TEXT}` : ''
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }

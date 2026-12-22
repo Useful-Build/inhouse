@@ -4,9 +4,21 @@
 // the sources draw the neutral tool tile (`KIND_ICON.tool`).
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
-import { GENERIC_LABEL, SCRIPT_LABEL, plainStepWords } from '../../../shared/step-words'
+import { chunk } from '@/lib/lazy-route'
+import { GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS } from '../../../shared/step-words'
+import { stepOf } from '../../../shared/step-label'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * The words Today's first load can do without (shared/step-later.ts), asked for as soon as the chat's code runs so they
+ * are usually there before a step is. Until then an old label reads as stored and a connected tool by its name, so each
+ * component that draws step words calls `useChunk(stepLater)`: it draws again when they arrive.
+ */
+export const stepLater = chunk(() => import('../../../shared/step-later'))
+stepLater.load().catch((e: unknown) => { console.warn('Inhouse: could not load the step words.', e) })
+
+export const plainStepWords = (label: string): string => stepLater.get()?.plainStepWords(label) ?? label
 
 /**
  * The logo a connected tool's steps wear, resolved as the Tools page and the composer resolve it: a built-in tool's own key;
@@ -32,9 +44,10 @@ export function toolKeyOf(data: AgentData, name: string): string | null {
  * or a tool this reader can't see. A live step carries the call (`tool`), a stored one keeps it as its `detail`
  * (server/do/brand-agent/runs-read.ts), so a finished row shows the logo its live line showed.
  */
-const HUB_CALL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
+const HUB_CALL = /^mcp__(apps|actions)__([a-z][a-z0-9]*)_(.*)$/
 export function toolOfCall(data: AgentData, call: string): string | null {
-  const id = HUB_CALL.exec(call)?.[1]
+  // A pack's read doesn't start with its connector's key, so the label's rule says it first.
+  const id = stepOf(call).app ?? HUB_CALL.exec(call)?.[2]
   return id === undefined ? null : [id, `mcp:${id}`].find(k => Object.hasOwn(data.tools.details, k)) ?? null
 }
 
@@ -87,28 +100,46 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
   return best?.key ?? null
 }
 
-/**
- * The server's words for a call to a tool connected by address (shared/step-words.ts `GENERIC_LABEL`, which
- * step-data.test.ts pins equal; not imported from shared/step-label.ts, since that module brings every pack's operations
- * into the chat's code).
- */
+/** The server's words for a call it has no name for (shared/step-words.ts), a connected tool's among them. */
 export const GENERIC_STEP = GENERIC_LABEL
 
 /**
- * A step's words: an old stored label reads as its new plain words; the generic "Using one of your tools" names the
- * connected tool its call went to ("Using Notion"); any other label stays.
+ * A step's words: an old stored label reads as its new plain words. The generic "Using one of your tools" is said again
+ * from the call the step kept: a tool of ours by its own words; a connected tool we reviewed by its work and the
+ * connection's name (`connectedStep`); any other connected tool by its name alone ("Using Kestrel Desk"). `tool`: the
+ * step's tool key (`toolOfCall`).
  */
-export function stepWords(data: AgentData, label: string, tool: string | null): string {
+export function stepWords(data: AgentData, label: string, tool: string | null, call?: string): string {
   const words = plainStepWords(label)
+  if (words !== GENERIC_STEP) return words
+  const known = call === undefined ? GENERIC_STEP : stepOf(call).label
+  if (known !== GENERIC_STEP) return known
   const name = tool === null ? undefined : data.tools.details[tool]?.name
-  return words === GENERIC_STEP && name !== undefined ? `Using ${name}` : words
+  if (name === undefined) return words
+  const hub = call === undefined ? null : HUB_CALL.exec(call)
+  const vendor = toolLogo(data, tool)
+  const said = hub === null || vendor === null ? null : stepLater.get()?.connectedStep(vendor, hub[1] === 'actions', hub[3]!, name)
+  return said ?? `Using ${name}`
 }
 
-/** The status line's words for a screen reader: the newest step's label naming its tool as the visible line does (`stepWords`). */
+/** The status line's words for a screen reader: the newest step's, said as the visible line says them (`stepWords`). */
 export function spokenStatus(data: AgentData, text: string, steps: readonly LiveStepInput[] | undefined): string {
   const last = steps?.at(-1)
   const words = plainStepWords(text)
-  return last !== undefined && plainStepWords(last.label) === words && last.tool !== undefined ? stepWords(data, last.label, toolOfCall(data, last.tool)) : words
+  return last !== undefined && plainStepWords(last.label) === words && last.tool !== undefined ? stepWords(data, last.label, toolOfCall(data, last.tool), last.tool) : words
+}
+
+const PICKING = STEP_LABELS.ToolSearch!
+
+/**
+ * A finished turn's live steps as its lists show them: finding a tool isn't work a person cares about, so it's left out,
+ * unless it failed (the trace says) or it is all there is.
+ */
+export function workSteps<S extends { label: string; failed?: boolean }>(steps: readonly S[], trace?: Trace | null): readonly S[] {
+  if (steps.some(s => s.failed === true && plainStepWords(s.label) === PICKING)) return steps
+  if (trace?.steps.some(s => isFailedStep(s) && plainStepWords(s.label) === PICKING)) return steps
+  const work = steps.filter(s => plainStepWords(s.label) !== PICKING)
+  return work.length === 0 ? steps : work
 }
 
 /** The connected tool a finished tool step used: the one its label names ("Shopify · orders"), else the one its kept call went to. */
@@ -118,34 +149,11 @@ export function stepTool(data: AgentData, s: Pick<TraceStep, 'kind' | 'label' | 
   return (named !== null ? toolKeyOf(data, named) : null) ?? toolOfCall(data, s.detail)
 }
 
-/**
- * How many different tools these steps used (Details' "Tools used"): each connected tool once, by its label or its kept
- * call (`stepTool`), and a tool a label names that this reader has no record of, once by that name.
- */
-export function toolsUsed(data: AgentData, steps: readonly TraceStep[]): number {
-  return new Set(steps.flatMap(s => {
-    const key = stepTool(data, s)
-    const named = s.kind === 'tool' ? splitStep(s.label).tool : null
-    return key !== null ? [key] : named !== null ? [`name:${named.toLowerCase()}`] : []
-  })).size
-}
-
 /** A tool step's label as the tool's name and what it read; any other label is only text. */
 export function splitStep(label: string): { tool: string | null; text: string } {
   const i = label.indexOf(' · ')
   return i < 0 ? { tool: null, text: label } : { tool: label.slice(0, i), text: label.slice(i + 3) }
 }
-
-/**
- * A step that changed something (saved, sent, wrote) rather than read it: its row says what it did. A label that starts
- * with a write verb is a write ("saved notes", "sent email to Sam", "created draft order #12"), unless it reads as a look
- * at what was sent or saved: a period ("sent campaigns, last 30 days") or a bare plural of messages or files ("sent
- * mail"). When unsure it says what it did rather than claim a read, so a change is never shown as "Checked".
- */
-const WROTE = /^(saved|sent|created|posted|updated|wrote|drafted|deleted|changed|added|scheduled|replied|approved)\b/i
-const READ_RANGE = /,\s*(last|past|previous)\b|,\s*this\s+(week|month|quarter|year)\b|\b(last|past)\s+\d+\s+\w+$/i
-const READ_OF = /^(sent|saved)\s+(mail|emails|messages|campaigns|files|items)$/i
-export const isWrite = (text: string) => WROTE.test(text) && !READ_RANGE.test(text) && !READ_OF.test(text)
 
 export interface Source { id: string; /** The tool's key when it is a connected one, else null. */ tool: string | null; /** Its logo (`toolLogo`), else null. */ logo: string | null; toolName: string; title: string; read?: string; ms?: number }
 
@@ -226,7 +234,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number; failed?: boolean }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -265,8 +273,8 @@ export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome'
 )
 
 /**
- * Maps live `step` events of a running turn into `TraceRow`s: the latest step is `running` and earlier ones are `done`;
- * `failed` marks the last row `error`, while `stopped`, `interrupted`, `cancelled`, or `done` clears running state.
+ * Maps live `step` events of a running turn into `TraceRow`s: the latest step is `running` and earlier ones are `done`, one
+ * whose call failed is `error` as a saved trace shows it; an outcome of `failed` marks the last row `error`, while `stopped`, `interrupted`, `cancelled`, or `done` clears running state.
  */
 export function mapLiveStepsToTraceRows(
   data: AgentData,
@@ -277,9 +285,9 @@ export function mapLiveStepsToTraceRows(
   const keys = opts.keys ?? Object.keys(data.tools.details)
   const flat: TraceRow[] = steps.map((s, i) => {
     const isLast = i === steps.length - 1
-    const status: TraceRowStatus = isLast
-      ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
-      : 'done'
+    const status: TraceRowStatus = s.failed === true ? 'error'
+      : !isLast ? 'done'
+      : outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
     // The tool the raw call went to first (the connector key the server sends, `app`, is read from the same call by the
     // same rule; never a tool whose name is the call's: a connection named "Task" isn't the agent's helper), so a live row
@@ -290,7 +298,7 @@ export function mapLiveStepsToTraceRows(
     const logo = toolLogo(data, tool)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
     // The tool's name gives way only to its logo: with the glyph, the words keep the name.
-    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool)
+    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.tool)
     return {
       id: s.id ?? s.stepId ?? `live-${i}`,
       label: s.label,
@@ -307,35 +315,24 @@ export function mapLiveStepsToTraceRows(
 }
 
 /**
- * Rows in a run with the same plain words, no tool's logo and nothing under them read as one row ("Using one of your
- * tools, 5 times"), their time added up: a helper's chat can call tools the reader has no record of many times over.
- * Only for what the list draws, so the steps' count stays the count of the steps.
- */
-export function foldRepeats(rows: readonly TraceRow[]): TraceRow[] {
-  const foldable = (r: TraceRow) => r.logo === null && r.children.length === 0 && r.status === 'done' && splitStep(r.label).tool === null
-  const out: TraceRow[] = []
-  for (let i = 0; i < rows.length;) {
-    const first = rows[i]!
-    let j = i + 1
-    if (foldable(first)) while (j < rows.length && foldable(rows[j]!) && rows[j]!.title === first.title) j++
-    const run = rows.slice(i, j)
-    const ms = run.reduce((sum, r) => sum + (r.endMs ?? 0) - (r.startMs ?? 0), 0)
-    out.push(run.length === 1 ? first : { ...first, title: `${first.title}, ${run.length} times`, endMs: (first.startMs ?? 0) + ms })
-    i = j
-  }
-  return out
-}
-
-/**
  * The finished steps row's rows and its count (U-02): the steps the view saw live while it has any (`live`), else the
  * trace's, the run's own root line left out. The count is the rows shown, so "2 steps" never opens to 4 rows. A turn that
  * showed no step live still gets its row from the trace, so its Details stay one click away.
  */
 export function stepsShown(data: AgentData, trace: Trace | null | undefined, live: readonly LiveStepInput[] | undefined): { n: number; tree: TraceRow[] } {
-  const tree = live?.length ? mapLiveStepsToTraceRows(data, live, { outcome: 'done' })
+  const all = live?.length ? mapLiveStepsToTraceRows(data, workSteps(live, trace), { outcome: 'done' })
     : trace ? mapTraceToTraceRows(data, trace).flatMap(r => (r.kind === 'root' ? r.children : [r])) : []
+  const tree = live?.length ? all : workRows(all)
   const count = (rows: readonly TraceRow[]): number => rows.reduce((n, r) => n + 1 + count(r.children), 0)
   return { n: count(tree), tree }
+}
+
+/** A trace's rows without finding a tool (`workSteps`): one that failed stays, and so does one that is all there is. */
+function workRows(rows: TraceRow[]): TraceRow[] {
+  const picking = (r: TraceRow) => r.title === PICKING && r.status !== 'error' && r.children.length === 0
+  const drop = (list: readonly TraceRow[]): TraceRow[] => list.filter(r => !picking(r)).map(r => ({ ...r, children: drop(r.children) }))
+  const work = drop(rows)
+  return work.length === 0 ? rows : work
 }
 
 /**
@@ -373,7 +370,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
+      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.kind === 'tool' ? s.detail : undefined),
       status,
       tool,
       logo,

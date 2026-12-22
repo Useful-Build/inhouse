@@ -13,7 +13,7 @@
 //   manifest doesn't name, or any on a server no review classed, takes Needs approval whatever it says of itself
 //   (snapshot.ts `nextTools`).
 import type { ToolClass, ToolStart } from '../index/contract'
-import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, manifestFor, spendOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ObjectOpContext } from './hooks'
 import type { ConnectionRecord, ConnectionToolRecord } from './record'
@@ -33,12 +33,29 @@ export function shownOf<R extends Pick<ConnectionRecord, 'tools'>>(r: R, hidden:
   return hidden.size === 0 ? r : { ...r, tools: r.tools.filter(t => !hidden.has(t.name)) }
 }
 
-/** The record now, less the tools its manifest hides under the policies on now (`shownOf`); null with no record. */
+/**
+ * The record with each tool that spends on Needs approval, whatever level it was given before the review named it
+ * (manifests/types.ts `spends`). A projection like `shownOf`, so no stored level has to be rewritten.
+ */
+export const spendsAsk = <R extends Pick<ConnectionRecord, 'tools'>>(r: R, manifest: McpManifest | null): R =>
+  manifest?.spends === undefined ? r : { ...r, tools: r.tools.map(t => ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null ? { ...t, mode: 'ask' as const } : t)) }
+
+/**
+ * The record as every send, recheck and drift check judges it (call.ts, write-call.ts): the levels the lists show
+ * (`spendsAsk`), never the stored ones, so a tool shown as asking is also sent as one. Synchronous, for a last check with
+ * no await before its send.
+ */
+export const judgedAs = (r: ConnectionRecord | null, manifests: readonly McpManifest[]): ConnectionRecord | null =>
+  r === null ? null : spendsAsk(r, manifestOf(r, manifests))
+
+/** The record now, less the tools its manifest hides under the policies on now (`shownOf`), each tool that spends asking (`spendsAsk`); null with no record. */
 export async function shownNow(ctx: Pick<ObjectOpContext, 'read' | 'policies'>): Promise<ConnectionRecord | null> {
   const manifests = await loadManifests()
   const policies = (await ctx.policies?.()) ?? []
   const r = ctx.read()
-  return r ? shownOf(r, hiddenTools(manifestOf(r, manifests), policies)) : null
+  if (!r) return null
+  const manifest = manifestOf(r, manifests)
+  return spendsAsk(shownOf(r, hiddenTools(manifest, policies)), manifest)
 }
 
 /**
@@ -52,6 +69,8 @@ export const classedBy = (manifest: McpManifest | null): McpManifest | null =>
 
 /** A tool's class (the module header). */
 export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): ToolClass {
+  // A tool that spends is a write whatever its hint says, on a server no review classed too.
+  if (spendOf(manifest, t.name) !== null) return 'write'
   const classed = classedBy(manifest)
   if (classed === null) return t.readOnlyHint === true ? 'read' : 'write'
   return Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write'

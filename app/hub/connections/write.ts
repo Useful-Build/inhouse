@@ -25,7 +25,9 @@ import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
 import { callable } from './snapshot'
-import { shownNow } from './defaults'
+import { manifestOf, shownNow } from './defaults'
+import { loadManifests, spendOf } from '../connectors/mcp/manifests/index'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
@@ -105,11 +107,14 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */
-export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
+export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null = null): WriteToolInfo[] {
   if (!r.listed || r.paused || r.state !== 'live') return []
   const out: WriteToolInfo[] = []
   for (const t of r.tools) {
     if (!callable(t, 'write')) continue
+    const spend = spendOf(manifest, t.name)
+    // The quote's read by the name the agent calls, which is what the product knows a read by.
+    const quotedBy = spend?.quotedBy === undefined ? undefined : r.tools.find(x => x.name === spend.quotedBy)?.hubName
     out.push({
       accountId: r.accountId,
       name: t.name,
@@ -121,6 +126,7 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
       policyRev: r.policyRev,
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
+      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}) } } : {}),
     })
   }
   return out
@@ -130,7 +136,7 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
 export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<WriteToolInfo[]>> {
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
-  return ok(writeToolsOf(r))
+  return ok(writeToolsOf(r, manifestOf(r, await loadManifests())))
 }
 
 /**

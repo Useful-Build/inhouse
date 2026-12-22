@@ -4,9 +4,10 @@
 // the coverage rule loses "incomplete on any failed read" or a tool's gap names; the placeholder comes back; the routine
 // preamble (no person, no questions) goes missing; a lead kind the schema takes isn't defined (or one it doesn't take
 // is), the leads lose "only from what you read" or the strongest-first order, or `found` loses its order; a tool's text
-// can reach another tool's call, a write tool, or a card.
+// can reach another tool's call, a write tool, or a card; a kind that leads with a count isn't told what to count, or one that
+// leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
-import { MORNING_CHECK_PROMPT_V6, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V7, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
@@ -14,7 +15,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V6
+const PROMPT = MORNING_CHECK_PROMPT_V7
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
@@ -24,7 +25,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(6)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(7)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -134,7 +135,7 @@ describe('the morning check prompt v3', () => {
       ['sku-return-spike', ['at least 5 items returned in Loop in the last 14 days AND at least twice its returned items in the 14 days before']],
       ['mer-drop', ['revenue over ad spend for the last 7 days', 'at least 20% below the 7 days before']],
       ['defect-batch-cluster', ["in the store's own catalog", 'red when 10 or more tickets']],
-      ['fulfillment-wismo-risk', ['At least 3 warehouse-lag shipments', 'paid, not cancelled order in the store', 'at least 3 Gorgias tickets created since the oldest']],
+      ['fulfillment-wismo-risk', ['At least 3 paid, not cancelled orders in the store have a warehouse-lag shipment', 'at least 3 Gorgias tickets created since the oldest']],
       ['klaviyo-flow-break', ['not cancelled order placed in the last 24 hours', 'triggered by Placed Order or Started Checkout', 'sent anything in those 24 hours']],
     ]
     expect(want.map(([k]) => k)).toEqual(KIND_KEYS.filter(k => !(PROBLEM_KEYS as readonly string[]).includes(k)))
@@ -214,5 +215,34 @@ describe('the morning check prompt v6', () => {
     expect(PROMPT).toContain('page on to 30 days for slow-stock only if a product with stock had no sale in those 14 days')
     expect(PROMPT).toContain('when lines are still cut short, or many orders are, read orders_search by `sku` for each variant whose stock could make it an item')
     expect(PROMPT).toContain('Orders older than the oldest one you read there still need their own reads: paid but unfulfilled; paid and partial or on_hold, only for fulfillment-wismo-risk when ShipBob and Gorgias are both connected; and pending, authorized and partially_paid.')
+  })
+})
+
+describe('the morning check prompt v7', () => {
+  const paragraph = (start: string) => PROMPT.split('\n').find(l => l.startsWith(start))!
+  it('says what `number` counts for every kind that leads with a count or a percent, and what `cost` adds up for every other', () => {
+    const counted = paragraph('`number` is the figure the card shows largest')
+    const priced = paragraph('For the other kinds the card shows `cost` largest')
+    const named = (text: string, key: string) => new RegExp(`(?<![a-z-])${key}(?![a-z-])`).test(text)
+    for (const k of KIND_KEYS) {
+      const money = PROBLEM_KINDS[k].headline.of === 'money'
+      expect([named(counted, k), named(priced, k)], k).toEqual([!money, money])
+    }
+  })
+  it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {
+    expect(PROMPT).toContain("klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours;")
+    expect(PROMPT).toContain('flow-stopped, the whole days since the flow last sent (the longest when several stopped), or null when that is under a day;')
+  })
+  it('counts what each rule counts: distinct customers and orders, the biggest cluster, the spiking product, a whole percent', () => {
+    for (const words of [
+      "Count only what the kind's own rule above counts, and every case of it", 'support-backlog, the distinct customers behind those tickets',
+      'defect-ticket-cluster and defect-batch-cluster, the tickets in the biggest cluster', 'warehouse-lag and fulfillment-wismo-risk, the distinct orders those shipments are for',
+      'of the spiking product with the most', 'mer-drop, the change as a whole percent, like -24.',
+    ]) expect(PROMPT).toContain(words)
+  })
+  it('the wire always asks each item for `number`, which may be null', () => {
+    const wire = morningCheckWireSchema() as { properties: { items: { items: { required: string[]; properties: { number: unknown } } } } }
+    expect(wire.properties.items.items.required).toContain('number')
+    expect(wire.properties.items.items.properties.number).toMatchObject({ anyOf: [{ type: 'number' }, { type: 'null' }] })
   })
 })

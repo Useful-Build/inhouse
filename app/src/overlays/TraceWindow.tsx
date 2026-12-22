@@ -2,14 +2,16 @@
 // and in Technical view a slim duration bar per row (D2) plus a Code Block detail drawer. Plain view shows prose only
 // and never mounts a CodeBlock, s.detail, s.io, model ids, or token counts.
 import { useEffect, useRef, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
-import { isFailedStep, mapTraceToTraceRows, toolsUsed, type TraceRow } from '../screens/chat/step-data'
-import { plainStepWords } from '../../shared/step-words'
+import { isFailedStep, mapTraceToTraceRows, plainStepWords, splitStep, stepLater, type TraceRow } from '../screens/chat/step-data'
+import { toolsUsed } from '../screens/chat/lists-data'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
-import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
-import { display } from '../state/display'
+import { daysBefore, fmtDuration, fmtNearDay, fmtTime, fmtTraceCost, traceTicks, type Display } from '../lib/format'
+import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
+import { modelName } from '../../shared/model-name'
 import { Button, Icon, IconButton, LogoTile, Segmented, Window } from '../ui'
 import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle } from '../ui/agent/code'
 import {
@@ -85,6 +87,22 @@ function TraceBody({ id }: { id: string }) {
   return <TraceSteps trace={trace} />
 }
 
+/**
+ * A tool step's name as the chat's steps say it (its work and tool); a label that names its tool itself, and any other row,
+ * keeps its own. A model call labelled with the model's id reads as the model's name in Plain view, else "Thinking".
+ */
+const stepName = (row: TraceRow, tech: boolean): string => {
+  if (row.kind === 'model' && !tech) return modelName(row.label) ?? row.title
+  return row.kind === 'tool' && splitStep(row.label).tool === null ? row.title : plainStepWords(row.label)
+}
+
+/** Under the heading: a routine run's name and when it ran, else what was asked. */
+const subtitle = (trace: TraceData, d: Display): string => {
+  if (trace.ranAtMs === undefined) return trace.title
+  const today = daysBefore(trace.ranAtMs, nowOf(), d) === 0
+  return `${trace.title}, ${today ? '' : `${fmtNearDay(trace.ranAtMs, nowOf(), d)} at `}${fmtTime(trace.ranAtMs, d)}`
+}
+
 function RowTile({ row, vis }: { row: TraceRow; vis: boolean }) {
   const kind = row.kind ?? 'tool'
   const ifg = !vis ? 'text-muted-foreground' : row.status === 'error' ? 'text-destructive' : kind === 'agent' ? 'text-brand' : kind === 'approval' ? 'text-warning-text' : 'text-foreground-2'
@@ -137,6 +155,7 @@ function TechDetail({ row, dur }: { row: TraceRow; dur: string }) {
 
 function TraceSteps({ trace }: { trace: TraceData }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const close = useUi(s => s.closeOverlays)
   const phone = useUi(s => s.phone)
   const [tech, setTech] = useState(false)
@@ -174,7 +193,41 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const tree = mapTraceToTraceRows(ctx.data, trace, { t })
 
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
-  const errCnt = () => steps.filter(s => isFailedStep(s) && (t == null || s.startMs <= t)).length
+  const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
+  const errCnt = () => failedIds.length
+  // The count leads to what it counts: each press opens the next failed step, moves focus to its row and brings it into view.
+  const listRef = useRef<HTMLDivElement>(null)
+  const openFailed = () => {
+    const next = failedIds[(failedIds.indexOf(sel ?? '') + 1) % failedIds.length]!
+    setSel(next)
+    setReveal({ id: next })
+  }
+  // A new object each press, so the only failed step is shown again too. Runs once the step's detail is in the page, and
+  // lets go when another row opens or this one closes, so the list never pulls away from what was just clicked.
+  const [reveal, setReveal] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    if (!reveal || sel !== reveal.id) return
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-step="${reveal.id}"]`)
+    if (!row) return
+    row.focus({ preventScroll: true })
+    const detail = document.getElementById(row.getAttribute('aria-controls') ?? '')
+    // The row goes last, so a tall detail never hides it.
+    const show = () => {
+      detail?.scrollIntoView({ block: 'nearest' })
+      row.scrollIntoView({ block: 'nearest' })
+    }
+    show()
+    // The detail grows open over several frames, so the list follows it while it gets taller, and not for a change of width.
+    if (!detail || typeof ResizeObserver === 'undefined') return
+    let tallest = 0
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry!.contentRect.height <= tallest) return
+      tallest = entry!.contentRect.height
+      show()
+    })
+    watch.observe(detail)
+    return () => watch.disconnect()
+  }, [reveal, sel])
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]
@@ -194,6 +247,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
         <TraceCollapsible open={open} onOpenChange={o => setSel(o ? row.id : null)}>
           <TraceCollapsibleTrigger
             data-testid="trace-row"
+            data-step={row.id}
             style={{ paddingLeft: 16 + row.depth * 16 }}
             className={cn('w-full justify-between gap-2 rounded-none border-b border-divider py-2.5 pr-4 hover:bg-accent', open && 'bg-accent', !vis && 'text-muted-foreground')}>
             <TraceLine status={row.status === 'done' ? undefined : row.status} className="w-full min-w-0 items-start gap-3">
@@ -201,7 +255,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
               <span className="min-w-0 flex-1">
                 <span className="sr-only">{row.status === 'error' ? KIND_LABEL.fail : KIND_LABEL[kind]}: </span>
                 <TraceTitle data-step-name className={cn('block overflow-visible text-base text-clip whitespace-normal wrap-anywhere', kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {plainStepWords(row.label)}
+                  {stepName(row, tech)}
                 </TraceTitle>
                 <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
                   {row.status === 'running' && (
@@ -248,6 +302,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
           <div className={cn('grid min-h-11.5 w-full items-stretch border-b border-divider', COL, open ? 'bg-accent' : 'hover:bg-accent', !vis && 'text-muted-foreground')}>
             <TraceCollapsibleTrigger
               data-testid="trace-row"
+              data-step={row.id}
               style={{ paddingLeft: 22 + row.depth * 26 }}
               className="h-full w-full justify-between rounded-none py-2 pr-3 hover:text-foreground">
               <TraceLine status={row.status === 'done' ? undefined : row.status} className="min-w-0 flex-1 gap-2.5 text-base">
@@ -256,7 +311,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
                   <TraceIcon className="animate-spin text-muted-foreground motion-reduce:animate-none"><Icon name="progress_activity" size={15} /></TraceIcon>
                 )}
                 <TraceTitle data-step-name className={cn(kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
-                  {plainStepWords(row.label)}
+                  {stepName(row, true)}
                 </TraceTitle>
                 {/* Beside the name, not after the bar: a long last step's bar ends at the window's edge. */}
                 {row.slowest && t == null && <Badge variant="warning" size="lg" className="flex-none">Slowest</Badge>}
@@ -293,7 +348,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
       <div className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 py-3.5 pr-3.5', phone ? 'pl-4' : 'pl-6')}>
         <div className="min-w-0 flex-1">
           <div className="text-lg font-semibold">What your Inhouse agent did</div>
-          <div className={cn('text-sm text-muted-foreground', phone ? 'wrap-anywhere' : 'ellipsis')}>{trace.title}</div>
+          <div className={cn('text-sm text-muted-foreground', phone ? 'wrap-anywhere' : 'ellipsis')}>{subtitle(trace, d0)}</div>
         </div>
         <div className={cn('flex-none', phone && 'order-last w-full')}>
           <Segmented label="View" value={tech ? 'tech' : 'plain'} options={[['plain', 'Plain'], ['tech', 'Technical']]} onChange={v => setTech(v === 'tech')} />
@@ -305,11 +360,17 @@ function TraceSteps({ trace }: { trace: TraceData }) {
         {stats.map(([a, b], i) => (
           <div key={a} className={cn('border-l py-3', phone ? 'px-4' : 'px-5', i === 0 ? 'border-transparent' : 'border-divider')}>
             <div className="text-sm text-muted-foreground">{a}</div>
-            <div className="mt-0.5 text-2xl tracking-stat tabular-nums">{b}</div>
+            {(a === 'Problems' || a === 'Errors') && failedIds.length > 0 ? (
+              <button type="button" aria-label={`${a}: ${b}. Show ${failedIds.length === 1 ? 'the step' : 'the next one'}`} onClick={openFailed}
+                className="mt-0.5 rounded-xs text-2xl tracking-stat tabular-nums underline decoration-border-strong underline-offset-4 hover:decoration-foreground">{b}</button>
+            ) : (
+              <div className="mt-0.5 text-2xl tracking-stat tabular-nums">{b}</div>
+            )}
           </div>
         ))}
       </div>
 
+      <div ref={listRef} className="flex min-h-0 flex-1 flex-col">
       {phone || !tech ? (
         // Plain view (desktop and phone) and phone Technical view: nested rows as a screen-reader list without bar rails.
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -342,6 +403,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
           </div>
         </div>
       )}
+      </div>
 
       <div className={cn('flex flex-wrap items-center gap-2.5 border-t border-divider py-3', phone ? 'px-4' : 'px-5')}>
         <IconButton icon={playing ? 'pause' : 'play_arrow'} label={playing ? 'Pause replay' : 'Replay'} size={24} box="icon-lg" filled onClick={() => onPlay(false)}

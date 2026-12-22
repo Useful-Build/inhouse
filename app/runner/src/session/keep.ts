@@ -15,8 +15,21 @@ import type { KeptLists } from '../server/kept-tools.ts'
  * in all. What a person can spend in one turn is held by the Worker's ledger, per turn, as before.
  */
 export const KEEP_BUDGET_TURNS = 5
-/** The most kept processes a container holds; past it the oldest is ended first. */
-export const KEEP_MAX = 8
+/**
+ * The most waiting processes a container holds, spares counted (src/server/kept.ts says whose goes first past it). At
+ * about 260 MB each, 16 are 4.2 GB of a 12 GiB container.
+ */
+export const KEEP_MAX = 16
+/**
+ * The free memory waiting processes must leave to the turns. A full container's 25 turns use about 6.5 GB before their
+ * own commands, which have no cap of their own (a deck's preview alone may take 1 GiB), so `KEEP_MAX` can't promise room
+ * by itself: under this much, waiting processes are ended and none is started ahead.
+ */
+export const KEEP_FREE_BYTES = 3 * 1024 ** 3
+/** How often that is measured while any process waits. */
+export const KEEP_MEMORY_CHECK_MS = 5_000
+/** What ending one waiting process frees, about: how many go at once when memory runs short. */
+export const KEEP_SESSION_BYTES = 260_000_000
 /** How long a kept process waits for its chat's next message before it is ended. */
 export const KEEP_IDLE_MS = 15 * 60_000
 /** The most turns one process runs, and the longest it lives from its spawn: past either, the next start is fresh. */

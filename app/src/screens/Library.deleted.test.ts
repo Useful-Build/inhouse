@@ -31,6 +31,9 @@ vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, a
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { Library } = await import('./Library')
+const { fmtWhen } = await import('../lib/format')
+const { display, nowOf } = await import('../state/display')
+await (await import('../agent/mock-data')).libraryReady
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -133,5 +136,26 @@ describe('Select in a place of live files', () => {
     await click(inBar('Select all'))
     expect(bar()?.textContent).toContain('101 selected, 100 at most')
     expect(inBar('Delete')!.disabled).toBe(true)
+  })
+})
+
+describe('the dates in Recently deleted', () => {
+  test('a file is listed and dated by when it was deleted, not when it was made', async () => {
+    const base = agent.listFiles()[0]!
+    const day = 24 * 60 * 60 * 1000
+    const at = (ms: number) => ({ ms, iso: new Date(ms).toISOString() })
+    // Made first, deleted last.
+    vi.spyOn(agent, 'listDeletedFiles').mockReturnValue([
+      { ...base, id: 'f_new', name: 'made-later.csv', at: at(base.at.ms - day), deletedAt: at(base.at.ms - 3 * day) },
+      { ...base, id: 'f_old', name: 'made-first.csv', at: at(base.at.ms - 40 * day), deletedAt: at(base.at.ms) },
+    ])
+    await mount()
+    await click(button(/Recently deleted/))
+    const rows = [...document.querySelectorAll('[data-file]')]
+    expect(rows.map(r => r.getAttribute('data-file-id'))).toEqual(['f_old', 'f_new'])
+    const made = fmtWhen(at(base.at.ms - 40 * day), nowOf(), display())
+    expect(rows[0]!.textContent).toContain(fmtWhen(at(base.at.ms), nowOf(), display()))
+    expect(rows[0]!.textContent).not.toContain(made)
+    expect(document.body.textContent).toContain('Deleted')
   })
 })

@@ -21,12 +21,12 @@ import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
 import { TRIPLEWHALE_MANIFEST } from './triplewhale'
 import { toolLinkKeys } from '../../../../shared/protocol/tool-links.ts'
+import type { ToolSpend } from '../../../../shared/spend.ts'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
 /**
- * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order,
- * then Higgsfield, which is connected by its address and reviewed for where its files are.
+ * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order.
  */
 export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,
@@ -73,6 +73,10 @@ export function hiddenTools(m: McpManifest | null, policies: readonly string[]):
   const shown = new Set(policies.flatMap(p => (m.policies !== undefined && Object.hasOwn(m.policies, p) ? m.policies[p]!.shows : [])))
   return new Set(m.hidden.filter(n => !shown.has(n)))
 }
+
+/** The review's word on a tool that spends the account's balance, or null. */
+export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =>
+  m !== null && m.spends !== undefined && Object.hasOwn(m.spends, tool) ? m.spends[tool]! : null
 
 /** The scopes a sign-in asks (the manifest's, plus each enabled policy's, sorted, once each), or null: the server's word. */
 export function scopesOf(m: McpManifest | null, policies: readonly string[]): string[] | null {

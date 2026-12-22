@@ -2,6 +2,7 @@
 // (Today's cards), so its chat holds no report of its own: this writes one in fixed words from what the run stored. One
 // function for the server (written on the run when it ends, and read back for an older run) and the demo, so both read
 // the same. Markdown, as the chat draws an agent's words; a card's own words print as plain text, never as markdown.
+import { MODEL_UNAVAILABLE_TEXT } from './today-cards.ts'
 
 /** A Today card's words: what the run found, the detail under it and the next step. */
 export interface CheckReportCard { title: string; sub: string; next: string }
@@ -11,8 +12,8 @@ export interface CheckReportLead { question: string; fact: string }
 export type CheckReportFacts =
   /** A run that hasn't ended yet. */
   | { state: 'running' }
-  /** A run that saved nothing: no store to read, a turn that didn't finish (`reading`: what it was on, in words), or a result that couldn't be used. */
-  | { state: 'stopped'; why: 'not_connected' | 'didnt_finish' | 'invalid'; reading?: string | null }
+  /** A run that saved nothing: no store to read, a turn that didn't finish (`reading`: what it was on, in words), one the model service ended, or a result that couldn't be used. */
+  | { state: 'stopped'; why: 'not_connected' | 'didnt_finish' | 'invalid' | 'model_unavailable'; reading?: string | null }
   | {
     state: 'result'
     /** The cards the run stored. Null for a run from before its cards were kept with it: `found` says how many, when known. */
@@ -68,8 +69,10 @@ export function checkReport(f: CheckReportFacts): string {
   if (f.state === 'stopped') {
     if (f.why === 'not_connected') return "Shopify isn't connected, so there was nothing to check."
     if (f.why === 'invalid') return "This check finished, but its result couldn't be used, so nothing from it was saved.\n\nCards from earlier checks stay on Today."
+    const modelDown = f.why === 'model_unavailable'
     return [
-      'This check stopped before it finished, so nothing from it was saved.',
+      `${modelDown ? `${MODEL_UNAVAILABLE_TEXT} ` : ''}This check stopped before it finished, so nothing from it was saved.`,
+      ...(modelDown ? ['Run the check again.'] : []),
       ...(f.reading ? [`It stopped while reading ${f.reading}.`] : []),
       'Cards from earlier checks stay on Today.',
     ].join('\n\n')

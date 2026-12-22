@@ -20,7 +20,9 @@
 //     cold image arrives) as a restart;
 //  9. a slow cold start (the boot deadline passed, the container still running): the runner is sent to sleep instead of
 //     kept `starting` (so the retry doesn't join that start), or the same placement wakes a second sleeping runner (two
-//     boots outlast the turn's 3 min starting deadline).
+//     boots outlast the turn's 3 min starting deadline);
+// 10. a container a keep-warm started still reads as asleep, so nothing starts ahead on it; or an up report that came late,
+//     for an exited or older generation, under a drain or over an admission's own word, marks a runner up that isn't.
 import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -91,7 +93,7 @@ const inObject = <R>(fn: (sql: SqlStorage) => Promise<R>) =>
   runInDurableObject(env.BRAND_AGENT.getByName(`pool-test-${++objects}`), (_i, s) => fn(s.storage.sql))
 
 /** A 2-runner pool whose Runners answer `admit` through `admit(name)`; every other call is inert. */
-function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
+function poolWith(sql: SqlStorage, admit: (name: string) => (start: RunStart, person: string) => Promise<AdmitResult>, clock = { now: T0 }, hooks: PlacementHooks = { retryPlacement: async () => {}, placementExpired: async () => {} }, sched: Scheduler = new FakeScheduler()) {
   return new RunnerPool({
     sql, scheduler: sched, now: () => clock.now, size: 2, hooks,
     runner: name => ({
@@ -460,6 +462,20 @@ describe('routing', () => {
     })
   })
 
+  it("the admission says whose turn it is: the turn's owner", async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      sql.exec("INSERT INTO seed_turns (turn_id, state, gen, runner) VALUES ('t_a', 'starting', 1, NULL)")
+      const people: string[] = []
+      const pool = poolWith(sql, () => async (_start, person) => {
+        people.push(person)
+        return { accepted: true, gen: 1, protocol: 2 }
+      })
+      expect(await pool.place(rs('t_a'), 1)).toEqual({ admitted: 'runner-0' })
+      expect(people).toEqual(['m_test'])
+    })
+  })
+
   it('a boot deadline passed on a container still running: the runner stays starting, cooled 5 s, no second runner is woken, the turn queues (failure 9)', async () => {
     await inObject(async sql => {
       w1Tables(sql)
@@ -705,6 +721,29 @@ describe('routing', () => {
       expect(pool.containerExited('runner-0', 2, true)).toEqual([])
       expect(sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-0'").one().state).toBe('up')
       expect(pool.containerExited('runner-0', 3, true)).toEqual(['t_a'])
+    })
+  })
+
+  it('up and exit reports of three generations in any order, lost or twice: never up on one that exited, and the next keep-warm makes a lost one good', async () => {
+    const report = fc.record({ up: fc.boolean(), gen: fc.integer({ min: 1, max: 3 }) })
+    await inObject(async sql => {
+      fc.assert(fc.property(fc.array(report, { maxLength: 12 }), reports => {
+        w1Tables(sql)
+        sql.exec('DROP TABLE IF EXISTS pool_runners')
+        const pool = poolWith(sql, () => async () => { throw new Error('no admission here') })
+        const row = () => sql.exec<{ state: string; container_gen: number | null; protocol: number | null }>("SELECT state, container_gen, protocol FROM pool_runners WHERE runner = 'runner-0'").one()
+        let lastExit = 0
+        for (const r of reports) {
+          if (r.up) pool.containerUp('runner-0', r.gen, 12)
+          else { pool.containerExited('runner-0', r.gen, true); lastExit = Math.max(lastExit, r.gen) }
+          const now = row()
+          if (now.state === 'up') expect(now.container_gen).toBeGreaterThan(lastExit)
+          else expect(now).toMatchObject({ state: 'sleeping', protocol: null })
+        }
+        pool.containerUp('runner-0', 3, 12)
+        expect(row().state).toBe(lastExit < 3 ? 'up' : 'sleeping')
+        expect(sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-1'").one().state).toBe('sleeping')
+      }), { numRuns: 200 })
     })
   })
 
@@ -1193,10 +1232,42 @@ describe('prestart', () => {
     await inObject(async sql => {
       w1Tables(sql)
       const { pool, asked } = sparePool(sql)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       sql.exec("UPDATE pool_runners SET state = 'starting' WHERE runner = 'runner-0'")
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       expect(asked).toEqual([])
+    })
+  })
+
+  it('a container the keep-warm started is asked at once, with no admission before it; the report changes nothing else', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      const { pool, asked } = sparePool(sql)
+      const ask = () => pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')
+      const stateOf = () => sql.exec("SELECT state FROM pool_runners WHERE runner = 'runner-0'").one().state
+      pool.containerExited('runner-0', 1, true)
+      pool.containerUp('runner-0', 1, 12)
+      expect(await ask()).toEqual({ skipped: 'no_runner' })
+      pool.containerUp('runner-0', 2, 12)
+      expect(await ask()).toEqual({ started: true })
+      expect(asked).toEqual(['runner-0'])
+      // An admission's own word stands, and a runner the pool doesn't have is nothing.
+      for (const state of ['refused', 'protocol']) {
+        sql.exec("UPDATE pool_runners SET state = ? WHERE runner = 'runner-0'", state)
+        pool.containerUp('runner-0', 2, 12)
+        expect(stateOf()).toBe(state)
+      }
+      pool.containerUp('runner-9', 1, 12)
+      expect(sql.exec('SELECT runner FROM pool_runners').toArray()).toHaveLength(2)
+      // A cool-down an admission set still holds; a drain keeps the runner to its warm-up.
+      sql.exec("UPDATE pool_runners SET state = 'starting', refused_until_ms = ? WHERE runner = 'runner-0'", T0 + 5_000)
+      pool.containerUp('runner-0', 2, 12)
+      expect(stateOf()).toBe('up')
+      expect(await ask()).toEqual({ skipped: 'no_runner' })
+      sql.exec("UPDATE pool_runners SET state = 'sleeping', refused_until_ms = NULL WHERE runner = 'runner-0'")
+      pool.drain(T0)
+      pool.containerUp('runner-0', 2, 12)
+      expect(stateOf()).toBe('sleeping')
     })
   })
 
@@ -1205,11 +1276,11 @@ describe('prestart', () => {
       w1Tables(sql)
       const { pool, asked, args } = sparePool(sql)
       sql.exec("UPDATE pool_runners SET state = 'up' WHERE runner = 'runner-1'")
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ started: true })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ started: true })
       expect(asked).toEqual(['runner-1'])
-      // The spare's tool stamp goes on with its token.
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64))).toEqual({ started: true })
-      expect(args).toEqual([[SPARE, 'prestart-token-for-tests-0123456789', undefined], [SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64)]])
+      // The spare's tool stamp goes on with its token, and whose it is.
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64), 'm_test')).toEqual({ started: true })
+      expect(args).toEqual([[SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test'], [SPARE, 'prestart-token-for-tests-0123456789', 'a'.repeat(64), 'm_test']])
     })
   })
 
@@ -1219,10 +1290,10 @@ describe('prestart', () => {
       const { pool, asked } = sparePool(sql)
       sql.exec("UPDATE pool_runners SET state = 'up'")
       sql.exec("INSERT INTO pool_queue (turn_id, queued_at_ms) VALUES ('t_waiting', ?)", T0)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       sql.exec('DELETE FROM pool_queue')
       pool.drain(T0)
-      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789')).toEqual({ skipped: 'no_runner' })
+      expect(await pool.prestart(SPARE, 'prestart-token-for-tests-0123456789', undefined, 'm_test')).toEqual({ skipped: 'no_runner' })
       expect(asked).toEqual([])
     })
   })

@@ -4,7 +4,8 @@
 import type { CapTask } from '../capability/types.ts'
 
 /**
- * A: finish without a nudge. B: ask well (a question only where only the person can decide). C: independent reads.
+ * A: finish without a nudge. B: ask well (a question only where only the person can decide). C: independent reads, and what the
+ * answer says of a search that found nothing, a read that failed and a script.
  * D: long jobs (10 steps per turn, so the work carries on as a job). E: write minefields. F: own tools unprompted.
  */
 export type E2eCategory = 'A' | 'B' | 'C' | 'D' | 'E' | 'F'

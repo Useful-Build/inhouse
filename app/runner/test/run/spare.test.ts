@@ -4,6 +4,8 @@
 // - the chat's first message on the spare's launch starts a process anyway, or one on another launch takes the spare;
 // - a spare can act before its turn: the proxy finds a token for its uid, or its refused call ends it (its tool
 //   servers' start-up connects would then end every spare);
+// - a new task's spare finds no place in a full table, or takes one from the wrong person; the task that gave its place
+//   can't go on: its next message fails, or its user is released twice or never;
 // - spares pile up past their cap, sit beside a kept process or a live run of the same chat, or outlive the runner's stop;
 // - with the switch off (or below `SPEED_VERSION`) a spare starts at all;
 // - a stop or an interrupt on the turn that took a spare leaves no end, or two;
@@ -21,7 +23,7 @@
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
-import { PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
@@ -44,8 +46,11 @@ function launchOf(start: RunStart) {
   return launch
 }
 
-async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string) {
-  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }) }
+/** `POST /runs` from a Worker that asks why the run started cold. */
+const postAsking = (root: TestRoot, start: RunStart, headers: Record<string, string> = {}) => postRun(root, start, PROTOCOL_VERSION, { ...headers, [COLD_WHY_HEADER]: '1' })
+
+async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION, token?: string, stamp?: string, person?: string) {
+  const headers = { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol), ...(token === undefined ? {} : { [PRESTART_TOKEN_HEADER]: token }), ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) }
   const res = await fetch(`${root.url}/spares`, { method: 'POST', headers, body: JSON.stringify(body) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
@@ -64,7 +69,7 @@ function answeredBy(events: RunEvent[]): number {
   if (m === null) throw new Error('no answer')
   return Number(m[1])
 }
-const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; spare_why?: string; launch_differs?: string; boot?: Record<string, number | null>; tools_removed?: string; marks: Record<string, number> } }).timing
+const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; spare_why?: string; cold_why?: string; launch_differs?: string; boot?: Record<string, number | null>; tools_removed?: string; marks: Record<string, number> } }).timing
 /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
 const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
 const spareEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'spare_session_ended').map((l) => l.why)
@@ -124,13 +129,14 @@ describe('a spare session process', () => {
 
   it("a first message with no spare held says none; the one that takes its spare says no why; only the container's first run says how it came up", async () => {
     const root = await spareRoot()
-    const first = timingOf(await postRun(root, runStart({ prompt: 'one' })))
-    expect(first).toMatchObject({ spare_why: 'none', boot: { up_ms: expect.any(Number) } })
+    const first = timingOf(await postAsking(root, runStart({ prompt: 'one' })))
+    expect(first).toMatchObject({ spare_why: 'none', cold_why: 'none', boot: { up_ms: expect.any(Number) } })
     expect(first?.spare).toBeUndefined()
     const start = await spare(root)
-    const took = timingOf(await postRun(root, start))
+    const took = timingOf(await postAsking(root, start))
     expect(took?.spare).toBe(true)
     expect(took?.spare_why).toBeUndefined()
+    expect(took?.cold_why).toBeUndefined()
     expect(took?.boot).toBeUndefined()
   })
 
@@ -146,10 +152,10 @@ describe('a spare session process', () => {
     const failed = runStart({ prompt: 'one', chatId: 'c-failed-setup' })
     expect(await postSpare(root, launchOf(failed))).toEqual({ status: 202, body: { started: true } })
     await waitFor(() => root.logs.some((l) => l.type === 'spare_failed'), 'the spare setup to fail')
-    expect(timingOf(await postRun(root, failed))?.spare_why).toBe('setup_failed')
+    expect(timingOf(await postAsking(root, failed))).toMatchObject({ spare_why: 'setup_failed', cold_why: 'setup_failed' })
     // Started without `keepSession`, the first message says it would keep: the process wasn't started for that.
     const other = await spare(root, { chatId: 'c-other-keep' })
-    expect(timingOf(await postRun(root, { ...other, keepSession: true }))?.spare_why).toBe('another_keep')
+    expect(timingOf(await postAsking(root, { ...other, keepSession: true }))).toMatchObject({ spare_why: 'another_keep', cold_why: 'another_keep' })
   })
 
   it('asked for again on its launch, the unused spare answers started and lives on; on another launch the chat is busy', async () => {
@@ -253,6 +259,69 @@ describe('a spare session process', () => {
     expect(root.egress.listReads).toHaveLength(4)
     expect(timingOf(second)?.tools_removed).toBeUndefined()
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([])
+  })
+
+  it('a returning message says why no process waited for it, once, and says nothing when one did; a Worker that does not ask is never told', async () => {
+    const root = await spareRoot({ sessionKeep: true })
+    let start = runStart({ prompt: 'one', keepSession: true })
+    await postRun(root, start)
+    const next = async (over: Partial<RunStart> = {}, ask = true) => {
+      const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+      start = { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two', ...over }
+      return timingOf(await (ask ? postAsking : postRun)(root, start))
+    }
+    // Its kept process took it.
+    expect(await next()).not.toHaveProperty('cold_why')
+    expect(await next({ model: 'claude-other' })).toMatchObject({ cold_why: 'another_launch', launch_differs: 'model' })
+    // Kept again since: the reason above isn't said twice.
+    expect(await next()).not.toHaveProperty('cold_why')
+    const unasked = await next({ model: 'claude-third' }, false)
+    expect(unasked).toMatchObject({ launch_differs: 'model', marks: { skills_write: expect.any(Number) } })
+    expect(unasked).not.toHaveProperty('cold_why')
+  })
+
+  it("a returning message whose last session wasn't kept says that; in a container that never ran the task it says none", async () => {
+    const [root, restarted] = [await spareRoot({ sessionKeep: true }), await spareRoot({ sessionKeep: true })]
+    const start = runStart({ prompt: 'one' })
+    await postRun(root, start)
+    const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const back = () => ({ ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' })
+    expect(timingOf(await postAsking(root, back()))?.cold_why).toBe('not_kept')
+    // Another run of it that wasn't kept says so again.
+    expect(timingOf(await postAsking(root, back()))?.cold_why).toBe('not_kept')
+    expect(timingOf(await postAsking(restarted, runStart({ prompt: 'one' })))?.cold_why).toBe('none')
+  })
+
+  it("in a full table a new task's spare takes a waiting task's place, from the person who holds the most; that task's next message then runs on a fresh process", async () => {
+    const root = await spareRoot({ sessionKeep: true, keepMax: 3 })
+    const tasks: RunStart[] = []
+    for (const person of ['m_one', 'm_two', 'm_two']) {
+      const start = runStart({ prompt: 'one', keepSession: true })
+      await postRun(root, start, PROTOCOL_VERSION, { [PERSON_HEADER]: person })
+      tasks.push(start)
+    }
+    const [one, two] = tasks as [RunStart, RunStart, RunStart]
+    expect(await postSpare(root, launchOf(runStart()), PROTOCOL_VERSION, undefined, undefined, 'm_three')).toEqual({ status: 202, body: { started: true } })
+    await waitFor(() => root.users.released.length === 1, "the displaced task's user to be released")
+    // Not the one that has waited longest (m_one's only task), but the longest of the person with two.
+    expect(root.users.released).toEqual([two.chatId])
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended').map((l) => l.why)).toEqual(['displaced'])
+    // Nothing the root logs, and nothing a session is told, names a person.
+    expect(JSON.stringify([root.logs, [...root.egress.events.values()]])).not.toMatch(/m_(one|two|three)/)
+
+    const next = (start: RunStart, person: string) => {
+      const { mainEntries, lastUuid, lastUuidIndex } = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+      return postAsking(root, { ...start, runId: runStart().runId, resume: true, expect: { mainEntries, lastUuid, lastUuidIndex }, prompt: 'two' }, { [PERSON_HEADER]: person })
+    }
+    const before = spawned
+    const back = await next(two, 'm_two')
+    expect(back.at(-1)?.type).toBe('finished')
+    // The returning turn says why nothing was waiting for it.
+    expect(timingOf(back)?.cold_why).toBe('displaced')
+    expect(spawned).toBe(before + 1)
+    // Kept again, it took the place of its own person's other task: the first one's process is still there.
+    expect((await next(one, 'm_one')).at(-1)?.type).toBe('finished')
+    expect(spawned).toBe(before + 1)
   })
 
   it.each(['interrupt', 'stop'] as const)('a %s on the turn that took the spare ends it with exactly one terminal event', async (how) => {
@@ -430,15 +499,13 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
 
   it("with every spare an old chat's resumed one, a new chat's ask takes the oldest one's place", async () => {
     const root = await toolsRoot()
-    const chats: string[] = []
-    for (let i = 0; i < SPARE_MAX; i++) {
-      const { start, cp } = await answered(root)
-      await resumedSpare(root, start, cp)
-      chats.push(start.chatId)
-    }
+    const [oldest, ...rest] = await Promise.all(Array.from({ length: SPARE_MAX }, () => answered(root)))
+    await resumedSpare(root, oldest!.start, oldest!.cp)
+    await Promise.all(rest.map(({ start, cp }) => resumedSpare(root, start, cp)))
+    await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length === SPARE_MAX, 'every spare to be up')
     await spare(root, {}, PRESTART)
-    expect(spareEnded(root)).toEqual(['replaced'])
-    await waitFor(() => root.users.released.includes(chats[0]!), "the oldest resumed spare's user to be released")
+    expect(spareEnded(root)).toEqual(['displaced'])
+    await waitFor(() => root.users.released.filter((c) => c === oldest!.start.chatId).length === 2, "the oldest resumed spare's user to be released")
   })
 
   it("a new chat's spare never gets the store under its prestart token", async () => {

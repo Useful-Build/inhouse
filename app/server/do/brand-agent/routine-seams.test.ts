@@ -91,6 +91,27 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(so.turnId)).toEqual([end('k-sout-01', so, at, 'failed', 'structured_output')])
   }))
 
+  it('a failed end carries the API status its query ended on, as the runner recorded it; a run that ended well never does', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const ended = async (key: string, isError: boolean, apiStatus: number | null | undefined) => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started(), ev.text('a'), ev.checkpoint(2), {
+        type: 'finished', subtype: 'success', isError, numTurns: 1, costUsd: 0, usage: {},
+        timing: { marks: {}, sdk: {}, tools: [], sdk_end: { result: 'success', is_error: isError, ...(apiStatus === undefined ? {} : { api_status: apiStatus }), retries: [], retries_n: 0, errors: [], errors_n: 0 } },
+      }, released())
+      return { a, at: h.clock.now }
+    }
+    const refused = await ended('k-api-400', true, 400)
+    const e = end('k-api-400', refused.a, refused.at, 'failed', 'sdk_error')
+    expect(seen.get(refused.a.turnId)).toEqual([{ ...e, payload: { ...(e.payload as object), apiStatus: 400 } }])
+    for (const [key, status] of [['k-api-nul', null], ['k-api-non', undefined]] as const) {
+      const none = await ended(key, true, status)
+      expect(seen.get(none.a.turnId)).toEqual([end(key, none.a, none.at, 'failed', 'sdk_error')])
+    }
+    const done = await ended('k-api-done', false, 400)
+    expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
+  }))
+
   it('stopped and interrupted while live; a result that raced the stop keeps its structured output', () => inSeams(async h => {
     const seen = captureEnds(h)
     const stopped = ok(await submit(h, chatOf('k-stop-01'), 'k-stop-01')); await settle()

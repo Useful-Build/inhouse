@@ -226,17 +226,88 @@ function helperMarkdown(text: string): string {
   return cur
 }
 
-/** Cuts a summary to `HELPER_SUMMARY_MAX_CHARS` at a word boundary, at a whole code point, with "…" when cut. */
+const OPENERS = '([{'
+const CLOSERS = ')]}'
+
+/** Which characters sit inside a bracket. One that never closes holds the rest of the text. */
+function bracketed(text: string): boolean[] {
+  const change = new Int32Array(text.length + 1)
+  const open: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (OPENERS.includes(text[i]!)) open.push(i)
+    else if (CLOSERS.includes(text[i]!) && open.length > 0) {
+      change[open.pop()!]!++
+      change[i]!--
+    }
+  }
+  for (const from of open) change[from]!++
+  let depth = 0
+  return Array.from({ length: text.length }, (_, i) => (depth += change[i]!) > 0)
+}
+
+const SENTENCE_END = /(?<![.!?])[.!?]+["'”’)\]}]*(?= |$)/g
+/** A dot after one of these, a lone capital or letters dotted one by one ("a.m", "e.g") rarely ends a sentence. */
+const ABBREVIATION = /(?:^|[ ("'“‘[])(?:(?:\p{L}\.)+\p{L}|\p{Lu}|vs|approx|Mr|Mrs|Ms|Dr|St|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)$/u
+
+/** The line's first whole sentence, or null when it holds none. */
+function firstSentence(line: string): string | null {
+  const inside = bracketed(line)
+  for (const match of line.matchAll(SENTENCE_END)) {
+    const end = match.index + match[0].length
+    if (inside[end - 1]) continue
+    if (end === line.length) return line
+    // A stop just inside a closing bracket ends a sentence only when the bracket holds all of it: no words come before it.
+    if (inside[match.index] && /[\p{L}\p{N}]/u.test(line.slice(0, inside.lastIndexOf(false, match.index) + 1))) continue
+    if (/^\p{Ll}/u.test(line.slice(end + 1, end + 3))) continue
+    const before = line.slice(Math.max(0, match.index - 16), match.index)
+    if (match[0].startsWith('.') && ABBREVIATION.test(before)) continue
+    // "No. 1042" is a number's "No."; anywhere else "No." is a sentence of its own.
+    if (match[0] === '.' && /(?:^|[ (])No$/.test(before) && /^\d/.test(line.slice(end + 1))) continue
+    return line.slice(0, end)
+  }
+  return null
+}
+
+const LIST_ITEM = /^ *(?:> ?)* *(?:[-*+]|\d+[.)]) /
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/**
+ * The text's lines, markdown stripped and blank ones dropped, and which of them were list items. A line that ends with a
+ * colon takes the next one, and a wrapped line (it starts lowercase, and is no list item) rejoins its own; a table row
+ * joins nothing.
+ */
+function proseLines(text: string): { lines: string[]; items: ReadonlySet<string> } {
+  // Read before the strip takes the list marks off; a heading behind one is stripped there as it is here.
+  const items = new Set(text.split('\n').filter(line => LIST_ITEM.test(line)).map(line => oneLine(helperMarkdown(line))))
+  const lines: string[] = []
+  for (const raw of helperMarkdown(text).split('\n')) {
+    const line = oneLine(raw)
+    if (line === '') continue
+    const previous = lines.at(-1)
+    const joins = previous !== undefined && !previous.startsWith('|') && !line.startsWith('|')
+      && (previous.endsWith(':') || (/^\p{Ll}/u.test(line) && !items.has(line) && !/[.!?]$/.test(previous)))
+    if (joins) lines[lines.length - 1] = `${previous} ${line}`
+    else lines.push(line)
+  }
+  return { lines, items }
+}
+
+/** Cuts a summary to `HELPER_SUMMARY_MAX_CHARS` at a word boundary outside brackets, at a whole code point, with "…". */
 function cutHelperSummary(text: string): string {
   if (text.length <= HELPER_SUMMARY_MAX_CHARS) return text
-  let out = ''
+  let end = 0
   for (const ch of text) {
-    if (out.length + ch.length > HELPER_SUMMARY_MAX_CHARS - 1) break
-    out += ch
+    if (end + ch.length > HELPER_SUMMARY_MAX_CHARS - 1) break
+    end += ch.length
   }
-  const space = out.lastIndexOf(' ')
-  if (space > 0) out = out.slice(0, space)
-  return `${out.trimEnd()}…`
+  const inside = bracketed(text)
+  let space = end - 1
+  while (space > 0 && (text[space] !== ' ' || inside[space])) space--
+  // Nothing outside a bracket to cut at (the text opens with one): the last word boundary does.
+  if (space <= 0) space = text.lastIndexOf(' ', end - 1)
+  const out = text.slice(0, space > 0 ? space : end).trimEnd()
+  return `${out.replace(/[\s,;:([{–-]+$/, '') || out}…`
 }
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
@@ -267,22 +338,30 @@ function helperReport(text: string): string {
 }
 
 /**
- * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first sentence, markdown stripped, spaces and control
- * marks made one, known secrets scrubbed, then cut to `HELPER_SUMMARY_MAX_CHARS` at a word boundary. Null when nothing
- * is left (empty, only whitespace or markdown).
+ * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first whole
+ * sentence, a list item's only when no other line has one, else the first line, never a table row while there is
+ * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, then cut to
+ * `HELPER_SUMMARY_MAX_CHARS`. Null when nothing is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
   // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
   // back together, so the flat text is scrubbed again before the sentence is picked.
   const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
-  const plain = helperMarkdown(bounded)
-  const flat = plain.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()
+  // Line breaks stay until the finding is picked: a title or a list item with no full stop isn't part of a sentence.
+  // Other control and space characters go first, so a list mark behind one is still stripped.
+  const { lines, items } = proseLines(bounded.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
+  const flat = lines.join(' ')
   // A cut summary from before the frame was read can leave only its ellipsis.
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
-  const sentence = /^(.+?[.!?])(?=\s|$)/.exec(clean)?.[1] ?? clean
+  // A secret found only now can run across lines, so only the scrubbed whole is safe to pick from.
+  const units = clean === flat ? lines : [clean]
+  const prose = units.filter(line => !line.startsWith('|'))
+  // A list item is a detail, so its full stop counts only when no other line holds a sentence.
+  const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]
+  const sentence = ranked.map(firstSentence).find(s => s !== null) ?? prose[0] ?? units[0]!
   // A finding that still carries a frame marker would read differently once replayed: it gives none, live or stored.
-  if (sentence === '' || sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null
+  if (sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null
   return cutHelperSummary(sentence)
 }
 

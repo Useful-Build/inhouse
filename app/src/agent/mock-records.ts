@@ -1,5 +1,5 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
-import { library, notifications } from './data'
+import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
@@ -23,12 +23,14 @@ import type { Job } from '../../shared/contract/jobs'
 import { CHECK_OFF_SETTING, MEMBERS_APPROVE_SETTING, checkToolsOff, meetsRule, membersApproveTools, settingRow } from '../../shared/contract/settings-table'
 import { isSupportedTimeZone } from '../lib/format'
 import { pendingIds } from '../state/derive'
-import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, connectedVendors } from './mock-data'
+import { ME_ID, SAVE_FAILED, DEMO_VIEW, APPROVAL_SENT_BACK, APPROVAL_WAITING, QUESTION_WAITING, linkOf, noticeId, problemOf, DATA, dataFor, MORNING_CHECK, checkRunsOf, scenesReady, sampleFiles, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver, RawNotification } from './mock-data'
 import { WAITING_REFUSED, DECIDING_REFUSED, isRole } from './mock-saved'
 import type { Server } from './mock-saved'
 import { MockAgentCore } from './mock-core'
 import { demoFile } from './demo-files'
+
+const NO_FILES: LibraryFile[] = []
 
 export class MockAgentRecords extends MockAgentCore {
 
@@ -396,27 +398,32 @@ export class MockAgentRecords extends MockAgentCore {
 
   // ----- library -----
 
-  private filesFor: [AgentState['libraryDeleted'], boolean, Server['revs']] | null = null
+  private filesFor: [AgentState['libraryDeleted'], LibraryFile[], Server['revs']] | null = null
   private files: LibraryFile[] = []
+  /** The sample files the scenario has: none on a day with no data, and none until their chunk lands. */
+  private sampleLibrary = () => (isNoData(this.demo.scenario) ? null : sampleFiles()) ?? NO_FILES
   /** Rebuilt only when the deleted set or the scenario's data changes, so React sees the same array until then. */
   listFiles = () => {
-    const none = isNoData(this.demo.scenario)
-    if (!this.filesFor || this.filesFor[0] !== this.state.libraryDeleted || this.filesFor[1] !== none || this.filesFor[2] !== this.server.revs) {
-      this.filesFor = [this.state.libraryDeleted, none, this.server.revs]
+    const all = this.sampleLibrary()
+    if (!this.filesFor || this.filesFor[0] !== this.state.libraryDeleted || this.filesFor[1] !== all || this.filesFor[2] !== this.server.revs) {
+      this.filesFor = [this.state.libraryDeleted, all, this.server.revs]
       const deleted = this.state.libraryDeleted
-      this.files = none ? [] : library.files.filter(f => !deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) }))
+      this.files = all.filter(f => !deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) }))
     }
     return this.files
   }
   private goneFor: LibraryFile[] | null = null
   private gone: LibraryFile[] = []
-  /** The sample files that were deleted, newest first; rebuilt only when what is deleted changes. */
+  /** The sample files that were deleted, last deleted first; rebuilt only when what is deleted changes. */
   listDeletedFiles = () => {
     const live = this.listFiles()
     if (this.goneFor !== live) {
       this.goneFor = live
       const deleted = this.state.libraryDeleted
-      this.gone = isNoData(this.demo.scenario) ? [] : library.files.filter(f => deleted[f.id]).map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev) })).sort((a, b) => b.at.ms - a.at.ms)
+      const when = this.server.filesDeleted
+      this.gone = this.sampleLibrary().filter(f => deleted[f.id])
+        .map(f => ({ ...f, rev: this.rev(`file:${f.id}`, f.rev), deletedAt: when[f.id] }))
+        .sort((a, b) => (b.deletedAt?.ms ?? 0) - (a.deletedAt?.ms ?? 0) || b.at.ms - a.at.ms)
     }
     return this.gone
   }
@@ -432,7 +439,9 @@ export class MockAgentRecords extends MockAgentCore {
     if (stale) return stale
     const libraryDeleted = { ...this.state.libraryDeleted }
     for (const id of ids) libraryDeleted[id] = true
-    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted })
+    const { at } = this.stamp()
+    const filesDeleted = { ...this.server.filesDeleted, ...Object.fromEntries(ids.map(id => [id, at])) }
+    return this.writeRecs([...new Set(ids)].map(id => [`file:${id}`, 1] as [string, number]), { libraryDeleted }, { filesDeleted })
   }
   restoreFiles(ids: string[]) {
     const stale = this.staleAmong('file', ids)

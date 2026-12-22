@@ -9,6 +9,8 @@ import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { CARD_ROWS } from './ask-look'
 import { detailRows } from './item-detail'
+import { spendCaption } from './spend-words'
+import { isUnreviewed, onlyPointers } from './unreviewed'
 
 /** What Approvals lists: what waits for an answer, what is going out, and what needs a check. */
 export const OPEN_STATES: ActionState[] = ['waiting', 'approved', 'sending', NEEDS_CHECK]
@@ -309,6 +311,9 @@ export type Phase = 'wait' | 'going' | 'done'
 export const phaseOf = (card: Pick<ActionCard, 'state'>): Phase =>
   card.state === 'waiting' ? 'wait' : card.state === 'approved' || card.state === 'sending' ? 'going' : 'done'
 
+/** Under Approve on a card that holds nothing but ids: it can't claim to show what goes out. */
+const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask what it's for if you're not sure."
+
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so
@@ -319,7 +324,7 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.')
+    case 'approve': return plain(spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)

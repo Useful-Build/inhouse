@@ -222,6 +222,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             a drafted approval's row says where its card got to exactly as the card does (`kickerOf`), and a teammate's
             card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
             chat) has no row too, so one card shows once (#2291);
+            the report is what the run answered: the one-line notes the agent wrote while it worked ("Let me check the
+            stock") are left out of it and of "Ask about this", as a task folds them away; its cards and tables stay, and so
+            do a text of more than one line and the line just before a card, which can hold what was found; a run that
+            carried on (after an answered question, say) keeps what each of its turns answered;
             the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
             opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
             earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
@@ -246,7 +250,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
             "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
-            finished, so nothing from it was saved.", with the source it was reading; a result that couldn't be used; no
+            finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
+            and "Run the check again." when the model service ended it; a result that couldn't be used; no
             store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
             words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
             search finds it); a check that ended before reports were kept gets the same words at read time from its
@@ -275,7 +280,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
             server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts (a saved video is the chat's player), src/screens/routine-run.test.ts, src/screens/approvals/routine-link.test.ts,
+            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
+            src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
@@ -287,7 +293,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             and the run opens with the report as one message naming the stored card)
   Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
-            were kept says how many cards it found, not which
+            were kept says how many cards it found, not which; a one-line finding followed by another step
+            and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still
+            show the last note of a turn that ended partway
 
 Routines: links to a routine and a run (Wave 4)
   Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",
@@ -321,8 +329,9 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
-            and its Open lands on Routines with that routine's panel open
-  Covered:  server/mcp/tools/routines/tools.test.ts
+            and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
+            from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
+  Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
@@ -672,7 +681,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
             private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
             with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
-            an Admin confirms it. A review after connect (one the server added, or a tool an older rule left `changed`) is
+            an Admin confirms it. A tool still marked `added` that a reviewed manifest names (a list added it before the
+            review counted) takes the manifest's start at the next list, and the turn-start sync asks for that list, so
+            a reviewed read such as Slack's search stops asking with nobody on the Tools page; a level an Admin set
+            stays. A review after connect (one the server added, or a tool an older rule left `changed`) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
@@ -708,7 +720,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             name), and the connect dialog is then a key server's (the API key field and Connect, with no "Only sent to" line, since the connector's
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
-            Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
+            Slack's name): the name the dialog starts with is a catalog tool's own, else the product's for a known address
+            (`shared/known-logo.ts`: "GitHub", "Firecrawl", "Slack workspace", and "Gmail", "Google Drive", "Google Calendar",
+            "Google Docs" and the other addresses on Google's Workspace MCP page; we ship logos for Gmail and Drive only), else one from the
+            host; any other address on `*.slack.com` is named "Slack workspace" too, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads
             on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
@@ -742,7 +757,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
             the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
-            button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
+            button"), src/screens/tools/connect/flow.test.ts (also every known address's product name, and "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
             src/screens/tools/connect/words.test.ts, src/screens/tools/connect-return.test.ts,
             hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
@@ -804,16 +819,16 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
   Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
-            <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
+            <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 16 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            `catalogEntryFor(address)`): 17 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
             Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
-            Triple Whale, read 2026-12-15), each with its exact endpoint,
+            Triple Whale, read 2026-12-15; then Higgsfield, read 2026-12-21), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
-            Not connected grid offers all 12 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
-            Stripe, PayPal, Customer.io, ShipBob, Loop Returns and Triple Whale), with no proof gate or Preview badge; a
+            Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
             closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
             Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
@@ -831,8 +846,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
             sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
-            list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
@@ -850,7 +865,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 16) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 17) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -884,7 +899,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
             Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
@@ -903,7 +918,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
-  Gaps:     the 12 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+  Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
             until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
@@ -1153,7 +1168,11 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
+            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
+            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
+            allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
+            hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
@@ -1226,6 +1245,8 @@ only)
             Admin (to the connect dialog, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
             Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its menu, a group's Always allow),
+            hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
@@ -1307,12 +1328,14 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             outlast a list that fits again by up to the memo's hour; no e2e drives Choose tools
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
-  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk and Tidewell (its tools left out, "Too many tools") under Connected,
+  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk, Higgsfield and Tidewell (its tools left out, "Too many tools") under Connected,
             Ledgerline under Being connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
-  Expected: Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
+  Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
+            allow and Generate image is Needs approval, never Always allow ("Spends credits, so each use needs approval.").
+            Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
@@ -1336,7 +1359,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
-            src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
+            src/agent/mock.connections.test.ts (the summary and the page's read say the same; Higgsfield's one tool that spends; the refusals; which
             scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)
@@ -1433,7 +1456,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
-            our note, so the agent can read what went wrong and fix its arguments (an error whose only payload is
+            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (the
+            fields, server/mcp/input-fields.ts: each one's name, type, rules and allowed values, and which are required,
+            in 3,000 characters at most, `partial` when any is left out or cut short; a call the hub refuses as
+            `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
+            connection's are framed and captured as its data) (an error whose only payload is
             `structuredContent` carries that JSON as its text; one with nothing to hand on, and a script's read, still
             get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then a last
             part "cut here: N more bytes"; the leak check reads the whole kept answer, JSON cut short included, and a
@@ -1467,7 +1494,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/recover.test.ts (the sync read lists a connection
+            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
+            level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with
             nothing confirmed),
             hub/oauth/signin-again.test.ts (a code-mode server's review and sign-in again keep its plain tools),
@@ -1478,7 +1507,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
             refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
-            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's),
+            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's; the
+            input fields after a refused call), server/mcp/input-fields.test.ts (what they say and their cap, a property
+            over any schema), server/mcp/server/index.test.ts (an `inhouse` tool's refused arguments),
             hub/codemode/list-cap.test.ts, shared/contract/tool-text.test.ts (the product's cap and reasons equal the
             hub's), ops/backup/tables.test.ts (a brand's whole copy fits one backup snapshot),
             server/egress/actions.test.ts (the listing's 200-tool and 512 KiB bound),

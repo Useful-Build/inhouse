@@ -220,9 +220,11 @@ export const getTrace: Handler = async (c: HandlerContext) => {
   // only by the routine's creator, or by an Admin when the routine is a system one (`mayReadRoutineTrace`). Anyone else,
   // and another person's chat, stays 404.
   if (!trace && c.principal.kind === 'person') {
-    const creator = await storesOf(c).routines.routineRunCreator(id)
-    if (creator !== null && mayReadRoutineTrace(creator, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
-      trace = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+    const run = await storesOf(c).routines.routineRunOf(id)
+    if (run !== null && mayReadRoutineTrace(run.creatorId, { memberId: c.principal.memberId, admin: c.principal.role === 'admin' })) {
+      const read = await brandAgent(c.env).getTrace(id, { owner: SYSTEM_MEMBER_ID })
+      // The turn's text is the routine's own instructions to the agent, never the screen's: its name and time say what ran.
+      trace = read && { ...read, title: run.name, ranAtMs: run.atMs }
     }
   }
   if (!trace) return apiError('not_found')

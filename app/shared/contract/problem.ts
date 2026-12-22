@@ -69,6 +69,13 @@ export const ProblemSchema = z.object({
   /** The money at stake, shown on the card ("$1,190"). */
   cost: MoneySchema,
   costNote: z.string(),
+  /**
+   * What Today's card leads with, from the kinds table's fixed words (`PROBLEM_KINDS[k].headline`): `figure` before
+   * `words` ("4" "units short"), or with no figure the card's `cost` before them. Missing (an item from before
+   * the check gave numbers, or an older server): the card's `cost` "at stake", or nothing when it has none. Null (the
+   * check gave a counted kind no number): nothing, and never the `cost`, which isn't what the card is about.
+   */
+  headline: z.object({ figure: z.string().optional(), words: z.string() }).nullable().optional(),
   /** Today's band (see `BANDS`). Today's items carry it; Approvals and the demo's drafts don't need it. */
   band: BandSchema.optional(),
   /** The card back's "The rule": the fixed definition of the card's kind (shared/contract/today.ts `PROBLEM_KINDS`). */

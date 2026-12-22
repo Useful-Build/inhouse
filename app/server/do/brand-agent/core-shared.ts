@@ -101,6 +101,8 @@ export interface TurnRow {
   titled: number | null
   // A question's or an action's resume: the job its asking turn was in (the parked turn's, the action's); null for none.
   asked_job_id: string | null
+  // The price quotes its reads answered with (JSON list, quotes.ts), null for none.
+  quotes_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -218,8 +220,9 @@ export function submitterRefusal(by: Actor): Refusal | null {
  * The `onEnd` task's payload (ask B), read from the turn row as stored final. `failure` follows the outcome: a failed
  * turn's code, a cancelled turn's reason, else null. A fence that lands after the terminal event keeps the outcome but
  * still writes its own reason on the row (e.g. `done` then a pause), which must not read as a failure (#168 r1).
+ * `apiStatus`: the one its `turn.finished` recorded, or null.
  */
-export function endPayload(t: TurnRow): TurnEndPayload {
+export function endPayload(t: TurnRow, apiStatus: number | null): TurnEndPayload {
   // A deferred turn whose wait was given up (PR 6 r1): its question was closed, so its result is never delivered.
   if (t.abandoned !== null) return { turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome: 'cancelled', failure: t.abandoned, structuredOutput: null }
   const outcome = (t.outcome ?? 'cancelled') as TurnEndPayload['outcome']
@@ -227,6 +230,7 @@ export function endPayload(t: TurnRow): TurnEndPayload {
   return {
     turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome, failure,
     structuredOutput: t.structured_output_json === null ? null : JSON.parse(t.structured_output_json),
+    ...(outcome === 'failed' && apiStatus !== null ? { apiStatus } : {}),
   }
 }
 

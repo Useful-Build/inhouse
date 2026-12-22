@@ -3,12 +3,14 @@
 //  2. the clock note says a day too many or too few at a day's edge, says "1 days", goes back in time as the clock moves
 //     on, or makes up a phrase with no start or a start after now;
 //  3. the facts row holds more than 3 facts, or a row out of order, or an empty row when there was nothing found;
+//  6. a card leads with a placeholder, a number its kind's rule can't give, a wrong plural, or words that aren't the kind's;
 //  4. a problem kind has no rule, receipt label or short name, or one with an em dash (the copy rules).
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { AREAS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
+import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
 import { ProblemSchema } from './contract/problem.ts'
 import { bandOf, citedFound, dueOf, factsOf, foundView, sourceRef } from './today-cards.ts'
+import { headlineOf } from './today-headline.ts'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-14T15:00:00Z')
@@ -85,6 +87,54 @@ describe('a card back (failure 5)', () => {
     expect(sourceRef({ n: '4821', text: 'Ticket 4821' }, 0, 'Gorgias · Support', false)).toBeNull()
     expect(sourceRef({ n: '4821', text: 'Open ticket' }, 0, 'Gorgias 4821 · Support', false)).toBeNull()
     expect(sourceRef({ n: '2', text: 'Open ticket' }, 1, 'Gorgias · Support', true)).toBeNull()
+  })
+})
+
+describe('headlineOf (failure 6)', () => {
+  const anyNumber = fc.oneof(fc.integer({ min: -120, max: 120 }), fc.double(), fc.integer(), fc.constantFrom(null, undefined))
+  prop.prop([fc.constantFrom(...KIND_KEYS), anyNumber], { numRuns: 2000 })('any kind and any number: the kind\'s own words with the right plural, or no headline', (key, number) => {
+    const kind = PROBLEM_KINDS[key].headline
+    const h = headlineOf(key, number)
+    // Missing means one thing only: an item from before the check gave numbers.
+    expect(h === undefined).toBe(number === undefined)
+    if (h === undefined) return
+    if (h === null) {
+      // Never dropped without cause: a counted kind with no number, or one its rule can't give.
+      expect(kind.of).not.toBe('money')
+      if (typeof number === 'number' && kind.of !== 'money') expect(number >= kind.min && number <= (kind.max ?? Infinity) && (kind.of === 'percent' || Number.isSafeInteger(number)), `${key} ${number}`).toBe(false)
+      return
+    }
+    expect(ProblemSchema.shape.headline.safeParse(h).success).toBe(true)
+    if (kind.of === 'money') {
+      expect(h).toEqual({ words: kind.words })
+      return
+    }
+    expect(h.figure).toMatch(kind.of === 'percent' ? (kind.decimals === 1 ? /^-?\d+(\.\d)?%$/ : /^-?\d+%$/) : /^\d{1,3}(,\d{3})*$/)
+    const shown = Number(h.figure!.replace(/[,%]/g, ''))
+    expect(Math.abs(shown - number!)).toBeLessThanOrEqual(kind.of === 'percent' ? 0.501 / 10 ** kind.decimals : 0)
+    expect(number!).toBeGreaterThanOrEqual(kind.min)
+    expect(shown).toBeGreaterThanOrEqual(kind.min)
+    expect(shown).toBeLessThanOrEqual(kind.max ?? Infinity)
+    expect(h.words).toBe(kind.of === 'percent' ? kind.words : kind.words[shown === 1 ? 0 : 1])
+  })
+  it('holds the range before rounding, and shows a percent as finely as its tool can say it', () => {
+    expect(headlineOf('deliverability-drop', 1.96)).toBeNull()
+    expect(headlineOf('deliverability-drop', 2.04)?.figure).toBe('2%')
+    expect(headlineOf('mer-drop', -19.96)).toBeNull()
+    expect(headlineOf('mer-drop', Number.NaN)).toBeNull()
+    expect([-26.8, -26.9, -27].map(n => headlineOf('mer-drop', n)?.figure)).toEqual(['-27%', '-27%', '-27%'])
+  })
+  it('reads as the approved cards do', () => {
+    const said = (key: (typeof KIND_KEYS)[number], n: number) => { const h = headlineOf(key, n)!; return `${h.figure} ${h.words}` }
+    expect([
+      said('oversold', 4), said('out-of-stock', 3), said('low-stock', 4), said('low-stock', 1), said('returns-not-restocked', 11), said('open-returns', 6), said('support-backlog', 14),
+      said('defect-ticket-cluster', 7), said('deliverability-drop', 2.8), said('flow-stopped', 5), said('mer-drop', -24), said('warehouse-lag', 9), said('open-returns', 1204),
+      said('klaviyo-flow-break', 4), said('klaviyo-flow-break', 1),
+    ]).toEqual([
+      '4 units short', '3 products sold out', '4 days of stock left', '1 day of stock left', '11 items to restock', '6 returns waiting', '14 customers waiting',
+      '7 complaints this week', '2.8% bounced', '5 days without a send', '-24% revenue per ad dollar', '9 orders not shipped', '1,204 returns waiting',
+      '4 orders without a flow email', '1 order without a flow email',
+    ])
   })
 })
 

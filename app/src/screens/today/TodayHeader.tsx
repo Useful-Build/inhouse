@@ -122,15 +122,17 @@ export function ProgressRing({ value, tone = 'brand', label, children }: { value
 /** One band's dots: the label, then a dot per card (the front card long and dark, a handled one in brand: it opens Handled today). */
 export interface BandDotsRow { label: string; text: string; dots: { id: string; label: string; state: 'front' | 'handled' | 'live'; onPick: () => void }[] }
 
-/** With cards: the money the live cards put at stake, the day's progress, and the band dots that turn the ring. */
-export function CardsSide({ stake, note, done, total, bands }: { stake: string; note: string; done: number; total: number; bands: BandDotsRow[] }) {
+/** With cards: the money the live cards put at stake (`stake` null: none leads with money, and nothing stands in for it), the day's progress, and the band dots that turn the ring. */
+export function CardsSide({ stake, done, total, bands }: { stake: { total: string; note: string } | null; done: number; total: number; bands: BandDotsRow[] }) {
   return (
     <div data-today-side className="flex flex-none flex-col items-end gap-3.5">
       <div className="flex items-center gap-3.5">
-        <div className="text-right">
-          <div data-today-stake className="text-today-heading font-semibold tracking-card tabular-nums">{stake}</div>
-          <div className="mt-0.5 text-note text-muted-foreground">{note}</div>
-        </div>
+        {stake && (
+          <div className="text-right">
+            <div data-today-stake className="text-today-heading font-semibold tracking-card tabular-nums">{stake.total}</div>
+            <div className="mt-0.5 text-note text-muted-foreground">{stake.note}</div>
+          </div>
+        )}
         <ProgressRing value={total ? done / total : 0} label={`${done} of ${total} handled today`}>
           <span className="text-sm font-semibold tracking-stat tabular-nums">{done}/{total}</span>
         </ProgressRing>

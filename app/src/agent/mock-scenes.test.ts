@@ -3,9 +3,11 @@
 //     (hand-written cards, made-up ids, wording the server never uses, or a tool the scenario doesn't read);
 //  2. a lead whose area has a card on the scenario's Today shows anyway;
 //  3. a set doesn't parse as the route's picks;
+//  5. a card leads with a number whose words the server never uses, or a counted problem leads with its money;
 //  4. the busy morning's cards or picks name a tool its Tools page doesn't connect.
 import { describe, expect, it } from 'vitest'
 import { PicksSchema } from '../../shared/contract/picks'
+import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { DATA, dataFor, scenesReady } from './mock-data'
 import { customToolsOf, readableOf } from './sample-scenes'
 
@@ -15,6 +17,22 @@ const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only' | 'Busy m
   expect(PicksSchema.safeParse(p).success, scenario).toBe(true)
   return p!
 }
+
+describe("the demo's cards lead as the server's do", () => {
+  it.each([
+    ['Normal', { oversell: '5 units short', stock: '9 days of stock left', returns: '11 items to restock' }],
+    ['Busy morning', { dispute: 'at stake', unshipped: 'at stake', negative: '4 units short', runout: '4 days of stock left', openreturns: '11 returns waiting', refunds: 'refunded in 24 hours' }],
+  ] as const)("%s: each in a kind's own words", async (scenario, leads) => {
+    await scenesReady
+    const words = KIND_KEYS.flatMap(k => { const h = PROBLEM_KINDS[k].headline; return h.of === 'count' ? h.words : [h.words] })
+    const cards = dataFor(scenario).problems
+    for (const { headline } of cards) if (headline) expect(words).toContain(headline.words)
+    for (const [id, lead] of Object.entries(leads)) {
+      const { headline: h } = cards.find(p => p.id === id)!
+      expect([h?.figure, h?.words].filter(Boolean).join(' '), id).toBe(lead)
+    }
+  })
+})
 
 describe("the demo's picks (as the server builds them)", () => {
   it("Normal: the sample store reads Shopify only (its other tools have no questions yet) and Today has Orders, Stock and Money cards, so the repeat customers lead stands among Shopify's starters, by topic", async () => {
@@ -28,18 +46,18 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(p.sets[0]![3]).toMatchObject({ question: "What's new in Larkdesk this week that I should know about?", fact: 'Helpdesk tickets and customers' })
     // No lead of an area with a card on Today, in any set, and no tool the sample store doesn't read.
     expect(p.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:repeat-customers'])
-    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', null]))
+    expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', 'higgsfield', null]))
   })
 
   it('Quiet day: no cards on Today, so the four store leads show by topic, the sales change in the middle', async () => {
     // The title predates the other tools' questions: the store's two strongest leads stand in the middle, a ShipBob and a
-    // Gorgias starter beside them, and the other two leads lead the next set.
+    // Gorgias starter beside them, and the other three leads come in the next two sets.
     const p = await picks('Quiet day')
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
       ['starter:shipbob:0', 'ShipBob'], ['starter:gorgias:0', 'Gorgias'], ['lead:sales-change', 'Shopify'], ['starter:mcp:larkdesk', 'Larkdesk'], ['routine:monday-review', 'Routine'],
     ])
     expect(p.sets[0]![2]!.question).toBe('What drove the 12.4% change in sales this week?')
-    expect(p.sets[1]!.filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:sell-out-soon', 'lead:orders-waiting'])
+    expect(p.sets.slice(1).map(s => s.filter(c => c.id.startsWith('lead:')).map(c => c.id))).toEqual([['lead:orders-waiting'], ['lead:refunds-rising', 'lead:sell-out-soon']])
   })
 
   it("Shopify only: its Today's cards leave the repeat customers lead in the middle, then Shopify's starters by topic", async () => {
@@ -59,7 +77,9 @@ describe("the busy morning's tools", () => {
     expect(p.sets.length).toBeGreaterThan(1)
     const { tools, problems } = dataFor('Busy morning')
     const named = new Set([...p.sets.flat().flatMap(c => c.tool ?? []), ...problems.flatMap(x => x.logos)])
-    expect([...named].filter(k => !tools.connected.includes(k) && tools.details[k]?.connection === undefined)).toEqual([])
+    // A tool connected by address is named by its vendor's logo when its address earns one, else by its own key.
+    const byAddress = Object.entries(tools.details).flatMap(([k, d]) => (d.connection === undefined ? [] : [k, d.connection.logo ?? k]))
+    expect([...named].filter(k => !tools.connected.includes(k) && !byAddress.includes(k))).toEqual([])
     for (const k of tools.connected) expect(tools.details[k]?.name, k).toBeTruthy()
   })
 })

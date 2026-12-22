@@ -9,6 +9,7 @@
 // Once the turn has a helper the line says how they're getting on, over a row per helper (HelpersLine.tsx, loaded the first
 // time a helper starts: the usual line shows until it's in), until the answer's words come.
 import { Suspense, useEffect, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
@@ -16,7 +17,7 @@ import { useKeptOpen } from '../../ui/agent/view-memory'
 import { HelpersLine } from './helpers-part'
 import { helpersTurn, type StatusLook } from './status'
 import { elapsedText } from '../../lib/format'
-import { KIND_ICON, mapLiveStepsToTraceRows, moveOf } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, moveOf, stepLater } from './step-data'
 import type { HelperFrame, LiveStep } from './view'
 import { useChanges, WorkDots } from './WorkDots'
 
@@ -40,6 +41,7 @@ export function StatusLine({ line, start, steps, frames, turnId, onToggle, class
 
 function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const last = steps?.at(-1)
   // The step the line says now: none under a notice or a state, or for a job's own line, which no tool is behind.
   const step = line.kind === 'step' && last?.label === line.text ? last : undefined

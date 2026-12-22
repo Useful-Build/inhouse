@@ -27,7 +27,6 @@ import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
-import { takeReserved } from './prestart-hold.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 /** The ledger's answer to a start's hold. */
@@ -349,6 +348,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.advance(t.run_id)
   }
 
+  /** The API error status the turn's query ended on, from the timing record on its `turn.finished`; null when it has none. */
+  private apiStatusOf(t: TurnRow): number | null {
+    // By the primary key's `run_id` first: `turn_id` alone has no index.
+    const row = this.sql.exec<{ status: number | null }>(
+      `SELECT json_extract(json, '$.timing.container.sdk_end.api_status') AS status FROM events
+        WHERE run_id = ? AND turn_id = ? AND json_extract(json, '$.type') = 'turn.finished'`, t.run_id, t.turn_id).toArray()[0]
+    return row?.status ?? null
+  }
+
   /**
    * THE one synchronous step that stores a turn as final (`ended` or `cancelled`), on every path: finished, failed,
    * stopped, interrupted, cancelled while queued or starting (pause, stop, removal, delete), fence and watchdog
@@ -379,7 +387,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
     if (t.on_end_json !== null && !deferredEnd) {
       const onEnd = JSON.parse(t.on_end_json) as OnEnd
-      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t) })
+      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiStatusOf(t)) })
     }
     // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
     if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)
@@ -427,16 +435,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     }
   }
 
-  /**
-   * A start in a fresh session takes the session id its chat's `prepare` held, if any. On the chat's first start (no
-   * other turn of the chat ever had a session: not a start after a reset) with the switch on, it notes what became of
-   * that `prepare` for the turn's record (`TurnTiming.prestart`); otherwise the record has none.
-   */
-  protected takeHeldSession(t: TurnRow): string | null {
+  /** With the switch on, a start notes what became of its chat's last `prepare` for the turn's record (`TurnTiming.prestart`). */
+  protected notePrestart(t: TurnRow): void {
     const note = this.prestartNotes.take(t.chat_id, this.d.now())
-    const first = this.count('chat_id = ? AND turn_id != ? AND session_id IS NOT NULL', t.chat_id, t.turn_id) === 0
-    if (this.prestartOn && first) this.timings.prestart(t.turn_id, note)
-    return takeReserved(this.sql, t.chat_id, t.owner_id)
+    if (this.prestartOn) this.timings.prestart(t.turn_id, note)
   }
 
   /** The record of a turn the server ended itself (`by`), without the runner's half; none otherwise. */

@@ -10,6 +10,7 @@ import { indexAdd, indexList, indexRemove, type IndexAdd, type IndexEntry } from
 import type { ResolvePublic } from '../connections/destinations'
 import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
+import { judgedAs } from '../connections/defaults'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
 import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, sameDestinations, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, withRevs, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
@@ -229,8 +230,10 @@ export class SignInCoreConnections extends SignInCoreRecord {
     return r && mayUse(r, as) ? ok(viewOf(r)) : err('unknown_tool')
   }
 
+  /** The sync's read: each tool at the level the lists show (`judgedAs`), so the product's copy never counts a tool that spends as a read. */
   async connectionSummary(accountId: string): Promise<HubResult<ConnectionSummary>> {
-    const r = this.#connection(accountId)
+    const manifests = await loadManifests()
+    const r = judgedAs(this.#connection(accountId), manifests)
     return r ? ok(summaryOf(r)) : err('unknown_tool')
   }
 

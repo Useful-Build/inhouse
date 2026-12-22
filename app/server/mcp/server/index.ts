@@ -9,6 +9,7 @@ import { safeError } from '../../safe-error.ts'
 import { z } from 'zod'
 import { readCapped } from '../../db/handler-kit.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
+import { inputFields } from '../input-fields.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
@@ -78,12 +79,14 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const rpcError = (id: Id | null, code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
 const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result })
 
+const inputSchemaOf = (tool: { input: z.ZodType }) => z.toJSONSchema(tool.input, { io: 'input' })
+
 /** `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark. */
 function toolList() {
   return INHOUSE_TOOLS.map(t => ({
     name: t.name,
     description: t.description,
-    inputSchema: z.toJSONSchema(TOOL_HANDLERS.get(t.name)!.input, { io: 'input' }),
+    inputSchema: inputSchemaOf(TOOL_HANDLERS.get(t.name)!),
     annotations: t.annotations,
     ...(t.alwaysLoad ? { _meta: { [ALWAYS_LOAD_META_KEY]: true } } : {}),
   }))
@@ -155,7 +158,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
-      if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again.`))
+      if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again. Its input fields: ${JSON.stringify(inputFields(inputSchemaOf(impl)))}`))
       const now = deps.now ?? Date.now
       const toolUseId = toolUseIdOf(params?._meta)
       const call: ToolScope = { ...scope, nowMs: now(), requestId: scope.requestId ?? `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }

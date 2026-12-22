@@ -4,13 +4,13 @@
 // load: it imports only what the lazy chat parts already share, so no new shared chunk joins the first load.
 import type { HelperWork } from '../../../shared/contract/runs'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace'
-import { plainStepWords } from '../../../shared/step-words'
+import { isFailedStep, plainStepWords } from './step-data'
 import { elapsedText } from '../../lib/format'
 import type { FrameClock } from '../../state/frame-clock'
 import type { HelperFrame } from './view'
 
 /** One step a helper made: the server's words for it and the call it made (its character, "Using one of your tools" naming its tool). */
-export interface HelperStep { id: string; label: string; tool?: string }
+export interface HelperStep { id: string; label: string; tool?: string; failed?: boolean }
 export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
 /**
  * A helper the turn started: its name and what it does, its steps in order (none when a saved trace
@@ -44,6 +44,10 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
       if (!hs.some(h => h.id === ev.helperId)) hs.push({ id: ev.helperId, name: ev.name, work: ev.work, startMs: ms, steps: [], state: 'working', endMs: null })
       continue
     }
+    if (ev.type === 'step.failed') {
+      hs.forEach((h, i) => { hs[i] = { ...h, steps: h.steps.map(x => (x.id === ev.stepId ? { ...x, failed: true } : x)) } })
+      continue
+    }
     const i = hs.findIndex(h => isWorking(h) && h.id === (ev.type === 'step' ? ev.helper : ev.helperId))
     if (i < 0) continue
     const h = hs[i]!
@@ -63,7 +67,7 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
  * the run's start: only how long each took is shown.
  */
 export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs' | 'outcome'>): HelperInfo[] {
-  const stepsBy = (id: string) => trace.steps.flatMap((s, i): HelperStep[] => (s.by === id ? [{ id: `${i}`, label: s.label, ...(s.detail === '' ? {} : { tool: s.detail }) }] : []))
+  const stepsBy = (id: string) => trace.steps.flatMap((s, i): HelperStep[] => (s.by === id ? [{ id: `${i}`, label: s.label, ...(s.detail === '' ? {} : { tool: s.detail }), ...(isFailedStep(s) ? { failed: true } : {}) }] : []))
   return trace.steps.flatMap((s): HelperInfo[] => {
     const h = s.helper
     if (h === undefined) return []

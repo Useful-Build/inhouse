@@ -1,10 +1,13 @@
 // Today's ring of finding cards on a computer (the approved board, Final), on the demo's Busy morning: six findings across
 // Shopify and Stripe in all three bands. It would fail if:
-//  - the header lost its date, greeting, freshness line, Approvals line, money at stake (the live cards' amounts, with
-//    the unpriced ones named), progress ring or band dots, or they disagreed with the cards left;
+//  - the header lost its date, greeting, freshness line, Approvals line, money at stake (what the live cards lead with, with
+//    how many of the cards it covers), progress ring or band dots, or they disagreed with the cards left;
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
+//  - a card with long facts clipped a value, cut its detail through a line or ran anything off its face, or a value too
+//    long for two lines couldn't be read in full;
+//  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
 //    at a time, newest first;
@@ -62,8 +65,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
     await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
     await expect(page.locator('[data-approvals-line]')).toContainText('waiting for you')
-    await expect(page.locator('[data-today-stake]')).toHaveText('$5,555.58')
-    await expect(page.locator('[data-today-side]')).toContainText('at stake, plus 1 not priced')
+    await expect(page.locator('[data-today-stake]')).toHaveText('$2,036.94')
+    await expect(page.locator('[data-today-side]')).toContainText('at stake in 3 of 6')
     await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
     await expect(bandDots(page)).toContainText('NOW')
     await expect(bandDots(page)).toContainText('TODAY')
@@ -89,6 +92,9 @@ for (const theme of ['dark', 'light'] as const) {
     const front = frontCard(page).locator('[data-ring-front-face]')
     for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Dec 16', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Dec 16.'])
       await expect(front).toContainText(text)
+    // Each card leads with the number for its own problem and the words for it, as one line.
+    for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
+      await expect(page.locator(`main [data-finding="${id}"] [data-card-lead]`)).toHaveText(lead)
     await expect(hint(page)).toHaveText('1 of 6. Drag to spin, or use the arrow keys.')
     await expect(hint(page)).toHaveAttribute('aria-live', 'polite')
 
@@ -183,7 +189,7 @@ test('The dock: Done, Tomorrow and Not a problem set the card aside with their o
   await expect(frontCard(page)).toHaveAttribute('aria-label', UNSHIPPED)
   await expect(h1(page)).toContainText('5 things need you today.')
   await expect(page.getByRole('img', { name: '1 of 6 handled today' })).toBeVisible()
-  await expect(page.locator('[data-today-stake]')).toHaveText('$5,366.58')
+  await expect(page.locator('[data-today-stake]')).toHaveText('$1,847.94')
   await expect(bandDots(page).getByRole('button', { name: `${DISPUTE}, done. Open Handled today`, exact: true })).toBeEnabled()
   await shot(page, 'today-ring-done')
   await undo.click()
@@ -307,7 +313,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('[data-check-line]')).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
     await expect(ringCards(page)).toHaveCount(5)
     await expect(h1(page)).toContainText('5 things need you today.')
-    await expect(page.locator('[data-today-stake]')).toHaveText('$5,366.58')
+    await expect(page.locator('[data-today-stake]')).toHaveText('$1,847.94')
     await expect(page.locator('main [data-finding="dispute"]')).toHaveCount(0)
     await shot(page, `today-ring-partly-${theme}`)
     await notice.getByRole('button', { name: 'Check again' }).click()
@@ -433,4 +439,84 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
     .filter(e => getComputedStyle(e).transitionDuration.split(',').some(x => parseFloat(x) > 0.001) && getComputedStyle(e).transitionProperty !== 'none')
     .map(e => `${e.tagName.toLowerCase()}.${e.className}: ${getComputedStyle(e).transitionProperty}`))
   expect(moving).toEqual([])
+})
+
+// Longer words than the sample's, put into the demo's bundle for this test alone: the tightest card a check can write (a
+// two-line title, a three-line detail, a two-line suggestion and a value on two lines), and on the next card a long
+// product name and a reason too long for two lines.
+const LONG = {
+  title: 'A chargeback on a large wholesale order is due in two days',
+  reason: 'Damaged or defective',
+  product: 'Trail Shell Jacket',
+  tooLong: 'Damaged or defective on arrival, with the outer box crushed in transit',
+}
+const SWAPS = [
+  [DISPUTE, LONG.title],
+  ['Order #1042 was disputed as not received; the reply window closes Dec 16.',
+    'Order #1042 was disputed as not received by the buyer; the bank closes the reply window on Dec 16 and keeps the money if nothing is sent.'],
+  ['Send the tracking proof for #1042 before Dec 16.', 'Send the tracking proof and the signed delivery note for #1042 before Dec 16.'],
+  ['Not received', LONG.reason],
+  ['None yet', LONG.product],
+  ['#1001, Nov 14', LONG.tooLong],
+] as const
+
+test('Long facts: a value takes two lines, nothing runs off the card, and one still cut off says itself in full', async ({ fx, page }) => {
+  const swapped = new Set<string>()
+  await page.route('**/*.js', async route => {
+    const response = await route.fetch()
+    let body = await response.text()
+    for (const [from, to] of SWAPS) {
+      if (!body.includes(from)) continue
+      body = body.replaceAll(from, to)
+      swapped.add(from)
+    }
+    await route.fulfill({ response, body })
+  })
+  await open(page, fx)
+  expect([...swapped].sort()).toEqual(SWAPS.map(([from]) => from).sort())
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
+
+  const face = () => frontCard(page).locator('[data-ring-front-face]')
+  const value = (text: string) => face().locator('[data-fact-value]').filter({ hasText: text })
+  const clipped = (text: string) => value(text).evaluate(el => el.scrollHeight > el.clientHeight)
+  // Counted from where the words land: a value's line height is `normal`, which is no number.
+  const lines = (text: string) => value(text).evaluate(el => {
+    const words = document.createRange()
+    words.selectNodeContents(el)
+    return new Set([...words.getClientRects()].map(r => Math.round(r.top))).size
+  })
+  // Layout boxes, which the card's place in the 3D ring doesn't change: every block in turn, none over the next or past the face.
+  const fits = () => face().evaluate(el => {
+    const card = el as HTMLElement
+    const blocks = [...card.children].map(c => c as HTMLElement).filter(c => getComputedStyle(c).position !== 'absolute')
+    const overlaps = blocks.some((c, i) => i > 0 && c.offsetTop < blocks[i - 1]!.offsetTop + blocks[i - 1]!.offsetHeight - 1)
+    const inside = blocks.every(c => c.offsetTop + c.offsetHeight <= card.clientHeight)
+    const tops = new Set([...card.querySelectorAll<HTMLElement>('[data-fact-value]')].map(v => v.offsetTop))
+    return { overlaps, inside, aligned: tops.size === 1 }
+  })
+  // The detail gives up whole lines, never part of one.
+  const cutThroughALine = () => face().locator('[data-card-detail]').evaluate(el => {
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    const n = el.clientHeight / line
+    return Math.round(n) < 1 || Math.abs(n - Math.round(n)) * line > 1.5
+  })
+
+  await expect(frontCard(page)).toHaveAttribute('aria-label', LONG.title)
+  await expect.poll(() => lines(LONG.reason)).toBe(2)
+  await expect.poll(() => clipped(LONG.reason)).toBe(false)
+  await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })
+  await expect.poll(cutThroughALine).toBe(false)
+  await shot(page, 'long-facts-tightest')
+
+  await turnTo(page, UNSHIPPED)
+  await atRest(page)
+  await expect.poll(() => lines(LONG.product)).toBe(2)
+  await expect.poll(() => clipped(LONG.product)).toBe(false)
+  await expect.poll(() => clipped(LONG.tooLong)).toBe(true)
+  await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })
+  await expect.poll(cutThroughALine).toBe(false)
+  await value(LONG.tooLong).hover()
+  await expect(page.getByRole('tooltip')).toHaveText(LONG.tooLong)
+  await shot(page, 'long-facts-cut')
 })

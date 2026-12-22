@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
-import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
+import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
+import { INHOUSE_TOOLS } from '../../mcp/registry.ts'
 import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
@@ -49,11 +50,18 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
   })
+  it("every tool of the inhouse server has its own words, and a pack's read says its work and tool", () => {
+    expect(INHOUSE_TOOLS.length).toBeGreaterThan(0)
+    for (const t of INHOUSE_TOOLS) expect(stepLabel(`mcp__inhouse__${t.name}`), t.name).not.toBe(GENERIC_LABEL)
+    const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
+    expect(mapSdkMessage(calling('mcp__apps__orders_search'), false)).toEqual([{ kind: 'step', label: 'Reading orders in Shopify', tool: 'mcp__apps__orders_search', app: 'shopify', toolUseId: 'tu' }])
+  })
+
   it('a script is its own step ("Running a script"): code_run on the apps server; every other tool, and a lookalike name, stays "Using a tool"', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
     const label = (name: string) => (mapSdkMessage(calling(name), false)[0] as { label: string }).label
     expect(label('mcp__apps__code_run')).toBe('Working through your data')
-    for (const other of ['mcp__actions__code_run', 'mcp__apps__code_describe', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
+    for (const other of ['mcp__actions__code_run', 'mcp__inhouse__code_run', 'mcp__apps__code_run2', 'mcp__apps__toString', 'mcp__actions__kestreldesk_close_ticket']) expect(label(other), other).toBe('Using one of your tools')
   })
   it('a built-in connector\'s tool names that connector and carries its key (U-13): a read and a proposed change', () => {
     const calling = (name: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input: {} }] } })
@@ -303,6 +311,51 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
       const live = helperSummary(result)
       expect(live === null ? null : helperSummary(live), result).toBe(live)
     }
+  })
+  it('takes the first whole sentence of a report that opens with a title and figures, not the report run together', () => {
+    const report = 'Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5)\n\n'
+      + '- Week before (Nov 30 to Dec 6): 1 refund, $27.96 (2,796 cents)\n'
+      + '- Last week (Dec 7 to Dec 13): 3 refunds, $64.10\n\n'
+      + 'Refunds rose by two. All three were for sizing.'
+    expect(helperSummary(report)).toBe('Refunds rose by two.')
+    expect(helperSummary('| Week | Refunds |\n|---|---|\n| Dec 7 | 3 |\n\nRefunds rose.')).toBe('Refunds rose.')
+  })
+  it("doesn't end a sentence at a decimal, an abbreviation or a full stop inside brackets", () => {
+    for (const one of [
+      'Refunds came to $27.96 last week.',
+      'Orders peak at 9 a.m. and again at 6 p.m. Tuesday.',
+      'The drop began Dec. 6 vs. Monday.',
+      'Sales fell (see the note. It is long) on Tuesday.',
+      'Revenue rose (up 20%!) Shopify led.',
+      'Revenue rose [is that right?] Shopify led.',
+      'Revenue rose (it was up (20%!).) Shopify led.',
+      // A sentence wholly in brackets ends with its bracket, whatever marks come before it.
+      '(Note: the store is slow.)',
+      '"(Note: the store is slow (again!).)"',
+      '\u26a0 (Note: the store is slow!)',
+    ]) expect(helperSummary(`${one} Next sentence.`)).toBe(one)
+    // A line that ends with the bracket ends there: the next line is another finding.
+    expect(helperSummary('Revenue rose (up 20%!)\nShopify led.')).toBe('Revenue rose (up 20%!)')
+  })
+  it('keeps a lead-in that ends in a colon with what it introduces', () => {
+    expect(helperSummary('I could not confirm any of these:\n- Refunds rose 40% last week.'))
+      .toBe('I could not confirm any of these: Refunds rose 40% last week.')
+    expect(helperSummary('What I ruled out:\n\nRefunds rose 40% last week.')).toBe('What I ruled out: Refunds rose 40% last week.')
+    expect(helperSummary('The weeks I read:\n| Week |\n|---|\n\nRefunds rose.')).toBe('Refunds rose.')
+  })
+  it('never joins a list item to the line before it, and takes a sentence of the prose over one of an item', () => {
+    const report = 'Refund count (store time)\n- week before: 1 refund\n- last week: 3 refunds.\n\nRefunds rose by two.'
+    expect(helperSummary(report)).toBe('Refunds rose by two.')
+  })
+  it('reads "No." before a number and a lone capital as part of the sentence', () => {
+    expect(helperSummary('Order No. 1042 was refunded twice. More.')).toBe('Order No. 1042 was refunded twice.')
+    expect(helperSummary('A. Refunds rose. More.')).toBe('A. Refunds rose.')
+    expect(helperSummary('No. Nothing was refunded.')).toBe('No.')
+    expect(helperSummary('No.')).toBe('No.')
+  })
+  it('cuts a long finding before a bracket it would otherwise cut through', () => {
+    const report = 'Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96 (2,796 cents) and nothing else'
+    expect(helperSummary(report)).toBe('Refund count and amount (America/New_York, windows run midnight to midnight, UTC-5) Week before (Nov 30 to Dec 6): 1 refund, $27.96…')
   })
   it('returns null for empty, whitespace-only or markdown-only text', () => {
     for (const empty of ['', '   \n\t', '```\ncode only\n```', '# ', '---']) expect(helperSummary(empty), JSON.stringify(empty)).toBeNull()

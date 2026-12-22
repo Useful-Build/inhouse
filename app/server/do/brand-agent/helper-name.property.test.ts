@@ -5,7 +5,8 @@
 //  3. a cut splits a surrogate pair, or a name that fits is changed beyond its spaces;
 //  4. cleaning twice gives something else than cleaning once;
 //  5. a finding keeps markdown marks, a known secret, or is past its cap;
-//  6. an empty result gives a finding.
+//  6. an empty result gives a finding;
+//  7. a finding stops inside a bracket the sentence goes on after, or runs past a sentence held whole in one.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, ChatEventSchema } from '../../../shared/contract/runs.ts'
@@ -54,6 +55,7 @@ const findingWords = fc.array(fc.oneof(
   fc.constantFrom(
     ' ', '\n', '\t', '\u202e', '\u200b', '\u0000', '\u{1F642}',
     '# ', '## ', '**', '__', '~~', '*', '_', '`', '```', '~~~', '- ', '+ ', '1. ', '> ',
+    '(', ')', '. ', 'a.m. ', 'word '.repeat(9), '| ',
     '[link](https://example.test/a.b)', '![img](https://example.test/a.png)', '[ref][1]', KNOWN,
   ),
 ), { maxLength: 40 }).map(xs => xs.join(''))
@@ -81,6 +83,28 @@ test.prop([fc.oneof(findingWords, fc.string({ unit: 'binary', maxLength: 300 }))
   },
 )
 
+const plainWords = fc.array(fc.constantFrom('refunds', 'rose', '$27.96', 'Monday'), { minLength: 1, maxLength: 12 }).map(xs => xs.join(' '))
+test.prop([fc.array(fc.tuple(plainWords, plainWords), { minLength: 1, maxLength: 8 })], { numRuns: runs('default') })(
+  'a long finding is never cut inside a bracket',
+  (parts) => {
+    const summary = helperSummary(parts.map(([out, inside]) => `${out} (${inside})`).join(' '))!
+    expect(summary.split('(').length).toBe(summary.split(')').length)
+  },
+)
+
 test('an empty result has no helper finding', () => {
   expect(helperSummary('')).toBeNull()
 })
+
+/** A few plain words, a capital first. */
+const clause = fc.array(fc.constantFrom('orders', 'refunds', 'stock', 'rose', 'fell'), { minLength: 1, maxLength: 4 }).map(ws => ws.join(' ').replace(/^./, c => c.toUpperCase()))
+const pair = fc.constantFrom(['(', ')'], ['[', ']'], ['{', '}'])
+
+test.prop([clause, clause, clause, pair, fc.constantFrom('.', '!', '?')], { numRuns: runs('default') })(
+  'a stop just inside a bracket ends the finding only when the bracket holds the whole sentence (7)',
+  (before, within, after, [open, close], stop) => {
+    const aside = `${open}${within}${stop}${close}`
+    expect(helperSummary(`${before} ${aside} ${after}. Next one.`)).toBe(`${before} ${aside} ${after}.`)
+    expect(helperSummary(`${aside} ${after}.`)).toBe(aside)
+  },
+)

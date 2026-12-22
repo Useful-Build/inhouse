@@ -1,6 +1,6 @@
 // The `inhouse` tool list. Ways it can fail, written first: a tool missing, renamed or added beyond the approved 20; the
-// always-loaded six wrong; a name off the `resource_action` rule; a read without readOnlyHint or a forget, delete or
-// withdraw without destructiveHint. The 20 names and the six are literals here (from the approved tool list,
+// always-loaded seven wrong; a name off the `resource_action` rule; a read without readOnlyHint or a forget, delete or
+// withdraw without destructiveHint. The 20 names and the seven are literals here (from the approved tool list,
 // agent-tools 2026-11-14), never read from the registry.
 import { describe, expect, it } from 'vitest'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from './registry.ts'
@@ -25,10 +25,10 @@ const THE_20 = [
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
-const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'history_search', 'notification_send', 'check_back']
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
 
 describe('the inhouse tool registry', () => {
-  it('is exactly the approved list, in the list\'s order, with the always-loaded six', () => {
+  it('is exactly the approved list, in the list\'s order, with the always-loaded seven', () => {
     expect(INHOUSE_TOOLS.map(t => t.name)).toEqual(THE_20)
     expect(INHOUSE_TOOLS.filter(t => t.alwaysLoad).map(t => t.name)).toEqual(ALWAYS_LOADED)
     expect(ALWAYS_LOAD_META_KEY).toBe('anthropic/alwaysLoad')

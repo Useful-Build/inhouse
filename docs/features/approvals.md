@@ -378,7 +378,10 @@ demo's Larkdesk ticket chat)
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
-            settles leaves the tool on Needs approval
+            settles leaves the tool on Needs approval. A level changed while the agent is still working holds from its
+            next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
+            the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
+            which action to call, or that it can use it from the person's next message
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts and shared/call-words.test.ts (the card's plain sentence)
             (the demo: the card in its chat and on Approvals, Approve, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
@@ -387,7 +390,8 @@ demo's Larkdesk ticket chat)
             after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
             approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
             pinned revision; a level set before the claim makes the hub refuse the use; no `levelTool` on a script's or an
-            `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
+            `approval_request` card), server/egress/actions-egress.test.ts, server/egress/actions.test.ts and
+            server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
             the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
@@ -421,6 +425,37 @@ demo's Larkdesk ticket chat)
             character is refused even in a flag emoji that uses them (England, Scotland, Wales); a joiner is refused in
             a field name, never only noted; "Always allow this tool" has no real-build spec yet (unit and server tests
             only)
+
+Approvals and chat: a call that spends a connected tool's credits (the demo's Higgsfield image)
+  Path:     test build or product -> a chat asks for an image on a connected Higgsfield -> its card in the chat or on
+            Approvals; the demo (Normal scenario) -> Approvals, as an Admin -> "Generate 1 image for 0.15 credits"
+  Selector: `[data-action-card]`, `[data-card-spend]` with `[data-spend-row="What"]`, `"Model"`, `"Balance"` or `"Price"`,
+            `[data-card-caption]`, `[data-card-more]` ("1 input", Show more), `[data-card-sheet]`
+  Expected: the title says what will be made, how many and the price ("Generate 1 image for 0.15 credits"), the rows say
+            What, Model and Balance ("1.73 credits, 1.58 after"), and the answers are Approve and No, never Allow once or
+            "Always allow this tool"; the caption is "Spends 0.15 Higgsfield credits now. Every spend asks first." The
+            call's own arguments (often only a quote's id) wait behind Show more, exactly as they go out, under "These
+            details are from Higgsfield's quote for this call. What goes out is below, as it's sent." The price, count
+            and balance are what the tool answered our server; What and Model are what our server sent it with that quote.
+            They show only when the call carries that quote's id alone, on the same connection, in the same chat, for the
+            same person, once, within 10 minutes. Anything else (no quote, another person's or chat's, one already used,
+            one with other arguments beside it, an answer that doesn't read) leaves the title without a price, an amber
+            Price row "Higgsfield didn't give a price" and the caption "This spends credits. Ask for the price first if
+            you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
+            quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
+            is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
+            doesn't name the caption says "This may spend credits."). A read that carries one (the agent's, a helper's or a
+            script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
+            action that asks, or to say an admin can set the tool to Needs approval. A card of any tool that shows only an
+            id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're
+            not sure."
+  Covered:  e2e/spend-card.spec.ts (the demo: title, rows, answers, caption, Show more, No; axe and a screenshot in light
+            and dark), e2e/visual.spec.ts (act-approvals), src/screens/chat/AskCard.spend.test.ts,
+            src/screens/chat/spend-words.test.ts, shared/spend.test.ts, server/egress/spend-quote.test.ts (what counts as a
+            quote; the read that keeps it), server/do/brand-agent/quotes.test.ts (the id, connection, chat, person, one use),
+            server/outbox/spend.test.ts (known, unknown, stale, another person's; no Always allow),
+            hub/connections/spends.test.ts, src/agent/mock-actions.test.ts
+  Gaps:     no real-build spec for the priced card yet (unit and server tests only)
 
 Approvals and chat: a connected tool's write switched On (decision 0033: the switch is the approval)
   Path:     test build -> Tools -> a tool connected by address -> its page: each confirmed write tool's switch (Off, Ask

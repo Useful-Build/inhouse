@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Problem } from '../../agent'
 import { citedFound, factsOf, foundView, sourceRef } from '../../../shared/today-cards'
-import { daysBefore, fmtMoney, fmtNearDay, fmtTime, hasAmount, type Display } from '../../lib/format'
+import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { useCtx, useUi } from '../../state/store'
 import { bandOfCard, listWords, MORNING_CHECK } from '../../state/today'
@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CardFace, Icon, LogoTile } from '../../ui'
 import { cn } from '@/lib/utils'
 import { prefersReducedMotion } from '../chat/reveal'
-import { HANDLED_VEIL, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
+import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
 import { ToolLogos } from './ToolLogos'
@@ -169,7 +169,42 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
   )
 }
 
-/** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the amount and its clock, the suggestion. */
+/**
+ * The card's detail is the one thing that gives way when the card is full (a long title, a value on two lines): it then
+ * drops to the lines that fit, with the ellipsis, and is never cut through a line.
+ */
+function wholeLines(el: HTMLParagraphElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const fit = () => {
+    el.style.webkitLineClamp = ''
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    // 2px of slack: heights are whole pixels and lines aren't.
+    const lines = Math.floor((el.clientHeight + 2) / line)
+    if (lines < 3 && el.scrollHeight > el.clientHeight) el.style.webkitLineClamp = String(Math.max(1, lines))
+  }
+  const watch = new ResizeObserver(fit)
+  watch.observe(el)
+  // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
+  const room = el.parentElement?.querySelector('[data-card-room]')
+  if (room) watch.observe(room)
+  return () => watch.disconnect()
+}
+
+/** A fact's value on up to two lines; one still cut off says itself in full on hover. */
+function FactValue({ value }: { value: string }) {
+  const el = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <Tooltip open={open} onOpenChange={next => setOpen(next && el.current !== null && el.current.scrollHeight > el.current.clientHeight)}>
+      <TooltipTrigger asChild>
+        <div ref={el} data-fact-value className="mt-0.75 line-clamp-2 text-base font-medium tracking-stat wrap-break-word tabular-nums">{value}</div>
+      </TooltipTrigger>
+      <TooltipContent>{value}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the number it leads with and its clock, the suggestion. */
 function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onFlip, onFocus }: {
   p: Problem; handled: HandledCard | null; flash: boolean; isFront: boolean; side: boolean; veil: number; flipped: boolean; sheen: Tilt | null; onFlip: () => void; onFocus: () => void
 }) {
@@ -181,7 +216,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const isNew = fresh?.kind === 'new'
   const clock = isNew ? `Found at ${fresh.time}` : p.due
   const facts = p.facts ?? factsOf(p.found) ?? []
-  const amount = hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null
+  const lead = leadOf(p, d)
   const sheenStyle = { '--sheen-x': `${sheen?.sheenX ?? 50}%`, '--sheen-y': `${sheen?.sheenY ?? 0}%`, opacity: sheen ? 1 : 0 } as CSSProperties
   return (
     <CardFace data-ring-front-face inert={(isFront && flipped) || undefined} aria-hidden={(isFront && flipped) || undefined}
@@ -200,22 +235,28 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
         </button>
       </div>
       <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
-      <p className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
+      <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
       {facts.length > 0 && (
         <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
-            <div key={f.label} className={cn('min-w-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
-              <div data-fact-label className="line-clamp-2 min-h-7.5 text-xs leading-tight text-muted-foreground">{f.label}</div>
-              <div className="mt-0.75 truncate text-base font-medium tracking-stat tabular-nums">{f.value}</div>
+            // The two rows are the strip's own: the label row is as tall as the longest label, and the values line up.
+            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
+              <div data-fact-label className="line-clamp-2 text-xs leading-tight text-muted-foreground">{f.label}</div>
+              <FactValue value={f.value} />
             </div>
           ))}
         </div>
       )}
-      <div className="min-h-2 flex-1" />
+      <div data-card-room className="min-h-2 flex-1" />
       <div className="relative flex items-baseline justify-between gap-2.5">
-        <span className={cn('text-today-display font-semibold tracking-stat tabular-nums', amount ? 'text-foreground' : 'text-muted-foreground')}>{amount ?? 'Not priced'}</span>
+        {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
+        {lead && (
+          <p data-card-lead className="m-0 min-w-0 text-today-lead font-medium text-foreground-3">
+            <span className="text-today-display leading-none font-semibold tracking-stat text-foreground tabular-nums">{lead.figure}</span>{' '}<span className="inline-block">{lead.words}</span>
+          </p>
+        )}
         {clock && (
-          <span data-clock className={cn('inline-flex items-center gap-1.5 text-note font-medium', isNew ? 'text-brand-text' : band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
+          <span data-clock className={cn('ml-auto inline-flex flex-none items-center gap-1.5 text-note font-medium whitespace-nowrap', isNew ? 'text-brand-text' : band === BAND_LOOK.now ? 'text-warning-text' : 'text-muted-foreground')}>
             <Icon name="schedule" size={13} />{clock}
           </span>
         )}

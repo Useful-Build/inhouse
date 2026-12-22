@@ -6,6 +6,7 @@ import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 import { DefHashSchema, ServerToolNameSchema } from './connections.ts'
+import { SPEND_MAKES } from '../spend.ts'
 import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema } from './permissions.ts'
 
 /** An outbox action's id: `ac_` + 128 random bits (`a_` is an Activity line's). */
@@ -34,6 +35,9 @@ export const BATCH_FIRST_LINES = 10
 
 // ---------- Card details: who and how much, beside the ids ----------
 
+/** Text of at most `max` code points, as the server cuts it (server/outbox/detail.ts `cardText`): `.max` counts an emoji as two. */
+const cutText = (max: number) => z.string().refine(s => [...s].length <= max, `at most ${max} code points`)
+
 /** The longest text a detail row holds, in code points (cleaned and cut by the server, server/outbox/detail.ts). */
 export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 } as const
 
@@ -50,12 +54,12 @@ export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 
 export const ActionDetailRowSchema = z.object({
   /** What the ids say, in server words ("Order 9001", "Variant 7001"): always there, so a row stands on its own. */
   ref: z.string().max(60),
-  order: z.string().max(DETAIL_TEXT_MAX.order).optional(),
-  customer: z.string().max(DETAIL_TEXT_MAX.customer).optional(),
+  order: cutText(DETAIL_TEXT_MAX.order).optional(),
+  customer: cutText(DETAIL_TEXT_MAX.customer).optional(),
   amount: z.string().max(40).optional(),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
-  product: z.string().max(DETAIL_TEXT_MAX.product).optional(),
-  sku: z.string().max(DETAIL_TEXT_MAX.sku).optional(),
+  product: cutText(DETAIL_TEXT_MAX.product).optional(),
+  sku: cutText(DETAIL_TEXT_MAX.sku).optional(),
   quantity: z.number().int().min(1).optional(),
   notFound: z.literal(true).optional(),
 }).strict()
@@ -117,6 +121,26 @@ export const ActionBatchSchema = z.object({
    */
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
+
+/** How much of a quote's own text a card keeps, in code points. */
+export const SPEND_TEXT_MAX = { what: 300, model: 80 } as const
+/**
+ * A spend, from the tool's own quote (or, with none, from the call's own arguments): outside text, cleaned and capped,
+ * shown as plain values and never as the app's words. `price` only while the quote still stands: past `until` a waiting
+ * card must not show it. Without one, `quote` says why when there was a quote: `old`, it was used or is out of date;
+ * `lost`, the call names a quote the server holds no answer for. `maybe`: no review says the tool spends, the call only
+ * carries what reads as a quote's id.
+ */
+export const ActionSpendSchema = z.object({
+  makes: z.enum(SPEND_MAKES),
+  what: cutText(SPEND_TEXT_MAX.what).optional(),
+  model: cutText(SPEND_TEXT_MAX.model).optional(),
+  count: z.number().int().min(1).optional(),
+  price: z.object({ credits: z.number().min(0), balance: z.number().min(0).optional(), after: z.number().min(0).optional(), until: InstantSchema }).strict().optional(),
+  quote: z.enum(['old', 'lost']).optional(),
+  maybe: z.literal(true).optional(),
+}).strict()
+export type ActionSpend = z.infer<typeof ActionSpendSchema>
 
 export const ActionCardSchema = z.object({
   id: ActionIdSchema,
@@ -197,6 +221,8 @@ export const ActionCardSchema = z.object({
    * keeps its rows in view), and on every other card, whose title says it already.
    */
   says: z.string().optional(),
+  /** What a connected tool's call that spends makes and costs. Absent on a call that doesn't spend, and on a card stored before. */
+  spend: ActionSpendSchema.optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
