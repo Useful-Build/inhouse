@@ -1,4 +1,5 @@
 // The egress's own answers and header rules (p3-design 8.1). Nothing here reads a token, a key or a body into a log.
+import { SUPPORT_LINE } from '../../shared/support-contact.ts'
 import type { EgressRoute } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
 
@@ -64,34 +65,76 @@ const ACCOUNT_LIMIT = /\b(credit balance|usage limits?|spend(ing)? (limit|cap)s?
 const SPEND_CAP_CODE = 'enforced_spend_limit_reached'
 
 /**
+ * The statuses that only ever come before a generation, whoever answers: the API or the AI Gateway in front of it, whose
+ * bodies aren't the API's. Docs read 2026-12-22: platform.claude.com/docs/en/api/errors, and the gateway's
+ * reference/troubleshooting, features/policies, features/spend-limits and features/rate-limiting. 401: the credentials;
+ * 402: the credit; 404: no such model or route; 413: the request is too large; 429: a rate or spend limit, checked
+ * before the request is forwarded. One can't be the last of several tries, the first of them billed: every call goes out
+ * with `cf-aig-max-attempts: 1` (gateway.ts), which overrides the gateway's own retries.
+ * Left out, so booked at the worst case unless the API's own body says it refused: 400 (the gateway also answers it when
+ * its data-loss check blocks a finished answer, or when the provider never answered), 403 (its guardrails can block a
+ * finished answer too, and the docs don't give that status), 529 (the docs don't say one without the API's body ran
+ * nothing) and every other status.
+ */
+const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 402, 404, 413, 429])
+
+/** What an error's body looks like, for the log: never any of its content. */
+export type ErrorShape = 'anthropic' | 'gateway' | 'html' | 'empty' | 'other'
+
+interface ErrorBody { type?: unknown; success?: unknown; error?: { type?: unknown; message?: unknown; details?: { error_code?: unknown } | null } | null }
+
+/** The body as JSON (null when it isn't an object) and its shape. A body that breaks off while it's read is `other`. */
+async function readError(res: Response): Promise<{ body: ErrorBody | null; shape: ErrorShape }> {
+  let text: string
+  try {
+    text = (await res.text()).trim()
+  } catch {
+    return { body: null, shape: 'other' }
+  }
+  if (text === '') return { body: null, shape: 'empty' }
+  if (text.startsWith('<')) return { body: null, shape: 'html' }
+  const json = parseJson(new TextEncoder().encode(text))
+  if (typeof json !== 'object' || json === null) return { body: null, shape: 'other' }
+  const body = json as ErrorBody
+  return { body, shape: body.type === 'error' && typeof body.error?.type === 'string' ? 'anthropic' : body.success === false ? 'gateway' : 'other' }
+}
+
+/** The gateway's own words at its spend limit, on a 429 (its features/policies page, "Responses when a policy rejects a request"). */
+const GATEWAY_SPEND_LIMIT = 'Spending limit exceeded'
+/** What the person reads then: no wait or retry helps, only our raising the limit does. */
+const GATEWAY_SPEND_LIMIT_MESSAGE = `The service's spending limit is reached, so your Inhouse agent can't answer right now. ${SUPPORT_LINE}`
+
+export interface UpstreamError {
+  response: Response
+  /** Nothing was generated, so nothing is billed: the API's own error, or a status in `REFUSED_STATUSES`. */
+  refused: boolean
+  shape: ErrorShape
+  /** Refused for our account's credit or limit (`ACCOUNT_LIMIT`), for the log. */
+  account: boolean
+  /** The gateway's spend limit: sending it again can't help. */
+  spendLimit: boolean
+}
+
+/**
  * An upstream error answer mapped to the Messages API's error shape (8.1): its status, a documented type (its own when
  * it's one, else the status's), and a message: the upstream's own only for `invalid_request_error`, else a fixed one.
- * `anthropic`: the body was the API's own `{ type: 'error', error: { type } }` (the model refused it, nothing billed);
- * anything else (a gateway 5xx or 524 after forwarding) may have reached the model. `account`: refused for our
- * account's credit or limit (`ACCOUNT_LIMIT`), for the log.
+ * The gateway's spend limit goes back as a 400, which the CLI doesn't send again (it retries a 429 for close to a minute).
  */
-export async function mapUpstreamError(res: Response, headers: Headers): Promise<{ response: Response; anthropic: boolean; account: boolean }> {
-  let type = typeForStatus(res.status)
-  let message = FIXED_MESSAGE[type]
-  let anthropic = false
-  let account = res.status === 402
-  try {
-    const body = (await res.json()) as { type?: unknown; error?: { type?: unknown; message?: unknown; details?: { error_code?: unknown } | null } }
-    const t = body?.error?.type
-    if (body?.type === 'error' && typeof t === 'string' && (ERROR_TYPES as readonly string[]).includes(t)) {
-      type = t as MessagesErrorType
-      anthropic = true
-    }
-    const m = body?.error?.message
-    message = FIXED_MESSAGE[type]
-    account ||= body?.error?.details?.error_code === SPEND_CAP_CODE
-      || ((type === 'invalid_request_error' || type === 'rate_limit_error') && typeof m === 'string' && ACCOUNT_LIMIT.test(m))
-    if (account) message = ACCOUNT_LIMIT_MESSAGE
-    else if (type === 'invalid_request_error' && typeof m === 'string' && m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
-  } catch {
-    message = FIXED_MESSAGE[type]
+export async function mapUpstreamError(res: Response, headers: Headers): Promise<UpstreamError> {
+  const { body, shape } = await readError(res)
+  if (res.status === 429 && shape === 'gateway' && body?.error?.message === GATEWAY_SPEND_LIMIT) {
+    return { response: messagesError(400, 'invalid_request_error', GATEWAY_SPEND_LIMIT_MESSAGE), refused: true, shape, account: true, spendLimit: true }
   }
-  return { response: messagesError(res.status, type, message, headers), anthropic, account }
+  const t = body?.error?.type
+  const own = shape === 'anthropic' && (ERROR_TYPES as readonly unknown[]).includes(t)
+  const type = own ? t as MessagesErrorType : typeForStatus(res.status)
+  const m = body?.error?.message
+  const account = res.status === 402 || body?.error?.details?.error_code === SPEND_CAP_CODE
+    || ((type === 'invalid_request_error' || type === 'rate_limit_error') && typeof m === 'string' && ACCOUNT_LIMIT.test(m))
+  let message = FIXED_MESSAGE[type]
+  if (account) message = ACCOUNT_LIMIT_MESSAGE
+  else if (type === 'invalid_request_error' && typeof m === 'string' && m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
+  return { response: messagesError(res.status, type, message, headers), refused: own || REFUSED_STATUSES.has(res.status), shape, account, spendLimit: false }
 }
 
 /** Request headers the model route forwards upstream (the Messages API's own, 8.1); `anthropic-beta` by value below. */

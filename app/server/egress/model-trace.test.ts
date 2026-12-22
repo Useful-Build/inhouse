@@ -50,6 +50,19 @@ describe('the generation of a whole answer', () => {
     expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: 'refused', costUsd: 0, attributes: { 'inhouse.close': 'refused' } })
   })
 
+  it("a rate limit in the gateway's own body is a refused generation at zero cost; its 524 is a cut one at the worst case", async () => {
+    for (const [status, close] of [[429, 'refused'], [524, 'cut']] as const) {
+      const { h, sunk } = await traced()
+      h.answer = async () => Response.json({ success: false, error: [{ code: 2003, message: 'Rate limited' }] }, { status })
+      await call(h)
+      await settle(h)
+      expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: close, attributes: { 'inhouse.close': close, 'http.response.status_code': status } })
+      const { costUsd } = sunk[0] as { costUsd: number }
+      if (close === 'refused') expect(costUsd).toBe(0)
+      else expect(costUsd).toBeGreaterThan(0)
+    }
+  })
+
   it('no sink: nothing is built, and the answer is the same', async () => {
     const h = await harness()
     h.answer = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 1, output_tokens: 1 } })

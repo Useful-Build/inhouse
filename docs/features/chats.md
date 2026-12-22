@@ -759,11 +759,17 @@ Chat: the model service refuses or can't measure a step
             model to read. Start a new task to carry on." When the count is refused and the bytes don't fit the
             limit or the room left for the turn, the step ends with the model service's own reason; a refusal about our
             credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
-            later." and nothing about the account. A count that's rate limited, down
-            or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try again in a
-            moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out
+            later." and nothing about the account. At our AI Gateway's own spend limit the step, or its count, ends at once
+            with "The service's spending limit is reached, so your Inhouse agent can't answer right now. Write to Inhouse
+            support at ..." and isn't sent again. Any other rate limit is sent again by the engine. A count that's rate
+            limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
+            again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
+            for one refused before the model ran: the model service's own error, or a 401, 402, 404, 413 or 429 from it or
+            the gateway. An error that can follow a finished answer (a 5xx, or a 400 or 403 that isn't the model service's
+            own) is charged at the step's worst case
   Covered:  server/egress/count-answers.property.test.ts (every count answer at sizes on both sides of the limit),
-            server/egress/admit-one-call.test.ts, server/egress/model.test.ts and server/egress/model-close.test.ts
+            server/egress/admit-one-call.test.ts, server/egress/model.test.ts, server/egress/model-close.test.ts (every
+            status and body, and the gateway's spend limit) and server/egress/spend-hold.test.ts (a turn refused 11 times)
   Gaps:     the engine shows these after its own "API Error: <status>"; the demo has no scenario for them; a store check
             that failed this way doesn't run again by itself
 

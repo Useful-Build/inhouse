@@ -7,8 +7,12 @@
 //  4. a cut call is booked below its running tally (search results past the allowance);
 //  5. a stalled upstream (no headers, or a silent stream) holds its slot until the turn ends;
 //  6. server-side compaction, an unknown beta or a compaction iteration's tokens get past the gate or the tally;
-//  7. an upstream message that names the account's state reaches the member.
+//  7. an upstream message that names the account's state reaches the member;
+//  8. a refusal before any generation is booked at its worst case because its body isn't the API's, or an error that can
+//     follow a billed one is booked at zero;
+//  9. the gateway's spend limit is sent again and again, or told as a rate limit; an error's content reaches a log.
 import { describe, expect, it } from 'vitest'
+import { SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { gatewayUpstream } from './gateway.ts'
 import { FIRST_BYTE_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from './model.ts'
 import { handleEgress } from './index.ts'
@@ -302,5 +306,85 @@ describe('account state stays out of the member\'s view (failure 7)', () => {
       expect(h.logs, message).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status, account })
       expect(JSON.stringify(h.logs), message).not.toContain(message)
     }
+  })
+})
+
+// The gateway's documented body at a spend limit (its features/policies page), with an invented bucket.
+const SPEND_LIMIT = JSON.stringify({ success: false, error: { message: 'Spending limit exceeded', bucket: 'bucket-secret', spent: 1000.42, limit: 1000 } })
+
+describe('an error that is not the API\'s own is closed by its status (failure 8)', () => {
+  const BODIES = [
+    ['gateway', () => JSON.stringify({ success: false, result: [], messages: [], error: [{ code: 2003, message: 'content-secret' }] })],
+    ['html', () => '<!DOCTYPE html><p>content-secret</p>'],
+    ['empty', () => ''],
+    ['other', () => '{"content-secret":'],
+    ['other', () => 'null'],
+    // Breaks off while it's read.
+    ['other', () => new ReadableStream<Uint8Array>({ start: c => c.error(new Error('content-secret')) })],
+  ] as const
+  const closed = async (status: number, body: BodyInit | null) => {
+    const h = await harness()
+    h.answer = async () => new Response(body, { status })
+    const res = await call(h)
+    const text = await res.text()
+    await settle(h)
+    expect(JSON.stringify(h.logs) + text).not.toContain('content-secret')
+    return { h, res }
+  }
+
+  it.each([401, 402, 404, 413, 429])('%i comes only before a generation: zero, marked refused, whatever the body', async status => {
+    for (const [shape, body] of BODIES) {
+      const { h, res } = await closed(status, body())
+      expect(res.status, shape).toBe(status)
+      expect(releases(h), shape).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
+      expect(h.logs.filter(l => l.event === 'egress_model_error_cut'), shape).toEqual([])
+    }
+  })
+
+  // 400: a blocked answer the model had finished. 403 and 529: the docs don't settle them.
+  it.each([400, 403, 408, 409, 499, 500, 502, 503, 504, 520, 524, 529])('%i can follow a billed one: the worst case, logged by its status and shape', async status => {
+    for (const [shape, body] of BODIES) {
+      const { h } = await closed(status, body())
+      expect(releases(h), shape).toEqual([{ usage: { ...ZERO, micro: WORST }, cut: true }])
+      expect(h.logs, shape).toContainEqual({ event: 'egress_model_error_cut', route: 'model', status, shape })
+    }
+  })
+
+  it("the API's shape with a type that isn't a refusal (a 504 timeout) is still the worst case, logged as the API's", async () => {
+    const { h } = await closed(504, JSON.stringify({ type: 'error', error: { type: 'timeout_error', message: 'content-secret' } }))
+    expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: WORST }, cut: true }])
+    expect(h.logs).toContainEqual({ event: 'egress_model_error_cut', route: 'model', status: 504, shape: 'anthropic' })
+  })
+})
+
+describe("the gateway's spend limit (failure 9)", () => {
+  it('is a 400, which the CLI does not send again, in its own words; zero; its amounts reach neither the person nor a log', async () => {
+    const h = await harness()
+    h.answer = async () => new Response(SPEND_LIMIT, { status: 429, headers: { 'retry-after': '30', 'x-should-retry': 'true' } })
+    const res = await call(h)
+    expect(res.status).toBe(400)
+    expect([res.headers.get('retry-after'), res.headers.get('x-should-retry')]).toEqual([null, null])
+    const { error } = await res.json() as { error: { type: string; message: string } }
+    expect(error.type).toBe('invalid_request_error')
+    expect(error.message).toContain("The service's spending limit is reached")
+    expect(error.message).toContain(SUPPORT_NAME)
+    expect(error.message).not.toMatch(/try again|1000|bucket/i)
+    await settle(h)
+    expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status: 429, account: true })
+    expect(JSON.stringify(h.logs)).not.toMatch(/bucket|1000/)
+  })
+
+  it('any other 429 keeps its status and its words: a gateway rate limit, and the spend limit\'s words in a body that is not the gateway\'s', async () => {
+    for (const body of [{ success: false, error: [{ code: 2018, message: 'Unified billing rate limit exceeded' }] }, { success: false, error: { message: 'Rate limited' } }, { success: false }]) {
+      const h = await harness()
+      h.answer = async () => Response.json(body, { status: 429 })
+      const res = await call(h)
+      expect(res.status).toBe(429)
+      expect(await res.json()).toMatchObject({ error: { type: 'rate_limit_error', message: 'The model service is rate limiting; try again shortly.' } })
+    }
+    const h = await harness()
+    h.answer = async () => Response.json({ error: { message: 'Spending limit exceeded' } }, { status: 429 })
+    expect((await call(h)).status).toBe(429)
   })
 })
