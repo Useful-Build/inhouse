@@ -35,6 +35,7 @@ import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
 import { firstChars } from './routines.ts'
 import { SYSTEM_ROUTINE_DESCRIPTIONS } from '../routines/prompts.ts'
+import { teamRoutineTurn } from '../prompt/routines/common.ts'
 import { MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
 
 const db = env.DB
@@ -58,7 +59,8 @@ const agent = {
     pokes++
   },
   getTrace: async (id: string, scope: { owner: string }) =>
-    (Object.hasOwn(TRACES, id) && TRACES[id] === scope.owner ? { id, steps: [] } : null),
+    // The title as the run's object builds it: the turn's text, which for a routine run is its prompt.
+    (Object.hasOwn(TRACES, id) && TRACES[id] === scope.owner ? { id, title: teamRoutineTurn('Check the stock levels.').slice(0, 120), steps: [] } : null),
   /** A chat read asks for its runs and steps first; the chat of a routine run is another person's, so it is answered 404 and these are thrown away. */
   chatOpen: async () => ({ runs: [], steps: {} }),
 }
@@ -314,6 +316,17 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
     // A slot row naming a person's chat is never admitted for another person.
     expect((await send(person(SAM), 'GET', '/api/traces/t_PersonSlotAAAAAAAAAAAA')).status).toBe(404)
+  })
+
+  it('a routine run\'s line is the routine\'s name and when it ran, never the turn\'s prompt text', async () => {
+    for (const id of ['t_RoutineTurnAAAAAAAAAAA', 'r_RoutineRunAAAAAAAAAAAA']) {
+      const res = await send(person(ALEX), 'GET', `/api/traces/${id}`)
+      expect(res.body, id).toMatchObject({ title: 'Check stock', ranAtMs: 0 })
+      expect(JSON.stringify(res.body), id).not.toContain("You're running a routine")
+      expect(JSON.stringify(res.body), id).not.toContain('Check the stock levels.')
+    }
+    // A person's own task keeps what they asked.
+    expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).body).not.toHaveProperty('ranAtMs')
   })
 
   // One door (plan 2.5): the routine run's chat itself stays closed to every person, an Admin included; and an Admin

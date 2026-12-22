@@ -86,6 +86,8 @@ export type TraceUsage = z.infer<typeof TraceUsageSchema>
  */
 export const TraceSchema = z.object({
   id: z.string(), title: z.string(), durationMs: DurationMsSchema, cost: MoneySchema, tokens: z.string(), steps: z.array(TraceStepSchema),
+  /** A routine run's start: its `title` is then the routine's name, and the screen says the two together. */
+  ranAtMs: z.number().int().optional(),
   promptVersions: z.array(z.number().int().nullable()).optional(),
   promptApps: z.array(z.array(z.string()).nullable()).optional(),
   usage: TraceUsageSchema.optional(),

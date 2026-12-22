@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 // The trace window rendered over the app's real store and demo agent. Ways it could fail:
+//  - a routine run's line shows prompt text or loses its name or time, Plain view shows a model id, or the count of
+//    problems leads nowhere.
 //  - a tool step with outcome 'error' still looks done (`Problems` / `Errors` 0, no `data-status="error"`, no error text).
 import { act, createElement } from 'react'
+import type { Trace } from '../../shared/contract/trace'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -12,7 +15,9 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 
-const { demo } = await import('../agent')
+const { agent, demo } = await import('../agent')
+const { fmtTime } = await import('../lib/format')
+const { display, nowOf } = await import('../state/display')
 const { useUi } = await import('../state/store')
 const { TraceWindow } = await import('./TraceWindow')
 const { stepLater } = await import('../screens/chat/step-data')
@@ -78,5 +83,39 @@ describe('TraceWindow failed tool step', () => {
     const rows = [...document.body.querySelectorAll('[data-testid="trace-row"]')]
     expect(rows.some(r => r.textContent?.includes('Working through your data'))).toBe(true)
     expect(rows.some(r => r.textContent?.includes('Running a script'))).toBe(false)
+  })
+})
+
+describe('TraceWindow for a routine run', () => {
+  const run: Trace = {
+    id: 'r_run', title: 'Store check', ranAtMs: nowOf(), durationMs: 2000, cost: { minor: 4, currency: 'USD' }, tokens: '1.2k',
+    steps: [
+      { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 2000, depth: 0, detail: '1 question' },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 0, endMs: 900, depth: 1, detail: '10 in · 5 out' },
+      { label: 'Shopify · orders', kind: 'tool', startMs: 900, endMs: 900, depth: 1, detail: 'mcp__apps__shopify_orders_list', outcome: 'error' },
+    ],
+  }
+  const view = async (name: string) => {
+    const tab = [...document.body.querySelectorAll('button, [role="radio"]')].find(b => b.textContent === name) as HTMLElement
+    await act(async () => { tab.click() })
+  }
+
+  test('says the routine and its time, names the model in Plain view and leads from the count to the failed step', async () => {
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValue(run)
+    const brought = vi.fn()
+    Element.prototype.scrollIntoView = brought
+    await openTrace(run.id)
+    expect(document.body.textContent).toContain(`Store check, ${fmtTime(run.ranAtMs!, display())}`)
+    expect(document.body.textContent).toContain('Sonnet 5.6')
+    expect(document.body.textContent).not.toContain('claude-sonnet-5-6')
+
+    const count = document.body.querySelector<HTMLButtonElement>('button[aria-label^="Problems: 1"]')!
+    await act(async () => { count.click() })
+    expect(document.body.textContent).toContain('This step ran into a problem')
+    expect(brought).toHaveBeenCalledOnce()
+
+    await view('Technical')
+    expect(document.body.textContent).toContain('claude-sonnet-5-6')
+    read.mockRestore()
   })
 })

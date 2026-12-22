@@ -21,7 +21,7 @@ export async function getToday(c: ApiCtx): Promise<Response> {
   // Every Problem the answer carries (the cards, the handled list and yesterday's cards) goes through the same check.
   const all = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous]
   const traces = [...new Set(all.flatMap(i => (i.trace === undefined ? [] : [i.trace])))]
-  const creators = new Map(await Promise.all(traces.map(async t => [t, await stores.routines.routineRunCreator(t)] as const)))
+  const creators = new Map(await Promise.all(traces.map(async t => [t, (await stores.routines.routineRunOf(t))?.creatorId ?? null] as const)))
   const readable = (t: string) => { const creator = creators.get(t) ?? null; return reader !== null && creator !== null && mayReadRoutineTrace(creator, reader) }
   const shown = <T extends { trace?: string }>({ trace, ...item }: T): Omit<T, 'trace'> & { trace?: string } => (trace === undefined || !readable(trace) ? item : { ...item, trace })
   return apiJson(TodayAnswerSchema.parse({

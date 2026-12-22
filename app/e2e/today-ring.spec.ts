@@ -5,6 +5,8 @@
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
+//  - a card with long facts clipped a value, cut its detail through a line or ran anything off its face, or a value too
+//    long for two lines couldn't be read in full;
 //  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
@@ -437,4 +439,78 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
     .filter(e => getComputedStyle(e).transitionDuration.split(',').some(x => parseFloat(x) > 0.001) && getComputedStyle(e).transitionProperty !== 'none')
     .map(e => `${e.tagName.toLowerCase()}.${e.className}: ${getComputedStyle(e).transitionProperty}`))
   expect(moving).toEqual([])
+})
+
+// Longer words than the sample's, put into the demo's bundle for this test alone: the tightest card a check can write (a
+// two-line title, a three-line detail, a two-line suggestion and a value on two lines), and on the next card a long
+// product name and a reason too long for two lines.
+const LONG = {
+  title: 'A chargeback on a large wholesale order is due in two days',
+  reason: 'Damaged or defective',
+  product: 'Ridge Company Rain Jacket',
+  tooLong: 'Damaged or defective on arrival, with the outer box crushed in transit',
+}
+const SWAPS = [
+  [DISPUTE, LONG.title],
+  ['Order #1042 was disputed as not received; the reply window closes Dec 16.',
+    'Order #1042 was disputed as not received by the buyer; the bank closes the reply window on Dec 16 and keeps the money if nothing is sent.'],
+  ['Send the tracking proof for #1042 before Dec 16.', 'Send the tracking proof and the signed delivery note for #1042 before Dec 16.'],
+  ['Not received', LONG.reason],
+  ['None yet', LONG.product],
+  ['#1001, Nov 14', LONG.tooLong],
+] as const
+
+test('Long facts: a value takes two lines, nothing runs off the card, and one still cut off says itself in full', async ({ fx, page }) => {
+  const swapped = new Set<string>()
+  await page.route('**/*.js', async route => {
+    const response = await route.fetch()
+    let body = await response.text()
+    for (const [from, to] of SWAPS) {
+      if (!body.includes(from)) continue
+      body = body.replaceAll(from, to)
+      swapped.add(from)
+    }
+    await route.fulfill({ response, body })
+  })
+  await open(page, fx)
+  expect([...swapped].sort()).toEqual(SWAPS.map(([from]) => from).sort())
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
+
+  const face = () => frontCard(page).locator('[data-ring-front-face]')
+  const value = (text: string) => face().locator('[data-fact-value]').filter({ hasText: text })
+  const clipped = (text: string) => value(text).evaluate(el => el.scrollHeight > el.clientHeight)
+  const lines = (text: string) => value(text).evaluate(el => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))
+  // Layout boxes, which the card's place in the 3D ring doesn't change: every block in turn, none over the next or past the face.
+  const fits = () => face().evaluate(el => {
+    const card = el as HTMLElement
+    const blocks = [...card.children].map(c => c as HTMLElement).filter(c => getComputedStyle(c).position !== 'absolute')
+    const overlaps = blocks.some((c, i) => i > 0 && c.offsetTop < blocks[i - 1]!.offsetTop + blocks[i - 1]!.offsetHeight - 1)
+    const inside = blocks.every(c => c.offsetTop + c.offsetHeight <= card.clientHeight)
+    const tops = new Set([...card.querySelectorAll<HTMLElement>('[data-fact-value]')].map(v => v.offsetTop))
+    return { overlaps, inside, aligned: tops.size === 1 }
+  })
+  // The detail gives up whole lines, never part of one.
+  const cutThroughALine = () => face().locator('[data-card-detail]').evaluate(el => {
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    const n = el.clientHeight / line
+    return Math.round(n) < 1 || Math.abs(n - Math.round(n)) * line > 1.5
+  })
+
+  await expect(frontCard(page)).toHaveAttribute('aria-label', LONG.title)
+  await expect.poll(() => lines(LONG.reason)).toBe(2)
+  await expect.poll(() => clipped(LONG.reason)).toBe(false)
+  await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })
+  await expect.poll(cutThroughALine).toBe(false)
+  await shot(page, 'long-facts-tightest')
+
+  await turnTo(page, UNSHIPPED)
+  await atRest(page)
+  await expect.poll(() => clipped(LONG.product)).toBe(false)
+  await expect.poll(() => clipped(LONG.tooLong)).toBe(true)
+  await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })
+  await expect.poll(cutThroughALine).toBe(false)
+  await value(LONG.tooLong).hover()
+  await expect(page.getByRole('tooltip')).toHaveText(LONG.tooLong)
+  await shot(page, 'long-facts-cut')
 })

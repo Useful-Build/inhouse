@@ -69,7 +69,7 @@ const mayReadRun = (creator: unknown, c: ExportCaller): boolean => {
 }
 /**
  * A `trace_creator` column: the creator of the routine whose run (or turn) id is the SQL `id`, as route 33 looks it up
- * (`routineRunCreator`: a slot in the routine principal's chat); NULL when none.
+ * (`routineRunOf`: a slot in the routine principal's chat); NULL when none.
  */
 const runCreator = (id: string) =>
   `(SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id WHERE c.owner_id = 'm_system' AND (s.run_id = ${id} OR s.turn_id = ${id}) LIMIT 1) AS trace_creator`
