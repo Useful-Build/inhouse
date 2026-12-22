@@ -242,6 +242,17 @@ export const TodaySceneSchema = z.strictObject({
 export type TodayScene = z.infer<typeof TodaySceneSchema>
 
 /**
+ * What a fix's changes came to, counted item by item. `done`: every one succeeded, the only one that may be shown as
+ * done or fixed. `cleared`: nothing is left to change, and not all of it was the fix's work (it was already that way, or
+ * a later check no longer found the problem). `partly`, `nothing`: some or none went through and the rest won't by
+ * itself. `needs_check`: a person must say whether one went out. `unfinished`: one still waits or is on its way.
+ */
+export const FIX_VERDICTS = ['done', 'cleared', 'partly', 'nothing', 'needs_check', 'unfinished'] as const
+export type FixVerdict = (typeof FIX_VERDICTS)[number]
+/** `line` is server words with counts only ("38 of 40 done. 2 were declined."): never a title, a record or the agent's words. */
+export const FixResultSchema = z.strictObject({ verdict: z.enum(FIX_VERDICTS), line: z.string() })
+
+/**
  * The open fix of a card's problem (at most one per kind). `working`: the agent is at it; `waiting`: a card or a question
  * in its task needs a person; `stopped`: neither, so anyone may start it again (the starter in the same task). Read from the task each time, never stored.
  */
@@ -253,8 +264,43 @@ export const TodayFixSchema = z.strictObject({
   startedAt: InstantSchema,
   /** The task it runs in, for the person who started it; null for everyone else (a task is private), and once it's deleted. */
   taskId: ChatIdSchema.nullable(),
+  /** What its changes came to so far, for everyone; absent while the task has proposed none (and from a refused start). */
+  result: FixResultSchema.optional(),
 })
 export type TodayFix = z.infer<typeof TodayFixSchema>
+
+/** A fix that closed by its counted result in the last day: Today's line about it. */
+export const TodayFixedSchema = z.strictObject({
+  /** The problem's kind and its fixed name. */
+  kind: z.string(),
+  name: z.string(),
+  /** The card it was started from, which may still be in `items` until the next check. */
+  cardId: z.string(),
+  result: FixResultSchema,
+  by: MemberIdSchema,
+  closedAt: InstantSchema,
+  /** As `TodayFix.taskId`: the starter's only. */
+  taskId: ChatIdSchema.nullable(),
+})
+export type TodayFixed = z.infer<typeof TodayFixedSchema>
+
+/**
+ * What the button on a card can do for this viewer now. `agent`: the agent can do it, each change still waiting for its
+ * OK. `needs_setup`: it could after one step, by the viewer or an Admin. `guide`: only a person can; the agent prepares
+ * everything and walks them through it. `label` is the kind's fixed action, `text` server words ("Ask Sam to reconnect Shopify.").
+ */
+export const TodayCanSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('agent'), label: z.string() }),
+  z.strictObject({
+    mode: z.literal('needs_setup'), label: z.string(),
+    step: z.strictObject({
+      key: z.enum(['connect', 'reconnect', 'resume', 'tools', 'trust', 'allow', 'write_app', 'permission']),
+      tool: z.enum(CHECK_TOOLS), by: z.enum(['you', 'admin']), text: z.string(),
+    }),
+  }),
+  z.strictObject({ mode: z.literal('guide'), label: z.string() }),
+])
+export type TodayCan = z.infer<typeof TodayCanSchema>
 
 /** Route 179 `POST /api/today/:id/fix`: the model the task runs on, by its picker id. */
 export const StartFixBodySchema = z.strictObject({ model: ModelIdSchema })
@@ -279,6 +325,13 @@ export const TodayAnswerSchema = z.strictObject({
    * newest check found and however it was set aside before. Absent from an older server.
    */
   fixes: z.record(z.string(), TodayFixSchema).optional(),
+  /** The fixes that closed by their counted result in the last day, newest first. Absent from an older server. */
+  fixed: z.array(TodayFixedSchema).optional(),
+  /**
+   * What each problem card's button can do for this viewer (`items`, `previous`), by card id. A card left out: something
+   * it turns on isn't known (the hub can't answer), or it's no problem's. Absent from an older server.
+   */
+  can: z.record(z.string(), TodayCanSchema).optional(),
   ...TodaySceneSchema.shape,
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>

@@ -32,6 +32,7 @@ import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
@@ -490,6 +491,7 @@ export class Asks {
     if ('done' in next) return next.done
     const n = next.n
     const card = JSON.parse(full.card_json) as StoredCard
+    const fixNote = await fixResumeNote(this.p.db, full, this.p.now())
     const turn: SubmitTurn = {
       chatId: row.chatId, by: { kind: owner === SYSTEM_MEMBER_ID ? 'service' : 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
@@ -499,7 +501,7 @@ export class Asks {
       ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
-        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner), laterWait: await laterItemsWait(this.p.db, full, this.p.now()) }), priority: 'next',
+        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner), laterWait: await laterItemsWait(this.p.db, full, this.p.now()) }) + fixNote, priority: 'next',
         model: settings.pickerId, attachments: [], ...connectionsOffFrom(asking?.connections_off_json ?? null),
       },
     }

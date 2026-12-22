@@ -18,6 +18,7 @@ import { chatFileSweep } from '../../../files-io/orphan-sweep.ts'
 import { routineTick } from '../../../routines/tick.ts'
 import { routineEnd } from '../../../routines/end.ts'
 import { todayFigures } from '../../../today/figures-task.ts'
+import { fixSettle } from '../../../today/fix-close.ts'
 import { backupTask } from '../../../ops/backup-handlers.ts'
 import { retentionTask } from '../../../ops/retention-handlers.ts'
 import { outboxSend } from '../../../outbox/dispatch.ts'
@@ -62,6 +63,8 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'routine-end': routineEnd,
     // Today build 2, PR 3: the store's figures, scheduled by the store check's end.
     'today-figures': todayFigures,
+    // A turn's end in a task that fixes a Today problem: the fix closes once nothing is left to change.
+    'fix-settle': fixSettle,
     // P8 C1 (its named exception in this file; line A pinged): the nightly backup at 01:30 UTC and the daily retention at
     // 03:30 UTC, each seeded (ensure semantics).
     backup: backupTask,
