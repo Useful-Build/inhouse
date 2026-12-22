@@ -12,7 +12,7 @@ import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, RATE_LIMITED, REASON } from '../../shared/contract/error-codes'
 import { CANCEL, FAIL, NOTICE } from '../../shared/contract/chat-codes'
-import { CHECK_BACK_SOURCE, JOB_CARRIED_ON_TEXT } from '../../shared/server-turn-text'
+import { CHECK_BACK_SOURCE, JOB_CARRIED_ON_TEXT, serverTurnTitle } from '../../shared/server-turn-text'
 import type { ServerTurnSource } from '../../shared/server-turn-text'
 import { demoNow } from './demo-clock'
 import { instantOf, moneyOf } from '../lib/format'
@@ -21,7 +21,7 @@ import { buildScript } from './mock-script'
 import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
-import { stepOf } from '../../shared/step-label'
+import { stepEvents } from './mock-saved'
 import { playHelpers } from './mock-helpers'
 import type { Host } from './mock-chat-host'
 import { CheckBacks } from './mock-check-back'
@@ -409,15 +409,13 @@ export class ChatEngine {
           ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
       : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId, input.quote))
-    let info: RunInfo = { trace: s.trace }
+    const byProduct = turn.checkBack ? CHECK_BACK_SOURCE : turn.reply !== undefined ? 'question' : null
+    let info: RunInfo = { trace: s.trace, ...(byProduct === null ? {} : { title: serverTurnTitle(byProduct) }) }
     this.h.saveRunInfo(turn.turnId, info)
     let stepN = 0
     // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
     // shows only a status the product can send. Before the first step the chat shows Thinking (screens/chat/status.ts).
-    const step = (tool: string, helper?: string) => {
-      const words = stepOf(tool)
-      this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}), ...(helper !== undefined ? { helper } : {}) })
-    }
+    const step = (tool: string, helper?: string) => stepEvents(turn.turnId, `${turn.turnId}.s${stepN++}`, tool, helper).forEach(ev => this.emit(run, ev))
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
     let n = 0
@@ -646,7 +644,7 @@ export class ChatEngine {
         active.contTurn = contTurn
         this.turnsById.set(contTurnId, contTurn)
         run.turns.push(contTurn)
-        this.h.saveRunInfo(contTurnId, { trace: plan.trace })
+        this.h.saveRunInfo(contTurnId, { trace: plan.trace, title: serverTurnTitle('job') })
         this.emit(run, {
           type: 'turn.queued', turnId: contTurnId, messageId: `${contTurnId}.u`, text: JOB_CARRIED_ON_TEXT,
           attachments: [], priority: 'next', by: this.h.k.ME_ID, source: 'job',
@@ -654,10 +652,7 @@ export class ChatEngine {
         this.emit(run, { type: 'turn.started', turnId: contTurnId, model })
         let sN = 0
         // Its steps' words are the server's too (U-18): a helper, then the reads it makes.
-        const step = (tool: string) => {
-          const words = stepOf(tool)
-          this.emit(run, { type: 'step', turnId: contTurnId, stepId: `${contTurnId}.s${sN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
-        }
+        const step = (tool: string) => stepEvents(contTurnId, `${contTurnId}.s${sN++}`, tool).forEach(ev => this.emit(run, ev))
         const READ_TOOL = 'mcp__apps__orders_search'
         const contAborted = () => isReset() || controller.signal.aborted || contTurn.interrupt.signal.aborted || contTurn.hard.signal.aborted || this.h.state.paused !== null || Boolean(this.h.state.chatDeleted[run.chatId])
         if (stepIdx === 0) {

@@ -50,7 +50,7 @@ import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
-import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
+import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL, WENT_OUT_FAILED } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import { claimTool, d1Reports, waiterGaveUp, WAIT_AFTER_APPROVAL_MS, WAIT_MAX_MS, WAIT_POLL_MS } from '../do/brand-agent/asks.ts'
@@ -123,7 +123,7 @@ export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).i
 export const ACTION_WORDS = {
   sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
   /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
-  sentError: (ref: string | null) => `It went out, but it didn't succeed: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
+  sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",

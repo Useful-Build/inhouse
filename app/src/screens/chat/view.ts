@@ -38,7 +38,7 @@ export interface TurnInfo {
   model?: string
 }
 /** One live step emitted while a turn is running. */
-export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean }
+export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean }
 /**
  * A turn's frames that tell its helpers' story, each at its frame's time: every helper's start, step and end, then the
  * turn's own end. Kept as they came; the helper rows are worked out from them outside Today's first load (helpers.ts).
@@ -257,12 +257,13 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const helperFrames = ev.helper === undefined ? v.helperFrames : framed(v, ev.turnId, ev, at.ms)
       return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, helperFrames }
     }
-    case 'step.failed': {
+    case 'step.failed':
+    case 'step.ran': {
       // Not only the live turn's: a resumed call's result marks the parked turn's step.
-      const mark = <S extends LiveStep>(s: S): S => (s.id === ev.stepId ? { ...s, failed: true } : s)
+      const mark = <S extends LiveStep>(s: S): S => (s.id === ev.stepId ? { ...s, ...(ev.type === 'step.failed' ? { failed: true } : { ran: true }) } : s)
       const had = v.turnSteps[ev.turnId]
       const turnSteps = had === undefined ? v.turnSteps : { ...v.turnSteps, [ev.turnId]: had.map(mark) }
-      const helperFrames = Object.hasOwn(v.helperFrames, ev.turnId) ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames
+      const helperFrames = ev.type === 'step.failed' && Object.hasOwn(v.helperFrames, ev.turnId) ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames
       return { ...v, liveSteps: v.liveSteps.map(mark), turnSteps, helperFrames }
     }
     case 'helper.started':

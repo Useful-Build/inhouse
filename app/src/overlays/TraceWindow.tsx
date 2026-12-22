@@ -193,7 +193,8 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const tree = mapTraceToTraceRows(ctx.data, trace, { t })
 
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
-  const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
+  // A refused call is counted once, by its denial's own failed step.
+  const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && s.refused !== true && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
   const errCnt = () => failedIds.length
   // The count leads to what it counts: each press opens the next failed step, moves focus to its row and brings it into view.
   const listRef = useRef<HTMLDivElement>(null)

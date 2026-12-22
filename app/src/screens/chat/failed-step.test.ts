@@ -4,7 +4,8 @@
 //  1. the live view loses the failure (`step.failed`), also for a step of a turn that is no longer live;
 //  2. the steps list words the live step in the past, or draws it otherwise than the reopened one;
 //  3. a helper row does, live or reopened;
-//  4. the Activity sheet says it was done or looked at.
+//  4. the Activity sheet says it was done or looked at;
+//  5. a change that went out still says it was only got ready, or one whose end nobody knows says it was made or remembered.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -119,5 +120,40 @@ describe('the Activity sheet (failure 4)', () => {
     expect(lines.slice(0, 2)).toEqual([{ text: `${words(ORDERS)}.`, failed: true }, { text: 'Stock in Shopify.', failed: true }])
     expect(lines[2]).toMatchObject({ failed: false })
     expect(lines[2]!.text).not.toBe(`${words(HISTORY)}.`)
+  })
+})
+
+describe('a change says how it ended', () => {
+  const CHANGE = 'mcp__actions__shopify_order_tag_add'
+  const SAVE = 'mcp__inhouse__memory_save'
+  const FORGET = 'mcp__inhouse__memory_forget'
+  const list = async (saved: Trace | null, turnSteps?: ReturnType<typeof live>['liveSteps']) => {
+    const steps = turnSteps?.map(s => ({ ...s, after: 0 }))
+    const { tree } = stepsShown(data, saved, steps)
+    await render(createElement(StepsList, { tree, live: steps, notes: [], cards: [], frames: [], trace: saved, traceId: T, meta: '' }))
+    return rows()
+  }
+
+  test('one that went out was made, watched and reopened alike; one that waits was only got ready', async () => {
+    const v = live(...started, step(0, CHANGE), step(1, CHANGE), { type: 'step.ran', turnId: T, stepId: `${T}.s0` }, finished)
+    const saved = trace(traceStep(words(CHANGE), CHANGE, { outcome: 'ok', ran: true }), traceStep(words(CHANGE), CHANGE, { outcome: 'ok' }))
+    const want = [{ text: 'Made a change in Shopify', red: false }, { text: 'Got a change ready in Shopify', red: false }]
+    expect(await list(null, v.turnSteps[T])).toEqual(want)
+    expect(await list(saved)).toEqual(want)
+    expect(plainSteps(data, saved).map(s => s.text)).toEqual(['Made a change in Shopify.', 'Got a change ready in Shopify.'])
+  })
+  test('an older one with no outcome claims none, by its old label too; a memory step that worked keeps its words', async () => {
+    const saved = trace(
+      traceStep('Saving to memory', SAVE), traceStep(words(FORGET), FORGET), traceStep('Asking to change Shopify', CHANGE),
+      traceStep(words(SAVE), SAVE, { outcome: 'ok' }),
+    )
+    const want = ['Worked on saving a memory', 'Worked on forgetting a memory', 'Worked on a change in Shopify', 'Remembered this for next time']
+    expect((await list(saved)).map(r => r.text)).toEqual(want)
+    expect(plainSteps(data, saved).map(s => s.text)).toEqual(want.map(w => `${w}.`))
+  })
+  test('a call a hook refused keeps the running words in red when the task is reopened', async () => {
+    const saved = trace(traceStep(words('WebFetch'), 'WebFetch', { refused: true }))
+    expect(await list(saved)).toEqual([{ text: words('WebFetch'), red: true }])
+    expect(plainSteps(data, saved)).toEqual([{ text: `${words('WebFetch')}.`, failed: true }])
   })
 })

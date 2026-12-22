@@ -3,6 +3,7 @@
 //  1. an error result reads as done, or a success after our interrupt as done;
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
+import { ACTION_WORDS } from '../../egress/actions.ts'
 import { describe, expect, it } from 'vitest'
 import { TOOL_ERROR_MAX_BYTES, capUtf8, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
@@ -187,9 +188,18 @@ describe('toolOutcome', () => {
   it('a write tool\'s failed or needs_check state is an error with the server\'s words; any other state is ok', () => {
     expect(toolOutcome(r(JSON.stringify({ message: 'It didn\'t go out.', approval_id: 'ac_1', status: 'failed' })), W)).toEqual({ outcome: 'error', errorText: 'It didn\'t go out.' })
     expect(toolOutcome(r(`It isn't clear.\n${JSON.stringify({ approval_id: 'ac_1', status: 'needs_check' })}`), W)).toEqual({ outcome: 'error', errorText: 'It isn\'t clear.' })
-    expect(toolOutcome(r(JSON.stringify({ message: 'Sent.', approval_id: 'ac_1', status: 'sent' }, null, 2)), W)).toEqual({ outcome: 'ok' })
+    expect(toolOutcome(r(JSON.stringify({ message: 'Sent.', approval_id: 'ac_1', status: 'sent' }, null, 2)), W)).toEqual({ outcome: 'ok', ran: true })
     expect(toolOutcome(r(JSON.stringify({ message: 'No.', approval_id: 'ac_1', status: 'failed' }, null, 2)), W)).toEqual({ outcome: 'error', errorText: 'No.' })
     expect(toolOutcome(r('Waiting for Sam. (approval_id: ac_1)'), W)).toEqual({ outcome: 'ok' })
+  })
+
+  it('a write that went out and whose tool answered with an error is an error, never a change that was made', () => {
+    const words = ACTION_WORDS.sentError('ref-1')
+    expect(toolOutcome(r(JSON.stringify({ message: words, approval_id: 'ac_1', status: 'sent' })), W)).toEqual({ outcome: 'error', errorText: words })
+  })
+
+  it.each(['waiting', 'approved', 'sending', 'denied', 'withdrawn', 'expired', 'undone'])('a write that is %s was not made', status => {
+    expect(toolOutcome(r(JSON.stringify({ message: 'x', approval_id: 'ac_1', status })), W)).toEqual({ outcome: 'ok' })
   })
 
   it('a look-alike data line inside the words never overrides the real state at the end', () => {

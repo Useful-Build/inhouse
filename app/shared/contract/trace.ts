@@ -52,6 +52,8 @@ export type TraceHelper = z.infer<typeof TraceHelperSchema>
  * to 2 KiB and present only when `outcome` is `'error'`). Optional so rows written before outcomes existed still parse.
  * `helper`: on the step that started a helper, the helper (absent on a trace saved before helpers were kept). `by`: on a
  * step a helper made, that helper's id; absent on the main agent's own, and on every step from a server that didn't send it.
+ * `ran`: the change this call asked for went out (Always allow, or an OK while the call waited). `refused`: a hook refused
+ * the call, so it never ran; the denial's own `fail` step is the one problem counted.
  *
  * Not strict, as `TraceUsageSchema`: a client built before a step gains a field must still read the trace.
  */
@@ -59,6 +61,7 @@ export const TraceStepSchema = z.object({
   label: z.string(), kind: TraceStepKindSchema, startMs: DurationMsSchema, endMs: DurationMsSchema, depth: z.number(), detail: z.string(),
   costUpTo: z.boolean().optional(), io: StepIoSchema.optional(),
   outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(), helper: TraceHelperSchema.optional(), by: HelperIdSchema.optional(),
+  ran: z.literal(true).optional(), refused: z.literal(true).optional(),
 }).refine(s => s.errorText === undefined || s.outcome === 'error', { message: 'errorText requires outcome: "error"' })
 export type TraceStep = z.infer<typeof TraceStepSchema>
 
@@ -93,6 +96,8 @@ export const TraceSchema = z.object({
   usage: TraceUsageSchema.optional(),
   /** How the turn ended; absent on traces saved before it, or on a run's trace of more than one turn. */
   outcome: TraceOutcomeSchema.optional(),
+  /** Still going when it was read: its length, cost and steps aren't final, so the page reads it again. */
+  running: z.literal(true).optional(),
 })
 export type Trace = z.infer<typeof TraceSchema>
 

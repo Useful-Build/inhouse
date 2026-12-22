@@ -365,6 +365,9 @@ export const MEDIA_ANSWER = [
 /** The steps of the product shots: the tool's generate call, then its wait for the job (a connection by address keeps the plain words). */
 export const MEDIA_STEPS: readonly string[] = ['ToolSearch', 'mcp__apps__brightframe_generate', 'mcp__apps__brightframe_jobs_wait']
 
+/** A change the demo's person always allows (its seeded Add stock permission): it goes out with no card. */
+const ALLOWED_STOCK_ASK = /\badd 40 units\b.*\bitem 8012\b/i
+
 /**
  * Asked for a launch video, the agent starts a longer render in Brightframe and waits for it once; it isn't done, so the
  * agent sets a check-back (the product's check_back tool) and says when it'll look again. About 2 minutes later the chat
@@ -1085,6 +1088,12 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (MEDIA_ASK.test(q)) {
     return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
+  }
+  if (ALLOWED_STOCK_ASK.test(q)) {
+    return {
+      thinking: ['mcp__apps__inventory_levels_get', 'mcp__actions__shopify_inventory_restock'], delayMs: 2400, trace: h.k.traceKey('stock-allowed'),
+      parts: [text('Done. Item 8012 has 40 more units at location 601. Adding stock is on Always allow, so I didn\'t ask first.')],
+    }
   }
   if (CHECK_BACK_ASK.test(q)) {
     const then: Script = {

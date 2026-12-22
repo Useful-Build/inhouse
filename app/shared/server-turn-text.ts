@@ -33,6 +33,16 @@ export function serverTurnText(source: ServerTurnSource): string | null {
   }
 }
 
+/** What the steps window says a server-written turn was, in place of its text (the agent's instructions). */
+export function serverTurnTitle(source: ServerTurnSource): string {
+  switch (source) {
+    case 'job': return JOB_CARRIED_ON_TEXT
+    case 'action': return ACTION_CARRIED_ON_TEXT
+    case 'question': return 'Your Inhouse agent went on once the question was answered.'
+    case 'check_back': return 'Your Inhouse agent checked back on this task by itself.'
+  }
+}
+
 /** The sources whose turn shows nothing in place of its text: a stored page leaves their rows out (server/db/chats.ts). */
 export const HIDDEN_TURN_SOURCES: readonly ServerTurnSource[] = SERVER_TURN_SOURCES.filter(s => serverTurnText(s) === null)
 

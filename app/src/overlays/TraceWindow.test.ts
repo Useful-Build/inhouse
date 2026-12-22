@@ -2,6 +2,7 @@
 // The trace window rendered over the app's real store and demo agent. Ways it could fail:
 //  - a routine run's line shows prompt text or loses its name or time, Plain view shows a model id, or the count of
 //    problems leads nowhere.
+//  - opened mid-run, it keeps the numbers of that moment after the run ends.
 //  - a tool step with outcome 'error' still looks done (`Problems` / `Errors` 0, no `data-status="error"`, no error text).
 import { act, createElement } from 'react'
 import type { Trace } from '../../shared/contract/trace'
@@ -21,6 +22,7 @@ const { display, nowOf } = await import('../state/display')
 const { useUi } = await import('../state/store')
 const { TraceWindow } = await import('./TraceWindow')
 const { stepLater } = await import('../screens/chat/step-data')
+const { RUNNING_REREAD_MS } = await import('../screens/chat/traces')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -117,6 +119,28 @@ describe('TraceWindow for a routine run', () => {
     await view('Technical')
     expect(document.body.textContent).toContain('claude-sonnet-5-6')
     read.mockRestore()
+  })
+
+  test('opened mid-run, it shows the final numbers once the run ends, with no reload, through a read that failed', async () => {
+    const mid: Trace = { ...run, id: 'r_mid_run', durationMs: 36_700, running: true }
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValueOnce(mid).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...run, id: mid.id, durationMs: 59_300 })
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+    vi.useFakeTimers()
+    try {
+      useUi.setState({ traceId: mid.id })
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      await act(async () => root!.render(createElement(TooltipProvider, null, createElement(TraceWindow))))
+      expect(statValue('Time taken')).toBe('36.7s')
+      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_REREAD_MS) })
+      expect(statValue('Time taken')).toBe('36.7s')
+      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_REREAD_MS) })
+      expect(statValue('Time taken')).toBe('59.3s')
+      // Final: never read again.
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * RUNNING_REREAD_MS) })
+      expect(read).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers(); read.mockRestore() }
   })
 
   test('each press of the count opens the next failed step and moves focus to its row, then starts over', async () => {
