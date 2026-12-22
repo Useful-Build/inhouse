@@ -42,11 +42,11 @@ import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
-import { amountFirst, pricedNow, spendSource } from './spend-words'
+import { amountFirst, moneyLabels, moneyRows, pricedNow, spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
-import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, MONEY_ROWS, KICKER_TONE } from './ask-look'
+import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
 import { CardAnswers } from './CardAnswers'
 import { CardLogo } from './card-logo'
 import { CardSkeleton } from './CardSkeleton'
@@ -96,13 +96,13 @@ function ArgValue({ row }: { row: ArgRow }) {
  * `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under them. The button stays (as "Show fewer
  * details") so focus never drops to the page.
  */
-function ArgList({ rows, limit, className }: { rows: ArgRow[]; limit?: number; className?: string }) {
+function ArgList({ rows, limit, money, className }: { rows: ArgRow[]; limit?: number; money?: boolean; className?: string }) {
   const id = useId()
   const [all, setAll] = useState(false)
   const compact = limit !== undefined
   const long = !compact && rows.length > ARGS_SHOWN
   const shown = compact ? rows.slice(0, limit) : all || !long ? rows : rows.slice(0, ARGS_SHOWN)
-  const labels = compact ? shortLabels(rows) : rows.map(r => r.label)
+  const labels = compact ? (money ? moneyLabels(rows) : shortLabels(rows)) : rows.map(r => r.label)
   return (
     <>
       <ul id={id} className={cn('m-0 list-none p-0', className)} data-card-rows data-card-args>
@@ -194,7 +194,7 @@ function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | 
           {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
         </ul>
       )}
-      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} className={under} />)
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} className={under} />)
         : takeMain > 0 && (
           <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
             {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
@@ -647,7 +647,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
   // So does one whose rows say what a spend makes. Never one that moves real money: its amount is what the person approves.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  const rowCap = said ? 0 : card.movesMoney ? MONEY_ROWS : CARD_ROWS
+  const rowCap = said ? 0 : card.movesMoney ? moneyRows(card.lines) : CARD_ROWS
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain

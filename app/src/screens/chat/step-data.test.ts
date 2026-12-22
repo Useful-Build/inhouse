@@ -475,8 +475,16 @@ describe('a step says its work and tool', () => {
     expect(said(call, ASK_READ)).toBe('Asking to read in Slack')
     expect(said('mcp__actions__kestreldesk_tickets_list', ASK_READ)).toBe('Using Kestrel Desk')
     expect(said('mcp__actions__nobody_things_list', ASK_READ)).toBe(ASK_READ)
-    const ended = (end?: 'ran' | 'unknown') => pastWords(stepWords(brand, ASK_READ, toolOfCall(brand, call), call, end))
+    const ended = (end?: 'ran' | 'unknown' | 'failed') => pastWords(stepWords(brand, ASK_READ, toolOfCall(brand, call), call, end))
     expect([ended(), ended('ran'), ended('unknown')]).toEqual(['Asked to read in Slack', 'Read from Slack', 'Asked to read in Slack'])
+    // Refused before any card: live and reopened alike, nothing says it asked. One that a card was made for still does.
+    const live = mapLiveStepsToTraceRows(brand, [{ label: ASK_READ, tool: call, failed: true }, { label: ASK_READ, tool: call }], { outcome: 'done' })
+    expect(live.map(r => [r.title, r.status])).toEqual([['Reading from Slack', 'error'], ['Asking to read in Slack', 'done']])
+    const saved = (o: Partial<TraceStep>) => stepsShown(brand, { ...trace(), steps: [{ ...step(ASK_READ, 0, 100, 'tool', 1, call), ...o }] }, undefined).tree[0]
+    expect(saved({ outcome: 'error' })).toMatchObject({ title: 'Reading from Slack', status: 'error' })
+    expect(saved({ refused: true })).toMatchObject({ title: 'Reading from Slack', status: 'error' })
+    expect(saved({ outcome: 'ok' })).toMatchObject({ title: 'Asking to read in Slack', status: 'done' })
+    expect(spokenStatus(brand, ASK_READ, [{ label: ASK_READ, tool: call, failed: true }])).toBe('Reading from Slack')
   })
 
   test('a past task reads the same from its old stored label and kept call, running and finished alike', () => {

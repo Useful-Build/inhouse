@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest'
 import type { ActionCard } from '../../../shared/contract/actions'
 import { captionOf } from './ask-card'
 import { cardTitle } from './item-detail'
-import { amountFirst, pricedNow, spendRows } from './spend-words'
-import { onlyPointers } from './unreviewed'
+import { amountFirst, moneyLabels, moneyRows, pricedNow, spendRows } from './spend-words'
+import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
+import { argRows, onlyPointers } from './unreviewed'
 
 const NOW = 1_800_000_000_000
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -46,8 +47,38 @@ describe('a spend', () => {
   })
   it('a payment puts how much first, in any spelling; no other card changes its order', () => {
     const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
-    expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
+    expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[5], lines[1], lines[3], lines[4], lines[0]])
     expect(amountFirst(card(undefined, { lines }))).toEqual(lines)
+  })
+  // A payment as the server lists it, then as its card shows it: names and values, no more than the card's rows.
+  const shown = (args: Record<string, unknown>) => {
+    const lines = argumentLines(args)
+    const c = card(undefined, { movesMoney: true, lines })
+    const ordered = amountFirst(c)
+    expect([...ordered].sort()).toEqual([...lines].sort())
+    const rows = argRows(ordered)!
+    return moneyLabels(rows).slice(0, moneyRows(lines)).map((l, i) => `${l}: ${rows[i]!.value}`)
+  }
+  const filler = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`field_${i}`, 'x']))
+  it('a payment says its nested amount, currency and payee in plain names, the values as sent', () => {
+    expect(shown({ ...filler, transfer: { memo: 'June', recipient: { email: 'mei@kestrel.example' }, amount: { currency_code: 'USD', value: 2500 } } }).slice(0, 4))
+      .toEqual(['Amount: 2500', 'Currency code: USD', 'Recipient email: mei@kestrel.example', 'Field 0: x'])
+    // The unit a name says stays in the name, and nothing is converted.
+    expect(shown({ refund: { amount_cents: 2500 } })).toEqual(['Amount cents: 2500'])
+  })
+  it('amounts that would read alike are told apart in words, never by their path', () => {
+    expect(shown({ fee: { amount: { value: 1 } }, transfer: { amount: { value: 25 } } })).toEqual(['Fee amount: 1', 'Transfer amount: 25'])
+    expect(shown({ items: [{ amount: 1 }, { amount: 2 }], amount: 3 })).toEqual(['Amount: 3', 'Items 1 amount: 1', 'Items 2 amount: 2'])
+  })
+  it('a payment to several people shows every amount and payee, past six inputs', () => {
+    const items = Array.from({ length: 4 }, (_, i) => ({ note: 'n', receiver: `p${i}@x.example`, amount: { currency: 'USD', value: i + 10 } }))
+    const rows = shown({ ...filler, items })
+    expect(rows).toHaveLength(12)
+    for (let i = 0; i < 4; i++) expect(rows).toEqual(expect.arrayContaining([`Amount ${i + 1}: ${i + 10}`, `Receiver ${i + 1}: p${i}@x.example`]))
+  })
+  it('a flag, an address line or a type is no payee', () => {
+    const lines = argumentLines({ notify_customer: true, recipient_type: 'EMAIL', recipient: { address: { line1: 'x' } }, to: 'acct_2' })
+    expect(amountFirst(card(undefined, { movesMoney: true, lines }))[0]).toBe('to: "acct_2"')
   })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })

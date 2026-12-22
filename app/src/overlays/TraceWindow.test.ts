@@ -152,7 +152,8 @@ describe('TraceWindow for a routine run', () => {
       expect(statValue('Time taken')).toBe('36.7s')
       await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_REREAD_MS) })
       expect(statValue('Time taken')).toBe('36.7s')
-      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_REREAD_MS) })
+      // After the read that failed, the next one waits twice as long.
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * RUNNING_REREAD_MS) })
       expect(statValue('Time taken')).toBe('59.3s')
       // Final: never read again.
       await act(async () => { await vi.advanceTimersByTimeAsync(10 * RUNNING_REREAD_MS) })

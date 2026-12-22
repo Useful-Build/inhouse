@@ -110,6 +110,15 @@ describe('a spend\'s card', () => {
     expect(host.querySelectorAll('[data-arg]')).toHaveLength(6)
     expect(host.querySelector('[data-arg]')!.textContent).toBe('Amount5000')
   })
+
+  test('a nested payment shows its amount, currency and payee by plain names, and the rest stay one press away', async () => {
+    const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'fee.value: 3', 'transfer.to.account: "acct_2"', 'transfer.amount.currency: "usd"', 'transfer.amount.value: 5000']
+    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
+    expect([...host.querySelectorAll('[data-arg]')].slice(0, 3).map(r => r.textContent)).toEqual(['Amount5000', 'Currencyusd', 'To accountacct_2'])
+    vi.useRealTimers()
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="dialog"] [data-arg]')).toHaveLength(lines.length), { timeout: 10_000 })
+  })
 })
 
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {

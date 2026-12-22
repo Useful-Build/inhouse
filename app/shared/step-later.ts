@@ -120,12 +120,13 @@ const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
 
 /**
  * A finished change's words, by how its call ended: `ran`, it went out, so it was made; `unknown`, nothing says how it
- * ended (an older trace, a call cut off), so its words claim no result. A read that asked first and went out was read. Any
- * other step keeps its words.
+ * ended (an older trace, a call cut off), so its words claim no result. A read that asked first and went out was read; one
+ * that failed is only a read that failed, as it may have been refused before it asked anyone. Any other step keeps its words.
  */
-export function endedWords(words: string, end: 'ran' | 'unknown'): string {
+export function endedWords(words: string, end: 'ran' | 'unknown' | 'failed'): string {
+  if (end !== 'unknown' && words.startsWith(ASKING_TO_READ)) return `Reading from ${words.slice(ASKING_TO_READ.length)}`
+  if (end === 'failed') return words
   if (words.startsWith(GETTING_READY)) return `${end === 'ran' ? 'Making' : 'Working on'} a change in ${words.slice(GETTING_READY.length)}`
-  if (end === 'ran' && words.startsWith(ASKING_TO_READ)) return `Reading from ${words.slice(ASKING_TO_READ.length)}`
   return end === 'unknown' && Object.hasOwn(MEMORY_UNKNOWN, words) ? MEMORY_UNKNOWN[words]! : words
 }
 
