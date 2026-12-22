@@ -256,9 +256,10 @@ Today: the morning summary in Slack (product)
   Expected: after the day's first store check ends, however it ended, one post built from Today's cards with no model
             call: "3 things need the team today" in bold, a line per card, and a link "Open Today". A quiet day is the one
             line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread
-            never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A stock card's line is its
-            title (a product); every other kind has fixed words with its number, so no customer, email or order number
-            is posted, and a product title can't tag anyone or make a link. It goes through the outbox under the
+            never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A line is the
+            card's kind in fixed words with its number ("Negative stock: 2 units short"), never its title, so no
+            product, customer or order is named. A card on Today only because its fix from an earlier day is still open
+            isn't counted: one line at the end says "1 fix from an earlier day is still open.". It goes through the outbox under the
             permission the pick gave. Once a day: a retry, a restart, a later check, or a send that failed or is unclear
             never posts a second. While the brand or Slack is paused it tries again every 10 minutes, for up to 2 hours after
             the check; past the day's limit of Slack posts it waits as a card.

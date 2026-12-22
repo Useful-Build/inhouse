@@ -9,15 +9,14 @@
 // A check the model service ended may get a second try (routines/retry.ts). The post waits for it, and says the store
 // wasn't checked only once nothing more is coming: the second try failed too, never came, or was lost.
 //
-// No customer's name, email or order reaches the channel: only the stock kinds use the check's own title, which names a
-// product; every other kind has fixed words. The hub escapes the text once, so a product title can't tag or link.
+// Nothing a person, a store or the model wrote reaches the channel: a line is the card's kind in fixed words and its
+// number, never the card's title.
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { PROBLEM_KINDS, gapWords, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { StoredTodayItemSchema } from '../../shared/contract/today.ts'
 import type { StoredTodayItem } from '../../shared/contract/today.ts'
-import { TEXT_MAX, boundBody } from '../../shared/notify/bound.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { hubAccountFacts } from '../do/brand-agent/hub-accounts.ts'
@@ -46,17 +45,11 @@ const LATE_MS = 2 * 3_600_000
 
 // ---------- the words ----------
 
-/** The kinds whose card title names a product. Any other's could carry a customer's or an order's words. */
-const TITLED: readonly ProblemKey[] = ['low-stock', 'out-of-stock', 'oversold']
-/** An email address or an order number: the check is told to leave them out, and a title that has one isn't used. */
-const PRIVATE = /@|#\s*\d/
-
 /** One problem in one line. */
-export function problemLine(item: Pick<StoredTodayItem, 'key' | 'title' | 'number'>): string {
+export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number'>): string {
   // A kind a newer build stored, read after a rollback.
   if (!Object.hasOwn(PROBLEM_KINDS, item.key)) return 'Another problem on Today'
   const kind = item.key as ProblemKey
-  if (TITLED.includes(kind) && !PRIVATE.test(item.title)) return item.title.replace(/\s+/g, ' ').trim()
   const headline = headlineOf(kind, item.number)
   const label = PROBLEM_KINDS[kind].label
   return headline?.figure === undefined ? label : `${label}: ${headline.figure} ${headline.words}`
@@ -65,27 +58,27 @@ export function problemLine(item: Pick<StoredTodayItem, 'key' | 'title' | 'numbe
 /** How a check ended: what it couldn't read, in words, or that it gave no result at all. */
 export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: boolean } | { state: 'failed' } | { state: 'not_connected' }
 
-/** The post: the count as its bold line and a line each; a quiet day is one plain line (its title and text are the same). */
-export function summaryPost(lines: readonly string[], end: CheckEnd): { title: string; text: string } {
-  const note = end.state === 'failed' ? "The store check didn't finish, so there may be problems it hasn't found."
-    : end.state === 'not_connected' ? "Shopify isn't connected, so the store wasn't checked."
-      : end.unread.length > 0 ? `Not checked: ${end.unread.join(', ')}.`
-        : end.partial ? "The store check couldn't read everything." : null
-  if (lines.length === 0) {
-    const quiet = 'Nothing needs the team today.'
-    if (note === null) return { title: quiet, text: quiet }
-    return end.state === 'read'
-      ? { title: "The store check couldn't read everything", text: `It found no problems in what it read. ${end.unread.length > 0 ? note : 'Some may be missing.'}` }
-      : { title: "The store wasn't checked today", text: note }
+/**
+ * The post: the count as its bold line and a line each; a quiet day is one plain line (its title and text are the same).
+ * `lines` are what the day's check found. A fix still open from an earlier day (`openFixes`) isn't, so it's only counted
+ * at the end, and a check with no result has no lines.
+ */
+export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes = 0): { title: string; text: string } {
+  const still = openFixes === 0 ? [] : [openFixes === 1 ? '1 fix from an earlier day is still open.' : `${openFixes} fixes from earlier days are still open.`]
+  const post = (title: string, text: readonly string[]) => ({ title, text: [...text, ...still].join('\n') || title })
+  if (end.state !== 'read') {
+    return post("The store wasn't checked today", [end.state === 'failed'
+      ? "The store check didn't finish, so there may be problems it hasn't found."
+      : "Shopify isn't connected, so the store wasn't checked."])
   }
-  const title = lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`
-  const textOf = (shown: number) => [
-    ...lines.slice(0, shown).map(l => `• ${l}`), ...(shown < lines.length ? [`And ${lines.length - shown} more on Today`] : []), ...(note === null ? [] : [note]),
-  ].join('\n')
-  // Slack's limit counts the text once cleaned and escaped, and a post over it is refused whole.
-  let shown = lines.length
-  while (shown > 0 && !boundBody(textOf(shown), { escape: false, max: TEXT_MAX }).ok) shown--
-  return { title, text: textOf(shown) }
+  const unread = end.unread.length > 0 ? `Not checked: ${end.unread.join(', ')}.` : null
+  if (lines.length === 0) {
+    return unread === null && !end.partial
+      ? post('Nothing needs the team today.', [])
+      : post("The store check couldn't read everything", [`It found no problems in what it read. ${unread ?? 'Some may be missing.'}`])
+  }
+  const note = unread ?? (end.partial ? "The store check couldn't read everything." : null)
+  return post(lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`, [...lines.map(l => `• ${l}`), ...(note === null ? [] : [note])])
 }
 
 interface EndedSlot { slot_key: string; failure: string | null; result_text: string | null; ended_at_ms: number; run_id: string | null; turn_id: string | null; skipped_tools_json: string | null }
@@ -158,11 +151,14 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
 
   // Which cards are on Today is Today's own answer. What each fix is doing isn't part of it, so nobody is asked.
   const today = await todayStore({ db, tasks: { busyChats: async () => [] } }).read(nowMs)
-  const stored = await all<{ id: string; item_json: string }>(db, stmt('SELECT id, item_json FROM today_items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(today.items.map(i => i.id))))
-  const byId = new Map(stored.map(r => [r.id, StoredTodayItemSchema.parse(JSON.parse(r.item_json))]))
+  const stored = await all<{ id: string; local_date: string; item_json: string }>(db, stmt('SELECT id, local_date, item_json FROM today_items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(today.items.map(i => i.id))))
+  const byId = new Map(stored.map(r => [r.id, r]))
   // A status card has no stored item: `checkEnd` says what it says.
-  const lines = today.items.flatMap(i => { const item = byId.get(i.id); return item === undefined ? [] : [problemLine(item)] })
-  const post = summaryPost(lines, end)
+  const cards = today.items.flatMap(i => byId.get(i.id) ?? [])
+  const lines = cards.filter(c => c.local_date === date).map(c => problemLine(StoredTodayItemSchema.parse(JSON.parse(c.item_json))))
+  // Today keeps an earlier day's card for as long as its fix is open. A card found again today is today's, fix or not.
+  const openFixes = cards.filter(c => c.local_date !== date && today.fixes?.[c.id] !== undefined).length
+  const post = summaryPost(lines, end, openFixes)
 
   const requestId = `today-summary-${crypto.randomUUID()}`
   const connect = ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>

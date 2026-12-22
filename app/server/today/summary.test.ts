@@ -1,14 +1,17 @@
 // The morning summary: its words, and the task from the pick in Settings to the hub's call, on the real migrations, outbox
 // and dispatcher. Ways it can fail:
-//  1. a customer's name, email or order number reaches the channel, or a long day's post is refused for its length;
+//  1. a word the check, a customer or the store wrote reaches the channel, or a full day's post is refused for its length;
 //  2. a check that failed, or left something unread, reads as a quiet day;
 //  3. it posts twice in a day: the task again, a later check, a send that failed or is unclear;
 //  4. it posts with no channel picked, after the permission ended, or in the afternoon;
 //  5. Slack paused or the brand paused drops the day's post, or turns it into a card;
 //  6. the pick's permission lets the agent post, or takes the alerts channel's with it when it goes;
-//  7. a person makes a chat with the posts' chat id, and deleting it stops them; or Approvals can't show a post's card.
+//  7. a person makes a chat with the posts' chat id, and deleting it stops them; or Approvals can't show a post's card;
+//  8. an earlier day's card, on Today only for its open fix, is counted as found today.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { TEXT_MAX, boundBody } from '../../shared/notify/bound.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import { ActionsListSchema } from '../../shared/contract/actions.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import type { WriteRequest, WriteResult } from '../../hub/index/contract.ts'
@@ -33,14 +36,15 @@ const OPS = 'C0SUMMARY1'
 const OTHER = 'C0SUMMARY2'
 
 describe('the words', () => {
-  it('names a product only for the stock kinds, and never an email or an order number', () => {
-    const line = (key: string, title: string, number: number | null = null) => problemLine({ key, title, number })
-    expect(line('oversold', 'Trail Shell Jacket (M, Olive)\n is oversold by 2', 2)).toBe('Trail Shell Jacket (M, Olive) is oversold by 2')
-    expect(line('oversold', 'Oversold on order #1042', 2)).toBe('Negative stock: 2 units short')
-    expect(line('low-stock', 'jane@example.test wants a Ridge Pack', 1)).toBe('Stock running low: 1 day of stock left')
-    expect(line('late-orders', 'Jane Doe is still waiting for #1042')).toBe('Paid orders waiting to ship')
-    expect(line('support-backlog', 'Jane Doe is angry', 12)).toBe('Tickets waiting on a reply: 12 customers waiting')
-    expect(line('a-newer-kind', 'Jane Doe')).toBe('Another problem on Today')
+  it('a line is the kind and its number in fixed words, for every kind, and all of them fit one post', () => {
+    const line = (key: string, number: number | null = null) => problemLine({ key, number })
+    expect(line('oversold', 2)).toBe('Negative stock: 2 units short')
+    expect(line('low-stock', 1)).toBe('Stock running low: 1 day of stock left')
+    expect(line('late-orders')).toBe('Paid orders waiting to ship')
+    expect(line('support-backlog', 12)).toBe('Tickets waiting on a reply: 12 customers waiting')
+    expect(line('a-newer-kind')).toBe('Another problem on Today')
+    const every = Object.keys(PROBLEM_KINDS).map(k => line(k, 999_999))
+    expect(boundBody(summaryPost(every, read(['refunds', 'Klaviyo']), 9).text, { escape: false, max: TEXT_MAX }).ok).toBe(true)
   })
 
   const read = (unread: string[] = [], partial = false) => ({ state: 'read' as const, unread, partial })
@@ -57,10 +61,14 @@ describe('the words', () => {
     expect(summaryPost(['A'], read()).title).toBe('1 thing needs the team today')
   })
 
-  it('a post too long for Slack once escaped keeps its count and its note, and says how many it left out', () => {
-    const p = summaryPost(Array.from({ length: 15 }, () => '&'.repeat(120)), read(['refunds']))
-    expect(p.title).toBe('15 things need the team today')
-    expect(p.text).toMatch(/\nAnd \d+ more on Today\nNot checked: refunds\.$/)
+  it('a fix still open from an earlier day is one line at the end, never a thing found', () => {
+    expect(summaryPost(['A'], read(['refunds']), 1)).toEqual({ title: '1 thing needs the team today', text: '• A\nNot checked: refunds.\n1 fix from an earlier day is still open.' })
+    expect(summaryPost([], read(), 2)).toEqual({ title: 'Nothing needs the team today.', text: '2 fixes from earlier days are still open.' })
+    for (const state of ['failed', 'not_connected'] as const) {
+      const p = summaryPost([], { state }, 1)
+      expect(p.title).toBe("The store wasn't checked today")
+      expect(p.text).toMatch(/\n1 fix from an earlier day is still open\.$/)
+    }
   })
 })
 
@@ -90,14 +98,21 @@ describe('the task', () => {
     return r.ok
   }
   const check = (over: Partial<Parameters<typeof addSlot>[0]> = {}) => addSlot({ claimed: ENDED - 4 * MIN, state: 'ended', ended: ENDED, text: 'found 0 things', ...over })
-  const card = async (slotKey: string, key: string, title: string) => {
-    const id = `p_${key}`
+  const card = async (slotKey: string, key: string, title: string, localDate = DAY) => {
+    const id = `p_${key}_${localDate}`
     const item = {
       key, sev: '#b23c22', area: 'Stock', title, sub: 's', cost: null, costNote: '', next: 'n', number: 2, found: [], sources: [{ n: 'SKU', text: 't' }],
       id, since: null, foundAt: { iso: new Date(ENDED).toISOString(), ms: ENDED }, routineRun: 'r_x',
     }
     await db.prepare('INSERT INTO today_items (id, key, slot_key, run_id, local_date, item_json, claimed_at_ms, created_at_ms, first_slot_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, key, slotKey, 'r_x', DAY, JSON.stringify(item), ENDED, ENDED, slotKey).run()
+      .bind(id, key, slotKey, 'r_x', localDate, JSON.stringify(item), ENDED, ENDED, slotKey).run()
+  }
+  /** Yesterday's check found `key`, and its fix is still open. */
+  const fixFromYesterday = async (key: string) => {
+    const at = ENDED - 24 * 60 * MIN
+    const slot = await addSlot({ claimed: at, state: 'ended', ended: at + MIN, text: 'found 1 thing', localDate: '2026-05-31', time: key === 'oversold' ? '06:00' : '13:00' })
+    await card(slot.key, key, 'Jane Doe is still waiting', '2026-05-31')
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?)").bind(`fx_${key}`, key, `p_${key}_2026-05-31`, `c_fix_${key}`, ADMIN, at).run()
   }
   /** Sends the day's post as BrandAgent's send task does, the hub answering `answer`. */
   const send = async (answer: WriteResult) => {
@@ -111,7 +126,7 @@ describe('the task', () => {
   beforeEach(async () => {
     slack = 'active'
     await resetOutbox(db)
-    await db.batch(['today_aside', 'today_items', 'tool_calls', 'routine_slots'].map(t => db.prepare(`DELETE FROM ${t}`)))
+    await db.batch(['today_fixes', 'today_aside', 'today_items', 'tool_calls', 'routine_slots'].map(t => db.prepare(`DELETE FROM ${t}`)))
     await person(db, ADMIN, 'admin')
     await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await account(db, 'mcp:teamslack', 7_000)
@@ -124,10 +139,10 @@ describe('the task', () => {
     await run()
     const [p] = await posts()
     expect(p).toMatchObject({ state: 'approved', verdict: 'run', origin: 'routine', asked_by: ADMIN })
-    expect(argsOf(p)).toEqual({ channel: OPS, title: '1 thing needs the team today', text: '• Trail Shell Jacket is oversold by 2\nNot checked: refunds.' })
+    expect(argsOf(p)).toEqual({ channel: OPS, title: '1 thing needs the team today', text: '• Negative stock: 2 units short\nNot checked: refunds.' })
     expect(scheduler.scheduled.map(s => s.id)).toEqual([`outbox-send:${p!.id}`])
     const [call] = await send({ ok: true, value: { ref: 'ok' } })
-    expect(call!.args).toEqual({ channelId: OPS, title: '1 thing needs the team today', text: '• Trail Shell Jacket is oversold by 2\nNot checked: refunds.', link: { kind: 'today' } })
+    expect(call!.args).toEqual({ channelId: OPS, title: '1 thing needs the team today', text: '• Negative stock: 2 units short\nNot checked: refunds.', link: { kind: 'today' } })
     expect((await posts())[0]!.state).toBe('sent')
   })
 
@@ -141,6 +156,28 @@ describe('the task', () => {
     await db.prepare('UPDATE routine_slots SET skipped_tools_json = ? WHERE slot_key = ?').bind(JSON.stringify([{ tool: 'klaviyo', reason: 'paused' }]), slot.key).run()
     await run()
     expect(argsOf((await posts())[0]).text).toContain('Not checked: Klaviyo.')
+  })
+
+  it.each([
+    ['found nothing', {}, 'Nothing needs the team today.', '1 fix from an earlier day is still open.'],
+    ['failed', { failure: 'run_failed', text: "didn't finish" }, "The store wasn't checked today", "The store check didn't finish, so there may be problems it hasn't found.\n1 fix from an earlier day is still open."],
+    ['had no store', { failure: 'not_connected' }, "The store wasn't checked today", "Shopify isn't connected, so the store wasn't checked.\n1 fix from an earlier day is still open."],
+  ])('an earlier day\'s card with an open fix, on a day the check %s: counted at the end only', async (_, over, title, text) => {
+    await pick(OPS)
+    await fixFromYesterday('oversold')
+    await check(over)
+    await run()
+    expect(argsOf((await posts())[0])).toEqual({ channel: OPS, title, text })
+  })
+
+  it('beside a card found today it isn\'t counted with it, and one today\'s check found again is', async () => {
+    await pick(OPS)
+    await fixFromYesterday('oversold')
+    await fixFromYesterday('late-orders')
+    const slot = await check({ text: 'found 1 thing' })
+    await card(slot.key, 'oversold', 'Trail Shell Jacket is oversold by 2')
+    await run()
+    expect(argsOf((await posts())[0])).toEqual({ channel: OPS, title: '1 thing needs the team today', text: '• Negative stock: 2 units short\n1 fix from an earlier day is still open.' })
   })
 
   it.each([
