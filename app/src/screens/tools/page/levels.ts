@@ -12,7 +12,7 @@
 // tool is always a mode the hub takes.
 import type { ConnectionTool } from '../../../agent/types'
 import { defaultTools, firstConnect } from '../connect/flow'
-import { readableText, toolTitle } from '../tool-text'
+import { readableText, toolTitle } from '../../../../shared/tool-text'
 import { refusalText } from '../connect/words'
 import { lostOf } from './view'
 import type { State } from './view'

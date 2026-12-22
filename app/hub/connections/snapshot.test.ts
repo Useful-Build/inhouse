@@ -179,6 +179,12 @@ describe('merging a list into the snapshot', () => {
     expect(summaryOf(r).tools[0]).toMatchObject({ mode: 'read', hidden: null })
   })
 
+  it("the sync's read carries each tool's title, and never its description or schema", async () => {
+    const r = await stored(fresh(), [tool('a', { title: 'Open a ticket' }), tool('b')])
+    expect(summaryOf(r).tools.map(t => t.title)).toEqual(['Open a ticket', null])
+    for (const t of summaryOf(r).tools) expect(Object.keys(t).filter(k => k === 'description' || k === 'inputSchema')).toEqual([])
+  })
+
   it('a stored tool hidden as `changed` by an update before this rule comes back in its mode at the next list, with no Admin', async () => {
     const r = confirm(await stored(fresh(), [tool('a'), tool('w')]), 'a')
     const w = confirm(r, 'w', 'write')

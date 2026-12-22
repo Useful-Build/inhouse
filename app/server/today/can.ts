@@ -10,6 +10,7 @@ import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts
 import type { TodayCan } from '../../shared/contract/today.ts'
 import { operationData } from '../../shared/packs/installed.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
+import { turnOnTool } from '../../shared/turn-on-tool.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { connectorAccountStore } from '../db/connector-accounts.ts'
 import { all, first, stmt } from '../db/sql.ts'
@@ -95,7 +96,7 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
     const has = c.tools.filter(t => names.includes(t.name) && t.hidden !== 'gone' && t.hidden !== 'rejected')
     // A complete list without the tool: this account can't do it, whatever is switched on.
     if (has.length === 0) return c.list?.complete === true ? 'person' : 'unknown'
-    if (!has.some(t => (t.mode === 'write' || t.mode === 'ask') && t.hidden === null)) return step('tools', tool, `turn on “${has[0]!.name}” for ${CHECK_TOOL_NAMES[tool]} in Tools`)
+    if (!has.some(t => (t.mode === 'write' || t.mode === 'ask') && t.hidden === null)) return step('tools', tool, turnOnTool(need, { name: has[0]!.name, title: has[0]!.title ?? null }))
     if (!c.trusted && reads.some(t => t !== tool)) return step('trust', tool, `trust ${CHECK_TOOL_NAMES[tool]} with your other tools’ data in Tools`)
     return 'ok'
   })

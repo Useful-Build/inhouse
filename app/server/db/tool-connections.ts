@@ -30,7 +30,7 @@
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
-import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
+import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema, TOOL_TEXT_MAX } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
 import type { LogoKey } from '../../shared/known-logo.ts'
@@ -84,6 +84,8 @@ const SLUG = /^[a-z][a-z0-9]{1,23}$/
 const HubToolSchema = z.object({
   name: z.string().min(1).max(128),
   hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
+  /** The server's own title for a person, never stored. Cosmetic: absent (an older hub) or unreadable, the name is read instead. */
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable().optional().catch(undefined),
   defHash: z.string().regex(/^[0-9a-f]{64}$/),
   mode: z.enum(['new', 'read', 'write', 'ask', 'off']),
   hidden: z.enum(['changed', 'gone', 'rejected']).nullable(),

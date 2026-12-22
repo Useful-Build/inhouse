@@ -309,7 +309,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     const { owner: _owner, ...noOwner } = view
     expect(ConnectionViewSchema.safeParse(noOwner).success).toBe(false)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)
-    expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
+    expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', title: null, defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations, connector: null }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'Redirected to <a>', era: null, destinations, connector: null }).success).toBe(false)
     // The connector is an id or null, never absent, never a name with spaces.

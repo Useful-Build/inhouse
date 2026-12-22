@@ -535,7 +535,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
             "Before the key", "Name"; rows (`[data-permission]`, the Permissions tab's) with "Permission for <tool>" and a
             button "Show what the agent reads for <tool>", where <tool> is the tool's MCP `title` as plain text, else its
-            name made readable ("list_disputes" is "List disputes"; tool-text.ts `toolTitle`, the Permissions tab's too),
+            name made readable ("list_disputes" is "List disputes"; shared/tool-text.ts `toolTitle`, the Permissions tab's too),
             on up to two lines; a row's why-line `[data-note]`; the footer `[data-review-footer]`, sticky to the bottom
             of the dialog so Confirm is in view however long the list; a destructive tool's warning line
             `[data-destructive]`; the reads-cap line `[data-capped]`; the opened text `[data-model-text]`; the
@@ -1121,7 +1121,7 @@ only)
             (`aria-expanded`), which opens the rest in place and turns into "Show fewer"; rows `[data-permission=<tool>]`
             with the title (the MCP `title` as plain text, else the name made readable, `toolTitle`; never empty, up to
             two lines, never cut with "..."), the description cut to one line as plain text (`readableText`,
-            src/screens/tools/tool-text.ts: no markdown marks, emoji, wrapper or attribute tags, and a literal "\n" is a
+            shared/tool-text.ts: no markdown marks, emoji, wrapper or attribute tags, and a literal "\n" is a
             line break, never markup) with "Show more" (named "Show more of <title>",
             `aria-expanded`) only when the line is cut, which opens the whole text in place, paragraphs kept, and turns
             into "Show less" (the connect review's rows do the same),
@@ -1254,7 +1254,7 @@ only)
             revision read, after a level saved, the stale answer, a Member's words), src/agent/http/connections.test.ts
             (route 164), src/screens/tools/page/levels.test.ts (the levels and modes both ways, the groups, Mixed, the
             bulk change, the partial-failure names, the rows a long group shows, the connect review's levels and what
-            its Confirm sends; properties), src/screens/tools/tool-text.property.test.ts (the plain-text description:
+            its Confirm sends; properties), shared/tool-text.property.test.ts (the plain-text description:
             no marker left, never longer, settled; examples), src/screens/tools/ToolDescription.test.ts (one line, Show
             more only when cut, opened in place with focus kept, never markup), e2e/api/connections-tools.spec.ts (a Member reads route
             168, can't confirm), server/api/tool-connections/tools.test.ts, e2e/real/tool-page-ui.spec.ts (desktop and

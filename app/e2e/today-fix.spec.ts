@@ -7,6 +7,7 @@
 //  - a fix that stopped halfway read as done, hid why, or didn't offer what was left;
 //  - Change something lost the words, sent something out, or brought no new version;
 //  - the finished card stayed to do, or Today said anything but the counted line;
+//  - an agent that answered with nothing to change read as a failure, or took the person's own answers away;
 //  - a teammate's fix linked to their private task, a stopped one couldn't be started again, or a missing step had no way to take it;
 //  - the form or the dock failed axe, or left the keyboard on the page.
 // The strings are the sample data's (src/agent/sample-data/fixes.json), written out: a spec reads no app module.
@@ -18,6 +19,7 @@ import { dock, frontCard, turnTo } from './support/today-ring.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 const NEGATIVE = 'A product has negative stock'
+const LOW_STOCK = 'Ridge 30L Pack runs out in 9 days'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cardOf = (page: Page, title: string) => log(page).locator('[data-action-card="waiting"]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 const step = (card: Locator, n: number) => card.locator(`[data-step="${n}"]`)
@@ -153,6 +155,26 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: an agent that only answered says so calmly, and the person decides`, async ({ fx, page }) => {
+    await open(page, fx, 'Normal', theme)
+    await turnTo(page, LOW_STOCK)
+    await dock(page).getByRole('button', { name: 'Plan the reorder', exact: true }).click()
+    await expect(page).toHaveURL(/#\/chats\/c_fix/)
+    const task = page.url()
+    await expect(log(page)).toContainText('Nothing has changed.', { timeout: 15_000 })
+    await today(page).click()
+    await turnTo(page, LOW_STOCK)
+    await expect(note(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
+    await expect(note(page)).toHaveAttribute('data-fix-note', 'check_circle')
+    await expect(dock(page).getByRole('button')).toHaveText(['Tomorrow', 'Not a problem', /Done$/, 'Open task'])
+    await axe(page)
+    await shot(page, `fix-answered-${theme}`)
+    await dock(page).getByRole('button', { name: 'Open task' }).click()
+    await expect(page).toHaveURL(task)
+  })
+}
+
 test('the other states: a missing step, a teammate at work, and a stopped fix anyone can start again', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning')
   await turnTo(page, 'A chargeback is due in 2 days')
@@ -160,7 +182,7 @@ test('the other states: a missing step, a teammate at work, and a stopped fix an
   await expect(dock(page).getByRole('button', { name: 'Prepare the evidence' })).toBeVisible()
 
   await turnTo(page, 'Paid orders still not shipped')
-  await expect(note(page)).toContainText('Turn on “create_ticket” for Gorgias in Tools.')
+  await expect(note(page)).toContainText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
   await shot(page, 'fix-missing-step')
 
   await turnTo(page, 'Returns open with no progress')

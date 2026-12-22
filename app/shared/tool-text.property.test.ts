@@ -10,9 +10,9 @@
 // A search's marks (`marked`): the parts don't join back to the text, or a searched word isn't marked, or other text is.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { runs } from '../../../shared/testing/prop-runs'
-import { DEEP, doublingRatio } from '../../../shared/testing/wall-clock.ts'
-import { marked, readableText, toolTitle } from './tool-text'
+import { runs } from './testing/prop-runs.ts'
+import { DEEP, doublingRatio } from './testing/wall-clock.ts'
+import { marked, readableText, toolTitle } from './tool-text.ts'
 
 /** The marks readableText promises to take out, each as a test on its result. */
 const LEFT: readonly [string, (s: string) => boolean][] = [
