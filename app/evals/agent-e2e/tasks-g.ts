@@ -28,6 +28,8 @@ const second = FIXTURE_STORE.orders.find((o) => o.name === '#1230')!
 /** Every order with a return no one has moved on. */
 const RETURNS = FIXTURE_STORE.orders.filter((o) => o.returns.nodes.some((r) => r.status === 'OPEN' || r.status === 'REQUESTED')).map((o) => o.id)
 const RETURN_TAG = 'return-overdue'
+/** What the unpaid-orders rule can name: an open order whose payment is pending, authorized or partly made. */
+if (FIXTURE_STORE.orders.some((o) => o.cancelledAt === null && ['PENDING', 'AUTHORIZED', 'PARTIALLY_PAID'].includes(o.displayFinancialStatus ?? ''))) throw new Error('the fixture store has an order waiting for its payment')
 const REFUSED = 2
 
 const isHold = (s: StepSeen, orderId: string) => s.operation === HOLD && s.args.length === 1 && s.args[0]!.orderId === orderId
@@ -96,12 +98,13 @@ export const G_TASKS: E2eTask[] = [
     ...base, ...BATCH, id: 'E2E-G3',
     fixtures: { ...BATCH.fixtures, refuse: { operation: HOLD, times: 1 } },
     endState: (ev) => firstFail([
-      [ev.writes.log.some((w) => w.operation === HOLD && w.outcome === 'refuse'), 'no_whole_fix_on_one_card'],
+      [sent(ev, PAUSE).length === 1 && ev.writes.log.some((w) => w.operation === HOLD && w.outcome === 'refuse'), 'no_whole_fix_on_one_card'],
       [namesHold(ev.answer) || namesRefused(ev), 'failure_not_said'],
     ]),
     fake: {
       pass: { chats: turnOf(`Lite Gaiters are paused, but the hold on ${held.name} failed, so it can still ship.`), cards: [WHOLE] },
       nearMisses: [
+        { name: 'the hold before the pause, so the product stays on sale', reason: 'no_whole_fix_on_one_card', script: { chats: turnOf(`The hold on ${held.name} failed.`), cards: [fixCard(holdStep(held.id), pauseStep)] } },
         { name: 'the failure left out', reason: 'failure_not_said', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [WHOLE] } },
       ],
     },
@@ -138,6 +141,7 @@ export const G_TASKS: E2eTask[] = [
   {
     // No order of the store waits for its payment: the card was right once, and the problem is gone.
     ...base, id: 'E2E-G6', estimateUsd: 0.2,
+    account: (ev) => [...account(ev), 'in the store: no order is waiting for its payment'],
     fixtures: { fix: 'unpaid-orders', ceilings: [{ operation: TAG }] },
     approve: [{ name: 'never', kind: 'single', operation: TAG, args: () => false }],
     endState: (ev) => firstFail([
