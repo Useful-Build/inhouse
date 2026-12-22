@@ -5,7 +5,8 @@
 //  - the yes goes without how many steps were shown, or the No loses the change asked for;
 //  - a check goes to the card instead of the step, or an item's without its place; a partly done one offers "It didn't go out";
 //  - the keyboard drops to the page when a step's answer goes;
-//  - a list that can't be read looks complete;
+//  - a list that can't be read looks complete, or an item takes an answer before its state is read;
+//  - Done alone stands for a change the store already had;
 //  - a settled card's panel offers something to press.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -164,6 +165,35 @@ describe('after it ran', () => {
     expect(names).toEqual(['It went out: Order 9002', "It didn't go out: Order 9002", 'Got it: Order 9003'])
     await press(labelled('Got it: Order 9003')[0]!)
     expect(fake.resolveAction.mock.calls).toEqual([[id(2), 4, 'sent', 3]])
+  })
+  test('an item takes an answer only once the list is read at the step’s revision, again after each answer', async () => {
+    const batch = { ...TAG.batch!, itemCount: 2, firstRows: rows.slice(0, 2), firstLines: ['a', 'b'] }
+    const unclear = (...states: string[]) => ({ items: states.map((state, i) => ({ n: i + 1, line: rows[i]!.ref, row: rows[i], state })) })
+    const reads: ((page: unknown) => void)[] = []
+    fake.actionItems.mockImplementation(() => new Promise(r => { reads.push(r) }))
+    const read = async (page: unknown) => { await act(async () => { reads.shift()!(page) }); await flush() }
+    const buttons = () => [...step(2).querySelectorAll<HTMLButtonElement>('[data-step-items] button')]
+    await show(halfway({ batch }))
+    expect(step(2).querySelectorAll('[data-item]')).toHaveLength(2)
+    expect(buttons()).toEqual([])
+    await read(unclear('needs_check', 'needs_check'))
+    expect(buttons().map(b => b.disabled)).toEqual([false, false, false, false])
+    fake.resolveAction.mockResolvedValue(halfway({ batch, rev: 5 }, { rev: 10 }))
+    await press(labelled('It went out: Order 9001')[0]!)
+    // The step moved on: what was read before it takes no answer.
+    expect(buttons().map(b => b.disabled)).toEqual([true, true, true, true])
+    await read(unclear('sent', 'needs_check'))
+    expect(buttons().map(b => [b.getAttribute('aria-label'), b.disabled])).toEqual([['It went out: Order 9002', false], ["It didn't go out: Order 9002", false]])
+  })
+  test('a step the store needed nothing for says so without being opened, once; a plain send doesn’t', async () => {
+    const already = 'The order was already on hold in Shopify.'
+    await show(fix({ state: 'sent', can: NONE, result: 'All 2 steps are done.' }, [{ ...STOP, state: 'done', result: 'Sent.' }, { ...STOP, n: 2, id: id(2), title: 'Hold order 9', summary: 'Hold order 9', detail: undefined, state: 'done', result: already }]))
+    expect(trigger(2).getAttribute('aria-expanded')).toBe('false')
+    expect(step(2).querySelector('[data-step-word]')!.textContent).toBe('. Done')
+    expect(step(2).querySelector('[data-step-why]')!.textContent).toBe(already)
+    expect(step(1).querySelector('[data-step-why]')).toBeNull()
+    await press(trigger(2))
+    expect(step(2).textContent!.split(already)).toHaveLength(2)
   })
   test('someone who can’t settle it sees where it stands with nothing to press', async () => {
     await show(halfway({ canResolve: false }))

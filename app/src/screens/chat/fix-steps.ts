@@ -53,7 +53,8 @@ export function stepStatus(card: Pick<ActionCard, 'state'>, s: ActionStep): { ma
     case 'waiting': return { mark: 'number', word: null, why: null }
     case 'queued': return { mark: 'number', word: 'Waiting its turn', why: null }
     case 'sending': return { mark: 'going', word: 'Going out now', why: null }
-    case 'done': return { mark: 'done', word: 'Done', why: null }
+    // Done with nothing sent (the order was already on hold) has to say so: "Done" alone reads as our change. A plain send adds nothing.
+    case 'done': return { mark: 'done', word: 'Done', why: s.result && !s.result.startsWith('Sent.') ? s.result : null }
     // Some of its records went out and some didn't, which the server's result counts: it isn't done, and it didn't fail whole.
     case 'failed': return s.batch && s.batch.failedCount !== s.batch.itemCount ? { mark: 'part', word: 'Not all done', why: resultText(s) } : { mark: 'failed', word: 'Failed', why: s.result ?? null }
     case NEEDS_CHECK: return { mark: 'check', word: 'Needs a check', why: s.result ?? null }

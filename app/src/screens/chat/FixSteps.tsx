@@ -35,6 +35,8 @@ function StepItems({ step, busy, onResolve }: { step: ActionStep; busy: boolean;
   const [items, setItems] = useState<ActionItem[]>(() => batch.firstRows.map((row, i) => ({ n: i + 1, line: batch.firstLines[i] ?? '', row, state: 'pending', ...(batch.firstDetails?.[i] ? { detail: batch.firstDetails[i] } : {}) })))
   const [error, setError] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  /** The step's revision the whole list was last read at: until it's this one, an item's state and what it may be answered aren't known. */
+  const [readAt, setReadAt] = useState<number | null>(null)
   useEffect(() => {
     let live = true
     const read = async () => {
@@ -48,7 +50,7 @@ function StepItems({ step, busy, onResolve }: { step: ActionStep; busy: boolean;
         setItems(old => [...all, ...old.slice(all.length)])
       }
     }
-    read().then(() => { if (live) setError(null) }, (e: unknown) => { if (live) setError(refusalOf(e).text) })
+    read().then(() => { if (live) { setError(null); setReadAt(step.rev) } }, (e: unknown) => { if (live) setError(refusalOf(e).text) })
     return () => { live = false }
   }, [step.id, step.rev, tries])
   const count = fmtCount(batch.itemCount, display())
@@ -59,7 +61,7 @@ function StepItems({ step, busy, onResolve }: { step: ActionStep; busy: boolean;
         <ul className="m-0 list-none p-0">
           {items.map(it => (
             <ItemRowView key={it.n} row={it.row} detail={it.detail} data-item={it.n} data-item-state={it.state}>
-              <ItemOutcome item={it} answers={stepAsks(step)} partDone={step.partDone === true} disabled={busy} onResolve={outcome => onResolve(step, outcome, it.n)} />
+              <ItemOutcome item={it} answers={stepAsks(step)} disabled={busy || readAt !== step.rev} onResolve={outcome => onResolve(step, outcome, it.n)} />
             </ItemRowView>
           ))}
         </ul>
@@ -130,7 +132,7 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
             ? <><SheetDetails card={{ ...own, lines: [] }} unreviewed={false} args={null} className="-mt-2 mb-1" /><StepItems step={step} busy={busy} onResolve={settle} /></>
             : <SheetDetails card={own} unreviewed={isUnreviewed(own)} args={isUnreviewed(own) ? argRows(own.lines) : null} className="-mt-2" />}
           {risk && <p className="m-0 mt-2 text-sm text-warning-text">{risk}</p>}
-          {step.state === 'done' && step.result && <p className="m-0 mt-2 text-sm text-foreground-2" data-step-result>{step.result}</p>}
+          {step.state === 'done' && step.result && why === null && <p className="m-0 mt-2 text-sm text-foreground-2" data-step-result>{step.result}</p>}
         </div>
       )}
     </li>

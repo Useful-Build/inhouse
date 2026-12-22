@@ -6,11 +6,11 @@ import { cn } from '@/lib/utils'
 import { ResolveAnswers } from './ResolveAnswers'
 import { itemStatus } from './ask-card'
 
-/** `answers`: this person may settle it. `partDone`: all that is unclear of its batch was partly done, so it only waits to be seen. */
-export function ItemOutcome({ item, answers, disabled, tap, partDone = false, onResolve }: {
-  item: ActionItem; answers: boolean; disabled: boolean; tap?: string; partDone?: boolean; onResolve: (outcome: ActionResolution) => void
+/** `answers`: this person may settle it. */
+export function ItemOutcome({ item, answers, disabled, tap, onResolve }: {
+  item: ActionItem; answers: boolean; disabled: boolean; tap?: string; onResolve: (outcome: ActionResolution) => void
 }) {
-  const part = item.partDone === true || (partDone && item.state === NEEDS_CHECK)
+  const part = item.partDone === true
   const status = part ? 'Partly done' : itemStatus(item)
   return (
     <>

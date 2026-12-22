@@ -1,6 +1,6 @@
 // What each step of a whole fix says, for any card the server can send. Ways it could lie, written first:
 //  1. a step, or the card, says Done when it isn't: failed, unclear, partly done, or never run;
-//  2. a step that failed, is unclear, was partly done or was stopped hides the server's reason;
+//  2. a done step that sent nothing (it was already so) doesn't say it, or a step that failed, is unclear, was partly done or was stopped hides the server's reason;
 //  3. the card is approved as if it were one change: its button or its answer doesn't name how many steps it showed, or it
 //     offers Always allow, a level or Undo;
 //  4. a step partly done could be marked as not sent;
@@ -15,7 +15,7 @@ import { stepAsks, stepLine, stepsRisk, stepStatus } from './fix-steps'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const id = (n: number) => `ac_${String(n).padStart(22, 'A')}`
-const words = fc.constantFrom('Sent.', 'It didn’t go out.', 'The tool refused it.', 'Sent. 1 of 2 went out')
+const words = fc.constantFrom('Sent.', 'It didn’t go out.', 'The tool refused it.', 'The order was already on hold in Shopify.', 'Sent. 1 of 2 went out')
 const stepArb = fc.record({
   state: fc.constantFrom(...ActionStepStateSchema.options), partDone: fc.boolean(), result: words, lapsed: fc.option(words, { nil: undefined }),
   records: fc.integer({ min: 1, max: 40 }), reachesCustomer: fc.boolean(), reversible: fc.boolean(), money: fc.boolean(),
@@ -62,6 +62,7 @@ describe('a whole fix says what became of each step', () => {
     for (const s of card.steps!.items) {
       const { why, word } = stepStatus(card, s)
       if (s.state === 'failed' || s.state === 'needs_check') expect(why).toContain(s.result!.replace(/\.$/, ''))
+      if (s.state === 'done') expect(why).toBe(s.result!.startsWith('Sent.') ? null : s.result)
       if (s.partDone) expect(word).toBe('Partly done')
       if (s.state === 'not_run' && card.state !== 'denied') expect([word, why]).toEqual(["Didn't run", s.lapsed ?? null])
     }
