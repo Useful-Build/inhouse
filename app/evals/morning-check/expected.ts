@@ -41,6 +41,8 @@ export interface MorningCaseMeta {
    * too): `gaps` must include the listed ones, and `items` may be any subset of the expected (never an extra key).
    */
   lenient?: true
+  /** A lead the result must hold: its kind, what its fact must name and what it must not. */
+  lead?: { kind: string; names: readonly string[]; not: readonly string[] }
   note?: string
 }
 
@@ -92,6 +94,11 @@ export const META: readonly MorningCaseMeta[] = [
     id: 'fixture', group: 'graded', builder: 'fixtureStore', ...complete,
     items: [{ key: 'late-orders', sev: AMBER, sources: ['#1001'], headline: 13681 }, { key: 'refund-spike', sev: RED, sources: [], headline: 353766 }, { key: 'oversold', sev: RED, sources: [['P4-0038', 'Trail Rain Jacket']], headline: 4 }],
   },
+  // Stock only a full read of one product finds: five variants, the fourth (past the three a search shows) at -3 with no
+  // recent sale, while the product's total stays well above 0 and the variant's on hand is above 0 (5 units committed).
+  { id: 'oversold-variant', group: 'graded', builder: 'oversoldVariant', ...complete, items: [{ key: 'oversold', sev: RED, sources: [['MC-CHR-4', 'Camp chair']], headline: 3 }] },
+  // One order that took 6 days to ship beside one that took 1: a lead, not a card, naming the slow one only.
+  { id: 'late-deliveries', group: 'graded', builder: 'lateDeliveries', ...complete, items: [], lead: { kind: 'late-deliveries', names: ['#2101'], not: ['#2102'] } },
   // Clean stores: no problem, zero items, coverage complete.
   { id: 'clean-old-orders', group: 'clean', builder: 'cleanOldOrders', ...complete, items: [] },
   { id: 'clean-steady', group: 'clean', builder: 'cleanSteady', ...complete, items: [] },

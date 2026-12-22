@@ -26,9 +26,9 @@ const FROM = { createdFrom: '2026-01-01T00:00:00Z' }
 const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 
 describe('the cases', () => {
-  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 13 are graded.
+  // The title's count is from before the busy day joined the set (a renamed test is a declared removal): 15 are graded.
   it('has 12 graded, 3 clean and 3 outage cases, with unique ids and hosts', () => {
-    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(13)
+    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(15)
     expect(CASES.filter(c => c.group === 'clean')).toHaveLength(3)
     expect(CASES.filter(c => c.group === 'outage')).toHaveLength(3)
     expect(new Set(CASES.map(c => c.id)).size).toBe(CASES.length)
@@ -70,6 +70,35 @@ describe('the cases', () => {
   it('the clean stores and the healthy store have no findings', () => {
     for (const c of CASES.filter(x => x.group === 'clean')) expect(expectedFindings(c.build(NOW), NOW), c.id).toEqual([])
     expect(expectedFindings(healthy(NOW), NOW)).toEqual([])
+  })
+})
+
+describe('what the planted cases need from the reads', () => {
+  const client = (id: string) => signInClient(upstreamFor(CASES.find(c => c.id === id)!, NOW)).client
+  type Variants = { items: { id: string; totalInventory: number; moreVariants: boolean; variants: { sku: string; available: number }[] }[]; nextCursor: string | null }
+
+  it('oversold-variant: a search hides the -3 variant behind moreVariants, and asking for the product by id shows it', async () => {
+    const c = client('oversold-variant')
+    const found = await call('products_search', { text: 'Camp chair' }, c)
+    if (!found.ok) throw new Error(found.error.code)
+    const product = (found.value as Variants).items[0]!
+    expect(product).toMatchObject({ totalInventory: 142, moreVariants: true })
+    expect(product.variants.map(v => v.sku)).not.toContain('MC-CHR-4')
+    const all = await call('products_search', { productId: product.id }, c)
+    if (!all.ok) throw new Error(all.error.code)
+    expect((all.value as Variants).items[0]!.variants.find(v => v.sku === 'MC-CHR-4')).toMatchObject({ available: -3 })
+    expect((all.value as Variants).nextCursor).toBeNull()
+  })
+
+  it('late-deliveries: the orders read shows when each order shipped', async () => {
+    const c = client('late-deliveries')
+    const days = async (name: string) => {
+      const r = await call('order_get', { name }, c)
+      if (!r.ok) throw new Error(r.error.code)
+      const o = (r.value as { order: { processedAt: { ms: number }; shippedAt: { ms: number } } }).order
+      return (o.shippedAt.ms - o.processedAt.ms) / DAY
+    }
+    expect([await days('#2101'), await days('#2102')]).toEqual([6, 1])
   })
 })
 

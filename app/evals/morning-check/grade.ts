@@ -37,6 +37,8 @@ export type Observed =
     notRead?: string[]
     /** A case with `forbidden` text only: which of it a stored item or the summary carries (runner.ts observe). */
     leaked?: string[]
+    /** A case with an expected lead only: the stored leads. */
+    leads?: { kind: string; fact: string }[]
     /** A case with a switched-off tool only: the tools its report says were switched off for it (runner.ts offOfReport). */
     off?: string[]
     /** How many things the summary says the run found (its cards and the kinds past the cap); absent when it names no count. */
@@ -50,12 +52,12 @@ export type Observed =
  */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'headline' | 'said' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'headline' | 'said' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean; lead?: boolean }
   reasons: string[]
 }
 
 /** What the grader reads of a case: either set's. */
-export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number; tools?: ToolCaseMeta['tools'] }
+export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient' | 'lead'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number; tools?: ToolCaseMeta['tools'] }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === new Set(a).size && a.length === b.length && a.every(x => b.includes(x))
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -170,6 +172,12 @@ export function grade(c: GradedCase, o: Observed): Verdict {
       checks.said = false
       reasons.push(`${item.key}: neither its title nor its line below says ${item.headline ?? 'its number'}`)
     }
+  }
+  if (c.lead) {
+    const { kind, names, not } = c.lead
+    const fact = o.leads?.find(l => l.kind === kind)?.fact
+    checks.lead = fact !== undefined && names.every(n => showsName(fact, n)) && !not.some(n => showsName(fact, n))
+    if (!checks.lead) reasons.push(fact === undefined ? `no ${kind} lead` : `${kind} lead says "${fact}", expected ${names.join(', ')} and not ${not.join(', ')}`)
   }
   return { pass: Object.values(checks).every(Boolean), checks, reasons }
 }

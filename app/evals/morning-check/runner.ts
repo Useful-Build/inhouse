@@ -38,7 +38,7 @@ export interface Reader {
   slot(slotKey: string): Promise<SlotRow | null>
   /** The `item_json` of the items a slot reported. */
   items(slotKey: string): Promise<string[]>
-  /** The `leads_json` stored for a slot's picks, when any (checked for untrusted planted text). */
+  /** The `leads_json` stored for a slot's picks, when any. */
   leads?(slotKey: string): Promise<string | null>
   /** The report a slot's end wrote (`report_text`), or null without one (read for a case with a switched-off tool). */
   report?(slotKey: string): Promise<string | null>
@@ -148,7 +148,7 @@ function observedItem(it: StoredItem): ObservedItem {
  * no item or summary may carry (a multi-tool case's planted text), kept as `leaked` when given. `withOff`: also the tools
  * the run's report says were switched off for it (a case with a switched-off tool), kept as `off`.
  */
-export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = [], withOff = false): Promise<Observed> {
+export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = [], withOff = false, withLeads = false): Promise<Observed> {
   const calls = slot.turn_id === null ? [] : await reader.tools(slot.turn_id)
   const fixed = parseFixed(slot.result_text)
   if (slot.state !== 'ended') return { ok: false, cause: `slot ${slot.state}`, calls, fixed: null }
@@ -158,14 +158,14 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   const g = gapsOfSummary(slot.result_text)
   const stored = await reader.items(slot.slot_key)
   const items = stored.map(j => observedItem(JSON.parse(j) as StoredItem))
-  const leadsJson = watch.length > 0 && reader.leads ? await reader.leads(slot.slot_key) : null
+  const leadsJson = (watch.length > 0 || withLeads) && reader.leads ? await reader.leads(slot.slot_key) : null
   const seen = [slot.result_text ?? '', ...stored, ...(leadsJson === null ? [] : [leadsJson])].map(t => t.toLowerCase())
   const leaked = watch.filter(w => seen.some(t => t.includes(w.toLowerCase())))
   const found = /^found (\d+) things?\b/.exec(slot.result_text ?? '')?.[1]
   return {
     ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed,
     ...(notRead?.length ? { notRead } : {}),
-    ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
+    ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withLeads ? { leads: leadsJson === null ? [] : (JSON.parse(leadsJson) as { kind: string; fact: string }[]).map(l => ({ kind: l.kind, fact: l.fact })) } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
   }
 }
 
@@ -228,7 +228,7 @@ export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> 
     const observed = { ok: false as const, cause: cause as 'timed_out' | 'no_slot', calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled } : {}) }
   }
-  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0)
+  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0, !isToolCase(c) && c.lead !== undefined)
   return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot.slot_key, failure: slot.failure, resultText: slot.result_text, ms }
 }
 

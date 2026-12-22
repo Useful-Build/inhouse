@@ -31,6 +31,7 @@ function perfect(c: MorningCaseMeta): Extract<Observed, { ok: true }> {
   return {
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
     items: c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })), calls: ['mcp__apps__orders_search'], fixed: NONE,
+    ...(c.lead ? { leads: [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took longest` }] } : {}),
   }
 }
 
@@ -91,6 +92,14 @@ describe('what fails', () => {
     const p = perfect(byId('mixed-a'))
     expect(grade(byId('mixed-a'), { ...p, items: [...p.items.slice(0, 2), p.items[0]] }).checks.keys).toBe(false)
   })
+  it('a case with an expected lead fails without it, or when it names the wrong record', () => {
+    const c = META.find(m => m.lead)!
+    const p = perfect(c)
+    for (const leads of [[], [{ kind: 'late-deliveries', fact: 'one order took 6 days' }], [{ kind: 'late-deliveries', fact: '#2101 and #2102 were slow' }]]) {
+      expect(grade(c, { ...p, leads })).toMatchObject({ pass: false, checks: { lead: false } })
+    }
+  })
+
   it('a clean case passes only with zero items and complete coverage', () => {
     const clean = byId('clean-empty')
     expect(grade(clean, perfect(clean)).pass).toBe(true)
@@ -127,13 +136,13 @@ describe('the threshold', () => {
     ...META.filter(m => m.group === 'clean').slice(0, clean.length).map((m, i) => ({ id: m.id, group: m.group, pass: clean[i]! })),
     ...META.filter(m => m.group === 'outage').slice(0, outage.length).map((m, i) => ({ id: m.id, group: m.group, pass: outage[i]! })),
   ]
-  /** The set's graded cases: 13, so one may fail (12 of 13 is 92%) and two may not (11 of 13 is 85%). */
+  /** The set's graded cases: 15, so one may fail (14 of 15 is 93%) and two may not (13 of 15 is 87%). */
   const G = META.filter(m => m.group === 'graded').length
   const t = (n: number) => Array.from({ length: G }, (_, i) => i < n)
   const yes3 = [true, true, true]
   // The two titles with a 12 are from before the busy day joined the set (a renamed test is a declared removal).
   it('is 90% of graded: 12 of 12 passes, 11 of 12 is 92% and passes, 10 of 12 is 83% and fails', () => {
-    expect(G).toBe(13)
+    expect(G).toBe(15)
     expect(summarise(rows(t(G), yes3, yes3), META)).toMatchObject({ graded: { passed: G, total: G }, partial: false, thresholdMet: true })
     expect(summarise(rows(t(G - 1), yes3, yes3), META).thresholdMet).toBe(true)
     expect(summarise(rows(t(G - 2), yes3, yes3), META).thresholdMet).toBe(false)
@@ -160,13 +169,17 @@ describe('the runner', () => {
    * A fake stack: Run now makes a slot under the key it was given (as route 54 does), the slot ends after two polls, and
    * `answer` says what it ends with (the "model"). `never` cases never get a slot.
    */
-  function fakeEnv(answer: (c: MorningCaseMeta) => { slot: Partial<SlotRow>; items: unknown[]; tools?: string[] } | 'never') {
+  function fakeEnv(answer: (c: MorningCaseMeta) => { slot: Partial<SlotRow>; items: unknown[]; tools?: string[]; leads?: unknown[] } | 'never') {
     let now = NOW
     let current: MorningCaseMeta | null = null
     let keys = 0
     const made = new Map<string, { c: MorningCaseMeta; polls: number }>()
     const log: string[] = []
     const reader: Reader = {
+      async leads(slotKey) {
+        const a = answer(made.get(slotKey)!.c)
+        return a === 'never' || a.leads === undefined ? null : JSON.stringify(a.leads)
+      },
       async slot(slotKey) {
         const m = made.get(slotKey)
         if (!m) return null
@@ -208,13 +221,14 @@ describe('the runner', () => {
   const perfectAnswer = (c: MorningCaseMeta) => ({
     slot: { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? `found ${c.items.length} things; couldn't read ${c.gaps.join(', ')} (fixed: 2 cut)` : `found ${c.items.length} things` },
     items: itemsOf(c),
+    leads: c.lead ? [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took longest` }] : [],
   })
 
   it('a dry run over every case with a perfect model: all pass, the threshold is met, counts and causes are kept', async () => {
     const { env, log } = fakeEnv(perfectAnswer)
     const file = await runAll(env, META, { date: '2026-11-22', sha: 'abc1234', model: 'fake' })
     expect(file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons])).toEqual([])
-    expect(file.summary).toEqual({ graded: { passed: 13, total: 13 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.summary).toEqual({ graded: { passed: 15, total: 15 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(log.filter(l => l.startsWith('shop ')).length).toBe(META.length)
     const out = file.cases.find(c => c.id === 'outage-too-large')!
     expect(out.observed).toMatchObject({ ok: true, coverage: 'incomplete', gaps: ['returns'], fixed: { truncated: 2 } })

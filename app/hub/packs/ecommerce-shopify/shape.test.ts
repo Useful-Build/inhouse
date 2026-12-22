@@ -68,7 +68,7 @@ function vary(v: unknown, rnd: () => number, key = ''): unknown {
   if (typeof v === 'boolean') return rnd() < 0.5
   if (typeof v === 'string') {
     // Strings the parser checks by pattern keep their shape; free text gets random code points.
-    if (/^(id|processedAt|cancelledAt|createdAt|amount|currencyCode|price|endCursor|display\w+|returnStatus|status|restockType|name)$/.test(key) && key !== 'name') return v
+    if (/^(id|processedAt|cancelledAt|createdAt|amount|currencyCode|price|endCursor|display\w+|returnStatus|status|restockType|inventoryPolicy|name)$/.test(key) && key !== 'name') return v
     const n = Math.floor(rnd() * 4000)
     let s = ''
     for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(rnd() * ALPHABET.length)]
