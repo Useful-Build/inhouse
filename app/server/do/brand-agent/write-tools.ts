@@ -49,6 +49,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       policyRev: z.int().min(1),
       trusted: z.boolean(),
       mode: z.enum(['write', 'ask']),
+      reads: z.literal(true).optional(),
       spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(), money: z.literal(true).optional() }).optional(),
     })).max(WRITE_TOOLS_ANSWER_MAX),
     partial: z.literal(true).optional(),
@@ -109,7 +110,7 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<HubWriteTool
       paused: false,
       live: true,
       trusted: first.trusted,
-      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.spends !== undefined ? { spends: t.spends } : {}) })),
+      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.reads === true ? { reads: true as const } : {}), ...(t.spends !== undefined ? { spends: t.spends } : {}) })),
     })
   }
   return { connections: out, ...partial }

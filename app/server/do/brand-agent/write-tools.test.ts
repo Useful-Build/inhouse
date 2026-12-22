@@ -58,4 +58,10 @@ describe("the hub's write tools, read whole", () => {
     ])
     expect(connections[0]!.writeTools.map(t => t.spends)).toEqual([{ makes: 'other', money: true }, { makes: 'other', money: true }, { makes: 'other' }])
   })
+
+  it('a tool that only reads is carried as one; a hub from before the mark says nothing, and neither does this', async () => {
+    await copiedConnection(env.DB, null)
+    const { connections } = await read([{ ...tool(0, 0), reads: true }, tool(0, 1)])
+    expect(connections[0]!.writeTools.map(t => ['reads' in t, t.reads])).toEqual([[true, true], [false, undefined]])
+  })
 })

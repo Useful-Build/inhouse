@@ -197,6 +197,8 @@ export interface CoreDeps {
    * then carries `actions: true` (the runner's `actions` MCP server). Absent or throwing: off.
    */
   actionsOn?: () => Promise<boolean>
+  /** Whether a call by this name is a connected tool that only reads and asks first (prompt-copy.ts). Absent, or not known: its step keeps the words it has. */
+  asksToRead?: (tool: string) => boolean
   /**
    * Told when a turn starts (each placement attempt), so the object can sync the connections' copy
    * beside it. Synchronous: it must start its work in the background and never hold the start up or throw.

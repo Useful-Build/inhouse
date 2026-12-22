@@ -97,8 +97,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             asked its creator, which has no chat to open)
   Selector: sections "Needs your answer", "Needs your approval" and, for an admin, "Waiting on your team" (members' cards;
             each with its count) above the drafts; a card `[data-action-card="<state>"]` (`role="group"` named by its
-            title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back",
-            the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
+            title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back"
+            (never for a connected tool that only reads), the guardrail), `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
             `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
             several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last)
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No

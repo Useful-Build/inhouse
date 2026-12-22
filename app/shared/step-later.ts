@@ -101,14 +101,16 @@ export function connectedRead(vendor: string, tool: string): string {
 
 /**
  * A connected tool's step, for a vendor we reviewed, with the connection's name ("Searching messages in Slack"); null for
- * any other. A change isn't done until someone OKs it, so it is only being made ready.
+ * any other. A change isn't done until someone OKs it, so it is only being made ready; a read that asks first is asked for.
  */
-export function connectedStep(vendor: string, change: boolean, tool: string, name: string): string | null {
+export function connectedStep(vendor: string, does: 'read' | 'askRead' | 'change', tool: string, name: string): string | null {
   if (!REVIEWED_VENDORS.has(vendor)) return null
-  return change ? `${GETTING_READY}${name}` : `${connectedRead(vendor, tool)} in ${name}`
+  if (does === 'askRead') return `${ASKING_TO_READ}${name}`
+  return does === 'change' ? `${GETTING_READY}${name}` : `${connectedRead(vendor, tool)} in ${name}`
 }
 
 const GETTING_READY = 'Getting a change ready in '
+const ASKING_TO_READ = 'Asking to read in '
 /** A change to memory, said without a result: true whether the call worked or was refused. */
 const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
   [MCP_LABELS.memory_save!]: 'Working on saving a memory',
@@ -118,10 +120,12 @@ const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
 
 /**
  * A finished change's words, by how its call ended: `ran`, it went out, so it was made; `unknown`, nothing says how it
- * ended (an older trace, a call cut off), so its words claim no result. Any other step keeps its words.
+ * ended (an older trace, a call cut off), so its words claim no result. A read that asked first and went out was read. Any
+ * other step keeps its words.
  */
 export function endedWords(words: string, end: 'ran' | 'unknown'): string {
   if (words.startsWith(GETTING_READY)) return `${end === 'ran' ? 'Making' : 'Working on'} a change in ${words.slice(GETTING_READY.length)}`
+  if (end === 'ran' && words.startsWith(ASKING_TO_READ)) return `Reading from ${words.slice(ASKING_TO_READ.length)}`
   return end === 'unknown' && Object.hasOwn(MEMORY_UNKNOWN, words) ? MEMORY_UNKNOWN[words]! : words
 }
 

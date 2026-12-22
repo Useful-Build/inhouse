@@ -25,7 +25,7 @@ import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
 import { callable } from './snapshot'
-import { manifestOf, shownNow } from './defaults'
+import { classOn, manifestOf, shownNow } from './defaults'
 import { loadManifests, spendOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { writeModeRefusal } from './drift'
@@ -126,6 +126,7 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       policyRev: r.policyRev,
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
+      ...(classOn(r, manifest, t) === 'read' ? { reads: true as const } : {}),
       ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })
   }

@@ -54,6 +54,17 @@ describe('helpers in the chat events', () => {
     ])
   }))
 
+  it('a connected tool that only reads and asks first is a read in its step and its trace; any other call keeps its words', () => inAgent(async h => {
+    const a = ok(await h.submit('c-reads', 'key-reads1'))
+    await settle()
+    const calls = ['mcp__actions__notion_notion_fetch', 'mcp__actions__notion_notion_move_pages', 'Read']
+    h.push(a.turnId, ev.started(), assistant(null, ...calls.map((name, i) => ({ type: 'tool_use', id: `toolu_${i}`, name, input: {} }))))
+    await settle()
+    const want = ['Asking to read in one of your tools', 'Using one of your tools', 'Reading a file']
+    expect(h.events(a.runId).flatMap(e => (e.type === 'step' ? [e.label] : []))).toEqual(want)
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool').map(s => s.label)).toEqual(want)
+  }, { asksToRead: tool => tool === 'mcp__actions__notion_notion_fetch' || tool === 'Read' }))
+
   it('ends a helper whose result comes after a restart, and no other tool\'s result ends anything', () => inAgent(async h => {
     const a = ok(await h.submit('c-help2', 'key-help02'))
     await settle()

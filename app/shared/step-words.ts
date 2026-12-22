@@ -55,3 +55,5 @@ export const SCRIPT_LABEL = 'Working through your data'
 /** Code mode's listing of what a script can call (`code_describe` on the `apps` server). */
 export const DESCRIBE_LABEL = 'Checking what your tools can do'
 export const GENERIC_LABEL = 'Using one of your tools'
+/** A connected tool that only reads and still asks first. */
+export const ASK_READ_LABEL = 'Asking to read in one of your tools'

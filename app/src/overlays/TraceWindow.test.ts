@@ -130,6 +130,14 @@ describe('TraceWindow for a routine run', () => {
     read.mockRestore()
   })
 
+  test('Waits counts each card and question a person was asked, though none of them is a step', async () => {
+    const asked: Trace = { ...run, id: 'r_asked', asks: [900, 1500] }
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValue(asked)
+    await openTrace(asked.id)
+    expect(statValue('Waits')).toBe('2')
+    read.mockRestore()
+  })
+
   test('opened mid-run, it shows the final numbers once the run ends, with no reload, through a read that failed', async () => {
     const mid: Trace = { ...run, id: 'r_mid_run', durationMs: 36_700, running: true }
     const read = vi.spyOn(agent, 'getTrace').mockResolvedValueOnce(mid).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...run, id: mid.id, durationMs: 59_300 })

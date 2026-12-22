@@ -5,7 +5,7 @@
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
 import { chunk } from '@/lib/lazy-route'
-import { GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS } from '../../../shared/step-words'
+import { ASK_READ_LABEL, GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS } from '../../../shared/step-words'
 import { stepOf } from '../../../shared/step-label'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -121,14 +121,15 @@ export function stepWords(data: AgentData, label: string, tool: string | null, c
 
 function workWords(data: AgentData, label: string, tool: string | null, call?: string): string {
   const words = plainStepWords(label)
-  if (words !== GENERIC_STEP) return words
+  const askRead = words === ASK_READ_LABEL
+  if (words !== GENERIC_STEP && !askRead) return words
   const known = call === undefined ? GENERIC_STEP : stepOf(call).label
   if (known !== GENERIC_STEP) return known
   const name = tool === null ? undefined : data.tools.details[tool]?.name
   if (name === undefined) return words
   const hub = call === undefined ? null : HUB_CALL.exec(call)
   const vendor = toolLogo(data, tool)
-  const said = hub === null || vendor === null ? null : stepLater.get()?.connectedStep(vendor, hub[1] === 'actions', hub[3]!, name)
+  const said = hub === null || vendor === null ? null : stepLater.get()?.connectedStep(vendor, askRead ? 'askRead' : hub[1] === 'actions' ? 'change' : 'read', hub[3]!, name)
   return said ?? `Using ${name}`
 }
 

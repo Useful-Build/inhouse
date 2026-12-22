@@ -60,6 +60,8 @@ export interface Resolved {
    * call). Absent for every other operation. Never in `payloadHash`: the mode is checked again at the send.
    */
   toolMode?: 'write' | 'ask'
+  /** A connected tool that only reads (the hub's class): the card's words, never the decision. */
+  toolReads?: true
 }
 
 export type RefuseReason =
@@ -129,6 +131,8 @@ export interface ConnectionWriteToolFacts {
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
+  /** The tool only reads, by the hub's class: how its card and steps are worded, never whether it asks. Absent: a change, or not known. */
+  reads?: true
   /** The hub's review says it spends the account's balance or real money: every call asks, whatever `mode` says (shared/spend.ts). */
   spends?: ToolSpend
 }
