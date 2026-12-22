@@ -7,9 +7,9 @@ import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
-import { MODEL_STOP_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { MODEL_STOP_TEXT, NOTHING_SAVED, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
-import { skippedToolsOf } from './view.ts'
+import { clockWords, skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
 /** The fixed text for "what was done": nothing, at Watch. */
@@ -64,10 +64,11 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
 const AMBER = '#b97a14'
 
 /** The status card's fixed texts (no model words). */
-function words(c: Card, admins: string[] | null): { title: string; sub: string; next: string } {
+function words(c: Card, admins: string[] | null, retryAt: string | null): { title: string; sub: string; next: string } {
   const checkNext = doOrAsk(admins, 'check the Shopify connection')
   const checkToolsNext = doOrAsk(admins, 'check the connections in Tools')
   const clock = c.clock ?? ''
+  const again = retryAt === null ? '' : `It tries again by itself at ${clockWords(retryAt)}. `
   switch (c.cause) {
     case 'incomplete': {
       const areas = c.areas.map(gapWords).join(', ')
@@ -78,8 +79,8 @@ function words(c: Card, admins: string[] | null): { title: string; sub: string; 
       }
     }
     case 'failed': return c.modelStop !== undefined
-      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_STOP_TEXT[c.modelStop]} Nothing from that run was saved.`, next: 'Run the check again' }
-      : { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
+      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_STOP_TEXT[c.modelStop]} ${again}${NOTHING_SAVED}`, next: 'Run the check again' }
+      : { title: `The ${clock} check didn't finish`, sub: `${again}${NOTHING_SAVED}`, next: checkNext }
     case 'not_run': return { title: c.clock === null ? "The store check hasn't run today" : `The ${clock} check hasn't run`, sub: "Today's list may be out of date.", next: checkNext }
     case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The store check can't read your store.", next: checkNext }
     case 'off': return { title: 'The store check is off', sub: "Today's list may be out of date.", next: 'The store check is off. Turn it on in Routines.' }
@@ -89,10 +90,11 @@ function words(c: Card, admins: string[] | null): { title: string; sub: string; 
 /**
  * A status card as a `Problem` (`sources: []`, `logos: ['shopify']`), with the id its caller derived. A store that isn't
  * connected, or a run that couldn't read any of a tool, is fixed on the tool's page (`reconnect`); a card for the cap
- * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect.
+ * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect. `retryAt`: the brand's
+ * local time (`HH:MM`) of the check's automatic second try while one is to come, which a failed card says.
  */
-export function cardProblem(c: Card, id: string, currency: string, admins: string[] | null = []): Problem {
-  const w = words(c, admins)
+export function cardProblem(c: Card, id: string, currency: string, admins: string[] | null = [], retryAt: string | null = null): Problem {
+  const w = words(c, admins, retryAt)
   return {
     id, sev: AMBER, area: 'Orders', title: w.title, sub: w.sub, logos: ['shopify'], cost: { minor: 0, currency }, costNote: '', next: w.next,
     ...(c.cause === 'not_connected' || skippedToolsOf([c]).length > 0 ? { actionKind: 'reconnect' as const } : {}),
