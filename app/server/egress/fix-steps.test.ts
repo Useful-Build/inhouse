@@ -5,7 +5,8 @@
 //  3. a step skips a check its own tool's call would meet: an unknown tool, one that's off or switched off for the message,
 //     bad arguments, a connected tool's own rules; or a refusal doesn't name the step, or leaves some of the steps behind;
 //  4. the answer isn't every step's outcome, gives a connected tool's own words, or says a stopped fix is done;
-//  5. "Change something" doesn't reach the agent, or tells it once a step.
+//  5. "Change something" doesn't reach the agent, or tells it once a step;
+//  6. a step known to be only partly done keeps the turn waiting for a person, or is told as done, as unclear or twice.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STEP_LABELS } from '../../shared/step-label.ts'
@@ -131,6 +132,30 @@ describe('one call, one card, one answer (failures 2 and 4)', () => {
     expect(JSON.stringify(r.structuredContent)).not.toContain('No such note.')
   })
 
+  it('a step only partly done (failure 6): told at once, as that, and once', async () => {
+    const w = setup()
+    answerThen(w, ME, { 2: 'part' })
+    const r = await w.call([tagStep(1), tagStep(2), tagStep(3)])
+    // The first look is where the answer and the sends happen: nothing is waited for after them.
+    expect(w.clock.now - T0).toBeLessThanOrEqual(2_000)
+    expect(r.structuredContent).toMatchObject({ status: 'needs_check' })
+    expect(text(r)).toContain('Step 2, "Add a tag to order 2", was only partly done. Only part of this order is on hold.')
+    expect(text(r)).toContain('Step 3, "Add a tag to order 3", didn\'t run')
+    expect(text(r)).toContain("Don't tell the person the whole fix is done.")
+    expect(text(r)).not.toMatch(/isn't clear|may or may not|may have gone out/)
+    // Delivered, so the person's "Got it" starts no turn that says it again.
+    expect(w.rpc.calls.find(c => c.method === 'endAskWait')!.args[1]).toBe(true)
+  })
+
+  it('a step nobody knows the outcome of still waits for a person', async () => {
+    const w = setup()
+    answerThen(w, ME, { 2: 'unknown' })
+    const r = await w.call([tagStep(1), tagStep(2)])
+    expect(w.clock.now - T0).toBeGreaterThan(60_000)
+    expect(text(r)).toContain("It isn't clear whether it went out")
+    expect(w.rpc.calls.find(c => c.method === 'endAskWait')!.args[1]).toBe(false)
+  })
+
   it('nobody answered in time: one card waits, and the turn is told once', async () => {
     const w = setup()
     const r = await w.call([tagStep(1), tagStep(2)])
@@ -158,6 +183,13 @@ describe('each step as its own call would be (failure 3)', () => {
     await refused([noteStep('hi'), tagStep(2)], 'connection_off', 2, setup({ connectionsOff: ['shopify:store'] }))
     await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 1 })
     await refused([noteStep('hi'), tagStep(2)], 'over_ceiling', 2)
+  })
+
+  it('details the leak rule refuses toward an untrusted connection: the step is named', async () => {
+    const w = setup({ ownerId: ADMIN })
+    w.rpc.writeToolsAnswer = [{ ...NOTES, trusted: false }]
+    // No check is wired here, so it can't run, which refuses as a leak found would.
+    await refused([tagStep(1), noteStep('hi')], 'leak_unchecked', 2, w)
   })
 
   it('a shape it can’t read, one step or eleven: refused before admission', async () => {

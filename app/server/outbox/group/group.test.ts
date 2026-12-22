@@ -1,7 +1,7 @@
 // A whole fix on one card, before anything goes out: how its steps are stored, who answers and what a yes covers, on the
 // real D1. Ways it can fail, written first:
 //  1. storing: some of the steps are stored and not others; a step's arguments, hash or batch isn't the one its own call
-//     would have made; a replay or the same steps again make a second card;
+//     would have made; a replay or the same steps again make a second card; the widest card there can be isn't stored at all;
 //  2. a list that isn't one card is taken: outside a fix, one step or eleven, two alike, one already waiting, one that may
 //     have gone out already, one that spends or uses an earlier step's result; or an ordinary value reads as that;
 //  3. grouping gets round a limit that counts cards: the five of a kind waiting, the batch's size, the units of one call;
@@ -24,7 +24,7 @@ import { itemsOf } from '../batch/test-support.ts'
 import { outboxStore } from '../store.ts'
 import { ADMIN, ASKER, fresh, OTHER, requestCtx, rowOf } from '../test-support.ts'
 import { STEPS, usesEarlierStep } from './request.ts'
-import { askSteps, cardWith, FIX, fixWorld, ME, NOTES, note, port, rowsOf, statesOf, tag } from './test-support.ts'
+import { aroundBatch, askSteps, cardWith, drain, FIX, fixWorld, ME, NOTES, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 
 declare global {
   var __INHOUSE_HUB_TEST__: boolean
@@ -156,21 +156,67 @@ describe('what is no one card (failure 2)', () => {
   })
 })
 
+describe('the widest card (failure 1)', () => {
+  const V = 'gid://shopify/ProductVariant/7'
+  const [O, P] = ['gid://shopify/Order/9', 'gid://shopify/Product/8']
+  const stock = { inventoryItemId: 'gid://shopify/InventoryItem/6', locationId: 'gid://shopify/Location/3', quantity: 2 }
+  /** One call of each operation that can be a step, each a single action. */
+  const EACH: Proposed[] = [
+    tag([1]), { operation: 'shopify.order.tag_remove', args: { orderIds: [O], tags: ['late'] } },
+    { operation: 'shopify.draft_order.create', args: { lines: [{ variantId: V, quantity: 1 }] } },
+    { operation: 'shopify.inventory.restock', args: { ...stock, reason: 'restock' } }, { operation: 'shopify.inventory.reduce', args: { ...stock, reason: 'damaged' } },
+    { operation: 'shopify.product.stop_overselling', args: { variantId: V } }, { operation: 'shopify.product.allow_overselling', args: { variantId: V } },
+    { operation: 'shopify.product.pause_selling', args: { productId: P, status: 'ACTIVE' } }, { operation: 'shopify.product.resume_selling', args: { productId: P, status: 'ACTIVE' } },
+    { operation: 'shopify.order.hold', args: { orderId: O, reason: 'bad_batch' } }, { operation: 'shopify.order.release_hold', args: { orderId: O } }, note('hi'),
+  ]
+  const many = (operation: 'shopify.order.tag_add' | 'shopify.order.tag_remove', from: number): Proposed => ({ operation, args: { orderIds: range(20, from).map(o => `gid://shopify/Order/${o}`), tags: ['late'] } })
+
+  it.each([
+    ['ten single actions', EACH.slice(0, STEPS.max), 0],
+    ['two batches among them', [many('shopify.order.tag_add', 100), many('shopify.order.tag_remove', 200), ...EACH.slice(4)], 2],
+  ] as const)('ten steps of ten different operations, %s: stored, shown, answered and sent', async (_what, proposed, batches) => {
+    expect(new Set(proposed.map(p => p.operation)).size).toBe(STEPS.max)
+    for (const p of proposed) if (p.operation !== 'mcp.tool.call') await ceiling(db, p.operation, { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50, bulkThreshold: 3, batchMax: 100 })
+    const card = await cardWith(db, clock, proposed, { asker: AN_ADMIN })
+    expect((await rowsOf(db, card.id)).map(r => r.kind).filter(k => k === 'batch')).toHaveLength(batches)
+    const port1 = outboxStore({ db })
+    expect((await port1.cards(AN_ADMIN, [(await port1.get(AN_ADMIN, card.id))!], now))[0]!.steps!.items).toHaveLength(STEPS.max)
+    expect(await port(db, clock).answer(AN_ADMIN, card.id, { choice: 'approve', ifRev: card.rev, steps: STEPS.max })).toMatchObject({ action: { state: 'approved' } })
+    await drain(db, card.id, stepHub(db, () => 'ok').gateway, clock)
+    expect(await statesOf(db, card.id)).toEqual(Array(STEPS.max).fill('sent'))
+  })
+})
+
 describe('limits that count cards (failure 3)', () => {
-  it('each single step counts toward the five of a kind waiting; a batch step doesn’t, as a batch card doesn’t', async () => {
-    const singles = (n: number, from: number) => range(n, from).map(o => tag([o]))
-    expect(await askSteps(db, clock, singles(WAITING_SINGLES_MAX + 1, 1))).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
-    await cardWith(db, clock, singles(3, 1))
-    expect(await askSteps(db, clock, singles(3, 10))).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
-    await cardWith(db, clock, [...singles(2, 20), tag(range(4, 30))])
-    // Five wait now: a call of its own collects, exactly as after five cards of its own.
-    expect(await port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), tag([50]), { mode: 'tool' })).toMatchObject({ outcome: 'collected' })
+  const singles = (n: number, from: number) => range(n, from).map(o => tag([o]))
+  const remove = (o: number): Proposed => ({ operation: 'shopify.order.tag_remove', args: { orderIds: [`gid://shopify/Order/${o}`], tags: ['late'] } })
+  const alone = (p: Proposed) => port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), p, { mode: 'tool' })
+
+  it('a fix of ten steps of one kind is one card waiting: it fits a fresh task and leaves room for four more', async () => {
+    await cardWith(db, clock, singles(STEPS.max, 1))
+    for (let i = 1; i < WAITING_SINGLES_MAX; i++) expect(await alone(tag([100 + i]))).toMatchObject({ outcome: 'waiting', existing: false })
+    // Five cards wait now, for a call of its own and for a fix alike.
+    expect(await alone(tag([200]))).toMatchObject({ outcome: 'collected' })
+    expect(await askSteps(db, clock, singles(2, 300))).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
+  })
+
+  it('five fixes of a kind are the most that wait; one of the kinds a fix holds being full refuses it, and a batch step takes no room', async () => {
+    await ceiling(db, 'shopify.order.tag_remove', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    for (let i = 0; i < WAITING_SINGLES_MAX; i++) await cardWith(db, clock, singles(3, 10 * i + 1))
+    expect(await askSteps(db, clock, singles(2, 100))).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
+    expect(await askSteps(db, clock, [remove(1), tag([100])])).toMatchObject({ outcome: 'refused', reason: 'too_many_waiting' })
+    await cardWith(db, clock, [remove(1), tag(range(4, 100))])
   })
 
   it('a batch step holds no more than a batch card may', async () => {
     await fixWorld(db, { batchMax: 6 })
     expect(await askSteps(db, clock, [tag([1]), tag(range(7, 10))])).toMatchObject({ outcome: 'refused', reason: 'batch_full', step: 2 })
     await cardWith(db, clock, [tag([1]), tag(range(6, 10))])
+    // Lowered between the check and the insert: refused by name, nothing stored.
+    const before = await rows()
+    const lowered = aroundBatch(db, { before: async () => { await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50, bulkThreshold: 3, batchMax: 4 }) } })
+    expect(await askSteps(lowered, clock, [tag([30]), tag(range(6, 40))])).toMatchObject({ outcome: 'refused', reason: 'batch_full', step: 2 })
+    expect(await rows()).toBe(before)
   })
 })
 

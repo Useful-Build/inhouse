@@ -597,8 +597,8 @@ Approvals and chat: a whole fix on one card (product, server only)
   Path:     a fix's task -> the agent asks for 2 to 10 changes at once (`propose_fix`) -> one card -> Approve or No
   Selector: none yet (no screen shows the steps; `GET /api/actions` and `GET /api/actions/:id` return them as `steps`)
   Expected: the steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
-            uses an earlier step's result, spends, already waits or may already have gone out; so is a list that goes past
-            the five single cards of a kind a task may have waiting. The card holds each step (number, title, lines, a
+            uses an earlier step's result, spends, already waits or may already have gone out; so is the whole of it when
+            five cards already wait in the task with a single change of a kind it holds (a whole fix counts as one card). The card holds each step (number, title, lines, a
             one-line summary, state, result) and how many are done, failed, unclear and never ran. One answer covers all of
             it: `POST /api/actions/:id/answer` with `steps`, the number shown, so a client that doesn't know steps can't
             approve them, and a step changed or withdrawn since is a 409 with the card as it is. If an Admin has to approve
@@ -607,10 +607,14 @@ Approvals and chat: a whole fix on one card (product, server only)
             After a yes the steps go out in order, each only once the one before it did what was approved. A setting that
             was already right counts as done and the rest go on. A step that fails, is unclear or gets its tool's own error
             ends the fix: the steps behind it never run, are said as that and can be asked for again on a new card; an
-            unclear one never is until a person says it didn't go. An Admin or the approver settles an unclear step by the
+            unclear one never is until a person says it didn't go. A step only partly done (part of an order held) ends it
+            too and is never counted as done: the card says "1 was only partly done", the agent hears it at once, and the
+            step takes only "Got it", after which it is `failed` with `partDone` and the same words. A step the tool refused
+            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out. An Admin or the approver settles an unclear step by the
             step's own id, which starts nothing again
             A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
-            the whole card back to wait if nothing went out yet; once something did, the steps left are withdrawn. A deleted
+            the whole card back to wait while no step has started; once one has, even a step of many records that hasn't sent
+            its first, the steps left are withdrawn. A deleted
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome

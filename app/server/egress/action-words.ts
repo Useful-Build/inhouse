@@ -156,5 +156,6 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
 /** `wordsFor`, and once any step of a whole fix ran, every step's outcome. */
 export async function cardWords(db: D1Database, row: OutboxActionRow, name: string, laterWait: boolean): Promise<string> {
   if (row.group_id === null || (row.state !== 'sent' && row.state !== 'failed' && row.state !== 'needs_check')) return wordsFor(row, name, laterWait)
-  return `${row.state === 'needs_check' ? `${ACTION_WORDS.needsCheck(name)} ` : ''}${stepsWords(await stepsOfOne(db, row.group_id), row.id)}`
+  const steps = await stepsOfOne(db, row.group_id)
+  return `${steps.some(s => s.unclear === 1) ? `${ACTION_WORDS.needsCheck(name)} ` : ''}${stepsWords(steps, row.id)}`
 }

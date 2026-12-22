@@ -103,5 +103,15 @@ export function fromConnection(result: ToolResult, accountId: string): ToolResul
 /** The connection whose own answer `result` carries, if any. */
 export const resultSource = (result: ToolResult): string | undefined => resultSources.get(result)
 
+/** What one connection's own answer is of a result that carries several: only its tokens in `text` are that connection's. */
+export interface OwnPart { accountId: string; text: string }
+const resultParts = new WeakMap<ToolResult, readonly OwnPart[]>()
+/** `result`, marked with the parts that are a connection's own; the rest of it is nobody's, so one never takes another's data as its own. */
+export function withOwnParts(result: ToolResult, parts: readonly OwnPart[]): ToolResult {
+  resultParts.set(result, parts)
+  return result
+}
+export const ownPartsOf = (result: ToolResult): readonly OwnPart[] => resultParts.get(result) ?? []
+
 /** Types a handler's call from its own schema, then widens it for the area's map. */
 export const tool = <S extends z.ZodType>(t: ToolHandler<S>): ToolHandler => t as unknown as ToolHandler

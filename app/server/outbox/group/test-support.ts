@@ -7,7 +7,7 @@ import { sendAction } from '../dispatch.ts'
 import type { DispatchDeps } from '../dispatch.ts'
 import { outboxFacts } from '../facts.ts'
 import { openOutbox } from '../store.ts'
-import { ASKER, fresh, HUB_FACTS, notices, requestCtx, world } from '../test-support.ts'
+import { ASKER, fresh, HUB_FACTS, notices, PART_HELD, requestCtx, world } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestCtx } from '../types.ts'
 
 export const FIX = 'c_fix_group'
@@ -56,8 +56,22 @@ export const rowsOf = async (db: D1Database, groupId: string): Promise<OutboxAct
   (await db.prepare('SELECT * FROM outbox_actions WHERE group_id = ? ORDER BY group_step').bind(groupId).all<OutboxActionRow>()).results
 export const statesOf = async (db: D1Database, groupId: string): Promise<string[]> => (await rowsOf(db, groupId)).map(r => r.state)
 
-/** How the fake tool answers a step's call, or one item of it. `toolError`: it went out, and the tool answered with an error of its own. */
-export type StepMode = 'ok' | 'no' | 'already' | 'toolError' | 'unknown' | 'throw' | 'hang'
+/** The same database, with `before` and `after` run around each D1 batch: something else changing between a read and a write. */
+export const aroundBatch = (db: D1Database, o: { before?: () => Promise<void>; after?: () => Promise<void> }): D1Database => new Proxy(db, {
+  get(t, key) {
+    if (key === 'batch') return async (stmts: D1PreparedStatement[]) => {
+      await o.before?.()
+      const r = await t.batch(stmts)
+      await o.after?.()
+      return r
+    }
+    const v = Reflect.get(t, key) as unknown
+    return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v
+  },
+})
+
+/** How the fake tool answers a step's call, or one item of it. `toolError`: it went out, and the tool answered with an error of its own. `part`: only part of it was done. */
+export type StepMode = 'part' | 'ok' | 'no' | 'already' | 'toolError' | 'unknown' | 'throw' | 'hang'
 
 /**
  * A fake WriteGateway for a fix's steps. It records every call, and at call time reads the group: a call is a violation
@@ -77,10 +91,10 @@ export function stepHub(db: D1Database, next: (req: WriteRequest, step: number) 
       if (row.approved_by === null) violations.push(`step ${row.group_step} called with no approval`)
       for (const e of await rowsOf(db, row.group_id)) {
         if (e.group_step! >= row.group_step) continue
-        const said = e.result_json === null ? {} : JSON.parse(e.result_json) as { already?: true; toolError?: true }
+        const said = e.result_json === null ? {} : JSON.parse(e.result_json) as { already?: true; toolError?: true; part?: object }
         // A batch's items are read by the batch tests; its step is done when none of them is left undone.
-        const undone = e.kind === 'batch' && (await db.prepare("SELECT 1 FROM outbox_items WHERE action_id = ? AND state <> 'sent' AND COALESCE(json_extract(result_json, '$.already'), 0) = 0").bind(e.id).first()) !== null
-        if (!(e.state === 'sent' && !said.toolError && !undone) && !(e.state === 'failed' && (said.already === true || (e.kind === 'batch' && !undone)))) violations.push(`step ${row.group_step} called while step ${e.group_step} is ${e.state}`)
+        const undone = e.kind === 'batch' && (await db.prepare("SELECT 1 FROM outbox_items WHERE action_id = ? AND (state <> 'sent' OR json_extract(result_json, '$.part') IS NOT NULL) AND COALESCE(json_extract(result_json, '$.already'), 0) = 0").bind(e.id).first()) !== null
+        if (!(e.state === 'sent' && !said.toolError && !said.part && !undone) && !(e.state === 'failed' && (said.already === true || (e.kind === 'batch' && !undone)))) violations.push(`step ${row.group_step} called while step ${e.group_step} is ${e.state}`)
       }
       await onCall(req)
       switch (mode) {
@@ -88,6 +102,7 @@ export function stepHub(db: D1Database, next: (req: WriteRequest, step: number) 
         case 'toolError': return { ok: true, value: { ref: 'Notes desk', result: 'No such note.', isError: true } }
         case 'no': return { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' }
         case 'already': return { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: already' }, sent: 'no' }
+        case 'part': return PART_HELD
         case 'unknown': return { ok: false, error: { code: 'upstream_unavailable', message: 'unclear' }, sent: 'unknown' }
         case 'throw': throw new Error('binding broke')
         case 'hang': return new Promise<WriteResult>(r => { hanging.push(r) })

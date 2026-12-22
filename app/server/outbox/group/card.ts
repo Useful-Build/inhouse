@@ -1,7 +1,8 @@
 // The card of a whole fix, from its steps' own cards (card.ts builds each as if it stood alone, so a step says exactly what
 // its own card would): what each step is and came to, the group's counts, and what the card says of all of them together.
-import type { ActionCard, ActionStep, ActionSteps, ActionStepState } from '../../../shared/contract/actions.ts'
-import { stepNotRunText } from '../words.ts'
+import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/contract/actions.ts'
+import { orderNamesOf, partialSeenText, partText, stepNotRunText } from '../words.ts'
+import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
 import type { StepRow } from './read.ts'
 
@@ -22,13 +23,25 @@ export function stepState(row: Pick<StepRow, 'state' | 'done'>): ActionStepState
 export const stepLapsed = (row: Pick<StepRow, 'state' | 'lapsed_reason'>): string | undefined =>
   row.state === 'withdrawn' && row.lapsed_reason !== null ? stepNotRunText(row.lapsed_reason as LapseReason) : undefined
 
+/**
+ * What was done of a step that did only part of what was approved, once that is all there is to know of it; null for any
+ * other. A batch counts a change that was only partly done among those that went out, so it says how many were.
+ */
+export function stepPart(row: Pick<StepRow, 'state' | 'kind' | 'result_json' | 'parts' | 'unclear'>, names: OrderNames): string | null {
+  if (row.unclear === 1 || (row.state !== 'needs_check' && row.state !== 'sent' && row.state !== 'failed')) return null
+  if (row.kind === 'batch') return row.parts === 0 ? null : `${row.parts} of its changes ${row.parts === 1 ? 'was' : 'were'} only partly done.`
+  return partText(row.result_json) ?? (row.state === 'needs_check' ? null : partialSeenText(row.state, row.result_json, names))
+}
+
 function stepOf(row: StepRow, card: ActionCard): ActionStep {
   const lapsed = stepLapsed(row)
+  const part = stepPart(row, orderNamesOf(card.detail ?? null))
+  const result = part === null ? card.result : row.kind === 'batch' && row.state === 'sent' ? `${card.result}. ${part}` : part
   return {
     n: row.group_step, id: card.id, rev: card.rev, state: stepState(row), title: card.title, lines: card.lines, summary: card.says ?? card.title,
     tool: card.tool, records: card.records, reachesCustomer: card.reachesCustomer, reversible: card.reversible,
     ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
-    ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(card.result !== undefined ? { result: card.result } : {}),
+    ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null ? { partDone: true as const } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}), canResolve: card.can.resolve,
   }
 }
@@ -37,13 +50,16 @@ const listed = (names: readonly string[]): string => (names.length < 2 ? names.j
 /** "4 changes in Shopify (Store A) and Slack". */
 export const stepsTitle = (n: number, labels: readonly string[]): string => `${n} changes in ${listed([...new Set(labels)])}`
 
-/** What came of the whole fix, once anything did: "3 of 5 steps are done. 1 failed. 1 didn’t run." */
-export function stepsResult(c: ActionSteps['counts'], n: number): string | undefined {
-  if (c.done + c.failed + c.unclear === 0) return undefined
+/** What came of the whole fix, once anything did: "3 of 5 steps are done. 1 failed. 1 didn’t run." A step known to be partly done is said as that, seen or not. */
+export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone'>[]): string | undefined {
+  const count = (state: ActionStepState) => items.filter(s => s.state === state && !s.partDone).length
+  const [n, done, failed, unclear, notRun, partly] = [items.length, count('done'), count('failed'), count('needs_check'), count('not_run'), items.filter(s => s.partDone).length]
+  if (done + failed + unclear + partly === 0) return undefined
   return [
-    c.done === n ? `All ${n} steps are done.` : `${c.done} of ${n} steps ${c.done === 1 ? 'is' : 'are'} done.`,
-    ...(c.failed > 0 ? [`${c.failed} failed.`] : []), ...(c.unclear > 0 ? [`${c.unclear} ${c.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
-    ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
+    done === n ? `All ${n} steps are done.` : `${done} of ${n} steps ${done === 1 ? 'is' : 'are'} done.`,
+    ...(partly > 0 ? [`${partly} ${partly === 1 ? 'was' : 'were'} only partly done.`] : []),
+    ...(failed > 0 ? [`${failed} failed.`] : []), ...(unclear > 0 ? [`${unclear} ${unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(notRun > 0 ? [`${notRun} didn’t run.`] : []),
   ].join(' ')
 }
 
@@ -53,8 +69,8 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const count = (state: ActionStepState) => items.filter(s => s.state === state).length
   const counts = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   // What only a single action says of itself isn't true of the group: each step says its own.
-  const { result: _r, toolError: _e, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, ...rest } = own
-  const result = stepsResult(counts, items.length)
+  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, ...rest } = own
+  const result = stepsResult(items)
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),

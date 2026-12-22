@@ -16,7 +16,7 @@ import { REROUTE_TO_ADMINS_SQL } from '../../permissions/members-approve.ts'
 import { payloadHashOf, resolve } from '../../permissions/resolve.ts'
 import type { Guardrail, Proposed, Resolved } from '../../permissions/types.ts'
 import { isFixTask } from '../../today/fixes.ts'
-import { fitsBatchMax, overBatchMax, splitItems, WAITING_SINGLES_MAX } from '../batch/request.ts'
+import { fitsBatchMax, overBatchMax, roomForCard, splitItems } from '../batch/request.ts'
 import type { NewItem } from '../batch/rows.ts'
 import { insertItemsStmt } from '../batch/rows.ts'
 import { ADMINS_APPROVER } from '../card.ts'
@@ -89,11 +89,6 @@ const waitingIn = (chatId: string, payloads: readonly string[], nowMs: number): 
   params: [chatId, nowMs, JSON.stringify(payloads)],
 })
 const not = (e: Exists): Exists => ({ sql: `SELECT 1 WHERE NOT EXISTS (${e.sql})`, params: e.params })
-/** Room for `n` more waiting single cards of an operation in the task. */
-const roomFor = (chatId: string, operation: string, n: number, nowMs: number): Exists => ({
-  sql: `SELECT 1 WHERE (SELECT COUNT(*) FROM outbox_actions WHERE chat_id = ? AND operation = ? AND kind = 'single' AND state = 'waiting' AND expires_at_ms > ?) + ? <= ?`,
-  params: [chatId, operation, nowMs, n, WAITING_SINGLES_MAX],
-})
 
 interface Step { r: Resolved; entry: OperationEntry; guardrail: Guardrail | null; admins: boolean; card: StoredCard; detail: NewRow['detail']; items: NewItem[]; payloads: string[] }
 
@@ -150,12 +145,10 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   }
 
   const nowMs = d.now()
-  const singles = new Map<string, number>()
-  for (const s of steps) if (s.items.length === 0) singles.set(s.r.operation, (singles.get(s.r.operation) ?? 0) + 1)
-  const rooms = [...singles].map(([operation, n]) => roomFor(ctx.chatId, operation, n, nowMs))
+  const room = roomForCard(ctx.chatId, steps.filter(s => s.items.length === 0).map(s => s.r.operation), nowMs)
   const allPayloads = steps.flatMap(s => s.payloads)
   const conditions = [
-    not(waitingIn(ctx.chatId, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), ...rooms,
+    not(waitingIn(ctx.chatId, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), room,
     ...steps.filter(s => s.items.length > 0).map(s => fitsBatchMax(s.r.operation, s.items.length)),
   ]
   const ids = steps.map(() => newActionId())
@@ -195,7 +188,8 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
       return refusedStep('step_waiting', i + 1)
     }
     if (await existsNow(db, unclearIn(ctx.chatId, s.payloads))) return refusedStep('unclear', i + 1)
+    if (s.items.length > 0 && await overBatchMax(db, s.r.operation, s.items.length)) return refusedStep('batch_full', i + 1)
   }
-  for (const room of rooms) if (!(await existsNow(db, room))) return refusedStep('too_many_waiting')
+  if (!(await existsNow(db, room))) return refusedStep('too_many_waiting')
   throw new Error('outbox: a fix’s steps were not stored and nothing explains it')
 }

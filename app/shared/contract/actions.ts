@@ -146,7 +146,7 @@ export type ActionSpend = z.infer<typeof ActionSpendSchema>
 /**
  * One step of a whole fix, as its card shows it. `waiting`: the card waits for its answer. `queued`: approved, behind the
  * steps before it. `sending`: on its way out. `done`: it did what was approved, or the store was already that way.
- * `failed`: it didn't, or not all of it did. `needs_check`: it isn't clear, and a person says. `not_run`: it never went out.
+ * `failed`: it didn't, or not all of it did (`partDone`). `needs_check`: a person says what became of it, or that they've seen which part was done (`partDone`). `not_run`: it never went out.
  */
 export const ActionStepStateSchema = z.enum(['waiting', 'queued', 'sending', 'done', 'failed', 'needs_check', 'not_run'])
 export type ActionStepState = z.infer<typeof ActionStepStateSchema>
@@ -172,6 +172,11 @@ export const ActionStepSchema = z.object({
   detail: ActionDetailSchema.optional(),
   /** What came of it, in server words, once it ran. */
   result: z.string().optional(),
+  /**
+   * Only part of the step was done, and `result` says which: `needs_check` until a person has seen it (`resolve` takes `sent`
+   * alone; for a batch, on each such item), `failed` from then on, never `done`. The steps behind it never run.
+   */
+  partDone: z.literal(true).optional(),
   /** Why it didn't run, in server words, when it was stopped rather than declined. */
   lapsed: z.string().optional(),
   /** This viewer may say whether this unclear step went out. */
@@ -179,7 +184,7 @@ export const ActionStepSchema = z.object({
 })
 export type ActionStep = z.infer<typeof ActionStepSchema>
 
-/** The steps of a whole fix on one card, in order, and how many ended each way. `notRun` counts those that never went out, whatever stopped them. */
+/** The steps of a whole fix on one card, in order, and how many are in each state now. `failed` and `unclear` include a step that was only partly done. `notRun` counts those that never went out, whatever stopped them. */
 export const ActionStepsSchema = z.object({
   items: z.array(ActionStepSchema).min(1).max(BATCH_FIRST_LINES),
   counts: z.object({ done: z.number().int().min(0), failed: z.number().int().min(0), unclear: z.number().int().min(0), notRun: z.number().int().min(0) }),

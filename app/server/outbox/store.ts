@@ -27,7 +27,7 @@ import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
 import { existsNow, refusal } from './exists.ts'
-import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
+import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
   ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
@@ -563,11 +563,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const guardrail = v.verdict === 'exact' ? v.guardrail : null
       const nudge = v.verdict === 'ask' && v.nudge
       // Stage 1 M3-B (N22): at most 5 waiting single cards of one operation in a chat, decided in the insert itself.
-      const roomForOne: Exists = {
-        sql: `SELECT 1 WHERE (SELECT COUNT(*) FROM outbox_actions WHERE chat_id = ? AND operation = ? AND kind = 'single' AND state = 'waiting'
-          AND expires_at_ms > ?) < ?`,
-        params: [ctx.chatId, r.operation, nowMs, WAITING_SINGLES_MAX],
-      }
+      const roomForOne = roomForCard(ctx.chatId, [r.operation], nowMs)
       await runBatch(db, [
         insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
         // Stage 2 S-40 (PR #915 round 2): the mark read by `decideFacts` may be gone by this insert; a member's new card it no

@@ -45,7 +45,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
-import { cardRow } from '../outbox/group/read.ts'
+import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { partForAgent, REFUSAL_TEXT } from '../outbox/words.ts'
 import { refusedStep } from '../outbox/group/request.ts'
 import type { OutboxActionRow, OutboxRequestCtx } from '../outbox/types.ts'
@@ -419,7 +419,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
 }
 
 /** Step 2: the call bound to this turn, then the leak rule toward each untrusted connection it writes to, before anything is asked. */
-async function admit(d: ActionsRouteDeps, grant: RunGrant, name: string, args: Record<string, unknown>, writes: readonly { target: ConnectionWriteTools; args: Record<string, unknown> }[]): Promise<Admitted | { refused: ReturnType<typeof refused> }> {
+async function admit(d: ActionsRouteDeps, grant: RunGrant, name: string, args: Record<string, unknown>, writes: readonly { target: ConnectionWriteTools; args: Record<string, unknown>; step?: number }[]): Promise<Admitted | { refused: ReturnType<typeof refused> }> {
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))
   if ('refused' in admitted) {
     d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: admitted.refused })
@@ -429,7 +429,7 @@ async function admit(d: ActionsRouteDeps, grant: RunGrant, name: string, args: R
   if (admitted.turnId !== grant.turnId || admitted.chatId !== grant.chatId) throw new Error('actions: admission answered another turn')
   for (const w of writes) {
     const leak = await leakRefusal(d, w.target, w.args)
-    if (leak) return { refused: leak }
+    if (leak) return { refused: w.step === undefined ? leak : stepRefused(leak.structuredContent.error, w.step, leak.structuredContent.message) }
   }
   // A replay (the same call again, every matching invocation used) only ever answers that call's own action. One whose
   // first try was refused wrote nothing, so the replay is refused too, whatever the rules say now.
@@ -464,6 +464,9 @@ const requestCtx = (d: ActionsRouteDeps, a: Admitted, who: AskerOf): OutboxReque
   invocation: { runId: a.runId, turnId: a.turnId, toolUseId: a.toolUseId },
 })
 
+/** A step refused as a call to its own tool would be, named by its place. */
+const stepRefused = (code: string, step: number, text: string) => refused(code, refusedStep('invalid_args', step, text).text)
+
 /** A whole fix as one card (outbox/group/request.ts): every step is read, checked and refused as a call to its own tool would be. */
 async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: ActionsRouteDeps) {
   const steps = readSteps(args)
@@ -471,9 +474,9 @@ async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: Acti
   let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
   const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
   const proposed: Proposed[] = []
-  const writes: { target: ConnectionWriteTools; args: Record<string, unknown> }[] = []
+  const writes: { target: ConnectionWriteTools; args: Record<string, unknown>; step: number }[] = []
   for (const [i, s] of steps.entries()) {
-    const no = (code: string, text: string) => refused(code, refusedStep('invalid_args', i + 1, text).text)
+    const no = (code: string, text: string) => stepRefused(code, i + 1, text)
     const operation = operationForTool(s.tool)
     if (operation) {
       const off = await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff)
@@ -486,7 +489,7 @@ async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: Acti
     if ('refused' in c) return no(c.refused.structuredContent.error, c.refused.structuredContent.message)
     if ('described' in c) return no('invalid_args', REFUSAL_TEXT.invalid_args)
     proposed.push(c.proposed)
-    writes.push({ target: c.target, args: s.args })
+    writes.push({ target: c.target, args: s.args, step: i + 1 })
   }
   const admitted = await admit(d, grant, FIX_STEPS_TOOL, args, writes)
   if ('refused' in admitted) return admitted.refused
@@ -609,7 +612,7 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
       markOutcome(span, toolError ? 'upstream_rejected' : last.state, toolError || last.state === 'failed' || last.state === 'needs_check')
       return last
     })
-    if (settled(row)) {
+    if (await settled(d.db, row)) {
       delivered = true
       return deliveredAnswer(row)
     }
@@ -621,7 +624,10 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
 }
 
 /** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
-const settled = (row: OutboxActionRow): boolean => isFinal(row.state) || (row.state === 'needs_check' && partForAgent(row.result_json) !== null)
+async function settled(db: D1Database, row: OutboxActionRow): Promise<boolean> {
+  if (row.state !== 'needs_check') return isFinal(row.state)
+  return row.group_id === null ? partForAgent(row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
+}
 
 /**
  * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
@@ -633,7 +639,7 @@ async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | nu
   for (;;) {
     const row = await cardRow(d.db, actionId)
     if (!row) throw new Error(`actions: the action ${actionId} is gone`)
-    if (settled(row)) return row
+    if (await settled(d.db, row)) return row
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null

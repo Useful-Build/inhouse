@@ -4,7 +4,7 @@
 import { all, first, stmt } from '../../db/sql.ts'
 import type { SqlValue } from '../../db/sql.ts'
 import type { OutboxActionRow } from '../types.ts'
-import { stepDone } from './sql.ts'
+import { inPart, stepDone } from './sql.ts'
 
 /** The group's state, over its steps `s` (`a`: step 1). A group between two steps is on its way out. */
 const GROUP_STATE = `(SELECT CASE
@@ -46,15 +46,23 @@ export async function cardRows(db: D1Database, where: readonly string[], params:
   return rows.map(asCard)
 }
 
-/** One step's row, and whether it did what was approved (`stepDone`). */
-export interface StepRow extends OutboxActionRow { group_id: string; group_step: number; done: 0 | 1 }
+/**
+ * One step's row, and what is known of it: whether it did what was approved (`done`), how many items of its batch were only
+ * partly done (`parts`), and whether a person has to say what became of it (`unclear`).
+ */
+export interface StepRow extends OutboxActionRow { group_id: string; group_step: number; done: 0 | 1; parts: number; unclear: 0 | 1 }
+
+const ofItems = (what: string, where: string): string => `(SELECT ${what} FROM outbox_items i WHERE i.action_id = a.id AND ${where})`
+const PARTS = ofItems('COUNT(*)', inPart('i'))
+/** Needs a check, and for more than being told which part of it was done. */
+const UNCLEAR = `(a.state = 'needs_check' AND CASE WHEN a.kind = 'batch' THEN EXISTS ${ofItems('1', `i.state = 'needs_check' AND NOT ${inPart('i')}`)} ELSE NOT ${inPart('a')} END)`
 
 /** The steps of these groups, in order, by group. */
 export async function stepsOf(db: D1Database, groupIds: readonly string[]): Promise<Map<string, StepRow[]>> {
   const out = new Map<string, StepRow[]>()
   if (groupIds.length === 0) return out
   const rows = await all<StepRow>(db, stmt(
-    `SELECT a.*, ${stepDone('a')} AS done FROM outbox_actions a WHERE a.group_id IN (SELECT value FROM json_each(?)) ORDER BY a.group_id, a.group_step`, JSON.stringify(groupIds)))
+    `SELECT a.*, ${stepDone('a')} AS done, ${PARTS} AS parts, ${UNCLEAR} AS unclear FROM outbox_actions a WHERE a.group_id IN (SELECT value FROM json_each(?)) ORDER BY a.group_id, a.group_step`, JSON.stringify(groupIds)))
   for (const r of rows) out.set(r.group_id, [...(out.get(r.group_id) ?? []), r])
   return out
 }

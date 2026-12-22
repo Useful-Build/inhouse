@@ -31,7 +31,7 @@ import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { homeObject } from '../../shared/home-region.ts'
-import { mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
+import { mcpCaptureParts, mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { checkOffDoor } from '../mcp/tools/routines/check-off.ts'
 import { modelRoute } from './model.ts'
@@ -111,7 +111,7 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
 /** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
 const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
 
-function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks): Promise<Response> {
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks, parts: ReturnType<typeof mcpCaptureParts> = []): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
@@ -134,6 +134,8 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
     const since = d.now()
     try {
       const n = await opts.captureTaint(text, source)
+      // On top of the whole answer, captured as nobody's: each connection's own answer in it, as that connection's.
+      for (const p of parts) await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
       setAttrs(span, { 'inhouse.capture.tokens': typeof n === 'number' ? n : undefined, 'inhouse.capture.memo_hit': false, 'inhouse.t.d1_ms': Math.max(0, d.now() - since) })
     } catch (err) {
       if (err instanceof TaintOverflowError) {
@@ -346,7 +348,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
       // A connected tool's own answer read back late (`approval_get`) is captured as that connection's, as the actions route's is.
       const accountId = mcpCaptureSource(res)
-      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method)
+      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method, undefined, undefined, mcpCaptureParts(res))
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)

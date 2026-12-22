@@ -12,7 +12,7 @@ import type { OutboxNotice, OutboxNotifier } from '../notify.ts'
 import { linesForStamped, type LapseReason } from '../sql.ts'
 import { isSwitchRow } from '../switch.ts'
 import type { OutboxActionRow } from '../types.ts'
-import { LAPSE_TEXT, restNotRunText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from '../words.ts'
+import { LAPSE_TEXT, restNotRunText, stepNotRunText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from '../words.ts'
 import { cardRow } from './read.ts'
 import { cardIdOf, HALFWAY, STEP_STOPPED } from './sql.ts'
 
@@ -76,7 +76,10 @@ export async function lapseNotices(db: D1Database, lapsed: readonly Lapsed[], re
     const base = { kind: 'approval_lapsed' as const, to: r.to, actionId }
     const card = r.group_id === null ? r : await cardRow(db, r.id)
     if (!card) throw new Error(`outbox: ${r.id} lapsed on no card`)
-    if (card.state === 'waiting' || card.state === 'withdrawn') {
+    if (r.group_id !== null && card.state === 'withdrawn') {
+      // It never waits again, so it never asks for an OK. The end of the card, told once: its other steps may have been stopped first.
+      out.push({ ...base, key: `stopped:${actionId}`, body: WITHDRAWN_TEXT[reason] ?? stepNotRunText(reason) })
+    } else if (card.state === 'waiting' || card.state === 'withdrawn') {
       const body = isSwitchRow(r) ? SWITCH_WITHDRAWN_TEXT[reason] : (card.state === 'withdrawn' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
       out.push({ ...base, key: `lapsed:${actionId}:${card.rev}`, body })
     } else {

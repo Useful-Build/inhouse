@@ -6,17 +6,26 @@
 export const cardIdOf = (row: { id: string; group_id: string | null }): string => row.group_id ?? row.id
 
 /**
- * The step `a` did what was approved: it went out and its tool answered with no error of its own, or the store was already
- * the way it was going to set it (`already`: nothing was sent because nothing was left to do, and what a later step builds
- * on is there). A batch did when every one of its items did.
+ * Only part of `a` (an action or a batch's item) was done, and which part is known (hub-call.ts `partialJson`). It keeps
+ * saying so once a person has seen it, when its state is `sent`.
  */
+export const inPart = (a: string): string => `(json_extract(${a}.result_json, '$.part') IS NOT NULL)`
+
+/**
+ * Everything approved of `x` (a single action or a batch's item) happened: all of it went out and its tool answered with no
+ * error of its own, or the store was already the way it was going to set it (`already`: nothing was sent because nothing was
+ * left to do, and what a later step builds on is there). A person's "it went out" speaks only for what was unclear: never for
+ * an order the tool refused (`partial`), nor for the rest of one it did in part. Today's line counts a fix the same way
+ * (today/fix-result.ts).
+ */
+const allOf = (x: string): string => `((${x}.state = 'sent' AND COALESCE(json_extract(${x}.result_json, '$.toolError'), 0) = 0
+    AND NOT ${inPart(x)} AND COALESCE(json_array_length(${x}.result_json, '$.partial.refused'), 0) = 0)
+  OR (${x}.state = 'failed' AND COALESCE(json_extract(${x}.result_json, '$.already'), 0) = 1))`
+
+/** The step `a` did what was approved: a batch did when every one of its items did. */
 export const stepDone = (a: string): string => {
-  const already = (x: string) => `(${x}.state = 'failed' AND COALESCE(json_extract(${x}.result_json, '$.already'), 0) = 1)`
-  const items = `FROM outbox_items di WHERE di.action_id = ${a}.id`
-  return `(CASE WHEN ${a}.kind = 'batch'
-    THEN ${a}.state IN ('sent', 'failed') AND (${a}.state = 'sent' OR EXISTS (SELECT 1 ${items}))
-      AND NOT EXISTS (SELECT 1 ${items} AND di.state <> 'sent' AND NOT ${already('di')})
-    ELSE (${a}.state = 'sent' AND COALESCE(json_extract(${a}.result_json, '$.toolError'), 0) = 0) OR ${already(a)} END)`
+  const items = `SELECT 1 FROM outbox_items di WHERE di.action_id = ${a}.id`
+  return `(CASE WHEN ${a}.kind = 'batch' THEN ${a}.state IN ('sent', 'failed') AND EXISTS (${items}) AND NOT EXISTS (${items} AND NOT ${allOf('di')}) ELSE ${allOf(a)} END)`
 }
 
 /** Another step of the row's group that satisfies `where` (over alias `gs`). SQL on `outbox_actions`. */

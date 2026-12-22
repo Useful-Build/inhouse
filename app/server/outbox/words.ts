@@ -110,8 +110,10 @@ export const WAITING_FOR_ADMIN = 'an admin'
 
 
 /** Shopify's internal order number (digits) to the order's own name ("#1042"), from a card's or an item's detail rows. */
-export type OrderNames = ReadonlyMap<string, string>
+export type OrderNames = Pick<ReadonlyMap<string, string>, 'get'>
 export const NO_NAMES: OrderNames = new Map()
+/** Each order by the number the agent gave for it: the names are the store's, on the card alone. */
+export const BY_NUMBER: OrderNames = { get: n => n }
 
 export function orderNamesOf(detail: ActionDetail | null): OrderNames {
   const names = new Map<string, string>()
@@ -140,6 +142,17 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
 }
 
 /**
+ * What a call that went out in part came to once a person said whether the unclear ones did (`state`): "Order #1042 went
+ * out. Order #1044 didn’t." Null for any other row, and when none of it went out.
+ */
+export function partialSeenText(state: 'sent' | 'failed', resultJson: string | null, names: OrderNames): string | null {
+  const g = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
+  if (g === undefined) return null
+  const [went, not] = state === 'sent' ? [[...g.sent, ...g.unclear], g.refused] : [g.sent, [...g.refused, ...g.unclear]]
+  return went.length === 0 || not.length === 0 ? null : `${orderWords(went, names, false)} went out. ${orderWords(not, names, false)} didn’t.`
+}
+
+/**
  * What a hold or a release did when it did only part of its order (hub-call.ts `partialJson`), and the permission that
  * hides the rest when that's why; null for any other row. The row is `needs_check` until a person has seen it, then
  * `sent`, and says this either way: the outcome is known, so nobody is asked whether it went out. "May": what the rest is
@@ -155,8 +168,10 @@ export function partText(resultJson: string | null): string | null {
 /** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
 export function partForAgent(resultJson: string | null): string | null {
   const part = partText(resultJson)
-  return part === null ? null : `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
+  return part === null ? null : partToAgent(part)
 }
+export const partToAgent = (part: string): string =>
+  `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
 
 /**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of

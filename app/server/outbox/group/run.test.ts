@@ -8,7 +8,9 @@
 //     removed connection lets a later step out that a card of its own wouldn't, or sends what's left of a fix back to wait
 //     as if it were all of it; the same before anything went doesn't leave the whole card waiting;
 //  5. a crash after a claim leaves the rest queued, or runs the step again; a lost task leaves a group stuck;
-//  6. more than one notice for one stop; an unclear step a person can't settle, or that starts the rest again.
+//  6. more than one notice for one stop; an unclear step a person can't settle, or that starts the rest again;
+//  7. a step that did only part of what was approved counts as done, before or after a person has seen it, or lets one behind
+//     it go; its card asks whether it went out, or says nothing of the part.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openStores } from '../../db/stores.ts'
@@ -28,7 +30,7 @@ import { timing } from '../timing.ts'
 import type { OutboxActionRow } from '../types.ts'
 import { stepNotRunText } from '../words.ts'
 import { cardRow, stepsOfOne } from './read.ts'
-import { cardWith, drain, FIX, fixWorld, ME, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
+import { aroundBatch, cardWith, drain, FIX, fixWorld, ME, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 import type { StepMode } from './test-support.ts'
 
 declare global {
@@ -166,6 +168,85 @@ describe('a stop (failures 1, 2 and 6)', () => {
     expect(await statesOf(db, card.id)).toEqual(['sent', 'sent', 'withdrawn'])
     const seen = (await outboxStore({ db }).cards(AN_ADMIN, [(await outboxStore({ db }).get(AN_ADMIN, card.id))!], now))[0]!
     expect(seen).toMatchObject({ state: 'failed', result: '1 of 3 steps is done. 1 failed. 1 didn’t run.', steps: { items: [{ state: 'done' }, { state: 'failed' }, { state: 'not_run' }] } })
+  })
+
+  it('a step only partly done (failure 7): the rest never run, a person can only say they saw it, and it is never counted as done', async () => {
+    const card = await approved(tags(3))
+    const hub = byStep({ 2: 'part' })
+    await drain(db, card.id, hub.gateway, clock)
+    const open = await view(card.id)
+    expect(open).toMatchObject({ state: 'needs_check', result: '1 of 3 steps is done. 1 was only partly done. 1 didn’t run.', steps: { counts: { done: 1, failed: 0, unclear: 1, notRun: 1 } } })
+    expect(open.partDone).toBeUndefined()
+    const step = open.steps!.items[1]!
+    expect(step).toMatchObject({ state: 'needs_check', partDone: true, canResolve: true, result: expect.stringMatching(/^Only part of this order is on hold\./) })
+    expect(await port(db, clock).resolve(ME, step.id, { outcome: 'failed', ifRev: step.rev })).toEqual({ refused: { code: 'invalid' } })
+    expect(await port(db, clock).resolve(ME, step.id, { outcome: 'sent', ifRev: step.rev })).toMatchObject({ action: { id: card.id, state: 'failed' } })
+    const seen = await view(card.id)
+    expect(seen).toMatchObject({ state: 'failed', result: open.result, steps: { counts: { done: 1, failed: 1, unclear: 0, notRun: 1 } } })
+    expect(seen.steps!.items[1]).toMatchObject({ state: 'failed', partDone: true, canResolve: false, result: step.result })
+    now += 20 * MINUTE
+    await sweep()
+    await drain(db, card.id, hub.gateway, clock)
+    expect(hub.calls.map(c => c.step)).toEqual([1, 2])
+    // The last step, with nothing behind it to stop: the fix still isn't done.
+    const last = await approved([tag([11]), tag([12])])
+    await drain(db, last.id, byStep({ 2: 'part' }).gateway, clock)
+    const s = (await view(last.id)).steps!.items[1]!
+    await port(db, clock).resolve(ME, s.id, { outcome: 'sent', ifRev: s.rev })
+    expect(await view(last.id)).toMatchObject({ state: 'failed', result: '1 of 2 steps is done. 1 was only partly done.' })
+  })
+
+  it('a batch step with one change only partly done (failure 7): the same, though every item went out', async () => {
+    const card = await approved([tag(range(4)), tag([9])])
+    const hub = stepHub(db, req => (req.item?.n === 2 ? 'part' : 'ok'))
+    await drain(db, card.id, hub.gateway, clock)
+    const step = (await view(card.id)).steps!.items[0]!
+    expect(step).toMatchObject({ state: 'needs_check', partDone: true, result: '1 of its changes was only partly done.' })
+    expect(await port(db, clock).resolve(ME, step.id, { outcome: 'sent', ifRev: step.rev, item: 2 })).toMatchObject({ action: { id: card.id, state: 'failed' } })
+    expect(await statesOf(db, card.id)).toEqual(['sent', 'withdrawn'])
+    expect(await view(card.id)).toMatchObject({
+      result: '0 of 2 steps are done. 1 was only partly done. 1 didn’t run.',
+      steps: { items: [{ state: 'failed', partDone: true, result: expect.stringMatching(/4 of 4 went out\. 1 of its changes was only partly done\.$/) }, { state: 'not_run' }] },
+    })
+    expect(stepsWords(await stepsOfOne(db, card.id), null)).toContain('was only partly done. 1 of its changes was only partly done.')
+    expect(hub.calls.map(c => c.step)).toEqual([1, 1, 1, 1])
+    // One change nobody can speak for beside it: that comes first.
+    const other = await approved([tag(range(4, 20)), tag([29])])
+    await drain(db, other.id, stepHub(db, req => (req.item?.n === 2 ? 'part' : req.item?.n === 3 ? 'unknown' : 'ok')).gateway, clock)
+    const unclear = (await view(other.id)).steps!.items[0]!
+    expect(unclear.state).toBe('needs_check')
+    expect(unclear.partDone).toBeUndefined()
+  })
+
+  it('a call the tool did for some orders and refused for others (failure 7): not done, whatever a person says of the rest', async () => {
+    for (const [i, [said, outcome, state, words]] of ([
+      ['sent 9001; refused 9002', 'sent', 'failed', '1 order went out. 1 order didn’t.'],
+      ['sent 9001; refused 9002; unclear 9003', 'sent', 'failed', '2 orders went out. 1 order didn’t.'],
+      ['sent 9001; unclear 9003', 'failed', 'failed', '1 order went out. 1 order didn’t.'],
+      ['sent 9001; unclear 9003', 'sent', 'done', undefined],
+    ] as const).entries()) {
+      const card = await approved([tag([10 * i + 1]), tag([10 * i + 2])])
+      const calls: string[] = []
+      await drain(db, card.id, {
+        runAction: async req => {
+          calls.push(req.actionId)
+          return calls.length === 1 ? { ok: true, value: { ref: 'x' } } : { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${said}` }, sent: 'unknown' }
+        },
+      }, clock)
+      const step = (await view(card.id)).steps!.items[1]!
+      expect(step.partDone, said).toBeUndefined()
+      await port(db, clock).resolve(ME, step.id, { outcome, ifRev: step.rev })
+      const seen = await view(card.id)
+      expect(seen.steps!.items[1], said).toMatchObject({ state })
+      expect(seen.state, said).toBe(state === 'done' ? 'sent' : 'failed')
+      const agent = stepsWords(await stepsOfOne(db, card.id), null)
+      if (words === undefined) expect(agent).toContain('Every step is done.')
+      else {
+        expect(seen).toMatchObject({ result: '1 of 2 steps is done. 1 was only partly done.', steps: { items: [{}, { partDone: true, result: words }] } })
+        expect(agent).toMatch(/was only partly done\. Orders? 9001(, 9003)? went out\. Order 900[23] didn’t\. Tell the person exactly that/)
+        expect(agent).not.toContain(', and nothing was changed')
+      }
+    }
   })
 
   it('no write binding in the build: the first step fails and the rest don’t run', async () => {
@@ -332,6 +413,26 @@ describe('something changes under it (failure 4)', () => {
     await db.prepare("UPDATE outbox_actions SET state = 'sending', attempt = 1, rev = rev + 1, claimed_at_ms = ? WHERE id = ?").bind(now, other.id).run()
     expect((await pause(true, 1)).map(n => [n.kind, n.key])).toEqual([['approval_lapsed', `stopped:${other.id}`]])
     expect(await statesOf(db, other.id)).toEqual(['sending', 'withdrawn', 'withdrawn'])
+  })
+
+  it('a Pause that lands once step 1 is claimed, before its call: nothing goes, and no notice asks for an OK that no card waits for', async () => {
+    const card = await approved(tags(2))
+    const gate = { paused: false, pauseGen: 0 }
+    const told: Awaited<ReturnType<typeof pause>> = []
+    const during = aroundBatch(db, {
+      after: async () => {
+        if (gate.paused || (await statesOf(db, card.id))[0] !== 'sending') return
+        Object.assign(gate, { paused: true, pauseGen: 1 })
+        told.push(...await pause(true, 1))
+      },
+    })
+    const hub = byStep({})
+    told.push(...(await drain(during, card.id, hub.gateway, clock, { gate })).notices)
+    expect(hub.calls).toEqual([])
+    expect(await statesOf(db, card.id)).toEqual(['withdrawn', 'withdrawn'])
+    expect((await cardRow(db, card.id))!.state).toBe('withdrawn')
+    expect([...new Set(told.map(n => n.key))]).toEqual([`stopped:${card.id}`])
+    for (const n of told) expect(n.body).toMatch(/Your Inhouse agent was paused, so this change didn’t run\.$/)
   })
 
   it('the store that removes a connection names each card it ended once, to tell its task', async () => {

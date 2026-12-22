@@ -30,8 +30,8 @@ import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
 import { partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
-import { answer, fromConnection, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
+import { answer, fromConnection, refusal, tool, withOwnParts } from '../../server/tool.ts'
+import type { InhouseToolName, OwnPart, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { TEXT } from './words.ts'
 
 /** The most approvals `approval_list` returns. */
@@ -102,9 +102,17 @@ async function activePerson(db: D1Database, memberId: string): Promise<{ memberI
 const stateOf = (row: OutboxActionRow, nowMs: number): ActionState =>
   row.state === 'waiting' && row.expires_at_ms <= nowMs ? 'expired' : row.state
 
-/** What the agent reads of a row only part of which was done, or null. */
+/**
+ * A sent call's answer is its connection's own only while that is still the one the call went to (not removed, at the
+ * generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a new server
+ * under the name must not take the old one's data as its own. Otherwise it's tainted, nobody's own.
+ */
+const stillThere = async (db: D1Database, row: Pick<OutboxActionRow, 'account_id' | 'account_gen'>): Promise<boolean> =>
+  (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE account_id = ? AND generation = ? AND removed IS NULL', row.account_id, row.account_gen))) !== null
+
+/** What the agent reads of a row only part of which was done, or null. A whole fix's row carries step 1's result: its steps say their own. */
 const partly = (row: OutboxActionRow): string | null => {
-  const part = partForAgent(row.result_json)
+  const part = row.group_id === null ? partForAgent(row.result_json) : null
   return part === null ? null : TEXT.partly(row.id, part)
 }
 
@@ -221,27 +229,26 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         if (!row) return refusal('not_found', TEXT.notFound)
         const data = await view(deps.db, row, scope)
         if (row.group_id !== null) {
-          // Each step's own answer from its connected tool, framed as that tool's. They may come from several connections,
-          // so the whole of it is outside data that is no one connection's own.
+          // Each step's own answer from its connected tool, framed as that tool's. They may come from several connections, so
+          // each is its own connection's, with the step as that connection was sent it, and never the others'.
           const steps = await stepsOfOne(deps.db, row.group_id)
-          const answers = steps.flatMap(s => {
+          const answers: Record<string, unknown>[] = []
+          const own: OwnPart[] = []
+          for (const s of steps) {
             const got = wiringOf(deps)?.sentResult?.(s) ?? null
-            return got === null ? [] : [{ step: s.group_step, ...got }]
-          })
+            if (got === null) continue
+            answers.push({ step: s.group_step, ...got })
+            if (await stillThere(deps.db, s)) own.push({ accountId: s.account_id, text: JSON.stringify([data.steps?.find(v => v.step === s.group_step), got]) })
+          }
           const ran = row.state === 'sent' || row.state === 'failed' || row.state === 'needs_check'
           const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs))
-          return answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) })
+          return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
         if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
-        // Captured as the connection's own only while it is still the one the call went to (not removed, at the
-        // generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a
-        // new server under the name must not take the old one's data as its own. Otherwise it's tainted, nobody's own.
-        const same = await first<{ one: number }>(deps.db, stmt(
-          'SELECT 1 AS one FROM tool_connections WHERE account_id = ? AND generation = ? AND removed IS NULL', row.account_id, row.account_gen))
         // Everything else in this answer is the card's, whose values went to this same connection.
-        return same ? fromConnection(answered, row.account_id) : answered
+        return await stillThere(deps.db, row) ? fromConnection(answered, row.account_id) : answered
       },
     }),
 
