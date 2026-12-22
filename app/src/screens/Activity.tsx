@@ -164,7 +164,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
               </Button>
               {stepsOpen && (
                 <ol id="activity-steps" className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-5 text-base leading-normal text-foreground-2">
-                  {steps.map((s, i) => <li key={i}>{s}</li>)}
+                  {steps.map((s, i) => <li key={i} className={s.failed ? 'text-destructive' : undefined}>{s.text}</li>)}
                 </ol>
               )}
             </div>

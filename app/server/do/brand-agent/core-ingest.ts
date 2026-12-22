@@ -317,15 +317,16 @@ export class AgentCoreIngest extends AgentCoreStart {
         this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}), ...(b.toolLinks !== undefined ? { toolLinks: b.toolLinks } : {}) }, model: t.picker_id, at })
         parts++
       } else {
+        const stepId = `${t.turn_id}.s${steps}`
         this.emit(t.run_id, t.turn_id, {
-          type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool,
+          type: 'step', turnId: t.turn_id, stepId, label: b.label, tool: b.tool,
           ...(b.app !== undefined ? { app: b.app } : {}), ...(b.helperId !== undefined ? { helper: b.helperId } : {}),
         })
         // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
         if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
         // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
         this.trace(t.turn_id, now, {
-          step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
+          step: b.label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
         steps++
@@ -346,8 +347,8 @@ export class AgentCoreIngest extends AgentCoreStart {
       const parked = this.turn(parkedTurnIdOf(resume.questionId))
       if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
     }
-    const row = this.sql.exec<{ tool: string | null; parent: string | null; helper: string | null }>(
-      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent, json_extract(json, '$.helperName') AS helper FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+    const row = this.sql.exec<{ tool: string | null; parent: string | null; helper: string | null; step_id: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent, json_extract(json, '$.helperName') AS helper, json_extract(json, '$.stepId') AS step_id FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
@@ -366,6 +367,8 @@ export class AgentCoreIngest extends AgentCoreStart {
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
       o.outcome, o.errorText ?? null, turnId, result.toolUseId,
     )
+    // The tabs that saw the step hear it failed (a parked turn's step keeps its own turn).
+    if (o.outcome === 'error' && row.step_id !== null) this.emit(t.run_id, turnId, { type: 'step.failed', turnId, stepId: row.step_id })
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {

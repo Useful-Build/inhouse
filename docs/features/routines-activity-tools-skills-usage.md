@@ -721,7 +721,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
             Slack's name): the name the dialog starts with is a catalog tool's own, else the product's for a known address
-            (`shared/known-logo.ts`: "Google Drive", "Gmail", "GitHub", "Firecrawl", "Slack workspace"), else one from the
+            (`shared/known-logo.ts`: "GitHub", "Firecrawl", "Slack workspace", and "Gmail", "Google Drive", "Google Calendar",
+            "Google Docs" and the other addresses on Google's Workspace MCP page; we ship logos for Gmail and Drive only), else one from the
             host; any other address on `*.slack.com` is named "Slack workspace" too, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads

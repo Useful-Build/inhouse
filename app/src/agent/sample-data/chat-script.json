@@ -181,12 +181,12 @@
       "match": "black friday|run out",
       "thinking": [
         "mcp__apps__products_search",
-        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__xero_purchase_orders_search",
         "mcp__apps__inventory_levels_get"
       ],
       "notes": [
         "I'll check this month's sales pace for each product in Shopify.",
-        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Cin7.",
+        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Xero.",
         "PO-1187 for the Summit Fleece is running late. I'll check current stock to see how much room it has."
       ],
       "delayMs": 3200,
@@ -201,12 +201,12 @@
     {
       "match": "purchase order|running late",
       "thinking": [
-        "mcp__apps__cin7_purchase_orders_search",
+        "mcp__apps__xero_purchase_orders_search",
         "mcp__apps__inventory_levels_get",
         "mcp__apps__products_search"
       ],
       "notes": [
-        "I'll pull the open purchase orders from Cin7.",
+        "I'll pull the open purchase orders from Xero.",
         {
           "type": "table",
           "icon": "inventory_2",
@@ -227,7 +227,7 @@
             }
           ],
           "sources": [
-            "Cin7 · Purchase orders"
+            "Xero · Purchase orders"
           ]
         },
         "PO-1187 is the only one past its date. I'll check how long the Summit Fleece's stock lasts."
