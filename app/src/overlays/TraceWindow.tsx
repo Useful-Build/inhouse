@@ -195,13 +195,39 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
   const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
   const errCnt = () => failedIds.length
-  // The count leads to what it counts: each press opens the next failed step and brings it into view.
+  // The count leads to what it counts: each press opens the next failed step, moves focus to its row and brings it into view.
   const listRef = useRef<HTMLDivElement>(null)
   const openFailed = () => {
     const next = failedIds[(failedIds.indexOf(sel ?? '') + 1) % failedIds.length]!
     setSel(next)
-    listRef.current?.querySelector(`[data-step="${next}"]`)?.scrollIntoView({ block: 'nearest' })
+    setReveal({ id: next })
   }
+  // A new object each press, so the only failed step is shown again too. Runs once the step's detail is in the page, and
+  // lets go when another row opens or this one closes, so the list never pulls away from what was just clicked.
+  const [reveal, setReveal] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    if (!reveal || sel !== reveal.id) return
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-step="${reveal.id}"]`)
+    if (!row) return
+    row.focus({ preventScroll: true })
+    const detail = document.getElementById(row.getAttribute('aria-controls') ?? '')
+    // The row goes last, so a tall detail never hides it.
+    const show = () => {
+      detail?.scrollIntoView({ block: 'nearest' })
+      row.scrollIntoView({ block: 'nearest' })
+    }
+    show()
+    // The detail grows open over several frames, so the list follows it while it gets taller, and not for a change of width.
+    if (!detail || typeof ResizeObserver === 'undefined') return
+    let tallest = 0
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry!.contentRect.height <= tallest) return
+      tallest = entry!.contentRect.height
+      show()
+    })
+    watch.observe(detail)
+    return () => watch.disconnect()
+  }, [reveal, sel])
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]

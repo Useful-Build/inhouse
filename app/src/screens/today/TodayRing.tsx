@@ -184,6 +184,9 @@ function wholeLines(el: HTMLParagraphElement | null) {
   }
   const watch = new ResizeObserver(fit)
   watch.observe(el)
+  // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
+  const room = el.parentElement?.querySelector('[data-card-room]')
+  if (room) watch.observe(room)
   return () => watch.disconnect()
 }
 
@@ -244,7 +247,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           ))}
         </div>
       )}
-      <div className="min-h-2 flex-1" />
+      <div data-card-room className="min-h-2 flex-1" />
       <div className="relative flex items-baseline justify-between gap-2.5">
         {/* One line of text, so a screen reader hears the number with its words; words too long to fit beside the clock go under the number whole. */}
         {lead && (
