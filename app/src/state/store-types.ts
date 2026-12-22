@@ -173,6 +173,8 @@ export interface UiState {
   connectEntry: string
   /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
   toolTab: 'permissions' | null
+  /** The tool whose own page is removing it: its leaving the list is this person's doing, not a link to a page that doesn't exist. */
+  removingTool: string | null
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
   /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
