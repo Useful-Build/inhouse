@@ -128,7 +128,7 @@ test('A missing file in a folder browsers keep is a 404 that is never stored; an
   for (const folder of kept) {
     // As a script tag asks, and as an address typed into the browser.
     for (const mode of ['cors', 'navigate']) {
-      const missing = await page.request.get(folder.replace('*', 'not-in-this-build.js'), { headers: { 'Sec-Fetch-Mode': mode } })
+      const missing = await page.request.get(`${folder.slice(0, -1)}not-in-this-build.js`, { headers: { 'Sec-Fetch-Mode': mode } })
       expect(missing.status(), folder).toBe(404)
       expect(missing.headers()['cache-control'], folder).toBe('no-store')
       expect(await missing.text(), folder).toBe('')
