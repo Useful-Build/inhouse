@@ -6,6 +6,9 @@ import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
 import { LEAD_KINDS, PicksSchema } from './picks.ts'
+import { ChatIdSchema } from './chat-ids.ts'
+import { MemberIdSchema } from './members.ts'
+import { ModelIdSchema } from './runs.ts'
 import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, SEVERITIES } from './today-kinds.ts'
 
 export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
@@ -238,6 +241,26 @@ export const TodaySceneSchema = z.strictObject({
 })
 export type TodayScene = z.infer<typeof TodaySceneSchema>
 
+/**
+ * The open fix of a card's problem (at most one per kind). `working`: the agent is at it; `waiting`: a card or a question
+ * in its task needs a person; `stopped`: neither, so anyone may start it again. Read from the task each time, never stored.
+ */
+export const TodayFixSchema = z.strictObject({
+  state: z.enum(['working', 'waiting', 'stopped']),
+  /** The member who started it. */
+  by: MemberIdSchema,
+  startedAt: InstantSchema,
+  /** The task it runs in, for the person who started it; null for everyone else (a task is private), and once it's deleted. */
+  taskId: ChatIdSchema.nullable(),
+})
+export type TodayFix = z.infer<typeof TodayFixSchema>
+
+/** Route 179 `POST /api/today/:id/fix`: the model the task runs on, by its picker id. */
+export const StartFixBodySchema = z.strictObject({ model: ModelIdSchema })
+/** Its answer: the caller's task, new or already open. Someone else on it is a `conflict` with their `TodayFix` as `current`. */
+export const StartFixResultSchema = z.strictObject({ taskId: ChatIdSchema })
+export type StartFixResult = z.infer<typeof StartFixResultSchema>
+
 /** Route 57 `GET /api/today`: the cards to show (set aside ones left out), the records for every card of the shown run, the later finds and the check's times. */
 export const TodayAnswerSchema = z.strictObject({
   items: z.array(ProblemSchema),
@@ -250,6 +273,11 @@ export const TodayAnswerSchema = z.strictObject({
   summary: TodaySummarySchema.nullable(),
   /** The listed items a later check of today found red after an earlier one found them amber. */
   escalatedIds: z.array(z.string()).optional(),
+  /**
+   * The open fixes, by the id of the card in `items` each is on. A card with one is always in `items`, whatever the
+   * newest check found and however it was set aside before. Absent from an older server.
+   */
+  fixes: z.record(z.string(), TodayFixSchema).optional(),
   ...TodaySceneSchema.shape,
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>

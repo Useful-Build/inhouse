@@ -45,7 +45,7 @@ async function readJson(request: Request, max: number): Promise<unknown> {
   }
 }
 
-const refused = (r: { refused: { code: Parameters<typeof apiError>[0]; reason?: string } }) =>
+export const refused = (r: { refused: { code: Parameters<typeof apiError>[0]; reason?: string } }) =>
   apiError(r.refused.code, r.refused.reason === undefined ? {} : { reason: r.refused.reason })
 
 /** What route 29 resolves from the picker's model id and the brand's brand and technical settings. */

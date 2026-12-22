@@ -63,8 +63,8 @@ export function checkBackKeyParts(key: string): { rootTurnId: string; n: number;
   return m ? { rootTurnId: m[1]!, n: Number(m[2]), attempt: m[3] === undefined ? 0 : Number(m[3]) } : null
 }
 
-/** The turns a check-back may be set from: a person's own message and the turns that pick their task up after it. */
-const CHAT_SOURCES: ReadonlySet<string> = new Set(['person', 'question', 'action', 'check_back'])
+/** The turns a check-back may be set from: a person's own message, a fix they started and the turns that pick their task up after it. */
+const CHAT_SOURCES: ReadonlySet<string> = new Set(['person', 'question', 'action', 'check_back', 'fix'])
 
 // ---------- the texts port ----------
 
@@ -142,6 +142,9 @@ export class CheckBacks {
       "SELECT due_at_ms, payload_json FROM due_tasks WHERE id = ? AND kind = ? AND state = 'ready'", checkBackTaskId(chatId), CHECK_BACK_KIND).toArray()[0]
     return r ? { dueAtMs: r.due_at_ms, payload: r.payload_json === null ? null : payloadOf(JSON.parse(r.payload_json)) } : null
   }
+
+  /** Whether one waits for this chat. */
+  waits(chatId: string): boolean { return this.pending(chatId) !== null }
 
   /**
    * The tool's call, one synchronous step: the turn's place is judged and the task is written with nothing awaited

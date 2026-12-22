@@ -188,7 +188,7 @@ describe('an Admin\'s export (failures 2, 4, 5 and 6)', () => {
     const marks = Object.fromEntries((x.lines[0].stores as { name: string; included: string }[]).map(s => [s.name, s.included]))
     expect(x.lines[0]).toMatchObject({ format: 1, kind: 'brandForCaller', memberId: me })
     expect(marks).toMatchObject({
-      audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', routine_slots: 'part', activity_lines: 'part', today_items: 'part',
+      audit_log: 'part', chats: 'part', 'photos/': 'part', members: 'part', routine_slots: 'part', activity_lines: 'part', today_items: 'part', today_fixes: 'part',
       'backups/': 'none', BrandAgent: 'none',
     })
     expect(x.lines.at(-1)).toEqual({ end: true, counts: x.plan.counts })
@@ -242,6 +242,13 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('theirs'), `ac_theirs${tag}`),
       db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('routine'), `ac_routine${tag}`),
     ])
+    // A fix from Today: who took which problem is the brand's, its task is the starter's.
+    const fix = db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, 'p_1', ?, ?, ?)")
+    await db.batch([
+      db.prepare('DELETE FROM today_fixes'),
+      fix.bind(`fx_mine${tag}`, 'late-orders', mine.chat, me, BASE),
+      fix.bind(`fx_theirs${tag}`, 'unpaid-orders', theirs.chat, other, BASE),
+    ])
     const mineRoutine = await insertRoutine(routine({ creator_id: me, checked_until_ms: BASE, source_chat_id: mine.chat }))
     const theirRoutine = await insertRoutine(routine({ creator_id: other, checked_until_ms: BASE, source_chat_id: theirs.chat }))
 
@@ -255,6 +262,8 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(x.rows('memories').find(r => r.text === `THEIRFACT${tag}`)).not.toHaveProperty('source_chat_id')
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).toMatchObject({ creator_id: other })
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).not.toHaveProperty('source_chat_id')
+    expect(x.rows('today_fixes').find(r => r.id === `fx_theirs${tag}`)).toMatchObject({ kind: 'unpaid-orders', started_by: other })
+    expect(x.rows('today_fixes').find(r => r.id === `fx_mine${tag}`)).toMatchObject({ chat_id: mine.chat })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)).toMatchObject({ asked_by: other, operation: 'shopify.order.tag_add' })
     expect(x.rows('outbox_actions').find(r => r.id === `ac_routine${tag}`)).toMatchObject({ asked_by: me, origin: 'routine' })
     expect(x.rows('questions').find(r => r.id === theirQuestion)).toMatchObject({ asked_of: 'admins', question: 'Which one?' })

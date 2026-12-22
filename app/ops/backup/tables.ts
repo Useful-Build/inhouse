@@ -76,6 +76,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'routine_alerts', orderBy: ['code'], mode: 'snapshot' },
   { name: 'today_items', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500, after: ['routine_slots'] },
   { name: 'today_aside', orderBy: ['item_id'], mode: 'snapshot', after: ['members'] },
+  // 0920: a row per fix started from Today, updated once when it closes.
+  { name: 'today_fixes', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   // Today build 2, PR 3 (0901): at most a row per day each, upserted by the figures task.
   { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot' },
   { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot' },

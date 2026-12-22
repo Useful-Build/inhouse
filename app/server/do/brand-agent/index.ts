@@ -76,6 +76,16 @@ export interface TestObservation {
   quarantined: number
 }
 
+/** The fields a route sends, picked by name: anything else on the object is dropped. */
+function sentTurn(turn: SubmitTurn): SubmitTurn {
+  const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
+  return {
+    chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
+    ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
+    ...(requestId === undefined ? {} : { requestId }),
+  }
+}
+
 export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   private core!: AgentCore
   private sched!: SqlScheduler
@@ -359,12 +369,15 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
-    return this.core.submitTurn({
-      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
-      ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
-      ...(requestId === undefined ? {} : { requestId }),
-    })
+    return this.core.submitTurn(sentTurn(turn))
+  }
+  async submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
+    return this.core.submitTurn(sentTurn(turn), { source: 'fix' })
+  }
+  async busyChats(chatIds: string[]): Promise<string[]> {
+    const live = new Set(this.core.chatRuns(chatIds).filter(r => r.live).map(r => r.chatId))
+    const checkBacks = this.checkBacks()
+    return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {

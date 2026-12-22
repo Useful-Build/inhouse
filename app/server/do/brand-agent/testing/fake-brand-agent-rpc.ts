@@ -91,6 +91,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return this.releaseAnswer
   }
   async submitTurn(turn: SubmitTurn) { this.log('submitTurn', turn); return this.submitAnswer }
+  async submitFix(turn: SubmitTurn) { this.log('submitFix', turn); return this.submitAnswer }
+  async busyChats(chatIds: string[]): Promise<string[]> { this.log('busyChats', chatIds); return [] }
   async interrupt(turnId: string, by: Actor) { this.log('interrupt', turnId, by); return ok }
   async stop(turnId: string, by: Actor) { this.log('stop', turnId, by); return ok }
   async pause(by: Actor) {

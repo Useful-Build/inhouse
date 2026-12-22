@@ -1,14 +1,13 @@
 // What the chat shows for a turn the server wrote itself: a long job's continuation, an action's
-// result coming back, a question's answer resuming the agent, a check-back the agent set for itself. None is the
-// person's own message, so none ever shows in
-// their bubble or as their words: the live view (src/screens/chat/view.ts) and a reloaded chat (server/db/chats.ts)
+// result coming back, a question's answer resuming the agent, a check-back the agent set for itself, a fix started from a
+// Today card. None is the person's own message, so none ever shows in their bubble or as their words: the live view (src/screens/chat/view.ts) and a reloaded chat (server/db/chats.ts)
 // both read these, so the two say the same thing with the same id. House voice: contractions, no dashes.
 import { FAIL } from './contract/chat-codes.ts'
 
 /** The `turns.source` of a turn the person didn't type (core.ts). A person's own turn is `person`. */
-export type ServerTurnSource = 'job' | 'action' | 'question' | 'check_back'
+export type ServerTurnSource = 'job' | 'action' | 'question' | 'check_back' | 'fix'
 
-export const SERVER_TURN_SOURCES: readonly ServerTurnSource[] = ['job', 'action', 'question', 'check_back']
+export const SERVER_TURN_SOURCES: readonly ServerTurnSource[] = ['job', 'action', 'question', 'check_back', 'fix']
 
 /** A check-back's source, by name, for code that can't spell it (src/ reads a quoted snake_case word as an icon name). */
 export const CHECK_BACK_SOURCE = 'check_back' satisfies ServerTurnSource
@@ -18,6 +17,9 @@ export const JOB_CARRIED_ON_TEXT = 'Your Inhouse agent carried on with this task
 
 /** An action's resume turn: the agent picked the chat up again once the action it proposed was settled. */
 export const ACTION_CARRIED_ON_TEXT = 'Your Inhouse agent went on once the action was settled.'
+
+/** A fix's first turn: the person pressed a Today card's button, and the server wrote the instruction. */
+export const FIX_STARTED_TEXT = 'Your Inhouse agent started on this problem from Today.'
 
 /**
  * What the chat shows in place of a server-written turn's text, or null for nothing at all. A question's resume has
@@ -30,6 +32,7 @@ export function serverTurnText(source: ServerTurnSource): string | null {
     case 'action': return ACTION_CARRIED_ON_TEXT
     case 'question': return null
     case 'check_back': return null
+    case 'fix': return FIX_STARTED_TEXT
   }
 }
 
@@ -40,6 +43,7 @@ export function serverTurnTitle(source: ServerTurnSource): string {
     case 'action': return ACTION_CARRIED_ON_TEXT
     case 'question': return 'Your Inhouse agent went on once the question was answered.'
     case 'check_back': return 'Your Inhouse agent checked back on this task by itself.'
+    case 'fix': return FIX_STARTED_TEXT
   }
 }
 

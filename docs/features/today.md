@@ -562,6 +562,31 @@ Today: the day's picks (morning check v2)
             (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
 
+Today: a problem being fixed (product contract)
+  Path:     `POST /api/today/:id/fix` (route 179); `GET /api/today` `fixes`; `PUT /api/today/:id/aside`
+  Selector: none yet (no screen starts or shows a fix)
+  Expected: a Member or an Admin starts a fix from a card. The server claims the card's kind in `today_fixes` (one open fix
+            per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
+            which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
+            than trust the card. The answer is `{ taskId }`; the starter's next click opens the same task, and someone
+            else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
+            brand is refused with nothing claimed.
+            `fixes` holds each open fix by its card's id: `state`, `by` (a member id), `startedAt` and `taskId` (the
+            starter's only; null for everyone else, Admins included). `state` is read from the task each time, never
+            stored: `waiting` when a card or a question of it needs a person, `working` while a run is live, a check-back
+            is due, an action is going out or the fix is under 15 seconds old, else `stopped`. A stopped one can be
+            started again by anyone: it closes as replaced and the new person gets a task of their own.
+            A card with an open fix is always in `items`, over midnight and after a check that no longer finds it; its
+            stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays), and
+            an Undo doesn't open it again. In a fix's task every change waits for a card, open or closed (Approvals:
+            "every change in a fix asks first").
+  Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
+            server/today/fixes.test.ts, server/api/today-fix.test.ts (the route on the real BrandAgent),
+            server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
+            e2e/api/matrix.spec.ts (route 179)
+  Gaps:     no button, state or demo of it on screen yet; an open Today isn't told when a fix's state changes mid-task,
+            only when one starts or closes; starting a fix writes no Activity line
+
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
   Selector: the dock's buttons (the phone: card menu items), Approvals badge

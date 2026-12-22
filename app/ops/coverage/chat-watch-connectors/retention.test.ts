@@ -253,6 +253,24 @@ describe('steps (failure 5)', () => {
     expect(await has('routine_slots', 'slot_key = ?', held)).toBe(1)
     expect(result.removed).toMatchObject({ notices: 1, notice_reads: 1, routine_slots: 1 })
   })
+
+  it('keeps an old Today item while a fix of it is open, and an open fix whatever its age', async () => {
+    const now = nextClock()
+    const old = now - DEFAULT_DAYS.steps * DAY - 1
+    const slot = `s_${token()}`
+    await db.prepare("INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms) VALUES (?, 'routine-morning-check', 'scheduled', '2000-01-02', 'UTC', 0, 0, 'ended', 'c', 'k', 'p', '{}', 1, 'm_system', ?)").bind(slot, now).run()
+    const [free, held, ended] = [`p_${token()}`, `p_${token()}`, `p_${token()}`]
+    for (const id of [free, held, ended]) await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'k', '2000-01-02', ?, 0, 'r', '{}', ?)").bind(id, slot, old).run()
+    const fix = (id: string, item: string, closed: number | null) => db.prepare('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, item, item, `c_${id}`, seeded.members.dana, old, closed, closed === null ? null : 'set_aside').run()
+    const [openFix, oldFix] = [`fx_${token()}`, `fx_${token()}`]
+    await fix(openFix, held, null)
+    await fix(oldFix, ended, old)
+    await retain(['today_items', 'today_fixes', 'routine_slots'], now)
+    expect([await has('today_items', 'id = ?', free), await has('today_items', 'id = ?', held), await has('today_items', 'id = ?', ended)]).toEqual([0, 1, 0])
+    expect([await has('today_fixes', 'id = ?', openFix), await has('today_fixes', 'id = ?', oldFix)]).toEqual([1, 0])
+    await db.batch([db.prepare('DELETE FROM today_fixes WHERE id = ?').bind(openFix), db.prepare('DELETE FROM today_items WHERE id = ?').bind(held)])
+  })
 })
 
 describe('the BrandAgent\'s storage (failure 4)', () => {

@@ -84,6 +84,16 @@ describe('setting one (failures 1 and 3)', () => {
     expect(cbs(h).set(other.turnId, { minutes: 1, note: NOTE })).toMatchObject({ set: true, n: 1 })
   }, on))
 
+  it("a fix's first turn may set one, and the chat waits for it until it's gone", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.sql.exec("UPDATE turns SET source = 'fix' WHERE turn_id = ?", turnId)
+    expect(cbs(h).waits(chat)).toBe(false)
+    expect(cbs(h).set(turnId, { minutes: 4, note: NOTE })).toMatchObject({ set: true, n: 1 })
+    expect(cbs(h).waits(chat)).toBe(true)
+    cbs(h).onPersonMessage(chat)
+    expect(cbs(h).waits(chat)).toBe(false)
+  }, on))
+
   it("the waiting check-back is one of its person's rows: counted with them, so deleted with them", () => inAgent(async h => {
     const { turnId } = await liveTurn(h)
     const before = h.core.personData(MEMBER, 'count')
