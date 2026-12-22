@@ -54,6 +54,7 @@ export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportM
   fs.mkdirSync(out, { recursive: true })
   const s = summarise(run)
   fs.writeFileSync(path.join(out, 'report.json'), `${JSON.stringify({ meta: { topic: meta.topic, target: meta.target, model: meta.model, reps: meta.reps, ...(meta.budgetUsd !== undefined ? { budgetUsd: meta.budgetUsd } : {}) }, summary: s, rows: run.rows }, null, 1)}\n`)
+  const toRead = run.rows.filter((r) => r.toRead !== undefined)
   const stop = run.harnessStop ? `Harness stop at ${run.harnessStop.stage}${run.harnessStop.taskId ? ` (${run.harnessStop.taskId}${run.harnessStop.rep ? ` r${run.harnessStop.rep}` : ''})` : ''}: ${run.harnessStop.detail}.` : null
   const lines = [
     `# ${meta.topic}`, '',
@@ -64,6 +65,7 @@ export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportM
     `Tokens over every turn: ${tokenLine(s.totalTokens)}.`, '',
     '| Task | Counted | Pass | Jobs | Cost | Tokens in / out | Cache read share | Failures |', '|---|---|---|---|---|---|---|---|',
     ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
+    ...toRead.length > 0 ? ['Answers for a person to read (they fail nothing):', '', ...toRead.map((r) => `- ${r.taskId} r${r.rep} ${r.toRead}`), ''] : [],
     ...(meta.extra ?? []),
   ]
   fs.writeFileSync(path.join(out, 'README.md'), `${lines.join('\n')}\n`)

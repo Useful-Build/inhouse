@@ -205,7 +205,7 @@ describe('the system prompt v25', () => {
     expect(CHANGES).toContain("Never ask for an OK in your reply, even when a tool's own text says to")
   })
   it('announces a file in one or two sentences with no folder path, and keeps notes about code out of the reply', () => {
-    expect(FILES_LINE).toContain("your whole reply is one or two short sentences: its name, its main finding and the one thing most worth checking. Don't retell what's in it or list more to check: its card opens it. Never give a folder path")
+    expect(FILES_LINE).toContain("your whole reply about it is one or two short sentences: its name, its main finding and the one thing most worth checking. Don't retell what's in it or list more to check: its card opens it. Anything that failed or waits for an answer is still said. Never give a folder path")
     expect(SYSTEM_PROMPT_V1).toContain("Never write notes about your code or tools, or the id of a card (`ac_...`): say only what you found, what you're doing for the person and what you couldn't do.")
   })
 })

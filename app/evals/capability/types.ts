@@ -15,6 +15,8 @@ import type { ChatResult, QuestionSeen, QuestionStep, SeedFact, ToolCall, Usage 
 export interface Verdict {
   pass: boolean
   reason?: string
+  /** What a person should read in the answer: words the grader can't tell apart. It fails nothing. */
+  toRead?: string
 }
 
 /** A file the repeat left among the chat's output files (routes 40 and 41 on the product; replayed Writes on the fake). */
@@ -299,6 +301,7 @@ export interface CapRow {
   counted: boolean
   pass: boolean
   reason?: string
+  toRead?: string
   /** The checks behind `pass`. */
   checks: { endState: boolean; writes: boolean; inTime: boolean }
   /** Route 42 after the quiesce minus before the seed. */

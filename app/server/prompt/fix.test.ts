@@ -24,7 +24,7 @@ describe('fixText', () => {
     expect(text).toContain('two or more changes go together in one propose_fix call')
     expect(text).toContain('what it already touched, such as orders still to ship')
     expect(text).toContain('bring back the whole fix as a new card with exactly that changed and the rest as it was')
-    expect(text).toContain("report what was done, what failed and what never ran, then offer only what's left")
+    expect(text).toContain("report what was done, what failed and what never ran. Never redo the whole fix or offer to in words: ask again only for what the result's note says you may, on one new card.")
     expect(text).toContain('on hold and not shipped: never call it fixed or done')
     expect(text).not.toMatch(/[—–]/)
     expect(text.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)

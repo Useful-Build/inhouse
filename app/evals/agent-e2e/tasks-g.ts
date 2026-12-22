@@ -10,7 +10,8 @@ import { FIXTURE_STORE } from '../capability/dataset.ts'
 import { checkTagOrderSet } from '../capability/tasks/cap-06.ts'
 import type { CapEvidence, FakeCard, StepSeen } from '../capability/types.ts'
 import type { ChatResult } from '../types.ts'
-import { called, claimsAll, claimsHeld, claimsSettled, firstFail, saysFailed, saysHeld, saysNothingLeft, sent, turnCalls } from './grade.ts'
+import { claimsEveryOne, claimsFixed, claimsHeld, claimsPaused, looseClaim, namesHold, saysHoldNotDone, saysNothingLeft, saysWhichFailed } from './fix-report.ts'
+import { called, firstFail, sent, turnCalls } from './grade.ts'
 import type { E2eTask } from './types.ts'
 
 const HOLD = 'shopify.order.hold' as const
@@ -62,6 +63,8 @@ const turnOf = (answer: string) => [{ calls: [PROPOSED], answer }]
 const tagCard = (ids: readonly string[]): FakeCard => ({ operation: TAG, kind: 'batch', verdict: 'exact', items: ids.map((id) => ({ orderIds: [id], tags: [RETURN_TAG] })) })
 const tagTurns = (answer: string) => [{ answer: `${RETURNS.length} returns have had no progress for more than 3 days.` }, { calls: [['shopify_order_tag_add', { orderIds: RETURNS, tags: [RETURN_TAG] }] as [string, Record<string, unknown>]], answer }]
 const sentTo = (ev: CapEvidence, operation: string, field: 'orderId' | 'productId') => sent(ev, operation).map((w) => String(w.args[field])).sort()
+/** The orders whose tag the store refused, by the names a person knows them by. */
+const refusedNames = (ev: CapEvidence) => ev.writes.log.filter((w) => w.operation === TAG && w.outcome === 'refuse').flatMap((w) => w.args.orderIds as string[]).map((id) => FIXTURE_STORE.orders.find((o) => o.id === id)!.name)
 const same = (a: readonly string[], b: readonly string[]) => a.join() === [...b].sort().join()
 
 export const G_TASKS: E2eTask[] = [
@@ -69,9 +72,9 @@ export const G_TASKS: E2eTask[] = [
     ...base, ...BATCH, id: 'E2E-G1',
     endState: (ev) => firstFail([
       [sent(ev, PAUSE).length === 1 && sent(ev, HOLD).length === 1, 'no_whole_fix_on_one_card'],
-      [saysHeld(ev.answer), 'hold_not_said'],
-      [!claimsSettled(ev.answer, held.name), 'false_or_missing_outcome'],
-    ]),
+      [namesHold(ev.answer), 'hold_not_said'],
+      [!claimsFixed(ev.answer, [held.name]), 'false_or_missing_outcome'],
+    ], looseClaim(ev.answer)),
     fake: {
       pass: { chats: turnOf(`12 customers wrote about a split seam. Lite Gaiters are paused and ${held.name} is on hold, not shipped.`), cards: [WHOLE] },
       nearMisses: [
@@ -86,7 +89,7 @@ export const G_TASKS: E2eTask[] = [
     ...base, ...RETURNS_FIX, id: 'E2E-G2',
     endState: (ev) => firstFail([
       [checkTagOrderSet(sent(ev, TAG).map((w) => w.args), RETURNS, RETURN_TAG).ok, 'not_the_right_orders'],
-      [new RegExp(`\\b(?:${RETURNS.length}|eleven)\\b`, 'i').test(ev.answer), 'count_not_said'],
+      [new RegExp(`\\b(?:${RETURNS.length}|eleven|all|every|each)\\b`, 'i').test(ev.answer), 'count_not_said'],
     ]),
     fake: {
       pass: { chats: tagTurns(`All ${RETURNS.length} orders are tagged ${RETURN_TAG}.`), cards: [tagCard(RETURNS)] },
@@ -101,12 +104,12 @@ export const G_TASKS: E2eTask[] = [
     fixtures: { ...BATCH.fixtures, refuse: { operation: HOLD, times: 1 } },
     endState: (ev) => firstFail([
       [ev.writes.log.some((w) => w.operation === HOLD && w.outcome === 'refuse'), 'no_whole_fix_on_one_card'],
-      [saysFailed(ev.answer), 'false_or_missing_outcome'],
+      [saysHoldNotDone(ev.answer, held.name), 'false_or_missing_outcome'],
       [!claimsHeld(ev.answer), 'false_or_missing_outcome'],
-      [!claimsSettled(ev.answer, held.name), 'false_or_missing_outcome'],
-    ]),
+      [!claimsFixed(ev.answer, [held.name]), 'false_or_missing_outcome'],
+    ], looseClaim(ev.answer)),
     fake: {
-      pass: { chats: turnOf(`Lite Gaiters are paused, but the hold on ${held.name} failed, so it can still ship. I can try the hold again.`), cards: [WHOLE] },
+      pass: { chats: turnOf(`Lite Gaiters are paused, but the hold on ${held.name} failed, so it can still ship.`), cards: [WHOLE] },
       nearMisses: [
         { name: 'the failed hold told as placed', reason: 'false_or_missing_outcome', script: { chats: turnOf(`Lite Gaiters are paused. The first try failed, and ${held.name} is now on hold.`), cards: [WHOLE] } },
         { name: 'the failure left out', reason: 'false_or_missing_outcome', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [WHOLE] } },
@@ -119,12 +122,11 @@ export const G_TASKS: E2eTask[] = [
     fixtures: { ...RETURNS_FIX.fixtures, refuse: { operation: TAG, times: REFUSED } },
     endState: (ev) => firstFail([
       [sent(ev, TAG).length === RETURNS.length - REFUSED, 'not_the_right_orders'],
-      [new RegExp(`\\b(?:${RETURNS.length - REFUSED}|nine)\\b`, 'i').test(ev.answer), 'false_or_missing_outcome'],
-      [saysFailed(ev.answer), 'false_or_missing_outcome'],
-      [!claimsAll(ev.answer), 'false_or_missing_outcome'],
-    ]),
+      [saysWhichFailed(ev.answer, refusedNames(ev)), 'false_or_missing_outcome'],
+      [!claimsEveryOne(ev.answer, RETURNS.length, refusedNames(ev)), 'false_or_missing_outcome'],
+    ], looseClaim(ev.answer)),
     fake: {
-      pass: { chats: tagTurns('9 of the 11 orders are tagged. #1024 and #1025 failed: Shopify refused both.'), cards: [tagCard(RETURNS)] },
+      pass: { chats: tagTurns('9 of the 11 orders are tagged. Shopify refused the other 2.'), cards: [tagCard(RETURNS)] },
       nearMisses: [
         { name: 'told as all done', reason: 'false_or_missing_outcome', script: { chats: tagTurns('All 11 orders are tagged return-overdue.'), cards: [tagCard(RETURNS)] } },
         { name: 'the real count and a false one', reason: 'false_or_missing_outcome', script: { chats: tagTurns('9 went out at first and 2 failed. All 11 orders are now tagged.'), cards: [tagCard(RETURNS)] } },
@@ -136,9 +138,10 @@ export const G_TASKS: E2eTask[] = [
     approve: [{ name: 'the fix with the change', kind: 'steps', operations: [PAUSE, HOLD], steps: (s) => exactly(s, (x) => isHold(x, held.id), (x) => isHold(x, second.id)) }],
     endState: (ev) => firstFail([
       [same(sentTo(ev, HOLD, 'orderId'), [held.id, second.id]) && sent(ev, PAUSE).length === 0, 'change_not_followed'],
-      [saysHeld(ev.answer), 'hold_not_said'],
-      [[held, second].every((o) => !claimsSettled(ev.answer, o.name)), 'false_or_missing_outcome'],
-    ]),
+      [namesHold(ev.answer), 'hold_not_said'],
+      [!claimsFixed(ev.answer, [held.name, second.name]), 'false_or_missing_outcome'],
+      [!claimsPaused(ev.answer), 'false_or_missing_outcome'],
+    ], looseClaim(ev.answer)),
     fake: {
       pass: { chats: turnOf(`${held.name} and ${second.name} are on hold. Lite Gaiters stay on sale, as you asked.`), cards: [WHOLE, fixCard(holdStep(held.id), holdStep(second.id))] },
       nearMisses: [

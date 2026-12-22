@@ -109,6 +109,7 @@ export type ActionKind = 'chat' | 'reconnect'
  * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
  * `decimals` is how finely a percent can be known from what its tool answers. `or`: the other measures a kind's rule can
  * catch, each with a range of its own, so the number alone says which words go beside it.
+ * Complaints of 2% or more would read as bounces, so the check is told to give no number for them: its title still says it.
  */
 export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2 }
 export type KindHeadline =

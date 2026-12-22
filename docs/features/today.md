@@ -317,7 +317,7 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
             percent. An email delivery card leads with the measure that caught it: "2.8% bounced", else "0.15% marked as spam",
-            else "-55% open rate". A counted kind the
+            else "-55% open rate"; complaints of 2% or more give no number, since it would read as bounces. A counted kind the
             check gave no number (a flow stopped under a day) has a null
             `headline` and shows no big number, never its `cost`; a card stored before the check gave numbers, or of a kind
             now unknown, has none at all, and shows its `cost` "at stake" (counted in the header) or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
@@ -599,7 +599,7 @@ Today: a problem being fixed (product contract)
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
             than trust the card. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
-            done, what failed and what never ran, and an offer of only what's left; and to call an order on hold "on hold, not
+            done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
             shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
             click only opens the same task, and someone else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
             brand is refused with nothing claimed.

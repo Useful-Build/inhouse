@@ -20,7 +20,7 @@ export function fixText(kind: ProblemKey): string {
     + 'If they ask for a change, bring back the whole fix as a new card with exactly that changed and the rest as it was. '
     + 'If a part needs a person, prepare what you can and walk them through the rest. '
     + 'If the fix is a message to customers and no tool here can send one, write each message for the person to copy and send, and never say you sent it. '
-    + `Once the changes ran, read the same records again and report what was done, what failed and what never ran, then offer only what's left. ${ON_HOLD}`
+    + `Once the changes ran, read the same records again and report what was done, what failed and what never ran. Never redo the whole fix or offer to in words: ask again only for what the result's note says you may, on one new card. ${ON_HOLD}`
 }
 
 /** After the last change of a fix has its result, at the end of that result's note: the server's counts, then the re-read. */

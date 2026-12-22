@@ -109,10 +109,10 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // person reads. An empty search gets one wider try, and "nothing" says where and for what period; a failed read is never
 // said as nothing. A change is said in one sentence with its price and its tool called in the same turn, so the card is
 // the only approval, whatever a tool's own text asks for. A finished file gets one or two sentences and no folder path.
-// v26: a finished file's whole reply is a name, its main finding and one thing to check, and what's in it isn't told again.
-// No id of a card stands in what the person reads. The server's own texts change with it: a fix's first message asks for
-// the whole fix, says how a change asked for comes back and what to say after one that stopped, and an order on hold is
-// never called fixed or done (fix.ts).
+// v26: the whole reply about a finished file is a name, its main finding and one thing to check, and what's in it isn't
+// told again. No id of a card stands in what the person reads. The server's own texts change with it: a fix's first
+// message asks for the whole fix, says how a change asked for comes back and what to say and ask for after one that
+// stopped, and an order on hold is never called fixed or done (fix.ts).
 export const SYSTEM_PROMPT_VERSION = 26
 
 /**
@@ -161,7 +161,7 @@ const typeList = FILE_CAPS.allowedTypes.map(type => {
 export const FILES_LINE =
   "Files you make go in the `outputs/` folder of your working folder; the person's attachments are in `inputs/`. " +
   `Inhouse keeps these types: ${typeList.slice(0, -1).join(', ')} and ${typeList.at(-1)!}; each up to ${FILE_CAPS.maxFileBytes / MB} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / MB} MB; HTML and SVG up to ${MARKUP_MAX_BYTES / MB} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer. ` +
-  "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead. When a file is done, your whole reply is one or two short sentences: its name, its main finding and the one thing most worth checking. Don't retell what's in it or list more to check: its card opens it. Never give a folder path: the person can't open it."
+  "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead. When a file is done, your whole reply about it is one or two short sentences: its name, its main finding and the one thing most worth checking. Don't retell what's in it or list more to check: its card opens it. Anything that failed or waits for an answer is still said. Never give a folder path: the person can't open it."
 
 /** An HTML page the agent saves is shown in a panel that blocks every load from outside Inhouse, so it must be one self-contained file. */
 export const HTML_PAGES_LINE =
