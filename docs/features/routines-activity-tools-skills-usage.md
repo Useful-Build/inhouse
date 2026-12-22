@@ -1436,7 +1436,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
             Tools page loads, at each turn's start and every 5 minutes on BrandAgent's sweep, and for that one
             connection before route 169 (a confirm) or route 164 (trust) answers, so the next turn's prompt and tools
-            already carry the confirmed write tool or the new trust (route 171 writes its tombstone and drops the tool
+            already carry the confirmed write tool or the new trust, however many people the brand has (after a change
+            nobody's kept answer from before it stands: a person it wasn't read again for has it read by their next turn,
+            for at most 2.5 s; do/brand-agent/prompt-copy.ts) (route 171 writes its tombstone and drops the tool
             rows and the connection's own leak-check tokens in its own batch, and takes the connection out of "Members
             can use changes" with its own `setting.changed` line, so a later connection under the same name inherits
             neither; once the hub has prepared a new connection under a name, route 161 takes a leftover mark off first,
@@ -1470,7 +1472,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
             `mcp.tool.call`; no switch and no ceiling row since one-door slice 4) is an exact card any admin answers,
             its guardrail `unreviewed`, never covered by "Always allow"; its card names the tool and the connection and
-            lists every argument; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
+            lists every argument; a call reads its own connection alone, so it never waits on another one that hangs; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
             flip, a confirm, a new sign-in or key, or a pause before its claim stops it (it fails, nothing sent); a server's
             update to the tool alone doesn't. M4-K1:
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
