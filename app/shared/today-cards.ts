@@ -14,6 +14,8 @@ export const MODEL_STOP_TEXT = {
   input_too_long: 'The check read more than the model can take in one run.',
   budget_wait: 'The check waited too long for its budget.',
 } as const
+/** How a failed check's card ends, after why it stopped and when it tries again, if either is known. */
+export const NOTHING_SAVED = 'Nothing from that run was saved.'
 export type ModelStop = keyof typeof MODEL_STOP_TEXT
 export const isModelStop = (code: string | null): code is ModelStop => code !== null && Object.hasOwn(MODEL_STOP_TEXT, code)
 

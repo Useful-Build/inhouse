@@ -31,6 +31,7 @@ import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { hashId } from '../routines/keys.ts'
 import { safeError } from '../safe-error.ts'
+import { pendingRetry } from '../routines/retry.ts'
 import { CREATOR_PERSONAL, mayReadRunChat } from '../routines/run-access.ts'
 import type { RunAccess } from '../routines/run-access.ts'
 
@@ -177,7 +178,10 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const admins = viewerIsAdmin ? null : view.cards.length === 0 ? [] : adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
       "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
     )))
-    const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins)))
+    // A failed check isn't final while its automatic second try is still to come: its card says when.
+    const retry = view.cards.some(c => c.cause === 'failed') ? await pendingRetry(db, MORNING_CHECK_ROUTINE, nowMs) : null
+    const retryAt = retry === null ? null : zone(retry.at_ms).time
+    const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins, retryAt)))
     const ofKind = new Map(items.map(i => [i.item.key, i.item.id]))
     const kept = await fixItems(fixes.filter(f => !ofKind.has(f.kind)))
     const listed = new Set([...items, ...kept].map(i => i.item.id))
