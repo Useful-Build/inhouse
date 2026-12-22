@@ -3,7 +3,8 @@
 // same D1 batch as the copy's tombstone, so a card for a tool that's gone can't be approved and an approval in its hold
 // can't be claimed. The hub would refuse the send anyway (the tombstone moved its generation); this ends the card when
 // the tool goes, not when someone answers it. An approved row's use goes back. A `sending` row is already in flight and
-// keeps its course (the hub stops it at its next check); a final one is left as it is.
+// keeps its course (the hub stops it at its next check); a final one is left as it is. A whole fix with one such step goes
+// with it, the steps on other connections too: a step that can't run ends the fix, and one yes never covers part of it.
 import { writeStamp } from '../db/ids.ts'
 import { stmt } from '../db/sql.ts'
 import type { Exists } from '../permissions/grants.ts'
@@ -19,8 +20,9 @@ export function withdrawForRemovedConnection(accountId: string, at: { nowMs: num
     stmts: [
       stmt(
         `UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'account_changed', final_at_ms = ?, updated_at_ms = ?, stamp = ?
-         WHERE state IN ('waiting', 'approved') AND account_id = ?${guard}`,
-        at.nowMs, at.nowMs, stamp, accountId, ...(when?.params ?? []),
+         WHERE state IN ('waiting', 'approved') AND (account_id = ? OR group_id IN (
+           SELECT gs.group_id FROM outbox_actions gs WHERE gs.account_id = ? AND gs.group_id IS NOT NULL AND gs.state IN ('waiting', 'approved')))${guard}`,
+        at.nowMs, at.nowMs, stamp, accountId, accountId, ...(when?.params ?? []),
       ),
       // Each line says whether a use went back, read before the release below (an approved row's use, at its approved revision).
       linesForStamped('action.lapsed', `json_object('actionId', a.id, 'reason', 'account_changed', 'released', json(CASE WHEN EXISTS (

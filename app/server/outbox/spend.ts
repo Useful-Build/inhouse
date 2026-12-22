@@ -42,15 +42,24 @@ export function wordsOfParams(p: Record<string, unknown> | null, said: { model?:
 const wordsOf = (w: SpendWords): SpendWords =>
   ({ ...(w.what !== undefined ? { what: w.what } : {}), ...(w.model !== undefined ? { model: w.model } : {}), ...(w.count !== undefined ? { count: w.count } : {}) })
 
+/** A connected tool's call that spends: its tool as the hub lists it, and its arguments. */
+function spendingCall(r: Resolved, f: ResolveFacts): { tool: ConnectionWriteToolFacts; args: Record<string, unknown> } | null {
+  if (r.operation !== 'mcp.tool.call') return null
+  const { tool: name, arguments: args } = r.args as { tool: string; arguments: Record<string, unknown> }
+  const tool: ConnectionWriteToolFacts | undefined = f.connections.find(c => c.accountId === r.accountId)?.writeTools.find(t => t.name === name)
+  return tool === undefined || !callSpends(tool, args) ? null : { tool, args }
+}
+/** Whether a call spends, without taking its quote. */
+export const spendsOf = (r: Resolved, f: ResolveFacts): boolean => spendingCall(r, f) !== null
+
 /**
  * What the card of a connected tool's call says it spends; null for a call that doesn't. Takes the call's quote, so each
  * quote prices one card: called only for a new card, after a repeat of a waiting one was answered from that one.
  */
 export async function spendOfCall(r: Resolved, f: ResolveFacts, turnId: string | undefined, nowMs: number, take: TakeQuote | undefined): Promise<StoredSpend | null> {
-  if (r.operation !== 'mcp.tool.call') return null
-  const { tool: name, arguments: args } = r.args as { tool: string; arguments: Record<string, unknown> }
-  const tool: ConnectionWriteToolFacts | undefined = f.connections.find(c => c.accountId === r.accountId)?.writeTools.find(t => t.name === name)
-  if (tool === undefined || !callSpends(tool, args)) return null
+  const call = spendingCall(r, f)
+  if (call === null) return null
+  const { tool, args } = call
   // Only the call's look of a quote says a tool no review names spends: no read of ours prices it either.
   if (tool.spends === undefined) return { makes: 'other', ...wordsOfParams(callParams(args)), quote: 'lost', maybe: true }
   // Real money has no quote of ours, and a quote's words speak of credits: the call's own inputs say what it does.

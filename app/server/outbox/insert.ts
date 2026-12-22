@@ -17,7 +17,7 @@ const INSERT_COLUMNS = [
   'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
   'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
   'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp', 'approver_kind',
-  'detail_json', 'routine_id', 'instruction_sha',
+  'detail_json', 'routine_id', 'instruction_sha', 'kind', 'items_n', 'group_id', 'group_step', 'report',
 ] as const
 
 export interface NewRow {
@@ -38,6 +38,11 @@ export interface NewRow {
   approverKind: 'person' | 'admins'
   /** Stage 1 M3 (card details): the card's display-only detail rows (detail.ts), or null. */
   detail: ActionDetail | null
+  /**
+   * One step of a whole fix (group/request.ts), a batch of `itemsN` items or a single action (0). Step 1 carries the call that
+   * made them and reports for them all; the others name no call and report nothing (`none`).
+   */
+  step?: { groupId: string; n: number; itemsN: number }
 }
 
 /**
@@ -52,13 +57,15 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
   const approved = n.state === 'approved'
   if (n.approverKind === 'admins' && (approved || n.verdict !== 'exact' || n.grantId !== null)) throw new Error('outbox: an admins card is a waiting exact card, never grant-backed')
   if (approved && (n.grantId === null) !== (n.onSwitch === true)) throw new Error('outbox: an approved row is approved by a grant or by the switch, exactly one')
+  const reports = n.step === undefined || n.step.n === 1
   const values: SqlValue[] = [
     n.id, 1, n.state, n.verdict, n.guardrail, n.ctx.origin, n.via, asker.memberId, n.approverKind === 'admins' ? ADMINS_APPROVER : asker.memberId, n.ctx.chatId,
-    n.ctx.invocation?.runId ?? null, n.ctx.invocation?.turnId ?? null, n.ctx.invocation?.toolUseId ?? null, n.ctx.jobId,
+    n.ctx.invocation?.runId ?? null, n.ctx.invocation?.turnId ?? null, reports ? n.ctx.invocation?.toolUseId ?? null : null, n.ctx.jobId,
     n.r.accountId, n.r.accountGen, n.r.operation, n.r.policyRev, JSON.stringify(n.r.scope), n.r.scopeKey, JSON.stringify(n.r.args), n.r.payloadHash,
     n.r.records, n.r.units, JSON.stringify(n.card),
     n.grantId, approved ? (n.onSwitch ? SWITCH_APPROVER : `grant:${n.grantId}`) : null, approved ? 1 : null, approved ? n.nowMs : null, approved ? n.nowMs + t.holdMs : null,
     n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
+    n.step !== undefined && n.step.itemsN > 0 ? 'batch' : 'single', n.step?.itemsN ?? 0, n.step?.groupId ?? null, n.step?.n ?? null, reports ? null : 'none',
   ]
   const conds = [
     `NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)`,

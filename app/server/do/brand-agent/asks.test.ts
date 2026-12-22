@@ -33,7 +33,7 @@ import { noticeReader } from '../../notices/read.ts'
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
 const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
-const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.` }
+const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.`, steps: p => `An automatic note from Inhouse: ${p.title} ran.` }
 
 const asks = (h: Harness, deps: Partial<AsksDeps> = {}) =>
   new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...deps }, now: () => h.clock.now })
@@ -606,7 +606,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
   it('a try queued, running or ended is never submitted again (no `key_reused` that would clobber the report)', () => inAgent(async h => {
     const { chat, id } = await ended(h)
     let calls = 0
-    const a = asks(h, { texts: { result: p => `${TEXTS.result(p)} ${++calls}` } })
+    const a = asks(h, { texts: { ...TEXTS, result: p => `${TEXTS.result(p)} ${++calls}` } })
     await a.deliver(id)
     // The action moves on (its text would change); a second delivery leaves the queued try alone.
     await db.prepare("UPDATE outbox_actions SET state = 'failed' WHERE id = ?").bind(id).run()

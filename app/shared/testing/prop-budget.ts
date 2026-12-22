@@ -46,6 +46,7 @@ export const TIERS = {
   'write-safety.rare': { pr: 150, env: 'ignore', deep: 'share', where: 'server/outbox/write-safety.batch-send.property.test.ts #597 rare paths' },
   'outbox': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/outbox.property.test.ts every kind of step' },
   'outbox.send-path': { pr: 300, env: 'ignore', deep: 'share', where: 'server/outbox/outbox.property.test.ts the send path' },
+  'outbox.group': { pr: 150, env: 'ignore', deep: 'share', where: 'server/outbox/group/group.property.test.ts' },
   'jobs': { pr: 150, env: 'ignore', deep: 'share', where: 'server/do/brand-agent/jobs/jobs.property.test.ts' },
   'batch': { pr: 200, env: 'ignore', deep: 'share', where: 'server/outbox/batch/batch.property.test.ts' },
   'answer-links.render': { pr: 3000, env: 'floor', deep: 'same', where: 'src/screens/chat/answer-links.render.test.ts rounds 3 and 4' },

@@ -201,6 +201,8 @@ export const LapseReasonSchema = z.enum([
   // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
+  // A step of a whole fix on one card that never ran, because one before it didn't do what was approved.
+  'step_stopped',
 ])
 /** A failed send's code: the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])

@@ -101,9 +101,10 @@ async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Respo
 }
 
 /**
- * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, from? }`: a batch's answer carries the items it
+ * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, steps?, from? }`: a batch's answer carries the items it
  * covers and their totals as the card showed them (the outbox refuses it for a single action, and refuses a batch's
- * without them, `invalid`; totals that no longer match are 409 `totals_changed`). `from` 'chat' (the card in its chat)
+ * without them, `invalid`; totals that no longer match are 409 `totals_changed`). A whole fix's carries how many `steps` the
+ * card showed, and one answer covers them all (refused `invalid` without it, and with it for any other card). `from` 'chat' (the card in its chat)
  * holds an approval for the shorter chat hold; anything else, the full one.
  */
 export async function answerAction(c: Ctx): Promise<Response> {
@@ -133,7 +134,8 @@ export async function undoAction(c: Ctx): Promise<Response> {
 
 /**
  * Route 124, `POST /api/actions/:id/resolve` `{ outcome, ifRev, item? }`: "Needs a check", by its approver or an admin;
- * a batch's unclear items one at a time, by position (required for a batch, refused for a single action).
+ * a batch's unclear items one at a time, by position (required for a batch, refused for a single action). An unclear step of
+ * a whole fix by the step's own id and revision; the answer is its card.
  */
 export async function resolveAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)

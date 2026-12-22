@@ -29,6 +29,13 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   too_many_waiting: 'Five of these are already waiting for an answer in this task, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
   paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
+  unclear: 'It isn’t clear whether this change already went out, so it can’t be asked for again until a person says so. Nothing was asked or sent.',
+  not_a_fix: 'Steps on one card are only for a fix started from a Today card, so nothing was asked or sent. Make each change with its own tool.',
+  steps_count: 'One card holds 2 to 10 steps, so nothing was asked or sent. Make a single change with its own tool, put the same change to many records in one step and split a longer fix into two cards, one after the other.',
+  steps_alike: 'Two of these steps are the same change, so nothing was asked or sent. Leave one out.',
+  step_waiting: 'One of these changes already waits for an answer in this task, so nothing was asked or sent. Wait for that answer or take it back with approval_withdraw first.',
+  needs_earlier_step: 'It uses the result of an earlier step, which isn’t known when the person approves, so nothing was asked or sent. Ask for the earlier step first, then for the rest once you have its result.',
+  step_spends: 'It spends credits or money and its price can change while earlier steps run, so it needs a card of its own. Nothing was asked or sent: leave it out of the steps and make it with its own tool.',
 }
 
 /** Why an approval lapsed, as the card says it. */
@@ -48,6 +55,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   chat_deleted: 'The task it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
+  step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
 }
 
 /**
@@ -81,7 +89,18 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   stale_approval: 'It wasn’t sent in time, so this change didn’t run. Ask the agent to try it again.',
   chat_deleted: 'The task it was asked in was deleted, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
+  step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
 }
+
+/**
+ * Why a step of a whole fix didn't run once the fix had started: it was withdrawn, never sent back to wait on a card that
+ * would show part of the fix as if it were all of it. The agent can offer the steps left again as one new card.
+ */
+export const stepNotRunText = (reason: LapseReason): string =>
+  reason === 'approver_not_allowed' ? 'The person who approved it can no longer approve this, so it didn’t run.' : SWITCH_WITHDRAWN_TEXT[reason]
+
+/** The same, to the fix's approver, who said yes to all of it. */
+export const restNotRunText = (reason: LapseReason): string => `The rest of this fix didn’t go out. ${stepNotRunText(reason)}`
 
 /** A needs-check row's words on its card. */
 export const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
@@ -91,8 +110,10 @@ export const WAITING_FOR_ADMIN = 'an admin'
 
 
 /** Shopify's internal order number (digits) to the order's own name ("#1042"), from a card's or an item's detail rows. */
-export type OrderNames = ReadonlyMap<string, string>
+export type OrderNames = Pick<ReadonlyMap<string, string>, 'get'>
 export const NO_NAMES: OrderNames = new Map()
+/** Each order by the number the agent gave for it: the names are the store's, on the card alone. */
+export const BY_NUMBER: OrderNames = { get: n => n }
 
 export function orderNamesOf(detail: ActionDetail | null): OrderNames {
   const names = new Map<string, string>()
@@ -121,6 +142,17 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
 }
 
 /**
+ * What a call that went out in part came to once a person said whether the unclear ones did (`state`): "Order #1042 went
+ * out. Order #1044 didn’t." Null for any other row, and when none of it went out.
+ */
+export function partialSeenText(state: 'sent' | 'failed', resultJson: string | null, names: OrderNames): string | null {
+  const g = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
+  if (g === undefined) return null
+  const [went, not] = state === 'sent' ? [[...g.sent, ...g.unclear], g.refused] : [g.sent, [...g.refused, ...g.unclear]]
+  return went.length === 0 || not.length === 0 ? null : `${orderWords(went, names, false)} went out. ${orderWords(not, names, false)} didn’t.`
+}
+
+/**
  * What a hold or a release did when it did only part of its order (hub-call.ts `partialJson`), and the permission that
  * hides the rest when that's why; null for any other row. The row is `needs_check` until a person has seen it, then
  * `sent`, and says this either way: the outcome is known, so nobody is asked whether it went out. "May": what the rest is
@@ -133,11 +165,19 @@ export function partText(resultJson: string | null): string | null {
   return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
 }
 
+/** What was done of an action or an item that did only part of what was approved, once that is known: null while a person still has to say, and for any other. */
+export function partDoneText(state: string, resultJson: string | null, names: OrderNames): string | null {
+  if (state !== 'needs_check' && state !== 'sent' && state !== 'failed') return null
+  return partText(resultJson) ?? (state === 'needs_check' ? null : partialSeenText(state, resultJson, names))
+}
+
 /** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
 export function partForAgent(resultJson: string | null): string | null {
   const part = partText(resultJson)
-  return part === null ? null : `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
+  return part === null ? null : partToAgent(part)
 }
+export const partToAgent = (part: string): string =>
+  `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
 
 /**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of
@@ -225,6 +265,9 @@ export function failedText(resultJson: string | null): string {
   const because = failedBecause(resultJson)
   return because === null ? FAILED_TEXT : `${FAILED_TEXT} ${because.why}`
 }
+
+/** What a step the store needed nothing for says: "The order was already on hold in Shopify." It's done, so never that it failed to go out. */
+export const alreadyText = (resultJson: string | null): string | undefined => failedBecause(resultJson)?.why
 
 /** The same reason as the agent reads it, with its next step, or null when only the closed code is known. */
 export function failedForAgent(resultJson: string | null): string | null {

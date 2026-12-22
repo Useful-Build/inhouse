@@ -18,9 +18,10 @@ export interface Age { column: string; period: PeriodName; when?: string }
 export type RetentionRule =
   /**
    * A D1 table: a row goes when `ageColumn` (epoch ms) is strictly before the cutoff. `idColumn` is the table's whole
-   * primary key (one column): the run deletes by it in bounded rounds and logs it.
+   * primary key (one column): the run deletes by it in bounded rounds and logs it. Rows that share a value in `together`
+   * go only once every one of them is past the cutoff.
    */
-  | { kind: 'd1'; ageColumn: string; idColumn: string }
+  | { kind: 'd1'; ageColumn: string; idColumn: string; together?: string }
   /** An R2 prefix: an object goes when its `uploaded` time is strictly before the cutoff; its key is logged. */
   | { kind: 'r2' }
   /** A derived index (FTS5): no rows of its own to age. Its triggers follow its source, and a restore rebuilds it. */
@@ -108,8 +109,9 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   // An item's release counts only toward its use's day, so it ages as the uses do.
   permission_item_releases: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   // An action goes a period after it became final; `final_at_ms` is null while it's open (waiting, approved,
-  // sending or an unresolved check), so an open action never goes by age.
-  outbox_actions: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'id' },
+  // sending or an unresolved check), so an open action never goes by age. The steps of one card go together: its first
+  // step is the row the card goes by, so without it a later step's check could never be answered.
+  outbox_actions: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'id', together: 'group_id' },
   // An item takes its batch's `final_at_ms` when the batch ends (0770's trigger), so it ages with it and
   // never while the batch is open; deleting the batch deletes its items too.
   outbox_items: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'item_id' },

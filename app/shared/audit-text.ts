@@ -131,6 +131,7 @@ const LAPSED: Record<string, string> = {
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the task it was asked in was deleted',
   over_limit: 'it’s over the limit set in Settings',
+  step_stopped: 'a step before it didn’t finish',
 }
 const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',

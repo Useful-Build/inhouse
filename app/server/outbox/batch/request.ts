@@ -32,8 +32,19 @@ import type { NewItem } from './rows.ts'
 /** How many times an append reads the tip again after losing its compare. */
 export const APPEND_TRIES = 3
 
-/** A chat's waiting single cards of one operation past which a call collects (or is refused `too_many_waiting`). */
+/** A chat's waiting cards holding a single action of one operation past which a call collects (or is refused `too_many_waiting`). */
 export const WAITING_SINGLES_MAX = 5
+
+/**
+ * Room in the chat for one more waiting card that holds single actions of these operations. It bounds the cards a person has
+ * to answer, so a whole fix counts as one of each kind it holds, however many of its steps are of that kind. One condition
+ * for all of them: one each would take a card of ten operations past the 100 values D1 binds in a statement.
+ */
+export const roomForCard = (chatId: string, operations: readonly string[], nowMs: number): Exists => ({
+  sql: `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE (SELECT COUNT(DISTINCT COALESCE(group_id, id)) FROM outbox_actions
+    WHERE chat_id = ? AND operation = w.value AND kind = 'single' AND state = 'waiting' AND expires_at_ms > ?) >= ?)`,
+  params: [JSON.stringify([...new Set(operations)]), chatId, nowMs, WAITING_SINGLES_MAX],
+})
 
 export interface BatchRequestDeps {
   db: D1Database
@@ -90,7 +101,7 @@ function insertBatchRow(c: Call, b: {
 }
 
 /** The call's items, one per record (way 1), each the operation's own arguments, hashed and lined in the Worker. */
-async function splitItems(c: Call): Promise<NewItem[]> {
+export async function splitItems(c: Pick<Call, 'r' | 'entry' | 'rf' | 'detail'>): Promise<NewItem[]> {
   const split = c.entry.items
   if (!split) throw new Error(`outbox: ${c.entry.key} has no items, so a call of it can't be split`)
   const parts = split(c.r.args)
@@ -115,7 +126,7 @@ async function splitItems(c: Call): Promise<NewItem[]> {
 const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 
 /** Way 1's batch fits `batch_max`. */
-const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
+export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
 /** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
 const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({

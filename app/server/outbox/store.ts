@@ -6,7 +6,7 @@ import { BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { ActionCard, ActionDetail, ActionFilter, ActionItemsPage } from '../../shared/contract/actions.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
-import { all, first, runBatch, stmt } from '../db/sql.ts'
+import { first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
@@ -19,9 +19,15 @@ import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { spendOfCall, storedTitle } from './spend.ts'
-import { brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
-import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
-import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
+import { accountOf, brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
+import { callDetail } from './detail.ts'
+import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItem } from './batch/answer.ts'
+import { answerSteps, withdrawSteps } from './group/answer.ts'
+import { cardOfRow, cardRow, cardRows } from './group/read.ts'
+import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
+import type { StepsResult } from './group/request.ts'
+import { existsNow, refusal } from './exists.ts'
+import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
   ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
@@ -34,7 +40,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
-import { REFUSAL_TEXT, partText } from './words.ts'
+import { partText, REFUSAL_TEXT } from './words.ts'
 import { isFixTask } from '../today/fixes.ts'
 
 export interface OutboxDeps {
@@ -79,8 +85,6 @@ export function proposalKey(toolUseId: string, n: number): string {
 export interface ScriptPlan { collect: boolean[]; records: number }
 
 const refusedRequest = (reason: OutboxRefuseReason, detail?: string): OutboxRequestResult => ({ outcome: 'refused', reason, text: detail ?? REFUSAL_TEXT[reason] })
-const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
-  ({ refused: { code, ...(reason ? { reason } : {}) } })
 
 /** A row a person may see: their own (asked or to approve), or any for an admin (N15; an admins card is every admin's). */
 export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: Viewer): boolean =>
@@ -93,7 +97,6 @@ export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: 
 const WITHIN_UNITS_MAX = `NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
   AND outbox_actions.units > pc.units_max)`
 
-
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
 
@@ -102,20 +105,25 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   list(viewer: Viewer, filter: ActionFilter): Promise<OutboxActionRow[]>
   /** Stage 1 M4-K3 (N48): which of one script's proposals collect, and the records they add up to (`ScriptPlan`). */
   planScript(proposed: readonly Proposed[]): Promise<ScriptPlan>
+  /** A fix's ordered steps as one card (group/request.ts). */
+  requestSteps(ctx: OutboxRequestCtx, proposed: readonly Proposed[]): Promise<StepsResult>
 } {
   const { db } = d
   const hook = d.hook ?? (s => s)
   const row = (id: string) => first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', id))
   const byInvocation = (chatId: string, toolUseId: string) =>
     first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE chat_id = ? AND tool_use_id = ?', chatId, toolUseId))
-  const waitingDup = (chatId: string, payloadHash: string) =>
-    first<OutboxActionRow>(db, stmt(
+  /** The waiting card that holds this payload: its own, or a whole fix's with it as one step. */
+  const waitingDup = async (chatId: string, payloadHash: string) => {
+    const dup = await first<OutboxActionRow>(db, stmt(
       "SELECT * FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ? ORDER BY created_at_ms LIMIT 1",
       chatId, payloadHash, d.now(),
     ))
-  const chatDeleted = async (chatId: string) =>
-    (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', chatId))) !== null
-  const gateOpen = async () => (await first<{ one: number }>(db, stmt(`${GATE_OPEN.replace('SELECT 1', 'SELECT 1 AS one')}`))) !== null
+    return dup && cardOfRow(db, dup)
+  }
+  const holds = (e: Exists) => existsNow(db, e)
+  const chatDeleted = (chatId: string) => holds({ sql: 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', params: [chatId] })
+  const gateOpen = () => holds({ sql: GATE_OPEN, params: [] })
   const scheduleSend = async (actionId: string, atMs: number) => {
     try {
       await d.schedule(actionId, atMs)
@@ -206,22 +214,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     return refusal('forbidden')
   }
 
-  /** Stage 1 M3-B (N22): one unclear item of a batch, by its position. */
-  async function resolveBatchItem(actor: OutboxActor, before: OutboxActionRow, input: Parameters<OutboxPort['resolve']>[2], nowMs: number): Promise<OutboxChange> {
-    if (input.item === undefined) return refusal('invalid')
-    const item = await first<{ n: number; units: number; state: string; result_json: string | null }>(db, stmt('SELECT n, units, state, result_json FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
-    if (!item) return refusal('not_found')
-    if (partText(item.result_json) !== null && input.outcome === 'failed') return refusal('invalid')
-    const stamp = writeStamp(d.requestId)
-    await runBatch(db, resolveItemStmts({
-      before, item, outcome: input.outcome, ifRev: input.ifRev, actorId: actor.memberId, nowMs, stamp, requestId: d.requestId, hook,
-    }))
-    const after = await row(before.id)
-    if (after && after.stamp === stamp) return { action: after }
-    if (!after || after.rev !== input.ifRev || after.state !== 'needs_check' || item.state !== 'needs_check') return refusal('conflict')
-    return refusal('forbidden')
-  }
-
   async function answerOne(actor: OutboxActor, actionId: string, input: Parameters<OutboxPort['answer']>[2]): Promise<OutboxChange> {
     const nowMs = d.now()
     const before = await row(actionId)
@@ -231,12 +223,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
     if (await chatDeleted(before.chat_id)) return refusal('conflict')
     if (input.changeNote !== undefined && input.choice !== 'deny') return refusal('invalid')
+    if (before.group_id !== null) return answerSteps({ db, requestId: d.requestId, hook, nowMs, schedule: scheduleSend }, actor, before, input)
+    if (input.steps !== undefined) return refusal('invalid')
     const kind = kindOf(before)
     if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
     // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.
     if (input.upTo !== undefined || input.totals !== undefined) return refusal('invalid')
-    if ((input.choice === 'once' || input.choice === 'always') && kind !== 'ask') return refusal('invalid')
-    if (input.choice === 'approve' && kind !== 'exact') return refusal('invalid')
+    if (input.choice !== 'deny' && kind !== (input.choice === 'approve' ? 'exact' : 'ask')) return refusal('invalid')
+    if (input.choice === 'always' && await isFixTask(db, before.chat_id)) return refusal('invalid') // In a fix every change asks, whatever is allowed.
     const entry = operationEntry(before.operation)
     if (!entry) throw new Error(`outbox: a stored action names no operation (${actionId})`)
     const stamp = writeStamp(d.requestId)
@@ -375,7 +369,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const script = fromScript === true
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
-      const decideMode = await isFixTask(db, ctx.chatId) ? 'ask_only' : mode // In a fix a person sees every change first: no grant and no switch runs one.
+      const fix = await isFixTask(db, ctx.chatId)
+      const decideMode = fix ? 'ask_only' : mode // In a fix a person sees every change first: no grant and no switch runs one.
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
@@ -397,13 +392,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const dup = await waitingDup(ctx.chatId, r.payloadHash)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
       const entry = operationEntry(r.operation)
-      // A connection's write takes its label from `rf.connections` (its name, our words), and has no store to read facts from.
-      const account = !entry ? null : entry.connector === 'mcp'
-        ? (() => {
-          const c = rf.connections.find(x => x.accountId === r.accountId)
-          return c ? { label: c.label, shop: null } : null
-        })()
-        : rf.accounts[entry.connector]
+      // A fix's step that may have gone out is never offered again, on a card of its own either.
+      if (fix && entry && await holds(unclearIn(ctx.chatId, await payloadsOf(entry, r)))) return refusedRequest('unclear')
+      const account = entry && accountOf(entry, r, rf)
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
       const words = entry.card(r.args, rf)
       // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
@@ -426,14 +417,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // The read can take up to 5 s: every row below takes the clock after it, so an "Always allow" hold runs its full length.
       nowMs = d.now()
       let late: Promise<typeof view> | undefined
-      const detail = (a: unknown, read = unshown ? null : { view }): ActionDetail | null => {
-        if (read === null) return null
-        const rows = read.view !== null && entry.detail ? entry.detail(a, read.view) : null
-        // #575: an operation whose card names what the store holds says so when the store couldn't be read for it.
-        if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
-        const wanted = entry.facts(a)
-        return wanted.orderIds.length + wanted.variantIds.length > 0 ? { rows: [], note: entry.unreadNote } : null
-      }
+      const detail = (a: unknown, read = unshown ? null : { view }): ActionDetail | null => (read === null ? null : callDetail(entry, read.view, a))
       const asker = ctx.asker
       if (!asker) throw new Error('outbox: decide let through an action with no asker')
       const via = mode === 'ask_only' ? 'approval_request' : 'tool'
@@ -498,9 +482,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
           // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
           if (!(await gateOpen())) return refusedRequest('paused')
-          const roomNow = await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${room.sql})`, ...room.params))
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
-          v = roomNow ? await decide(facts, ctx, r, decideMode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          v = await holds(room) ? await decide(facts, ctx, r, decideMode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
           if (v.verdict === 'refuse') return refusedRequest(v.reason)
           // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
           // back): a card rather than another try, so a request never loops.
@@ -580,11 +563,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const guardrail = v.verdict === 'exact' ? v.guardrail : null
       const nudge = v.verdict === 'ask' && v.nudge
       // Stage 1 M3-B (N22): at most 5 waiting single cards of one operation in a chat, decided in the insert itself.
-      const roomForOne: Exists = {
-        sql: `SELECT 1 WHERE (SELECT COUNT(*) FROM outbox_actions WHERE chat_id = ? AND operation = ? AND kind = 'single' AND state = 'waiting'
-          AND expires_at_ms > ?) < ?`,
-        params: [ctx.chatId, r.operation, nowMs, WAITING_SINGLES_MAX],
-      }
+      const roomForOne = roomForCard(ctx.chatId, [r.operation], nowMs)
       await runBatch(db, [
         insertAction({ id, state: 'waiting', verdict, guardrail, ctx, via, r, card: card(nudge), grantId: null, nowMs, stamp, approverKind: admins ? 'admins' : 'person', detail: detail(r.args) }, [roomForOne]),
         // Stage 2 S-40 (PR #915 round 2): the mark read by `decideFacts` may be gone by this insert; a member's new card it no
@@ -603,11 +582,17 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const existing = await existingFor(ctx, r)
       if (existing) return existing
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
-      if (!(await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${roomForOne.sql})`, ...roomForOne.params)))) {
+      if (!(await holds(roomForOne))) {
         // The 6th waiting card of this kind: collected when the kind collects, refused otherwise (money, destructive).
         return entry.coalesces && !admins ? collectAs('bulk') : refusedRequest('too_many_waiting')
       }
       throw new Error('outbox: a waiting insert applied nothing and no row explains it')
+    },
+
+    async requestSteps(ctx, proposed) {
+      const { facts } = d
+      if (!facts) throw new Error('outbox: requestSteps needs the facts reader')
+      return requestSteps({ db, requestId: d.requestId, now: d.now, facts, hook }, ctx, proposed)
     },
 
     // A person's answer in a span: their role (never who), the choice, how long the card waited and the state it left.
@@ -624,6 +609,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const nowMs = d.now()
       const before = await row(actionId)
       if (!before || !mayView(before, actor)) return refusal('not_found')
+      // A whole fix's first step goes out at once and may be done already: there is no taking all of it back.
+      if (before.group_id !== null) return refusal('invalid')
       // Stage 1 M3-X (N25): an admins card's approval is undone by the admin who gave it.
       if ((before.approver_kind === 'admins' ? before.approved_by : before.approver) !== actor.memberId) return refusal('forbidden', 'not_owner')
       const stamp = writeStamp(d.requestId)
@@ -654,12 +641,13 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // Stage 1 M3-X (N25, #527): a person takes back only their own single card. A batch holds other calls' items
         // (a collecting one can grow under the same revision), so it's answered with its `upTo` and totals, never
         // withdrawn whole from here. The update's WHERE says the same.
-        if (before.kind !== 'single') return refusal('forbidden', 'not_owner')
+        if (before.kind !== 'single' && before.group_id === null) return refusal('forbidden', 'not_owner')
       } else if (before.chat_id !== by.chatId) {
         return refusal('not_found')
       }
       const stamp = writeStamp(d.requestId)
       const actorId = by.kind === 'member' ? by.actor.memberId : before.asked_by
+      if (before.group_id !== null) return withdrawSteps({ db, requestId: d.requestId, hook, nowMs }, by, before, input.ifRev)
       const who = by.kind === 'member' ? stmt("asked_by = ? AND kind = 'single'", by.actor.memberId) : stmt('chat_id = ?', by.chatId)
       // Stage 1 M2-G: the agent's own withdraw (approval_withdraw) told the agent in its answer, so nobody needs a resume
       // turn about it (`report = 'none'`). A person's withdraw leaves `report` for the asks' delivery to decide.
@@ -682,7 +670,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const before = await row(actionId)
       if (!before || !mayView(before, actor)) return refusal('not_found')
       if (before.approver !== actor.memberId && actor.role !== 'admin') return refusal('forbidden', 'not_owner')
-      if (before.kind === 'batch') return resolveBatchItem(actor, before, input, nowMs)
+      if (before.kind === 'batch') return resolveItem({ db, requestId: d.requestId, hook, nowMs }, actor, before, input)
       // Stage 1 M3 (N22): an item belongs to a batch's resolve only.
       if (input.item !== undefined) return refusal('invalid')
       // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
@@ -714,13 +702,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       }
       await runBatch(db, stmts)
       const after = await row(actionId)
-      if (after && after.stamp === stamp) return { action: after }
+      if (after && after.stamp === stamp) return { action: await cardOfRow(db, after) }
       if (!after || after.rev !== input.ifRev || after.state !== 'needs_check') return refusal('conflict')
       return refusal('forbidden')
     },
 
+    // A step's id finds its whole card.
     async get(viewer, id) {
-      const r = await row(id)
+      const r = await cardRow(db, id)
       return r && mayView(r, viewer) ? r : null
     },
 
@@ -732,7 +721,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         params.push(viewer.memberId, viewer.memberId)
       }
       if (filter.states) {
-        where.push(`state IN (${filter.states.map(() => '?').join(', ')})`)
+        where.push(`card_state IN (${filter.states.map(() => '?').join(', ')})`)
         params.push(...filter.states)
       }
       // One chat's cards are its owner's only: an admin's view of another person's card never names the chat.
@@ -740,10 +729,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         where.push('chat_id = ? AND asked_by = ?')
         params.push(filter.chatId, viewer.memberId)
       }
-      return all<OutboxActionRow>(db, stmt(
-        `SELECT * FROM outbox_actions ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at_ms DESC, id DESC LIMIT 200`,
-        ...params,
-      ))
+      return cardRows(db, where, params, 200)
     },
   }
 }
@@ -766,8 +752,8 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
     cards: (viewer: Viewer, rows: readonly OutboxActionRow[], nowMs: number): Promise<ActionCard[]> => cardsOf(db, rows, viewer, nowMs),
     /** Stage 1 M3-B (N22, N33): a batch's full list, a page after `after`, for a person who may see its card. */
     async items(viewer: Viewer, id: string, query: { after: number }): Promise<{ page: ActionItemsPage } | OutboxRefusal> {
-      const r = await reads.get(viewer, id)
-      if (!r || r.kind !== 'batch') return refusal('not_found')
+      const r = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', id))
+      if (!r || !mayView(r, viewer) || r.kind !== 'batch') return refusal('not_found')
       return { page: await itemsPage(db, r, query.after) }
     },
     answer: (actor: OutboxActor, id: string, input: Parameters<OutboxPort['answer']>[2], at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>

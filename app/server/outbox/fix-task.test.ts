@@ -3,7 +3,8 @@
 //     card: each is asserted approved in an ordinary task first, so the case would really have run;
 //  2. a fix that closed runs them again in the same task;
 //  3. Off and role rules change: a refused operation becomes a card, or a member's card stops being the admins';
-//  4. the card offers "Always allow this tool", which wouldn't stop the next card in this task;
+//  4. the card offers "Always allow this tool", or "Always allow" for a built-in change, which wouldn't stop the next card in
+//     this task; or an older client's `always` still makes a permission there;
 //  5. a change asked for on a card doesn't reach the agent, or the changed draft goes out on the grant or the switch.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -15,7 +16,7 @@ import { resumeFacts } from '../do/brand-agent/asks.ts'
 import { wordsFor } from '../egress/actions.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { outboxFacts } from './facts.ts'
-import { openOutbox } from './store.ts'
+import { openOutbox, outboxStore } from './store.ts'
 import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, tagArgs, tagKey, world } from './test-support.ts'
 
 declare global {
@@ -99,6 +100,51 @@ describe('what stays (failures 3 and 4)', () => {
       return (JSON.parse(r.action.card_json) as { askMode?: true }).askMode
     }
     expect([await offered(ORDINARY), await offered(FIX)]).toEqual([true, undefined])
+  })
+
+  it('a built-in change offers "Always allow" and takes it in an ordinary task only, its fix open or closed', async () => {
+    await db.prepare('DELETE FROM permission_grants').run()
+    const viewer = { memberId: ADMIN, role: 'admin' as const }
+    const grants = async () => (await db.prepare('SELECT COUNT(*) AS n FROM permission_grants').first<{ n: number }>())!.n
+    const card = async (chat: string, order: number) => {
+      const r = await ask(chat, { operation: 'shopify.order.tag_add', args: tagArgs(order) })
+      if (r.outcome !== 'waiting') throw new Error(r.outcome)
+      // The person has said Allow once three times, so an ordinary card leads with it.
+      await db.prepare("UPDATE outbox_actions SET card_json = json_set(card_json, '$.nudge', json('true')) WHERE id = ?").bind(r.action.id).run()
+      return r.action
+    }
+    const fixCard = await card(FIX, 1)
+    const ordinary = await card(ORDINARY, 1)
+    const store = outboxStore({ db })
+    for (const closed of [false, true]) {
+      if (closed) await closeFix()
+      const shown = new Map((await store.cards(viewer, await store.list(viewer, {}), T0)).map(c => [c.id, c]))
+      expect(shown.get(fixCard.id)).toMatchObject({ can: { allowOnce: true, alwaysAllow: false, deny: true }, nudgeAlways: false })
+      expect(shown.get(fixCard.id)).not.toHaveProperty('alwaysCovers')
+      expect(shown.get(ordinary.id)).toMatchObject({ can: { allowOnce: true, alwaysAllow: true }, nudgeAlways: true, alwaysCovers: expect.stringContaining('tagging orders') })
+      expect(await outbox(db, () => T0).answer(viewer, fixCard.id, { choice: 'always', ifRev: fixCard.rev })).toEqual({ refused: { code: 'invalid' } })
+      expect(await grants()).toBe(0)
+    }
+    expect(await outbox(db, () => T0).answer(viewer, ordinary.id, { choice: 'always', ifRev: ordinary.rev })).toMatchObject({ action: { state: 'approved' } })
+    expect(await grants()).toBe(1)
+    expect(await outbox(db, () => T0).answer(viewer, fixCard.id, { choice: 'once', ifRev: fixCard.rev })).toMatchObject({ action: { state: 'approved', grant_id: null } })
+  })
+
+  it('a list of cards reads which tasks are fixes once, not once a card', async () => {
+    await db.prepare('DELETE FROM permission_grants').run()
+    for (const [chat, order] of [[FIX, 1], [FIX, 2], [ORDINARY, 3]] as const) await ask(chat, { operation: 'shopify.order.tag_add', args: tagArgs(order) })
+    const viewer = { memberId: ADMIN, role: 'admin' as const }
+    let reads = 0
+    const counting = new Proxy(db, {
+      get(t, k) {
+        if (k === 'prepare') return (sql: string) => { if (sql.includes('today_fixes')) reads++; return t.prepare(sql) }
+        const v = Reflect.get(t, k) as unknown
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const store = outboxStore({ db: counting })
+    expect((await store.cards(viewer, await store.list(viewer, {}), T0)).map(c => c.can.alwaysAllow).sort()).toEqual([false, false, true])
+    expect(reads).toBe(1)
   })
 })
 

@@ -29,6 +29,7 @@ import { CONNECTION_ID_PATTERN as CONNECTION_ID, MEMBERS_APPROVE_SETTING, member
 import { first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
+import { HALFWAY } from '../outbox/group/sql.ts'
 
 export const MEMBERS_APPROVE_KEY = MEMBERS_APPROVE_SETTING
 /** The one operation the mark covers: a write to a tool connected by address. */
@@ -109,11 +110,17 @@ export const markCovers = (mark: MembersApproveMark | null, row: { account_id: s
  * refused, and it isn't an admins card), so it goes to the admins. Never a switch row (`verdict = 'run'`: a connected
  * tool's write has no grant, so `run` is only ever the switch's), which is withdrawn rather than handed over. Holds no
  * parameter.
+ * One card for a whole fix has one approver for all its steps, so a step takes every other step of its group with it, in
+ * whichever statement hands it over. A fix already under way is withdrawn, never handed over (outbox/group/sql.ts).
  */
-export const REROUTE_TO_ADMINS_SQL = `(outbox_actions.operation = '${MEMBERS_APPROVE_OPERATION}' AND outbox_actions.approver_kind = 'person'
-  AND outbox_actions.grant_id IS NULL AND outbox_actions.verdict <> 'run'
-  AND EXISTS (SELECT 1 FROM members rtm WHERE rtm.id = outbox_actions.asked_by AND rtm.role = 'member')
-  AND NOT ${membersApproveSql('outbox_actions')})`
+const uncovered = (a: string): string => `(${a}.operation = '${MEMBERS_APPROVE_OPERATION}'
+  AND ${a}.grant_id IS NULL AND ${a}.verdict <> 'run'
+  AND EXISTS (SELECT 1 FROM members rtm WHERE rtm.id = ${a}.asked_by AND rtm.role = 'member')
+  AND NOT ${membersApproveSql(a)})`
+export const REROUTE_TO_ADMINS_SQL = `(outbox_actions.approver_kind = 'person' AND (${uncovered('outbox_actions')}
+    OR (outbox_actions.group_id IS NOT NULL AND EXISTS (SELECT 1 FROM outbox_actions rg WHERE rg.group_id = outbox_actions.group_id
+      AND (rg.approver_kind = 'admins' OR ${uncovered('rg')}))))
+  AND NOT ${HALFWAY})`
 
 /**
  * The SET clause that hands such a row to the admins on a lapse back to waiting (claim.ts `lapseStmts`, gate.ts's pause,
