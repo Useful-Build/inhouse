@@ -120,15 +120,15 @@ describe('To do and Handled today', () => {
 describe('the money in the header', () => {
   test('sums the cards that have an amount and says how many; with none left, only the progress ring', async () => {
     await open('Busy morning')
-    expect(q('[data-today-stake]')?.textContent).toBe('$5,555.58')
-    expect(q('[data-today-side]')?.textContent).toContain('at stake in 5 of 6')
+    expect(q('[data-today-stake]')?.textContent).toBe('$2,036.94')
+    expect(q('[data-today-side]')?.textContent).toContain('at stake in 3 of 6')
     expect(q('[data-finding="negative"] [data-card-lead]')?.textContent).toBe('4 units short')
-    const priced = ['dispute', 'unshipped', 'runout', 'openreturns', 'refunds']
-    for (const id of priced) await act(async () => { await agent.setAside(id, 'done') })
+    // The low stock and open returns cards have an amount too, but lead with their count: it is never in the sum.
+    for (const id of ['dispute', 'unshipped', 'refunds']) await act(async () => { await agent.setAside(id, 'done') })
     await flush()
-    expect(all('[data-finding]').map(e => e.dataset.finding)).toEqual(['negative'])
+    expect(all('[data-finding]').map(e => e.dataset.finding)).toEqual(['negative', 'openreturns', 'runout'])
     expect(q('[data-today-stake]')).toBeNull()
-    expect(q('[data-today-side]')?.textContent).toMatch(/^5\/6/)
+    expect(q('[data-today-side]')?.textContent).toMatch(/^3\/6/)
     expect(q('[data-today-side]')?.textContent).not.toMatch(/stake|priced|amount/)
   })
 })

@@ -21,13 +21,14 @@ export function headlineNumber(key: ProblemKey, v: unknown): number | null {
 
 /**
  * What a card leads with (`ProblemSchema.headline`). `number` is the item's own: undefined on an item from before the
- * check gave one, whose money is only known to be "at stake", so it takes no kind's words.
+ * check gave one, whose money is only known to be "at stake", so it takes no kind's words. Null: the check gave a counted
+ * kind no number it can show, so the card leads with nothing.
  */
-export function headlineOf(key: ProblemKey, number: number | null | undefined): { figure?: string; words: string } | undefined {
+export function headlineOf(key: ProblemKey, number: number | null | undefined): { figure?: string; words: string } | null | undefined {
   if (number === undefined) return undefined
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money') return { words: h.words }
   const n = headlineNumber(key, number)
-  if (n === null) return undefined
+  if (n === null) return null
   return h.of === 'percent' ? { figure: `${n}%`, words: h.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
 }

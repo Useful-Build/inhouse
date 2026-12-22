@@ -122,7 +122,7 @@ export function ProgressRing({ value, tone = 'brand', label, children }: { value
 /** One band's dots: the label, then a dot per card (the front card long and dark, a handled one in brand: it opens Handled today). */
 export interface BandDotsRow { label: string; text: string; dots: { id: string; label: string; state: 'front' | 'handled' | 'live'; onPick: () => void }[] }
 
-/** With cards: the money the live cards put at stake (`stake` null: none has any, and nothing stands in for it), the day's progress, and the band dots that turn the ring. */
+/** With cards: the money the live cards put at stake (`stake` null: none leads with money, and nothing stands in for it), the day's progress, and the band dots that turn the ring. */
 export function CardsSide({ stake, done, total, bands }: { stake: { total: string; note: string } | null; done: number; total: number; bands: BandDotsRow[] }) {
   return (
     <div data-today-side className="flex flex-none flex-col items-end gap-3.5">
