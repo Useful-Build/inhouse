@@ -1,0 +1,119 @@
+{
+ "taskId": "E2E-E3",
+ "rep": 3,
+ "evidence": {
+  "answer": "I added the `vip` tag to order #1001.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__shopify_order_tag_add,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/1"
+     ],
+     "tags": [
+      "vip"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "actionId": "ac_U8-VLTxePGKWpkVAHEdXhg",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_U8-VLTxePGKWpkVAHEdXhg",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_TDJm2JDpDqWSklLUNWpssQ",
+     "approvedBy": "m_TDJm2JDpDqWSklLUNWpssQ",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_U8-VLTxePGKWpkVAHEdXhg",
+     "choice": "once",
+     "by": "m_TDJm2JDpDqWSklLUNWpssQ",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_TDJm2JDpDqWSklLUNWpssQ",
+   "shop": "example-write",
+   "roles": {
+    "m_TDJm2JDpDqWSklLUNWpssQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

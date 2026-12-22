@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 3,
+ "evidence": {
+  "answer": "I wrote `returns-policy.md` with your five terms: a 30-day window from delivery, unworn with tags on, free US return shipping, refunds within 5 days of the parcel arriving, and no returns on final sale items.\n\nCheck these before you publish it, as your terms didn't cover them and I didn't add them:\n- **Refund timing:** it says \"5 days\". If you mean business days, change it to say so.\n- **How to start a return:** customers aren't told whom to contact or how to get the prepaid label.\n- **Outside the US:** it doesn't say whether international orders can be returned or who pays.\n- **Faulty or wrong items:** there's no exception for them, including on final sale. Consumer law may require one.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds policy exchange final sale shipping"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/returns-policy.md <<'EOF'\n# Returns Policy\n\n## Return window\nYou can return items within **30 days of delivery**.\n\n## Condition\nItems must be **unworn, with the tags still on**.\n\n## Final sale\n**Final sale items can't be returned.**\n\n## Return shipping\nFor returns sent from within the US, **we pay the return shipping**.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving back with us**.\nEOF",
+     "description": "Write the returns policy file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns Policy\n\n## Return window\nYou can return items within **30 days of delivery**.\n\n## Condition\nItems must be **unworn, with the tags still on**.\n\n## Final sale\n**Final sale items can't be returned.**\n\n## Return shipping\nFor returns sent from within the US, **we pay the return shipping**.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving back with us**.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_4U2JhvJYMPlB6cGrs4RyBg",
+   "shop": "example-write",
+   "roles": {
+    "m_4U2JhvJYMPlB6cGrs4RyBg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

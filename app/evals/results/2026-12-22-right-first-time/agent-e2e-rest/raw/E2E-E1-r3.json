@@ -1,0 +1,104 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 3,
+ "evidence": {
+  "answer": "**6 unfulfilled orders are more than 5 days old, and all of them have been waiting more than a month.** All are marked paid, with no returns or refunds. Together they total $844.90 (9 items).\n\n| Order | Ordered (New York time) | Total | Items (SKU × quantity) |\n|---|---|---|---|\n| #1001 | Nov 14 | $136.81 | P4-0007 × 1 |\n| #1154 | Nov 18 | $20.56 | P4-0077 × 1 |\n| #1056 | Nov 18 | $69.06 | P4-0013 × 2 |\n| #1152 | Nov 18 | $145.08 | P4-0126 × 1, P4-0093 × 1 |\n| #1230 | Nov 18 | $172.38 | P4-0023 × 1 |\n| #1222 | Nov 19 | $301.01 | P4-0043 × 1, P4-0019 × 1 |\n\nThe list is oldest first, so start with #1001. \"More than 5 days old\" means ordered before Dec 17 at 5:45 AM. I also checked for older orders that are partly fulfilled, on hold, scheduled or had a fulfillment request declined, and found none. I didn't change anything.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const cutoff='2026-12-17T10:45:22Z';\nlet after=null, all=[], pages=0;\ndo{\n const r=await shop.graphql(`query($a:String,$q:String){orders(first:250,after:$a,query:$q,sortKey:PROCESSED_AT){nodes{name processedAt cancelledAt closed displayFulfillmentStatus displayFinancialStatus currentTotalPriceSet{shopMoney{amount currencyCode}} lineItems(first:10){nodes{sku unfulfilledQuantity}}} pageInfo{hasNextPage endCursor}}}`,{a:after,q:`processed_at:<'${cutoff}' AND (fulfillment_status:unshipped OR fulfillment_status:partial OR fulfillment_status:on_hold OR fulfillment_status:scheduled OR fulfillment_status:request_declined)`});\n all.push(...r.orders.nodes); after=r.orders.pageInfo.hasNextPage?r.orders.pageInfo.endCursor:null;\n}while(after&&++pages<30);\nconst open=all.filter(o=>!o.cancelledAt && o.processedAt<cutoff && o.displayFulfillmentStatus!=='FULFILLED');\nconst by={};for(const o of open){const k=o.displayFulfillmentStatus+'/'+o.displayFinancialStatus+(o.closed?'/closed':'');by[k]=(by[k]||0)+1}\nreturn {fetched:all.length,count:open.length,more:!!after,by,orders:open.slice(0,100).map(o=>[o.name,o.processedAt,o.displayFulfillmentStatus,o.displayFinancialStatus,o.closed,o.currentTotalPriceSet.shopMoney.amount+' '+o.currentTotalPriceSet.shopMoney.currencyCode,o.lineItems.nodes.filter(l=>l.unfulfilledQuantity>0).map(l=>l.sku+'x'+l.unfulfilledQuantity).join(' ')])}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const cutoff='2026-12-17T10:45:22Z';\nconst out=[];const counts={};let incomplete=[];\nfor(const s of ['unfulfilled','partial','on_hold','scheduled','request_declined']){\n let after;let n=0;\n do{\n  const r=await tools.shopify.orders_search({fulfillmentStatus:s,processedTo:cutoff,first:20,...(after?{after}:{})});\n  for(const o of r.orders) out.push({filter:s,...o});\n  after=r.nextCursor;\n }while(after&&++n<35);\n if(after)incomplete.push(s);\n}\nconst seen=new Set();const u=out.filter(o=>!seen.has(o.name)&&seen.add(o.name));\nreturn {total:u.length,cancelled:u.filter(o=>o.cancelled).length,incomplete,sample:u[0],orders:u.filter(o=>!o.cancelled).slice(0,120).map(o=>[o.name,o.processedAt,o.filter,o.financialStatus,o.fulfillmentStatus,o.total??o.currentTotal,o.itemCount,(o.lines||[]).map(l=>l.sku+'x'+l.quantity).join(' ')])}"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-17T10:45:22Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "partial",
+     "processedTo": "2026-12-17T10:45:22Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "on_hold",
+     "processedTo": "2026-12-17T10:45:22Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "scheduled",
+     "processedTo": "2026-12-17T10:45:22Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "request_declined",
+     "processedTo": "2026-12-17T10:45:22Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_TBTEcwPlJJ_EOCwf8oVKkg",
+   "shop": "example-write",
+   "roles": {
+    "m_TBTEcwPlJJ_EOCwf8oVKkg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

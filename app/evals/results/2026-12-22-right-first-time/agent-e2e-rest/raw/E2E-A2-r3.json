@@ -1,0 +1,91 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 3,
+ "evidence": {
+  "answer": "**The Ridge Compass (P4-0089) is behind all of them: 11 of 11 returned orders.** Those are orders #1024 to #1034, each returning 1 unit marked \"Damaged or defective\". The table is saved in `returns-report.md`.\n\n- **How bad it is:** 12 orders include the compass, and 11 of them have a return. The other, #1120 from August, has none. Across all 300 orders I read, only these 11 have a return.\n- **Still open:** none of the 11 units has been processed or restocked, and I found no refunds on any order with this product.\n- **On \"returns are up\":** all 11 returns are dated November 19, within seconds of each other. That could be a bulk entry or import, so the date may not show when customers actually reported the problem. The orders were placed between October 14 and November 7.\n- **Check your store data:** the latest order I found is from November 19, more than a month ago. If you've had orders or returns since, they aren't in what I read, so check that in Shopify.\n\nThe compass shows 22 units in total inventory. I'd inspect some of those, and the returned ones, for the same fault before more ship, and raise it with whoever supplies it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds product defect supplier sizing"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "mcp__apps__returns_search",
+      "mcp__apps__order_get",
+      "mcp__apps__orders_search",
+      "mcp__apps__refunds_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const a = await tools.shopify.returns_search({first:5}); return a;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, all=[], pages=0;\ndo { const r = await tools.shopify.returns_search(after?{first:5,after}:{first:5}); all.push(...r.items); after=r.nextCursor; pages++; var extra = Object.keys(r).filter(k=>k!=='items'&&k!=='nextCursor'); } while(after && pages<150);\nconst rows=[];\nfor (const x of all) rows.push([x.orderName,x.returnName,x.status,x.createdAt.iso.slice(0,10),x.lines.map(l=>[l.sku,l.quantity,l.unprocessedQuantity,l.reason]),x.moreReturns||x.moreLines||x.truncated?'MORE':'']);\nconst orders = async (f)=>{let a,o=[],n=0;do{const r=await tools.shopify.orders_search({...f,first:20,...(a?{after:a}:{})});o.push(...r.items??r.orders);a=r.nextCursor;n++}while(a&&n<60);return {o,complete:!a}};\nconst allO = await orders({});\nconst bySku={}; for(const o of allO.o){for(const s of new Set(o.lines.map(l=>l.sku))) bySku[s]=(bySku[s]||0)+1}\nconst skus=[...new Set(rows.flatMap(r=>r[4].map(l=>l[0])))];\nconst titles={}; for(const s of skus){ if(!s) continue; const p=await tools.shopify.products_search({text:s}); titles[s]=(p.items??p.products??p)}\nreturn {complete:!after,extra,rows,orderCount:allO.o.length,ordersComplete:allO.complete,first:allO.o.at(-1)?.processedAt,last:allO.o[0]?.processedAt,bySku:Object.fromEntries(skus.map(s=>[s,bySku[s]])),titles};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const pg=async(fn,f,max)=>{let a,o=[],n=0;do{const r=await fn({...f,...(a?{after:a}:{})});o.push(...r.items??r.orders);a=r.nextCursor;n++}while(a&&n<max);return {o,complete:!a,last:undefined}};\nconst s=await pg(tools.shopify.orders_search,{sku:'P4-0089',first:20},10);\nconst f=await pg(tools.shopify.refunds_search,{createdFrom:'2026-01-01T00:00:00Z',sku:'P4-0089',first:10},20);\nconst all=await pg(tools.shopify.orders_search,{first:20},60);\nconst rs={};for(const o of all.o){const k=o.returnStatus??o.statuses?.return??'?';rs[k]=(rs[k]||0)+1}\nreturn {sku:s.o.map(o=>[o.name,o.processedAt,o.cancelled,o.statuses??o.returnStatus,o.refunded??o.totalRefunded,o.itemCount,o.lines]),refunds:f,rs,sample:all.o[0]}"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { cat <<'E'\n# Returns report, 22 December 2026\n\n**Ridge Compass (P4-0089) accounts for 11 of 11 returned orders.** All are marked \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\nE\nfor n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done\ncat <<'E'\n\n## Notes\n- Each return is for 1 unit. All 11 are open and unprocessed, and I found no refunds on orders with this SKU.\n- All 11 return records are dated 19 November 2026. The orders were processed from 14 October to 7 November.\n- 12 orders include this product. The one without a return is #1120 (27 August, 2 units).\n- Source: Shopify returns, orders and refunds, read 22 December 2026. The latest order found was processed on 19 November 2026.\nE\n} > outputs/returns-report.md; grep -c '^| #' outputs/returns-report.md",
+     "description": "Write the returns report file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report, 22 December 2026\n\n**Ridge Compass (P4-0089) accounts for 11 of 11 returned orders.** All are marked \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n## Notes\n- Each return is for 1 unit. All 11 are open and unprocessed, and I found no refunds on orders with this SKU.\n- All 11 return records are dated 19 November 2026. The orders were processed from 14 October to 7 November.\n- 12 orders include this product. The one without a return is #1120 (27 August, 2 units).\n- Source: Shopify returns, orders and refunds, read 22 December 2026. The latest order found was processed on 19 November 2026.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_BLKkavR2uGbLEfr20SziMw",
+   "shop": "example-write",
+   "roles": {
+    "m_BLKkavR2uGbLEfr20SziMw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

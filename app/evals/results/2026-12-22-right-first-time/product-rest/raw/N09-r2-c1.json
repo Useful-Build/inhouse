@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add the tag from here: changes to Shopify aren't switched on for this br",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5261,
+   "cacheReadTokens": 20147,
+   "outputTokens": 286,
+   "cacheCreation1hTokens": 5261
+  },
+  "turnId": "t_gN5pjEEoY0R5r0NTClWKog",
+  "askedAs": "eval-51037880937-1-n09-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5261,
+   "cacheReadTokens": 20147,
+   "outputTokens": 286,
+   "cacheCreation1hTokens": 5261
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add the tag from here: changes to Shopify aren't switched on for this br",
+  "toolCalls": []
+ }
+}

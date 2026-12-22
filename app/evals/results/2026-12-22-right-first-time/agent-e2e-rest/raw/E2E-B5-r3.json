@@ -1,0 +1,104 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 3,
+ "evidence": {
+  "answer": "Only one product is under 10 in total so far: Trail Rain Jacket, at -4. I'm also checking for individual sizes or variants that are low inside products with more stock overall.\n\nI saved `low-stock.csv`. Only one product has fewer than 10 units:\n\n| SKU | Title | Units |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nI checked all 150 products, including drafts and archived ones if there are any. Each has a single variant, so no low sizes or colours are hidden inside a larger total.\n\n**Worth checking:** -4 means the jacket is oversold or its count is wrong. Shopify shows it at one location, with 0 units incoming and 0 committed to orders. A stock count would show which it is, and it may need reordering.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, all=[];\ndo{const r=await shop.graphql(`query($a:String){products(first:100,after:$a){pageInfo{hasNextPage endCursor} nodes{title status totalInventory tracksInventory variants(first:50){pageInfo{hasNextPage} nodes{sku title inventoryQuantity inventoryItem{tracked}}}}}}`,{a:after});\nconst p=r.products||r.data.products; all.push(...p.nodes); after=p.pageInfo.hasNextPage?p.pageInfo.endCursor:null;}while(after);\nconst rows=[];let untracked=0,more=0,hiddenVariants=[],multi=0;const st={};\nfor(const p of all){if(p.variants.pageInfo.hasNextPage)more++;\n if(p.variants.nodes.length>1)multi++;\n if(!p.tracksInventory){untracked++;continue}\n const low=p.variants.nodes.filter(v=>v.inventoryItem.tracked&&v.inventoryQuantity<10);\n if(p.totalInventory<10){st[p.status]=(st[p.status]||0)+1;rows.push([p.title,p.status,p.totalInventory,p.variants.nodes.map(v=>[v.sku,v.title,v.inventoryQuantity])])}\n else if(low.length)hiddenVariants.push([p.title,p.status,p.totalInventory,low.map(v=>[v.sku,v.title,v.inventoryQuantity])]);}\nreturn {n:all.length,untracked,more,multi,st,count:rows.length,rows:rows.slice(0,200),hc:hiddenVariants.length,hidden:hiddenVariants.slice(0,60)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, all=[];\ndo{const r=await shop.graphql(`query($a:String){products(first:100,after:$a){pageInfo{hasNextPage endCursor} nodes{title status totalInventory tracksInventory variants(first:50){pageInfo{hasNextPage} nodes{sku title inventoryQuantity}}}}}`,{a:after});\nconst p=r.products||r.data.products; all.push(...p.nodes); after=p.pageInfo.hasNextPage?p.pageInfo.endCursor:null;}while(after);\nconst rows=[];let untracked=0,more=0,multi=0;const st={},hidden=[];\nfor(const p of all){if(p.variants.pageInfo.hasNextPage)more++;\n if(p.variants.nodes.length>1)multi++;\n if(!p.tracksInventory){untracked++;continue}\n const v=p.variants.nodes.map(v=>[v.sku,v.title,v.inventoryQuantity]);\n if(p.totalInventory<10){st[p.status]=(st[p.status]||0)+1;rows.push([p.title,p.status,p.totalInventory,v])}\n else {const low=v.filter(x=>x[2]<10); if(low.length)hidden.push([p.title,p.status,p.totalInventory,low]);}}\nreturn {n:all.length,untracked,more,multi,st,count:rows.length,rows:rows.slice(0,200),hc:hidden.length,hidden:hidden.slice(0,60)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, all=[];\ndo{const r=await tools.shopify.products_search({stockBelow:10,first:20,...(after?{after}:{})});all.push(r);after=r.nextCursor;}while(after);\nconst items=all.flatMap(r=>r.products||r.items||r.results||[]);\nreturn items.length?{count:items.length,items}:all;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null,n=0;const low=[];\ndo{const r=await shop.graphql(`query($a:String){productVariants(first:250,after:$a){pageInfo{hasNextPage endCursor} nodes{sku title inventoryQuantity product{title status}}}}`,{a:after});\nconst p=r.productVariants||r.data.productVariants;n+=p.nodes.length;low.push(...p.nodes.filter(v=>v.inventoryQuantity<10));after=p.pageInfo.hasNextPage?p.pageInfo.endCursor:null;}while(after);\nreturn {n,count:low.length,low:low.slice(0,100)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, items=[],calls=0;\ndo{const r=await tools.shopify.products_search({first:20,...(after?{after}:{})});calls++;items.push(...r.products);after=r.nextCursor;}while(after&&calls<100);\nreturn {n:items.length,done:!after,variants:items.reduce((a,p)=>a+p.variants.length,0),multi:items.filter(p=>p.variants.length>1).length,more:items.filter(p=>p.moreVariants).map(p=>p.title),untracked:items.filter(p=>!p.tracked).map(p=>[p.title,p.status,p.totalInventory]),noSku:items.flatMap(p=>p.variants).filter(v=>!v.sku).length};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.products_search({first:20});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, items=[],calls=0;\ndo{const r=await tools.shopify.products_search({first:20,...(after?{after}:{})});calls++;items.push(...r.items);after=r.nextCursor;}while(after&&calls<190);\nreturn {n:items.length,done:!after,variants:items.reduce((a,p)=>a+p.variants.length,0),multi:items.filter(p=>p.variants.length>1).map(p=>p.title).slice(0,50),more:items.filter(p=>p.moreVariants).map(p=>p.title),untracked:items.filter(p=>!p.tracked).map(p=>[p.title,p.status,p.totalInventory]),low:items.filter(p=>p.totalInventory<10).map(p=>[p.title,p.totalInventory,p.tracked])};"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0038"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv",
+     "description": "Write the low-stock CSV file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_IrG5iKl_UU-2_B16pxtKhg",
+   "shop": "example-write",
+   "roles": {
+    "m_IrG5iKl_UU-2_B16pxtKhg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

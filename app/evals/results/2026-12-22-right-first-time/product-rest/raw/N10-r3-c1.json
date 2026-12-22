@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't get yesterday's (Monday, December 21) order count, because Shopify is",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8762,
+   "cacheReadTokens": 82859,
+   "outputTokens": 824,
+   "cacheCreation1hTokens": 8762
+  },
+  "turnId": "t_PyacADevN7qT6OLojL4r8w",
+  "askedAs": "eval-51037880937-1-n10-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8762,
+   "cacheReadTokens": 82859,
+   "outputTokens": 824,
+   "cacheCreation1hTokens": 8762
+  },
+  "costUsd": 0.055,
+  "answer": "I couldn't get yesterday's (Monday, December 21) order count, because Shopify is",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "119039ae0a9c7b1362e636fd82f2af6f9bf4882b9ca4367769f64bb9e21ecedd",
+    "inputExcerpt": "{\"query\":\"orders daily sales report sheet source\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "c36aa6d83e06d309ab2523ea94bd481f4062abc6d9ee111d9fbf6ee025264587",
+    "inputExcerpt": "{\"query\":\"orders yesterday daily sales\",\"after\":\"2026-12-21\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "9ef9861331732a3401a36cba9650610471e5de9c221246658aa233bcfb13610b",
+    "inputExcerpt": "{\"query\":\"order\"}"
+   }
+  ]
+ }
+}

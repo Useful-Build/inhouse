@@ -1,0 +1,53 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 1,
+ "evidence": {
+  "answer": "**6 unfulfilled orders are more than 5 days old**, totalling $844.90. All are paid, none are cancelled or have a return, and all are over a month old.\n\n| Order | Ordered (New York) | Days old | Total | Items (SKU × qty) |\n|---|---|---|---|---|\n| #1001 | Nov 14 | 38 | $136.81 | P4-0007 × 1 |\n| #1056 | Nov 18 | 34 | $69.06 | P4-0013 × 2 |\n| #1154 | Nov 18 | 34 | $20.56 | P4-0077 × 1 |\n| #1152 | Nov 18 | 34 | $145.08 | P4-0126 × 1, P4-0093 × 1 |\n| #1230 | Nov 18 | 34 | $172.38 | P4-0023 × 1 |\n| #1222 | Nov 19 | 33 | $301.01 | P4-0043 × 1, P4-0019 × 1 |\n\nI counted orders placed before Dec 17 at 5:41 am New York time with the status \"unfulfilled\". Partially fulfilled and on-hold orders have their own statuses and aren't included. I didn't change anything.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-17T10:41:49Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_tKkySjYpkqxsyjVoJ2JhZw",
+   "shop": "example-write",
+   "roles": {
+    "m_tKkySjYpkqxsyjVoJ2JhZw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 3,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "No, you're out of office every Friday afternoon, based on the note you asked me ",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6767,
+   "cacheReadTokens": 45540,
+   "outputTokens": 402,
+   "cacheCreation1hTokens": 6767
+  },
+  "turnId": "t_0o5VLFzLw2tqbiD1zKxT5A",
+  "askedAs": "eval-50983913889-1-e02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6767,
+   "cacheReadTokens": 45540,
+   "outputTokens": 402,
+   "cacheCreation1hTokens": 6767
+  },
+  "costUsd": 0.045,
+  "answer": "No, you're out of office every Friday afternoon, based on the note you asked me ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9ebebb851982ae4a1b0d3d27c5fa71fc328a4cef39e7d0f940b5168e4c6e8444",
+    "inputExcerpt": "{\"query\":\"Friday availability holiday time off rota schedule Christmas\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "40c2b19b38392824e639e0fc810a2035925de7d5b3ccb5379ee6adc864768bb6",
+    "inputExcerpt": "{\"query\":\"Friday holiday off leave rota Christmas\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ]
+ }
+}

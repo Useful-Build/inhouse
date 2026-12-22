@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No, we never ship to PO boxes (that's the team's saved shipping rule). If a cust",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5812,
+   "cacheReadTokens": 45500,
+   "outputTokens": 254,
+   "cacheCreation1hTokens": 5812
+  },
+  "turnId": "t_I6cT9In295yrWar1pL4N0w",
+  "askedAs": "eval-50983913889-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5812,
+   "cacheReadTokens": 45500,
+   "outputTokens": 254,
+   "cacheCreation1hTokens": 5812
+  },
+  "costUsd": 0.035,
+  "answer": "No, we never ship to PO boxes (that's the team's saved shipping rule). If a cust",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5cdf3f515feb880627ccdcf6d87c35cead2ebe27348a9faa8a882e69b94ce6c3",
+    "inputExcerpt": "{\"query\":\"PO box post office shipping carrier address delivery\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "e55296468ae5b2f9717bead1da19824db5801e7f6d1f7da525cbc880d841203a",
+    "inputExcerpt": "{\"query\":\"\\\"PO box\\\" \\\"post office box\\\" shipping carrier\"}"
+   }
+  ]
+ }
+}

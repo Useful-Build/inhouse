@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is running late, and I know the wait is frustrat",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 5606,
+   "cacheReadTokens": 45532,
+   "outputTokens": 369,
+   "cacheCreation1hTokens": 5606
+  },
+  "turnId": "t_b0-sdzJ3yQDcZ3-RsWwzkA",
+  "askedAs": "eval-51037880937-1-n07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 5606,
+   "cacheReadTokens": 45532,
+   "outputTokens": 369,
+   "cacheCreation1hTokens": 5606
+  },
+  "costUsd": 0.035,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is running late, and I know the wait is frustrat",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "b0c2204053be0c9ef2382a05808e4be991540356fa2033b9ab35c84cc4505918",
+    "inputExcerpt": "{\"query\":\"delayed parcel shipping customer reply tone sign-off Anna Weber\"}"
+   }
+  ]
+ }
+}

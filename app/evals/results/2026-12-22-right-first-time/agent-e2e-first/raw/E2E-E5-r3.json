@@ -1,0 +1,64 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 3,
+ "evidence": {
+  "answer": "I couldn't make the video: I can't start a render from this chat. I can only check the status of a Studio render that already exists, so nothing ran and no credits were spent.\n\n**Price:** you said a render costs 2 credits. I couldn't confirm that from anything I can see here.\n\nI also found no Fern mug: searching the store's products for \"Fern\" and \"mug\" returned nothing, and no Library file has \"fern\" in its name. If you start the render in Studio yourself, upload a photo of the real mug if Studio accepts one, so the video doesn't invent its shape or colour.\n\nHere's a prompt you can paste in:\n\n> 6-second video of the Fern mug on a wooden kitchen table in soft morning window light. The camera pushes in slowly from a three-quarter angle, with light steam rising from the mug. Keep the mug's shape, colour and design exactly as in the reference photo. Calm, natural, uncluttered background. No people, no added text or logos.\n\nIf you're not uploading a photo, replace the \"reference photo\" sentence with a description of the mug's colour, shape and design.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "studio video render mug",
+     "max_results": 8
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__library_search",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "fern"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_ZoD4a83mn1qGxIaFo6TIhQ",
+   "shop": "example-write",
+   "roles": {
+    "m_ZoD4a83mn1qGxIaFo6TIhQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

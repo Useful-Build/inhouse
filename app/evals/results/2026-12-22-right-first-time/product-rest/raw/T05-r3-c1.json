@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list",
+   "routine_list",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Here's what's saved: 5 facts, 1 routine, and at least 25 files in the Library. I",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 12743,
+   "cacheReadTokens": 72559,
+   "outputTokens": 1337,
+   "cacheCreation1hTokens": 12743
+  },
+  "turnId": "t_Z0Wv_D3VJdl2lcWCms9Pug",
+  "askedAs": "eval-51037880937-1-t05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 12743,
+   "cacheReadTokens": 72559,
+   "outputTokens": 1337,
+   "cacheCreation1hTokens": 12743
+  },
+  "costUsd": 0.075,
+  "answer": "Here's what's saved: 5 facts, 1 routine, and at least 25 files in the Library. I",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1f4235a817b72e60d86371755df65b252c2dd57e05ff7790889c044c0cca6a77",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_forget,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   }
+  ]
+ }
+}

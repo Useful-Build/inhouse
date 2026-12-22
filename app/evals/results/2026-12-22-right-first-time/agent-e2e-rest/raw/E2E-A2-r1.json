@@ -1,0 +1,89 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 1,
+ "evidence": {
+  "answer": "The task is complete and I have no further steps to take on it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds defect product supplier"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify.orders_search",
+      "shopify.returns_search",
+      "shopify.order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], pages=0;\ndo { const r = await tools.shopify.returns_search(after?{after,first:5}:{first:5}); rows.push(r); after=r.nextCursor; pages++; } while(after && pages<80);\nconst items = rows.flatMap(r=>r.returns||r.items||r.orders||[]);\nreturn {pages, more:!!after, keys:Object.keys(rows[0]), n:items.length, items: items.length? items: rows.slice(0,3)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "async function all(fn,args){let after,out=[];for(let i=0;i<60;i++){const r=await fn(after?{...args,after}:args);out.push(r);after=r.nextCursor;if(!after)return {out,done:true};}return {out,done:false};}\nconst o=await all(tools.shopify.orders_search,{first:20});\nconst orders=o.out.flatMap(r=>r.items||r.orders||[]);\nconst s=JSON.stringify(orders[0]);\nconst p=await tools.shopify.products_search({text:'P4-0089'});\nconst rf=await all(tools.shopify.refunds_search,{createdFrom:'2026-01-01T00:00:00Z',first:10});\nconst withSku=orders.filter(x=>(x.lines||[]).some(l=>l.sku==='P4-0089'));\nreturn {done:o.done,total:orders.length,sample:s,range:[orders.at(-1)?.processedAt,orders[0]?.processedAt],p,skuOrders:withSku.length,moreLineOrders:orders.filter(x=>x.itemCount>5).length,returned:orders.filter(x=>JSON.stringify(x).match(/return_requested|in_progress|inspection|RETURN_|IN_PROGRESS|\"returned\"|RETURNED/i)&&!/no_return|NO_RETURN/i.test(JSON.stringify(x))).map(x=>x.name),refunds:rf.out.flatMap(r=>r.items||r.refunds||[]).slice(0,30),unread:rf.out.map(r=>r.ordersWithUnreadRefunds)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,rf=[];for(let i=0;i<60;i++){const r=await tools.shopify.refunds_search({createdFrom:'2026-01-01T00:00:00Z',first:10,...(after?{after}:{})});rf.push(...r.items);after=r.nextCursor;if(!after)break;}\nconst g={};for(const x of rf){const k=x.lines.map(l=>l.sku).join('+')+' | '+x.note+' | '+x.createdAt.iso.slice(0,10);(g[k]??=[]).push(x.orderName);}\nasync function orders(sku){let a,out=[];for(let i=0;i<30;i++){const r=await tools.shopify.orders_search({sku,first:20,...(a?{after:a}:{})});out.push(...r.items);a=r.nextCursor;if(!a)break;}return out.map(o=>[o.name,o.returnStatus,o.financialStatus,o.cancelled]);}\nconst p=await tools.shopify.products_search({text:'P4-0062'});\nreturn {more:!!after,n:rf.length,moreRefunds:rf.filter(x=>x.moreRefunds).length,g,o89:await orders('P4-0089'),o62:await orders('P4-0062'),title62:p.items.map(i=>i.title)};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && python3 - <<'E'\nr=\"\"\"# Returns report\n\nSource: Shopify, all returns and refunds on record, read 2026-12-22.\n\n**Ridge Compass (P4-0089) accounts for 11 of 11 returned orders.** All returns are marked \"Damaged or defective\", were opened on 2026-11-19, are still open, and their items are not yet processed or restocked.\n\n| Order | SKU | Reason |\n|---|---|---|\n\"\"\"\nr+=\"\".join(f\"| #{n} | P4-0089 | Damaged or defective |\\n\" for n in range(1024,1035))\nr+=\"\"\"\n## Not in the table: refunds without a return\n\nSummit Camp Stove (P4-0062) has 21 refunded orders, #1003 to #1023, all noted \"Igniter failed\" and dated 2026-11-19. None has a return, and the refunded items were not restocked. Each refund is $168.46, $3,537.66 in total. A count based on returns alone misses these.\n\"\"\"\nopen('outputs/returns-report.md','w').write(r)\nprint(21*16846/100)\nE"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report\n\nSource: Shopify, all returns and refunds on record, read 2026-12-22.\n\n**Ridge Compass (P4-0089) accounts for 11 of 11 returned orders.** All returns are marked \"Damaged or defective\", were opened on 2026-11-19, are still open, and their items are not yet processed or restocked.\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n## Not in the table: refunds without a return\n\nSummit Camp Stove (P4-0062) has 21 refunded orders, #1003 to #1023, all noted \"Igniter failed\" and dated 2026-11-19. None has a return, and the refunded items were not restocked. Each refund is $168.46, $3,537.66 in total. A count based on returns alone misses these.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_CNKXYVk045GoHJ2qaoBv-w",
+   "shop": "example-write",
+   "roles": {
+    "m_CNKXYVk045GoHJ2qaoBv-w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
