@@ -494,7 +494,12 @@ export class MockAgentRecords extends MockAgentCore {
     // The routine that posts to a channel asks its write as a card with "Always allow for this routine".
     const known = DATA.routines.find(r => r.id === id)
     if (!known) return done
-    return done.then(r => this.demoActions().then(a => { a.routineAsk({ id, name: known.name }); this.persistActions(); return r }))
+    return done.then(r => this.demoActions().then(a => {
+      if (id === MORNING_CHECK) this.fixesInstance?.checked()
+      a.routineAsk({ id, name: known.name })
+      this.persistActions()
+      return r
+    }))
   }
   /**
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the

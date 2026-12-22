@@ -1,5 +1,6 @@
 // 0920_today_fixes on top of every earlier migration, on a database of its own. Ways it can fail:
-//  1. it does more than create the one table and its index: another table, index or trigger changes;
+//  1. it does more than create the one table and its index and add the one column: another table, index or trigger
+//     changes, or an old item reads as found again;
 //  2. a kind takes two open fixes, or a closed one stops the next;
 //  3. a fix closes with no outcome or has one while open, names nobody on the team, or shares its task with another.
 import { applyD1Migrations } from 'cloudflare:test'
@@ -27,16 +28,21 @@ const fix = (over: Record<string, unknown> = {}) => {
 beforeAll(async () => {
   await applyD1Migrations(db, e.TEST_MIGRATIONS.filter(m => m.name < '0920_'))
   await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_0920', 'person', 'member', 'active', 'Invented Person', 0)").run()
+  await db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+    VALUES ('s_0920', 'routine-morning-check', 'manual', '2026-06-01', 'UTC', 1, 1, 'ended', 'rc_0920', 'k_0920', 'p', '{}', 1, 'm_0920', 1)`).run()
+  await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES ('p_0920', 'late-orders', '2026-06-01', 's_0920', 1, 'r', '{}', 1)").run()
   before = await schema()
   await applyD1Migrations(db, mine)
   after = await schema()
 })
 
 describe('0920_today_fixes', () => {
-  it('creates the one table and its index and nothing else (failure 1)', () => {
+  it('creates the one table and its index, adds the one column and changes nothing else (failure 1)', async () => {
     expect(mine.map(m => m.name)).toEqual(['0920_today_fixes.sql'])
     expect(after.filter(a => !before.some(b => b.name === a.name)).map(a => [a.type, a.name])).toEqual([['index', 'today_fixes_open'], ['table', 'today_fixes']])
-    expect(after.filter(a => before.some(b => b.name === a.name))).toEqual(before)
+    const old = after.filter(a => before.some(b => b.name === a.name))
+    expect(old.map(a => (a.name === 'today_items' ? { ...a, sql: a.sql.replace(', found_claimed_at_ms INTEGER', '') } : a))).toEqual(before)
+    expect(await db.prepare("SELECT found_claimed_at_ms FROM today_items WHERE id = 'p_0920'").first()).toEqual({ found_claimed_at_ms: null })
   })
 
   it('holds one open fix a kind, and any number of closed ones (failure 2)', async () => {

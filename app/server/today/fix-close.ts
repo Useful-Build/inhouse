@@ -28,15 +28,23 @@ export function fixTurnFinal(sql: SqlStorage, scheduler: TaskContext['scheduler'
 interface TaskFix { id: string; started_at_ms: number; closed_at_ms: number | null; line: string | null }
 
 /**
- * A fix whose task's agent just finished: it closes once nothing is left to change. One that did only part, or proposed
- * nothing, stays open and stopped, its line worked out at each read. One that closed by its result and then changed more
- * in the same task has its line moved on, so it never keeps saying done. Returns whether anything changed.
+ * A fix whose task's agent just finished: it closes once nothing is left to change. One that did only part stays open and
+ * stopped, its line worked out at each read. One that has proposed nothing stays open too, so a change its task proposes
+ * later is still the fix's: `answered_at_ms` says its last turn ended well, and goes when a later one doesn't. One that
+ * closed by its result and then changed more in the same task has its line moved on, so it never keeps saying done.
+ * Returns whether anything changed.
  */
 export async function settleFix(db: D1Database, chatId: string, finished: boolean, tasks: FixTasks, nowMs: number): Promise<boolean> {
   const f = await first<TaskFix>(db, stmt('SELECT id, started_at_ms, closed_at_ms, line FROM today_fixes WHERE chat_id = ? AND (closed_at_ms IS NULL OR line IS NOT NULL)', chatId))
   if (f === null) return false
   const result = fixResult((await fixSteps(db, [chatId], nowMs)).get(chatId) ?? [])
-  if (result === null) return false
+  const stopped = stillStopped(f, nowMs)
+  if (result === null) {
+    if (f.closed_at_ms !== null || (await tasks.busyChats([chatId])).length > 0) return false
+    const answered = finished ? nowMs : null
+    const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET answered_at_ms = ? WHERE f.answered_at_ms IS NOT ? AND ${stopped.sql}`, answered, answered, ...stopped.params)])
+    return r!.meta.changes > 0
+  }
   if (f.closed_at_ms !== null) {
     // What a check added after the counts stays while the counts do.
     if (f.line!.startsWith(result.line)) return false
@@ -44,7 +52,6 @@ export async function settleFix(db: D1Database, chatId: string, finished: boolea
     return r!.meta.changes > 0
   }
   if (!finished || (result.verdict !== 'done' && result.verdict !== 'cleared') || (await tasks.busyChats([chatId])).length > 0) return false
-  const stopped = stillStopped(f, nowMs)
   const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ? WHERE ${stopped.sql}`, nowMs, result.verdict, result.line, ...stopped.params)])
   return r!.meta.changes > 0
 }
@@ -97,6 +104,6 @@ export async function checkedFixes(db: D1Database, p: { clear: readonly ProblemK
     `UPDATE today_fixes AS f SET line = f.line || ? WHERE f.kind IN (SELECT value FROM json_each(?)) AND f.outcome IN ('done', 'cleared')
        AND f.closed_at_ms < ? AND f.closed_at_ms > ? AND f.line NOT LIKE '% check%' AND f.line NOT LIKE '%on hold, not shipped.%'
        AND NOT EXISTS (SELECT 1 FROM today_fixes o WHERE o.kind = f.kind AND (o.closed_at_ms IS NULL OR o.closed_at_ms > f.closed_at_ms))
-       AND NOT EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND json_extract(i.item_json, '$.foundAt.ms') > f.closed_at_ms)`,
+       AND NOT EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND i.found_claimed_at_ms > f.closed_at_ms)`,
     confirmed, JSON.stringify(confirms), p.claimedAtMs, p.nowMs - FIXED_SHOWN_MS), ...closes]
 }

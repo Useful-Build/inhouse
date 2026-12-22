@@ -5,18 +5,24 @@
 //  3. someone else sees the task's id;
 //  4. a fix at work or waiting for a person is taken over, or a stopped one can't be;
 //  5. setting the card aside leaves its fix open;
-//  6. a kind shows twice: a card its fix's set-aside left behind beside the one a check found, or beside the next fix's.
-// The model here is the test's own: who holds each kind and whether their agent is at work, from the steps alone.
+//  6. a kind shows twice: a card its fix's set-aside left behind beside the one a check found, or beside the next fix's;
+//  7. a problem found again after its fix closed stays out of To do; or one a check read before the close, or couldn't
+//     read since, comes back; whichever day's card the fix was started from;
+//  8. an answered fix reads as stopped, holds its kind past the next check that finds it, or is lost once its agent goes on.
+// The model here is the test's own: who holds each kind, whether their agent is at work, what closed and what each check
+// saw and when it began, from the steps alone.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect } from 'vitest'
 import { PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
+import { settleFix } from './fix-close.ts'
 import { STARTING_MS } from './fixes.ts'
 import { itemId } from './ids.ts'
+import { carryForward, itemUpsert } from './result.ts'
 import { todayStore } from './store.ts'
-import { addSlot } from './test-kit.ts'
+import { ROUTINE, addSlot } from './test-kit.ts'
 
 const db = env.DB
 const PEOPLE = ['m_fix_ana', 'm_fix_bo'] as const
@@ -29,37 +35,44 @@ const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** The tasks whose agent is at work, as the BrandAgent would say. */
 const busy = new Set<string>()
-const today = todayStore({ db, tasks: { busyChats: async ids => ids.filter(id => busy.has(id)) } })
+const agent = { busyChats: async (ids: string[]) => ids.filter(id => busy.has(id)) }
+const today = todayStore({ db, tasks: agent })
 
-async function check(nowMs: number, kinds: readonly Kind[], failure: string | null): Promise<void> {
-  const date = dateOf(nowMs)
-  const slot = await addSlot({ claimed: nowMs, kind: 'manual', localDate: date, state: 'ended', failure, ended: nowMs, text: 'found' })
+/** A gap in the reads of one kind and not the other's. */
+const GAP: Record<Kind, string> = { 'late-orders': 'orders', oversold: 'products' }
+/** What a check said of a kind: found it, found it past the cap, couldn't read it, or read it and didn't find it. */
+type Saw = 'found' | 'more' | 'unread' | 'clear'
+
+/** A check that began at `claimed` and is saved now, as the check's end stores one. */
+async function check(claimed: number, nowMs: number, saw: Record<Kind, Saw>, failure: string | null): Promise<void> {
+  const date = dateOf(claimed)
+  const slot = await addSlot({ claimed, kind: 'manual', localDate: date, state: 'ended', failure, ended: nowMs, text: 'found' })
   if (failure !== null) return
-  for (const key of kinds) {
-    const id = await itemId(key, date)
+  const end = { slot_key: slot.key, routine_id: ROUTINE, local_date: date, claimed_at_ms: claimed }
+  const of = (what: Saw) => KINDS.filter(k => saw[k] === what)
+  for (const key of of('found')) {
     const item = {
-      id, key, sev: PROBLEM_KINDS[key].sevs[0], area: PROBLEM_KINDS[key].area, title: key, sub: '', cost: null, costNote: '', next: 'Next', found: [], sources: [],
+      id: await itemId(key, date), key, sev: PROBLEM_KINDS[key].sevs[0], area: PROBLEM_KINDS[key].area, title: key, sub: '', cost: null, costNote: '', next: 'Next', found: [], sources: [],
       since: null, foundAt: { iso: new Date(nowMs).toISOString(), ms: nowMs }, routineRun: slot.runId,
     }
-    await db.prepare(
-      `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms`,
-    ).bind(id, key, date, slot.key, nowMs, slot.runId, JSON.stringify(item), nowMs).run()
+    await itemUpsert(db, end, slot.runId, item, nowMs).run()
   }
+  await carryForward(db, end, of('unread').map(k => GAP[k]), of('more'))?.run()
 }
 
 type Step =
   | { do: 'start'; who: Who; kind: Kind; old: boolean }
   | { do: 'both'; kind: Kind }
-  | { do: 'stop' | 'ask' | 'answer' | 'delete' | 'aside'; kind: Kind }
-  | { do: 'check'; kinds: Kind[]; failed: boolean }
+  | { do: 'stop' | 'finish' | 'sent' | 'write' | 'ask' | 'answer' | 'delete' | 'aside'; kind: Kind }
+  | { do: 'check'; saw: Record<Kind, Saw>; early: boolean; failed: boolean }
   | { do: 'midnight' }
 const kind = fc.constantFrom(...KINDS)
+const saw = fc.constantFrom<Saw>('found', 'found', 'more', 'unread', 'clear')
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: fc.constant('start' as const), who: fc.constantFrom(...PEOPLE), kind, old: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('both' as const), kind }) },
-  { weight: 5, arbitrary: fc.record({ do: fc.constantFrom('stop' as const, 'ask' as const, 'answer' as const, 'delete' as const, 'aside' as const), kind }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant('check' as const), kinds: fc.uniqueArray(kind), failed: fc.boolean() }) },
+  { weight: 8, arbitrary: fc.record({ do: fc.constantFrom('stop' as const, 'finish' as const, 'finish' as const, 'sent' as const, 'sent' as const, 'write' as const, 'ask' as const, 'answer' as const, 'delete' as const, 'aside' as const), kind }) },
+  { weight: 5, arbitrary: fc.record({ do: fc.constant('check' as const), saw: fc.record({ 'late-orders': saw, oversold: saw }), early: fc.boolean(), failed: fc.integer({ min: 0, max: 3 }).map(x => x === 0) }) },
   { weight: 1, arbitrary: fc.constant({ do: 'midnight' as const }) },
 )
 
@@ -68,28 +81,33 @@ beforeEach(async () => {
 })
 async function clean(): Promise<void> {
   busy.clear()
-  await db.batch(['today_fixes', 'today_aside', 'today_items', 'tool_calls', 'routine_slots', 'activity_lines', 'questions'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['today_fixes', 'today_aside', 'today_items', 'tool_calls', 'routine_slots', 'activity_lines', 'questions', 'outbox_actions'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.prepare('DELETE FROM chats WHERE owner_id IN (?, ?)').bind(...PEOPLE).run()
 }
 
-/** Who holds a kind in the model, their task and what it's doing. */
-interface Held { by: Who; chat: string; doing: 'working' | 'waiting' | 'stopped'; gone: boolean }
+/** Who holds a kind in the model, their task, what it's doing and when its last turn answered with nothing proposed. */
+interface Held { by: Who; chat: string; doing: 'working' | 'waiting' | 'answered' | 'stopped'; answeredAt: number | null; gone: boolean }
+/** The newest check with a result: when it began, and each kind on Today from it with when a check that found it began. */
+interface Shown { date: string; claimed: number; kinds: Map<Kind, number> }
 
 describe('a problem and its one fix', () => {
   test.prop([fc.array(step, { minLength: 4, maxLength: 14 })], { numRuns: runs('default') })('any order of starts, stops, days and checks', async steps => {
     await clean()
     let now = START
     let q = 0
-    await check(now, KINDS, null)
+    await check(now, now, { 'late-orders': 'found', oversold: 'found' }, null)
+    let shown: Shown = { date: dateOf(now), claimed: now, kinds: new Map(KINDS.map(k => [k, now])) }
+    let lastClaim = now
+    const closed: { kind: Kind; chat: string; atMs: number }[] = []
+    const asides = new Set<string>()
     const first = Object.fromEntries(await Promise.all(KINDS.map(async k => [k, await itemId(k, dateOf(START))] as const))) as Record<Kind, string>
     const held = new Map<Kind, Held>()
 
     const start = (who: Who, item: string) => today.startFix(item, { actorId: who, requestId: `req_${++q}`, nowMs: now })
-    const took = (k: Kind, by: Who, chat: string) => { held.set(k, { by, chat, doing: 'working', gone: false }); busy.add(chat) }
+    const took = (k: Kind, by: Who, chat: string) => { held.set(k, { by, chat, doing: 'working', answeredAt: null, gone: false }); busy.add(chat) }
     /** The id of the card Today has for the kind now, or the first day's (a stale tab). */
     const cardOf = async (k: Kind, old: boolean) => {
-      const answer = await today.read(now)
-      return old ? first[k] : answer.items.find(i => i.title === k)?.id ?? first[k]
+      return old ? first[k] : (await today.read(now)).items.find(i => i.title === k)?.id ?? first[k]
     }
 
     for (const s of steps) {
@@ -100,7 +118,11 @@ describe('a problem and its one fix', () => {
           const r = await start(s.who, await cardOf(s.kind, s.old))
           if ('refused' in r) throw new Error('refused')
           if (h === undefined) took(s.kind, s.who, 'fix' in r ? r.fix.chatId : '')
-          else if (h.by === s.who && !h.gone) {
+          else if (h.doing === 'answered') {
+            // Over, whoever started it: the next press is a new fix, in a new task.
+            expect(r).toMatchObject({ fix: { startedBy: s.who, send: true } })
+            if ('fix' in r) { expect(r.fix.chatId).not.toBe(h.chat); took(s.kind, s.who, r.fix.chatId) }
+          } else if (h.by === s.who && !h.gone) {
             // Their own: the same task always, and a new turn only when it had stopped.
             expect(r).toMatchObject({ fix: { chatId: h.chat, startedBy: s.who, send: h.doing === 'stopped' } })
             if (h.doing === 'stopped') took(s.kind, s.who, h.chat)
@@ -119,7 +141,7 @@ describe('a problem and its one fix', () => {
           took(s.kind, won!.startedBy as Who, won!.chatId)
           break
         }
-        case 'stop': case 'ask': case 'answer': case 'delete': case 'aside': {
+        case 'stop': case 'finish': case 'sent': case 'write': case 'ask': case 'answer': case 'delete': case 'aside': {
           const h = held.get(s.kind)
           if (s.do === 'aside') {
             const id = await cardOf(s.kind, false)
@@ -127,9 +149,15 @@ describe('a problem and its one fix', () => {
             expect(await today.setAside({ id, reason: 'dismissed', ifRev: rev }, { actorId: PEOPLE[1], requestId: `req_${++q}`, nowMs: now })).toHaveProperty('ok')
             if (h) busy.delete(h.chat)
             held.delete(s.kind)
+            asides.add(id)
             break
           }
           if (!h || h.gone) break
+          if (s.do === 'write') {
+            // The person goes on in the task, whatever its card says.
+            if (h.doing !== 'waiting') { h.doing = 'working'; busy.add(h.chat) }
+            break
+          }
           busy.delete(h.chat)
           if (s.do === 'ask' && h.doing !== 'waiting') {
             await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
@@ -141,11 +169,38 @@ describe('a problem and its one fix', () => {
             busy.add(h.chat)
           } else if (s.do === 'delete') {
             await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(h.chat).run()
-            Object.assign(h, { doing: 'stopped', gone: true })
-          } else if (h.doing !== 'waiting') h.doing = 'stopped'
+            Object.assign(h, { doing: h.answeredAt === null ? 'stopped' : 'answered', gone: true })
+          } else if (s.do === 'sent') {
+            if (h.doing !== 'working') break
+            await db.prepare(
+              `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
+                 args_json, payload_hash, records, units, card_json, report, final_at_ms, expires_at_ms, created_at_ms, updated_at_ms)
+               VALUES (?, 1, 'sent', 'ask', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{}', 'tool', ?, 9e15, ?, ?)`,
+            ).bind(`ac_${++q}`, h.by, h.by, h.chat, `h_${q}`, now, now, now).run()
+            expect(await settleFix(db, h.chat, true, agent, now)).toBe(true)
+            closed.push({ kind: s.kind, chat: h.chat, atMs: now })
+            held.delete(s.kind)
+          } else if (h.doing === 'working') {
+            // Its turn ended: well, with nothing proposed, or not.
+            h.answeredAt = s.do === 'finish' ? now : null
+            await settleFix(db, h.chat, s.do === 'finish', agent, now)
+            h.doing = s.do === 'finish' ? 'answered' : 'stopped'
+          }
           break
         }
-        case 'check': await check(now, s.kinds, s.failed ? 'sdk_error' : null); break
+        case 'check': {
+          // An early one began before the step before it, and is saved after.
+          const claimed = Math.max(lastClaim + 1, s.early ? now - 3 * STARTING_MS : now)
+          lastClaim = claimed
+          await check(claimed, now, s.saw, s.failed ? 'sdk_error' : null)
+          if (s.failed) break
+          const earlier = shown.date === dateOf(claimed) ? shown.kinds : new Map<Kind, number>()
+          shown = { date: dateOf(claimed), claimed, kinds: new Map(KINDS.flatMap(k => {
+            const at = s.saw[k] === 'found' || (s.saw[k] === 'more' && earlier.has(k)) ? claimed : s.saw[k] === 'unread' ? earlier.get(k) : undefined
+            return at === undefined ? [] : [[k, at] as const]
+          })) }
+          break
+        }
         case 'midnight': now += DAY; break
       }
 
@@ -155,7 +210,17 @@ describe('a problem and its one fix', () => {
       expect(rows.map(r => [r.kind, r.chat_id]).sort()).toEqual([...held].map(([k, h]) => [k, h.chat]).sort())
       const tasks = (await db.prepare("SELECT COUNT(*) AS n FROM chats c WHERE NOT EXISTS (SELECT 1 FROM today_fixes f WHERE f.chat_id = c.id) AND c.owner_id IN (?, ?)").bind(...PEOPLE).first<number>('n'))!
       expect(tasks, 'a task with no fix').toBe(0)
-      for (const viewer of PEOPLE) {
+      // Today reads the newest check with a result of today or the day before.
+      const seenBy = shown.date === dateOf(now) || shown.date === dateOf(now - DAY) ? shown : null
+      const onCard = new Map([...held].filter(([k, h]) => {
+        if (h.doing !== 'answered') return true
+        const found = seenBy?.kinds.get(k)
+        return (found ?? seenBy?.claimed ?? 0) <= h.answeredAt!
+      }))
+      const covers = (k: Kind) => !onCard.has(k) && closed.some(c => c.kind === k && c.atMs > now - DAY && c.atMs >= seenBy!.kinds.get(k)!)
+      const toDo: Kind[] = []
+      for (const k of KINDS) if (onCard.has(k) || (seenBy?.kinds.has(k) && !asides.has(await itemId(k, seenBy.date)) && !covers(k))) toDo.push(k)
+      await Promise.all(PEOPLE.map(async viewer => {
         const answer = TodayAnswerSchema.parse(await today.read(now, false, viewer))
         const shown = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous].filter(i => !i.id.startsWith('p_check_')).map(i => i.title)
         expect(new Set(shown).size, `one card per kind: ${shown.join(', ')}`).toBe(shown.length)
@@ -167,8 +232,12 @@ describe('a problem and its one fix', () => {
           expect(answer.items.filter(i => i.title === cards[0]!.title), 'one card of the kind').toHaveLength(1)
           return [cards[0]!.title, { state: f.state, by: f.by, taskId: f.taskId }]
         })
-        expect(Object.fromEntries(seen)).toEqual(Object.fromEntries([...held].map(([k, h]) => [k, { state: h.doing, by: h.by, taskId: h.by === viewer && !h.gone ? h.chat : null }])))
-      }
+        expect(Object.fromEntries(seen)).toEqual(Object.fromEntries([...onCard].map(([k, h]) => [k, { state: h.doing, by: h.by, taskId: h.by === viewer && !h.gone ? h.chat : null }])))
+        const over = answer.fixed!.flatMap(f => f.cardId ?? [])
+        expect([...answer.items, ...answer.previous].filter(i => !i.id.startsWith('p_check_') && !over.includes(i.id)).map(i => i.title).sort(), 'to do').toEqual(toDo.toSorted())
+        // Each stays in Handled for its day, found again or not.
+        expect(answer.fixed!.map(f => f.closedAt.ms).sort()).toEqual(closed.map(c => c.atMs).filter(ms => ms > now - DAY).sort())
+      }))
     }
-  }, 60_000)
+  }, 120_000)
 })

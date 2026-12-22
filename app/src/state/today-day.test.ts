@@ -168,13 +168,14 @@ describe('To do and Handled today', () => {
     expect(ids(dayCards(again, NOW, D, { p_b: row! }, {}))).toEqual([[], ['p_b', 'p_a']])
   })
   // Ways a finished fix could mislead: it stays to do until the next check, says "done" for what the server didn't count
-  // as done, keeps the old problem's number, comes back as something to do, or a restarted one hides the card.
+  // as done, keeps the old problem's number, comes back as something to do, or hides the card once its problem is found again.
   describe('a finished fix', () => {
     const closed = (over: Partial<TodayFixed> = {}): TodayFixed => ({ kind: 'oversold', name: 'Oversold', cardId: 'p_a', result: { verdict: 'done', line: 'All 6 changes done.' }, by: 'm_Sam', closedAt: on('13:00'), taskId: 'c_1', ...over })
     const day = (fixes: Partial<AgentData['todayFixes']>, problems = [a, b]) => ctxOf({ problems, todayFixes: { ...NO_TODAY_FIXES, ...fixes } })
     test("moves to Handled today, with the server's line in place of the old problem's words", () => {
       const cards = dayCards(day({ closed: [closed()] }, [problem('p_a', { sub: '5 orders can\'t ship', facts: [{ label: 'Short', value: '5', note: '' }] }), b]), NOW, D, {}, {})
-      expect(ids(cards)).toEqual([['p_b'], ['p_a']])
+      expect(cards.live.map(p => p.id)).toEqual(['p_b'])
+      expect(cards.handled).toHaveLength(1)
       expect(cards.handled[0]).toMatchObject({ state: 'closed', chatId: 'c_1', result: { line: 'All 6 changes done.' }, item: { sub: '', facts: [], cost: { minor: 0 }, headline: null, next: 'All 6 changes done.' } })
     })
     test('is Closed whatever the verdict (orders put on hold are `done` too), and still shows once the check dropped its card', () => {
@@ -182,10 +183,17 @@ describe('To do and Handled today', () => {
         expect(dayCards(day({ closed: [closed({ result: { verdict, line: 'x' } })] }, [b]), NOW, D, {}, {}).handled.map(h => [h.item.title, h.state])).toEqual([['Oversold', 'closed']])
       }
     })
-    test("started again, the card is to do once more; yesterday's is gone with its card", () => {
-      const open = { p_a: { state: 'working' as const, by: 'm_Sam', startedAt: on('14:00'), taskId: 'c_1' } }
-      const again = dayCards(day({ open, closed: [closed()] }), NOW, D, {}, {})
-      expect([again.live.map(p => p.id).sort(), again.handled]).toEqual([['p_a', 'p_b'], []])
+    test('found again, the card is to do once more and each finished fix stays in Handled today, under ids of their own', () => {
+      const again = dayCards(day({ closed: [closed({ cardId: null }), closed({ cardId: null, closedAt: on('11:00'), result: { verdict: 'done', line: '1 change done.' } })] }), NOW, D, {}, {})
+      expect(again.live.map(p => p.id).sort()).toEqual(['p_a', 'p_b'])
+      // Its kind's name, not the title of what was found since.
+      expect(again.handled.map(h => [h.item.title, h.result?.line])).toEqual([['Oversold', 'All 6 changes done.'], ['Oversold', '1 change done.']])
+      expect(new Set([...again.live, ...again.handled.map(h => h.item)].map(p => p.id)).size).toBe(4)
+    })
+    test("yesterday's stays while it covers today's card, and is gone with it", () => {
+      const yesterday = closed({ closedAt: on('15:00', '14') })
+      expect(dayCards(day({ closed: [yesterday] }), NOW, D, {}, {})).toMatchObject({ live: [{ id: 'p_b' }], handled: [{ state: 'closed' }] })
+      expect(dayCards(day({ closed: [{ ...yesterday, cardId: null }] }), NOW, D, {}, {}).handled).toEqual([])
       expect(dayCards(day({ closed: [closed({ closedAt: on('15:00', '14') })] }, [b]), NOW, D, {}, {}).handled).toEqual([])
     })
   })
