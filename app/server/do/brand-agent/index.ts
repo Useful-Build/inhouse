@@ -146,6 +146,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         live: this.hub,
         // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
+        asksToRead: tool => this.promptCopy.asksToRead(tool),
         // The connections' copy and the prompt's, refreshed beside each turn's start.
         onTurnStart: () => ctx.waitUntil(Promise.all([syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null)), this.promptCopy.refresh('run_start')])),
         chatGone: async chatId => {
@@ -413,7 +414,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   /** Route 33: a run's or a turn's trace, null when it isn't there or isn't in the scope. */
   async getTrace(id: string, scope: RunScope): Promise<Trace | null> {
-    return this.core.readTrace(id, scope)
+    return this.core.readTrace(id, scope, await this.asks().askedIn(id))
   }
 
   // ---------- jobs ----------

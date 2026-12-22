@@ -196,8 +196,12 @@ describe('the mock: asking first and Always allow', () => {
       }
       expect((await steps('returns')).title).toBe('Drafted a fix for 11 returns are not restocked')
       expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect((await steps('stuck')).title).toMatch(/^Drafted a fix for /)
       await unlist(a)
-      expect((await steps('payout')).title).toBe('Morning check')
+      expect((await steps('stuck')).title).toBe('Morning check')
+      // The payout check found this one, and its own steps aren't recorded: never the morning check's.
+      expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect(a.read().problems.find(p => p.id === 'payout')).not.toHaveProperty('runChatId')
     })
   })
 })

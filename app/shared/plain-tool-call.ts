@@ -3,7 +3,7 @@
 // connection's name (our words), never from the server's description (N44). One function for the product Worker
 // (server/outbox/card.ts) and the demo (src/agent/mock-actions.ts), so the demo can only show what the product sends.
 
-/** Leading words that say a call only reads. A server's own `readOnlyHint` would have classed the tool `read`, so a call that reaches the write path never carries one: its name is all there is. */
+/** Leading words that say a call only reads. A read set to ask first comes here too, but this function is given only the tool's name. */
 const READ_VERBS: ReadonlySet<string> = new Set([
   'get', 'list', 'search', 'find', 'fetch', 'read', 'retrieve', 'query', 'lookup', 'look', 'describe', 'view', 'show', 'whoami', 'me', 'count',
 ])

@@ -35,6 +35,8 @@ export interface StoredCard {
    * a card offers "Always allow this tool". Absent on every other card, and on one stored before.
    */
   askMode?: true
+  /** A connected tool's call that only reads (the hub's class at the request), so nothing of it needs taking back. Absent on every other card, and on one stored before. */
+  reads?: true
   /** What a call that spends makes and costs (spend.ts). Absent on every other card, and on one stored before. */
   spend?: StoredSpend
 }
@@ -186,7 +188,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     tool: { accountId: row.account_id, label: stored.label },
     records: row.records,
     reachesCustomer: entry.effects.customer,
-    reversible: entry.reversible,
+    reversible: entry.reversible || stored.reads === true,
     ...(row.guardrail ? { guardrail: row.guardrail } : {}),
     // One door: only the asker's own chat. A routine's ask sits in the routine principal's run chat, which no person opens
     // (route 24), so its id goes to nobody.

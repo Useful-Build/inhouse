@@ -438,6 +438,7 @@ export const WriteToolInfoSchema = z.strictObject({
   policyRev: z.int().min(1),
   trusted: z.boolean(),
   mode: z.enum(['write', 'ask']),
+  reads: z.literal(true).optional(),
   spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional() }).optional(),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */

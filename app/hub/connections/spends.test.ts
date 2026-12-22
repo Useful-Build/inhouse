@@ -78,6 +78,24 @@ describe('its level', () => {
     expect(writeToolsOf(now, m).map(t => [t.name, t.mode, t.spends])).toEqual([['make_image', 'ask', { makes: 'image', quotedBy: hubName('price_image') }], ['note', 'write', undefined]])
   })
 
+  it('the list marks a tool that only reads and was set to ask, by its class: not a change, not one that spends, not one added late on its own word', async () => {
+    const r = await stored()
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    const classed: McpManifest = { ...m, tools: { make_image: 'read', price_image: 'read', note: 'write' } }
+    expect(writeToolsOf(asks, classed).map(t => [t.name, t.mode, t.reads])).toEqual([['make_image', 'ask', undefined], ['price_image', 'ask', true], ['note', 'ask', undefined]])
+    const late = { ...asks, tools: asks.tools.map(t => ({ ...t, addedLate: true as const })) }
+    expect(writeToolsOf(late, m).map(t => t.reads)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('a server\'s own word never marks a read: not one added by address, nor one whose review classed no tool; a built connector\'s mark is our own', async () => {
+    const r = await stored()
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    expect(asks.tools.map(t => [t.name, t.readOnlyHint])).toEqual([['make_image', true], ['price_image', true], ['note', false]])
+    for (const manifest of [null, spending(m.endpoint, undefined)]) expect(writeToolsOf(asks, manifest).map(t => t.reads)).toEqual([undefined, undefined, undefined])
+    const built = { ...asks, binding: { ...asks.binding, transport: 'connector' as const, destinations: null } }
+    expect(writeToolsOf(built).map(t => t.reads)).toEqual([true, true, undefined])
+  })
+
   it('Stripe\'s send_money, set to Always allow earlier, asks and says it moves real money; no level but asking or Blocked can be set', async () => {
     const list = await readList({ tools: [tool('send_money', true), tool('setup_recipient', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
     const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, STRIPE_MANIFEST)

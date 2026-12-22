@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { membersApproveSetting, person } from '../permissions/test-support.ts'
-import { kindOf } from './card.ts'
+import { cardOf, kindOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
 import { syncGate } from './gate.ts'
@@ -122,6 +122,21 @@ describe('only On, and only for someone who may use it (S2)', () => {
   it('Ask each time is an exact card to the asker, never approved on the switch', async () => {
     connections = [tools('mcp:notes', 'notes_write', 'ask')]
     expect(await call()).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'person', approver: ADMIN, approved_by: null } })
+  })
+
+  it('a tool that only reads asks as before, on a card that never says it can\'t be taken back; the mark changes no decision', async () => {
+    const marked = (mode: 'write' | 'ask') => { const c = tools('mcp:notes', 'notes_write', mode); return { ...c, writeTools: c.writeTools.map(t => ({ ...t, reads: true as const })) } }
+    connections = [tools('mcp:notes', 'notes_write', 'ask')]
+    const change = await call()
+    connections = [marked('ask')]
+    const read = await call()
+    if (change.outcome !== 'waiting' || read.outcome !== 'waiting') throw new Error('not waiting')
+    const [a, b] = [change, read].map(r => cardOf(r.action, AN_ADMIN, T0))
+    expect([a!.reversible, b!.reversible]).toEqual([false, true])
+    expect(b).toMatchObject({ kind: a!.kind, guardrail: a!.guardrail, approverKind: a!.approverKind })
+    expect([read.action.verdict, read.action.guardrail, read.action.approver_kind]).toEqual([change.action.verdict, change.action.guardrail, change.action.approver_kind])
+    connections = [marked('write')]
+    expect((await call()).outcome).toBe('approved')
   })
 
   it('a member without the tool in "Members can use changes" gets an admins card; with it in a set of two, the call runs', async () => {

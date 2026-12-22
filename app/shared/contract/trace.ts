@@ -96,6 +96,8 @@ export const TraceSchema = z.object({
   usage: TraceUsageSchema.optional(),
   /** How the turn ended; absent on traces saved before it, or on a run's trace of more than one turn. */
   outcome: TraceOutcomeSchema.optional(),
+  /** When the run asked a person, a card or a question each once, in ms from its start; absent when it asked nobody. A change that needed no one isn't here. */
+  asks: z.array(DurationMsSchema).optional(),
   /** Still going when it was read: its length, cost and steps aren't final, so the page reads it again. */
   running: z.literal(true).optional(),
 })

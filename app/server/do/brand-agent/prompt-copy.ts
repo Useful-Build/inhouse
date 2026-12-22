@@ -17,7 +17,8 @@
 //
 // The same refresh keeps, per member, a hash of the tool lists the hub answers for them (its read list and its write
 // tools), so a turn's start can say what its tool servers list (`toolStamp`) and a kept process with the same stamp
-// skips reading them again (runner/src/server/kept-tools.ts).
+// skips reading them again (runner/src/server/kept-tools.ts). And it keeps the names of the tools that only read and
+// still ask first, so their steps are worded as reads (`asksToRead`).
 import type { AccountSummary, CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
 import { plainAnswer, settledAnswer } from '../../../shared/rpc-answer.ts'
@@ -27,6 +28,7 @@ import { sha256Hex } from '../../egress/http.ts'
 import type { ReadGatewayLike } from '../../egress/hub.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { withTestShop } from '@test-shop'
+import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
 import { readHubWriteTools } from './write-tools.ts'
 
 /** `kind` is this module's own word for the row (`Kind`), so the table names none: a kind added later needs no new table. */
@@ -40,16 +42,17 @@ export const CHANGE_WAIT_MS = PROMPT_READ_DEADLINE_MS - 500
 /** The most members one refresh reads, side by side (each is two hub reads, over every connection). The rest wait for the next. */
 export const REFRESH_MEMBERS_MAX = 8
 
-type Kind = 'accounts' | 'writes' | 'lists'
-type Values = { accounts: AccountSummary[]; writes: boolean; lists: string }
+type Kind = 'accounts' | 'writes' | 'lists' | 'reads'
+type Values = { accounts: AccountSummary[]; writes: boolean; lists: string; reads: string[] }
 type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
 
 /**
  * A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable.
  * `lists` is null when the hub said its read or write list is short (a connection it couldn't read now): no hash of it
- * is kept. `writes` is null when the write list is short and names no tool: the connection left out may hold one.
+ * is kept. `writes` is null when the write list is short and names no tool: the connection left out may hold one. `reads`:
+ * the write list's tools that only read and ask first, by the name the agent calls; null when that list is short.
  */
-export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean | null; lists: string | null } | null>
+export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean | null; lists: string | null; reads: string[] | null } | null>
 
 /**
  * The hub's two lists for a member, read side by side: its read tools (`ReadGateway.listTools`, as the server, which
@@ -68,10 +71,11 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
     ])
     if (!tools.ok || writes === null) return null
     const anyWrites = writes.connections.length > 0
+    const reads = writes.partial ? null : writes.connections.flatMap(c => c.writeTools.filter(t => t.reads === true && t.mode === 'ask').map(t => t.hubName))
     // A short list's hash would change the stamp now and again when the connection answers, ending the kept session. So
     // would a short write list's "no writes": the Actions line and server would drop, then come back.
-    if (tools.partial || writes.partial) return { writes: writes.partial && !anyWrites ? null : anyWrites, lists: null }
-    return { writes: anyWrites, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes: writes.connections })) }
+    if (tools.partial || writes.partial) return { writes: writes.partial && !anyWrites ? null : anyWrites, lists: null, reads }
+    return { writes: anyWrites, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes: writes.connections })), reads }
   }
 }
 /**
@@ -199,7 +203,7 @@ export class PromptCopy {
     const recent = this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes' AND at_ms > 0 ORDER BY at_ms DESC LIMIT ?", REFRESH_MEMBERS_MAX)
     for (const r of recent.toArray()) this.#members.add(r.member_id)
     this.#sql.exec("UPDATE prompt_copy SET at_ms = 0 WHERE kind = 'writes' AND at_ms > 0")
-    this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
+    this.#sql.exec("DELETE FROM prompt_copy WHERE kind IN ('lists', 'reads')")
   }
 
   /** The sockets' notice of changed lists: a change to the tools refreshes the copy, and the next turn reads after it. */
@@ -242,6 +246,12 @@ export class PromptCopy {
     }
   }
 
+  /** Whether a call by this name is a connected tool that only reads and asks first; one name is one tool, whoever's list named it. */
+  asksToRead(tool: string): boolean {
+    return tool.startsWith(ACTIONS_TOOL_PREFIX)
+      && this.#sql.exec("SELECT 1 FROM prompt_copy, json_each(value_json) WHERE kind = 'reads' AND json_each.value = ? LIMIT 1", tool.slice(ACTIONS_TOOL_PREFIX.length)).toArray().length > 0
+  }
+
   /** The last change's refresh, waited for at most `CHANGE_WAIT_MS`: true once it answered (or there was none). */
   async #afterChange(): Promise<boolean> {
     const changed = this.#changed
@@ -276,6 +286,7 @@ export class PromptCopy {
         const rows: Row[] = []
         if (r.writes !== null) rows.push(['writes', m, r.writes])
         if (r.lists !== null) rows.push(['lists', m, r.lists])
+        if (r.reads !== null) rows.push(['reads', m, r.reads])
         return { rows }
       })),
     ])

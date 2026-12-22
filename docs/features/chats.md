@@ -114,7 +114,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             the server's text ("Searching messages in Slack", `shared/step-later.ts`; a name with no listed word,
             "Looking things up in …"; Higgsfield's price check says "Checking a price in Higgsfield"), and its change as "Getting a change ready in …"
             (finished: "Made a change in …" once it went out, under Always allow or an OK given while the task waited
-            (`step.ran`), else "Got a change ready in …"). Any other connection by address
+            (`step.ran`), else "Got a change ready in …"); a tool that only reads but is set to ask first says "Asking to read
+            in …", then "Asked to read in …", or "Read from …" once it went out (our own review
+            or connector says which tools only read; on the server's word alone it keeps the change words). Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
@@ -1444,8 +1446,9 @@ Chat: the steps window ("What your Inhouse agent did")
             on this task by itself."), never its text (`serverTurnTitle`). Opened mid-run, the numbers and steps are read
             again every 5 seconds until the run ends, so they finish right without a reload. A "Problems" (Technical
             "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press.
-            A step that asked for approval says "Asked for approval", which stays true once the card is answered
-  Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33),
+            A step that asked for approval says "Asked for approval", which stays true once the card is answered. "Waits"
+            counts each approval card and question the run put to a person, answered or not, never a change Always allow let through
+  Covered:  src/overlays/TraceWindow.test.ts, server/do/brand-agent/asks.test.ts (when a run asked a person), server/api/routines.test.ts (route 33),
             server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
             src/screens/chat/traces.test.ts (reading a running trace again)
 

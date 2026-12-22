@@ -326,6 +326,25 @@ export class Asks {
     return added
   }
 
+  /**
+   * When a run (`r_…`) or a turn (`t_…`) asked a person: each card and each question once, by its first part in the stream
+   * (kept as long as the run's steps are). A change that needed nobody (Always allow) has a part too, so the actions' own
+   * verdicts tell them apart.
+   */
+  async askedIn(id: string): Promise<number[]> {
+    const { sql, db } = this.p
+    const of = id.startsWith('r_') ? { runId: id, turnId: null } : { runId: this.p.core.turn(id)?.run_id ?? null, turnId: id }
+    if (of.runId === null) return []
+    const parts = sql.exec<{ action_id: string | null; at_ms: number }>(
+      `SELECT json_extract(json, '$.part.actionId') AS action_id, MIN(at_ms) AS at_ms FROM events
+       WHERE run_id = ?1 AND json_extract(json, '$.type') = 'part' AND json_extract(json, '$.part.type') IN ('ask', 'question') AND (?2 IS NULL OR json_extract(json, '$.turnId') = ?2)
+       GROUP BY json_extract(json, '$.part.actionId'), json_extract(json, '$.part.questionId')`, of.runId, of.turnId).toArray()
+    const actions = parts.flatMap(p => (p.action_id === null ? [] : [p.action_id]))
+    const asked = actions.length === 0 ? [] : await all<{ id: string }>(db, stmt("SELECT id FROM outbox_actions WHERE verdict <> 'run' AND id IN (SELECT value FROM json_each(?))", JSON.stringify(actions)))
+    const ids = new Set(asked.map(a => a.id))
+    return parts.filter(p => p.action_id === null || ids.has(p.action_id)).map(p => p.at_ms).sort((a, b) => a - b)
+  }
+
   /** An action may have changed (a route, the egress, the dispatcher, the sweep): its deliver task, due now. */
   changed(actionId: string): void {
     this.p.scheduler.schedule({ id: deliverTaskId(actionId), kind: DELIVER_KIND, dueAtMs: this.p.now() })

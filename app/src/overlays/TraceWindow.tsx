@@ -193,6 +193,8 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const tree = mapTraceToTraceRows(ctx.data, trace, { t })
 
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
+  // What a person would call a wait: a card or a question put to them, or a pause for a tool.
+  const waits = () => cnt('wait') + cnt('approval') + (trace.asks ?? []).filter(ms => t == null || ms <= t).length
   // A refused call is counted once, by its denial's own failed step.
   const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && s.refused !== true && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
   const errCnt = () => failedIds.length
@@ -232,7 +234,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]
-    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed(ctx.data, steps.filter(s => t == null || s.startMs <= t))], ['Steps', steps.length - 1], ['Waits', cnt('wait') + cnt('approval')], ['Problems', errCnt()]]
+    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed(ctx.data, steps.filter(s => t == null || s.startMs <= t))], ['Steps', steps.length - 1], ['Waits', waits()], ['Problems', errCnt()]]
 
   const renderListNode = (row: TraceRow) => {
     const kind = row.kind ?? 'tool'

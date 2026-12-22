@@ -24,7 +24,7 @@ import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { CHANGE_WAIT_MS, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: 'ask' | 'write' }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -50,7 +50,7 @@ function fakeHub(h: Hub) {
     listWriteTools: async () => {
       h.calls++
       if (h.writes === 'throws') throw new Error('hub down')
-      return { ok: true, value: (await h.writes) ? [DESK_REPLY] : [], ...(h.writesPartial ? { partial: true } : {}) }
+      return { ok: true, value: (await h.writes) ? [{ ...DESK_REPLY, ...(h.reads ? { reads: true, mode: h.reads } : {}) }] : [], ...(h.writesPartial ? { partial: true } : {}) }
     },
     listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') },
   }
@@ -448,6 +448,32 @@ describe("the tool lists' stamp", () => {
       current.lists = { ...BASE, tools: BASE.tools.slice(0, 1), partial: true }
       copy.listsChanged(['tools'])
       expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
+  it('knows a tool that only reads and asks first by the name the agent calls; a short list keeps that, a change forgets it until read again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy, _, hub) => {
+      const asks = () => ['mcp__actions__desk_reply', 'mcp__actions__desk_other', 'mcp__apps__desk_reply', 'desk_reply'].map(t => copy.asksToRead(t))
+      const none = [false, false, false, false]
+      await stamp(BASE)
+      expect(asks()).toEqual(none)
+      // Always allow: it runs with nobody asked.
+      hub.reads = 'write'
+      await stamp(BASE)
+      expect(asks()).toEqual(none)
+      hub.reads = 'ask'
+      await stamp(BASE)
+      expect(asks()).toEqual([true, false, false, false])
+      await stamp({ ...BASE, writes: false, writesPartial: true })
+      expect(asks()).toEqual([true, false, false, false])
+      delete hub.reads
+      hub.writesPartial = undefined
+      hub.writes = true
+      const read = copy.refresh('changed')
+      expect(asks()).toEqual(none)
+      await read
+      expect(asks()).toEqual(none)
     }, BASE)
   })
 

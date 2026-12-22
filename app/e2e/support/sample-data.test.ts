@@ -188,6 +188,10 @@ test('Data: PO-1187, the stuck-orders window, the cap and Slack each have one va
   expect(lines.reduce((a, r) => a + dollars(r[2]), 0)).toBe(dollars(pdf.doc!.table!.total![2]))
   expect(lines.reduce((a, r) => a + (Number(r[1]) || 0), 0)).toBe(Number(pdf.doc!.table!.total![1]))
   const all = personText().map(([, , t]) => t).join('\n')
+  // Its size and where it stands, wherever a task says them: all 420 on order, none received.
+  expect(all).toContain('PO-1187 (420 on order)')
+  expect(all).toContain('PO-1187 is open, none of its 420 received')
+  expect(all).not.toMatch(/PO-1187[^.\n]*(waiting at receiving|300)/)
   expect(all).not.toContain('$19,320')
   // Stuck orders: one window, "over 3 days", wherever a number of days goes with it.
   expect(all).not.toMatch(/stuck over [0-24-9] days|not picked after [0-24-9] days/)

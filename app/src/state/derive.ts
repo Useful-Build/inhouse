@@ -858,10 +858,13 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       undo: { type: 'setAside', id: p.id }, why: `${p.title}.`, result: line.result, by: `${byName(ctx.data, rec.by)}, at ${fmtTime(rec.at, d0)}. Drafted by Inhouse agent at ${fmtTime(p.draftedAt, d0)}.` })
   }
   const { today, earlier } = ctx.data.activity
-  // The demo's first line is the morning check (its trace is `morning`), with `{read}` and `{found}` filled from state. The
+  // The demo's first line is the morning check (its trace is `morning`; a Member's copy has none, as they may not read its
+  // steps, so its routine tells), with `{read}` and `{result}` filled from state. The
   // product's lines are the server's, already complete, and its traces are run ids: every one of today's goes through the
-  // generic row below, as the earlier days' do. Keyed on the trace, which a member's name can't set.
-  const morning = today[0]?.trace === 'morning' && today[0].text.includes('{read}') ? today[0] : undefined
+  // generic row below, as the earlier days' do. Keyed on the trace or the routine, which a member's name can't set.
+  const first = today[0]
+  const isMorning = first?.trace === 'morning' || (first?.trace === undefined && first?.run?.routineId === 'routine-morning-check')
+  const morning = isMorning && first?.text.includes('{read}') ? first : undefined
   /** A line the current stage hides: `minStage` is the lowest stage that shows it. The product has no stages: none. */
   const below = (e: { minStage?: string }) => !ctx.noStages && ((e.minStage === 'Act' && S < 1) || (e.minStage === 'Run' && S < 2))
   if (!morning) {
@@ -880,13 +883,15 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
         result: "It tried 3 times, then carried on without it. Customer issues may be missing from today's list. Nothing was changed.",
         by: 'Inhouse agent, on schedule.', fix: `Reconnect ${name} in Tools. It reads it again at the next check.` })
     }
-    // The morning line's counts and tool names come from what the check read and found.
+    // The morning line's tools are the ones the check read, and what it found is its routine's own last result, never the
+    // cards on Today: another routine found some of them.
     const { read } = checkTools(ctx, shownOff(ctx))
+    const found = ctx.data.routines.find(r => r.id === morning.run?.routineId)?.last?.result
     // With no tool connected yet (day one), the morning check read nothing, so it has no line.
-    if (read.length) {
+    if (read.length && found !== undefined) {
       const fill = fillActivity(ctx)
       rows.push({ ...base, ...when(morning.at), icon: 'visibility', kind: 'read', trace: morning.trace, who: morning.who, why: morning.why, by: fmtProse(morning.by, d0),
-        text: fill(morning.text), result: fill(morning.result), ...(morning.run ? { run: morning.run } : {}) })
+        text: fill(morning.text).replace('{result}', found.charAt(0).toLowerCase() + found.slice(1)), result: fill(morning.result), ...(morning.run ? { run: morning.run } : {}) })
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
         if (below(e)) continue
@@ -1031,10 +1036,10 @@ export const activeMode = (data: AgentData, saved: Record<string, string>, picke
 }
 
 
-/** Fills the {read}, {found} and {readNames} placeholders in the sample morning-check text. */
+/** Fills the {read} and {readNames} placeholders in the sample morning-check text. */
 export function fillActivity(ctx: Ctx) {
   const { read } = checkTools(ctx, shownOff(ctx))
-  return (t: string) => t.replace('{read}', String(read.length)).replace('{found}', String(ctx.data.problems.length))
+  return (t: string) => t.replace('{read}', String(read.length))
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }
 

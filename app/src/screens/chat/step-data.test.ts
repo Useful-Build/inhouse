@@ -469,6 +469,16 @@ describe('a step says its work and tool', () => {
     expect(toolOfCall(brand, call)).toBe(tool)
   })
 
+  test('a connected tool that only reads and asks first is asked for, never a change got ready', () => {
+    const ASK_READ = 'Asking to read in one of your tools'
+    const call = 'mcp__actions__slackworkspace_slack_read_channel'
+    expect(said(call, ASK_READ)).toBe('Asking to read in Slack')
+    expect(said('mcp__actions__kestreldesk_tickets_list', ASK_READ)).toBe('Using Kestrel Desk')
+    expect(said('mcp__actions__nobody_things_list', ASK_READ)).toBe(ASK_READ)
+    const ended = (end?: 'ran' | 'unknown') => pastWords(stepWords(brand, ASK_READ, toolOfCall(brand, call), call, end))
+    expect([ended(), ended('ran'), ended('unknown')]).toEqual(['Asked to read in Slack', 'Read from Slack', 'Asked to read in Slack'])
+  })
+
   test('a past task reads the same from its old stored label and kept call, running and finished alike', () => {
     for (const label of ['Using a tool', GENERIC]) {
       const [live] = mapLiveStepsToTraceRows(brand, [{ label, tool: 'mcp__apps__orders_search' }])

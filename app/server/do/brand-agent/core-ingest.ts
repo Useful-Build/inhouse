@@ -20,6 +20,7 @@ import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, f
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
+import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
 import { setShortTitle } from '../../db/chats.ts'
 
@@ -113,7 +114,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
-  readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets) }
+  readTrace(id: string, scope: RunScope, asked: readonly number[] = []): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets, asked) }
   /** Route 24's steps summaries (`chatSteps`), beside its runs. */
   chatSteps(chatId: string, scope: RunScope, before: number | null, rows: number): Record<string, StepsSummary> {
     return chatSteps(this.sql, chatId, scope, before, rows, this.d.now())
@@ -318,15 +319,16 @@ export class AgentCoreIngest extends AgentCoreStart {
         parts++
       } else {
         const stepId = `${t.turn_id}.s${steps}`
+        const label = b.label === GENERIC_LABEL && this.d.asksToRead?.(b.tool) === true ? ASK_READ_LABEL : b.label
         this.emit(t.run_id, t.turn_id, {
-          type: 'step', turnId: t.turn_id, stepId, label: b.label, tool: b.tool,
+          type: 'step', turnId: t.turn_id, stepId, label, tool: b.tool,
           ...(b.app !== undefined ? { app: b.app } : {}), ...(b.helperId !== undefined ? { helper: b.helperId } : {}),
         })
         // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
         if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
         // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
         this.trace(t.turn_id, now, {
-          step: b.label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
+          step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
         steps++

@@ -133,9 +133,10 @@ const fmtTokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n /
  * A run's (`r_…`) or a turn's (`t_…`) trace, or null when it isn't there or isn't in the scope. `evalIo`: the eval build
  * (core.ts passes it), where a `tool` step carries its call's kept input (`io`) for the run's owner (the only scope;
  * BD7, BD11; p3-eval-observability rev 2 rec 5), and `io.denied` when a hook denied that call
- * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name).
+ * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name). `asked`: when the run asked a person
+ * (asks.ts `askedIn`).
  */
-export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false, known: readonly string[] = []): Trace | null {
+export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false, known: readonly string[] = [], asked: readonly number[] = []): Trace | null {
   let turns: TurnRead[]
   let startMs: number
   let endMs: number
@@ -270,6 +271,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     id, title, durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' },
     tokens: fmtTokens(tokens), steps: [root, ...steps], ...(promptVersions.some(v => v !== null) ? { promptVersions, promptApps } : {}),
     ...(closed ? { usage: sum } : {}), ...(outcome === undefined ? {} : { outcome }),
+    ...(asked.length > 0 ? { asks: asked.map(at) } : {}),
     ...(running ? { running: true as const } : {}),
   }
 }

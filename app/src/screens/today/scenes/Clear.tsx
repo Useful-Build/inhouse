@@ -134,7 +134,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
               <div className={cn('mt-3 grid gap-2', figures.length === 3 ? 'grid-cols-3' : figures.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
                 {figures.map(g => (
                   <button key={g.key} type="button" data-figure={g.key} onClick={() => onAsk(g.question)} aria-describedby={tapNote}
-                    className="min-w-0 rounded-2xl border border-border bg-transparent px-3 pt-3 pb-2.75 text-left transition-colors hover:bg-accent">
+                    className="flex min-w-0 flex-col justify-start rounded-2xl border border-border bg-transparent px-3 pt-3 pb-2.75 text-left transition-colors hover:bg-accent">
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><LogoTile k={summary.tool} size="xs" /><span className="ellipsis min-w-0">{g.label}</span></div>
                     <div data-figure-value className="mt-2 text-scene-figure font-semibold tracking-card tabular-nums">{g.value}</div>
                     {g.sub && <div className={cn('mt-1.5 text-xs leading-tight', g.subTone)}>{g.sub}</div>}
@@ -213,7 +213,7 @@ function figuresOf(s: TodaySummary, now: number, d: Display): Figure[] {
   }
   if (s.waiting) {
     const { count, oldestPaidAt } = s.waiting
-    out.push({ key: 'waiting', label: 'Waiting to ship', value: `${fmtCount(count, d)} ${count === 1 ? 'order' : 'orders'}`, question: FIGURE_QUESTIONS.waiting, subTone: 'text-muted-foreground', sub: oldestPaidAt && oldestPaid(oldestPaidAt, now, d) })
+    out.push({ key: 'waiting', label: 'To ship', value: `${fmtCount(count, d)} ${count === 1 ? 'order' : 'orders'}`, question: FIGURE_QUESTIONS.waiting, subTone: 'text-muted-foreground', sub: oldestPaidAt && oldestPaid(oldestPaidAt, now, d) })
   }
   if (s.refunds) {
     const { total, shareOfSales } = s.refunds

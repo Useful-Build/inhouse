@@ -41,6 +41,7 @@ export const resolve: ResolveFn = async (f, p) => {
   let accountId: string
   let accountGen: number
   let toolMode: 'write' | 'ask' | undefined
+  let toolReads = false
   if (entry.connector === 'mcp') {
     const { connection: named, tool } = typeof args === 'object' && args !== null ? (args as { connection?: unknown; tool?: unknown }) : {}
     const c = f.connections.find(x => x.accountId === named)
@@ -51,6 +52,7 @@ export const resolve: ResolveFn = async (f, p) => {
     // A call that spends always asks: no level, and no switch, stands for a person's OK of a price.
     const t = c.writeTools.find(x => x.name === tool)
     toolMode = t !== undefined && callSpends(t, (args as { arguments: Record<string, unknown> }).arguments) ? 'ask' : t?.mode
+    toolReads = t?.reads === true
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')
@@ -84,5 +86,6 @@ export const resolve: ResolveFn = async (f, p) => {
     payloadHash: await payloadHashOf({ operation: entry.key, accountId, accountGen, scope, args }),
     policyRev: POLICY_REV,
     ...(toolMode !== undefined ? { toolMode } : {}),
+    ...(toolReads ? { toolReads: true as const } : {}),
   }
 }

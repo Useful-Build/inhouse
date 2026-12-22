@@ -230,7 +230,7 @@
           "detail": "Read 86 tickets"
         },
         {
-          "label": "Found 6 things that need you",
+          "label": "Found what needs you",
           "kind": "model",
           "startSeconds": 23,
           "endSeconds": 61,
@@ -251,7 +251,7 @@
           "startSeconds": 105,
           "endSeconds": 117.5,
           "depth": 1,
-          "detail": "6 things, most urgent first"
+          "detail": "Most urgent first"
         }
       ]
     },
@@ -270,7 +270,7 @@
           "startSeconds": 0,
           "endSeconds": 14.2,
           "depth": 0,
-          "detail": "Part of the morning check"
+          "detail": "Part of the check that found it"
         },
         {
           "label": "Your tools · the numbers behind the problem",
@@ -2137,7 +2137,7 @@
           "startSeconds": 3.9,
           "endSeconds": 7.1,
           "depth": 1,
-          "detail": "Output: PO-1187 waiting at receiving"
+          "detail": "Output: PO-1187 is open, none of its 420 received"
         },
         {
           "label": "Ranked low-cover SKUs",

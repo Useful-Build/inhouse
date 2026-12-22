@@ -15,7 +15,9 @@ import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { d1Chat, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
+import { ASKER, fresh, outbox, requestCtx, rowOf, SHOP_GEN, tagArgs, tagKey, world } from '../../outbox/test-support.ts'
+import { POLICY_REV } from '../../permissions/policy.ts'
+import { insertGrant } from '../../permissions/test-support.ts'
 import { Asks, d1Reports, DELIVER_KIND, deliverTaskId, MAX_RESUME_TRIES, MAX_WAITS_PER_TURN, RESUME_RETRY_MS, resumeFacts, resumeKey, resumeKeyParts, withDelivery } from './asks.ts'
 import { ACTION_TEXTS, UNREADABLE_WORDS } from '../../prompt/actions.ts'
 import { sentResult } from '../../egress/actions.ts'
@@ -137,6 +139,32 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     const later = await action(h, turnId, chat, 2)
     expect(asks(h).noted(turnId, later)).toBe(false)
     expect(eventsOf(h, turnId).filter(e => e.type === 'part' && e.part.type === 'ask')).toHaveLength(1)
+  }))
+
+  it("when a turn and its run asked a person: each card and question once, and not a change Always allow let through", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const start = h.turn(turnId).started_at_ms!
+    const run = h.turn(turnId).run_id
+    expect(await asks(h).askedIn(turnId)).toEqual([])
+    expect(h.core.readTrace(turnId, { owner: ASKER }, await asks(h).askedIn(turnId))).not.toHaveProperty('asks')
+    h.clock.now = start + 1_000
+    const card = await action(h, turnId, chat)
+    asks(h).noted(turnId, card)
+    h.clock.now = start + 5_000
+    h.core.questionAsked(turnId, chat, 'q_which')
+    h.core.questionAsked(turnId, chat, 'q_which')
+    await insertGrant(db, {
+      id: `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
+      scopeKey: await tagKey(), perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+    })
+    h.clock.now = start + 9_000
+    const allowed = await action(h, turnId, chat, 2)
+    expect(await db.prepare('SELECT verdict FROM outbox_actions WHERE id = ?').bind(allowed).first('verdict')).toBe('run')
+    expect(asks(h).noted(turnId, allowed)).toBe(true)
+    // The card stays one that was asked once it is answered.
+    await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, card, { choice: 'once', ifRev: (await rowOf(db, card))!.rev })
+    for (const id of [turnId, run]) expect(h.core.readTrace(id, { owner: ASKER }, await asks(h).askedIn(id)), id).toMatchObject({ asks: [1_000, 5_000] })
+    expect(await asks(h).askedIn('t_unknown')).toEqual([])
   }))
 
   it("a routine card the agent made goes in the open turn as its next part, after the ask part's number, and none once it has ended", () => inAgent(async h => {

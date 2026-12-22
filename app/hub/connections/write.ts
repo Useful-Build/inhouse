@@ -24,7 +24,7 @@ import { settledAnswer } from '../../shared/rpc-answer'
 import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
-import { callable } from './snapshot'
+import { callable, classedRead } from './snapshot'
 import { manifestOf, shownNow } from './defaults'
 import { loadManifests, spendOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -115,6 +115,9 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
     const spend = spendOf(manifest, t.name)
     // The quote's read by the name the agent calls, which is what the product knows a read by.
     const quotedBy = spend?.quotedBy === undefined ? undefined : r.tools.find(x => x.name === spend.quotedBy)?.hubName
+    // Only a class Inhouse vouches for, a reviewed manifest's or our own connector's: a server's own hint could pass a
+    // write off as a read, and its card would lose "Can't be taken back".
+    const reads = classedRead(manifest, t) || (r.binding.transport === 'connector' && t.readOnlyHint === true)
     out.push({
       accountId: r.accountId,
       name: t.name,
@@ -126,6 +129,7 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       policyRev: r.policyRev,
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
+      ...(reads ? { reads: true as const } : {}),
       ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })
   }

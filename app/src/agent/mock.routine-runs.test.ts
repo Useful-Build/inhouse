@@ -15,6 +15,7 @@ import { plainWords } from '../../shared/check-report'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table'
 import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { offTools, skippedTools } from '../state/today-day'
+import { activityRows } from '../state/derive'
 import type { Ctx } from '../state/derive'
 import { SCENARIOS } from './types'
 
@@ -48,7 +49,7 @@ describe('the demo: a routine\'s runs', () => {
     agent.setDemo({ scenario: 'Normal' })
     const morning = (await agent.routineRunHistory(MORNING)).runs
     expect(morning.map(x => [x.outcome, x.result, x.manual, x.trace])).toEqual([
-      ['done', 'found 6 things', false, 'morning'],
+      ['done', 'found 5 things', false, 'morning'],
       ['done', 'found 3 things', false, 'morning'],
       ['done', 'found 4 things', false, 'morning'],
     ])
@@ -173,7 +174,7 @@ describe('the demo: a routine\'s runs', () => {
     expect(quiet).toContain('Worth a look:\n- What drove the 12.4% change in sales this week? $18,420 this week against $16,390 last week.')
     expect((await reports('Partly checked'))[0]).toContain("I couldn't read:\n- Stripe\n\n")
     // Only the tools the check has kinds for: the sample brand's Amazon, Xero and Meta Ads are connected for tasks, never read by it.
-    expect((await reports('Normal'))[0]!.split('\n')[0]).toBe('I checked Shopify, Gorgias and ShipBob and found 6 things for Today.')
+    expect((await reports('Normal'))[0]!.split('\n')[0]).toBe('I checked Shopify, Gorgias and ShipBob and found 5 things for Today.')
   })
 
   test("a tool an Admin switches off for the check: Today's receipt says so at once, the routine's row stops counting it, and a Member can't switch it", async () => {
@@ -245,7 +246,7 @@ describe('the demo: a routine\'s runs', () => {
     expect(quiet[0]!.split('\n')[0]).toBe('I checked Shopify, Stripe, ShipBob, Loop and Triple Whale. Nothing I read needs you today.')
     expect(quiet[0]).toContain('Gorgias is switched off for this check.')
     const normal = await reports('Normal')
-    expect(normal[0]!.split('\n')[0]).toBe('I checked Shopify and ShipBob and found 6 things for Today.')
+    expect(normal[0]!.split('\n')[0]).toBe('I checked Shopify and ShipBob and found 5 things for Today.')
     expect(normal[0]).toContain('Gorgias is switched off for this check.')
     // An older run ran with it on, so its report is unchanged.
     expect(normal.slice(1)).toEqual(before.normal.slice(1))
@@ -282,11 +283,39 @@ describe('the demo: a routine\'s runs', () => {
         const text = m.role === 'agent' && m.part.type === 'text' ? m.part.text : ''
         // The whole report: no tool without kinds in "I checked", in the "I couldn't read" list or anywhere else.
         for (const tool of checkedIn(text)) { expect(allowed.has(tool), `${scenario}: "${tool}"`).toBe(true); named++ }
-        // The words around the cards, not the cards' own (the Amazon payout card is the payout check's find).
-        expect(text.split('\n').filter(l => !l.startsWith('- **') && !l.startsWith('  ')).join('\n'), scenario).not.toMatch(/Amazon|Xero|Meta Ads|Slack/)
+        // Its cards included: a card that cites a tool the check can't read is another routine's find.
+        expect(text, scenario).not.toMatch(/Amazon|Xero|Meta Ads|Slack/)
       }
     }
     expect(named).toBeGreaterThan(20)
+  })
+
+  test("the check's count is one number: its run, its report and Activity's line, whatever else is on Today", async () => {
+    const agent = fresh()
+    await agent.preload()
+    agent.setDemo({ scenario: 'Normal' })
+    const run = (await agent.routineRunHistory(MORNING)).runs[0]!
+    const m = (await agent.routineRunChat(MORNING, run.chatId!)).messages[0]!
+    const report = m.role === 'agent' && m.part.type === 'text' ? m.part.text : ''
+    expect(report.split('\n').filter(l => l.startsWith('- **'))).toHaveLength(5)
+    expect(run.result).toBe('found 5 things')
+    const rows = activityRows({ S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() })
+    expect(rows.find(r => r.text.startsWith('Morning check'))?.text).toBe('Morning check: read 3 tools, found 5 things')
+    // The payout card is still on Today, and its own routine is the one that found it.
+    expect(agent.read().problems.map(p => p.id)).toContain('payout')
+    expect(rows.map(r => r.text)).toContain('Amazon payout check: found a $1,240 gap')
+  })
+
+  test("a Member's Activity has the check's line filled in too, with no steps to open", () => {
+    const agent = fresh()
+    const lines = () => activityRows({ S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() })
+    agent.setDemo({ scenario: 'Normal' })
+    const admin = lines()
+    agent.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const member = lines()
+    expect(member.map(r => [r.text, r.result])).toEqual(admin.map(r => [r.text, r.result]))
+    expect(member.filter(r => /[{}]/.test(r.text + r.result))).toEqual([])
+    expect(member.find(r => r.text.startsWith('Morning check'))).toMatchObject({ text: 'Morning check: read 3 tools, found 5 things', trace: undefined })
   })
 
   test('the built-in check runs four times a day on weekdays; a scenario with its own check lists that day\'s runs', async () => {
