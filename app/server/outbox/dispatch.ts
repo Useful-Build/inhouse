@@ -30,7 +30,7 @@ import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
-import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
+import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
 import type { SendOutcome } from './hub-call.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotice, OutboxNotifier } from './notify.ts'
@@ -190,8 +190,8 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
     const code = outcome.code as z.infer<typeof ActionFailCodeSchema>
     const line = (released: boolean) => ({ ...who, args: { action: 'action.failed' as const, actionId: row.id, attempt: row.attempt, code, released } })
     stmts.push(
-      stmt(`UPDATE outbox_actions SET state = 'failed', rev = rev + 1, error_code = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
-            WHERE id = ? AND attempt = ? AND ${from}`, code, nowMs, nowMs, stamp, row.id, row.attempt),
+      stmt(`UPDATE outbox_actions SET state = 'failed', rev = rev + 1, result_json = ?, error_code = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
+            WHERE id = ? AND attempt = ? AND ${from}`, failedJson(outcome), code, nowMs, nowMs, stamp, row.id, row.attempt),
       actionLine(line(true), both(mine, unreleasedUse(row.id, useRev))),
       actionLine(line(false), butNot(mine, unreleasedUse(row.id, useRev))),
       releaseUseWhere({ actionId: row.id, actionRev: useRev, reason: 'failed', atMs: nowMs }, mine),

@@ -151,6 +151,19 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
 
 /** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
 export const FAILED_TEXT = 'It didn’t go out.'
+
+/** The permission a failed Shopify write needs and the store hasn't given (hub-call.ts `failedJson`), or null. */
+export function missingScopeIn(resultJson: string | null): string | null {
+  const scope = resultJson ? (JSON.parse(resultJson) as { missingScope?: unknown }).missingScope : undefined
+  return typeof scope === 'string' ? scope : null
+}
+
+/** A failed row's (or item's) words, with the step an Admin takes when the store hasn't given a permission it needs. */
+export function failedText(resultJson: string | null): string {
+  const scope = missingScopeIn(resultJson)
+  return scope === null ? FAILED_TEXT
+    : `${FAILED_TEXT} Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
+}
 export const SENT_TEXT = 'Sent.'
 
 /**

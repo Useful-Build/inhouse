@@ -29,7 +29,22 @@ export const SHOPIFY_WRITE_ACCOUNT = 'shopify:store' as const
 export const SHOPIFY_WRITE_SIGNIN_ACCOUNT = 'shopify:store:write' as const
 /** Every scope the write app's grant must hold; each operation names the one it needs (`ops/`). */
 export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'write_inventory'] as const
-export type ShopifyWriteScope = (typeof SHOPIFY_WRITE_SCOPES)[number]
+/**
+ * Write scopes the grant may hold, never must: a store connected before one existed keeps every operation it had, and
+ * only an operation that needs the missing one is refused (core.ts `#acquire`). A new operation's scope goes here.
+ */
+export const SHOPIFY_WRITE_OPTIONAL_SCOPES = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
+/** The optional scopes' own reads, for a store that granted only those (`read_products` is a card scope, card-facts.ts). */
+export const SHOPIFY_WRITE_OPTIONAL_READS = ['read_merchant_managed_fulfillment_orders', 'read_third_party_fulfillment_orders'] as const
+export type ShopifyWriteScope = (typeof SHOPIFY_WRITE_SCOPES)[number] | (typeof SHOPIFY_WRITE_OPTIONAL_SCOPES)[number]
+
+/**
+ * Whether a grant allows `scope`. A write scope includes its read, and Shopify then lists only the write
+ * (https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/authorization-code-grant, read
+ * 2026-12-22), so a read is looked for under both names.
+ */
+export const holdsScope = (granted: readonly string[], scope: string): boolean =>
+  granted.includes(scope) || (scope.startsWith('read_') && granted.includes(`write_${scope.slice('read_'.length)}`))
 export const WRITE_TIMEOUT_MS = 15_000
 export const WRITE_MAX_BODY_BYTES = 64 * 1024
 /** The longest wait a throttled answer may name (the contract's bound: a day). */

@@ -33,7 +33,7 @@ import { safeError } from '../../safe-error.ts'
 import { CHAT_KEPT, lapseStmts, SHOP_KEPT, whyRefused } from '../claim.ts'
 import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
-import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
+import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
@@ -176,8 +176,8 @@ async function storeItem(d: Pick<DispatchDeps, 'db' | 'requestId'>, batch: Outbo
     ), release)
   } else if (outcome.kind === 'failed') {
     stmts.push(stmt(
-      `UPDATE outbox_items SET state = 'failed', error_code = ?, updated_at_ms = ?, stamp = ? WHERE item_id = ? AND attempt = ? AND ${from}`,
-      outcome.code, nowMs, stamp, item.item_id, item.attempt,
+      `UPDATE outbox_items SET state = 'failed', result_json = ?, error_code = ?, updated_at_ms = ?, stamp = ? WHERE item_id = ? AND attempt = ? AND ${from}`,
+      failedJson(outcome), outcome.code, nowMs, stamp, item.item_id, item.attempt,
     ), release)
   } else {
     stmts.push(
