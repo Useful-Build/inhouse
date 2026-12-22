@@ -22,7 +22,7 @@ const { display, nowOf } = await import('../state/display')
 const { useUi } = await import('../state/store')
 const { TraceWindow } = await import('./TraceWindow')
 const { stepLater } = await import('../screens/chat/step-data')
-const { RUNNING_REREAD_MS } = await import('../screens/chat/traces')
+const { RUNNING_REREAD_MS, useTraces } = await import('../screens/chat/traces')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -140,6 +140,25 @@ describe('TraceWindow for a routine run', () => {
       // Final: never read again.
       await act(async () => { await vi.advanceTimersByTimeAsync(10 * RUNNING_REREAD_MS) })
       expect(read).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers(); read.mockRestore() }
+  })
+
+  test('closed mid-run, it stops reading, though a page that reads traces is still on screen', async () => {
+    const mid: Trace = { ...run, id: 'r_closed_mid_run', running: true }
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValue(mid)
+    const Page = () => { useTraces(); return createElement(TraceWindow) }
+    vi.useFakeTimers()
+    try {
+      useUi.setState({ traceId: mid.id })
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Page))))
+      await act(async () => { await vi.advanceTimersByTimeAsync(RUNNING_REREAD_MS) })
+      expect(read).toHaveBeenCalledTimes(2)
+      await act(async () => { useUi.setState({ traceId: null }) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * RUNNING_REREAD_MS) })
+      expect(read).toHaveBeenCalledTimes(2)
     } finally { vi.useRealTimers(); read.mockRestore() }
   })
 

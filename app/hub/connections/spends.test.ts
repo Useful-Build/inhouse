@@ -11,6 +11,8 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { PAYPAL_MANIFEST } from '../connectors/mcp/manifests/paypal'
+import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, spendsAsk } from './defaults'
 import * as G from './gateway'
@@ -74,6 +76,22 @@ describe('its level', () => {
     expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual({ make_image: 'ask', price_image: 'read', note: 'write' })
     const hubName = (name: string) => r.tools.find(t => t.name === name)!.hubName
     expect(writeToolsOf(now, m).map(t => [t.name, t.mode, t.spends])).toEqual([['make_image', 'ask', { makes: 'image', quotedBy: hubName('price_image') }], ['note', 'write', undefined]])
+  })
+
+  it('Stripe\'s send_money, set to Always allow earlier, asks and says it moves real money; no level but asking or Blocked can be set', async () => {
+    const list = await readList({ tools: [tool('send_money', true), tool('setup_recipient', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, STRIPE_MANIFEST)
+    const before = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'write' as const, confirmedHash: t.defHash, hidden: null })) }
+    expect(writeToolsOf(spendsAsk(before, STRIPE_MANIFEST), STRIPE_MANIFEST).map(t => [t.name, t.mode, t.spends])).toEqual([['send_money', 'ask', { makes: 'other', money: true }], ['setup_recipient', 'write', undefined]])
+    const pick = (mode: 'read' | 'write' | 'ask' | 'off') => confirmed(before, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'send_money', defHash: before.tools.find(t => t.name === 'send_money')!.defHash, mode }] }, STRIPE_MANIFEST)
+    for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toMatchObject({ ok: false, code: 'invalid_args' })
+    for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
+  })
+
+  it('a tool its review classed keeps that class when it spends', () => {
+    const at = (m: McpManifest, name: string) => classOf(m, { name, readOnlyHint: true })
+    expect([at(STRIPE_MANIFEST, 'send_money'), at(STRIPE_MANIFEST, 'transfer_money'), at(PAYPAL_MANIFEST, 'checkout_cart')]).toEqual(['send', 'write', 'destructive'])
+    expect(at({ ...STRIPE_MANIFEST, spends: { stripe_api_read: { makes: 'other' } } }, 'stripe_api_read'), 'never a read').toBe('write')
   })
 })
 

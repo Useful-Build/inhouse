@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CardFace, Icon, LogoTile } from '../../ui'
 import { cn } from '@/lib/utils'
 import { prefersReducedMotion } from '../chat/reveal'
+import { fitCardLines } from './card-lines'
 import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } from './ring'
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
@@ -170,19 +171,12 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
 }
 
 /**
- * The card's detail is the one thing that gives way when the card is full (a long title, a value on two lines): it then
- * drops to the lines that fit, with the ellipsis, and is never cut through a line.
+ * The card's detail is the one thing that gives way when the card is full (a long title, a value on two or three lines):
+ * card-lines.ts shares the lines, again whenever the card's sizes change.
  */
 function wholeLines(el: HTMLParagraphElement | null) {
   if (!el || typeof ResizeObserver === 'undefined') return
-  const fit = () => {
-    el.style.webkitLineClamp = ''
-    const line = parseFloat(getComputedStyle(el).lineHeight)
-    // 2px of slack: heights are whole pixels and lines aren't.
-    const lines = Math.floor((el.clientHeight + 2) / line)
-    if (lines < 3 && el.scrollHeight > el.clientHeight) el.style.webkitLineClamp = String(Math.max(1, lines))
-  }
-  const watch = new ResizeObserver(fit)
+  const watch = new ResizeObserver(() => fitCardLines(el, el.parentElement?.querySelectorAll<HTMLElement>('[data-fact-value]') ?? []))
   watch.observe(el)
   // The spare room under the facts grows when a title or a value gets shorter, which leaves the detail's own size as it was.
   const room = el.parentElement?.querySelector('[data-card-room]')
@@ -190,14 +184,14 @@ function wholeLines(el: HTMLParagraphElement | null) {
   return () => watch.disconnect()
 }
 
-/** A fact's value on up to two lines; one still cut off says itself in full on hover. */
+/** A fact's value on up to three lines, two on a card with no room for the third; one still cut off says itself in full on hover. */
 function FactValue({ value }: { value: string }) {
   const el = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   return (
     <Tooltip open={open} onOpenChange={next => setOpen(next && el.current !== null && el.current.scrollHeight > el.current.clientHeight)}>
       <TooltipTrigger asChild>
-        <div ref={el} data-fact-value className="mt-0.75 line-clamp-2 text-base font-medium tracking-stat wrap-break-word tabular-nums">{value}</div>
+        <div ref={el} data-fact-value className="mt-0.75 line-clamp-3 text-base font-medium tracking-stat wrap-break-word tabular-nums">{value}</div>
       </TooltipTrigger>
       <TooltipContent>{value}</TooltipContent>
     </Tooltip>

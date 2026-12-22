@@ -46,7 +46,7 @@ function LevelText({ level }: { level: GroupLevel }) {
  */
 function LevelMenu({ value, label, disabled, onPick, scope, className, spending = 'none' }: {
   value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void; className?: string
-  /** Which of the tools it sets spend credits: `all` offers no Always allow and says why, `some` says those keep asking. */
+  /** Which of the tools it sets spend money or credits: `all` offers no Always allow and says why, `some` says those keep asking. */
   spending?: 'none' | 'some' | 'all'
   /** While a search is on, a group's menu: what the trigger says it sets ("For 5 matches") and the line atop the menu. */
   scope?: { label: string; note: string }

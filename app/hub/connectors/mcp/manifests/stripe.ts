@@ -9,9 +9,14 @@
 // (seen on house, 2026-12-14), and by its name and answer it only lists the accounts the sign-in reaches.
 // `stripe_api_write` takes every POST, PATCH, PUT and DELETE (refunds, voids, cancels and deletes among them).
 // `stripe_analytics` is a write: it runs the Queries API, which Stripe prices by use from 2027-02-01
-// (https://docs.stripe.com/data/analyze-with-ai). Money moved or sent is `send`, as is feedback to Stripe. A tool the
+// (https://docs.stripe.com/data/analyze-with-ai). Money sent out is `send`, as is feedback to Stripe. A tool the
 // table doesn't name asks (connections/defaults.ts).
-import { classes, type McpManifest } from './types'
+//
+// Which tools move real money (the same table, read again 2026-12-22): `send_money` pays a recipient, `transfer_money`
+// moves money between the account's own balances and `convert_currency` changes it to another currency, so each always
+// asks. So does `stripe_api_write`, which can make a refund, a payout or a charge: we can't tell which from its name. `setup_recipient` only saves who can be paid. `atlas_company_formation` only drafts: the person reviews, pays,
+// signs and submits in the Dashboard (https://docs.stripe.com/atlas/agents).
+import { classes, money, type McpManifest } from './types'
 
 export const STRIPE_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.stripe.com/',
@@ -27,5 +32,6 @@ export const STRIPE_MANIFEST: McpManifest = {
     send: ['send_money', 'send_stripe_feedback'],
     destructive: ['stripe_api_write'],
   }),
+  spends: money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'),
   refusedExpands: { stripe_api_read: ['number', 'cvc', 'payload', 'verified_outputs', 'id_number'] },
 }

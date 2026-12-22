@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ActionCard } from '../../../shared/contract/actions'
 import { captionOf } from './ask-card'
 import { cardTitle } from './item-detail'
-import { pricedNow, spendRows } from './spend-words'
+import { amountFirst, pricedNow, spendRows } from './spend-words'
 import { onlyPointers } from './unreviewed'
 
 const NOW = 1_800_000_000_000
@@ -35,6 +35,19 @@ describe('a spend', () => {
   })
   it('on a tool no review names, only a call that looks like a quote: it may spend', () => {
     expect(said(card({ makes: 'other', quote: 'lost', maybe: true })).caption).toBe("This may spend credits. Ask for the price first if you're not sure.")
+  })
+  it('of real money: says so, never credits, and asks for no price', () => {
+    const c = card(undefined, { movesMoney: true, title: 'Send money in Stripe', lines: ['amount: 5000'] })
+    expect(said(c)).toEqual({ title: 'Send money in Stripe', rows: [], caption: 'This tool can move real money, so it always asks first.' })
+    // PayPal's pay order sends an order id and nothing else: the person is told the amount is missing.
+    for (const lines of [['order_id: "5O190127TN"'], [], ['price: "price_1Nq"', 'price_id: "price_12"', 'amount.currency: "usd"', 'total_count: 3', 'note: "amount 50"', 'amount: null']]) {
+      expect(said({ ...c, lines }).caption, lines.join()).toBe("This tool can move real money, and this card shows no amount. Ask about it if you're not sure.")
+    }
+  })
+  it('a payment puts how much first, in any spelling; no other card changes its order', () => {
+    const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
+    expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
+    expect(amountFirst(card(undefined, { lines }))).toEqual(lines)
   })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })

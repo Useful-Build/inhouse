@@ -42,11 +42,11 @@ import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
-import { pricedNow, spendSource } from './spend-words'
+import { amountFirst, pricedNow, spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
-import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
+import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, MONEY_ROWS, KICKER_TONE } from './ask-look'
 import { CardAnswers } from './CardAnswers'
 import { CardLogo } from './card-logo'
 import { CardSkeleton } from './CardSkeleton'
@@ -639,15 +639,15 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   const title = cardTitle(priced)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
-  const args = unreviewed ? argRows(card.lines) : null
+  const args = unreviewed ? argRows(amountFirst(card)) : null
   const risk = gone || unreviewed ? null : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
   // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
-  // So does one whose rows say what a spend makes.
-  const said = !!card.says || (card.spend !== undefined && card.spend.makes !== 'other')
-  const rowCap = said ? 0 : CARD_ROWS
+  // So does one whose rows say what a spend makes. Never one that moves real money: its amount is what the person approves.
+  const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
+  const rowCap = said ? 0 : card.movesMoney ? MONEY_ROWS : CARD_ROWS
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain
@@ -668,7 +668,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     a.kind === 'answer' || a.kind === 'list' ? undefined : a.kind === 'level' ? `${a.label} in ${card.tool.label}` : `${a.label}: ${title}`
   return (
     <div role="group" aria-labelledby={titleId} data-action-card={gone ? 'gone' : card.state} data-action-id={card.id}
-      data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={card.state === 'sent' || undefined}
+      data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={(card.state === 'sent' && !card.toolError) || undefined}
       className={cn(ACTION_CARD, className)}>
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
         <CardLogo accountId={card.tool.accountId} />
@@ -707,7 +707,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       )}
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
       {!gone && <SpendRows card={priced} />}
-      {unreviewed && !card.spend && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
+      {unreviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
       {batch && rows.length > 0 && (table ? (
         <table className="mt-2 w-full border-collapse text-approval-row text-foreground-2" data-card-rows>
           <thead>

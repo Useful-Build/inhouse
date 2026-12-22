@@ -129,7 +129,7 @@ export interface ConnectionWriteToolFacts {
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
-  /** The hub's review says it spends the account's balance: every call asks, whatever `mode` says (shared/spend.ts). */
+  /** The hub's review says it spends the account's balance or real money: every call asks, whatever `mode` says (shared/spend.ts). */
   spends?: ToolSpend
 }
 

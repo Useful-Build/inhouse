@@ -1170,10 +1170,11 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
-            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            `off`. A tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate, edit,
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create order) can't be Always allow: its row says "Spends money or credits, so each use needs approval."
             (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
-            allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
+            allow sets the others ("Tools that spend money or credits keep asking"; held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
@@ -1336,7 +1337,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
   Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
-            allow and Generate image is Needs approval, never Always allow ("Spends credits, so each use needs approval.").
+            allow and Generate image is Needs approval, never Always allow ("Spends money or credits, so each use needs approval.").
             Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always

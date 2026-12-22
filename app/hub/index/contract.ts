@@ -474,7 +474,7 @@ export type ConnectionTool = {
   rejectedWhy: ToolRefusal | null
   /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
   added: boolean
-  /** The review says it spends the account's balance, so it always asks and can't be set to Always allow. */
+  /** The review says it spends the account's balance or real money, so it always asks and can't be set to Always allow. */
   spends?: true
 }
 
@@ -533,7 +533,7 @@ export type WriteToolInfo = {
   trusted: boolean
   /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
   mode: 'write' | 'ask'
-  /** The tool spends the account's balance, so it is always `ask`. Absent: the review doesn't say so. */
+  /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
   spends?: ToolSpend
 }
 

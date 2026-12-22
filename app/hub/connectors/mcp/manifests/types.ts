@@ -44,8 +44,8 @@ export type McpManifest = {
   tools: Readonly<Record<string, ToolClass>>
   /**
    * By the server's tool name: a tool that spends the account's balance at the service, and what it makes. `quotedBy`:
-   * the server's own read whose answer prices the call. A tool named here always asks: it is a write whatever its hint
-   * says, it can't be set to Always allow, and one set so earlier asks again (index.ts `spendOf`).
+   * the server's own read whose answer prices the call. `money` (the `money` helper below): it moves real money instead.
+   * A tool named here always asks: it is never a read whatever its hint says, it can't be set to Always allow, and one set so earlier asks again (index.ts `spendOf`).
    */
   spends?: Readonly<Record<string, ToolSpend>>
   /** Tools the hub drops from every list and refuses by name, unless an enabled policy `shows` one. */
@@ -130,6 +130,9 @@ export type McpManifest = {
    */
   mediaDone?: Readonly<Record<string, string>>
 }
+
+/** Tools that move real money (a payment, a refund, a transfer, an order that is charged), for `spends`. */
+export const money = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other', money: true }]))
 
 /**
  * A review's classes written as one list per class, the way a vendor's docs group them. A name in two lists throws when

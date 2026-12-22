@@ -3,9 +3,9 @@
 // names from the public tool list of its Claude directory listing (updated 2026-12-08, the same 24). A read only for a
 // tool that reads: shop info, policies, returns and their timelines, fraud categories, the allow and block lists,
 // workflows and skills. Processing a return refunds or exchanges it for the customer, rejecting one tells the customer,
-// and a fraud report goes to Loop, so those are `send`; a cancel is `destructive`; every other action a `write`. A tool
+// and a fraud report goes to Loop, so those are `send` (and the first gives money back, so it always asks); a cancel is `destructive`; every other action a `write`. A tool
 // the page doesn't name asks (connections/defaults.ts).
-import { classes, type McpManifest } from './types'
+import { classes, money, type McpManifest } from './types'
 
 export const LOOPRETURNS_MANIFEST: McpManifest = {
   endpoint: 'https://api.loopreturns.com/mcp',
@@ -23,4 +23,5 @@ export const LOOPRETURNS_MANIFEST: McpManifest = {
     send: ['process-return-tool', 'reject-return-tool', 'report-fraud-tool'],
     destructive: ['cancel-return-tool'],
   }),
+  spends: money('process-return-tool'),
 }

@@ -49,7 +49,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       policyRev: z.int().min(1),
       trusted: z.boolean(),
       mode: z.enum(['write', 'ask']),
-      spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional() }).optional(),
+      spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(), money: z.literal(true).optional() }).optional(),
     })).max(WRITE_TOOLS_ANSWER_MAX),
     partial: z.literal(true).optional(),
   }),
