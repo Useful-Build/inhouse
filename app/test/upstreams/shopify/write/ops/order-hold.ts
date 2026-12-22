@@ -1,0 +1,98 @@
+// The fake's order holds: the lookup of an order's parts and the two mutations, one aliased root field per part (`p0`, `p1`,
+// ...). As Shopify does, it leaves out the parts the grant has no permission for, answers a hold on a part it can't see as
+// not found, refuses a second hold of one app under the same handle, and releases every hold when no ids are named (the
+// hub must always name them). No npm packages (bundled into the hub's test build).
+import type { FakePart, FakeShopifyWriteUpstream } from '../server.js'
+import { obj, userError, type FakeWriteOp } from './types.js'
+
+const visible = (fake: FakeShopifyWriteUpstream): FakePart[] =>
+  fake.parts.filter(p => fake.scope.includes(p.shipper === 'merchant' ? 'write_merchant_managed_fulfillment_orders' : 'write_third_party_fulfillment_orders'))
+const page = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false } })
+const ids = (v: Record<string, unknown>): string[] => {
+  const out: string[] = []
+  for (let i = 0; typeof v[`id${i}`] === 'string'; i++) out.push(v[`id${i}`] as string)
+  return out
+}
+
+export const fakeOrderParts: FakeWriteOp<'shopify.order.parts'> = {
+  key: 'shopify.order.parts',
+  kind: 'query',
+  name: 'OrderFulfillmentParts',
+  document: () => `query OrderFulfillmentParts($id: ID!, $parts: Int!, $partLines: Int!, $orderLines: Int!, $displayable: Boolean!) {
+    order(id: $id) {
+      id
+      lineItems(first: $orderLines) { nodes { quantity nonFulfillableQuantity unfulfilledQuantity } pageInfo { hasNextPage } }
+      fulfillmentOrders(first: $parts, displayable: $displayable) {
+        nodes {
+          id status supportedActions { action } fulfillmentHolds { id handle heldByRequestingApp }
+          lineItems(first: $partLines) { nodes { remainingQuantity } pageInfo { hasNextPage } }
+        }
+        pageInfo { hasNextPage }
+      }
+    }
+  }`,
+  root: 'order',
+  cost: () => 700,
+  needs: 'write_orders',
+  run: (fake, v) => {
+    const all = fake.parts.filter(p => p.orderId === v.id)
+    if (all.length === 0) return { order: null }
+    return {
+      order: {
+        id: v.id,
+        lineItems: page(all.map(p => ({ quantity: Math.max(p.units, 1), nonFulfillableQuantity: 0, unfulfilledQuantity: p.units }))),
+        fulfillmentOrders: page(visible(fake).filter(p => p.orderId === v.id).map(p => ({
+          id: p.id, status: p.status,
+          supportedActions: p.status === 'OPEN' ? [{ action: 'CREATE_FULFILLMENT' }, { action: 'HOLD' }] : p.status === 'ON_HOLD' ? [{ action: 'RELEASE_HOLD' }] : [],
+          fulfillmentHolds: p.holds.map(h => ({ id: h.id, handle: h.handle, heldByRequestingApp: h.ours })),
+          lineItems: page([{ remainingQuantity: p.units }]),
+        }))),
+      },
+    }
+  },
+}
+
+export const fakeOrderHold: FakeWriteOp<'shopify.order.hold'> = {
+  key: 'shopify.order.hold',
+  kind: 'mutation',
+  name: 'OrderHold',
+  document: v => `mutation OrderHold($hold: FulfillmentOrderHoldInput!, ${ids(v).map((_, i) => `$id${i}: ID!`).join(', ')}) {
+    ${ids(v).map((_, i) => `p${i}: fulfillmentOrderHold(id: $id${i}, fulfillmentHold: $hold) { fulfillmentHold { id heldByRequestingApp } userErrors { field message } }`).join('\n')}
+  }`,
+  root: 'p0',
+  cost: v => 10 * ids(v).length,
+  run(fake, v, refuse) {
+    const hold = obj(v.hold)
+    const exact = Object.keys(hold).sort().join() === 'handle,notifyMerchant,reason,reasonNotes' && hold.notifyMerchant === false
+    return Object.fromEntries(ids(v).map((id, i) => {
+      const no = (message: string) => [`p${i}`, { fulfillmentHold: null, userErrors: [userError(['id'], message)] }]
+      const p = visible(fake).find(x => x.id === id)
+      if (refuse || !exact) return no('Refused by fake write upstream (fulfillmentOrderHold)')
+      if (!p || (p.status !== 'OPEN' && p.status !== 'ON_HOLD')) return no('Fulfillment order does not exist')
+      if (p.holds.some(h => h.ours && h.handle === hold.handle)) return no('The handle is already in use')
+      const placed = { id: `gid://shopify/FulfillmentHold/${501 + fake.holdsPlaced++}`, handle: String(hold.handle), ours: true }
+      p.holds.push(placed)
+      p.status = 'ON_HOLD'
+      return [`p${i}`, { fulfillmentHold: { id: placed.id, heldByRequestingApp: true }, userErrors: [] }]
+    }))
+  },
+}
+
+export const fakeOrderReleaseHold: FakeWriteOp<'shopify.order.release_hold'> = {
+  key: 'shopify.order.release_hold',
+  kind: 'mutation',
+  name: 'OrderReleaseHold',
+  document: v => `mutation OrderReleaseHold(${ids(v).map((_, i) => `$id${i}: ID!, $holds${i}: [ID!]!`).join(', ')}) {
+    ${ids(v).map((_, i) => `p${i}: fulfillmentOrderReleaseHold(id: $id${i}, holdIds: $holds${i}) { fulfillmentOrder { id fulfillmentHolds { id } } userErrors { field message } }`).join('\n')}
+  }`,
+  root: 'p0',
+  cost: v => 10 * ids(v).length,
+  run: (fake, v, refuse) => Object.fromEntries(ids(v).map((id, i) => {
+    const p = visible(fake).find(x => x.id === id)
+    if (refuse || !p) return [`p${i}`, { fulfillmentOrder: null, userErrors: [userError(['id'], 'Refused by fake write upstream (fulfillmentOrderReleaseHold)')] }]
+    const named = v[`holds${i}`]
+    p.holds = Array.isArray(named) ? p.holds.filter(h => !named.includes(h.id)) : []
+    if (p.holds.length === 0) p.status = 'OPEN'
+    return [`p${i}`, { fulfillmentOrder: { id, fulfillmentHolds: p.holds.map(h => ({ id: h.id })) }, userErrors: [] }]
+  })),
+}

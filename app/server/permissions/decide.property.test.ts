@@ -413,6 +413,8 @@ const validArgs = {
   'shopify.product.allow_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
   'shopify.product.pause_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
+  'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
+  'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
 } as const

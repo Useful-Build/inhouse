@@ -278,6 +278,27 @@ Approvals: stop overselling and pause selling, each with an undo
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
             seen; no E2E drives these four
 
+Approvals: hold an order and release our hold
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.hold"]` and
+            `[data-ability="shopify.order.release_hold"]` on the Shopify page
+  Expected: "Hold order #1311" ("What hasn’t shipped yet stays until the hold is released.", "The customer isn’t told.",
+            "Reason: oversold stock", "bad batch" or "fraud warning") keeps one order from shipping. "Release the hold on
+            order #1311" takes off only the hold Inhouse placed; a hold from a person or another app stays, and the result
+            says when one still stops the order. Each is an exact card every time, never under "Always allow". The agent is
+            told a hold is never for a late order. Shopify is asked to notify no one. The order's parts (Shopify splits an
+            order by who ships it) are read again right before it goes out, and nothing is sent when the order is already on
+            hold, has nothing left to ship, can't be held now or, for a release, has no hold of ours; the card says which.
+            When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
+            given) the card needs a check: "Only part of this order is on hold. The rest can still ship.", with the
+            permission's name when that's why. One of the two fulfillment permissions is enough for the parts it covers. In
+            the demo, a settled card shows an order held for a fraud warning
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
+            server/outbox/demo-parity.test.ts
+  Gaps:     the card's chip says "Reaches customers", the same as every exact change a customer feels; an order with more
+            than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
+
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
   Path:     the demo -> the chats "Loyalty tags for repeat buyers", "Draft order for the photo shoot", "Damaged stock at

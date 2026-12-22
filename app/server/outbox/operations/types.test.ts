@@ -36,6 +36,8 @@ const m3s2 = {
   'shopify.product.allow_overselling': { ...tag, key: 'shopify.product.allow_overselling' as const, tool: 'shopify_product_allow_overselling' },
   'shopify.product.pause_selling': { ...tag, key: 'shopify.product.pause_selling' as const, tool: 'shopify_product_pause_selling' },
   'shopify.product.resume_selling': { ...tag, key: 'shopify.product.resume_selling' as const, tool: 'shopify_product_resume_selling' },
+  'shopify.order.hold': { ...tag, key: 'shopify.order.hold' as const, tool: 'shopify_order_hold' },
+  'shopify.order.release_hold': { ...tag, key: 'shopify.order.release_hold' as const, tool: 'shopify_order_release_hold' },
 }
 // Stage 1 M4-W2: a connection's write, a made-up entry of its own class (unreviewed, admins only, exact only).
 const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
@@ -53,7 +55,7 @@ describe('OperationTable', () => {
     const swapped: OperationTable = { 'shopify.order.tag_add': post, 'slack.channel.post': tag, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2, ...m4 }
     // @ts-expect-error: a missing operation
     const missing: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
-    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'mcp.tool.call'])
+    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'mcp.tool.call'])
     expect([swapped, missing]).toHaveLength(2)
   })
 })

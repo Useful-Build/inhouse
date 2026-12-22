@@ -2,7 +2,8 @@
 // hub's contract, so the value is copied, and this keeps the copy equal.
 import { describe, expect, it } from 'vitest'
 import { THROTTLE_WAIT_MS as HUB, WRITE_RESULT_MAX_BYTES as HUB_RESULT_MAX } from '../../hub/index/contract.ts'
-import { actingOf, expectFor, expectOf, outcomeOf, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
+import { actingOf, expectFor, expectOf, outcomeOf, partialJson, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
+import { needsCheckText, sentText } from './words.ts'
 import { WriteRequestSchema } from '../../hub/index/schemas.ts'
 
 describe('the throttle wait', () => {
@@ -26,6 +27,25 @@ describe('the sent result', () => {
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x answered with an error', result: 'Folder is locked.' } } })).toEqual({ kind: 'sent', ref: 'x answered with an error', result: 'Folder is locked.' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } } })).toMatchObject({ kind: 'sent' })
+  })
+})
+
+// An order held only in part. Ways it can go wrong: it reads as done, the permission that hides the rest isn't named, or
+// once a person says it went out the card and the agent read that all of it did.
+describe('an order held or released in part', () => {
+  const stored = (detail: string) => {
+    const o = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${detail}` }, sent: 'unknown' } })
+    expect(o.kind).toBe('needs_check')
+    return partialJson(o)
+  }
+  it('is a check that keeps the hold ids and says what is held, what can still ship and which permission is missing', () => {
+    const json = stored('part held; holds 501,502; missing write_third_party_fulfillment_orders')
+    expect(JSON.parse(json!)).toMatchObject({ part: { did: 'held', holds: ['501', '502'], missingScope: 'write_third_party_fulfillment_orders' } })
+    expect(needsCheckText(json)).toBe('Only part of this order is on hold. The rest can still ship. Shopify hasn’t given Inhouse the write_third_party_fulfillment_orders permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store. Check the order in Shopify, then say whether that’s enough.')
+    expect(needsCheckText(stored('part released; holds 501'))).toBe('Inhouse’s hold came off only part of this order. The rest is still held. Check the order in Shopify, then say whether that’s enough.')
+  })
+  it('still says only part of it once a person has said it went out', () => {
+    expect(sentText(stored('part held; holds 501'))).toBe('Sent. only part of the order was put on hold')
   })
 })
 

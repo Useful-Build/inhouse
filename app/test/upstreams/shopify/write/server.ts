@@ -39,8 +39,8 @@ export const SHOPIFY_WRITE_API_VERSION = '2026-10'
 export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'write_inventory'] as const
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
-/** The optional permission this store has granted. A store without it: set `scope`. */
-export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products'] as const
+/** The optional permissions this store has granted. A store without it: set `scope`. */
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
 export const SHOPIFY_WRITE_TOKEN_LIFETIME_S = 86399
 
 export type WriteFault = 'succeed' | 'refuse' | 'timeout' | 'broken_body' | 'throttle'
@@ -97,6 +97,27 @@ const startSelling = (): FakeSelling => ({
     ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE' }],
   ]),
 })
+
+/**
+ * One part of an order as Shopify splits it by who ships it. `units` are still to ship; `holds` name who placed each
+ * (`ours`: the write app). A part whose permission the grant lacks is left out of every answer, as Shopify does.
+ */
+export type FakePart = {
+  id: string
+  orderId: string
+  shipper: 'merchant' | 'third_party'
+  status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
+  units: number
+  holds: { id: string; handle: string; ours: boolean }[]
+}
+/** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
+const startParts = (): FakePart[] => [
+  { id: 'gid://shopify/FulfillmentOrder/1001', orderId: 'gid://shopify/Order/9001', shipper: 'merchant', status: 'OPEN', units: 3, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1002', orderId: 'gid://shopify/Order/9002', shipper: 'merchant', status: 'OPEN', units: 1, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1003', orderId: 'gid://shopify/Order/9002', shipper: 'third_party', status: 'OPEN', units: 2, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1004', orderId: 'gid://shopify/Order/9003', shipper: 'merchant', status: 'CLOSED', units: 0, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1005', orderId: 'gid://shopify/Order/9005', shipper: 'merchant', status: 'ON_HOLD', units: 1, holds: [{ id: 'gid://shopify/FulfillmentHold/500', handle: 'inhouse', ours: true }] },
+]
 
 export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
@@ -205,6 +226,8 @@ export type FakeShopifyWriteCore = {
   stock: [string, number][]
   adjustments: number
   selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
+  parts: FakePart[]
+  holdsPlaced: number
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
@@ -218,7 +241,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 3
+const WRITE_STATE_SCHEMA = 4
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -236,6 +259,9 @@ export class FakeShopifyWriteUpstream {
   stock = copyStock()
   adjustments = 0
   selling = startSelling()
+  parts = startParts()
+  /** Holds placed so far, for the next one's id. */
+  holdsPlaced = 0
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
   currency = FAKE_SHOP_CURRENCY
@@ -269,6 +295,8 @@ export class FakeShopifyWriteUpstream {
       stock: [...this.stock],
       adjustments: this.adjustments,
       selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
+      parts: this.parts,
+      holdsPlaced: this.holdsPlaced,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
       faults: this.faults,
@@ -303,6 +331,8 @@ export class FakeShopifyWriteUpstream {
     this.stock = new Map(c.stock)
     this.adjustments = c.adjustments
     this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
+    this.parts = c.parts
+    this.holdsPlaced = c.holdsPlaced
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
     this.faults = c.faults
@@ -326,6 +356,8 @@ export class FakeShopifyWriteUpstream {
     this.stock = copyStock()
     this.adjustments = 0
     this.selling = startSelling()
+    this.parts = startParts()
+    this.holdsPlaced = 0
     this.refundOrders = copyRefundOrders()
     this.refunds = []
     this.currency = FAKE_SHOP_CURRENCY
