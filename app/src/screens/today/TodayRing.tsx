@@ -288,7 +288,7 @@ function BackScroll({ children }: { children: ReactNode }) {
   }, [])
   return (
     <div ref={watch} data-back-scroll tabIndex={over ? 0 : undefined} role={over ? 'group' : undefined} aria-label={over ? 'What I found' : undefined}
-      className="mt-2 min-h-0 flex-1 scroll-fade-b overflow-y-auto focus-visible:-outline-offset-2">
+      className="-mx-2 mt-2 min-h-0 flex-1 scroll-fade-b overflow-y-auto overscroll-contain px-2 pb-1 focus-visible:-outline-offset-2">
       {children}
     </div>
   )
