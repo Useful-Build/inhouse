@@ -28,7 +28,7 @@ import { bandDots, dock, frontCard, ringCards, setAsideOnToday, turnTo } from '.
 const HOW = /^How I found this/
 const DISPUTE = 'A chargeback is due in 2 days'
 /** The dispute card's one short question, which its Ask Inhouse puts in the composer. */
-const DISPUTE_ASK = 'Help me answer the chargeback on #1042 before Dec 16.'
+const DISPUTE_ASK = 'Help me answer the chargeback on #1042 before Nov 18.'
 const UNSHIPPED = 'Paid orders still not shipped'
 const NEGATIVE = 'A product has negative stock'
 const RETURNS = 'Returns open with no progress'
@@ -90,7 +90,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     // The front card, top to bottom.
     const front = frontCard(page).locator('[data-ring-front-face]')
-    for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Dec 16', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Dec 16.'])
+    for (const text of ['NOW', 'Money', 'How I found this', 'Order', '#1042', 'Not received', 'Reply by', 'Nov 18', '$189.00', 'Closes in 2 days', 'Send the tracking proof for #1042 before Nov 18.'])
       await expect(front).toContainText(text)
     // Each card leads with the number for its own problem and the words for it, as one line.
     for (const [id, lead] of [['dispute', '$189.00 at stake'], ['unshipped', '$1,235.94 at stake'], ['negative', '4 units short'], ['openreturns', '11 returns waiting'], ['refunds', '$612.00 refunded in 24 hours'], ['runout', '4 days of stock left']])
@@ -152,7 +152,7 @@ test('The flip: where the card came from, the rule, what the check saw, and focu
   await page.keyboard.press('Enter')
   const back = page.locator('[data-ring-back]')
   await expect(back.getByRole('button', { name: 'Back to the card' })).toBeFocused()
-  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Dec 2', 'Reply due', 'Dec 16, 11:59 PM', 'Carrier status', 'Delivered Nov 28', 'First found yesterday.', 'Read only, nothing was changed.'])
+  for (const text of ['HOW I FOUND THIS', 'Stripe · Disputes', 'Read 3 open disputes', 'The rule: open disputes with a reply due in the next 7 days.', 'Opened', 'Nov 4', 'Reply due', 'Nov 18, 11:59 PM', 'Carrier status', 'Delivered Oct 31', 'First found yesterday.', 'Read only, nothing was changed.'])
     await expect(back).toContainText(text)
   // The check's report for everyone, its steps for an admin.
   await expect(back.getByRole('link', { name: 'Open check report' })).toHaveAttribute('href', /^#\/routines\/routine-morning-check\/runs\//)
@@ -452,12 +452,12 @@ const LONG = {
 }
 const SWAPS = [
   [DISPUTE, LONG.title],
-  ['Order #1042 was disputed as not received; the reply window closes Dec 16.',
-    'Order #1042 was disputed as not received by the buyer; the bank closes the reply window on Dec 16 and keeps the money if nothing is sent.'],
-  ['Send the tracking proof for #1042 before Dec 16.', 'Send the tracking proof and the signed delivery note for #1042 before Dec 16.'],
+  ['Order #1042 was disputed as not received; the reply window closes Nov 18.',
+    'Order #1042 was disputed as not received by the buyer; the bank closes the reply window on Nov 18 and keeps the money if nothing is sent.'],
+  ['Send the tracking proof for #1042 before Nov 18.', 'Send the tracking proof and the signed delivery note for #1042 before Nov 18.'],
   ['Not received', LONG.reason],
   ['None yet', LONG.product],
-  ['#1001, Nov 14', LONG.tooLong],
+  ['#1001, Oct 17', LONG.tooLong],
 ] as const
 
 test('Long facts: a value takes two lines, nothing runs off the card, and one still cut off says itself in full', async ({ fx, page }) => {
