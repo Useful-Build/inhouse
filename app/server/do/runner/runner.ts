@@ -12,6 +12,7 @@
 // for each new container"; hostname intercepts before the catch-all). DO lifecycle,
 // https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/ (an operation keeps the object
 // in memory for at most 15 minutes, so nothing here waits on a long read: the runner pushes, and every push touches).
+import { z } from 'zod'
 import {
   ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
@@ -241,27 +242,53 @@ export class RunnerCore<B> {
   }
 
   /**
-   * A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does, and ask its version if that
-   * was never learned (a start past its deadline, an object restarted during one). Otherwise start it. Either way the pool
-   * then hears it is up: every time, not only after a start, so one missed report is made good by the next.
+   * A drain on: nothing. Not running: start it. Running: its version is asked if that was never learned (a start past its
+   * deadline, an object restarted during one), then its limit is re-armed as a push's `touch()` does. The pool then hears
+   * it is up: every time, not only after a start, so one missed report is made good by the next.
+   *
+   * A running container no turn can use is ended here, and the next alarm, app open or send starts a new one. Its limit
+   * can't be left to end it: the platform counts it from when the object goes inactive (Container API, above), and the
+   * alarm wakes the object every 5 minutes.
+   * - It answers nothing: only once an ask that found it running has also gone its whole deadline. A start's own deadline
+   *   passing is not enough: a slow start may still come up.
+   * - It shares no version with this Worker: only with no turn left on it (turns from before a release still push).
    */
   #keepUp(): Promise<void> {
     return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
       if (await this.#d.draining()) return markOutcome(span, 'draining', false)
-      if (this.#d.container.running) {
-        markOutcome(span, 'running', false)
-        await this.touch()
-        // Shares a start already under way.
-        if (this.#d.state.protocol(this.#d.state.gen()) === undefined) await this.#up()
-      } else {
-        markOutcome(span, 'starting', false)
-        await this.#up()
+      const c = this.#d.container
+      const s = this.#d.state
+      // Whoever began a start or an ask already under way hears its failure; below, this call asks for itself.
+      await this.#booting?.catch(() => undefined)
+      const found = c.running
+      const foundGen = s.gen()
+      markOutcome(span, found ? 'running' : 'starting', false)
+      if (!found || s.protocol(foundGen) === undefined) {
+        try {
+          await this.#up()
+        } catch (e) {
+          if (found && e instanceof RunnerStepError) await this.#end(foundGen, 'never answered /protocol')
+          throw e
+        }
       }
-      const gen = this.#d.state.gen()
-      const protocol = this.#d.state.protocol(gen)
-      // Null: the container is up but shares no version with this Worker, so nothing can start on it.
-      if (this.#d.container.running && protocol != null) await this.#d.up(this.#d.name, gen, protocol)
+      const gen = s.gen()
+      const protocol = s.protocol(gen)
+      if (!c.running || protocol === undefined) return
+      if (protocol === null) {
+        if (found && (await this.#live()) === 0) await this.#end(gen, 'no shared protocol version')
+        return
+      }
+      if (found) await this.touch()
+      await this.#d.up(this.#d.name, gen, protocol)
     })
+  }
+
+  /** Ends the container of generation `gen`, unless it has already stopped or been replaced. */
+  async #end(gen: number, why: string): Promise<void> {
+    if (!this.#d.container.running || this.#d.state.gen() !== gen) return
+    this.#log({ event: 'container_ended', gen, why })
+    await this.#d.container.destroy()
+    await this.#reportExit(gen, why)
   }
 
   /**
@@ -383,7 +410,8 @@ export class RunnerCore<B> {
     try {
       up = await this.#up()
       if (newerThan !== null && up.gen <= newerThan) {
-        const live = await this.#live(up.protocol)
+        if (up.protocol === null) throw new RunnerStepError('no shared protocol version with the runner')
+        const live = await this.#live()
         if (live > 0) return { ok: false, why: 'busy', detail: `${live} run(s) on the container from before the drain` }
         await this.#d.container.destroy()
         if (this.#d.container.running) return { ok: false, why: 'start', detail: 'the container from before the drain is still running' }
@@ -411,15 +439,14 @@ export class RunnerCore<B> {
     }
   }
 
-  /** The runner's live runs, from `/health`. */
-  async #live(protocol: number | null): Promise<number> {
-    if (protocol === null) throw new RunnerStepError('no shared protocol version with the runner')
+  /** The runner's live runs, from `/health`: that field alone, so a runner of another version can be asked too. */
+  async #live(): Promise<number> {
     const res = await this.#port().fetch('http://runner/health', { signal: this.#timeout(CALL_TIMEOUT_MS) })
     if (res.status !== 200) {
       await res.body?.cancel()
       throw new RunnerStepError(`health answered ${res.status}`)
     }
-    return Health.parse(await res.json()).live
+    return z.object({ live: Health.shape.live }).parse(await res.json()).live
   }
 
   async #action(turnId: string, action: 'interrupt' | 'stop'): Promise<void> {
