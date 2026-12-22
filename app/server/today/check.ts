@@ -15,7 +15,7 @@ import { dayPicks } from '../../shared/day-picks.ts'
 import { LEADS } from '../../shared/picks.ts'
 import { addNotice } from '../notices/store.ts'
 import { hashId } from '../routines/keys.ts'
-import type { EndSlot, ResultContext, ResultHandler, ResultOutput } from '../routines/results.ts'
+import type { EndOutcome, EndSlot, ResultContext, ResultHandler, ResultOutput } from '../routines/results.ts'
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
@@ -29,6 +29,7 @@ import { stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
 import { checkedWords, fixedWords, foundWords, incompleteSummary } from './words.ts'
 import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
+import type { ModelStop } from '../../shared/today-cards.ts'
 import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
@@ -49,9 +50,13 @@ const JOB = 'morning-check'
  * Whether a run's query ended because the model service refused it or didn't answer, by the API status alone: 400 (what
  * the service answers at a spend limit), 401, 402 and 429, and every 5xx (the spend gate answers one itself when the
  * service gives nothing). 403, 404, 413 and 499 are left out: the gate answers those for reasons of its own. Known gap:
- * a 400 can also be a request that was wrong or too long, which a status can't tell apart; running again is still the step.
+ * a 400 can also be a request that was wrong, which a status can't tell apart; running again is still the step.
  */
 const modelUnavailable = (status: number | undefined): boolean => status !== undefined && ([400, 401, 402, 429].includes(status) || status >= 500)
+
+/** Why the run's model call ended it: our own limit when the gate named one, else the model service by its status; null for any other end. */
+const modelStopOf = (end: EndOutcome): ModelStop | null =>
+  end.failure !== 'sdk_error' ? null : end.ownLimit ?? (modelUnavailable(end.apiStatus) ? 'model_unavailable' : null)
 
 /** The instant an item's `since` names, or null when it isn't one (the SDK doesn't enforce `format`, L-7). */
 const instantOrNull = (s: string | null) => {
@@ -158,16 +163,16 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })
   /** A run that saved nothing: what it was reading when it stopped, and the store's figures gone if the store is. */
-  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean, modelDown = false): Promise<ResultOutput> => {
+  const failed = async (summary: string, failure: 'run_failed' | 'invalid_result', finished: boolean, modelStop: ModelStop | null = null): Promise<ResultOutput> => {
     const a = account(inCheck(connections ??= await listConnections()), [])
     // The model is asked again only once a read has answered, so a run it ended stopped on no tool.
-    const stopped = stoppedStepsOf(calls, a.plan, finished || modelDown)
-    const why = modelDown ? 'model_unavailable' : failure === 'invalid_result' ? 'invalid' : 'didnt_finish'
-    return { ...storeOff, summary, failure, ...(modelDown ? { turnFailure: 'model_unavailable' as const } : {}), meta: metaOf(a.skipped, stopped), report: stoppedReport(why, stopped.failedStep) }
+    const stopped = stoppedStepsOf(calls, a.plan, finished || modelStop !== null)
+    const why = modelStop ?? (failure === 'invalid_result' ? 'invalid' : 'didnt_finish')
+    return { ...storeOff, summary, failure, ...(modelStop === null ? {} : { turnFailure: modelStop }), meta: metaOf(a.skipped, stopped), report: stoppedReport(why, stopped.failedStep) }
   }
   // 1. A turn that didn't finish (stopped, interrupted, cancelled, failed), or ended with no structured output.
   if (end.outcome !== 'done' || end.failure !== null || end.structuredOutput === null || end.structuredOutput === undefined) {
-    return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null, end.failure === 'sdk_error' && modelUnavailable(end.apiStatus))
+    return failed("didn't finish", 'run_failed', end.outcome === 'done' && end.failure === null, modelStopOf(end))
   }
   // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
   console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })

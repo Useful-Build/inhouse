@@ -117,7 +117,10 @@ describe('the checks before the one call (failure 3)', () => {
     for (const [answer, status] of cases) {
       const h = await oneCall()
       h.rpc.admitModelAnswer = answer
-      expect((await call(h)).status, JSON.stringify(answer)).toBe(status)
+      const res = await call(h)
+      expect(res.status, JSON.stringify(answer)).toBe(status)
+      // Only the wait for the budget is named as our own limit, for the run's end to say.
+      expect((await res.text()).includes('"error_code":"budget_wait"'), JSON.stringify(answer)).toBe('busy' in answer)
       expect(paths(h)).toEqual([])
     }
   })

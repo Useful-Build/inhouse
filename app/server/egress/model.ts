@@ -21,7 +21,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
 import { PreSendError } from './gateway.ts'
 import type { CallMeta } from './gateway.ts'
-import { mapUpstreamError, messagesError, modelRequestHeaders, parseJson, readCapped, responseHeaders } from './http.ts'
+import { mapUpstreamError, messagesError, modelRequestHeaders, ownLimitError, parseJson, readCapped, responseHeaders } from './http.ts'
 
 /** The largest request body the model route takes (8.2). */
 export const MODEL_BODY_MAX_BYTES = 32 * 1024 * 1024
@@ -108,8 +108,8 @@ async function passBack(res: Response, d: EgressDeps): Promise<Response> {
 }
 
 /**
- * The 4xx the API says to send again (its errors page, "Retries", read 2026-12-21): the count not answered now. Not the
- * gateway's spend limit, a 429 that no second try gets past.
+ * The 4xx the API says to send again (its errors page, "Retries", read 2026-12-21): the count not answered now. Not a
+ * spend limit, a 429 that no second try gets past.
  */
 const COUNT_AGAIN: ReadonlySet<number> = new Set([408, 409, 429])
 
@@ -145,8 +145,9 @@ function worstAt(insp: Inspected, model: string, price: Price, input: number): M
   return { model, inputTokens: input + search, maxTokens: insp.maxTokens, modifiers, micro }
 }
 
-// A person can read both of these as the task's last words.
-const overInputBound = () => messagesError(400, 'invalid_request_error', 'This task is too long for the model to read. Start a new task to carry on.')
+// A person can read these as the task's last words, but for `budget_wait`, which the CLI sends again.
+const overInputBound = () => ownLimitError(400, 'input_too_long', 'This task is too long for the model to read. Start a new task to carry on.')
+const budgetWait = () => ownLimitError(503, 'budget_wait', 'budget_wait')
 const countUnanswered = () => messagesError(503, 'api_error', "The model service didn't answer. Try again in a moment.")
 
 /** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
@@ -193,7 +194,7 @@ async function messages(request: Request, body: object, model: string, headers: 
   // Cancelled while waiting in the gate: no confirm, so an unconfirmed grant is freed at zero (revision 6, M2).
   if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
   if ('refused' in admitted) return messagesError(400, 'invalid_request_error', admitted.refused)
-  if ('busy' in admitted) return messagesError(503, 'api_error', 'budget_wait')
+  if ('busy' in admitted) return budgetWait()
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
   const timing: ModelCallTiming = {
@@ -320,7 +321,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   if ('wrongModel' in a) return notThisModel()
   if ('searchOff' in a) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
   if ('refused' in a) return messagesError(400, 'invalid_request_error', a.refused)
-  if ('busy' in a) return messagesError(503, 'api_error', 'budget_wait')
+  if ('busy' in a) return budgetWait()
   if ('gone' in a) return messagesError(503, 'api_error', 'The call was closed before it started.')
   if (!('granted' in a)) throw new Error('the one check answered count after the count')
 

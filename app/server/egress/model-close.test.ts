@@ -291,16 +291,17 @@ describe('account state stays out of the member\'s view (failure 7)', () => {
     const cases = [
       // 402 is billing whatever its words; a 429 is the spend cap by its code, or by its words where the code is missing.
       { status: 402, type: 'billing_error', message: 'Card ending 4242 was declined.', shown: notNow, account: true },
-      { status: 429, type: 'rate_limit_error', message: 'no', details: { error_code: 'enforced_spend_limit_reached' }, shown: notNow, account: true },
-      { status: 429, type: 'rate_limit_error', message: 'You have reached your API usage limits: ...', shown: notNow, account: true },
+      { status: 429, type: 'rate_limit_error', message: 'no', details: { error_code: 'enforced_spend_limit_reached' }, shown: notNow, account: true, ends: true },
+      { status: 429, type: 'rate_limit_error', message: 'You have reached your API usage limits: ...', shown: notNow, account: true, ends: true },
       { status: 429, type: 'rate_limit_error', message: 'This request would exceed the rate limit of 50 requests per minute.', details: null, shown: 'The model service is rate limiting; try again shortly.', account: false },
       { status: 401, type: 'authentication_error', message: 'invalid x-api-key', shown: notNow, account: false },
     ]
-    for (const { status, type, message, details, shown, account } of cases) {
+    for (const { status, type, message, details, shown, account, ends } of cases) {
       const h = await harness()
       h.answer = async () => Response.json({ type: 'error', error: { type, message, ...(details === undefined ? {} : { details }) } }, { status })
       const res = await call(h)
-      expect([res.status, await res.json()], message).toEqual([status, { type: 'error', error: { type, message: shown } }])
+      // At the spend cap it's a 400, which the CLI doesn't send again; every other one keeps its status.
+      expect([res.status, await res.json()], message).toEqual(ends ? [400, { type: 'error', error: { type: 'invalid_request_error', message: shown } }] : [status, { type: 'error', error: { type, message: shown } }])
       await settle(h)
       expect(releases(h), message).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
       expect(h.logs, message).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status, account })
@@ -423,7 +424,7 @@ describe("the gateway's spend limit (failure 9)", () => {
 
   it("never matches the API's own body, or another status", async () => {
     const own = JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'You reached your spend limit.' } })
-    expect(await limited(own)).toMatchObject({ status: 429, message: "The model service isn't taking requests right now. Try again later." })
+    expect(await limited(own)).toMatchObject({ status: 400, message: "The model service isn't taking requests right now. Try again later." })
     const { h, status } = await limited('Spending limit exceeded', 503)
     expect(status).toBe(503)
     expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: WORST }, cut: true }])
@@ -446,6 +447,18 @@ describe("the field names of an error that isn't the API's own are logged, never
       expect(line).toEqual({ ...base, status, shape: 'gateway', keys: ['success', 'error'], error_keys: ['message', 'bucket'] })
       expect(all).not.toContain('value-secret')
     }
+  })
+
+  it("each item of its errors list: its code and field names; a code that isn't a short number is a question mark", async () => {
+    const errors = [{ code: 2003, message: 'value-secret' }, { code: '7001', path: 'value-secret' }, { code: 'dana-secret', message: 'value-secret' }, { code: 12_345_678 }, { code: { toString: 1 } }, { message: 'value-secret' }, 'value-secret', null]
+    const { line, all } = await logged(429, JSON.stringify({ success: false, errors }))
+    expect(line).toEqual({
+      ...base, status: 429, shape: 'gateway', keys: ['success', 'errors'], error_keys: [],
+      errors: [{ code: 2003, keys: ['code', 'message'] }, { code: 7001, keys: ['code', 'path'] }, { code: '?', keys: ['code', 'message'] }, { code: '?', keys: ['code'] }, { code: '?', keys: ['code'] }, { keys: ['message'] }, { keys: [] }, { keys: [] }],
+    })
+    expect(all).not.toMatch(/secret|12345678/)
+    const many = await logged(429, JSON.stringify({ errors: Array.from({ length: 20 }, () => ({ code: 1 })) }))
+    expect(many.line.errors).toHaveLength(8)
   })
 
   it('odd or long names are a question mark, and only the first few are kept', async () => {

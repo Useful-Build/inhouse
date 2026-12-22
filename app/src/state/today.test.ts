@@ -104,6 +104,13 @@ describe('the status cards', () => {
     })
   })
 
+  test('a check one of our own limits ended says that limit on the line, never the model service', () => {
+    for (const why of ['The check read more than the model can take in one run.', 'The check waited too long for its budget.']) {
+      const card = { ...status('failed', "The 6:00 AM check didn't finish"), sub: `${why} Nothing from that run was saved.` }
+      expect(checkLine(ctxOf({ problems: [card] }), NOW, D)?.text).toBe(`The 6:00 AM check didn't finish. ${why}`)
+    }
+  })
+
   test('a check that failed never says "all caught up"', () => {
     for (const [cause, title] of [['failed', "The 6:00 AM check didn't finish"], ['not_run', "The morning check hasn't run today"], ['off', 'The morning check is off'], ['incomplete', "The 6:00 AM check couldn't read everything"]] as const) {
       const ctx = ctxOf({ problems: [status(cause, title)] })

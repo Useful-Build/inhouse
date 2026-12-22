@@ -73,10 +73,10 @@ describe('status cards, literal states', () => {
   })
   it("a run the model service ended is marked so, today's or yesterday's; any other failed run isn't", () => {
     const today = slot({ slot_key: 't', failure: 'model_unavailable' })
-    expect(view('2026-06-01T12:00:00Z', [today]).cards).toMatchObject([{ cause: 'failed', modelDown: true }])
+    expect(view('2026-06-01T12:00:00Z', [today]).cards).toMatchObject([{ cause: 'failed', modelStop: 'model_unavailable' }])
     const yesterday = slot({ slot_key: 'y', local_date: '2026-05-31', failure: 'model_unavailable', claimed_at_ms: at('2026-05-31T10:00:00Z'), ended_at_ms: at('2026-05-31T10:03:00Z') })
-    expect(view('2026-06-01T10:05:00Z', [yesterday]).cards).toMatchObject([{ cause: 'failed', modelDown: true }])
-    expect(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'o', failure: 'sdk_error' })]).cards[0]).not.toHaveProperty('modelDown')
+    expect(view('2026-06-01T10:05:00Z', [yesterday]).cards).toMatchObject([{ cause: 'failed', modelStop: 'model_unavailable' }])
+    expect(view('2026-06-01T12:00:00Z', [slot({ slot_key: 'o', failure: 'sdk_error' })]).cards[0]).not.toHaveProperty('modelStop')
   })
   it("shows yesterday's failed check at 06:05, before today's scheduled check is late", () => {
     const failed = slot({
@@ -312,7 +312,7 @@ describe('the Problem mapping', () => {
     const cards = [
       { ...base, cause: 'incomplete' as const, areas: ['refunds'] }, { ...base, cause: 'incomplete' as const, tooMany: true }, { ...base, cause: 'incomplete' as const, areas: ['orders'], tooMany: true },
       { ...base, cause: 'failed' as const }, { ...base, cause: 'not_run' as const, clock: null }, { ...base, cause: 'not_connected' as const }, { ...base, cause: 'off' as const, clock: null },
-      { ...base, cause: 'not_run' as const, clock: '1:00 PM' }, { ...base, cause: 'failed' as const, modelDown: true as const },
+      { ...base, cause: 'not_run' as const, clock: '1:00 PM' }, { ...base, cause: 'failed' as const, modelStop: 'model_unavailable' as const },
     ]
     const titles = []
     for (const c of cards) {

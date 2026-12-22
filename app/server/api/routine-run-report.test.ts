@@ -210,6 +210,8 @@ describe('a run with no cards of its own still opens with what happened (failure
     expect(await older('old5', NOW - 50 * MIN, { result_text: "didn't give a valid result", failure: 'invalid_result' })).toContain("its result couldn't be used")
     expect(await older('old6', NOW - 40 * MIN, { result_text: "didn't finish", failure: 'model_unavailable' }))
       .toBe("The model service wasn't available. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.")
+    expect(await older('old7', NOW - 30 * MIN, { result_text: "didn't finish", failure: 'budget_wait' }))
+      .toBe('The check waited too long for its budget. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.')
   })
 })
 
