@@ -192,7 +192,7 @@ const instant = (ms: number): { iso: string; ms: number } => ({ iso: new Date(ms
 /** STUB: the `lastRead.default` until the agent's read times are recorded (the real client's empty value). */
 const NEVER_READ = instant(0)
 
-const SLACK_CHANNEL_DESC = 'Notices reach your team in the channels your admin lists, and anyone can ask your Inhouse agent there.'
+const SLACK_CHANNEL_DESC = 'Notices reach your team in the channels your admin lists.'
 /** The contract's legacy `need`: kept so the shape is unchanged, never read by the product, which has no stages. */
 const SLACK_CHANNEL_NEED: StageIndex = 1
 

@@ -70,6 +70,9 @@ export const SLACK_MANIFEST: McpManifest = {
     slack_read_thread: { response_format: 'concise', limit: 25 },
     slack_list_user_channels: { types: 'public_channel', exclude_archived: true },
   },
+  // Slack's search tools take `keywords`, a list (docs.scalekit.com/agentkit/connectors/slackmcp, read 2026-12-22:
+  // Slack's own page gives no input schema, so the connected tool's stored schema decides).
+  words: { slack_search_public: 'keywords', slack_search_public_and_private: 'keywords', slack_search_channels: 'keywords' },
   rules: {
     // Its own schema may declare a channel type: public channels only, if one is sent.
     slack_search_public: { channel_types: { pattern: 'public_channel', optional: true } },

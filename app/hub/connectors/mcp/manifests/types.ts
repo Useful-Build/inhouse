@@ -52,6 +52,12 @@ export type McpManifest = {
   hidden?: readonly string[]
   /** Arguments the hub sets on every call, over the caller's. A list leaves them out of the schema the model reads. */
   fixed?: FixedArgs
+  /**
+   * By the server's tool name: the argument that takes a list of search words. A model often calls it `query` or sends
+   * one string; where the tool's stored schema declares that argument a list and no `query`, the call is put in that
+   * shape before it is checked (index.ts `withWords`). Any other schema is left alone.
+   */
+  words?: Readonly<Record<string, string>>
   /** Arguments a call must carry as a matching string (index.ts `ruleRefusal`). */
   rules?: ArgRules
   /**

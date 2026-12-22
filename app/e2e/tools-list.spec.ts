@@ -32,7 +32,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   // The channel sits with the tools; its row shows only its name and status.
   const slack = main(page).locator('[data-channel-row]')
   await expect(slack).toContainText('Slack')
-  await expect(slack).not.toContainText('Talk to your agent and get notices')
+  await expect(slack).not.toContainText('Gets notices from your agent')
   // The count is the tools only (the composer's), not the channel row.
   await expect(headings(page).first()).toHaveText('Connected · 9')
   await expect(slack).toContainText('Connected Nov 2')

@@ -33,7 +33,7 @@ import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type Mc
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, expandRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, toolLinksOf, withFixed, withWords } from '../connectors/mcp/manifests/index'
 import { mediaOf } from './media'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy, judgedAs } from './defaults'
@@ -305,9 +305,10 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
     // (one it names asks already: `judged`). A read never has one: its tool may be a read on the server's word alone.
     const approved = req.kind === 'write' && req.expect.authority === 'approval'
     if (!approved && carriesQuote(req.args)) return refused('write_refused')
-    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
+    const shaped = withWords(manifest, req.tool, req.args, held.inputSchema)
+    const broken = argRefusal(manifest, req.tool, shaped, held.inputSchema) ?? ruleRefusal(manifest, req.tool, shaped, policies) ?? expandRefusal(manifest, req.tool, shaped)
     if (broken !== null) return refused('invalid_args', 'no', broken)
-    args = withFixed(manifest, req.tool, req.args)
+    args = withFixed(manifest, req.tool, shaped)
   }
 
   // The credential, and the class destinations.ts judges it by. `rejected`: the sign-in's token a 401 just refused.
