@@ -109,7 +109,7 @@ const messageOf = (v: unknown): unknown => (typeof v === 'object' && v !== null 
 
 /**
  * A spending limit named in an error that isn't the API's own. The gateway's documented 429 says "Spending limit exceeded"
- * in `error.message` (its features/policies page), but its older spend limits page gives no body, so its text is looked
+ * as the error's message (its features/policies page), but its older spend limits page gives no body, so its text is looked
  * for wherever an error's text sits. A rate limit names no spending, so it never matches.
  */
 const SPEND_LIMIT = /(?<![a-z])spend(ing)?[\s_-]*(limit|cap)s?(?![a-z])/i
