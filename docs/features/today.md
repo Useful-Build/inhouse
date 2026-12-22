@@ -34,8 +34,9 @@ Today: the page frame and header (Today and New Task redesign)
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
             clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
-            live cards' amounts, "at stake" when it covers every card, else "at stake in 5 of 6", with "plus N in another
-            currency" for amounts it can't add; no card with an amount: no sum and no words in its place), a 52px progress ring
+            live cards that lead with money, so it can be checked against the cards: one that leads with a count is never in it, even with
+            an amount; "at stake" when it covers every card, else "at stake in 3 of 6", with "plus N in another
+            currency" for amounts it can't add; no card that leads with money: no sum and no words in its place), a 52px progress ring
             (handled of all today's cards) and a pill of band dots (NOW, TODAY, THIS WEEK; one dot a card, the front one
             wide; a click turns the ring to it; a handled card's dot is in the brand colour and opens Handled today on that card). The middle row takes the rest of the
             window. The frame is a size container: the header's top air, the status row's top margin and the composer dock's
@@ -58,7 +59,7 @@ Today: the page frame and header (Today and New Task redesign)
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
-            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card had an amount); Day one "Two steps, then your first check runs on its
+            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "Two steps, then your first check runs on its
             own." (or "<Store> is connected. The first check runs <when>."); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
@@ -121,8 +122,8 @@ Today: the ring of cards (Today and New Task redesign)
             values line up across the three; the label row is as tall as the longest label, up to 2 lines, and a value takes
             up to 2 lines, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
             baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
-            screen reader; words that don't fit beside the clock note go under the number whole, and a card with no
-            number and no amount shows nothing there, never a placeholder), its clock note (amber for NOW, "Found at 11:30 AM"
+            screen reader; words that don't fit beside the clock note go under the number whole, and a counted
+            problem this check gave no number, or a money one with no amount, shows nothing there, never a placeholder: its title says it), its clock note (amber for NOW, "Found at 11:30 AM"
             on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41
             returns"), "The rule:", what the check saw (legacy prose as one sentence, else its found rows), "First found at the 7:30 AM check." (and
             when it moved to Now), "Read only, nothing was changed.", Open check report (`#/routines/<id>/runs/<chat>`, when
@@ -279,9 +280,10 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
-            percent. A counted kind without a
-            number, a card stored before the check gave one, or a kind now unknown has no `headline`, and shows its
-            `cost` "at stake" or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
+            percent. A counted kind the
+            check gave no number (a flow stopped under a day, bounces not the cause of a deliverability drop) has a null
+            `headline` and shows no big number, never its `cost`; a card stored before the check gave numbers, or of a kind
+            now unknown, has none at all, and shows its `cost` "at stake" (counted in the header) or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
             rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its
             CHECK): it hides for good like a dismissal, writes the `today_done` Activity line and the
             `today.set_aside` audit line, and Undo (null) brings the card back. The answer adds `handled` (the shown

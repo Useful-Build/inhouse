@@ -443,9 +443,8 @@ Chat: a connected tool's pictures and videos are kept
             result-urls.property.test.ts (the one walk over a result's whole-value addresses, each with its last keys
             and the status of the object holding each key, shared with the tool links)
   Gaps:     no E2E drives a live image tool (it would spend the vendor's credits): the save is proven by the unit and
-            property tests and by live QA on house; Higgsfield has no card in the connect list yet (it is added by its
-            address); `ads_studio_get_run` is reviewed from the same run's shape but was not seen carrying a picture; a
-            tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
+            property tests and by live QA on house; `ads_studio_get_run` is reviewed from the same
+            run's shape but was not seen carrying a picture; a tool that makes media on a write (not a later read) saves nothing; Higgsfield's `show_generations` saves
             nothing (it lists the account's latest generations, a teammate's too on a shared connection), so a result
             the agent only reads there shows no file: it is saved once the agent reads that job with `job_status` or
             `jobs_wait`; a save follows the job the agent reads, not who started it, so on a shared connection a

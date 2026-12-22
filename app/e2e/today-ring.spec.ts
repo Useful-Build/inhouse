@@ -1,6 +1,6 @@
 // Today's ring of finding cards on a computer (the approved board, Final), on the demo's Busy morning: six findings across
 // Shopify and Stripe in all three bands. It would fail if:
-//  - the header lost its date, greeting, freshness line, Approvals line, money at stake (the live cards' amounts, with
+//  - the header lost its date, greeting, freshness line, Approvals line, money at stake (what the live cards lead with, with
 //    how many of the cards it covers), progress ring or band dots, or they disagreed with the cards left;
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
@@ -65,8 +65,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('tab', { name: /^To do/ })).toHaveText('To do6')
     await expect(page.getByRole('tab', { name: /^Handled today/ })).toBeDisabled()
     await expect(page.locator('[data-approvals-line]')).toContainText('waiting for you')
-    await expect(page.locator('[data-today-stake]')).toHaveText('$5,555.58')
-    await expect(page.locator('[data-today-side]')).toContainText('at stake in 5 of 6')
+    await expect(page.locator('[data-today-stake]')).toHaveText('$2,036.94')
+    await expect(page.locator('[data-today-side]')).toContainText('at stake in 3 of 6')
     await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
     await expect(bandDots(page)).toContainText('NOW')
     await expect(bandDots(page)).toContainText('TODAY')
