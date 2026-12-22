@@ -444,7 +444,9 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
-            doesn't name the caption says "This may spend credits."). A card of any tool that shows only an
+            doesn't name the caption says "This may spend credits."). A read that carries one (the agent's, a helper's or a
+            script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
+            action that asks, or to say an admin can set the tool to Needs approval. A card of any tool that shows only an
             id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're
             not sure."
   Covered:  e2e/spend-card.spec.ts (the demo: title, rows, answers, caption, Show more, No; axe and a screenshot in light

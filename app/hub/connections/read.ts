@@ -48,6 +48,7 @@ import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS, writeToolsOf } from './write'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
+import { carriesQuote } from '../../shared/spend.ts'
 import type { ConnectionState, ToolNotListedWhy } from '../index/contract'
 
 /** The two operations inside a connection's object (hooks.ts `objectOps`). */
@@ -156,6 +157,9 @@ export function refusedArgOf(message: string, args: Record<string, unknown>, sch
   return Object.hasOwn(args, arg) || declared ? arg : null
 }
 
+/** What a read that carries a quote is refused with, for the agent to act on: said here, so a script's call reads it too. */
+export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a call a person approved may. Nothing was sent; don't retry. If one of your actions takes the quote, use that: it asks the person first. If none does, tell the person an admin can set this tool to Needs approval in Tools"
+
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers
  * `unknown_tool` before anything is sent; the rest is connectionCall's (through `callFresh`).
@@ -177,7 +181,8 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   // argument the call sent or the tool declares, named so the model can fix it (`refusedArgOf`).
   if (!res.ok) {
     const arg = res.error.code === 'invalid_args' ? refusedArgOf(res.error.message, args, tool.inputSchema) : null
-    return { ...err(res.error.code, arg === null ? hubName : `${hubName}; argument ${arg}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
+    const why = arg !== null ? `argument ${arg}` : res.error.code === 'write_refused' && carriesQuote(args) ? QUOTE_NEEDS_OK : null
+    return { ...err(res.error.code, why === null ? hubName : `${hubName}; ${why}`, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   }
   if (res.value.kind !== 'read') return err('internal', hubName)
   // A script reads data, never a server's error words: its tool error stays a refusal (the bytes it read are charged).
