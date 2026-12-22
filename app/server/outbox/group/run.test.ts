@@ -502,6 +502,29 @@ describe('a crash or a lost task (failure 5)', () => {
     expect(hub.calls).toEqual([])
   })
 
+  it('the sender gone with step 2’s call at the tool, then started again: nothing goes twice, and that step asks a person', async () => {
+    const card = await approved(tags(3))
+    let gone = false
+    const hub = byStep({}, () => { gone = hub.calls.length === 2 })
+    const dying = aroundBatch(db, { before: async () => { if (gone) throw new Error('the process is gone') } })
+    await expect(drain(dying, card.id, hub.gateway, clock)).rejects.toThrow('D1 failed')
+    expect(await statesOf(db, card.id)).toEqual(['sent', 'sending', 'approved'])
+    // Back on its feet: its task runs again, and finds a step nobody can say the end of.
+    await drain(db, card.id, hub.gateway, clock)
+    now += timing().staleSendingMs
+    await sweep()
+    await drain(db, card.id, hub.gateway, clock)
+    const seen = await view(card.id)
+    expect(seen).toMatchObject({ state: 'needs_check', result: '1 of 3 steps is done. 1 needs a check. 1 didn’t run.' })
+    expect(seen.steps!.items.map(s => [s.state, s.canResolve])).toEqual([['done', false], ['needs_check', true], ['not_run', false]])
+    const { id, rev } = seen.steps!.items[1]!
+    expect(await port(db, clock).resolve(ME, id, { outcome: 'sent', ifRev: rev })).toHaveProperty('action')
+    await sweep()
+    await drain(db, card.id, hub.gateway, clock)
+    expect(hub.calls.map(c => c.step)).toEqual([1, 2])
+    expect(await statesOf(db, card.id)).toEqual(['sent', 'sent', 'withdrawn'])
+  })
+
   it('a late answer settles the step and still starts nothing', async () => {
     const card = await approved(tags(2))
     const late: Promise<void>[] = []
