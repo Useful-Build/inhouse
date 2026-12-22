@@ -474,6 +474,8 @@ test('Long facts: a value takes two lines, nothing runs off the card, and one st
   })
   await open(page, fx)
   expect([...swapped].sort()).toEqual(SWAPS.map(([from]) => from).sort())
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
 
   const face = () => frontCard(page).locator('[data-ring-front-face]')
   const value = (text: string) => face().locator('[data-fact-value]').filter({ hasText: text })
