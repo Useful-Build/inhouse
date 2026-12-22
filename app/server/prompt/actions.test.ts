@@ -105,7 +105,7 @@ describe('enabledOperations: the same list as the `actions` server', () => {
 })
 
 describe('the resume turn (ACTION_TEXTS)', () => {
-  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null, failCode: null, readable: true }
+  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null, failCode: null, failReason: null, readable: true }
   test.prop([
     fc.constantFrom(...ActionStateSchema.options), fc.option(fc.stringMatching(/^[A-Za-z0-9#/:._-]{1,40}$/), { nil: null }),
     fc.boolean(), fc.option(fc.constant('ac_0123456789012345678901'), { nil: null }),

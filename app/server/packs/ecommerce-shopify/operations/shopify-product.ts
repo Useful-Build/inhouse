@@ -99,15 +99,21 @@ export const shopifyPauseSelling: OperationEntry<SellingArgs> & { key: 'shopify.
   card: a => ({ title: `Pause selling product ${num(a.productId)}`, lines: ['Hides every variant of it on every sales channel.', `Status: ${a.status.toLowerCase()} to draft`] }),
 }
 
+/** What approving does, in full: the draft may never have been on sale, so the card never says "back". */
+const RESUMED: Readonly<Record<SellingArgs['status'], string>> = {
+  ACTIVE: 'Puts it on sale to everyone on its sales channels, with every variant.',
+  UNLISTED: 'Makes it unlisted: only people with its link can see and buy it.',
+}
+
 export const shopifyResumeSelling: OperationEntry<SellingArgs> & { key: 'shopify.product.resume_selling' } = {
   ...selling,
   key: 'shopify.product.resume_selling',
   tool: 'shopify_product_resume_selling',
-  description: 'Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. `status` is the status it had before the pause. Refused when the product is no longer a draft. A person approves every one exactly.',
+  description: 'Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. ACTIVE puts it on sale to everyone; UNLISTED lets only people with its link reach it. Only for a product that was on sale before, with the `status` it had then: when you don\'t know either, ask the person first. Refused when the product is no longer a draft. A person approves every one exactly.',
   promptWords: 'sell a paused product in the Shopify store again',
-  pageLine: 'Put a paused product and all its variants back on sale in Shopify.',
+  pageLine: 'Put a draft product on sale in Shopify, to everyone or only to people with its link.',
   scope: (_a, f) => shopScope('shopify.product.resume_selling', f),
   itemLine: (a, f) => `Product ${num(a.productId)}${at(f)}: resume selling, draft to ${a.status.toLowerCase()}`,
   itemRow: a => ({ ref: `Product ${num(a.productId)}`, change: `resume selling, draft to ${a.status.toLowerCase()}` }),
-  card: a => ({ title: `Resume selling product ${num(a.productId)}`, lines: ['Puts every variant of it back on its sales channels.', `Status: draft to ${a.status.toLowerCase()}`] }),
+  card: a => ({ title: `Resume selling product ${num(a.productId)}`, lines: [RESUMED[a.status], `Status: draft to ${a.status.toLowerCase()}`] }),
 }

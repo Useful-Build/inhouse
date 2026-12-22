@@ -30,6 +30,7 @@ import type { StoredCard } from '../../outbox/card.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
+import { failedForAgent } from '../../outbox/words.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
@@ -217,11 +218,11 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
  * The resume turn's text: the card's title and the outcome in server words, never connector output. `toolError`: a
  * connected tool's call that went out and answered with an error of its own. `answerId`: the approval whose
  * `approval_get` carries that tool's own answer, framed as its data, for the turn to read (null when there is none).
- * `failCode`: a failed send's closed code (never the tool's text). `readable`: the resume runs as the person who asked,
- * the only one `approval_get` reads the action for; a routine's run (`m_system`) never is.
+ * `failCode`: a failed send's closed code (never the tool's text). `failReason`: what we stored beyond it, as the waiting
+ * turn reads it (outbox/words.ts `failedForAgent`). `readable`: the resume runs as the person who asked, the only one `approval_get` reads the action for; a routine's run (`m_system`) never is.
  */
 export interface ActionTexts {
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; readable: boolean }): string
 }
 
 /**
@@ -231,13 +232,13 @@ export interface ActionTexts {
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
  * when it runs as them, and otherwise says it can't be read.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; readable: boolean } {
   const readable = owner === row.asked_by
-  const failCode = row.state === 'failed' ? row.error_code : null
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, failCode, readable }
+  const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, readable }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, failCode, readable }
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, readable }
 }
 
 export interface AsksDeps {

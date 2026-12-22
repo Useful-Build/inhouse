@@ -1,6 +1,6 @@
 // Stop and allow overselling, pause and resume selling, through the shared write core against the fake write upstream.
 // Ways it can go wrong, written first:
-// - a value someone changed after the person was asked is overwritten;
+// - a value someone changed after the person was asked is overwritten, or one already set that way is reported as changed;
 // - stopping one variant changes another, or a pause's undo publishes an unlisted product as active;
 // - a store without the products permission loses more than these four, or isn't told which permission is missing;
 // - an answer that doesn't show the new value reads as done;
@@ -11,10 +11,11 @@ import { ok } from '../index/errors'
 import { CardFactsRequestSchema, CardFactsSchema } from '../index/schemas'
 import { parseKeyRing } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
+import { readVariants } from '../packs/ecommerce-shopify/write/card-facts'
 import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
 import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
-import { changedSince } from '../../shared/changed-since'
+import { settingRefusalOf } from '../../shared/setting-refusal'
 import { missingScopeOf } from '../../shared/missing-scope'
 
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
@@ -69,16 +70,17 @@ describe('selling', () => {
 
 describe('what stops it', () => {
   it.each([
-    ['stop_overselling', { variantId: VARIANT(7002) }],
-    ['allow_overselling', { variantId: VARIANT(7001) }],
-    ['pause_selling', { productId: PRODUCT(5001), status: 'UNLISTED' }],
-    ['pause_selling', { productId: PRODUCT(5003), status: 'ACTIVE' }],
-    ['resume_selling', { productId: PRODUCT(5001), status: 'ACTIVE' }],
-  ])('%s of %o, which isn\'t as it was asked for: refused as changed, nothing sent', async (op, args) => {
+    ['stop_overselling', { variantId: VARIANT(7002) }, 'already'],
+    ['allow_overselling', { variantId: VARIANT(7001) }, 'already'],
+    ['pause_selling', { productId: PRODUCT(5003), status: 'ACTIVE' }, 'already'],
+    ['resume_selling', { productId: PRODUCT(5001), status: 'ACTIVE' }, 'already'],
+    ['pause_selling', { productId: PRODUCT(5001), status: 'UNLISTED' }, 'changed'],
+    ['resume_selling', { productId: PRODUCT(5001), status: 'UNLISTED' }, 'changed'],
+  ] as const)('%s of %o: refused as %s, nothing sent', async (op, args, why) => {
     const w = world()
     const r = await w.run(op, args)
     expect(r).toMatchObject({ ok: false, sent: 'no' })
-    expect(changedSince(errorOf(r).code, errorOf(r).message)).toBe(true)
+    expect(settingRefusalOf(errorOf(r).code, errorOf(r).message)).toBe(why)
     expect(w.fake.writes).toEqual([])
   })
 
@@ -87,7 +89,7 @@ describe('what stops it', () => {
     for (const [op, args] of [['stop_overselling', { variantId: VARIANT(7999) }], ['pause_selling', { productId: PRODUCT(5999), status: 'ACTIVE' }]] as const) {
       const r = await w.run(op, args)
       expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
-      expect(changedSince(errorOf(r).code, errorOf(r).message)).toBe(false)
+      expect(settingRefusalOf(errorOf(r).code, errorOf(r).message)).toBeNull()
     }
     expect(w.fake.writes).toEqual([])
   })
@@ -103,6 +105,22 @@ describe('what stops it', () => {
     // An Admin adds the permission: the next try goes out, with no wait for the old token to end.
     w.fake.scope = [...SHOPIFY_WRITE_SCOPES, 'write_products']
     expect(await w.run('pause_selling', { productId: PRODUCT(5001), status: 'ACTIVE' })).toMatchObject({ ok: true })
+  })
+
+  it.each([
+    [[], [{ field: null, message: 'no' }], 'no'],
+    [null, [{ field: null, message: 'no' }], 'no'],
+    [[{ id: VARIANT(7001), inventoryPolicy: 'CONTINUE' }], [{ field: null, message: 'no' }], 'unknown'],
+    [[], [], 'unknown'],
+  ])('overselling answered with variants %o and user errors %o: sent %s', async (productVariants, userErrors, sent) => {
+    const w = world()
+    const inner = w.fake.fetch
+    w.fake.fetch = async q => {
+      const isWrite = (await q.clone().text()).includes('productVariantsBulkUpdate(')
+      const r = await inner(q)
+      return isWrite ? Response.json({ data: { productVariantsBulkUpdate: { productVariants, userErrors } } }, { headers: { 'X-Shopify-API-Version': '2026-10' } }) : r
+    }
+    expect(await w.run('stop_overselling', { variantId: VARIANT(7001) })).toMatchObject({ ok: false, sent })
   })
 
   it('an answer that still shows the old value is unclear, never done and never sent: no', async () => {
@@ -128,4 +146,9 @@ it('a card names a product asked for as a whole beside a variant', async () => {
     { id: VARIANT(7001), found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M' },
     { id: PRODUCT(5999), found: false },
   ])
+})
+
+it('a variant answered without its product doesn\'t read: its title is never shown as the product\'s', () => {
+  expect(readVariants([VARIANT(7001)], { nodes: [{ id: VARIANT(7001), title: 'M', sku: null }] })).toBeNull()
+  expect(readVariants([PRODUCT(5001)], { nodes: [{ id: PRODUCT(5001), title: 'Linen shirt' }] })).toMatchObject([{ product: 'Linen shirt' }])
 })

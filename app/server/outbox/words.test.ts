@@ -53,7 +53,8 @@ describe('invalidArgsText', () => {
 describe('failedText', () => {
   it('names the missing Shopify permission and who adds it, and stays short for any other failure', () => {
     expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
-    expect(failedText('{"changed":true}')).toBe('It didn’t go out. It changed in Shopify after this was asked for.')
+    expect(failedText('{"already":true}')).toBe('It didn’t go out. It was already set that way in Shopify.')
+    expect(failedText('{"changed":true}')).toBe('It didn’t go out. Its current setting in Shopify isn’t the one this change starts from.')
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 })

@@ -3,8 +3,8 @@
 //   DENY still sells what is in stock;
 // - pause and resume selling: one product's `status`, from ACTIVE or UNLISTED to DRAFT, which hides every variant of it on
 //   every sales channel, and back to the status it had (`productUpdate`).
-// Each reads the current value first and is refused, `sent: 'no'`, when it isn't the one the person was shown (`changed`)
-// or the product is gone (`not_found`). Neither mutation takes a compare-and-swap, so a change in the moment between the
+// Each reads the current value first and is refused, `sent: 'no'`, when it already has the value asked for (`already`), when
+// it is neither that nor the one the write starts from (`changed`) or when the product is gone (`not_found`). Neither mutation takes a compare-and-swap, so a change in the moment between the
 // two requests isn't seen. Setting a value twice changes nothing more, so neither takes an idempotency key.
 //
 // Docs read 2026-12-22 (Admin GraphQL 2026-10):
@@ -32,12 +32,12 @@ const refuse = (code: 'upstream_rejected' | 'upstream_unavailable', detail: stri
 const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
   outcome === 'done' ? { ok: true, value: { ref } } : outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 
-/** The node a lookup asked for with `field` still at `expected`, or why the write isn't sent. */
-function unchanged(node: unknown, id: string, field: 'inventoryPolicy' | 'status', expected: string): LookupVerdict<Record<string, unknown>> {
+/** The node a lookup asked for with `field` at `from`, or why the write to `to` isn't sent. */
+function startsFrom(node: unknown, id: string, field: 'inventoryPolicy' | 'status', from: string, to: string): LookupVerdict<Record<string, unknown>> {
   if (node === null) return refuse('upstream_rejected', 'not_found')
   const n = obj(node)
   if (n?.id !== id || typeof n[field] !== 'string') return refuse('upstream_unavailable', 'lookup')
-  return n[field] === expected ? { ok: true, value: n } : refuse('upstream_rejected', 'changed')
+  return n[field] === from ? { ok: true, value: n } : refuse('upstream_rejected', n[field] === to ? 'already' : 'changed')
 }
 
 export const VARIANT_POLICY_QUERY = `query VariantInventoryPolicy($id: ID!) {
@@ -50,6 +50,15 @@ export const VARIANT_POLICY_QUERY = `query VariantInventoryPolicy($id: ID!) {
   }
 }`
 
+/**
+ * The payload with an empty `productVariants` read as no result. The update is all or nothing (`allowPartialUpdates` is
+ * false), so user errors beside an empty list are a refusal, as beside null; a list that names a variant stays as it is.
+ */
+function noVariants(payload: unknown): unknown {
+  const p = obj(payload)
+  return p !== null && Array.isArray(p.productVariants) && p.productVariants.length === 0 ? { ...p, productVariants: null } : payload
+}
+
 type Policy = 'DENY' | 'CONTINUE'
 
 function overselling<K extends ShopifyWriteKey>(key: K, name: string, from: Policy, to: Policy, done: string): ShopifyWriteOp<OversellingArgs, { productId: string }> & { key: K } {
@@ -61,7 +70,7 @@ function overselling<K extends ShopifyWriteKey>(key: K, name: string, from: Poli
     lookup: {
       document: a => ({ query: VARIANT_POLICY_QUERY, variables: { id: a.variantId } }),
       decide: (data, a) => {
-        const v = unchanged(data.productVariant, a.variantId, 'inventoryPolicy', from)
+        const v = startsFrom(data.productVariant, a.variantId, 'inventoryPolicy', from, to)
         if (!v.ok) return v
         const productId = obj(v.value.product)?.id
         return typeof productId === 'string' && PRODUCT_GID.test(productId) ? { ok: true, value: { productId } } : refuse('upstream_unavailable', 'lookup')
@@ -83,7 +92,7 @@ function overselling<K extends ShopifyWriteKey>(key: K, name: string, from: Poli
       variables: { productId: looked.productId, variants: [{ id: a.variantId, inventoryPolicy: to }] },
     }),
     read: (data, a) => finish(
-      rootOutcome(data.productVariantsBulkUpdate, 'productVariants', vs => Array.isArray(vs) && vs.some(v => obj(v)?.id === a.variantId && obj(v)?.inventoryPolicy === to)),
+      rootOutcome(noVariants(data.productVariantsBulkUpdate), 'productVariants', vs => Array.isArray(vs) && vs.some(v => obj(v)?.id === a.variantId && obj(v)?.inventoryPolicy === to)),
       `${done} (variant ${VARIANT_GID.exec(a.variantId)![1]})`,
     ),
   }
@@ -108,7 +117,7 @@ function selling<K extends ShopifyWriteKey>(key: K, name: string, change: (a: Se
     lookup: {
       document: a => ({ query: PRODUCT_STATUS_QUERY, variables: { id: a.productId } }),
       decide: (data, a) => {
-        const v = unchanged(data.product, a.productId, 'status', change(a).from)
+        const v = startsFrom(data.product, a.productId, 'status', change(a).from, change(a).to)
         return v.ok ? { ok: true, value: null } : v
       },
     },

@@ -1361,7 +1361,7 @@
               "unitsMax": 1
             }
           },
-          "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. `status` is the status it had before the pause. Refused when the product is no longer a draft. A person approves every one exactly.",
+          "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. ACTIVE puts it on sale to everyone; UNLISTED lets only people with its link reach it. Only for a product that was on sale before, with the `status` it had then: when you don't know either, ask the person first. Refused when the product is no longer a draft. A person approves every one exactly.",
           "effects": {
             "money": false,
             "customer": true,
@@ -1390,7 +1390,7 @@
       },
       "listed": {
         "name": "shopify_product_resume_selling",
-        "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. `status` is the status it had before the pause. Refused when the product is no longer a draft. A person approves every one exactly.",
+        "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. ACTIVE puts it on sale to everyone; UNLISTED lets only people with its link reach it. Only for a product that was on sale before, with the `status` it had then: when you don't know either, ask the person first. Refused when the product is no longer a draft. A person approves every one exactly.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1423,7 +1423,7 @@
       "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: sell a paused product in the Shopify store again (`shopify_product_resume_selling`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): sell a paused product in the Shopify store again (`shopify_product_resume_selling`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: sell a paused product in the Shopify store again (`shopify_product_resume_selling`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
       "settingsRow": {
         "title": "Resume selling",
-        "description": "Put a paused product and all its variants back on sale in Shopify.",
+        "description": "Put a draft product on sale in Shopify, to everyone or only to people with its link.",
         "tool": "Shopify",
         "measure": {
           "kind": "count",

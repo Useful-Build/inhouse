@@ -262,11 +262,14 @@ Approvals: stop overselling and pause selling, each with an undo
   Expected: "Stop overselling Linen shirt, M" ("It still sells what’s in stock, then stops at zero.") sets one variant to
             stop at zero stock, and "Allow overselling on Linen shirt, M" is its undo; both are ask cards, "Always allow"
             may cover them, and past five waiting they join one card. "Pause selling Linen shirt" ("Hides every variant of
-            it on every sales channel.") makes the product a draft and "Resume selling Linen shirt" puts back the status it
-            had, active or unlisted; both reach customers, so each is an exact card every time. The card names the
+            it on every sales channel.") makes the product a draft. "Resume selling Linen shirt" takes a draft to the status it
+            names and says which: "Puts it on sale to everyone on its sales channels, with every variant." (active) or
+            "Makes it unlisted: only people with its link can see and buy it."; both reach customers, so each is an exact card every time. The card names the
             product and variant as the store does, or says "Product names couldn’t be read." and keeps the id. Right before it goes
-            out the setting is read again: one that moved since the card was asked for isn't touched, and the card says
-            "It didn’t go out. It changed in Shopify after this was asked for." A store without the write_products
+            out the setting is read again, and nothing is sent when it's already set that way ("It didn’t go out. It was already
+            set that way in Shopify.") or isn't what the change starts from ("Its current setting in Shopify isn’t the one
+            this change starts from."). A batch where every item failed for the same reason says it on its card, and the
+            agent reads the same reason whether it waited or hears later. A store without the write_products
             permission is told so by name, and its other changes keep working. In the demo, two settled cards show a
             stopped variant and a paused product
   Covered:  hub/outbox-entry/shopify-product.test.ts, hub/outbox-entry/shopify-ops.test.ts,

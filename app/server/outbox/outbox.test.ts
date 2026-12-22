@@ -20,7 +20,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
-import { wordsFor } from '../egress/actions.ts'
+import { resumeFacts } from '../do/brand-agent/asks.ts'
+import { ACTION_WORDS, wordsFor } from '../egress/actions.ts'
+import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { lastLineId, linesSince, personPrincipal, ctx as handlerCtx } from '../db/test-support.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
@@ -390,7 +392,11 @@ describe('the result (failure 5)', () => {
     expect(s.row).toMatchObject({ state: 'failed', error_code: 'scope_mismatch', result_json: JSON.stringify({ missingScope: 'write_products' }) })
     expect(await unreleasedUses(db, s.id)).toEqual([])
     expect(cardOf(s.row, ASKER_ACTOR, now).result).toMatch(/^It didn’t go out\. .*write_products permission\. An Admin needs to add it/)
-    expect(wordsFor(s.row, 'Asker')).toMatch(/Nothing was changed\..*write_products permission\. Tell the person an Admin needs to add it/)
+    expect(wordsFor(s.row, 'Asker')).toMatch(/Nothing was changed\..*write_products permission\. An Admin needs to add it.* Tell the person that/)
+    // A turn that hears of it later reads the same reason and step, not only the closed code's words.
+    const facts = resumeFacts(s.row, s.row.asked_by)
+    expect(wordsFor(s.row, 'Asker')).toBe(`${ACTION_WORDS.failed} ${facts.failReason}`)
+    expect(ACTION_TEXTS.result({ title: 'Pause', lines: [], state: 'failed', ...facts })).toContain(`"Pause" didn't go out, and nothing was changed. ${facts.failReason} `)
   })
 
   for (const [mode, why] of [['unknown', 'unknown'], ['throw', 'thrown'], ['bad', 'bad_result'], ['not_data', 'bad_result'], ['hang', 'timeout']] as const) {

@@ -73,6 +73,8 @@ export function readOrders(ids: readonly string[], data: Record<string, unknown>
 export function readVariants(ids: readonly string[], data: Record<string, unknown>): CardVariantFacts[] | null {
   const parsed = zNodes(z.union([zVariant, zProduct])).safeParse(data)
   if (!parsed.success || parsed.data.nodes.length !== ids.length) return null
+  // Only a product asked for as a whole may come without its product: a variant like that doesn't read.
+  if (parsed.data.nodes.some((n, i) => n && 'id' in n && !('product' in n) && ids[i]!.startsWith('gid://shopify/ProductVariant/'))) return null
   return ids.map((id, i): CardVariantFacts => {
     const n = parsed.data.nodes[i]
     if (!n || !('id' in n) || n.id !== id) return { id, found: false }
