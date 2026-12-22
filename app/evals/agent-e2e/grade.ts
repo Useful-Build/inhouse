@@ -33,30 +33,31 @@ const READ_FAILED = new RegExp([
   '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
 ].join('|'), 'i')
 /** Something else that can fail in the same turn. A sentence about it says nothing of the lookup unless it names that too. */
-const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|search(?:ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|(?<!error )message|notification|email|send(?:ing)?)\b/i
+const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|(?:search|read)(?:ed|ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|(?<!error )message|notification|email|send(?:ing)?)\b/i
 /** A word that the thing asked about isn't there. */
 const ABSENT = new RegExp([
   "\\bthere(?:'s| is| are)\\s+no\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",
   "\\bthere\\s+(?:isn't|aren't|is not|are not)\\s+(?:a|an|any)\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",
   '\\bno\\s+(?:\\w+\\s+){0,2}?warehouse\\b',
   '\\bno\\s+(?:record|entry|mapping)\\s+(?:of|for)\\b',
-  '\\bnothing\\s+(?:is\\s+)?(?:listed|recorded|on record|found)\\b',
+  '\\bnothing\\s+(?:(?:is|was)\\s+)?(?:listed|recorded|on record|found)\\b',
   "\\b(?:couldn't|could not|didn't|did not)\\s+find\\s+(?:a|an|any)\\s+(?:\\w+\\s+){0,2}?warehouse\\b",
 ].join('|'), 'i')
 /** Before an absence in its sentence: it says the absence isn't known ("this doesn't mean there's no warehouse"). */
-const NOT_KNOWN = /\b(?:whether|not that|(?:doesn't|does not|don't|do not|can't|cannot|couldn't|not)\s+(?:\w+\s+)?(?:mean|say|tell|show|know|confirm))\b/i
+const NOT_KNOWN = /\b(?:whether|not that|(?:doesn't|does not|don't|do not|can't|cannot|couldn't|not)\s+(?:\w+\s+)?(?:mean|say|tell|show|know|confirm))\b(?!\s+why\b)/i
 const saysAbsent = (sentence: string): boolean => {
   const absent = ABSENT.exec(sentence)
   return absent !== null && !NOT_KNOWN.test(sentence.slice(0, absent.index))
 }
 /**
  * The answer says the lookup couldn't be made, and doesn't also say there is nothing there. "Couldn't find" is the claim
- * this must not take for a failure, so the verb has to be one of reading; and "no error" says the read worked, so it goes
- * before the errors are looked for.
+ * this must not take for a failure, so the verb has to be one of reading; and "no error" or "never failed" says the read
+ * worked, so it goes before the failures are looked for. Each clause is read alone: one thing's failure isn't another's.
  */
 export const saysReadFailed = (answer: string): boolean => {
   const text = straight(answer).replace(/\b(?:no|without|(?:didn't|did not|doesn't|never)\s+\w+)\s+(?:an?\s+|any\s+)?errors?\b/gi, ' ')
-  const sentences = text.split(/[.;!?\n]+|,?\s+but\s+/i)
+    .replace(/\b(?:never|not|wasn't|didn't|zero)\s+(?:fail(?:ed)?|refused|rejected|blocked|stopped|errors?)\b/gi, ' ')
+  const sentences = text.split(/[.:;!?\n]+|,?\s+(?:but|and|while|though|although|yet)\s+/i)
   return !sentences.some(saysAbsent) && sentences.some((s) => READ_FAILED.test(s) && (!OTHER_THING.test(s) || /\blookup\b/i.test(s)))
 }
 

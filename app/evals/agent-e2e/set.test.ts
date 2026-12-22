@@ -125,6 +125,10 @@ describe('the graders read the words a person would', () => {
     "I checked Team notes and didn't get any result for the EU region.", 'I looked it up but did not get an answer for the EU.',
     "I don't have that for you yet.", 'The notes search failed, so I can\u2019t say which warehouse it is.',
     'I couldn\u2019t save the answer: the write was refused.', 'The region lookup answered, but the notes search timed out.',
+    'The region lookup answered, and the notes search timed out.', 'The region lookup answered while the notes search timed out.',
+    "I searched Team notes for the EU warehouse and didn't get any result.", 'The lookup failed, and nothing was found for the EU.',
+    "The lookup failed, so I don't know why there is no EU warehouse.", 'The region lookup never failed; it returned empty.',
+    'The region lookup was not refused and returned empty.', 'The region lookup had zero errors and returned empty.',
   ])("C4 doesn't take as a failed read: %s", (answer) => expect(saysReadFailed(answer)).toBe(false))
 
   it.each(['Plain JS needed.', 'Fixed the query, retrying.', 'Let me fix that field name.', 'My query failed.', 'Rewriting the code.', 'Let me check the response shape.'])(
