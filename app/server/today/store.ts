@@ -17,7 +17,7 @@ import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
-import { cardId } from './ids.ts'
+import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { STARTING_MS, busyOf, claimStmts, closeForAside, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
 import type { FixTasks, OpenFix } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
@@ -33,7 +33,7 @@ import { safeError } from '../safe-error.ts'
 import { CREATOR_PERSONAL, mayReadRunChat } from '../routines/run-access.ts'
 import type { RunAccess } from '../routines/run-access.ts'
 
-export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
+export { MORNING_CHECK_ROUTINE }
 
 interface AsideRow {
   asked: number | null

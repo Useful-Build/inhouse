@@ -189,6 +189,16 @@ describe('the Slack notices store', () => {
     expect(h.saves.at(-1)).toEqual({ channelIds: ['C0TEST0001', 'C0TEST0002', 'C0TEST0005'], alertsChannelId: 'C0TEST0001', ifRev: 2 })
   })
 
+  it('picking the morning summary keeps the alerts channel; every other save leaves the summary to the server', async () => {
+    const f = fake()
+    f.store.open(true)
+    await f.store.retry()
+    await f.store.setSummary('C0TEST0002')
+    expect(f.saves.at(-1)).toEqual({ channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', summaryChannelId: 'C0TEST0002', ifRev: 2 })
+    await f.store.setAlerts(null)
+    expect(f.saves.at(-1)).not.toHaveProperty('summaryChannelId')
+  })
+
   it('a second save while one is in flight sends nothing (the busy guard)', async () => {
     let release!: () => void
     const f = fake()

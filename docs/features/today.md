@@ -243,6 +243,21 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts,
             server/routines/store.test.ts, server/routines/tick.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
 
+Today: the morning summary in Slack (product)
+  Path:     no screen of its own: a post in the channel picked in Settings -> Slack notifications ("Morning summary")
+  Expected: after the day's first store check ends, however it ended, one post built from Today's cards with no model
+            call: "3 things need the team today" in bold, a line per card, and a link "Open Today". A quiet day is the one
+            line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread
+            never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A stock card's line is its
+            title (a product); every other kind has fixed words with its number, so no customer, email or order number
+            is posted, and a product title can't tag anyone or make a link. It goes through the outbox under the
+            permission the pick gave. Once a day: a retry, a restart, a later check, or a send that failed or is unclear
+            never posts a second. While the brand or Slack is paused it tries again every 10 minutes, for up to 2 hours after
+            the check; past the day's limit of Slack posts it waits as a card.
+  Covered:  server/today/summary.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
+  Gaps:     a check that never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
+            Cards past the check's own limit aren't counted.
+
 Today: the store's figures (product, Today build 2 PR 3)
   Path:     `GET /api/today` `summary`
   Selector: `[data-figures]`, `[data-figure="sales|waiting|refunds"]`, `[data-as-of]` on a quiet Today (Today build 1's

@@ -61,6 +61,12 @@ describe('test 1: the bounds, property', () => {
     expect(composed.endsWith('\n<https://app.example.com/activity|Open in Inhouse>')).toBe(true)
   })
 
+  test('a text that only repeats its title is one plain line, and Today\'s link says so', () => {
+    const today = { origin: 'https://app.example.com', path: '/' }
+    expect(composeSlack('All clear.', 'All clear.', today)).toBe('All clear. <https://app.example.com/|Open Today>')
+    expect(composeSlack('2 things', '• A', today)).toBe('*2 things*\n• A\n<https://app.example.com/|Open Today>')
+  })
+
   test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 300 })('the server side is the hub side minus the escape, and the hub re-run is idempotent', (title, text, format) => {
     const server = boundNotice({ title, text, format }, { escape: false })
     const hub = boundNotice({ title, text, format }, { escape: true })

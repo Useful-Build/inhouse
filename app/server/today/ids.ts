@@ -1,11 +1,19 @@
 // The ids Today derives (p4-w3.md sections 3 and 5). Never random: a re-delivered end, or a second read, names the same
 // item, so a set-aside keeps matching.
 
+export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
+
 const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 const sha256 = async (text: string): Promise<string> => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))))
 
 /** A Today item: `p_` + 22 characters of SHA-256 of `<key>|<local date>` (OC 2: stable per problem and local date). */
 export const itemId = async (key: string, localDate: string): Promise<string> => `p_${(await sha256(`${key}|${localDate}`)).slice(0, 22)}`
+
+/**
+ * The chat id of the morning summary's posts in the outbox. No such chat exists, so no turn resumes about one, and with
+ * the day as the call's id the outbox's `(chat_id, tool_use_id)` index holds the brand to one a day.
+ */
+export const SUMMARY_CHAT = 'today-summary'
 
 export type CardCause = 'incomplete' | 'failed' | 'not_run' | 'not_connected' | 'off'
 

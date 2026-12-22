@@ -21,6 +21,8 @@ export const SlackChannelPostArgsSchema = z.strictObject({
   channelId: z.string().regex(POSTABLE_CHANNEL),
   text: z.string().min(1).max(TEXT_MAX),
   title: z.string().min(1).max(TITLE_MAX).optional(),
+  /** The morning summary's link to Today: set by the product's dispatcher, never by an action's own arguments. */
+  link: z.strictObject({ kind: z.literal('today') }).optional(),
 })
 
 export type SlackOutboxStub = SlackPostStub & {
@@ -97,7 +99,7 @@ export async function postSlackOutboxAction(
   const rightBeforePost = checkSlackAccount(await settledAnswer(signIn.slackStatus(accountId)), req.expect.connectedAtMs)
   if (rightBeforePost) return rightBeforePost
 
-  const posted = await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text }, { connectedAtMs: req.expect.connectedAtMs }))
+  const posted = await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
   if (!posted.ok) {
     const sent = DEFINITE_SLACK_NO_SEND.has(posted.error.code) ? 'no' : 'unknown'
     return { ok: false, error: posted.error, sent }
