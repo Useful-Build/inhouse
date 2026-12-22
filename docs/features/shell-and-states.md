@@ -492,7 +492,8 @@ Notifications
             - "Approval waiting" (an admins card, to every active admin) and "Approval sent back" (a card back to
               waiting): turn read once the card isn't waiting (answered in its chat or on Approvals, withdrawn,
               expired). A card withdrawn after it was approved (its connection or rules changed, a pause) sends its
-              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check": once it's
+              own "Approval sent back", which stays unread: the write didn't go out. "A send needs a check" (a late answer that says which part was done rewrites its words to the card's, with no
+              second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
             - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was

@@ -314,13 +314,14 @@ Approvals: hold an order and release our hold
             stays "Partly done" once seen, and the agent reads the same words in its waiting turn, later and with
             `approval_get`. A release that can't see or write to a part never says the hold is off or that there was none.
             One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
-            chip and Settings says "because it affects a customer". In the demo, a settled card shows an order held for a fraud warning
+            chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
+            approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
   Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
             server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
             server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,
             src/screens/settings/ceiling-words.test.ts
-  Gaps:     the activity log's line for a request still gives the shared reason, "it reaches a customer"; an order with
+  Gaps:     an order with
             more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
@@ -624,8 +625,9 @@ Approvals and chat: a whole fix on one card (product and demo)
             Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
             "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
             step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done", "Needs
-            a check" or "Didn't run" with why. An unclear step is answered on the step ("It went out", "It didn't go out"; an
-            item each in a batch, which opens by itself); a partly done one takes only "Got it".
+            a check" or "Didn't run" with why. A step the store needed nothing for is
+            Done and says so unopened ("The order was already on hold in Shopify."). An unclear step is answered on the step
+            ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read); a partly done one takes only "Got it".
             The steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
             uses an earlier step's result, spends, already waits or may already have gone out; so is the whole of it when
             five cards already wait in the task with a single change of a kind it holds (a whole fix counts as one card). The card holds each step (number, title, lines, a
@@ -635,12 +637,14 @@ Approvals and chat: a whole fix on one card (product and demo)
             one step, the card is the Admins'; a rule changed while it waits moves all of it. "Always allow" is never on it.
             "Change something" declines all of it and gives the agent the note once
             After a yes the steps go out in order, each only once the one before it did what was approved. A setting that
-            was already right counts as done and the rest go on. A step that fails, is unclear or gets its tool's own error
+            was already right counts as done and the rest go on; so does an order that was already on hold, and its step says
+            "The order was already on hold in Shopify.", never that Inhouse placed the hold. A step that fails, is unclear or gets its tool's own error
             ends the fix: the steps behind it never run, are said as that and can be asked for again on a new card; an
             unclear one never is until a person says it didn't go. A step only partly done (part of an order held) ends it
             too and is never counted as done: the card says "1 was only partly done", the agent hears it at once, and the
             step takes only "Got it", after which it is `failed` with `partDone` and the same words. A step the tool refused
-            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out. An Admin or the approver settles an unclear step by the
+            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out.
+            In a batch step the item list marks each such item `partDone`, so the others can still be settled either way. An Admin or the approver settles an unclear step by the
             step's own id, which starts nothing again
             A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
             the whole card back to wait while no step has started; once one has, even a step of many records that hasn't sent
@@ -648,8 +652,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome
-  Covered:  server/outbox/group/group.test.ts, run.test.ts and group.property.test.ts (a crash at every point),
-            server/egress/fix-steps.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+  Covered:  server/outbox/group/group.test.ts, run.test.ts, done.test.ts and group.property.test.ts (a crash at every
+            point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
             server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
             src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
             server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe

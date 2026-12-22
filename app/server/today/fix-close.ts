@@ -84,7 +84,7 @@ export async function checkedFixes(db: D1Database, p: { clear: readonly ProblemK
   const closes = before.filter(f => !busy.includes(f.chat_id)).map(f => {
     const result = fixResult(steps.get(f.chat_id) ?? [])
     const done = result?.verdict === 'done'
-    const line = `${result?.line ?? 'Nothing was changed.'}${done && PROBLEM_KINDS[f.kind as ProblemKey].clearMeansFixed ? confirmed : ` The ${p.clock} check didn’t find it any more.`}`
+    const line = `${result?.line ?? 'Nothing was changed.'}${done && result.held === 0 && PROBLEM_KINDS[f.kind as ProblemKey].clearMeansFixed ? confirmed : ` The ${p.clock} check didn’t find it any more.`}`
     const stopped = stillStopped(f, p.nowMs)
     return stmt(
       `UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ? WHERE ${stopped.sql}
@@ -95,7 +95,7 @@ export async function checkedFixes(db: D1Database, p: { clear: readonly ProblemK
   if (confirms.length === 0) return closes
   return [stmt(
     `UPDATE today_fixes AS f SET line = f.line || ? WHERE f.kind IN (SELECT value FROM json_each(?)) AND f.outcome IN ('done', 'cleared')
-       AND f.closed_at_ms < ? AND f.closed_at_ms > ? AND f.line NOT LIKE '% check%'
+       AND f.closed_at_ms < ? AND f.closed_at_ms > ? AND f.line NOT LIKE '% check%' AND f.line NOT LIKE '%on hold, not shipped.%'
        AND NOT EXISTS (SELECT 1 FROM today_fixes o WHERE o.kind = f.kind AND (o.closed_at_ms IS NULL OR o.closed_at_ms > f.closed_at_ms))
        AND NOT EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND json_extract(i.item_json, '$.foundAt.ms') > f.closed_at_ms)`,
     confirmed, JSON.stringify(confirms), p.claimedAtMs, p.nowMs - FIXED_SHOWN_MS), ...closes]

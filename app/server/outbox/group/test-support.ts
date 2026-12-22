@@ -1,4 +1,5 @@
 // Helpers for the tests of a whole fix on one card (server/outbox/group/*.test.ts, in the Workers runtime). Never imported by the Worker.
+import type { SettingRefusal } from '../../../shared/setting-refusal.ts'
 import type { WriteGateway, WriteRequest, WriteResult } from '../../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../../do/brand-agent/write-tools.ts'
 import { ceiling, membersApproveSetting } from '../../permissions/test-support.ts'
@@ -23,6 +24,7 @@ export async function fixWorld(db: D1Database, o: { batchMax?: number } = {}): P
   await world(db)
   await membersApproveSetting(db, null)
   await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50, bulkThreshold: 3, batchMax: o.batchMax ?? 100 })
+  for (const op of ['shopify.order.hold', 'shopify.order.release_hold'] as const) await ceiling(db, op, { enabled: true, perDayMax: 50, loweredRev: 1 })
   await db.batch([
     db.prepare('DELETE FROM today_fixes'),
     db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_g', 'late-orders', 'p_1', ?, ?, 1)").bind(FIX, ASKER),
@@ -34,6 +36,9 @@ export async function fixWorld(db: D1Database, o: { batchMax?: number } = {}): P
 /** "Tag these orders": one record is a single action, over 3 are a batch. */
 export const tag = (orders: readonly number[], name = 'vip'): Proposed =>
   ({ operation: 'shopify.order.tag_add', args: { orderIds: orders.map(o => `gid://shopify/Order/${o}`), tags: [name] } })
+export const hold = (order: number, reason: 'oversold' | 'bad_batch' | 'fraud_warning' = 'bad_batch'): Proposed =>
+  ({ operation: 'shopify.order.hold', args: { orderId: `gid://shopify/Order/${order}`, reason } })
+export const release = (order: number): Proposed => ({ operation: 'shopify.order.release_hold', args: { orderId: `gid://shopify/Order/${order}` } })
 export const note = (text: string): Proposed => ({ operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text } } })
 
 export const port = (db: D1Database, now: () => number, scheduled: { id: string; atMs: number }[] = []) => openOutbox({
@@ -70,8 +75,8 @@ export const aroundBatch = (db: D1Database, o: { before?: () => Promise<void>; a
   },
 })
 
-/** How the fake tool answers a step's call, or one item of it. `toolError`: it went out, and the tool answered with an error of its own. `part`: only part of it was done. */
-export type StepMode = 'part' | 'ok' | 'no' | 'already' | 'toolError' | 'unknown' | 'throw' | 'hang'
+/** How the fake tool answers a step's call, or one item of it. `toolError`: it went out, and the tool answered with an error of its own. `part`: only part of it was done. A refusal's name: the store said that, and nothing was sent. */
+export type StepMode = SettingRefusal | 'part' | 'ok' | 'no' | 'toolError' | 'unknown' | 'throw' | 'hang'
 
 /**
  * A fake WriteGateway for a fix's steps. It records every call, and at call time reads the group: a call is a violation
@@ -91,21 +96,21 @@ export function stepHub(db: D1Database, next: (req: WriteRequest, step: number) 
       if (row.approved_by === null) violations.push(`step ${row.group_step} called with no approval`)
       for (const e of await rowsOf(db, row.group_id)) {
         if (e.group_step! >= row.group_step) continue
-        const said = e.result_json === null ? {} : JSON.parse(e.result_json) as { already?: true; toolError?: true; part?: object }
+        const said = e.result_json === null ? {} : JSON.parse(e.result_json) as { already?: true; already_held?: true; toolError?: true; part?: object }
         // A batch's items are read by the batch tests; its step is done when none of them is left undone.
-        const undone = e.kind === 'batch' && (await db.prepare("SELECT 1 FROM outbox_items WHERE action_id = ? AND (state <> 'sent' OR json_extract(result_json, '$.part') IS NOT NULL) AND COALESCE(json_extract(result_json, '$.already'), 0) = 0").bind(e.id).first()) !== null
-        if (!(e.state === 'sent' && !said.toolError && !said.part && !undone) && !(e.state === 'failed' && (said.already === true || (e.kind === 'batch' && !undone)))) violations.push(`step ${row.group_step} called while step ${e.group_step} is ${e.state}`)
+        const undone = e.kind === 'batch' && (await db.prepare("SELECT 1 FROM outbox_items WHERE action_id = ? AND (state <> 'sent' OR json_extract(result_json, '$.part') IS NOT NULL) AND COALESCE(json_extract(result_json, '$.already'), json_extract(result_json, '$.already_held'), 0) = 0").bind(e.id).first()) !== null
+        if (!(e.state === 'sent' && !said.toolError && !said.part && !undone) && !(e.state === 'failed' && (said.already === true || said.already_held === true || (e.kind === 'batch' && !undone)))) violations.push(`step ${row.group_step} called while step ${e.group_step} is ${e.state}`)
       }
       await onCall(req)
       switch (mode) {
         case 'ok': return { ok: true, value: { ref: `done-${row.group_step}` } }
         case 'toolError': return { ok: true, value: { ref: 'Notes desk', result: 'No such note.', isError: true } }
         case 'no': return { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' }
-        case 'already': return { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: already' }, sent: 'no' }
         case 'part': return PART_HELD
         case 'unknown': return { ok: false, error: { code: 'upstream_unavailable', message: 'unclear' }, sent: 'unknown' }
         case 'throw': throw new Error('binding broke')
         case 'hang': return new Promise<WriteResult>(r => { hanging.push(r) })
+        default: return { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${mode}` }, sent: 'no' }
       }
     },
   }

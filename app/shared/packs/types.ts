@@ -27,6 +27,8 @@ export interface OperationData {
   /** The tool it writes to, as the permissions list and the audit log name it ("Shopify"). */
   readonly toolLabel: string
   readonly limits: OperationLimits
+  /** The server entry's own `customerNotTold`, for the words the activity log says without it. */
+  readonly customerNotTold?: true
 }
 
 /** One read the agent has in a pack's connector, as the Tools page lists it. Reads are always on: no switch, no limit. */

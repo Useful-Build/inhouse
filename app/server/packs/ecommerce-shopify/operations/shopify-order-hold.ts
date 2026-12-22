@@ -38,6 +38,7 @@ const hold = {
 export const shopifyOrderHold: OperationEntry<OrderHoldArgs> & { key: 'shopify.order.hold' } = {
   ...hold,
   key: 'shopify.order.hold',
+  holdsOrder: 'place',
   tool: 'shopify_order_hold',
   description: 'Put one order in the connected Shopify store on hold, so what hasn\'t shipped yet stays until the hold is released. Only for oversold stock, a bad batch or a fraud warning. Never for a late order: a held order leaves the late list while its customer still waits. No one is notified, the customer included. Refused when it\'s already on hold or nothing is left to ship. Undo it with shopify_order_release_hold. A person approves every one exactly.',
   promptWords: 'hold an order in the Shopify store so it doesn\'t ship, for oversold stock, a bad batch or a fraud warning and never because it\'s late',
@@ -55,6 +56,7 @@ export const shopifyOrderHold: OperationEntry<OrderHoldArgs> & { key: 'shopify.o
 export const shopifyOrderReleaseHold: OperationEntry<OrderReleaseHoldArgs> & { key: 'shopify.order.release_hold' } = {
   ...hold,
   key: 'shopify.order.release_hold',
+  holdsOrder: 'release',
   tool: 'shopify_order_release_hold',
   description: 'Release the hold Inhouse placed on one order in the connected Shopify store: the undo of shopify_order_hold. Never releases a hold that a person or another app placed, and the order stays on hold while one is left. Only once what it was held for is settled. No one is notified, the customer included. Refused when Inhouse has no hold on it. A person approves every one exactly.',
   promptWords: 'release Inhouse\'s own hold on an order in the Shopify store',

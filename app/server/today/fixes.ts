@@ -88,7 +88,7 @@ export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | 
     by: f.started_by,
     startedAt: instant(f.started_at_ms),
     taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
-    ...(result ? { result } : {}),
+    ...(result ? { result: { verdict: result.verdict, line: result.line } } : {}),
   }
 }
 
@@ -151,6 +151,13 @@ export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stm
      AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
   nowMs, 'set_aside' satisfies FixOutcome, itemId, itemId, stamp)
 
+/** Which of these tasks were started to fix a problem (`isFixTask`), in one read. */
+export async function fixChatsOf(db: D1Database, chatIds: readonly string[]): Promise<Set<string>> {
+  if (chatIds.length === 0) return new Set()
+  const rows = await all<{ chat_id: string }>(db, stmt('SELECT chat_id FROM today_fixes WHERE chat_id IN (SELECT value FROM json_each(?))', JSON.stringify([...new Set(chatIds)])))
+  return new Set(rows.map(r => r.chat_id))
+}
+
 /**
  * The cards whose set-aside closed a fix in the last day or so, one per kind, newest first: the stored item, and when the
  * fix closed. The fix may have been all that kept its card on Today, so the card can't be found any other way. The
@@ -164,13 +171,6 @@ export const asideCards = async (db: D1Database, nowMs: number): Promise<{ id: s
 }
 /** Longer than any local day, a clock change included: the caller keeps the ones of its own day. */
 const ASIDE_READ_MS = 26 * 3_600_000
-
-/** Which of these tasks were started to fix a problem (`isFixTask`), in one read. */
-export async function fixChatsOf(db: D1Database, chatIds: readonly string[]): Promise<Set<string>> {
-  if (chatIds.length === 0) return new Set()
-  const rows = await all<{ chat_id: string }>(db, stmt('SELECT chat_id FROM today_fixes WHERE chat_id IN (SELECT value FROM json_each(?))', JSON.stringify([...new Set(chatIds)])))
-  return new Set(rows.map(r => r.chat_id))
-}
 
 /** Whether a task was started to fix a problem, its fix open or closed: every write in it waits for a card. */
 export const isFixTask = async (db: D1Database, chatId: string): Promise<boolean> =>

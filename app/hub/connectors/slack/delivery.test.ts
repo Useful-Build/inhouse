@@ -70,7 +70,9 @@ const HOSTILE = [
 const hostile = fc.array(fc.oneof(fc.constantFrom(...HOSTILE), fc.string({ maxLength: 8 })), { minLength: 1, maxLength: 12 }).map(a => a.join(' '))
 
 describe('test 3: the hub re-checks whatever the server sent', () => {
-  test.prop([hostile, hostile, fc.boolean()], { numRuns: 120 })('no URL, mention or raw < reaches chat.postMessage', async (title, text, withLink) => {
+  // A text that only repeats its title is one line, its link beside it.
+  const repeated = 'https://evil.example.com/x'
+  test.prop([hostile, hostile, fc.boolean()], { numRuns: 120, examples: [[repeated, repeated, true]] })('no URL, mention or raw < reaches chat.postMessage', async (title, text, withLink) => {
     const w = await connected()
     const r = await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: title.slice(0, 40), text, ...(withLink ? { link: { kind: 'chat' as const, id: 'chat_1' } } : {}) })
     if (!r.ok) {
@@ -82,7 +84,7 @@ describe('test 3: the hub re-checks whatever the server sent', () => {
     const posted = w.web.posts[0]!.text!
     const appLink = `<${ORIGIN}/chats/chat_1|Open in Inhouse>`
     const body = withLink ? posted.slice(0, -(appLink.length + 1)) : posted
-    if (withLink) expect(posted.endsWith(`\n${appLink}`)).toBe(true)
+    if (withLink) expect([` ${appLink}`, `\n${appLink}`].some(end => posted.endsWith(end))).toBe(true)
     expect(body).not.toMatch(/[<>]/)
     expect(body).not.toMatch(/:\/\//)
     expect(body).not.toMatch(/www\./i)

@@ -119,6 +119,10 @@ const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
   bulk: 'it changes many records at once', count: 'it’s past an auto-approval limit', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
 }
+/** Settings' words for a change that affects a customer who isn't told of it. */
+const NOT_TOLD = 'it affects a customer'
+const guardrailWords = (guardrail: string, op: WriteOperationKey): string | undefined =>
+  guardrail === 'customer' && isCeilingOperation(op) && operationData(op).customerNotTold ? NOT_TOLD : GUARDRAIL[guardrail]
 const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
@@ -257,7 +261,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
         : { what: 'a permission ended', detail: `${operation(args.operation)}: ${REVOKED[args.reason]}` }
     case 'action.requested':
       if (args.verdict === 'run') return { what: 'the agent acted under a permission', detail: operation(args.operation) }
-      return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${GUARDRAIL[args.guardrail]}` : operation(args.operation) }
+      return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${guardrailWords(args.guardrail, args.operation)}` : operation(args.operation) }
     case 'action.answered': return { what: ANSWERED[args.choice], detail: '' }
     case 'action.undone': return { what: 'undid an action before it went out', detail: '' }
     case 'action.withdrawn': return { what: args.by === 'agent' ? 'the agent withdrew an action' : 'withdrew an action', detail: '' }
