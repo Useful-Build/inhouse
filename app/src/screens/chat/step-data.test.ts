@@ -211,7 +211,7 @@ describe('a script step and the tools connected by address', () => {
     const plain = plainStepDetail(found[0]!)
     expect(plain).toContain("Asked for: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify")
     expect(plain).toContain('Got back: ticket 5102')
-    expect(plain).toContain('1 change waits for an admin')
+    expect(plain).toContain('1 change sent to an admin')
     expect(plain).not.toMatch(/Input:|Output:/)
   })
   test('only a tool step with that label is a script step', () => {

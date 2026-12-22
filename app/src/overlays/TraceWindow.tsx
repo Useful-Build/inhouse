@@ -44,13 +44,13 @@ const LEGEND: { label: string; className: string }[] = [
   { label: 'Helper', className: 'h-2.25 rounded-sm bg-brand' },
   { label: 'Waiting', className: 'box-border h-2.25 rounded-sm border border-border-strong bg-hatch-wait' },
   { label: 'Passed on', className: 'border-t-2 border-dotted border-muted-foreground' },
-  { label: 'Waits for approval', className: 'box-border h-2.25 rounded-sm border border-warning bg-hatch-approval' },
+  { label: 'Asked for approval', className: 'box-border h-2.25 rounded-sm border border-warning bg-hatch-approval' },
   { label: 'Failed', className: 'h-2.25 rounded-sm bg-destructive' },
 ]
 /** What kind of step it is, in words, for screen readers on plain rows. */
 const KIND_LABEL: Record<TraceStepKind, string> = {
   root: 'All steps', model: 'Thinking', tool: 'Using one of your tools', agent: 'Helper', wait: 'Waiting', handoff: 'Passed on',
-  answer: 'Answer', fail: 'Failed', approval: 'Waits for approval',
+  answer: 'Answer', fail: 'Failed', approval: 'Asked for approval',
 }
 const COL = 'grid-cols-trace'
 const NEXT_SPEED: Record<number, number> = { 1: 2, 2: 5, 5: 1 }
@@ -120,7 +120,7 @@ function durationText(row: TraceRow, t: number | null, d0: Display, trace: Trace
   if (!vis) return 'Not reached yet'
   const endT = t == null ? endMs : Math.min(endMs, t)
   const durMs = Math.max(0, endT - startMs)
-  if (row.kind === 'approval') return tech ? 'waits for a person' : 'Waits for a person'
+  if (row.kind === 'approval') return tech ? 'asked for approval' : 'Asked for approval'
   // A tool step's end is its start (only the call is timed), so a zero is unmeasured, not instant: say only that it failed.
   if (row.status === 'error') return durMs === 0 ? (tech ? 'failed' : 'Failed') : (tech ? 'failed after ' : 'Failed after ') + fmtDuration(durMs, d0)
   if (tech && row.kind === 'root' && t == null) return `${fmtDuration(durMs, d0)} · ${fmtTraceCost(trace, d0)}`

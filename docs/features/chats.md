@@ -1443,7 +1443,8 @@ Chat: the steps window ("What your Inhouse agent did")
             5.6"); Technical keeps the id. A turn the product wrote itself says what it was ("Your Inhouse agent checked back
             on this task by itself."), never its text (`serverTurnTitle`). Opened mid-run, the numbers and steps are read
             again every 5 seconds until the run ends, so they finish right without a reload. A "Problems" (Technical
-            "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press
+            "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press.
+            A step that asked for approval says "Asked for approval", which stays true once the card is answered
   Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33),
             server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
             src/screens/chat/traces.test.ts (reading a running trace again)

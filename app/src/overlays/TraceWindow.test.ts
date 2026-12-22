@@ -49,6 +49,15 @@ const statValue = (label: string) => {
   return el?.nextElementSibling?.textContent?.trim()
 }
 
+describe('TraceWindow approval step', () => {
+  test('says approval was asked for, which stays true once the card is answered', async () => {
+    await openTrace('vip-tags')
+    const step = [...document.body.querySelectorAll('[data-testid="trace-row"]')].find(r => r.textContent?.includes('Asked for your approval'))
+    expect(step?.textContent).toContain('Asked for approval')
+    expect(document.body.textContent).not.toMatch(/waits for/i)
+  })
+})
+
 describe('TraceWindow failed tool step', () => {
   test('shows a tool step with outcome error as failed in Plain and Technical views', async () => {
     await openTrace('stock-over-limit')

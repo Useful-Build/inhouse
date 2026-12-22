@@ -111,7 +111,8 @@
       "title": "Ridge 30L Pack runs out in 9 days",
       "sub": "190 left, selling 21 a day. Kestrel needs 14 days to deliver.",
       "logos": [
-        "shopify"
+        "shopify",
+        "shipbob"
       ],
       "cost": { "minor": 840000, "currency": "USD" },
       "costNote": "in sales at risk",
@@ -148,9 +149,9 @@
         },
         {
           "n": "2",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "Kestrel lead time, from 6 past orders"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving log, last 6 Kestrel orders"
         },
         {
           "n": "3",
@@ -289,7 +290,10 @@
       "area": "Stock",
       "title": "PO-1187 from Kestrel is 6 days late",
       "sub": "420 Summit Fleece, promised for Nov 10.",
-      "logos": [],
+      "logos": [
+        "shipbob",
+        "shopify"
+      ],
       "cost": { "minor": 510000, "currency": "USD" },
       "costNote": "of stock on order",
       "rule": "a purchase order past the delivery date the supplier promised.",
@@ -303,7 +307,7 @@
           "1"
         ],
         [
-          ". Kestrel hasn't sent a shipping notice since Nov 3",
+          ". ShipBob has received none of it, and the order was last updated on Nov 3",
           "2"
         ],
         [
@@ -318,15 +322,15 @@
       "sources": [
         {
           "n": "1",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "PO-1187, row 22"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving order for PO-1187, due Nov 10"
         },
         {
           "n": "2",
-          "icon": "mail",
-          "name": "Email",
-          "text": "Last Kestrel email, Nov 3"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving log, last update Nov 3"
         },
         {
           "n": "3",
@@ -343,10 +347,9 @@
           "source": "1"
         },
         {
-          "label": "Last word",
+          "label": "Last update",
           "value": "Nov 3",
-          "note": "no shipping notice since",
-          "shortNote": "no notice since",
+          "note": "nothing received yet",
           "source": "2"
         },
         {

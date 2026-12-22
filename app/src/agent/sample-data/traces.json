@@ -144,10 +144,10 @@
           "startSeconds": 3.4,
           "endSeconds": 9.8,
           "depth": 1,
-          "detail": "Sonnet 5.6 · in your tone · waits for approval"
+          "detail": "Sonnet 5.6 · in your tone · asked for approval"
         },
         {
-          "label": "The post waits for approval",
+          "label": "The post asked for approval",
           "kind": "approval",
           "startSeconds": 9.8,
           "endSeconds": 41,
@@ -318,7 +318,7 @@
           "startSeconds": 13.6,
           "endSeconds": 14.2,
           "depth": 1,
-          "detail": "Waits for the person who approves it"
+          "detail": "Asked the person who approves it"
         }
       ]
     },
@@ -568,7 +568,7 @@
           "detail": "Output: days of stock for 38 products"
         },
         {
-          "label": "PO sheet · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 2.7,
           "endSeconds": 3.2,
@@ -855,7 +855,7 @@
           "detail": "Output: 295 left, 21 a day"
         },
         {
-          "label": "PO sheet · Kestrel lead time",
+          "label": "Xero · Kestrel lead time",
           "kind": "tool",
           "startSeconds": 1.2,
           "endSeconds": 1.6,
@@ -973,20 +973,12 @@
           "detail": "Question in the task"
         },
         {
-          "label": "PO sheet · last 6 Kestrel orders",
-          "kind": "tool",
-          "startSeconds": 0.2,
-          "endSeconds": 1,
-          "depth": 1,
-          "detail": "Output: 13 to 16 days, 14 on average"
-        },
-        {
           "label": "ShipBob · receiving log for Kestrel orders",
           "kind": "tool",
-          "startSeconds": 1.1,
+          "startSeconds": 0.2,
           "endSeconds": 2.2,
           "depth": 1,
-          "detail": "Output: received 13 to 16 days after each order"
+          "detail": "Output: 13 to 16 days after each order, 14 on average"
         },
         {
           "label": "Library · saved a chart",
@@ -1408,7 +1400,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 3.1,
           "endSeconds": 3.2,
@@ -1510,7 +1502,7 @@
           "detail": "One card with 450 changes"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 3.2,
           "endSeconds": 3.3,
@@ -1577,7 +1569,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 2.7,
           "endSeconds": 2.8,
@@ -1673,7 +1665,7 @@
           "detail": "Needs an exact approval"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.1,
           "endSeconds": 1.2,
@@ -1829,7 +1821,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.8,
           "endSeconds": 1.9,
@@ -1888,7 +1880,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1.9,
           "endSeconds": 2,
@@ -1939,7 +1931,7 @@
           "detail": "Asks first"
         },
         {
-          "label": "Waits for your approval",
+          "label": "Asked for your approval",
           "kind": "approval",
           "startSeconds": 1,
           "endSeconds": 1.1,
@@ -2703,10 +2695,10 @@
           "startSeconds": 0.3,
           "endSeconds": 4.6,
           "depth": 1,
-          "detail": "Input: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify · Output: ticket 5102, and a $64.00 refund that went out · 1 change waits for an admin"
+          "detail": "Input: Maya Lin's open ticket in Larkdesk, the refund on order 4807 in Shopify · Output: ticket 5102, and a $64.00 refund that went out · 1 change sent to an admin"
         },
         {
-          "label": "Waits for an admin",
+          "label": "Asked for an admin's approval",
           "kind": "approval",
           "startSeconds": 4.7,
           "endSeconds": 4.8,

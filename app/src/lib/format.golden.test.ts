@@ -312,7 +312,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 916: the morning check's trace lost its three steps in tools the check has no kinds for (Amazon, Xero, Meta Ads: 6).
     // 917: the Black Friday trace gained its third read, the stock on hand.
     // 926: added the trace of a change that goes out under Always allow (9).
-    expect(Object.keys(out).length).toBe(926)
+    // 925: the Kestrel answer's steps read ShipBob's receiving log only (its purchase order step, 1, is gone).
+    expect(Object.keys(out).length).toBe(925)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()
