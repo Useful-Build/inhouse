@@ -195,13 +195,29 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
   const failedIds = steps.flatMap((s, i) => (isFailedStep(s) && (t == null || s.startMs <= t) ? [`${trace.id}-${i}`] : []))
   const errCnt = () => failedIds.length
-  // The count leads to what it counts: each press opens the next failed step and brings it into view.
+  // The count leads to what it counts: each press opens the next failed step, moves focus to its row and brings it into view.
   const listRef = useRef<HTMLDivElement>(null)
   const openFailed = () => {
     const next = failedIds[(failedIds.indexOf(sel ?? '') + 1) % failedIds.length]!
     setSel(next)
-    listRef.current?.querySelector(`[data-step="${next}"]`)?.scrollIntoView({ block: 'nearest' })
+    setReveal({ id: next })
   }
+  // A new object each press, so the only failed step is shown again too. Runs once the step's detail is in the page.
+  const [reveal, setReveal] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    const row = reveal && listRef.current?.querySelector<HTMLElement>(`[data-step="${reveal.id}"]`)
+    if (!row) return
+    row.focus({ preventScroll: true })
+    const detail = document.getElementById(row.getAttribute('aria-controls') ?? '')
+    let stale = false
+    // The detail grows open, so the list can only scroll to it once it has; the row goes last, so a tall detail never hides it.
+    void Promise.allSettled((detail?.getAnimations?.() ?? []).map(a => a.finished)).then(() => {
+      if (stale) return
+      detail?.scrollIntoView({ block: 'nearest' })
+      row.scrollIntoView({ block: 'nearest' })
+    })
+    return () => { stale = true }
+  }, [reveal])
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]

@@ -1428,7 +1428,7 @@ Chat: the steps window ("What your Inhouse agent did")
             ("Store check, 6:34 PM", with the day before the time for an earlier day), never its instructions (route 33
             sends the name and time, not the turn's text). Plain view names a model call by the model's name ("Sonnet
             5.6"); Technical keeps the id. A "Problems" (Technical "Errors") count above 0 is a button that opens the
-            failed step and scrolls to it, the next one on each press
+            failed step, moves focus to its row and scrolls to it, the next one on each press
   Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33)
   Gaps:     the turns the product writes itself in a task (a job's next step, a check-back) still show the start of
             their own text on that line

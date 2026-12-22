@@ -112,10 +112,29 @@ describe('TraceWindow for a routine run', () => {
     const count = document.body.querySelector<HTMLButtonElement>('button[aria-label^="Problems: 1"]')!
     await act(async () => { count.click() })
     expect(document.body.textContent).toContain('This step ran into a problem')
-    expect(brought).toHaveBeenCalledOnce()
+    expect(brought.mock.contexts.at(-1)).toBe(document.activeElement)
 
     await view('Technical')
     expect(document.body.textContent).toContain('claude-sonnet-5-6')
+    read.mockRestore()
+  })
+
+  test('each press of the count opens the next failed step and moves focus to its row, then starts over', async () => {
+    const twice: Trace = { ...run, id: 'r_two_failures', steps: [...run.steps, { ...run.steps[2]!, label: 'Stripe · payments', detail: 'mcp__apps__stripe_charges_list' }] }
+    const read = vi.spyOn(agent, 'getTrace').mockResolvedValue(twice)
+    Element.prototype.scrollIntoView = vi.fn()
+    await openTrace(twice.id)
+    const count = document.body.querySelector<HTMLButtonElement>('button[aria-label^="Problems: 2"]')!
+    const opened = async () => {
+      await act(async () => { count.click() })
+      const row = document.activeElement as HTMLElement
+      expect(row.getAttribute('aria-expanded')).toBe('true')
+      expect(document.body.querySelectorAll('[data-testid="trace-row"][aria-expanded="true"]')).toHaveLength(1)
+      return row.dataset.step
+    }
+    expect(await opened()).toBe('r_two_failures-2')
+    expect(await opened()).toBe('r_two_failures-3')
+    expect(await opened()).toBe('r_two_failures-2')
     read.mockRestore()
   })
 })
