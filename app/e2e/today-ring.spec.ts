@@ -447,7 +447,7 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
 const LONG = {
   title: 'A chargeback on a large wholesale order is due in two days',
   reason: 'Damaged or defective',
-  product: 'Canvas Trail Rain Jacket',
+  product: 'Trail Shell Jacket',
   tooLong: 'Damaged or defective on arrival, with the outer box crushed in transit',
 }
 const SWAPS = [
