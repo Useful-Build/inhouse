@@ -50,4 +50,12 @@ describe("the hub's write tools, read whole", () => {
     expect(answer.connections.map(c => c.accountId)).toEqual(['mcp:c0'])
     expect(await read([], [], true)).toEqual({ connections: [], partial: true })
   })
+
+  it('a tool that moves real money is read as one, and a field a newer hub adds leaves the whole list readable', async () => {
+    await copiedConnection(env.DB, null)
+    const { connections } = await read([
+      { ...tool(0, 0), spends: { makes: 'other', money: true } }, { ...tool(0, 1), spends: { makes: 'other', money: true, laterField: 1 } }, { ...tool(0, 2), spends: { makes: 'other' } },
+    ])
+    expect(connections[0]!.writeTools.map(t => t.spends)).toEqual([{ makes: 'other', money: true }, { makes: 'other', money: true }, { makes: 'other' }])
+  })
 })

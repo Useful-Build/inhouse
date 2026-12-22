@@ -4,7 +4,7 @@ import type { ActionCard } from '../../../shared/contract/actions'
 import { creditAmount, creditsText } from '../../../shared/spend'
 
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
-type Spending = Pick<ActionCard, 'state' | 'spend' | 'tool'>
+type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
 
 /** The card at `nowMs` (the server's clock): one still waiting past its price's time loses the price, and says the quote is old. */
 export function pricedNow<C extends Spending>(card: C, nowMs: number): C {
@@ -32,6 +32,7 @@ export function spendRows(card: Spending): SpendRow[] {
 
 /** Under Approve: what pressing it spends. */
 export function spendCaption(card: Spending): string | null {
+  if (card.movesMoney) return 'This moves real money. Every payment asks first.'
   if (!card.spend) return null
   const { price } = card.spend
   if (price === undefined) return `This ${card.spend.maybe ? 'may spend' : 'spends'} credits. Ask for the price first if you're not sure.`

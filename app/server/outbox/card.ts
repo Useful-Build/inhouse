@@ -172,7 +172,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   // A spend's rows say what it makes; the sentence made from the tool's name would only say it again, less well.
   const says = stored.spend !== undefined && stored.spend.makes !== 'other' ? null : saysOf(row, stored.label)
   // The price as it stood when the person approved, or when the card ended without that; until then, as it stands now.
-  const spend = stored.spend === undefined ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
+  const spend = stored.spend === undefined || stored.spend.money ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
   return ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
@@ -237,6 +237,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(plain !== null ? { plain } : {}),
     ...(says !== null ? { says } : {}),
     ...(spend !== null ? { spend } : {}),
+    ...(stored.spend?.money ? { movesMoney: true } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })

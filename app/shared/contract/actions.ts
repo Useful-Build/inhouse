@@ -225,6 +225,11 @@ export const ActionCardSchema = z.object({
   says: z.string().optional(),
   /** What a connected tool's call that spends makes and costs. Absent on a call that doesn't spend, and on a card stored before. */
   spend: ActionSpendSchema.optional(),
+  /**
+   * A connected tool's call that moves real money, not credits, so it has no `spend`. Beside `spend` and not in it: that
+   * schema is strict, so a tab still on an older build would refuse every card in the list; here it drops the field.
+   */
+  movesMoney: z.literal(true).optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */

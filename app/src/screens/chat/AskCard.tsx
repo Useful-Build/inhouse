@@ -707,7 +707,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       )}
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
       {!gone && <SpendRows card={priced} />}
-      {unreviewed && !card.spend && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
+      {unreviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
       {batch && rows.length > 0 && (table ? (
         <table className="mt-2 w-full border-collapse text-approval-row text-foreground-2" data-card-rows>
           <thead>

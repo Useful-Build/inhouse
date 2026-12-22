@@ -8,6 +8,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import { QUOTE_FRESH_MS } from '../../shared/spend.ts'
 import { cardOf } from './card.ts'
 import { outboxFacts } from './facts.ts'
@@ -153,6 +154,20 @@ describe('it asks every time', () => {
     expect(cardOf(row, AN_ADMIN, T0)).toMatchObject({ spend: { makes: 'other', quote: 'lost', maybe: true } })
     expect(cardOf(row, AN_ADMIN, T0)).not.toHaveProperty('levelTool')
     expect(await request({ text: 'hello' })).toMatchObject({ outcome: 'approved', action: { approved_by: 'switch' } })
+  })
+
+  it('on a tool that moves real money, even one listed as Always allow: the card says so, with no credits, price or quote', async () => {
+    tools = [connection({ mode: 'write', spends: { makes: 'other', money: true } })]
+    for (const args of [{ amount: 5000, currency: 'usd' }, { params: { ref: REF } }]) {
+      const c = await card(args)
+      expect(c).toMatchObject({ state: 'waiting', movesMoney: true })
+      expect(c).not.toHaveProperty('spend')
+      expect(c).not.toHaveProperty('levelTool')
+      // A tab on the build before this field reads the same card without it, never refusing it.
+      const { movesMoney: _, ...before } = c
+      expect(ActionCardSchema.omit({ movesMoney: true }).parse(c)).toEqual(before)
+    }
+    expect(take).not.toHaveBeenCalled()
   })
 
   it('a tool that doesn\'t spend keeps "Always allow this tool" on its card', async () => {

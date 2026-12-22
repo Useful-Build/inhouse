@@ -1,4 +1,5 @@
-// A connected tool's call that spends the brand's balance at the service it reaches (credits, a rented machine). Which
+// A connected tool's call that spends: the brand's balance at the service it reaches (credits, a rented machine), or real
+// money (a payment, a transfer, an order that is charged). Which
 // tools spend is the reviewed manifest's word (hub/connectors/mcp/manifests/types.ts `spends`), plus one rule for every
 // other tool: a call that carries a quote's ref spends what was quoted. Such a call always asks, whatever level its tool
 // has. Shared by the hub, the product Worker, the card and the demo, so each reads a call the same way.
@@ -7,8 +8,12 @@
 export const SPEND_MAKES = ['image', 'video', 'audio', 'other'] as const
 export type SpendMakes = (typeof SPEND_MAKES)[number]
 
-/** The hub's word on a tool that spends. `quotedBy`: the read, by the name the agent calls, whose answer prices its call. */
-export type ToolSpend = { makes: SpendMakes; quotedBy?: string }
+/**
+ * The hub's word on a tool that spends. `quotedBy`: the read, by the name the agent calls, whose answer prices its call.
+ * `money`: it moves real money, not credits. A field of its own and never a `makes` value: the hub and the product deploy
+ * minutes apart, and a value the older one doesn't know would have it refuse the whole tool list.
+ */
+export type ToolSpend = { makes: SpendMakes; quotedBy?: string; money?: true }
 
 /**
  * How long a quoted price is shown as the price. The services give no expiry with a quote, so this is ours: time for a

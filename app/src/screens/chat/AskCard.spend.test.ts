@@ -92,6 +92,16 @@ describe('a spend\'s card', () => {
     expect(rows()).toEqual(['Price'])
     expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
   })
+
+  test('one that moves real money keeps its inputs in view and says so, with no word of credits or a price', async () => {
+    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines: ['amount: 5000', 'currency: "usd"'] }))
+    expect(answers()).toEqual(['Approve', 'No'])
+    expect(caption()).toBe('This moves real money. Every payment asks first.')
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
+    expect(rows()).toEqual([])
+    expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
+    expect(host.textContent).not.toMatch(/credit|price/i)
+  })
 })
 
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {

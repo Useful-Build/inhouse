@@ -36,6 +36,11 @@ describe('a spend', () => {
   it('on a tool no review names, only a call that looks like a quote: it may spend', () => {
     expect(said(card({ makes: 'other', quote: 'lost', maybe: true })).caption).toBe("This may spend credits. Ask for the price first if you're not sure.")
   })
+  it('of real money: says so, never credits, and asks for no price', () => {
+    const c = card(undefined, { movesMoney: true, title: 'Send money in Stripe', lines: ['amount: 5000'] })
+    expect(said(c)).toEqual({ title: 'Send money in Stripe', rows: [], caption: 'This moves real money. Every payment asks first.' })
+    expect(said({ ...c, lines: ['order_id: 4821'] }).caption).toBe('This moves real money. Every payment asks first.')
+  })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })
     expect(pricedNow(c, NOW + 59_999)).toBe(c)

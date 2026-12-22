@@ -444,7 +444,10 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
-            doesn't name the caption says "This may spend credits."). A read that carries one (the agent's, a helper's or a
+            doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
+            Stripe's send money, transfer money and convert currency, PayPal's pay order and check out cart, ShipBob's
+            create order, Higgsfield's Meta ads writes) always asks too, with no Price row, no word of credits and the
+            caption "This moves real money. Every payment asks first." A read that carries one (the agent's, a helper's or a
             script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
             action that asks, or to say an admin can set the tool to Needs approval. A card of any tool that shows only an
             id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're

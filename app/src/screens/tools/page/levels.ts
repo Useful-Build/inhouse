@@ -22,9 +22,9 @@ export type Level = 'allow' | 'approve' | 'blocked'
 export type GroupLevel = Level | 'mixed'
 
 /** Why a tool that spends has no Always allow (the hub refuses it too), under its name and in its menu. */
-export const SPENDS_NOTE = 'Spends credits, so each use needs approval.'
+export const SPENDS_NOTE = 'Spends money or credits, so each use needs approval.'
 /** In a group's menu, under Always allow, when some of its tools spend. */
-export const SPENDS_GROUP_NOTE = 'Tools that spend credits keep asking'
+export const SPENDS_GROUP_NOTE = 'Tools that spend money or credits keep asking'
 /** Whether the tool spends, so it can't be set to Always allow. */
 export const spends = (r: Pick<PermRow, 'tool'>): boolean => r.tool.spends === true
 

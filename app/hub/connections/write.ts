@@ -126,7 +126,7 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       policyRev: r.policyRev,
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
-      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}) } } : {}),
+      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })
   }
   return out

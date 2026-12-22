@@ -69,11 +69,10 @@ export const classedBy = (manifest: McpManifest | null): McpManifest | null =>
 
 /** A tool's class (the module header). */
 export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): ToolClass {
-  // A tool that spends is a write whatever its hint says, on a server no review classed too.
-  if (spendOf(manifest, t.name) !== null) return 'write'
   const classed = classedBy(manifest)
-  if (classed === null) return t.readOnlyHint === true ? 'read' : 'write'
-  return Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write'
+  const cls = classed !== null ? (Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write') : t.readOnlyHint === true ? 'read' : 'write'
+  // A tool that spends is never a read, whatever its hint says; a send or a destructive one keeps its class.
+  return cls === 'read' && spendOf(manifest, t.name) !== null ? 'write' : cls
 }
 
 /**
