@@ -120,7 +120,7 @@ Today: the ring of cards (Today and New Task redesign)
             MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
             show nowhere else on the card; the button's name lists every tool), title, sub (up to 3 lines, fewer, in whole lines, when the card is full), three facts (labels and
             values line up across the three; the label row is as tall as the longest label, up to 2 lines, and a value takes
-            up to 2 lines, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
+            up to 3 lines, the detail giving up a line for the third, or 2 when that would leave the detail none, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
             baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
             screen reader; words that don't fit beside the clock note go under the number whole, and a counted
             problem this check gave no number, or a money one with no amount, shows nothing there, never a placeholder: its title says it), its clock note (amber for NOW, "Found at 11:30 AM"
@@ -150,10 +150,11 @@ Today: the ring of cards (Today and New Task redesign)
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
-            motion, long facts on the tightest card: two-line values, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
+            motion, long facts on the tightest card: two-line values, a product's name with its code whole, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
             (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
-            visual.spec.ts), src/screens/today/ring.property.test.ts (the
+            visual.spec.ts), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
+            src/screens/today/ring.property.test.ts (the
             shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
             note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns

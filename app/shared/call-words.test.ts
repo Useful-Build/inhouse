@@ -24,6 +24,11 @@ describe('callSays', () => {
     expect(callSays(name, 'Larkdesk', args)).toBe(says)
   })
 
+  test('a name that leads with the connection\'s says it once, as the title does', () => {
+    expect(callSays('notion-create-pages', 'Notion', { name: 'Q1 plan' })).toBeNull()
+    expect(callSays('notion-update-page', 'Notion', { page_id: 'p-1' })).toBe('Update page p-1 in Notion.')
+  })
+
   test('a name it can\'t say in words, or one with nothing to add to the title, says nothing (the card keeps its rows)', () => {
     expect(callSays('x9', 'Larkdesk', {})).toBeNull()
     expect(callSays('a_very_long_tool_name_with_many_words_in_it', 'Larkdesk', {})).toBeNull()

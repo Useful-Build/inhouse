@@ -100,7 +100,8 @@ describe('where a server\'s pictures and videos are', () => {
     expect([generate_image, generate_video, generate_audio]).toEqual([
       { makes: 'image', quotedBy: 'estimate_image_cost' }, { makes: 'video', quotedBy: 'estimate_video_cost' }, { makes: 'audio', quotedBy: 'estimate_audio_cost' },
     ])
-    expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke', 'confirm_billing_purchase']))
+    expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke', 'confirm_billing_purchase',
+      'generate_3d', 'scene_builder_3d_generate_angles', 'scene_builder_3d_generate_video', 'marketing_studio_v2_create', 'create_voice_from_confirmed_audio', 'meta_ads_write']))
     for (const [name, s] of Object.entries(rest)) expect(s, name).toEqual({ makes: 'other' })
     // The reads that price or follow a job never ask.
     for (const name of ['estimate_image_cost', 'job_status', 'jobs_wait', 'constructor']) expect(spendOf(manifestFor('https://mcp.higgsfield.ai/mcp'), name), name).toBeNull()

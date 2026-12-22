@@ -1170,8 +1170,8 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
-            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit,
+            training, 3D and marketing tools and its Meta ads writes) can't be Always allow: its row says "Spends credits, so each use needs approval."
             (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
             allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its

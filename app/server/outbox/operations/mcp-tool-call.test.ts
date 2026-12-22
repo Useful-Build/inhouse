@@ -27,6 +27,15 @@ describe('a connected tool call\'s title', () => {
     expect(title('v2.profiles.update')).toBe('V2 profiles update in Klaviyo')
   })
 
+  it('names the connection once when the tool\'s name leads with it, and drops nothing else', () => {
+    expect(title('notion-fetch', { id: 'x' }, 'Notion')).toBe('Fetch in Notion')
+    expect(title('notion-create-pages', { pages: records(3) }, 'Notion')).toBe('Create 3 pages in Notion')
+    expect(title('tripleWhaleRunReport', {}, 'Triple Whale')).toBe('Run report in Triple Whale')
+    // Part of the connection's name is the tool's own word, and a name that is only the connection's stays.
+    expect(title('order_cancel', {}, 'Order desk')).toBe('Order cancel in Order desk')
+    expect(title('notion', {}, 'Notion')).toBe('Notion in Notion')
+  })
+
   it('gives no number unless one list of records is clearly what the tool makes', () => {
     // A list of something else than the tool's last word.
     expect(title('send_message', { text: 'hi', attachments: records(2) })).toBe('Send message in Klaviyo')

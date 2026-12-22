@@ -668,7 +668,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
     a.kind === 'answer' || a.kind === 'list' ? undefined : a.kind === 'level' ? `${a.label} in ${card.tool.label}` : `${a.label}: ${title}`
   return (
     <div role="group" aria-labelledby={titleId} data-action-card={gone ? 'gone' : card.state} data-action-id={card.id}
-      data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={card.state === 'sent' || undefined}
+      data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={(card.state === 'sent' && !card.toolError) || undefined}
       className={cn(ACTION_CARD, className)}>
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
         <CardLogo accountId={card.tool.accountId} />

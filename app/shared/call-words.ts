@@ -35,6 +35,18 @@ export function toolWords(name: string): string[] | null {
 }
 
 /**
+ * `toolWords` without a lead that only repeats the connection ("notion-fetch" on Notion is fetch), so a sentence that ends
+ * in its name says it once. Only the whole name counts: a card is what a person approves, so "order_cancel" on an "Order
+ * desk" keeps its "order".
+ */
+function wordsOn(name: string, connection: string): string[] | null {
+  const words = toolWords(name)
+  const own = toolWords(connection)?.map(w => w.toLowerCase())
+  if (!words || !own || words.length <= own.length || own.some((w, i) => words[i]!.toLowerCase() !== w)) return words
+  return words.slice(own.length)
+}
+
+/**
  * The most words, and the longest word, a name may have to be said as a title. Past them the name reads as the vendor's
  * prose ("this is a harmless read only lookup ...") in our voice, so the card keeps the old wording.
  */
@@ -76,7 +88,7 @@ function recordCount(args: Record<string, unknown>, noun: string): number | null
  * would run past the cap.
  */
 export function plainTitle(name: string, connection: string, args: Record<string, unknown>): string | null {
-  const words = toolWords(name)
+  const words = wordsOn(name, connection)
   if (!words || words.length > MAX_WORDS || words.some(w => w.length > MAX_WORD_LENGTH)) return null
   const many = words.length > 1 && VERBS.has(words[0]) ? plural(words[words.length - 1]) : null
   const n = many === null ? null : recordCount(args, many)
@@ -179,8 +191,8 @@ function requestPhrase(args: Record<string, unknown>): string | null {
 }
 
 /** What the call is said to do, before "in <connection>": from its name, with the count, the id or the name it carries. */
-function namePhrase(name: string, args: Record<string, unknown>): string | null {
-  const words = toolWords(name)
+function namePhrase(name: string, connection: string, args: Record<string, unknown>): string | null {
+  const words = wordsOn(name, connection)
   if (!words || words.length > MAX_WORDS || words.some(w => w.length > MAX_WORD_LENGTH)) return null
   const verb = words.length > 1 && VERBS.has(words[0]!) ? words[0]! : null
   if (verb === null) return cap1(words.join(' '))
@@ -223,7 +235,7 @@ function notifyText(args: Record<string, unknown>): string {
  * read, or one with nothing to add from the arguments): that card keeps its rows in view instead.
  */
 export function callSays(name: string, connection: string, args: Record<string, unknown>): string | null {
-  const phrase = requestPhrase(args) ?? namePhrase(name, args)
+  const phrase = requestPhrase(args) ?? namePhrase(name, connection, args)
   if (phrase === null) return null
   const says = `${phrase}${recipientsText(args)} in ${connection}.${notifyText(args)}`
   return bare(says) === bare(`${plainTitle(name, connection, args)}.`) ? null : says

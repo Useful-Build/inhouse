@@ -162,8 +162,10 @@ export const ActionCardSchema = z.object({
   sendAt: InstantSchema.optional(),
   /** The server's clock when it built the card. */
   serverNow: InstantSchema,
-  /** The outcome in server words (sent, with the safe ref; or the failure). */
+  /** The outcome in server words (sent, with the safe ref, or for a connected tool its connection's name; or the failure). */
   result: z.string().optional(),
+  /** A connected tool's call that went out and whose tool answered with an error: `sent`, never sent again, and not a success. */
+  toolError: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
   lapsed: z.string().optional(),
   /**
@@ -211,7 +213,7 @@ export const ActionCardSchema = z.object({
   /**
    * A connected tool's call in plain words, for Activity only (shared/plain-tool-call.ts): the card itself keeps `title`,
    * which must show exactly what goes out. `reads`: its name says it only reads, so Activity leaves it out. `result`: a
-   * sent call's outcome without the tool's id ("Sent."). Absent on every other card.
+   * sent call's outcome, the card's own ("Sent."). Absent on every other card.
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
   /**

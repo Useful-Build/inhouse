@@ -304,7 +304,7 @@ demo's Larkdesk ticket chat)
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
   Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
-            Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            Larkdesk"; "Fetch in Notion" for `notion-fetch`, the connection said once; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
             argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
             `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", then `[data-card-says]`: the call in one or two
             plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
@@ -483,7 +483,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             came while the turn waited: a lookup a server doesn't mark read-only needs approval, and its answer still
             reaches the agent), framed as that tool's data and captured for the leak rule as that connection's (never in
             the audit line or the card). A tool that ran and answered with an error of its own is sent, not a check: its
-            ref reads "`<tool>` answered with an error" (the card and Activity show that, the card under "Sent."), and
+            ref reads "`<tool>` answered with an error", for the agent only: the card, its folded step and Activity say
+            "It didn't work. `<connection>` answered with an error.", the card's kicker reads "Didn't work" in red and the
+            step wears the error icon (`toolError` on the card), and one that worked reads "Sent.", never the hub's name for the tool; and
             the waiting turn reads "It went out, but it didn't succeed: `<ref>`. Don't tell the person it's done." with
             the error text framed and marked `error` with our note, as a read's is (never "Done."). An approval that
             comes after the wait ended resumes the chat in server words only: "went out (`<ref>`)", or for a tool's

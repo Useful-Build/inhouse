@@ -82,7 +82,19 @@ export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' 
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-function resultText(row: OutboxActionRow, detail: ActionDetail | null): string | undefined {
+/** Whether a sent row's connected tool answered with an error of its own: it went out, and it didn't work. */
+const toolErrorOf = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean =>
+  row.state === 'sent' && row.result_json !== null && (JSON.parse(row.result_json) as { toolError?: unknown }).toolError === true
+
+/**
+ * A connected tool's sent call as a person reads it, by the connection's name. Its stored ref is the hub's own name for the
+ * tool ("notion_notion_fetch ran"), kept for the agent and the audit, so it's never shown.
+ */
+const toolSentText = (row: OutboxActionRow, label: string): string =>
+  toolErrorOf(row) ? `It didn't work. ${label} answered with an error.` : SENT_TEXT
+
+function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: string): string | undefined {
+  if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
   if (row.state === 'failed') return FAILED_TEXT
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
@@ -105,9 +117,7 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   const { name } = toolOfScope(row.scope_json)
   if (typeof name !== 'string') return null
   const plain = plainToolCall(name, { slug: row.account_id.replace(/^mcp:/, ''), label })
-  if (row.state !== 'sent') return plain
-  const toolError = row.result_json !== null && (JSON.parse(row.result_json) as { toolError?: unknown }).toolError === true
-  return { ...plain, result: toolError ? `Sent, and ${label} answered with an error.` : SENT_TEXT }
+  return row.state === 'sent' ? { ...plain, result: toolSentText(row, label) } : plain
 }
 
 /** A connected tool's call in plain sentences (shared/call-words.ts), from the arguments the row will send. */
@@ -144,7 +154,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       : row.state === 'waiting' || row.state === 'expired' ? LAPSE_TEXT[reason] : undefined
   // Stage 1 M3 (card details): a single action's own rows; a batch's are its items' (`firstDetails`, the items route).
   const detail = row.kind === 'batch' ? null : storedDetail(row.detail_json)
-  const result = resultText(row, detail)
+  const result = resultText(row, detail, stored.label)
   // Stage 2 A4: an ask card's "Always allow" says what it covers and its real limits: the grant it would make (the
   // operation's grant defaults) under the ceiling now. No ceiling row read: no words.
   const ceiling = ceilings?.get(row.operation)
@@ -186,6 +196,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(row.state === 'approved' && row.send_at_ms !== null ? { sendAt: instant(row.send_at_ms) } : {}),
     serverNow: instant(nowMs),
     ...(result !== undefined ? { result } : {}),
+    ...(toolErrorOf(row) ? { toolError: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
     ...(row.grant_id !== null && (asker || viewer.role === 'admin') ? { permissionId: row.grant_id } : {}),
     can: {
