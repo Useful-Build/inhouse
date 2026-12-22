@@ -62,7 +62,7 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
   const [open, setOpen] = useState(false)
   const list = useId()
   // A step's words as the status line says them: the server's "Using one of your tools" names the tool its call went to.
-  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool), s.tool)
+  const words = (s: HelperStep) => stepWords(ctx.data, s.label, s.tool === undefined ? null : toolOfCall(ctx.data, s.tool), s.tool, s.failed === true ? 'failed' : undefined)
   // Finished, its list leaves out finding a tool; the step a helper was cut off on stays.
   const listed = h.state === 'working' ? h.steps : workSteps(h.steps)
   const steps = h.state === 'done' || listed.at(-1) === h.steps.at(-1) ? listed : [...listed, h.steps.at(-1)!]

@@ -1,11 +1,13 @@
 // What a spend's card says. Ways it can go wrong, written first: an old price reads as the price now; a missing price is
 // passed over in silence; a call that is only an id claims to show what goes out; a card that doesn't spend changes.
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { ActionCard } from '../../../shared/contract/actions'
 import { captionOf } from './ask-card'
 import { cardTitle } from './item-detail'
-import { amountFirst, pricedNow, spendRows } from './spend-words'
-import { onlyPointers } from './unreviewed'
+import { amountFirst, moneyLabels, pricedNow, spendRows } from './spend-words'
+import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
+import { ARGS_SHOWN, argRows, onlyPointers } from './unreviewed'
 
 const NOW = 1_800_000_000_000
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -48,6 +50,41 @@ describe('a spend', () => {
     const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
     expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
     expect(amountFirst(card(undefined, { lines }))).toEqual(lines)
+  })
+  // A payment as the server lists it, then as its card shows it (AskCard.tsx: up to ARGS_SHOWN rows).
+  const shown = (args: Record<string, unknown>) => {
+    const rows = argRows(amountFirst(card(undefined, { movesMoney: true, lines: argumentLines(args) })))!
+    return moneyLabels(rows).slice(0, ARGS_SHOWN).map((l, i) => `${l}: ${rows[i]!.value}`)
+  }
+  const who = { name: 'Mei', email: 'mei@kestrel.example', phone: 'x', iban: 'GB1x', bic: 'KESTGB', bank_name: 'Kestrel' }
+  const WHO = ['Recipient name: Mei', 'Recipient email: mei@kestrel.example', 'Recipient phone: x', 'Recipient iban: GB1x', 'Recipient bic: KESTGB', 'Recipient bank name: Kestrel']
+  it.each([
+    ['an amount in an odd format, last', { recipient: who, amount: "CHF 500'000.-" }, [...WHO, "Amount: CHF 500'000.-"]],
+    ['an amount by a name nobody listed', { recipient: who, quantity: 250000, currency: 'USDC' }, [...WHO, 'Quantity: 250000', 'Currency: USDC']],
+    ['who pays beside who is paid', { from: { customer: 'cus_1' }, to: { account: 'acct_2' }, amount: 5 }, ['Amount: 5', 'From customer: cus_1', 'To account: acct_2']],
+    ['a sum with a fee', { sum: 250000, recipient: who, fee: { amount: 3 } }, ['Fee amount: 3', 'Sum: 250000', ...WHO]],
+    ['a list', { items: [{ amount: 1 }, { amount: 2 }] }, ['Items 1 amount: 1', 'Items 2 amount: 2']],
+    ['names that read alike or say nothing', { a: { b: 1, _b: 2 }, ___: 3, 'pay: now': 4 }, ['a.b: 1', 'a._b: 2', '___: 3', '["pay: now"]: 4']],
+  ])('a payment shows every input by its whole name, the values as sent: %s', (_, args, want) => {
+    expect(shown(args)).toEqual(want)
+  })
+  it('whatever a payment carries, its card shows every input up to 40, past that at least its first six, each by a name of its own', () => {
+    const name = fc.oneof(fc.string(), fc.stringMatching(/^[a-z_]{1,4}$/), fc.constantFrom('amount', 'Amount', 'fee', 'to', 'x_y', 'xY', 'a: b')).filter(k => k !== '__proto__')
+    const leaf = fc.oneof(fc.string(), fc.integer(), fc.double({ noNaN: true, noDefaultInfinity: true }), fc.boolean(), fc.constant(null), fc.constantFrom("CHF 500'000.-", '\u2212500000'))
+    const { node } = fc.letrec<{ node: unknown }>(tie => ({
+      node: fc.oneof({ depthSize: 'small' }, leaf, fc.array(tie('node'), { maxLength: 12 }), fc.dictionary(name, tie('node'), { maxKeys: 8 })),
+    }))
+    fc.assert(fc.property(fc.dictionary(name, node, { minKeys: 1, maxKeys: 12 }), args => {
+      const lines = argumentLines(args)
+      const ordered = amountFirst(card(undefined, { movesMoney: true, lines }))
+      expect([...ordered].sort()).toEqual([...lines].sort())
+      const labels = moneyLabels(argRows(ordered)!)
+      const rows = shown(args)
+      expect(rows).toHaveLength(Math.min(40, lines.length))
+      expect(rows.slice(0, 6).map((r, i) => r.startsWith(labels[i]!))).not.toContain(false)
+      expect(labels).not.toContain('')
+      expect(new Set(labels).size).toBe(labels.length)
+    }), { numRuns: 1000 })
   })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })

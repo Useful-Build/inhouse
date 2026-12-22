@@ -15,14 +15,18 @@ const listeners = new Set<() => void>()
 let version = 0
 /** How long after a trace read mid-run it is read again, until one says the run is over. */
 export const RUNNING_REREAD_MS = 5000
+/** The longest wait after failed reads of a running trace: it is always read again while someone shows it. */
+export const FAILED_REREAD_MAX_MS = 60_000
+/** Failed reads in a row of a trace that is on screen: each doubles the wait, and a good read clears it. */
+const misses = new Map<string, number>()
 
 function read(id: string, key: string): void {
   reads.set(key, agent.getTrace(id).then(
-    t => { cache.set(key, t); if (t?.running) dueAgain(key) },
+    t => { cache.set(key, t); misses.delete(key); if (t?.running) dueAgain(key) },
     (e: unknown) => {
       console.warn('Inhouse: could not read the steps.', e)
       // One read mid-run stays on screen, and the next read is still due.
-      if (cache.has(key)) dueAgain(key)
+      if (cache.has(key)) { misses.set(key, (misses.get(key) ?? 0) + 1); dueAgain(key) }
       else failed.add(key)
     },
   ).finally(tell))
@@ -30,7 +34,7 @@ function read(id: string, key: string): void {
 
 /** Makes a running trace due again soon: whoever still shows it asks as they re-render, and nobody asks for one no longer on screen. */
 function dueAgain(key: string): void {
-  setTimeout(() => { reads.delete(key); tell() }, RUNNING_REREAD_MS)
+  setTimeout(() => { reads.delete(key); tell() }, Math.min(FAILED_REREAD_MAX_MS, RUNNING_REREAD_MS * 2 ** (misses.get(key) ?? 0)))
 }
 const tell = (): void => { version++; listeners.forEach(l => l()) }
 

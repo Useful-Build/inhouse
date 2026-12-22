@@ -447,8 +447,10 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
-            and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with its first six
-            inputs on the card, the amount before the others (never folded behind Show more), no Price row, no word of
+            and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
+            input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
+            each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
+            plain words or would read like another, and its value as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a

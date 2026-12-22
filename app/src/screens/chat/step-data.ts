@@ -81,9 +81,9 @@ export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s
 export const isFailedStep = (s: Pick<TraceStep, 'kind' | 'outcome' | 'refused'>): boolean => s.kind === 'fail' || s.outcome === 'error' || s.refused === true
 
 /** How a finished step's call ended, for the words that would claim a result (step-later.ts `endedWords`). */
-export type StepEnd = 'ran' | 'unknown'
+export type StepEnd = 'ran' | 'unknown' | 'failed'
 export const endOf = (s: Pick<TraceStep, 'ran' | 'outcome' | 'refused'>): StepEnd | undefined =>
-  s.ran === true ? 'ran' : s.outcome === undefined && s.refused !== true ? 'unknown' : undefined
+  s.ran === true ? 'ran' : s.outcome === 'error' || s.refused === true ? 'failed' : s.outcome === undefined ? 'unknown' : undefined
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -137,7 +137,7 @@ function workWords(data: AgentData, label: string, tool: string | null, call?: s
 export function spokenStatus(data: AgentData, text: string, steps: readonly LiveStepInput[] | undefined): string {
   const last = steps?.at(-1)
   const words = plainStepWords(text)
-  return last !== undefined && plainStepWords(last.label) === words && last.tool !== undefined ? stepWords(data, last.label, toolOfCall(data, last.tool), last.tool) : words
+  return last !== undefined && plainStepWords(last.label) === words && last.tool !== undefined ? stepWords(data, last.label, toolOfCall(data, last.tool), last.tool, last.failed === true ? 'failed' : undefined) : words
 }
 
 const PICKING = STEP_LABELS.ToolSearch!
@@ -309,7 +309,7 @@ export function mapLiveStepsToTraceRows(
     const logo = toolLogo(data, tool)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
     // The tool's name gives way only to its logo: with the glyph, the words keep the name.
-    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.tool, status === 'done' && s.ran === true ? 'ran' : undefined)
+    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.tool, s.failed === true ? 'failed' : status === 'done' && s.ran === true ? 'ran' : undefined)
     return {
       id: s.id ?? s.stepId ?? `live-${i}`,
       label: s.label,

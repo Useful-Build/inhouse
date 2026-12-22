@@ -10,6 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { stepOf } from '../../../shared/step-label'
+import { ASK_READ_LABEL } from '../../../shared/step-words'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import type { AgentData, Trace, TraceStep } from '../../agent/types'
 
@@ -107,6 +108,14 @@ describe('a helper row (failure 3)', () => {
     expect(watched).toEqual(reopened)
     expect(watched[0]).toEqual({ state: 'error', text: expect.stringContaining(words(ORDERS)), red: true })
     expect(watched[1]).toMatchObject({ state: 'done', red: false })
+  })
+  test('a read refused before it raised a card never says it asked', async () => {
+    const asks = { type: 'step', turnId: T, stepId: `${T}.s0`, label: ASK_READ_LABEL, tool: 'mcp__actions__nobody_things_list', helper: 'toolu_A' } as const
+    const v = live(...started, { type: 'helper.started', turnId: T, helperId: 'toolu_A', name: 'Read messages', work: 'reading' }, asks, failed(0),
+      { type: 'helper.ended', turnId: T, helperId: 'toolu_A', outcome: 'done' }, finished)
+    await render(createElement(HelperRows, { helpers: helpersOf(v.helperFrames[T]!) }))
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded=false]')!.click())
+    expect(host.querySelector('[data-helper-steps] li .ellipsis')!.textContent).toBe('Reading from one of your tools')
   })
 })
 

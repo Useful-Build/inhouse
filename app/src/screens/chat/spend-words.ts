@@ -2,6 +2,8 @@
 // values are the tool's own quote, cleaned by the server and shown as plain text beside our labels, never as our words.
 import type { ActionCard } from '../../../shared/contract/actions'
 import { creditAmount, creditsText } from '../../../shared/spend'
+import { humanize } from './unreviewed'
+import type { ArgRow } from './unreviewed'
 
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
 type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
@@ -20,9 +22,22 @@ export function saysAmount(line: string): boolean {
   return at > 0 && FIGURE.test(line.slice(at + 2)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
 }
 
-/** A payment's inputs with how much first, so the card's first rows always hold it; any other card's as they came. */
+/** A payment's inputs with how much first, so it is read first and a long call never hides it; any other card's as they came. */
 export const amountFirst = (card: Pick<ActionCard, 'movesMoney' | 'lines'>): string[] =>
   card.movesMoney ? [...card.lines.filter(saysAmount), ...card.lines.filter(l => !saysAmount(l))] : card.lines
+
+/**
+ * A payment's rows by their whole path in plain words, never shortened, so each says what it is of: `transfer.amount` reads
+ * "Transfer amount" and `items[1].amount` "Items 2 amount". A name that isn't plain words, or that would read like another
+ * row's, stays as the tool wrote it.
+ */
+export function moneyLabels(rows: readonly ArgRow[]): string[] {
+  const words = rows.map(r => (!r.rawLabel || r.label.includes('["') ? r.label
+    : humanize(r.label.replace(/\[(\d+)\]/g, (_, n: string) => ` ${Number(n) + 1}`).replace(/\./g, ' ')).replace(/ +/g, ' ')))
+  const uses = new Map<string, number>()
+  for (const w of words) uses.set(w, (uses.get(w) ?? 0) + 1)
+  return rows.map((r, i) => (words[i] !== '' && uses.get(words[i]!) === 1 ? words[i]! : r.label))
+}
 
 /** The card at `nowMs` (the server's clock): one still waiting past its price's time loses the price, and says the quote is old. */
 export function pricedNow<C extends Spending>(card: C, nowMs: number): C {
