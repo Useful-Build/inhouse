@@ -18,7 +18,7 @@ import { batchSummaries, storedDetail } from './batch/rows.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, FAILED_TEXT, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
 import type { RunOfChat } from '../routines/run-access.ts'
@@ -98,7 +98,7 @@ const toolSentText = (row: OutboxActionRow, label: string): string =>
 function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: string): string | undefined {
   if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
-  if (row.state === 'failed') return FAILED_TEXT
+  if (row.state === 'failed') return failedText(row.result_json)
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
   if (row.state === 'needs_check') return needsCheckText(row.result_json, orderNamesOf(detail))
   return undefined

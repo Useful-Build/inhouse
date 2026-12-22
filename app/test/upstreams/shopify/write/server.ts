@@ -392,8 +392,8 @@ export class FakeShopifyWriteUpstream {
       return gqlError(`${op}: ${wrong}`, 'GRAPHQL_VALIDATION_FAILED', this.apiVersion)
     }
 
-    // A query the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED.
-    if (handler.needs !== undefined && !this.scope.includes(handler.needs)) {
+    // What the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED. A write scope includes its read.
+    if (handler.needs !== undefined && !this.scope.includes(handler.needs) && !this.scope.includes(handler.needs.replace(/^read_/, 'write_'))) {
       return gqlError(`Access denied for ${handler.root} field. Required access: \`${handler.needs}\` access scope.`, 'ACCESS_DENIED', this.apiVersion)
     }
     const fault = this.faults[handler.key] ?? 'succeed'

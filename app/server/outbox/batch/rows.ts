@@ -11,7 +11,7 @@ import type { ItemReleaseReason } from '../../permissions/policy.ts'
 import type { Exists } from '../sql.ts'
 import { scopeKeyOf } from '../../permissions/resolve.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
-import { FAILED_TEXT, needsCheckText, orderNamesOf, sentText } from '../words.ts'
+import { failedText, needsCheckText, orderNamesOf, sentText } from '../words.ts'
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 /** An item's id: `oi_` + 128 random bits, kept across moves. */
@@ -165,7 +165,7 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
 /** One item's outcome in server words, once it has one. */
 function itemResult(i: Pick<OutboxItemRow, 'state' | 'result_json'>, detail: ActionDetail | null): string | undefined {
   if (i.state === 'sent') return sentText(i.result_json, orderNamesOf(detail))
-  if (i.state === 'failed') return FAILED_TEXT
+  if (i.state === 'failed') return failedText(i.result_json)
   if (i.state === 'needs_check') return needsCheckText(i.result_json, orderNamesOf(detail))
   return undefined
 }

@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
+import { wordsFor } from '../egress/actions.ts'
 import { lastLineId, linesSince, personPrincipal, ctx as handlerCtx } from '../db/test-support.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
@@ -382,6 +383,14 @@ describe('the result (failure 5)', () => {
     const s = await sendWith('no')
     expect(s.row).toMatchObject({ state: 'failed', error_code: 'upstream_rejected' })
     expect(await unreleasedUses(db, s.id)).toEqual([])
+  })
+
+  it('a permission the store hasn’t given: failed, and the card and the agent name it and who adds it', async () => {
+    const s = await sendWith('no_scope')
+    expect(s.row).toMatchObject({ state: 'failed', error_code: 'scope_mismatch', result_json: JSON.stringify({ missingScope: 'write_products' }) })
+    expect(await unreleasedUses(db, s.id)).toEqual([])
+    expect(cardOf(s.row, ASKER_ACTOR, now).result).toMatch(/^It didn’t go out\. .*write_products permission\. An Admin needs to add it/)
+    expect(wordsFor(s.row, 'Asker')).toMatch(/Nothing was changed\..*write_products permission\. Tell the person an Admin needs to add it/)
   })
 
   for (const [mode, why] of [['unknown', 'unknown'], ['throw', 'thrown'], ['bad', 'bad_result'], ['not_data', 'bad_result'], ['hang', 'timeout']] as const) {

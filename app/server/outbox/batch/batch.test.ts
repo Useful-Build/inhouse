@@ -493,6 +493,15 @@ describe('grant-backed batches and their units (failure 3)', () => {
     expect(day?.n).toBe(1)
   })
 
+  it('an item whose permission the store hasn’t given names it in the list', async () => {
+    const b = await approve(await collecting(2))
+    now += HOLD
+    await pass(db, b.id, { nowMs: now, hub: itemHub(db, req => (req.item!.n === 1 ? 'no_scope' : 'ok')).gateway })
+    const page = await outboxStore({ db }).items(ME, b.id, { after: 0 })
+    if (!('page' in page)) throw new Error('expected the items')
+    expect(page.page.items.map(i => i.result)).toEqual([expect.stringMatching(/^It didn’t go out\. .*write_products permission/), 'Sent. done-2'])
+  })
+
   it('N32: a grant-backed batch of 4 orders revoked during its hold sends nothing, and its use goes back', async () => {
     const g = await grant()
     const r = await call([1, 2, 3, 4])

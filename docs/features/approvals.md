@@ -506,7 +506,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
             call it for that action or guess at the answer, and a routine never uses the data of a call approved after
             its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
-            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A turn holds at most 3
+            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
+            change that needs a permission the store hasn't given Inhouse fails with nothing sent, and the card (or the
+            batch's item) and the waiting agent name the permission and say an Admin adds it to Inhouse's write app in
+            Shopify; every change whose permission the store did give keeps working. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for

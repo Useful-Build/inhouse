@@ -2,7 +2,7 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
+import { FAILED_TEXT, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -47,6 +47,13 @@ describe('invalidArgsText', () => {
   it('has no em dash and no Oxford comma, and the fallback still says what to do', () => {
     for (const t of [words({ ...good, tag: '' }), REFUSAL_TEXT.invalid_args]) expect(t).not.toMatch(/—|,[^,.]+, (?:and|or) /)
     expect(REFUSAL_TEXT.invalid_args).toBe('Some details of that action aren’t valid, so nothing was asked or sent. Check each one against the action’s description and propose it again.')
+  })
+})
+
+describe('failedText', () => {
+  it('names the missing Shopify permission and who adds it, and stays short for any other failure', () => {
+    expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
+    expect(failedText(null)).toBe(FAILED_TEXT)
   })
 })
 

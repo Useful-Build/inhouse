@@ -45,6 +45,7 @@ import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
+import { missingScopeIn } from '../outbox/words.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
@@ -128,6 +129,9 @@ export const ACTION_WORDS = {
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
+  /** The store hasn't given Inhouse a permission the change needs: who adds it, and where. */
+  missingScope: (scope: string) =>
+    `It didn't go out. Nothing was changed. Shopify hasn't given Inhouse the ${scope} permission. Tell the person an Admin needs to add it to Inhouse's write app in Shopify and approve it for the store. Don't try again until they say it's done.`,
   needsCheck: (name: string) => `It isn't clear whether it went out, so ${name} was asked to check. Don't try it again.`,
   undone: (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)} undid it before it went out.`,
   withdrawn: 'It was withdrawn, so nothing went out.',
@@ -245,7 +249,10 @@ export function wordsFor(row: OutboxActionRow, name: string): string {
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
-    case 'failed': return ACTION_WORDS.failed
+    case 'failed': {
+      const scope = missingScopeIn(row.result_json)
+      return scope === null ? ACTION_WORDS.failed : ACTION_WORDS.missingScope(scope)
+    }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
     case 'undone': return ACTION_WORDS.undone(name)
     case 'withdrawn': return ACTION_WORDS.withdrawn
@@ -258,7 +265,7 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state }, name)
+  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name)
 }
 
 // ---------- the route ----------
