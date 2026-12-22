@@ -18,7 +18,7 @@ import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { agent } from '../../agent'
 import { useAgentData } from '../../state/store'
-import type { ActionCard } from '../../agent/types'
+import type { ActionCard, ActionStep } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -27,8 +27,8 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon } from '../../ui'
 import {
-  alwaysCoversOf, answerable, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
-  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, previewRows, refusalOf, riskLine, settleDelayMs, settling, showsFullList,
+  alwaysCoversOf, answerable, answeredAs, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
+  moreItemsText, outcomeOf, OPEN_STATES, phaseOf, previewRows, refusalOf, riskLine, settleDelayMs, settling, showsFullList, stepsApprovedToast,
 } from './ask-card'
 import type { Answer, CardButton, Whose } from './ask-card'
 import { hasSettledDetails, whoseCard } from './ask-card'
@@ -41,14 +41,15 @@ import { goRoutine } from '../routine-route'
 import { fromRoutineWords } from '../routine-lines'
 import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
-import { ItemRowView, RowLine } from './ItemRow'
-import { cardTitle, detailRows } from './item-detail'
-import { amountFirst, pricedNow, spendSource } from './spend-words'
+import { ItemRowView } from './ItemRow'
+import { cardTitle } from './item-detail'
+import { SheetDetails, singleCount, SingleRows, singleTake } from './card-rows'
+import { FixSteps, StepsLogos } from './FixSteps'
+import { stepsRisk } from './fix-steps'
+import { amountFirst, pricedNow } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { argRows, ARGS_SHOWN, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
-import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
-import { ArgList } from './ArgList'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, NO_CHANGE } from './change-slot'
 import type { ChangeDraft } from './change-slot'
@@ -73,27 +74,6 @@ const CardSheet = lazy(async () => {
   return m === undefined ? new Promise<never>(() => {}) : { default: m.CardSheet }
 })
 
-/** What a single card asks, as rows: its arguments (or lines), then the store's facts. `limit` caps the rows (the card); none shows all (the panel). */
-function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] | string[]; facts: ReturnType<typeof detailRows> } {
-  return { main: args ?? card.lines, facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
-}
-const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
-
-/** A single card's panel under its title: its sentence, every row, and their notes. */
-function SheetDetails({ card, unreviewed, args }: { card: ActionCard; unreviewed: boolean; args: ArgRow[] | null }) {
-  return (
-    <div className="flex flex-col px-5">
-      {card.says && <p className="m-0 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
-      <SpendRows card={card} />
-      {spendSource(card) !== null && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{spendSource(card)}</p>}
-      {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
-      <SingleRows card={card} args={args} />
-      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
-      {card.detail?.note && <p className="m-0 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
-    </div>
-  )
-}
-
 /** A settled card's panel offers no answer: it has no buttons. */
 const NO_ANSWER = () => { throw new Error('Inhouse: a settled card has no answer to send.') }
 const NO_PRESS = () => ({})
@@ -116,40 +96,10 @@ export function SettledCardDetails({ card, className }: { card: ActionCard; clas
       {open && (
         <Suspense fallback={null}>
           <CardSheet card={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onAnswer={NO_ANSWER} {...NO_CHANGE} buttons={[]} always={null} pressStart={NO_PRESS}>
-            <SheetDetails card={card} unreviewed={unreviewed} args={args} />
+            {card.steps ? <FixSteps card={card} className="mt-1 px-5" /> : <SheetDetails card={card} unreviewed={unreviewed} args={args} className="px-5" />}
           </CardSheet>
         </Suspense>
       )}
-    </>
-  )
-}
-
-/** How many facts and rows show under `limit`: the store's facts first (they say which order, who and what), then the rest. */
-function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: number): { takeFacts: number; takeMain: number } {
-  const { main, facts } = singleRows(card, args)
-  const takeFacts = limit === undefined ? facts.length : Math.min(facts.length, limit)
-  const takeMain = limit === undefined ? main.length : Math.min(main.length, limit - takeFacts)
-  return { takeFacts, takeMain }
-}
-
-function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
-  const { facts } = singleRows(card, args)
-  const { takeFacts, takeMain } = singleTake(card, args, limit)
-  // The facts and the rows read as one list: under the facts the rows start on a divider, not a gap.
-  const under = takeFacts > 0 ? 'border-t border-divider' : 'mt-2'
-  return (
-    <>
-      {takeFacts > 0 && (
-        <ul className="m-0 mt-2 list-none p-0" data-card-detail>
-          {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
-        </ul>
-      )}
-      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} className={under} />)
-        : takeMain > 0 && (
-          <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
-            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
-          </ul>
-        )}
     </>
   )
 }
@@ -189,8 +139,8 @@ function MoreLine({ text, children }: { text: string; children?: ReactNode }) {
 const MORE_LINK = 'p-0 text-sm font-medium text-foreground-2 underline decoration-border-strong underline-offset-3 transition-colors hover:decoration-current'
 /** A batch whose unclear items are settled one at a time, in its full list ("Check each change"). */
 const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CHECK && card.can.resolve
-/** A card with something to press: its buttons, or Check each change. */
-const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card)
+/** A card with something to press: its buttons, Check each change, or a whole fix's step that needs a check. */
+const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card) || card.steps?.items.some(s => s.canResolve && s.state === NEEDS_CHECK) === true
 
 // Every card the chat's card reads: kept for the tab, and told to the thread.
 /** A card answered here, before the server's word: nothing more to press. */
@@ -468,27 +418,29 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   /**
    * Sends one press. `shown` is the card whose words were on screen when it began: its rev, and for a batch the items and
    * totals the answer covers (never a newer read's). `item` settles one item of a batch (the full list's). `note` goes with
-   * Change something: a No, with what should be different.
+   * Change something: a No, with what should be different. `step` settles one step of a whole fix, on its own id and rev.
    */
-  const send = (b: CardButton, shown: ActionCard, { item, note }: { item?: number; note?: string } = {}) => {
+  const send = (b: CardButton, shown: ActionCard, { item, note, step }: { item?: number; note?: string; step?: ActionStep } = {}) => {
     if (pressing.current) return
     pressing.current = true
     setBusy(true)
     setRefusal(null)
-    if (item === undefined) setPressed({ key: b.key, answers: buttonsOf(shown), card: shown })
+    // An item or a step is answered where it stands: the card's own answers and the keyboard stay as they are.
+    const whole = item === undefined && step === undefined
+    if (whole) setPressed({ key: b.key, answers: buttonsOf(shown), card: shown })
     const covers = coversOf(shown)
     const sent = b.kind === 'level' ? approveForLevel(shown)
       : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
       : b.kind === 'change' ? agent.answerAction(shown.id, shown.rev, 'deny', covers, note)
         : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
-          : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
+          : agent.resolveAction((step ?? shown).id, (step ?? shown).rev, b.outcome, item)
     const before = state.current
     // An answer shows on the click's frame: the card as the server will have it (going out, or "You said no"), and the
     // thread's line moves on, before the server's word. Its card replaces the guess; a refusal puts back the card pressed.
     const guess = b.kind === 'change' || (b.kind === 'answer' && b.choice === 'deny') ? 'denied' : b.kind === 'level' || b.kind === 'answer' ? 'approved' : null
     if (guess !== null) {
       guessing.current = true
-      setRead(r => ({ card: { ...shown, state: guess, can: ANSWERED, ...(note !== undefined ? { changeNote: note } : {}) }, at: r?.at ?? 0 }))
+      setRead(r => ({ card: { ...answeredAs(shown, guess), can: ANSWERED, ...(note !== undefined ? { changeNote: note } : {}) }, at: r?.at ?? 0 }))
       notePress(shown.id, guess)
       // The pressed button goes with the guess: the keyboard stays on the card (its heading), not dropped on the page,
       // so a refusal that brings the buttons back finds the person where they were. An open panel keeps its own.
@@ -498,10 +450,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       guessing.current = false
       take(next)
       notePress(shown.id, null)
-      if ((b.kind === 'answer' || b.kind === 'change') && covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
+      if ((b.kind === 'answer' || b.kind === 'change') && covers && 'upTo' in covers) setLeftOver(Math.max(0, tipSeen.current - covers.upTo))
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".
-      if (item === undefined) {
+      if (whole) {
         if (sheet) { rememberTrigger(headingRef.current); setSheet(null) } else headingRef.current?.focus()
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
@@ -515,8 +467,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
         levelOnceSettled(state.current)
         return
       }
-      const words = b.kind === 'answer' && b.choice === 'approve' && covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
-        : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'resolve' ? b.outcome : b.kind, { shown, answered: next })
+      const words = b.kind === 'answer' && b.choice === 'approve' && covers && 'steps' in covers ? stepsApprovedToast(covers.steps)
+        : b.kind === 'answer' && b.choice === 'approve' && covers && 'upTo' in covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
+          : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'resolve' ? b.outcome : b.kind, { shown, answered: step ?? next })
       showToast(words, { icon: 'check' })
     }, (e: unknown) => {
       const r = refusalOf(e)
@@ -599,7 +552,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
   const args = unreviewed ? argRows(amountFirst(card)) : null
-  const risk = gone || unreviewed ? null : riskLine(card)
+  const { steps } = card
+  const risk = gone || unreviewed ? null : steps ? stepsRisk(card) : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
@@ -608,7 +562,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // panel opens with), since any of them may be how much or who gets it.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
   const rowCap = said ? 0 : card.movesMoney ? ARGS_SHOWN : CARD_ROWS
-  const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
+  const singleHidden = batch || steps ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain
   const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
@@ -633,8 +587,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       data-phase={gone ? 'gone' : phase} data-out={out || undefined} data-struck={struck || undefined} data-sent={(card.state === 'sent' && !card.toolError && !card.partDone) || undefined}
       className={cn(ACTION_CARD, className)}>
       <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground" data-card-meta>
-        <CardLogo accountId={card.tool.accountId} />
-        <span className="mr-1 font-medium whitespace-nowrap text-foreground-2" data-card-tool>{meta.tool}</span>
+        {/* A whole fix's title already names its tools: the marks stand for them here. */}
+        {steps ? <StepsLogos steps={steps.items} /> : <CardLogo accountId={card.tool.accountId} />}
+        <span className={steps ? 'sr-only' : 'mr-1 font-medium whitespace-nowrap text-foreground-2'} data-card-tool>{meta.tool}</span>
         {/* The kicker rolls: what it waited for, then that it goes out, then where it got to, each up from below. */}
         <span className="min-w-0" data-kicker-roll>
           {kickers.map((k, i) => (
@@ -694,7 +649,11 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
           {rows.map((r, i) => <ItemRowView key={i} row={r} detail={batch.firstDetails?.[i]} />)}
         </ul>
       ))}
-      {!batch && <SingleRows card={card} args={args} limit={rowCap} />}
+      {steps && (
+        <FixSteps card={card} className="mt-1" busy={busy || unread || gone || failed !== null}
+          onResolve={(step, outcome, item) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'step' }, card, { step, item })} />
+      )}
+      {!batch && !steps && <SingleRows card={card} args={args} limit={rowCap} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
         <MoreLine text={said ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
@@ -757,7 +716,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps}><SheetDetails card={priced} unreviewed={unreviewed} args={args} /></CardSheet>
+          <CardSheet {...cardSheetProps}><SheetDetails card={priced} unreviewed={unreviewed} args={args} className="px-5" /></CardSheet>
         </Suspense>
       )}
     </div>

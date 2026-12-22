@@ -3,6 +3,8 @@
 //  - pressing a stopped fix's button didn't claim it and open the presser's own task;
 //  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
+//  - a whole fix's card couldn't be approved from the page with its count, didn't follow its steps to where they stopped, or
+//    its unclear step couldn't be settled there;
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
 // without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
@@ -59,6 +61,55 @@ test.describe('a fix from Today', () => {
   test.afterEach(async ({ request }) => {
     clean()
     await setCeiling(request, STOP, false)
+  })
+
+  test('a whole fix: one yes for its steps, each says what came of it, and the unclear one is settled on the card', async ({ page, context, request }) => {
+    const { memberId } = await me(request, dana)
+    const chatId = await createChat(request, dana)
+    // Steps are asked for on one card only in a fix's own task.
+    writeSql('UPDATE today_fixes SET chat_id = ?, started_by = ? WHERE item_id = ?', chatId, memberId, ITEM)
+    await setCeiling(request, STOP, true)
+    await setCeiling(request, TAG_ADD, true, 10_000, { room: true })
+    const fault = async (kind: 'succeed' | 'broken_body') => {
+      const r = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: kind } } })
+      expect(r.status, r.text).toBe(200)
+    }
+    try {
+      const tag = `whole-${Date.now().toString(36)}`
+      const steps = [
+        { tool: 'shopify_product_stop_overselling', args: { variantId: 'gid://shopify/ProductVariant/7003' } },
+        ...[9001, 9002].map(n => ({ tool: 'shopify_order_tag_add', args: { orderIds: [`gid://shopify/Order/${n}`], tags: [tag] } })),
+      ]
+      const asked = await hook(request, { op: 'action', as: { memberId, chatId }, operation: 'mcp.tool.call', tool: 'propose_fix', args: { steps } })
+      expect(asked.json?.result?.outcome, asked.text).toBe('waiting')
+      const { id } = asked.json.result.action as { id: string }
+      // The first tag's answer from the store can't be read, so whether it went out isn't clear.
+      await fault('broken_body')
+
+      await signInAs(context, 'dana')
+      await open(page, 'dana', '#/approvals')
+      const card = page.locator(`[data-action-id="${id}"]`)
+      await expect(card.locator('[data-step]')).toHaveCount(3)
+      await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
+      await card.locator('[data-step="2"] button[aria-expanded]').click()
+      await expect(card.locator('[data-step="2"] [data-step-details]')).toContainText(tag)
+      await card.getByRole('button', { name: 'Approve all 3 steps' }).click()
+
+      await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 45_000 })
+      await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Needs a check$/, /Didn't run$/])
+      await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 2')
+      await card.locator('[data-step="2"]').getByRole('button', { name: /^It didn't go out/ }).click()
+      await expect(card.locator('[data-step="2"] [data-step-word]')).toHaveText(/Failed$/)
+      await expect(card).toContainText('1 of 3 steps is done. 1 failed. 1 didn’t run.')
+      const stored = await call(request, dana, 'GET', `/api/actions/${id}`)
+      expect(stored.json).toMatchObject({ state: 'failed', steps: { counts: { done: 1, failed: 1, unclear: 0, notRun: 1 } } })
+      // The step behind it never reached the store.
+      const store = (await hook(request, { op: 'state' })).json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }
+      expect(store.writes.filter(w => w.variables.tags?.includes(tag))).toHaveLength(1)
+    } finally {
+      await fault('succeed')
+      await setCeiling(request, TAG_ADD, false)
+    }
   })
 
   test("a teammate's stopped fix is started again by someone else, who gets their own task; the teammate sees who has it, live", async ({ page, context, browser, request }) => {

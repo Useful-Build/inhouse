@@ -1,7 +1,8 @@
 // The agent's actions (routes 120 to 126), the permissions (110 and 111) and the questions (140 and
 // 141) over HTTP. No zod here (the entry's size budget, schemas.ts): the transport parses each answer with the lazily
 // loaded schemas, and a body is built from them by the caller's `Contract`.
-import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, ActionsList } from '../../../shared/contract/actions'
+import type { AnswerCovers } from '../types'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, ActionsList } from '../../../shared/contract/actions'
 import type { Permission, PermissionsList } from '../../../shared/contract/permissions'
 import type { Question, QuestionsList } from '../../../shared/contract/questions'
 import { replyBody, type QuestionReply } from '../../../shared/question-answers'
@@ -28,10 +29,10 @@ export const readAction = (http: Transport, id: string): Promise<ActionCard> =>
 
 /**
  * Route 122: an answer to a waiting card, at the rev it was read at. A batch's names the items it covers
- * and their totals as the card showed them. `changeNote` goes with a No: what the approver wants changed.
+ * and their totals as the card showed them, a whole fix's how many steps. `changeNote` goes with a No: what the approver wants changed.
  */
-export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: { upTo: number; totals: ActionAnswerTotals }, changeNote?: string): Promise<ActionCard> =>
-  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...(covers ? { upTo: covers.upTo, totals: covers.totals } : {}), ...(changeNote !== undefined ? { changeNote } : {}) }) })
+export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard> =>
+  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...covers, ...(changeNote !== undefined ? { changeNote } : {}) }) })
 
 /** Route 124: whether a "Needs a check" action went out; a batch's one item at a time, by position. */
 export const postResolve = (http: Transport, k: Contract, id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> =>

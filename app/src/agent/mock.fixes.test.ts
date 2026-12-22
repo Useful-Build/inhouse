@@ -6,10 +6,18 @@
 //  5. setting the card aside, a pause, a teammate's fix or Reset demo is ignored;
 //  6. a problem with no story of its own promises a change it never makes;
 //  7. the demo's fix records drift from the contract's shapes;
-//  8. the first card keeps a person waiting, or its heading isn't the product's name.
+//  8. the first card keeps a person waiting, or its heading isn't the product's name;
+//  9. steps run past one that failed, or one that never ran reads as done;
+//  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again.
 import { describe, expect, it, vi } from 'vitest'
+import { ActionCardSchema } from '../../shared/contract/actions'
+import { coversOf } from '../screens/chat/ask-card'
+import { stepCard } from '../screens/chat/fix-steps'
 import { cardTitle } from '../screens/chat/item-detail'
+import { STEP_SEND_MS } from './mock-group'
 import { TodayCanSchema, TodayFixedSchema, TodayFixSchema } from '../../shared/contract/today'
+import { finishedFixes } from '../state/today'
+import type { Ctx } from '../state/derive'
 import type { ActionCard } from './types'
 
 const store = new Map<string, string>()
@@ -39,7 +47,6 @@ async function cards(a: Agent, taskId: string): Promise<ActionCard[]> {
   return Promise.all(ids.map(id => a.action(id)))
 }
 const waiting = async (a: Agent, taskId: string) => (await cards(a, taskId)).filter(c => c.state === 'waiting')
-const coversOf = (c: ActionCard) => (c.batch ? { upTo: c.batch.itemCount, totals: { records: c.batch.totals.records, units: c.batch.totals.units } } : undefined)
 const approve = (a: Agent, c: ActionCard) => a.answerAction(c.id, c.rev, c.can.approve ? 'approve' : 'once', coversOf(c))
 const TURN = 6_000
 
@@ -55,34 +62,84 @@ describe('the demo fixes a problem from Today', () => {
     await advance(3_000)
     expect(TodayFixSchema.parse(fixes(a).open.oversell)).toMatchObject({ state: 'waiting', waitingFor: 'starter' })
     const [first] = await waiting(a, taskId)
-    expect(first).toMatchObject({ title: 'Stop overselling variant 7215', can: { deny: true, alwaysAllow: false } })
-    expect(cardTitle(first!)).toBe('Stop overselling Trail Shell Jacket, M, Olive')
+    expect(first).toMatchObject({ title: '2 changes in Shopify', can: { approve: true, deny: true, alwaysAllow: false } })
+    expect(first!.steps!.items.map(x => cardTitle(stepCard(first!, x)))).toEqual(['Stop overselling Trail Shell Jacket, M, Olive', 'Tag 5 orders as “Backorder”'])
 
-    await a.answerAction(first!.id, first!.rev, 'deny', undefined, 'Tag the orders too')
+    await a.answerAction(first!.id, first!.rev, 'deny', coversOf(first!), 'Hold the one with two jackets')
     await advance(TURN)
-    const next = await waiting(a, taskId)
-    expect(next.map(c => c.records)).toEqual([1, 5])
-    expect(next.map(cardTitle)).toEqual(['Stop overselling Trail Shell Jacket, M, Olive', 'Tag 5 orders as “Backorder”'])
-    expect(next.every(c => !c.can.alwaysAllow)).toBe(true)
+    const [next] = await waiting(a, taskId)
+    ActionCardSchema.parse(next)
+    expect(next!.steps!.items.map(x => x.records)).toEqual([1, 5, 1])
 
-    await approve(a, next[0]!)
-    await advance(TURN)
-    // One of the two is still open, and the card sent back no longer counts (failure 3).
-    expect(fixes(a).open.oversell).toMatchObject({ state: 'waiting', result: { verdict: 'unfinished', line: '1 of 6 done. 5 aren’t finished.' } })
-    await approve(a, next[1]!)
+    // Every step says where it is while it goes, one at a time, and Today waits for the last (failure 3).
+    await approve(a, next!)
+    const seen: string[] = []
+    for (let t = 0; t < 40; t++) {
+      const c = await a.action(next!.id)
+      ActionCardSchema.parse(c)
+      const now = c.steps!.items.map(x => x.state).join(' ')
+      if (seen.at(-1) !== now) seen.push(now)
+      await advance(100)
+    }
+    expect(seen).toEqual(['queued queued queued', 'sending queued queued', 'done sending queued', 'done done sending', 'done done done'].slice(seen[0]!.startsWith('queued') ? 0 : 1))
     await advance(TURN)
     expect(fixes(a).open.oversell).toBeUndefined()
-    expect(TodayFixedSchema.parse(fixes(a).closed[0])).toMatchObject({ cardId: 'oversell', taskId, result: { verdict: 'done', line: 'All 6 changes done.' } })
+    expect(TodayFixedSchema.parse(fixes(a).closed[0])).toMatchObject({ cardId: 'oversell', taskId, result: { verdict: 'done', line: 'All 7 changes done.' } })
     expect((await texts(a, taskId)).at(-1)).toContain("That's done.")
+    // The task is named as its card is.
+    expect(a.read().chat.chats.find(c => c.id === taskId)?.title).toBe('Fix: Trail Shell Jacket (M, Olive) is oversold by 5')
+  }))
+
+  it('a step that stops the fix leaves the rest unrun, says so, and what is left comes back as a new card (failure 9)', () => told(async a => {
+    a.setDemo({ scenario: 'Busy morning' })
+    // A teammate's own try stopped before this one.
+    expect(fixes(a).open.negative).toMatchObject({ state: 'stopped', taskId: null, result: { line: '2 of 3 done. 1 didn’t go out.' } })
+    const { taskId } = await a.startFix('negative', 'sonnet')
+    await advance(TURN)
+    const [first] = await waiting(a, taskId)
+    await approve(a, first!)
+    await advance(4 * STEP_SEND_MS)
+    const stopped = ActionCardSchema.parse(await a.action(first!.id))
+    expect(stopped).toMatchObject({ state: 'failed', result: '1 of 3 steps is done. 1 failed. 1 didn’t run.' })
+    expect(stopped.steps!.items.map(x => x.state)).toEqual(['done', 'failed', 'not_run'])
+    expect(stopped.steps!.items[1]).toMatchObject({ result: 'Sent. 3 of 4 went out', batch: { failedCount: 1 } })
+    expect((await a.actionItems(stopped.steps!.items[1]!.id, 0)).items.map(i => i.state)).toEqual(['sent', 'sent', 'sent', 'failed'])
+    await advance(TURN)
+    // What's left stands for what didn't go, so the count is of the whole fix.
+    expect(fixes(a).open.negative).toMatchObject({ state: 'waiting', result: { line: '4 of 6 done. 2 aren’t finished.' } })
+    const [left] = await waiting(a, taskId)
+    await approve(a, left!)
+    await advance(2 * TURN)
+    expect(fixes(a).closed[0]).toMatchObject({ cardId: 'negative', result: { verdict: 'done', line: 'All 6 changes done.' } })
+    // It replaced the teammate's stopped one, so the card is handled: that one never comes back to put it in To do.
+    expect(fixes(a).open).not.toHaveProperty('negative')
+    const ctx = { data: a.read() } as Ctx
+    expect(finishedFixes(ctx).map(f => f.cardId)).toContain('negative')
+  }))
+
+  it('a No to what is left keeps what was done and says the rest was declined; an answer that names other steps is refused', () => told(async a => {
+    a.setDemo({ scenario: 'Busy morning' })
+    const { taskId } = await a.startFix('negative', 'sonnet')
+    await advance(TURN)
+    const [first] = await waiting(a, taskId)
+    for (const covers of [undefined, { steps: 2 }, { upTo: 3, totals: { records: 6, units: 6 } }]) {
+      await expect(a.answerAction(first!.id, first!.rev, 'approve', covers)).rejects.toMatchObject({ code: 'invalid' })
+    }
+    await approve(a, first!)
+    await advance(4 * STEP_SEND_MS + TURN)
+    const [left] = await waiting(a, taskId)
+    await a.answerAction(left!.id, left!.rev, 'deny', coversOf(left!))
+    await advance(TURN)
+    expect(fixes(a).open.negative).toMatchObject({ state: 'stopped', result: { verdict: 'partly', line: '4 of 6 done. 2 were declined.' } })
   }))
 
   it('a No stops it with the count, and it starts again in the same task', () => told(async a => {
     const { taskId } = await a.startFix('oversell', 'sonnet')
     await advance(TURN)
     const [card] = await waiting(a, taskId)
-    await a.answerAction(card!.id, card!.rev, 'deny')
+    await a.answerAction(card!.id, card!.rev, 'deny', coversOf(card!))
     await advance(TURN)
-    expect(fixes(a).open.oversell).toMatchObject({ state: 'stopped', result: { verdict: 'nothing', line: '0 of 1 done. 1 was declined.' } })
+    expect(fixes(a).open.oversell).toMatchObject({ state: 'stopped', result: { verdict: 'nothing', line: '0 of 6 done. 6 were declined.' } })
     expect(fixes(a).closed).toEqual([])
     expect(await a.startFix('oversell', 'sonnet')).toEqual({ taskId })
     await advance(TURN)

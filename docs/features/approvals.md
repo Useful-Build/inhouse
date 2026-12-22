@@ -612,10 +612,23 @@ Approvals and chat: every change in a fix asks first (product)
             Member's connected write is still the admins' card. Any other task is unchanged
   Covered:  server/outbox/fix-task.test.ts
 
-Approvals and chat: a whole fix on one card (product, server only)
+Approvals and chat: a whole fix on one card (product and demo)
   Path:     a fix's task -> the agent asks for 2 to 10 changes at once (`propose_fix`) -> one card -> Approve or No
-  Selector: none yet (no screen shows the steps; `GET /api/actions` and `GET /api/actions/:id` return them as `steps`)
-  Expected: the steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
+  Selector: `[data-action-card] [data-fix-steps]`, `[data-step="n"][data-step-state]` with its button (`aria-expanded`),
+            `[data-step-title]`, `[data-step-line]`, `[data-step-word]`, `[data-step-why]`, `[data-step-details]`,
+            `[data-step-items]`; "Approve all N steps", "Change something", "No"
+  Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"): the tools' logos and "One
+            approval covers all N steps", the server's title, and each step in order as a button with its title and one line
+            on what it changes. A step opens inside the card, any number at once, to everything it changes: a batch step
+            reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
+            reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
+            Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
+            "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
+            step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done", "Needs
+            a check" or "Didn't run" with why. A step the store needed nothing for is
+            Done and says so unopened ("The order was already on hold in Shopify."). An unclear step is answered on the step
+            ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read); a partly done one takes only "Got it".
+            The steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
             uses an earlier step's result, spends, already waits or may already have gone out; so is the whole of it when
             five cards already wait in the task with a single change of a kind it holds (a whole fix counts as one card). The card holds each step (number, title, lines, a
             one-line summary, state, result) and how many are done, failed, unclear and never ran. One answer covers all of
@@ -641,7 +654,10 @@ Approvals and chat: a whole fix on one card (product, server only)
             once, after the last step, with every step's outcome
   Covered:  server/outbox/group/group.test.ts, run.test.ts, done.test.ts and group.property.test.ts (a crash at every
             point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
-            server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts
-  Gaps:     no screen yet, so nobody can answer one from the app; nothing end to end
+            server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
+            src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
+            server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe
+            and screenshots in light and dark), e2e/real/today-fix.spec.ts (the test build: approve, an unclear step settled)
+  Gaps:     the phone's layout isn't checked (phone work is frozen)
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

@@ -3,7 +3,7 @@ import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
-import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
+import type { AnswerCovers, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
@@ -159,7 +159,7 @@ export class MockAgentRecords extends MockAgentCore {
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
   // A card settled anywhere (its chat or Approvals): the bell's notices that said it waited follow at once, as the server's turn read.
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, changeNote?: string): Promise<ActionCard> {
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard> {
     return this.acted(a => a.answer(id, ifRev, choice, covers, changeNote)).then(c => { this.fixesInstance?.answered(id); return this.asksChanged(c) })
   }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)).then(this.asksChanged) }

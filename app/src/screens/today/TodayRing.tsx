@@ -127,7 +127,7 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
 // then the card keeps its suggestion and the dock its height.
 const loadFix = () => import('./FixCard')
 const FixNote = lazy(() => loadFix().then(m => ({ default: m.FixNote })))
-const FinishedNote = lazy(() => loadFix().then(m => ({ default: m.FinishedNote })))
+const FinishedFacts = lazy(() => loadFix().then(m => ({ default: m.FinishedFacts })))
 const FixDock = lazy(() => loadFix().then(m => ({ default: m.FixDock })))
 
 /** Whether the server said anything about this card's fix: one open, or what its button can do. */
@@ -246,7 +246,8 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
         </button>}
       </div>
       <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
-      <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
+      {handled?.result ? <Suspense fallback={null}><FinishedFacts result={handled.result} by={handled.by} /></Suspense>
+        : <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>}
       {facts.length > 0 && (
         <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
@@ -272,7 +273,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           </span>
         )}
       </div>
-      <Suspense fallback={note}>{handled?.result ? <FinishedNote result={handled.result} /> : !handled && hasFix(ctx.data.todayFixes, p.id) ? <FixNote p={p} front={isFront} /> : note}</Suspense>
+      {!handled?.result && <Suspense fallback={note}>{!handled && hasFix(ctx.data.todayFixes, p.id) ? <FixNote p={p} front={isFront} /> : note}</Suspense>}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-today-wall orbit-veil" style={{ opacity: veil }} />
       {side && <button type="button" tabIndex={-1} aria-label={`Turn to: ${p.title}`} onClick={onFocus} className="absolute inset-0 cursor-pointer" />}
     </CardFace>

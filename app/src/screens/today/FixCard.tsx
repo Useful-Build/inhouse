@@ -4,7 +4,7 @@ import { agent } from '../../agent'
 import type { Problem } from '../../agent'
 import type { TodayFixed } from '../../../shared/contract/today'
 import { memberFor } from '../../state/derive'
-import { useCtx, useUi } from '../../state/store'
+import { useAgentData, useCtx, useUi } from '../../state/store'
 import { toolName } from '../../state/today-day'
 import { Avatar, Icon } from '../../ui'
 import { cn } from '@/lib/utils'
@@ -44,11 +44,13 @@ export function FixNote({ p, front }: { p: Problem; front: boolean }) {
   )
 }
 
-/** A finished fix's note: what its changes came to, in the server's words. */
-export function FinishedNote({ result }: { result: TodayFixed['result'] }) {
+/** A finished fix's middle, where the problem's facts stood: what its changes came to, in the server's words, and who started it. */
+export function FinishedFacts({ result, by }: { result: TodayFixed['result']; by: string }) {
+  const data = useAgentData()
   return (
-    <div data-fix-note="finished" className={NOTE}>
-      <Icon name="info" size={14} className="mt-0.5 flex-none text-muted-foreground" /><span className="min-w-0">{result.line}</span>
+    <div data-fix-note="finished" className="relative mt-3.5 flex flex-col gap-2.5 border-y border-border py-3.5">
+      <p className="m-0 text-today-lead leading-body font-medium text-foreground">{result.line}</p>
+      <p className="m-0 flex items-center gap-2 text-sm text-foreground-3"><Avatar who={by} size={20} />Started by {memberFor(data, by, '')?.name ?? 'a teammate'}</p>
     </div>
   )
 }
