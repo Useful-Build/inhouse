@@ -310,6 +310,21 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
+  it('a Worker rolled back below the version kept for a running container asks it again, and runs on the one they share', t(async state => {
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...spare } = RS
+    const c = new FakeContainer()
+    c.route = fakeRunner([12, 11])
+    expect(await make(c, state, [12, 11]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 12 })
+    c.requests.length = 0
+    const back = make(c, state, [11, 10])
+    // A spare never negotiates, so it's skipped until something has.
+    expect(await back.core.prestart(spare, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
+    expect(c.requests).toEqual([])
+    expect(await back.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
+    expect(headerOf(c.requests[1]!.init)).toBe('11')
+  }))
+
   it('an injected [8, 7] Worker against a [7, 6] runner runs on 7', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([7, 6])

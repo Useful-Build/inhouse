@@ -265,8 +265,10 @@ export interface ConnectGateway {
   /**
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
+   * `options.only`: that one connection's (or none, when the index doesn't list it), so a write never waits on another
+   * connection. A hub from before the option ignores it and lists every connection's.
    */
-  listWriteTools(scope: CallerScope): Promise<ListWriteToolsResult>
+  listWriteTools(scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult>
   /**
    * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
    * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the

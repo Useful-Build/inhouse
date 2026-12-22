@@ -263,7 +263,7 @@ export class RunnerCore<B> {
       const found = c.running
       const foundGen = s.gen()
       markOutcome(span, found ? 'running' : 'starting', false)
-      if (!found || s.protocol(foundGen) === undefined) {
+      if (!found || this.#known(foundGen) === undefined) {
         try {
           await this.#up()
         } catch (e) {
@@ -272,7 +272,7 @@ export class RunnerCore<B> {
         }
       }
       const gen = s.gen()
-      const protocol = s.protocol(gen)
+      const protocol = this.#known(gen)
       if (!c.running || protocol === undefined) return
       if (protocol === null) {
         if (found && (await this.#live()) === 0) await this.#end(gen, 'no shared protocol version')
@@ -472,7 +472,7 @@ export class RunnerCore<B> {
    */
   async prestart(spare: SpareStart, token: string, stamp?: string, person?: string): Promise<PrestartAnswer> {
     if (!this.#d.container.running) return { skipped: 'not_running' }
-    const protocol = this.#d.state.protocol(this.#d.state.gen())
+    const protocol = this.#known(this.#d.state.gen())
     if (protocol === undefined || protocol === null || protocol < SPEED_VERSION) return { skipped: 'protocol' }
     const res = await this.#port().fetch('http://runner/spares', {
       method: 'POST',
@@ -488,6 +488,15 @@ export class RunnerCore<B> {
     const answer = SpareAnswer.safeParse(await res.json())
     if (!answer.success || (res.status === 202) !== 'started' in answer.data) throw new RunnerStepError(`prestart: the runner answered ${res.status}`)
     return answer.data
+  }
+
+  /**
+   * The version negotiated with generation `gen`, as this Worker can use it. One it doesn't speak was kept by a newer
+   * Worker, since rolled back: as good as never asked, so the container is asked again (it may accept an older one too).
+   */
+  #known(gen: number): number | null | undefined {
+    const version = this.#d.state.protocol(gen)
+    return typeof version === 'number' && !this.#accepted.includes(version) ? undefined : version
   }
 
   #port() {
@@ -510,7 +519,7 @@ export class RunnerCore<B> {
         await c.setInactivityTimeout(INACTIVITY_MS)
         this.#watch(gen)
       }
-      const known = s.protocol(gen)
+      const known = this.#known(gen)
       return { gen, protocol: known === undefined ? await this.#negotiate(gen) : known }
     }
     // The last container exited while this object wasn't watching it (evicted, or restarted): report that first.

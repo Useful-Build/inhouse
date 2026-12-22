@@ -204,9 +204,9 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   writeToolsAnswer: ConnectionWriteTools[] = []
   /** Whether the hub said the write list is short of a connection it couldn't read now. */
   writeToolsPartial = false
-  async writeTools(actingMemberId: string | null): Promise<HubWriteTools> {
-    this.log('writeTools', actingMemberId)
-    return { connections: structuredClone(this.writeToolsAnswer), ...(this.writeToolsPartial ? { partial: true as const } : {}) }
+  async writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools> {
+    this.log('writeTools', actingMemberId, ...(only !== undefined ? [only] : []))
+    return { connections: structuredClone(this.writeToolsAnswer.filter(c => only === undefined || c.accountId === only)), ...(this.writeToolsPartial ? { partial: true as const } : {}) }
   }
   /** The live lane: the token checked as `checkRunToken` checks it (route `events`), then `liveAnswer`. */
   liveAnswer: LiveAck = { followed: true }

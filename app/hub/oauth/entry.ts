@@ -209,8 +209,8 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async listConnections(scope: CallerScope, options?: { only?: string }): Promise<HubResult<ConnectionListEntry[]>> {
     return answered(this.env, async () => G.listConnections(await connectionDeps(this.env), scope, options))
   }
-  async listWriteTools(scope: CallerScope): Promise<ListWriteToolsResult> {
-    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope))
+  async listWriteTools(scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult> {
+    return answered(this.env, async () => G.listWriteTools(await connectionDeps(this.env), scope, options))
   }
   async refreshConnectionIcon(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>> {
     return answered(this.env, async () => G.refreshConnectionIcon(await connectionDeps(this.env), scope, req))

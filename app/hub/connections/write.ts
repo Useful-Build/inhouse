@@ -142,9 +142,9 @@ export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<Writ
 /**
  * Gateway hook (`methodHooks.listWriteTools`): every confirmed `write` tool across all live, unpaused connections.
  * Never calls upstream; skips missing, broken or hung connections without failing the list, and says `partial` when
- * one it skipped could have had tools (contract.ts `ListWriteToolsResult`).
+ * one it skipped could have had tools (contract.ts `ListWriteToolsResult`). `only`: that listed connection alone.
  */
-export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string): Promise<ListWriteToolsResult> {
+export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string, only?: string): Promise<ListWriteToolsResult> {
   const listed = await settledAnswer(ctx.deps.index().indexList())
   if (!listed.ok) return listed
   let short = false
@@ -170,7 +170,8 @@ export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string):
       return skipped(accountId, 'write_tools_internal')
     }
   }
-  const perConnection = await Promise.all(listed.value.map(e => readOne(e.accountId)))
+  const asked = only === undefined ? listed.value : listed.value.filter(e => e.accountId === only)
+  const perConnection = await Promise.all(asked.map(e => readOne(e.accountId)))
   // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
   return { ok: true, value: withinListRoom(perConnection), ...(short ? { partial: true as const } : {}) }
 }

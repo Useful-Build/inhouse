@@ -9,7 +9,9 @@
 //  5. a member's copy outlives their person data delete;
 //  6. the tool lists' stamp stays the same when what a turn's servers list changed (a tool removed, renamed or
 //     described anew, a write tool, an account, an operation, a connection switched off, the Worker's version), or
-//     differs for the same lists; or is given with no lists read for the member, or for a system run.
+//     differs for the same lists; or is given with no lists read for the member, or for a system run;
+//  7. a change on a brand with thousands of kept members reads the hub for all of them at once, or a person whose answer
+//     it didn't read again gets the "no writes" kept from before it.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -20,7 +22,7 @@ import { promptHubReads, turnPromptDeps, turnSystemPrompt, type TurnPrompt } fro
 import { resetPermissions } from '../../permissions/test-support.ts'
 import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
-import { hubMemberLists, PromptCopy } from './prompt-copy.ts'
+import { CHANGE_WAIT_MS, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
 
 type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true }
 
@@ -89,6 +91,121 @@ beforeEach(async () => {
   await seedConnection()
 })
 afterEach(() => vi.restoreAllMocks())
+
+// First in the file: the property tests below make a hundred objects each, whose alarms then hold up whatever waits next.
+describe('a change to the tools on a brand with thousands of kept members', () => {
+  /** A copy over `kept` members told "no writes" (`m_1` the longest ago), over a hub that refuses more than `room` reads at a time. */
+  async function inBrand(kept: number, room: number, body: (copy: PromptCopy, hub: { writes: boolean; down: boolean; hold: Promise<void> | null; reads: string[]; peak: number }, sql: SqlStorage) => Promise<void>) {
+    const hub = { writes: false, down: false, hold: null as Promise<void> | null, reads: [] as string[], peak: 0 }
+    let now = 0
+    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
+    await runInDurableObject(agent, async (_: BrandAgent, state) => {
+      const copy = new PromptCopy({
+        sql: state.storage.sql, now: () => 10_000 + ++now,
+        hub: {
+          gateway: { listAccounts: async () => ({ ok: true, value: [SHOPIFY] }) },
+          writes: async acting => {
+            hub.reads.push(acting ?? '')
+            const answer = hub.writes
+            inFlight++
+            hub.peak = Math.max(hub.peak, inFlight)
+            const refused = hub.down || inFlight > room
+            await (hub.hold ?? new Promise(resolve => setTimeout(resolve, 0)))
+            inFlight--
+            return refused ? null : answer
+          },
+        },
+      })
+      state.storage.sql.exec(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) SELECT 'writes', 'm_' || i, 'false', i FROM n", kept)
+      await body(copy, hub, state.storage.sql)
+    })
+  }
+  let inFlight = 0
+  beforeEach(() => { inFlight = 0 })
+
+  it("reads a few of them, the most recent, and anyone else's next turn asks the hub and sees the new write tool", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await inBrand(3000, 50, async (copy, hub) => {
+      hub.writes = true
+      copy.listsChanged(['tools'])
+      // Not one of the recent ones, and right after the notice.
+      expect(await copy.reads().writes('m_7')).toBe(true)
+      await copy.refresh('run_start')
+      expect(hub.peak).toBeLessThanOrEqual(REFRESH_MEMBERS_MAX + 1)
+      expect(hub.reads.length).toBeLessThanOrEqual(2 * REFRESH_MEMBERS_MAX)
+      hub.reads = []
+      // Read again by the refresh, or by the turn above: kept, so nothing is asked.
+      expect(await copy.reads().writes('m_3000')).toBe(true)
+      expect(await copy.reads().writes('m_7')).toBe(true)
+      expect(hub.reads).toEqual([])
+    })
+  })
+
+  it('a hub that is down gives a kept "has writes" and never a kept "no writes"; once it answers, the next turn sees the tool', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await inBrand(1, 50, async (copy, hub, sql) => {
+      sql.exec("INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES ('writes', 'm_had', 'true', 1)")
+      hub.down = true
+      copy.listsChanged(['tools'])
+      await copy.refresh('run_start')
+      expect(await copy.reads().writes('m_1')).toBeNull()
+      expect(await copy.reads().writes('m_had')).toBe(true)
+      Object.assign(hub, { down: false, writes: true })
+      expect(await copy.reads().writes('m_1')).toBe(true)
+    })
+  })
+
+  it("a hub too slow for the turn costs it the wait and no more, and the late answer is the next turn's", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await inBrand(20, 50, async (copy, hub) => {
+        let release!: () => void
+        Object.assign(hub, { writes: true, hold: new Promise<void>(resolve => { release = resolve }) })
+        copy.listsChanged(['tools'])
+        const turn = copy.reads().writes('m_1')
+        await vi.advanceTimersByTimeAsync(CHANGE_WAIT_MS)
+        expect(await turn).toBeNull()
+        release()
+        await vi.advanceTimersByTimeAsync(0)
+        hub.reads = []
+        expect(await copy.reads().writes('m_1')).toBe(true)
+        expect(hub.reads).toEqual([])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an answer asked for before the change is never kept past it', async () => {
+    await inBrand(0, 50, async (copy, hub) => {
+      let release!: () => void
+      hub.hold = new Promise<void>(resolve => { release = resolve })
+      const before = copy.reads().writes('m_new')
+      const socket = copy.refresh('socket', 'm_open')
+      hub.writes = true
+      copy.listsChanged(['tools'])
+      hub.hold = null
+      release()
+      expect(await before).toBe(false)
+      await socket
+      expect(await copy.reads().writes('m_new')).toBe(true)
+      expect(await copy.reads().writes('m_open')).toBe(true)
+    })
+  })
+
+  it('more people than one refresh reads are all read, a few at a time', async () => {
+    await inBrand(0, REFRESH_MEMBERS_MAX, async (copy, hub, sql) => {
+      hub.writes = true
+      const people = Array.from({ length: 3 * REFRESH_MEMBERS_MAX }, (_, n) => `m_p${n}`)
+      for (const p of people) void copy.refresh('socket', p)
+      await vi.waitFor(() => expect(sql.exec("SELECT 1 FROM prompt_copy WHERE kind = 'writes' AND value_json = 'true'").toArray()).toHaveLength(people.length))
+      expect(hub.peak).toBeLessThanOrEqual(REFRESH_MEMBERS_MAX)
+      expect([...hub.reads].sort()).toEqual([...people].sort())
+    })
+  })
+})
 
 describe("the prompt built from BrandAgent's copy", () => {
   const accountArb = fc.record({

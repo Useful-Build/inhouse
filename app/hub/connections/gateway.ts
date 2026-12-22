@@ -377,11 +377,14 @@ export async function connectionIcon(deps: ConnectionGatewayDeps, scope: CallerS
 /**
  * Every confirmed `write` tool of every live, unpaused connection the scope's `actingMemberId` may use
  * (`methodHooks.listWriteTools`): a personal connection's for its owner only; with none, everyone's only.
+ * `options.only`: one connection's, no other object asked.
  */
-export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<ListWriteToolsResult> {
+export async function listWriteTools(deps: ConnectionGatewayDeps, scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult> {
   const parsed = CallerScopeSchema.safeParse(scope)
   if (!parsed.success || parsed.data.kind !== 'server') return err('invalid_args', 'scope')
-  return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId)
+  const opts = ListConnectionsOptionsSchema.safeParse(options ?? {})
+  if (!opts.success) return err('invalid_args', 'options')
+  return deps.hooks.listWriteTools({ deps }, parsed.data.actingMemberId, opts.data.only)
 }
 
 // ---- The walks of the index (ServerGateway, index/index.ts) ----
