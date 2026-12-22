@@ -21,7 +21,7 @@ Today: the page frame and header (Today and New Task redesign)
             from `check.lastAt` and `check.nextAt` (the check's own time, not the minute it ended; the routine's last and
             next when the server sends neither; every "Last full check" on Today is `check.lastAt` too, not the
             time the figures were read, which a check that then fails also writes; with no `lastAt` it's that time,
-            except after a failed check, or with today's not run yet, on a server that sends `nextAt`, where it's left out), or the amber line with its fix for a status card or a store that isn't
+            except beside a status card, where no time is named), or the amber line with its fix for a status card or a store that isn't
             connected; a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
@@ -166,7 +166,9 @@ Today: the ring of cards (Today and New Task redesign)
 Today: first-day checklist and Hide setup
   Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
   Selector: `[data-setup]`, `[data-setup-step]`, `[data-hide-setup]`, `[data-finish-setup]`, Tools `[data-show-setup]`
-  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is named.
+  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is
+            named. A status card's next step does so for a Member only: an Admin reads the step itself ("Check the Shopify
+            connection"), in the product and the demo.
   Covered:  src/screens/today-connect.test.ts, src/state/today-day.test.ts and server/today/today.test.ts
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being

@@ -1,7 +1,7 @@
 // A Today item as the client's `Problem`. The client's `Problem` needs a draft and more that a
 // Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; later it is replaced with
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
-import { askAdmins } from '../../shared/admins.ts'
+import { doOrAsk } from '../../shared/admins.ts'
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -64,9 +64,9 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
 const AMBER = '#b97a14'
 
 /** The status card's fixed texts (no model words). */
-function words(c: Card, admins: string[]): { title: string; sub: string; next: string } {
-  const checkNext = askAdmins(admins, 'check the Shopify connection').slice(0, -1)
-  const checkToolsNext = askAdmins(admins, 'check the connections in Tools').slice(0, -1)
+function words(c: Card, admins: string[] | null): { title: string; sub: string; next: string } {
+  const checkNext = doOrAsk(admins, 'check the Shopify connection')
+  const checkToolsNext = doOrAsk(admins, 'check the connections in Tools')
   const clock = c.clock ?? ''
   switch (c.cause) {
     case 'incomplete': {
@@ -91,7 +91,7 @@ function words(c: Card, admins: string[]): { title: string; sub: string; next: s
  * connected, or a run that couldn't read any of a tool, is fixed on the tool's page (`reconnect`); a card for the cap
  * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect.
  */
-export function cardProblem(c: Card, id: string, currency: string, admins: string[] = []): Problem {
+export function cardProblem(c: Card, id: string, currency: string, admins: string[] | null = []): Problem {
   const w = words(c, admins)
   return {
     id, sev: AMBER, area: 'Orders', title: w.title, sub: w.sub, logos: ['shopify'], cost: { minor: 0, currency }, costNote: '', next: w.next,

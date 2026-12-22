@@ -72,9 +72,6 @@ describe('the status cards', () => {
     expect(todayFindings(ctx)).toEqual([])
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
     expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "The 6:00 AM check didn't finish.", fix: { kind: 'run', label: 'Run the check again' } })
-    // A source with no check times has the figures' time only.
-    const figures = { asOf: at('2026-11-13T23:02:00.000Z') } as AgentData['todaySummary']
-    expect(checkLine(ctxOf({ problems: ctx.data.problems, todaySummary: figures }), NOW, D)?.text).toBe(t("The 6:00 AM check didn't finish. Last full check Fri, Nov 13, 6:02~PM."))
   })
 
   test('figures newer than the last full check never pass for it: the failed check wrote them', () => {
@@ -91,6 +88,12 @@ describe('the status cards', () => {
     const none = ctxOf({ problems, todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
     expect(checkLine(none, NOW, D)?.text).toBe("The 6:00 AM check didn't finish.")
     expect(lastFullCheck(none)).toBeNull()
+    // The check is off or has no next time: the figures are no more the last full check's than before.
+    for (const card of [status('failed', "The 6:00 AM check didn't finish"), status('off', 'The morning check is off')]) {
+      const noNext = ctxOf({ problems: [card], todaySummary })
+      expect(lastFullCheck(noNext)).toBeNull()
+      expect(checkLine(noNext, NOW, D)?.text).not.toContain('Last full check')
+    }
     // Yesterday's failed and today's never ran: the figures are still the failed check's.
     const missed = ctxOf({ problems: [status('not_run', "The morning check hasn't run today")], todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
     expect(checkLine(missed, NOW, D)?.text).toBe("The morning check hasn't run today.")

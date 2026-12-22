@@ -1,5 +1,5 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
-import { adminNames, askAdmins } from '../lib/admins'
+import { adminNames, doOrAsk } from '../lib/admins'
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
@@ -288,7 +288,7 @@ export class MockAgentCore {
       ...base,
       problems: this.slackPosts(off?.problems ?? base.problems).map(p => {
         if (!p.id.startsWith('p_check_') || !p.next.startsWith('Ask an admin to ')) return p
-        const next = askAdmins(adminNames(members), p.next.slice('Ask an admin to '.length)).slice(0, -1)
+        const next = doOrAsk(this.demo.viewAs === 'member' ? adminNames(members) : null, p.next.slice('Ask an admin to '.length))
         return { ...p, next, draft: { ...p.draft, title: next } }
       }),
       tools: { ...base.tools, details },

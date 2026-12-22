@@ -15,9 +15,9 @@ export async function getToday(c: ApiCtx): Promise<Response> {
   const query = readQuery(c.request, z.object({}).strict())
   if ('error' in query) return query.error
   const stores = storesOf(c)
-  const answer = await stores.today.read(c.nowMs)
   const p = c.principal
   const reader = p.kind === 'person' ? { memberId: p.memberId, admin: p.role === 'admin' } : null
+  const answer = await stores.today.read(c.nowMs, reader?.admin === true)
   // Every Problem the answer carries (the cards, the handled list and yesterday's cards) goes through the same check.
   const all = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous]
   const traces = [...new Set(all.flatMap(i => (i.trace === undefined ? [] : [i.trace])))]

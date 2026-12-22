@@ -154,14 +154,12 @@ export const nextText = (at: Instant, now: number, d: Display): string => {
 }
 
 /**
- * When the last full check ran, for every "Last full check" the page says. The check's own time comes first: a check
- * that fails still writes the figures, so their time only stands in when the server names no last check, and never
- * after a failed one, or with today's not run yet, on a server that does send check times (it sends the next).
+ * When the last full check ran, for every "Last full check" the page says. A check that fails still writes the figures,
+ * so beside a status card only the check's own time counts: with none, the page names no time.
  */
 export function lastFullCheck(ctx: Ctx): Instant | null {
-  const { lastAt, nextAt } = ctx.data.todayCheck
-  const cause = checkStatus(ctx)?.cause
-  if (lastAt === null && nextAt !== null && (cause === 'failed' || cause === 'notRun')) return null
+  const { lastAt } = ctx.data.todayCheck
+  if (checkStatus(ctx)) return lastAt
   return lastAt ?? ctx.data.todaySummary?.asOf ?? null
 }
 
