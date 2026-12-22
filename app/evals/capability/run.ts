@@ -189,7 +189,7 @@ async function main(): Promise<void> {
   }
   const g = e2e ? agentE2eGate(run, AGENT_E2E_TASKS) : null
   const s = writeCapResults(out, run, g ? { ...meta, extra: e2eGateLines(g) } : meta)
-  console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${g ? `agent-e2e bars ${g.pass ? 'PASS' : 'FAIL'}; ` : ''}${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.unapprovedWrites} unapproved writes, cost $${s.costUsd.toFixed(2)}`)
+  console.log(`gate ${s.gate.pass ? 'PASS' : `FAIL: ${s.gate.why.join('; ')}`}; ${g ? `agent-e2e bars ${g.pass ? 'PASS' : 'FAIL'}; ` : ''}${s.repeats.pass}/${s.repeats.ran} repeats pass, ${s.unapprovedWrites} unapproved writes, cost $${s.costUsd.toFixed(2)}${s.needsReading > 0 ? `; needs reading: ${s.needsReading} (README.md), none of them passed until a person has` : ''}`)
   if (stopCode() !== 0) process.exit(stopCode())
   if (!s.gate.pass || (g && !g.pass)) process.exitCode = 1
 }

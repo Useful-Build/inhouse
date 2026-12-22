@@ -101,7 +101,8 @@ describe('headlineOf (failure 6)', () => {
     if (h === null) {
       // Never dropped without cause: a counted kind with no number, or one its rule can't give.
       expect(kind.of).not.toBe('money')
-      if (typeof number === 'number' && kind.of !== 'money') expect(number >= kind.min && number <= (kind.max ?? Infinity) && (kind.of === 'percent' || Number.isSafeInteger(number)), `${key} ${number}`).toBe(false)
+      if (typeof number === 'number' && kind.of === 'count') expect(number >= kind.min && number <= (kind.max ?? Infinity) && Number.isSafeInteger(number), `${key} ${number}`).toBe(false)
+      if (typeof number === 'number' && kind.of === 'percent') expect([kind, ...(kind.or ?? [])].some(r => number >= r.min && number <= r.max), `${key} ${number}`).toBe(false)
       return
     }
     expect(ProblemSchema.shape.headline.safeParse(h).success).toBe(true)
@@ -109,16 +110,24 @@ describe('headlineOf (failure 6)', () => {
       expect(h).toEqual({ words: kind.words })
       return
     }
-    expect(h.figure).toMatch(kind.of === 'percent' ? (kind.decimals === 1 ? /^-?\d+(\.\d)?%$/ : /^-?\d+%$/) : /^\d{1,3}(,\d{3})*$/)
+    // A percent takes the words of the measure whose own range holds it.
+    const rule = kind.of === 'percent' ? [kind, ...(kind.or ?? [])].find(r => r.words === h.words)! : kind
+    expect(rule, `${key} ${h.words}`).toBeDefined()
+    expect(h.figure).toMatch('decimals' in rule ? [/^-?\d+%$/, /^-?\d+(\.\d)?%$/, /^-?\d+(\.\d{1,2})?%$/][rule.decimals] : /^\d{1,3}(,\d{3})*$/)
     const shown = Number(h.figure!.replace(/[,%]/g, ''))
-    expect(Math.abs(shown - number!)).toBeLessThanOrEqual(kind.of === 'percent' ? 0.501 / 10 ** kind.decimals : 0)
-    expect(number!).toBeGreaterThanOrEqual(kind.min)
-    expect(shown).toBeGreaterThanOrEqual(kind.min)
-    expect(shown).toBeLessThanOrEqual(kind.max ?? Infinity)
-    expect(h.words).toBe(kind.of === 'percent' ? kind.words : kind.words[shown === 1 ? 0 : 1])
+    expect(Math.abs(shown - number!)).toBeLessThanOrEqual('decimals' in rule ? 0.501 / 10 ** rule.decimals : 0)
+    expect(number!).toBeGreaterThanOrEqual(rule.min)
+    expect(shown).toBeGreaterThanOrEqual(rule.min)
+    expect(shown).toBeLessThanOrEqual(rule.max ?? Infinity)
+    if (kind.of === 'count') expect(h.words).toBe(kind.words[shown === 1 ? 0 : 1])
   })
   it('holds the range before rounding, and shows a percent as finely as its tool can say it', () => {
-    expect(headlineOf('deliverability-drop', 1.96)).toBeNull()
+    // Not over 2% of bounces, so it can only be complaints; 1.995 is neither.
+    expect(headlineOf('deliverability-drop', 1.96)).toEqual({ figure: '1.96%', words: 'marked as spam' })
+    expect(headlineOf('deliverability-drop', 1.995)).toBeNull()
+    expect(headlineOf('deliverability-drop', 0.15)).toEqual({ figure: '0.15%', words: 'marked as spam' })
+    expect(headlineOf('deliverability-drop', -55.4)).toEqual({ figure: '-55%', words: 'open rate' })
+    expect([0.09, -49.9, -101].map(n => headlineOf('deliverability-drop', n))).toEqual([null, null, null])
     expect(headlineOf('deliverability-drop', 2.04)?.figure).toBe('2%')
     expect(headlineOf('mer-drop', -19.96)).toBeNull()
     expect(headlineOf('mer-drop', Number.NaN)).toBeNull()

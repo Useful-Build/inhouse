@@ -7,7 +7,8 @@
 // can reach another tool's call, a write tool, or a card; a kind that leads with a count isn't told what to count, or one that
 // leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
-import { MORNING_CHECK_PROMPT_V7, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { headlineOf } from '../../../../shared/today-headline.ts'
+import { MORNING_CHECK_PROMPT_V8, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
@@ -15,7 +16,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V7
+const PROMPT = MORNING_CHECK_PROMPT_V8
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
@@ -25,7 +26,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(7)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(8)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -70,7 +71,7 @@ describe('the morning check prompt v2', () => {
   it('asks for each lead over the window its fixed question names (shared/picks.ts)', () => {
     expect(PROMPT).toContain('- slow-stock: products with stock available that had no sale in the last 30 days.')
     expect(LEADS['slow-stock'].plain).toContain('30 days')
-    expect(PROMPT).toContain('- late-deliveries: orders shipped in the last 14 days that took more than 3 days to ship after they were paid.')
+    expect(PROMPT).toContain('- late-deliveries: orders whose `shippedAt` is in the last 14 days and more than 3 days after their `processedAt`. The fact names the slowest one, and no other, with its whole days to ship.')
     expect(LEADS['late-deliveries'].plain).toBe('Which orders took more than 3 days to ship in the last two weeks?')
     expect(PROMPT).toContain('- sell-out-soon: a product that sold in the last 14 days has more than 7 and at most 14 days of stock left')
     expect(LEADS['sell-out-soon'].plain).toContain('next 14 days')
@@ -228,6 +229,13 @@ describe('the morning check prompt v7', () => {
       const money = PROBLEM_KINDS[k].headline.of === 'money'
       expect([named(counted, k), named(priced, k)], k).toEqual([!money, money])
     }
+  })
+  it('takes stock from the product search and reads on where a product shows only some of its variants', () => {
+    expect(PROMPT).toContain('Take stock from `available` in products_search, not SKU by SKU, and read a product on by `productId` while `moreVariants` is true')
+  })
+  it('gives a deliverability drop the measure that caught it, each like a number its card can show', () => {
+    const [bounces, complaints, opens] = /the worst bounces as a percent of recipients, like ([\d.]+); when none is over 2, the worst spam complaints the same way, like ([\d.]+), or null at 2 or more; when none is over 0\.1 either, the percent change in the open rate against the last 30 days' rate, like (-\d+);/.exec(PROMPT)!.slice(1).map(Number)
+    expect([bounces, complaints, opens].map(n => headlineOf('deliverability-drop', n)?.words)).toEqual(['bounced', 'marked as spam', 'open rate'])
   })
   it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {
     expect(PROMPT).toContain("klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours;")

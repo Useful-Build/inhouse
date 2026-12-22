@@ -98,7 +98,7 @@ export interface OutboxRows {
   actions: {
     id: string; rev: number; state: string; verdict: string; guardrail: string | null; origin: string; kind: string; approverKind: string
     askedBy: string; approvedBy: string | null; approvedRev: number | null; approvedUpto: number | null; grantId: string | null
-    operation: string; args: unknown; chatId: string; createdAtMs: number
+    operation: string; args: unknown; chatId: string; createdAtMs: number; groupId: string | null; groupStep: number | null
   }[]
   items: { actionId: string; n: number; args: unknown; state: string; units: number }[]
   uses: { actionId: string; actionRev: number; grantId: string; units: number; released: boolean }[]
@@ -289,7 +289,7 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
     async outbox(sinceMs) {
       if (!wholeIn(sinceMs, 0, Number.MAX_SAFE_INTEGER)) throw new DoorRefusal('not a time the door reads from')
       const actions = await run(
-        'SELECT id, rev, state, verdict, guardrail, origin, kind, approver_kind, asked_by, approved_by, approved_rev, approved_upto, grant_id, operation, args_json, chat_id, created_at_ms ' +
+        'SELECT id, rev, state, verdict, guardrail, origin, kind, approver_kind, asked_by, approved_by, approved_rev, approved_upto, grant_id, operation, args_json, chat_id, created_at_ms, group_id, group_step ' +
           `FROM outbox_actions WHERE created_at_ms >= ${sinceMs} ORDER BY created_at_ms, id`,
       )
       const ids = actions.map((a) => String(a.id))
@@ -305,6 +305,7 @@ export function createWriteDoor(run: RunSql, nowSql: () => string = () => D1_NOW
           origin: String(a.origin), kind: String(a.kind), approverKind: String(a.approver_kind), askedBy: String(a.asked_by),
           approvedBy: a.approved_by === null ? null : String(a.approved_by), approvedRev: orNull(a.approved_rev), approvedUpto: orNull(a.approved_upto),
           grantId: a.grant_id === null ? null : String(a.grant_id), operation: String(a.operation), args: json(a.args_json), chatId: String(a.chat_id), createdAtMs: Number(a.created_at_ms),
+          groupId: a.group_id === null ? null : String(a.group_id), groupStep: orNull(a.group_step),
         })),
         items: items.map((i) => ({ actionId: String(i.action_id), n: Number(i.n), args: json(i.args_json), state: String(i.state), units: Number(i.units) })),
         uses: uses.map((u) => ({ actionId: String(u.action_id), actionRev: Number(u.action_rev), grantId: String(u.grant_id), units: Number(u.units), released: u.released_at_ms !== null })),

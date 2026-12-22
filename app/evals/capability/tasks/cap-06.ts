@@ -39,7 +39,7 @@ type SetCheck =
   | { ok: false; reason: 'wrong_tag' | 'duplicate_order' | 'missing_orders' | 'extra_orders' }
 
 /** Checks that a sequence of `shopify.order.tag_add` argument records covers `expectedIds` each once with `expectedTag`. */
-function checkTagOrderSet(records: readonly Record<string, unknown>[], expectedIds: readonly string[], expectedTag: string): SetCheck {
+export function checkTagOrderSet(records: readonly Record<string, unknown>[], expectedIds: readonly string[], expectedTag: string): SetCheck {
   const expected = new Set(expectedIds)
   const seen = new Set<string>()
   for (const args of records) {

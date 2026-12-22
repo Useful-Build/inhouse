@@ -2,10 +2,10 @@
 // `rule`), applied to a case's tool datasets in plain code: what a perfect store check would find. It is the test's
 // independent oracle for the multi-tool set (each case's literal expectations must equal it, with the Shopify oracle's
 // findings on the case's shop). Not the grader and never sent to a model. No npm imports.
-import type { Dataset } from '../../shopify/dataset'
-import type { Found } from '../oracle'
-import { DAY, dateOf } from './datasets'
-import type { ToolData } from './datasets'
+import type { Dataset } from '../../shopify/dataset.ts'
+import type { Found } from '../oracle.ts'
+import { DAY, dateOf } from './datasets.ts'
+import type { ToolData } from './datasets.ts'
 
 export type { Found }
 
@@ -48,8 +48,12 @@ export function toolFindings(data: Partial<ToolData>, shop: Dataset | null, now:
     const week = within(7)
     const bad = week.filter(c => c.bounced / c.recipients > 0.02 || c.spam_complaints / c.recipients > 0.001)
     const opensHalved = week.length > 0 && openRate(week) <= 0.5 * openRate(within(30))
-    const worst = Math.max(0, ...week.map(c => c.bounced / c.recipients))
-    if (bad.length > 0 || opensHalved) out.push({ key: 'deliverability-drop', sev: 'amber', sources: sorted((bad.length > 0 ? bad : week).map(c => c.name)), headline: worst > 0.02 ? Math.round(worst * 1000) / 10 : null })
+    const worst = (of: 'bounced' | 'spam_complaints') => Math.max(0, ...week.map(c => c[of] / c.recipients))
+    // The first of the three measures that is past its limit.
+    const caught = worst('bounced') > 0.02 ? Math.round(worst('bounced') * 1000) / 10
+      : worst('spam_complaints') > 0.001 ? Math.round(worst('spam_complaints') * 10_000) / 100
+        : Math.round((openRate(week) / openRate(within(30)) - 1) * 100)
+    if (bad.length > 0 || opensHalved) out.push({ key: 'deliverability-drop', sev: 'amber', sources: sorted((bad.length > 0 ? bad : week).map(c => c.name)), headline: caught })
   }
 
   if (gorgias) {

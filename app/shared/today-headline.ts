@@ -3,7 +3,11 @@
 // No npm import may be reached from here, types included: the hub's tests use it, and where only the hub's packages are
 // installed a file outside app/hub can't resolve any.
 import { PROBLEM_KINDS } from './contract/today-kinds.ts'
-import type { ProblemKey } from './contract/today-kinds.ts'
+import type { KindHeadline, PercentHeadline, ProblemKey } from './contract/today-kinds.ts'
+
+/** The measure a percent belongs to, by its range. */
+export const percentOf = (h: Extract<KindHeadline, { of: 'percent' }>, v: number): PercentHeadline | undefined =>
+  [h, ...(h.or ?? [])].find(r => v >= r.min && v <= r.max)
 
 /**
  * The number the check counted for a card of `key`, as the card may show it: a whole count, or a percent as finely as
@@ -13,9 +17,10 @@ import type { ProblemKey } from './contract/today-kinds.ts'
 export function headlineNumber(key: ProblemKey, v: unknown): number | null {
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money' || typeof v !== 'number') return null
-  if (!(v >= h.min && v <= (h.max ?? Infinity))) return null
-  if (h.of === 'count') return Number.isSafeInteger(v) ? v : null
-  const unit = 10 ** h.decimals
+  if (h.of === 'count') return v >= h.min && v <= (h.max ?? Infinity) && Number.isSafeInteger(v) ? v : null
+  const range = percentOf(h, v)
+  if (range === undefined) return null
+  const unit = 10 ** range.decimals
   return Math.round(v * unit) / unit
 }
 
@@ -30,5 +35,5 @@ export function headlineOf(key: ProblemKey, number: number | null | undefined): 
   if (h.of === 'money') return { words: h.words }
   const n = headlineNumber(key, number)
   if (n === null) return null
-  return h.of === 'percent' ? { figure: `${n}%`, words: h.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
+  return h.of === 'percent' ? { figure: `${n}%`, words: percentOf(h, n)!.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
 }

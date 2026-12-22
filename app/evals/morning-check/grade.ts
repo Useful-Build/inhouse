@@ -67,10 +67,11 @@ const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 /**
  * Whether `text` says `n`, in digits or as a word up to twelve. `decimals` is how finely the card shows a percent kind (absent
  * for a count, which is said exactly): one shown to a decimal may be said whole ("down 27%" says -26.9), one shown whole
- * may be said finer ("down 26.9%" says -27), both without their sign. One needs no number ("a product is sold out").
+ * or to two decimals
+ * may be said finer ("down 26.9%" says -27), all without their sign. One needs no number ("a product is sold out").
  * The digits of an order name or an id ("SB-4") are not a number.
  */
-export function saysNumber(text: string, n: number, decimals?: 0 | 1): boolean {
+export function saysNumber(text: string, n: number, decimals?: 0 | 1 | 2): boolean {
   const size = Math.abs(n)
   if (size === 1) return true
   const said = text.replace(/(?<=\d),(?=\d{3})/g, '').matchAll(/(?<![\w#.]|[A-Za-z]-)(\d+(?:\.\d+)?)(\s?%|\spercent)?/g)
@@ -78,7 +79,7 @@ export function saysNumber(text: string, n: number, decimals?: 0 | 1): boolean {
     const s = Number(digits)
     if (s === size) return true
     if (percent === undefined || decimals === undefined) continue
-    if (decimals === 0 ? Math.round(s) === size : s === Math.round(size) || s === Math.floor(size)) return true
+    if (decimals === 1 ? s === Math.round(size) || s === Math.floor(size) : Math.round(s * 10 ** decimals) / 10 ** decimals === size) return true
   }
   return size in WORDS && new RegExp(`\\b${WORDS[size]}\\b`, 'i').test(text)
 }

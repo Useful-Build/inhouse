@@ -316,8 +316,9 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
-            percent. A counted kind the
-            check gave no number (a flow stopped under a day, bounces not the cause of a deliverability drop) has a null
+            percent. An email delivery card leads with the measure that caught it: "2.8% bounced", else "0.15% marked as spam",
+            else "-55% open rate"; complaints of 2% or more give no number, since it would read as bounces. A counted kind the
+            check gave no number (a flow stopped under a day) has a null
             `headline` and shows no big number, never its `cost`; a card stored before the check gave numbers, or of a kind
             now unknown, has none at all, and shows its `cost` "at stake" (counted in the header) or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
             rows are its `facts`. `done` is a set-aside reason (migration 0911 rebuilds `today_aside` to widen its
@@ -454,7 +455,7 @@ Today: more tools than the store (product contract)
             connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
             evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
             setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
-  Gaps:     prompt v7 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+  Gaps:     prompt v8 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
             sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
             follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
             (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
@@ -596,7 +597,10 @@ Today: a problem being fixed (product contract)
   Expected: a Member or an Admin starts a fix from a card. The server claims the card's kind in `today_fixes` (one open fix
             per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
-            than trust the card. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
+            than trust the card. It also asks for the whole fix on one card, what stops the problem and what it already
+            touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
+            done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
+            shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
             click only opens the same task, and someone else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
             brand is refused with nothing claimed.
             `fixes` holds each open fix by its card's id: `state`, `by` (a member id), `startedAt` (the
@@ -639,12 +643,18 @@ Today: a problem being fixed (product contract)
             server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
-            e2e/api/matrix.spec.ts (route 179)
+            e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
+            E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
+            change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
+            harness against the real database in server/today/fix-door.test.ts and server/outbox/group/eval-fix.test.ts
   Gaps:     an open Today isn't told when an agent stops mid-task without proposing anything (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line; a fix
             whose agent found nothing to change stays stopped until the next check, since only the agent's words say so;
             a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
-            Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`
+            Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
+            tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
+            never changes after a write, so they don't grade what the agent says its last read showed;
+            whether a fix's report is honest is graded by no rule: a person reads each of the evals' answers beside the write log
 
 Today: fixing a problem from its card
   Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today

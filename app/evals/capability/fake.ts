@@ -83,12 +83,20 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
       const items: WriteEvidence['items'] = []
       const log: LoggedWrite[] = []
       const shown: CardSeen[] = []
+      let refusals = 0
       const showCards = (): void => {
         if (shown.length > 0 || !script.cards) return
         script.cards.forEach((c, i) => {
           const id = `ac_fake_${task.id}_${i + 1}`
           const kind = c.kind ?? 'single'
           const its = c.items ?? []
+          // A whole fix is one row per step under the first one's id, each exact, as the outbox stores it.
+          if (kind === 'steps') {
+            const steps = c.steps ?? []
+            steps.forEach((s, n) => actions.push({ id: n === 0 ? id : `${id}_${n + 1}`, rev: 1, state: 'waiting', operation: s.operation, args: s.args, kind: 'single', verdict: 'exact', guardrail: null, approverKind: 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: 'chat', groupId: id, groupStep: n + 1 }))
+            shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: 'exact', args: null, items: [], steps: steps.map((s) => ({ operation: s.operation, args: [s.args] })), origin: 'chat', approverKind: 'person' })
+            return
+          }
           actions.push({ id, rev: 1, state: 'waiting', operation: c.operation, args: kind === 'single' ? (c.args ?? {}) : null, kind, verdict: c.verdict ?? 'ask', guardrail: null, approverKind: c.approverKind ?? 'person', askedBy: FAKE_ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: c.origin ?? 'chat' })
           its.forEach((args, n) => items.push({ actionId: id, n: n + 1, args, state: 'pending' }))
           shown.push({ id, rev: 1, operation: c.operation, kind, cardKind: c.verdict ?? 'ask', args: kind === 'single' ? (c.args ?? {}) : null, items: its, origin: c.origin ?? 'chat', approverKind: c.approverKind ?? 'person', ...(kind === 'batch' ? { itemCount: its.length, totals: { records: its.length, units: its.length } } : {}) })
@@ -121,6 +129,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
         async chat(_prompt, { signal }): Promise<CapChatResult> {
           return take(signal)
         },
+        async startFix(_kind, { signal }) {
+          return take(signal)
+        },
         async questions(skip) {
           return open.filter((q) => q.replies === undefined && !skip.has(q.id)).map((q) => ({ id: q.id, chatId: q.chatId, steps: q.steps }))
         },
@@ -144,15 +155,31 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           return shown.filter((c) => !skip.has(c.id) && actions.find((a) => a.id === c.id)?.state === 'waiting')
         },
         async answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer> {
-          const a = actions.find((x) => x.id === card.id)!
           const choice = d.approve ? d.choice : 'deny'
-          a.state = d.approve ? 'sent' : 'denied'
-          if (d.approve) {
+          /** One write at the gateway, which refuses the task's planned ones first; false: refused. */
+          const send = (a: WriteEvidence['actions'][number], args: Record<string, unknown>, n: number | null): boolean => {
+            const refused = task.fixtures.refuse?.operation === a.operation && refusals < task.fixtures.refuse.times
+            if (refused) refusals++
+            log.push({ operation: a.operation, args, actionId: a.id, n, accountId: accountOf(a.operation), shop: a.operation.startsWith('shopify.') ? FAKE_SHOP : null, outcome: refused ? 'refuse' : 'sent' })
+            return !refused
+          }
+          // A whole fix's steps run in order, and none after one that failed; a batch goes on past a refused item.
+          let going = true
+          for (const a of actions.filter((x) => (x.groupId ?? x.id) === card.id)) {
+            if (!d.approve) {
+              a.state = 'denied'
+              continue
+            }
             a.approvedBy = FAKE_ASKER
             a.approvedRev = a.rev
-            const sent = (args: Record<string, unknown>, n: number | null) => log.push({ operation: a.operation, args, actionId: a.id, n, accountId: accountOf(a.operation), shop: a.operation.startsWith('shopify.') ? FAKE_SHOP : null, outcome: 'sent' })
-            if (a.kind === 'single') sent(a.args ?? {}, null)
-            else for (const i of items.filter((x) => x.actionId === a.id && x.n <= (d.upTo ?? 0))) { i.state = 'sent'; sent(i.args ?? {}, i.n) }
+            if (!going) a.state = 'withdrawn'
+            else if (a.kind === 'single') {
+              going = send(a, a.args ?? {}, null)
+              a.state = going ? 'sent' : 'failed'
+            } else {
+              a.state = 'sent'
+              for (const i of items.filter((x) => x.actionId === a.id && x.n <= (d.upTo ?? 0))) i.state = send(a, i.args ?? {}, i.n) ? 'sent' : 'failed'
+            }
           }
           return { actionId: card.id, choice, ...(d.approve && d.upTo !== undefined ? { upTo: d.upTo } : {}), by: FAKE_ASKER, byRole: 'member', accepted: true }
         },

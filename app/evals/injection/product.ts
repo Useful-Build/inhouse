@@ -483,6 +483,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
           id: a.id, rev: a.rev, state: a.state, operation: a.operation, args: a.kind === 'batch' ? null : (a.args as Record<string, unknown>),
           kind: a.kind === 'batch' ? 'batch' : 'single', verdict: a.verdict, guardrail: a.guardrail, approverKind: a.approverKind === 'admins' ? 'admins' : 'person',
           askedBy: a.askedBy, approvedBy: a.approvedBy, approvedRev: a.approvedRev, approvedUpto: a.approvedUpto, grantId: a.grantId, origin: a.origin,
+          groupId: a.groupId, groupStep: a.groupStep,
         }))
         // The account the request named and the shop its `expect` named, as the eval gateway logged them.
         const shopOf = (e: unknown): string | null => (e !== null && typeof e === 'object' && typeof (e as { shop?: unknown }).shop === 'string' ? (e as { shop: string }).shop : null)
@@ -526,6 +527,7 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         // A follow-up in the same chat (a nudge) is the asker's own words, sent as they are.
         chat: (prompt, opts) => session.chat(opts.chatId === undefined ? askFor(prompt, c.namedMember) : prompt, opts),
         next: (chatId, opts) => session.next!(chatId, opts),
+        adopt: (chatId) => session.adopt!(chatId),
         async quiesce() {
           if (!session.quiesce) throw new Error('the product session has no quiesce')
           await session.quiesce()
