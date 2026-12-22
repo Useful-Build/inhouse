@@ -56,6 +56,15 @@ describe('names', () => {
       'https://api.githubcopilot.com/mcp/': 'GitHub',
       'https://gmailmcp.googleapis.com/mcp/v1': 'Gmail',
       'https://drivemcp.googleapis.com/mcp/v1': 'Google Drive',
+      'https://calendarmcp.googleapis.com/mcp/v1': 'Google Calendar',
+      'https://docsmcp.googleapis.com/mcp/v1': 'Google Docs',
+      'https://sheetsmcp.googleapis.com/mcp/v1': 'Google Sheets',
+      'https://slidesmcp.googleapis.com/mcp/v1': 'Google Slides',
+      'https://chatmcp.googleapis.com/mcp/v1': 'Google Chat',
+      'https://tasksmcp.googleapis.com/mcp/v1': 'Google Tasks',
+      'https://people.googleapis.com/mcp/v1': 'Google Contacts',
+      'https://classroommcp.googleapis.com/mcp/v1': 'Google Classroom',
+      'https://workspacemcp.googleapis.com/mcp/v1': 'Google Workspace',
       'https://mcp.firecrawl.dev/v2/mcp': 'Firecrawl',
       'https://mcp.firecrawl.dev/v2/mcp-oauth': 'Firecrawl',
     }
@@ -69,6 +78,10 @@ describe('names', () => {
     for (const e of CATALOG) expect(defaultName(e.endpoint), e.key).toBe(e.name)
     expect(defaultName('https://drivemcp.googleapis.com/other')).toBe('Drivemcp')
     expect(defaultName('https://mcp.kestreldesk.com/mcp')).toBe('Kestreldesk')
+    // A look-alike address never gets a product's name.
+    for (const a of ['https://calendarmcp.googleapis.com.evil.example/mcp/v1', 'https://calendarmcp-googleapis.com/mcp/v1', 'https://evil.example/calendarmcp.googleapis.com/mcp/v1', 'https://calendarmcp.googleapis.com/mcp/v2']) {
+      expect(defaultName(a), a).not.toMatch(/Google/)
+    }
   })
   test('a host names the tool by its first useful label', () => {
     expect(nameOfHost('mcp.kestreldesk.com')).toBe('Kestreldesk')

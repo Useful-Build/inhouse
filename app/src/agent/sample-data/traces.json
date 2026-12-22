@@ -1083,7 +1083,7 @@
           "detail": "Question in the task"
         },
         {
-          "label": "Cin7 · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 0.2,
           "endSeconds": 1.4,

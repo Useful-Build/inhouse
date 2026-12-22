@@ -7,15 +7,25 @@ import { LOGO_KEYS, type LogoKey } from './logo-keys.ts'
 export { LOGO_KEYS, logoSrc, type LogoKey } from './logo-keys.ts'
 
 /**
- * Known addresses that aren't catalog entries: Slack (a built connector), GitHub's own server, Google Workspace's Gmail
- * and Drive servers, and Firecrawl's hosted server, connected by address. `name` is the product's, as the connect dialog
- * first names the tool; Slack's says "workspace" so its slug isn't the reserved `slack`.
+ * Known addresses that aren't catalog entries: Slack (a built connector), GitHub's own server, Google Workspace's servers
+ * (the addresses on its "Configure the MCP servers" page) and Firecrawl's hosted server, connected by address. `name` is
+ * the product's, as the connect dialog first names the tool; Slack's says "workspace" so its slug isn't the reserved
+ * `slack`. No `key`: we ship no logo for it.
  */
-export const KNOWN_ENDPOINTS: Readonly<Record<string, { key: LogoKey; name: string }>> = {
+export const KNOWN_ENDPOINTS: Readonly<Record<string, { key?: LogoKey; name: string }>> = {
   'https://mcp.slack.com/mcp': { key: 'slack', name: 'Slack workspace' },
   'https://api.githubcopilot.com/mcp/': { key: 'github', name: 'GitHub' },
   'https://gmailmcp.googleapis.com/mcp/v1': { key: 'gmail', name: 'Gmail' },
   'https://drivemcp.googleapis.com/mcp/v1': { key: 'google-drive', name: 'Google Drive' },
+  'https://calendarmcp.googleapis.com/mcp/v1': { name: 'Google Calendar' },
+  'https://docsmcp.googleapis.com/mcp/v1': { name: 'Google Docs' },
+  'https://sheetsmcp.googleapis.com/mcp/v1': { name: 'Google Sheets' },
+  'https://slidesmcp.googleapis.com/mcp/v1': { name: 'Google Slides' },
+  'https://chatmcp.googleapis.com/mcp/v1': { name: 'Google Chat' },
+  'https://tasksmcp.googleapis.com/mcp/v1': { name: 'Google Tasks' },
+  'https://people.googleapis.com/mcp/v1': { name: 'Google Contacts' },
+  'https://classroommcp.googleapis.com/mcp/v1': { name: 'Google Classroom' },
+  'https://workspacemcp.googleapis.com/mcp/v1': { name: 'Google Workspace' },
   'https://mcp.firecrawl.dev/v2/mcp': { key: 'firecrawl', name: 'Firecrawl' },
   'https://mcp.firecrawl.dev/v2/mcp-oauth': { key: 'firecrawl', name: 'Firecrawl' },
 }

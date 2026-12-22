@@ -107,11 +107,13 @@ function HelperRow({ h, now, late }: { h: HelperInfo; now: number; late: boolean
           {steps.map((s, i) => {
             // The step it was on when the turn or its own work was cut off never got done, so it keeps its words.
             const last = i === steps.length - 1
-            const at = !last || h.state === 'done' ? 'done' : h.state
+            // A call that failed or was refused is never said as done: red, as the steps list shows it.
+            const at = s.failed === true ? 'error' : !last || h.state === 'done' ? 'done' : h.state
             return (
-              <li key={s.id} data-helper-step-state={at} className={cn('flex min-w-0 items-center gap-2 text-sm text-foreground-3', at === 'working' && 'text-foreground', at === 'failed' && 'text-warning-text')}>
+              <li key={s.id} data-helper-step-state={at} className={cn('flex min-w-0 items-center gap-2 text-sm text-foreground-3', at === 'working' && 'text-foreground', at === 'failed' && 'text-warning-text', at === 'error' && 'text-destructive')}>
                 <span aria-hidden="true" className="grid size-3.5 flex-none place-items-center">
                   {at === 'done' ? <Icon name="check" size={14} weight={600} className="text-success" />
+                    : at === 'error' ? <Icon name="error" size={14} />
                     : at === 'working' ? <Icon name="progress_activity" size={14} className="animate-spin text-brand motion-reduce:animate-none" />
                       : <span className={cn('size-1.75 rounded-full', at === 'failed' ? 'bg-warning' : 'bg-faint')} />}
                 </span>

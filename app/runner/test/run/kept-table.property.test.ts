@@ -9,7 +9,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { createKeptTable, type KeptProcess, type KeptTable, type SpareProcess } from '../../src/server/kept.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
-import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES } from '../../src/session/keep.ts'
+import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES } from '../../src/session/keep.ts'
 import { SPARE_LIFE_MS, SPARE_MAX, SPARE_PER_PERSON } from '../../../shared/protocol/spare.ts'
 import { runStart } from './support/root-client.ts'
 import { fakeClock, fakeProcess, fakeSpare } from './support/kept-fakes.ts'
@@ -33,11 +33,12 @@ type Step =
   | { op: 'restart' }
 
 type Fake = (KeptProcess | SpareProcess) & { killed: () => boolean }
-type Task = { answered: boolean; settingUp: boolean; process: Fake | null; running: boolean }
+/** `bornAt`: when the task's process was started, which a kept one carries from turn to turn. */
+type Task = { answered: boolean; settingUp: boolean; process: Fake | null; running: boolean; bornAt: number }
 
 class Container {
   readonly clock = fakeClock()
-  readonly tasks: Task[] = Array.from({ length: TASKS }, () => ({ answered: false, settingUp: false, process: null, running: false }))
+  readonly tasks: Task[] = Array.from({ length: TASKS }, () => ({ answered: false, settingUp: false, process: null, running: false, bornAt: 0 }))
   readonly all: Fake[] = []
   readonly released = new Map<number, number>()
   /** Chats with a run listed: from its start until it is over. */
@@ -88,9 +89,13 @@ class Container {
 
   pending = () => this.tasks.flatMap((t, i) => (t.settingUp ? [personOf(i)] : []))
 
+  /** Past its age a process serves no further turn. */
+  tooOld = (t: Task) => this.clock.timers.now() - t.bornAt >= KEEP_MAX_AGE_MS
+
   spareFor(task: number): Fake {
     const s = fakeSpare(`c${task}`, ++this.#uid)
     const spare = { ...s, person: personOf(task), spare: { ...s.spare, ...(this.tasks[task]!.answered ? { expect: CHECKPOINT } : {}) } }
+    this.tasks[task]!.bornAt = this.clock.timers.now()
     this.all.push(spare)
     return spare
   }
@@ -105,24 +110,26 @@ class Container {
     const base = mine !== null && !('spare' in mine) ? { resume: true, expect: CHECKPOINT, keepSession: true as const } : t.answered ? { resume: true, expect: CHECKPOINT } : {}
     const got = this.table.take(runStart({ chatId, ...base, ...over }) as RunConfig, 11, false, BOTH)
     if (Object.keys(over).length > 0) expect(got, 'a start on other settings takes nothing').toBeNull()
-    else expect(got?.handle, "a start gets its own task's waiting process, or none").toBe(mine?.handle)
+    else expect(got?.handle, "a start gets its own task's waiting process, or none").toBe(mine !== null && !('spare' in mine) && this.tooOld(t) ? undefined : mine?.handle)
     if (got !== null) expect([got.chatId, got.person]).toEqual([chatId, personOf(task)])
     if (got === null) {
       if (mine !== null) expect(mine.killed()).toBe(true)
       t.process = { ...fakeProcess(chatId, ++this.#uid), person: personOf(task) }
+      t.bornAt = this.clock.timers.now()
       this.all.push(t.process)
     }
     t.running = true
   }
 
-  /** The turn's end: its process waits (a clean one), or ends. */
+  /** The turn's end: its process waits (a clean one, not too old), or ends. */
   finish(task: number, clean: boolean) {
     const t = this.tasks[task]!
     if (!t.running) return
     const p = t.process!
-    if (clean) {
-      t.answered = true
-      const kept: Fake = { ...fakeProcess(p.chatId, p.user.uid), person: p.person, handle: p.handle, killed: p.killed }
+    if (clean) t.answered = true
+    if (clean && !this.tooOld(t)) {
+      const fresh = fakeProcess(p.chatId, p.user.uid)
+      const kept: Fake = { ...fresh, state: { ...fresh.state, bornAt: t.bornAt }, person: p.person, handle: p.handle, killed: p.killed }
       // The same process under its kept state, still the ledger's one.
       this.all[this.all.indexOf(p)] = kept
       this.#parking = p.chatId
@@ -233,6 +240,15 @@ describe('the kept table, any order of opens, sends, ends, expiries, displacemen
     },
     30_000,
   )
+
+  it("a process started late in the container's life is kept from turn to turn, until its own age", async () => {
+    const c = new Container()
+    const wait: Step = { op: 'wait', ms: KEEP_IDLE_MS }
+    for (const s of [wait, wait, { op: 'turn', task: 35 }, { op: 'start', task: 35 }, wait, { op: 'finish', task: 35 }] as Step[]) await c.step(s)
+    expect([c.all.length, c.table.size()]).toEqual([1, 1])
+    for (const s of [{ op: 'start', task: 35 }, wait, { op: 'finish', task: 35 }] as Step[]) await c.step(s)
+    expect([c.all.length, c.table.size()]).toEqual([1, 0])
+  })
 
   it('the histories reach every way a waiting process ends', async () => {
     const c = new Container()

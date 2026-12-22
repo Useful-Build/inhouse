@@ -91,6 +91,10 @@ describe('the status cards', () => {
     const none = ctxOf({ problems, todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
     expect(checkLine(none, NOW, D)?.text).toBe("The 6:00 AM check didn't finish.")
     expect(lastFullCheck(none)).toBeNull()
+    // Yesterday's failed and today's never ran: the figures are still the failed check's.
+    const missed = ctxOf({ problems: [status('not_run', "The morning check hasn't run today")], todaySummary, todayCheck: { ...EMPTY.todayCheck, nextAt } })
+    expect(checkLine(missed, NOW, D)?.text).toBe("The morning check hasn't run today.")
+    expect(lastFullCheck(missed)).toBeNull()
   })
 
   test("a check the model service ended says so on the line, before the last full check; its fix is still a run", () => {
