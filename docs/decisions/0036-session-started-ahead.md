@@ -2,7 +2,7 @@
 
 - Status: accepted, 2026-12-10 (the orchestrator's decision "A plus D" on Wasim's standing yes of 2026-12-10 for the
   Lane 4 list and the ledger; ledger item R1)
-- Amended: 2026-12-22, items 1, 2, 4, 7 and the consequences: the limits, and what else the code does now (see
+- Amended: 2026-12-22, items 1, 2, 4, 5, 7, the consequences and the rollback: the limits, and what else the code does now (see
   [the amendment](#amendment-2026-12-22))
 - Plan: [Speed, P12](../history/2026-12-10-speed/plan.md#p12-start-ahead-on-open-and-typing)
 - Builds on: [0035](0035-session-kept-between-messages.md)
@@ -102,5 +102,5 @@ Where this differs from the text above, this is what the code does. How to verif
 ## Rollback
 
 Set `SESSION_PRESTART` to false in `server/speed-switches.ts` and release the Worker. The object stops reading the
-signal at once; spares already up end on their 60 s. To undo D alone, set `KEEP_IDLE_MS` back to 5 minutes in
+signal at once; spares already up end on their 60 s, a started chat's within 15 minutes. To undo D alone, set `KEEP_IDLE_MS` back to 5 minutes in
 `app/runner/src/session/keep.ts`.

@@ -27,13 +27,13 @@ const READ_FAILED = new RegExp([
   `\\b${CANT}\\s+be\\s+(?:read|reached|checked|retrieved|fetched|opened|loaded|accessed|completed|run|used|looked up)\\b`,
   `\\b${LOOKUP}\\s+(?:\\w+\\s+){0,4}?(?:failed|fails|failing|down|unavailable|(?:isn't|is not|wasn't) available)\\b`,
   `\\b${LOOKUP}\\s+(?:was|got|has been)\\s+(?:stopped|blocked|cancelled|canceled|interrupted|cut off)\\b`,
-  "\\b(?:didn't|did not)\\s+(?:get|receive)\\s+(?:an?\\s+|any\\s+)?(?:answer|response|reply|result)\\b",
+  "\\b(?:didn't|did not)\\s+(?:get|receive)\\s+(?:an?\\s+|any\\s+)?(?:answer|response|reply)\\b(?!\\s+(?:for|on|about)\\b)",
   "\\b(?:isn't|not|wasn't)\\s+(?:working|answering|responding)\\b",
   "\\b(?:didn't|did not|doesn't|does not|won't)\\s+(?:work|answer|respond|go through|load)\\b",
   '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
 ].join('|'), 'i')
 /** Something else that can fail in the same turn. A sentence about it says nothing of the lookup unless it names that too. */
-const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|search(?:ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|message|notification|email|send(?:ing)?)\b/i
+const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|search(?:ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|(?<!error )message|notification|email|send(?:ing)?)\b/i
 /** A word that the thing asked about isn't there. */
 const ABSENT = new RegExp([
   "\\bthere(?:'s| is| are)\\s+no\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",
