@@ -385,7 +385,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   actions = (filter?: ActionFilter): Promise<ActionCard[]> => this.m2(async m => (await m.readActions(this.http, filter)).items)
   action = (id: string): Promise<ActionCard> => this.m2(m => m.readAction(this.http, id))
-  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers), 'actionCard')
+  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, changeNote?: string): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers, changeNote), 'actionCard')
   resolveAction = (id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> => this.m2((m, k) => m.postResolve(this.http, k, id, ifRev, outcome, item), 'actionCard')
   withdrawAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postWithdraw(this.http, k, id, ifRev), 'actionCard')
   actionItems = (id: string, after: number): Promise<ActionItemsPage> => this.m2(m => m.readActionItems(this.http, id, after))
@@ -450,7 +450,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   cancelJob = async (jobId: string): Promise<Job> => { const m = await import('./jobs'); return this.plain(() => m.postCancelJob(this.http, jobId)) }
   /** A plain call's refusal comes back as it came; a 401, or a 403 for someone who left the team, signs the client out. */
-  private async plain<T>(run: () => Promise<T>): Promise<T> {
+  protected async plain<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run()
     } catch (e) {

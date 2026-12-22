@@ -320,3 +320,53 @@ describe('the handled list keeps in step with a set-aside', () => {
     expect(handledOf(agent)).toEqual([[ID('b'), 'dismissed', 2]])
   })
 })
+
+// Route 179 and what Today reads of the fixes. Ways it could mislead: the card shows nothing until a reload; a teammate who
+// was first is lost, or their record's private task is linked; a set-aside leaves the fix on screen; an older server, or a
+// newer one's unknown state, fails all of Today.
+describe('a fix from Today', () => {
+  const TASK = 'c_AAAAAAAAAAAAAAAAAAAAAA'
+  const today = (over: Record<string, unknown> = {}) => ({ items: [card('a'), card('b')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null, ...over })
+  const theirs = { state: 'working', by: 'm_priya', startedAt: iso(3000), taskId: null }
+  /** Today as first read, then never again: what shows afterwards is the client's own doing. */
+  const once = (body: unknown): Routes => { let n = 0; return { ...reads(), 'GET /api/today': () => (++n === 1 ? { body } : refusal(503, 'unavailable')) } }
+  const fixes = (agent: HttpAgent) => agent.read().todayFixes
+
+  test('starting sends the model and shows the fix as mine, working, before Today is read again', async () => {
+    const { agent, calls } = await loaded({ ...once(today({ can: { [ID('a')]: { mode: 'agent', label: 'Fix it' } } })), [`POST /api/today/${ID('a')}/fix`]: { body: { taskId: TASK } } })
+    expect(await agent.startFix(ID('a'), 'sonnet')).toEqual({ taskId: TASK })
+    expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/fix')).map(c => JSON.parse(c.body ?? '{}'))).toEqual([{ model: 'sonnet' }])
+    expect(fixes(agent).open[ID('a')]).toMatchObject({ state: 'working', by: agent.me()!.memberId, taskId: TASK })
+  })
+  test("a teammate who was first: it rejects, and their fix is on the card with no task to open", async () => {
+    const { agent } = await loaded({ ...once(today()), [`POST /api/today/${ID('a')}/fix`]: refusal(409, 'conflict', { current: theirs }) })
+    await expect(agent.startFix(ID('a'), 'sonnet')).rejects.toMatchObject({ code: 'conflict' })
+    expect(fixes(agent).open[ID('a')]).toMatchObject({ by: 'm_priya', taskId: null })
+  })
+  test('any other refusal rejects as it came and changes nothing', async () => {
+    const { agent } = await loaded({ ...once(today()), [`POST /api/today/${ID('a')}/fix`]: refusal(403, 'forbidden', { reason: 'paused' }) })
+    const before = fixes(agent)
+    await expect(agent.startFix(ID('a'), 'sonnet')).rejects.toMatchObject({ code: 'forbidden', reason: 'paused' })
+    expect(fixes(agent)).toBe(before)
+  })
+  test('setting the card aside ends its fix on screen, an Undo brings the card back with none, and a refusal puts the fix back', async () => {
+    const body = today({ fixes: { [ID('a')]: { ...theirs, state: 'stopped' } } })
+    const ok = await loaded({ ...once(body), [`PUT /api/today/${ID('a')}/aside`]: (r: { body?: string }) => ({ body: JSON.parse(r.body ?? '{}').reason === null ? rec(null, 2) : rec('done', 1) }) })
+    await ok.agent.setAside(ID('a'), 'done')
+    expect(fixes(ok.agent).open).toEqual({})
+    await ok.agent.setAside(ID('a'), null)
+    expect([ids(ok.agent), fixes(ok.agent).open]).toEqual([[ID('a'), ID('b')], {}])
+    const no = await loaded({ ...once(body), [`PUT /api/today/${ID('a')}/aside`]: refusal(503, 'unavailable') })
+    await expect(no.agent.setAside(ID('a'), 'done')).rejects.toMatchObject({ code: 'unavailable' })
+    expect(fixes(no.agent).open[ID('a')]).toMatchObject({ state: 'stopped' })
+  })
+  test("an older server has none; a newer one's unknown entry is left out and the rest still reads", async () => {
+    const old = await loaded(reads({ today: today() }))
+    expect(fixes(old.agent)).toEqual({ open: {}, closed: [], can: {} })
+    const later = await loaded(reads({ today: today({
+      fixes: { [ID('a')]: { ...theirs, state: 'napping' }, [ID('b')]: { ...theirs, later: 1 } }, can: { [ID('a')]: { mode: 'magic', label: 'x' }, [ID('b')]: { mode: 'guide', label: 'Prepare it' } },
+    }) }))
+    expect(later.agent.read().resources.problems).toEqual({ status: 'ready' })
+    expect([Object.keys(fixes(later.agent).open), fixes(later.agent).can]).toEqual([[ID('b')], { [ID('b')]: { mode: 'guide', label: 'Prepare it' } }])
+  })
+})

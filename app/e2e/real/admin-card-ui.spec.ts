@@ -95,7 +95,7 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   const card = mine.locator(`[data-action-id="${id}"]`)
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Dana Kim asks an admin')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
   // No way into Dana's chat.
   await expect(card.getByRole('button', { name: /^Open the task/ })).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()

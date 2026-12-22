@@ -78,6 +78,12 @@ describe('actions (routes 120 to 124)', () => {
     ])
   })
 
+  test('a change asked for goes with the No, in the person\'s words', async () => {
+    const { agent, calls } = client({ [`POST /api/actions/${AC}/answer`]: { body: card({ rev: 2, state: 'denied', changeNote: 'Only the M' }) } })
+    expect(await agent.answerAction(AC, 1, 'deny', undefined, 'Only the M')).toMatchObject({ state: 'denied', changeNote: 'Only the M' })
+    expect(calls.map(body)).toEqual([{ choice: 'deny', ifRev: 1, changeNote: 'Only the M' }])
+  })
+
   // Routes 122, 124 to 126: a batch's answer with what it covers, an item's resolve, the items' pages and
   // the asker's withdraw.
   test("a batch's answer carries upTo and totals; an item's resolve its position; withdraw its rev; the items page by `after`", async () => {

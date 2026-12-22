@@ -50,6 +50,8 @@ export type CardButton =
   | { kind: 'answer'; choice: ActionChoice; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
+  /** A No that says what should be different: it opens the form (ChangeForm.tsx), whose words go with the answer. */
+  | { kind: 'change'; label: string; primary: boolean; key: string }
   /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
   | { kind: 'level'; label: string; primary: boolean; key: string }
 
@@ -87,7 +89,7 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     // What was done is known; it only waits for the person to see it.
     case NEEDS_CHECK: return card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
-    case 'denied': return 'Not approved'
+    case 'denied': return card.changeNote === undefined ? 'Not approved' : 'Sent back'
     case 'withdrawn': return 'Withdrawn'
     case 'expired': return 'Expired'
   }
@@ -134,7 +136,8 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
     }
     case 'failed': case NEEDS_CHECK: return card.result ?? null
     case 'undone': return admins ? 'It was taken back. Nothing went out.' : `${whose === null ? 'You' : cap(whose)} took it back. Nothing went out.`
-    case 'denied': return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
+    case 'denied': if (card.changeNote !== undefined) return admins || whose !== null ? 'Sent back for a change. Nothing went out.' : 'You sent it back for a change. Nothing went out.'
+      return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
     case 'withdrawn': return card.lapsed ?? 'It was withdrawn. Nothing went out.'
     case 'expired': return card.lapsed ?? 'No one answered in 7 days. Nothing went out.'
   }
@@ -145,7 +148,7 @@ export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
 
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one (and an Admin's "Always allow this tool" on a connected tool's), and
+ * nudges it), Approve and No on an exact one, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
  * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
@@ -161,6 +164,7 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     if (always && !nudge) out.push(always)
     if (!ask && can.approve) out.push({ kind: 'answer', choice: 'approve', label: card.batch ? batchApproveLabel(card.batch) : 'Approve', primary: true, key: 'approve' })
     if (!ask && can.approve && card.levelTool && !card.batch) out.push({ kind: 'level', label: ALWAYS_ALLOW_TOOL, primary: false, key: 'level' })
+    if (can.deny) out.push({ kind: 'change', label: 'Change something', primary: false, key: 'change' })
     if (can.deny) out.push({ kind: 'answer', choice: 'deny', label: 'No', primary: false, key: 'deny' })
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
@@ -333,6 +337,7 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)
     }
+    case 'change': return plain('Say what should be different. You get a new card to approve.')
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
     case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
@@ -422,7 +427,7 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  * no permission was made and the answer stood as Allow once.
  */
 export function answeredToast(
-  choice: ActionChoice | 'withdraw' | ActionResolution,
+  choice: ActionChoice | 'change' | 'withdraw' | ActionResolution,
   cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged' | 'partDone'> } = {},
 ): string {
   switch (choice) {
@@ -433,6 +438,7 @@ export function answeredToast(
       if (cards.shown?.alwaysForRoutine) return "Allowed for this routine. It asks again if the routine's instruction changes."
       return "Allowed. Your Inhouse agent won't ask next time."
     case 'approve': return "Approved. It's going out now."
+    case 'change': return 'Sent back. Your Inhouse agent will draft it again.'
     case 'deny': return 'Not approved. Nothing goes out.'
     case 'sent': return cards.answered?.partDone ? 'Marked as seen.' : 'Marked as sent.'
     case 'failed': return 'Marked as not sent.'

@@ -177,7 +177,7 @@ describe('Approvals: questions and actions', () => {
     expect(host.querySelector('#agent-team-actions')).toBeNull()
     const mine = host.querySelector('[aria-labelledby="agent-actions"]')!
     expect(mine.textContent).toContain('Dana Kim asks an admin')
-    expect(buttons(mine)).toEqual(['Approve', 'No'])
+    expect(buttons(mine)).toEqual(['Approve', 'Change something', 'No'])
   })
   test('a batch answered here reads the list again: the card that took its later items joins the end, the answered one stays', async () => {
     const batch = (id: string, n: number, o: Partial<ActionCard> = {}) => card({

@@ -117,6 +117,53 @@ describe('To do and Handled today', () => {
   })
 })
 
+// A card's fix: what its button does, over the real store. Ways it could break: the button is missing or starts nothing; the
+// card doesn't change; a teammate's shows a way into their task; a plain card (left out of `can`) is changed.
+describe('fixing a card from Today', () => {
+  const dockButtons = () => all('[role=toolbar] button').map(b => [...b.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('')).filter(Boolean)
+  const note = () => q('article[data-front] [data-fix-note]')
+  /** Until the fix's own parts have loaded. */
+  const ready = async () => { await act(async () => { await import('./FixCard') }); await flush() }
+
+  test('the button starts it and opens its task; back on Today the card says the agent is on it, with no second start', async () => {
+    await open('Normal'); await ready()
+    expect(front()).toBe('Trail Shell Jacket (M, Olive) is oversold by 5')
+    expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse', 'Stop overselling'])
+    expect(q('[data-ring-hint]')?.textContent).toContain('Nothing changes until you approve it.')
+    await press('Stop overselling')
+    await vi.waitFor(() => { if (useUi.getState().page !== 'chats') throw new Error('not opened') })
+    const { chatId } = useUi.getState()
+    act(() => useUi.setState({ page: 'today' })); await flush()
+    expect(agent.read().todayFixes.open.oversell).toMatchObject({ state: 'working', taskId: chatId })
+    expect(note()?.textContent).toContain('Your Inhouse agent is working on it.')
+    expect(dockButtons()).toEqual(['Done', 'Open task'])
+  })
+  test("a teammate's fix names them and links nowhere; one that stopped can be started again; a card with neither keeps the plain dock", async () => {
+    await open('Busy morning'); await ready()
+    const turn = (title: string) => press(title, q('[aria-label="Cards by band"]')!)
+    await turn('Returns open with no progress')
+    expect(note()?.textContent).toContain('Dana Kim is on it.')
+    expect(dockButtons()).toEqual(['Done', 'Ask Inhouse'])
+    await turn('A product has negative stock')
+    expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse', 'Try again'])
+    await turn('A best seller runs out in 4 days')
+    expect(note()).toBeNull()
+    expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse'])
+  })
+  test('a missing step is a button for an admin and only words for a member', async () => {
+    const words = 'Turn on “create_ticket” for Gorgias in Tools.'
+    await open('Busy morning'); await ready()
+    await press('Done')
+    expect([front(), note()?.textContent]).toEqual([UNSHIPPED, expect.stringContaining(words)])
+    expect(dockButtons().at(-1)).toBe('Open Gorgias')
+    close(); demo!.reset()
+    await open('Busy morning', 'member'); await ready()
+    await press('Done')
+    expect(note()?.textContent).toMatch(/^.*Ask .* to turn on “create_ticket” for Gorgias in Tools\.$/)
+    expect(dockButtons().at(-1)).toBe('Ask Inhouse')
+  })
+})
+
 describe('the money in the header', () => {
   test('sums the cards that have an amount and says how many; with none left, only the progress ring', async () => {
     await open('Busy morning')

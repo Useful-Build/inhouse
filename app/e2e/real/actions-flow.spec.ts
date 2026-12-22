@@ -91,7 +91,7 @@ const answers = (card: ReturnType<typeof cardOf>) => card.locator('[data-card-ac
  */
 const expectAskAnswers = (card: ReturnType<typeof cardOf>) =>
   expect.poll(async () => (await answers(card).allTextContents()).sort(), { message: 'the card offers Allow once, Always allow and No' })
-    .toEqual(['Allow once', 'Always allow', 'No'])
+    .toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
 async function signedIn(page: Page, who: Who, hash: string) {

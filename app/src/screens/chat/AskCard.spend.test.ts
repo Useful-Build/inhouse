@@ -51,7 +51,7 @@ describe('a spend\'s card', () => {
     await show(card({ ...MUG, price: price(600_000) }))
     expect(title()).toBe('Generate 1 image for 0.15 credits')
     expect(rows()).toEqual(['What', 'Model', 'Balance'])
-    expect(answers()).toEqual(['Approve', 'No'])
+    expect(answers()).toEqual(['Approve', 'Change something', 'No'])
     expect(caption()).toBe('Spends 0.15 Higgsfield credits now. Every spend asks first.')
     expect(host.textContent).not.toContain(REF)
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
@@ -95,7 +95,7 @@ describe('a spend\'s card', () => {
 
   test('one that moves real money keeps its inputs in view and says so, with no word of credits or a price', async () => {
     await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines: ['amount: 5000', 'currency: "usd"'] }))
-    expect(answers()).toEqual(['Approve', 'No'])
+    expect(answers()).toEqual(['Approve', 'Change something', 'No'])
     expect(caption()).toBe('This tool can move real money, so it always asks first.')
     expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
     expect(rows()).toEqual([])

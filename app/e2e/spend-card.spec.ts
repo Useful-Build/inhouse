@@ -21,7 +21,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(card.locator('[data-spend-row="What"]')).toContainText('A plain red ceramic mug on a white table')
     await expect(card.locator('[data-spend-row="Model"]')).toContainText('Z Image, 1:1')
     await expect(card.locator('[data-spend-row="Balance"]')).toContainText('1.73 credits, 1.58 after')
-    await expect(card.locator('[data-card-answer]')).toHaveText(['Approve', 'No'])
+    await expect(card.locator('[data-card-answer]')).toHaveText(['Approve', 'Change something', 'No'])
     await expect(card.locator('[data-card-caption]')).toHaveText('Spends 0.15 Higgsfield credits now. Every spend asks first.')
     await expect(card).not.toContainText(REF)
     await settleAnimations(page)

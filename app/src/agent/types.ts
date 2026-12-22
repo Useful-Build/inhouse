@@ -346,6 +346,12 @@ export interface AgentClient {
 
   /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
   setAside(id: string, reason: SetAsideReason | null, asked?: boolean): Promise<void>
+  /**
+   * Starts the fix for a Today card's problem on a model (its picker id), or finds this person's own already running;
+   * resolves to its task. No notice: the card says a refusal. `conflict`: a teammate was first, and their fix is on the
+   * card (`todayFixes.open`). Not found: the card isn't Today's any more.
+   */
+  startFix(cardId: string, model: string): Promise<{ taskId: string }>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
@@ -440,9 +446,10 @@ export interface AgentClient {
    * `conflict` and the card as it is now in `current`; one this person may not answer with `forbidden`. A batch's answer
    * carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
    * (added while it was open) move to a new card. `from`: where it was answered; an approval from the card in its chat
-   * holds 5 s, any other 10 s (server/outbox/timing.ts).
+   * holds 5 s, any other 10 s (server/outbox/timing.ts). `changeNote` goes with `deny` only, already clean
+   * (shared/question-answers.ts `ownWords`): nothing goes out, and the agent drafts it again as a new card.
    */
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard>
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, changeNote?: string): Promise<ActionCard>
   /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A

@@ -11,7 +11,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
  */
 export function isSnapshot(v: unknown, known: { operations: Readonly<Record<string, unknown>>; ceiling: readonly { operation: string }[] }): v is ActionsSnapshot {
   if (!isObj(v) || v.v !== 1 || !Array.isArray(v.rows) || !Array.isArray(v.grants) || !Array.isArray(v.questions) || typeof v.granted !== 'number') return false
-  return v.rows.every(r => isObj(r) && isObj(r.card) && typeof r.card.id === 'string' && CARD_STATES.includes(r.card.state as string) && typeof r.card.rev === 'number' && isObj(r.card.can) && (r.sendAtMs === null || typeof r.sendAtMs === 'number'))
+  return v.rows.every(r => isObj(r) && isObj(r.card) && typeof r.card.id === 'string' && CARD_STATES.includes(r.card.state as string) && typeof r.card.rev === 'number' && isObj(r.card.can) && (r.sendAtMs === null || typeof r.sendAtMs === 'number') && (r.again === undefined || typeof r.again === 'string'))
     && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(known.operations, g.operation as string)
       && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
     && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed' || (q.state === 'open' && isChatAsked(q as { id: string }))) && typeof q.answer !== 'undefined')

@@ -231,7 +231,7 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
   }
   type Turn = { user?: string; agent?: { type: string }[]; trace?: string; model?: string }
   type LazyMsg = { role: string; part?: { type: string }; trace?: string; model?: string }
-  const seed = json('chat-script.json').seedThread.turns as Turn[]
+  const seed = json('seed-thread.json').turns as Turn[]
   const jobsChats = json('jobs.json').chats as Record<string, { messages: LazyMsg[] }>
   // The chats the agent keeps beside the job chats: the order-tags chat's history (actions.json), before any late follow-up.
   const keptChats = json('actions.json').chats as Record<string, { messages: LazyMsg[] }>
