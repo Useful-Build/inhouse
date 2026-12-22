@@ -62,8 +62,8 @@ const moveArb: fc.Arbitrary<Move> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ k: fc.constant('resolve' as const), outcome: fc.constantFrom('sent' as const, 'failed' as const) }) },
 )
 const modeArb = fc.oneof(
-  { weight: 9, arbitrary: fc.constantFrom<StepMode>('ok', 'ok', 'already') },
-  { weight: 3, arbitrary: fc.constantFrom<StepMode>('no', 'unknown', 'throw', 'hang', 'toolError', 'part', 'part') },
+  { weight: 9, arbitrary: fc.constantFrom<StepMode>('ok', 'ok', 'ok', 'already', 'already_held') },
+  { weight: 3, arbitrary: fc.constantFrom<StepMode>('no', 'nothing_to_hold', 'unknown', 'throw', 'hang', 'toolError', 'part', 'part') },
 )
 interface Case { kinds: Kind[]; modes: StepMode[]; moves: Move[] }
 const caseArb: fc.Arbitrary<Case> = fc.record({
@@ -116,9 +116,9 @@ async function crashed(work: () => Promise<unknown>): Promise<void> {
 
 interface Item { action_id: string; n: number; state: string; already: number; part: number }
 const did = (r: OutboxActionRow, items: Item[]): boolean => {
-  const said = r.result_json === null ? {} : JSON.parse(r.result_json) as { already?: true; toolError?: true; part?: object }
+  const said = r.result_json === null ? {} : JSON.parse(r.result_json) as { already?: true; already_held?: true; toolError?: true; part?: object }
   if (r.kind === 'batch') return ['sent', 'failed'].includes(r.state) && items.length > 0 && items.every(i => (i.state === 'sent' && i.part === 0) || i.already === 1)
-  return (r.state === 'sent' && !said.toolError && !said.part) || (r.state === 'failed' && said.already === true)
+  return (r.state === 'sent' && !said.toolError && !said.part) || (r.state === 'failed' && (said.already === true || said.already_held === true))
 }
 
 /** What the cases reached, for the floors below. */
@@ -151,7 +151,7 @@ async function runCase({ kinds, modes, moves }: Case): Promise<void> {
 
   const check = async (after: string) => {
     const rows = await rowsOf(db, id)
-    const items = (await db.prepare("SELECT action_id, n, state, COALESCE(json_extract(result_json, '$.already'), 0) AS already, json_extract(result_json, '$.part') IS NOT NULL AS part FROM outbox_items WHERE chat_id = ?").bind(FIX).all<Item>()).results
+    const items = (await db.prepare("SELECT action_id, n, state, COALESCE(json_extract(result_json, '$.already'), json_extract(result_json, '$.already_held'), 0) AS already, json_extract(result_json, '$.part') IS NOT NULL AS part FROM outbox_items WHERE chat_id = ?").bind(FIX).all<Item>()).results
     const done = rows.map(r => did(r, items.filter(i => i.action_id === r.id)))
     const stop = rows.findIndex((r, i) => !done[i] && ['sent', 'failed', 'needs_check'].includes(r.state))
     if (stop >= 0) {

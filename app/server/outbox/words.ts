@@ -260,6 +260,9 @@ export function failedText(resultJson: string | null): string {
   return because === null ? FAILED_TEXT : `${FAILED_TEXT} ${because.why}`
 }
 
+/** What a step the store needed nothing for says: "The order was already on hold in Shopify." It's done, so never that it failed to go out. */
+export const alreadyText = (resultJson: string | null): string | undefined => failedBecause(resultJson)?.why
+
 /** The same reason as the agent reads it, with its next step, or null when only the closed code is known. */
 export function failedForAgent(resultJson: string | null): string | null {
   const because = failedBecause(resultJson)

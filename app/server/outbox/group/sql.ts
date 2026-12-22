@@ -13,14 +13,14 @@ export const inPart = (a: string): string => `(json_extract(${a}.result_json, '$
 
 /**
  * Everything approved of `x` (a single action or a batch's item) happened: all of it went out and its tool answered with no
- * error of its own, or the store was already the way it was going to set it (`already`: nothing was sent because nothing was
- * left to do, and what a later step builds on is there). A person's "it went out" speaks only for what was unclear: never for
+ * error of its own, or the store was already the way it was going to set it (`already`, and for an order's hold
+ * `already_held`: nothing was sent because nothing was left to do, and what a later step builds on is there). A person's "it went out" speaks only for what was unclear: never for
  * an order the tool refused (`partial`), nor for the rest of one it did in part. Today's line counts a fix the same way
  * (today/fix-result.ts).
  */
 const allOf = (x: string): string => `((${x}.state = 'sent' AND COALESCE(json_extract(${x}.result_json, '$.toolError'), 0) = 0
     AND NOT ${inPart(x)} AND COALESCE(json_array_length(${x}.result_json, '$.partial.refused'), 0) = 0)
-  OR (${x}.state = 'failed' AND COALESCE(json_extract(${x}.result_json, '$.already'), 0) = 1))`
+  OR (${x}.state = 'failed' AND COALESCE(json_extract(${x}.result_json, '$.already'), json_extract(${x}.result_json, '$.already_held'), 0) = 1))`
 
 /** The step `a` did what was approved: a batch did when every one of its items did. */
 export const stepDone = (a: string): string => {

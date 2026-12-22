@@ -606,7 +606,8 @@ Approvals and chat: a whole fix on one card (product, server only)
             one step, the card is the Admins'; a rule changed while it waits moves all of it. "Always allow" is never on it.
             "Change something" declines all of it and gives the agent the note once
             After a yes the steps go out in order, each only once the one before it did what was approved. A setting that
-            was already right counts as done and the rest go on. A step that fails, is unclear or gets its tool's own error
+            was already right counts as done and the rest go on; so does an order that was already on hold, and its step says
+            "The order was already on hold in Shopify.", never that Inhouse placed the hold. A step that fails, is unclear or gets its tool's own error
             ends the fix: the steps behind it never run, are said as that and can be asked for again on a new card; an
             unclear one never is until a person says it didn't go. A step only partly done (part of an order held) ends it
             too and is never counted as done: the card says "1 was only partly done", the agent hears it at once, and the
@@ -619,8 +620,8 @@ Approvals and chat: a whole fix on one card (product, server only)
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome
-  Covered:  server/outbox/group/group.test.ts, run.test.ts and group.property.test.ts (a crash at every point),
-            server/egress/fix-steps.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+  Covered:  server/outbox/group/group.test.ts, run.test.ts, done.test.ts and group.property.test.ts (a crash at every
+            point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
             server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts
   Gaps:     no screen yet, so nobody can answer one from the app; nothing end to end
 

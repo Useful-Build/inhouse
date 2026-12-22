@@ -1,7 +1,7 @@
 // The card of a whole fix, from its steps' own cards (card.ts builds each as if it stood alone, so a step says exactly what
 // its own card would): what each step is and came to, the group's counts, and what the card says of all of them together.
 import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/contract/actions.ts'
-import { orderNamesOf, partialSeenText, partText, stepNotRunText } from '../words.ts'
+import { alreadyText, orderNamesOf, partialSeenText, partText, stepNotRunText } from '../words.ts'
 import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
 import type { StepRow } from './read.ts'
@@ -36,7 +36,7 @@ export function stepPart(row: Pick<StepRow, 'state' | 'kind' | 'result_json' | '
 function stepOf(row: StepRow, card: ActionCard): ActionStep {
   const lapsed = stepLapsed(row)
   const part = stepPart(row, orderNamesOf(card.detail ?? null))
-  const result = part === null ? card.result : row.kind === 'batch' && row.state === 'sent' ? `${card.result}. ${part}` : part
+  const result = part === null ? (row.done === 1 && row.state === 'failed' ? alreadyText(row.result_json) : undefined) ?? card.result : row.kind === 'batch' && row.state === 'sent' ? `${card.result}. ${part}` : part
   return {
     n: row.group_step, id: card.id, rev: card.rev, state: stepState(row), title: card.title, lines: card.lines, summary: card.says ?? card.title,
     tool: card.tool, records: card.records, reachesCustomer: card.reachesCustomer, reversible: card.reversible,

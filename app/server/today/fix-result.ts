@@ -36,11 +36,11 @@ export interface FixStep {
 
 type Part = 'done' | 'unclear' | 'inPart' | 'toolError' | 'failed' | 'declined' | 'sentBack' | 'withdrawn' | 'expired' | 'already' | 'open'
 
-function partOf(s: Pick<FixStep, 'state' | 'toolError' | 'already' | 'inPart' | 'sentBackAtMs'>): Part {
+function partOf(s: Pick<FixStep, 'state' | 'toolError' | 'already' | 'inPart' | 'sentBackAtMs' | 'holdRefused'>): Part {
   if (s.inPart && (s.state === 'sent' || s.state === 'failed')) return 'inPart'
   switch (s.state) {
     case 'sent': return s.toolError ? 'toolError' : 'done'
-    case 'failed': return s.already ? 'already' : 'failed'
+    case 'failed': return s.already || s.holdRefused === 'already_held' ? 'already' : 'failed'
     case 'needs_check': return 'unclear'
     case 'denied': return s.sentBackAtMs === null ? 'declined' : 'sentBack'
     case 'undone':
@@ -179,18 +179,18 @@ const flags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, j
 const SENT_BACK = `CASE WHEN a.state = 'denied' AND (SELECT c.change_note FROM outbox_actions c WHERE c.id = COALESCE(a.group_id, a.id)) IS NOT NULL
   THEN a.final_at_ms END AS sent_back_at_ms`
 
-/** The steps of each of these tasks, oldest first. A card past its expiry can't be answered, swept yet or not. */
+/** The steps of each of these tasks, oldest first, a whole fix's in the order they run (they're proposed at one moment). A card past its expiry can't be answered, swept yet or not. */
 export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs: number): Promise<Map<string, FixStep[]>> {
   const steps = new Map<string, FixStep[]>()
   if (chatIds.length === 0) return steps
   const chats = JSON.stringify(chatIds)
   const rows = await all<StepRow>(db, stmt(
-    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${flags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, a.created_at_ms AS at_ms, a.id AS aid, 0 AS n
+    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${flags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, a.created_at_ms AS at_ms, COALESCE(a.group_id, a.id) AS card, a.group_step AS step, 0 AS n
        FROM outbox_actions a WHERE a.kind = 'single' AND a.chat_id IN (SELECT value FROM json_each(?))
      UNION ALL
-     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${flags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), i.created_at_ms, a.id, i.n
+     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${flags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), i.created_at_ms, COALESCE(a.group_id, a.id), a.group_step, i.n
        FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id WHERE a.kind = 'batch' AND a.chat_id IN (SELECT value FROM json_each(?))
-     ORDER BY at_ms, aid, n`, chats, chats))
+     ORDER BY at_ms, card, step, n`, chats, chats))
   for (const r of rows) {
     const action = r.state === 'waiting' && r.expires_at_ms <= nowMs ? 'expired' : r.state
     // An item that never left its batch says only `pending` or `withdrawn`: what became of the batch says why.

@@ -30,7 +30,7 @@ import { timing } from '../timing.ts'
 import type { OutboxActionRow } from '../types.ts'
 import { stepNotRunText } from '../words.ts'
 import { cardRow, stepsOfOne } from './read.ts'
-import { aroundBatch, cardWith, drain, FIX, fixWorld, ME, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
+import { aroundBatch, cardWith, drain, FIX, fixWorld, hold, ME, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 import type { StepMode } from './test-support.ts'
 
 declare global {
@@ -121,6 +121,27 @@ describe('the order (failure 1)', () => {
     const all = await approved([tag([8]), tag([9])])
     await drain(db, all.id, byStep({ 1: 'already', 2: 'already' }).gateway, clock)
     expect(await view(all.id)).toMatchObject({ state: 'sent', result: 'All 2 steps are done.' })
+  })
+
+  it('an order that was already on hold is a step done, said as that and never as our hold; any other hold refusal stops the rest', async () => {
+    const card = await approved([hold(1), tag([2])])
+    const hub = byStep({ 1: 'already_held' })
+    await drain(db, card.id, hub.gateway, clock)
+    expect(hub.calls.map(c => c.step)).toEqual([1, 2])
+    expect(hub.violations).toEqual([])
+    expect(await view(card.id)).toMatchObject({
+      state: 'sent', result: 'All 2 steps are done.', steps: { counts: { done: 2 }, items: [{ state: 'done', result: 'The order was already on hold in Shopify.' }, { state: 'done' }] },
+    })
+    const words = stepsWords(await stepsOfOne(db, card.id), null)
+    expect(words).toContain('The order was already on hold in Shopify.')
+    expect(words).toContain('Every step is done.')
+    for (const [i, no] of (['nothing_to_hold', 'cannot_hold', 'no_hold'] as const).entries()) {
+      const other = await approved([hold(10 + i), tag([20 + i])])
+      const stops = byStep({ 1: no })
+      await drain(db, other.id, stops.gateway, clock)
+      expect(stops.calls.map(c => c.step), no).toEqual([1])
+      expect(await view(other.id), no).toMatchObject({ state: 'failed', steps: { items: [{ state: 'failed' }, { state: 'not_run' }] } })
+    }
   })
 
   it('a batch step with items already right is done; with one that didn’t go out it stops the rest', async () => {
