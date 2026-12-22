@@ -1,12 +1,13 @@
 // Ship spec for the approval card redesign: the sentence card with its meta line, the answers as ink and quiet buttons
 // with one caption under them, the press that sends it out at once, and its fold into the chat's steps row; the same
-// card on Approvals; and a run report's Drafted approvals row. Recorded at 1440x900 and 390x844. State is seeded
+// card on Approvals; a run report's Drafted approvals row, and the card for a call that spends. Recorded at 1440x900 and 390x844. State is seeded
 // through fx, and each page is opened by its hash.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
 
 const WHOLESALE = 'Add a tag to order 4512'
 const POST = 'Post to #ops-alerts in Slack'
+const SPEND = 'Generate 1 image for 0.15 credits'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cardIn = (page: Page, title: string) =>
   page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
@@ -103,4 +104,19 @@ test('S4: A routine run\'s report lists its drafted approval and opens it on App
   await expect(open).toBeVisible()
   await open.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+})
+
+test('S5: A call that spends says what will be made and the price, offers Approve and No only, and Approve sends it out', async ({ fx, page }) => {
+  await start(page, fx, '#/approvals')
+  const card = cardIn(page, SPEND)
+  await expect(card).toBeVisible()
+  await card.scrollIntoViewIfNeeded()
+  await expect(card.locator('[data-spend-row="What"]')).toContainText('A plain red ceramic mug on a white table')
+  await expect(card.locator('[data-spend-row="Model"]')).toContainText('Z Image, 1:1')
+  await expect(card.locator('[data-spend-row="Balance"]')).toContainText('1.73 credits, 1.58 after')
+  await expect(card.locator('[data-answers] button')).toHaveText(['Approve', 'No'])
+  await expect(card.locator('[data-card-caption]')).toHaveText('Spends 0.15 Higgsfield credits now. Every spend asks first.')
+  await card.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 15_000 })
+  await expect(card.locator('[data-answers]')).toHaveCount(0)
 })
