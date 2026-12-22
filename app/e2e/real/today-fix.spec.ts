@@ -160,7 +160,7 @@ test.describe('a fix from Today', () => {
       await turnTo(page, TITLE)
       for (const p of [page, leo]) {
         await expect(frontCard(p)).toHaveAttribute('aria-label', TITLE)
-        await expect(frontCard(p).locator('[data-fix-note]')).toContainText('1 of 3 done. 1 didn’t go out, 1 was withdrawn.', { timeout: 20_000 })
+        await expect(frontCard(p).locator('[data-fix-note]')).toContainText('1 of 3 done. 1 didn’t go out, 1 didn’t run.', { timeout: 20_000 })
         await expect(p.getByRole('tab', { name: /^To do/ })).toHaveAttribute('aria-selected', 'true')
       }
       const today = await call(request, dana, 'GET', '/api/today')

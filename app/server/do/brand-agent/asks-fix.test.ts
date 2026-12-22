@@ -38,7 +38,7 @@ it.each([
 describe('a whole fix on one card (failure 2)', () => {
   it.each([
     ['every step done', {}, 'Every step is done.', 'All 3 changes done.'],
-    ['step 2 refused', { 2: 'no' }, 'Step 3, "Add a tag to order 3", didn\'t run', '1 of 3 done. 1 didn’t go out, 1 was withdrawn.'],
+    ['step 2 refused', { 2: 'no' }, 'Step 3, "Add a tag to order 3", didn\'t run', '1 of 3 done. 1 didn’t go out, 1 didn’t run.'],
   ] as [string, Partial<Record<number, StepMode>>, string, string][])('%s: one resume turn, after the last step, with each outcome and the counts once', (_what, modes, words, counted) => inAgent(async h => {
     await fixWorld(db)
     const now = () => h.clock.now

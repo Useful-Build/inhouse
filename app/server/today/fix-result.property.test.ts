@@ -132,7 +132,7 @@ describe('each kind of change', () => {
     [[base('sent', { toolError: true })], 'nothing', '0 of 1 done. 1 came back with an error.'],
     [[base('sent'), base('needs_check')], 'needs_check', '1 of 2 done. 1 needs a check.'],
     [[base('sent'), base('waiting')], 'unfinished', '1 of 2 done. 1 isn’t finished.'],
-    [[base('expired'), base('withdrawn')], 'nothing', '0 of 2 done. 1 was withdrawn, 1 wasn’t answered in time.'],
+    [[base('expired'), base('withdrawn')], 'nothing', '0 of 2 done. 1 didn’t run, 1 wasn’t answered in time.'],
     // Already that way: nothing left to change, and not the fix's work.
     [[base('sent', { records: 3 }), base('failed', { already: true }), base('failed', { already: true })], 'cleared', '3 of 5 done. 2 were already set that way.'],
     [[base('failed', { already: true })], 'cleared', '0 of 1 done. 1 was already set that way.'],
