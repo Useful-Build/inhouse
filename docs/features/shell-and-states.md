@@ -519,8 +519,9 @@ Crashes and error reports
             template (only the app's own page, tab and API words; a skill, tool or file name shows as `:id`), the last
             request id and the last 10 breadcrumbs (kinds, ids, codes and times, never text); a store failure, a socket
             attach failure and a run that started for the open chat but wasn't followed in 10 s send one too, at most 1
-            per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; no .map
-            is served
+            per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; in the
+            demo a missing file under /assets/ or /fonts/ is a 404 no browser stores, never the app's page; no .map is
+            served
   Covered:  e2e/client-errors.spec.ts, src/breadcrumbs.test.ts, src/breadcrumbs.property.test.ts,
             src/report-error.test.ts, src/state/store-live.test.ts, server/client-error.test.ts
 

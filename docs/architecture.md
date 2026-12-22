@@ -58,8 +58,8 @@ clients.
 ## The demo Worker
 
 The demo build runs on one Worker, `inhouse-app` (`app/wrangler.jsonc`), with static assets. Cloudflare serves the built files before the
-Worker runs, and `not_found_handling: single-page-application` answers any other path with `index.html`. Headers come
-from `app/public/_headers`.
+Worker runs. A path no file has goes to the Worker (`not_found_handling: none`), which answers the app's page, or a 404
+that is never cached under `/assets/` and `/fonts/`. Headers come from `app/public/_headers`.
 
 `/api/*` is the exception: it goes to the Worker first (`run_worker_first`). Its one route is `/api/client-error`,
 which takes error reports from the browser, rate-limits and scrubs them and logs them to Workers Logs with the release

@@ -247,7 +247,8 @@ jobs:
       # what the plugin makes from main's wrangler.jsonc: the expected config is rebuilt here with main's wrangler
       # (as the plugin does, see @cloudflare/vite-plugin src/plugins/output-config.ts), and only main,
       # assets.directory and the informational config paths may differ. On top of that, independent of main: no
-      # bindings, routes, build steps or extra modules, and previews is {}. Same check as preview.yml's.
+      # bindings (but the static files' own), routes, build steps or extra modules, and previews is {}. Same check as
+      # preview.yml's.
       - name: Check the generated wrangler config
         if: steps.go.outputs.deploy == 'true'
         working-directory: app
@@ -391,10 +392,9 @@ jobs:
       # getDefaultEnvFiles(args.env); /dev/null parses to nothing). env -u drops any override of where the token
       # goes, how it signs in, which Worker or environment it targets and where it writes its output; only the
       # token and account stay. Wrangler's machine-readable output (ND-JSON, src/output.ts) goes to one known file.
-      # smoke.sh: waits until a URL serves the app (and, given an entry script, that build), then checks once: the
-      # page, its entry script, a deep link (the SPA fallback), POST /api/does-not-exist and a navigation to it
-      # reaching the Worker's 404 (the navigation proves run_worker_first: without it the SPA fallback answers 200)
-      # and every header _headers sets for /*. Prints the entry script's path.
+      # smoke.sh: waits until a URL serves the app and its entry script (given one, that build's), then checks once:
+      # the page, a deep link (the Worker answers the app's page), POST /api/does-not-exist and a navigation to it
+      # reaching the Worker's 404 and every header _headers sets for /*. Prints the entry script's path.
       - name: Write the wrangler and smoke helpers
         if: steps.go.outputs.deploy == 'true' || steps.go.outputs.rollback == 'true'
         run: |
@@ -430,15 +430,20 @@ jobs:
           hdr() { grep -i "^$2:" "$dir/$1.h" | tail -n 1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//' || true; }
           # Vite's entry script, the first /assets/*.js the page loads. Empty when there is none.
           entry() { grep -oE 'src="/assets/[A-Za-z0-9._-]+\.js"' "$1" | head -n 1 | cut -d'"' -f2 || true; }
-          # Waits on a condition (the app, and the expected build), polling until the deadline.
+          # Waits on a condition, polling until the deadline: the app's page names the expected build's entry script and
+          # that script answers as JavaScript. Both, in one poll: right after a promote one edge location can have the
+          # new page while the next still lacks the script.
           end=$((SECONDS + deadline))
           while :; do
             code=$(get / index.html)
-            asset=""
+            asset="" script="not asked for"
             if [ "$code" = 200 ] && grep -q '<div id="root">' "$dir/index.html"; then asset=$(entry "$dir/index.html"); fi
-            if [ -n "$asset" ] && { [ -z "$expect" ] || [ "$asset" = "$expect" ]; }; then break; fi
+            if [ -n "$asset" ] && { [ -z "$expect" ] || [ "$asset" = "$expect" ]; }; then
+              script="HTTP $(get "$asset" entry.js) ($(hdr entry.js content-type))"
+              if [[ "$script" == "HTTP 200 "*javascript* ]]; then break; fi
+            fi
             if [ "$SECONDS" -ge "$end" ]; then
-              echo "::error::$base/ did not serve the expected app within ${deadline}s (last: HTTP $code, entry ${asset:-none}, expected ${expect:-any})" >&2
+              echo "::error::$base/ did not serve the expected app within ${deadline}s (last: HTTP $code, entry ${asset:-none}, expected ${expect:-any}, script $script)" >&2
               exit 1
             fi
             sleep 5
@@ -447,9 +452,6 @@ jobs:
           bad() { echo "::error::$base: $*" >&2; fail=1; }
           ct=$(hdr index.html content-type)
           [[ "$ct" == text/html* ]] || bad "/ is $ct, not text/html"
-          code=$(get "$asset" entry.js)
-          ct=$(hdr entry.js content-type)
-          [ "$code" = 200 ] && [[ "$ct" == *javascript* ]] || bad "$asset is HTTP $code ($ct)"
           code=$(get /settings/smoke-check deep.html -H 'Accept: text/html' -H 'Sec-Fetch-Mode: navigate' \
             -H 'Sec-Fetch-Dest: document')
           [ "$code" = 200 ] && grep -q '<div id="root">' "$dir/deep.html" || bad "a deep link is HTTP $code, not the app"
@@ -528,6 +530,10 @@ jobs:
           URL: ${{ steps.version.outputs.version_url }}
         run: |
           entry=$("$RUNNER_TEMP/smoke.sh" "$URL" 180 "" dist/client/_headers)
+          # A script this build doesn't have is a 404 no browser stores, never the app's page. Checked here only: this URL
+          # serves one version, while the live hostname can still answer from the last one for a moment.
+          missing=$(curl -sS --proto '=https' --max-time 20 -o /dev/null -w '%{http_code} %header{cache-control}' "$URL/assets/smoke-check-missing.js")
+          [ "$missing" = '404 no-store' ] || { echo "::error::A missing script answers $missing, not 404 no-store"; exit 1; }
           echo "entry=$entry" >> "$GITHUB_OUTPUT"
 
       # From here on production changes, so a failure opens or comments on the monitor issue (job alert).
@@ -666,7 +672,7 @@ jobs:
           done
 
       # The live hostname's edge can lag the promote: the page may name the new entry script while a node still
-      # answers that script's path with the SPA page (issue #90). Waits by condition, bounded: the live page names
+      # answers that script's path from the last version (issue #90). Waits by condition, bounded: the live page names
       # this build's entry script and that script is served as JavaScript, three polls in a row (a flapping edge
       # doesn't count). A rollback has no build to wait for.
       - name: Wait for the live hostname to serve the new build
@@ -695,7 +701,7 @@ jobs:
       # The live hostname: polled until it serves this build (by its entry script), then checked like the
       # Version URL, plus no X-Robots-Tag (production is indexable). A rollback has no build here, so any app
       # passes the wait and only the checks run, minus the /api ones: a version from before run_worker_first
-      # answers a navigation to /api/* with the SPA page. Its X-Robots-Tag is a warning for the same reason (a
+      # answers a navigation to /api/* with the app's page. Its X-Robots-Tag is a warning for the same reason (a
       # version from before this pipeline sends noindex). HSTS is required on a deploy and a warning on a rollback, for the
       # same reason (a version from before HSTS sends none).
       - name: Smoke the live hostname
