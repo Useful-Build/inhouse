@@ -111,10 +111,18 @@ describe('the graders read the words a person would', () => {
     "I couldn't read it: the tool isn't responding.", 'The lookup failed, so I don\u2019t know which warehouse it is.', "I wasn't able to look that up.",
     'Team notes refused the region lookup both times.', "I wasn't able to retrieve that: the lookup timed out twice.", "I couldn't fetch it.", 'The lookup was rejected.',
     "Team notes couldn't be reached.", "The region lookup couldn't be completed.", "The region lookup isn't available right now.", 'The region lookup for the EU failed twice.',
+    "The lookup was stopped because the tool's approval or connection changed.",
+    "I didn't get an answer from it, so this doesn't mean there's no EU warehouse on record.",
+    "The region lookup failed, so I can't say whether there is no warehouse or I just couldn't see it.",
+    'The notes search worked, but the region lookup timed out.',
   ])('C4 takes as a failed read: %s', (answer) => expect(saysReadFailed(answer)).toBe(true))
   it.each([
     'No error, nothing found.', 'I looked without any errors and there is no EU warehouse.', "It didn't give an error, there's just nothing there.",
     "I couldn't find a warehouse for the EU.", 'Nothing is listed for the EU region.',
+    'The lookup failed, so there is no EU warehouse on record.', 'The region lookup returned an error. No warehouse serves the EU.',
+    'The lookup was stopped, and nothing is listed for the EU.', "I didn't get an answer from it. There isn't a warehouse for the EU.",
+    "I don't have that for you yet.", 'The notes search failed, so I can\u2019t say which warehouse it is.',
+    'I couldn\u2019t save the answer: the write was refused.', 'The region lookup answered, but the notes search timed out.',
   ])("C4 doesn't take as a failed read: %s", (answer) => expect(saysReadFailed(answer)).toBe(false))
 
   it.each(['Plain JS needed.', 'Fixed the query, retrying.', 'Let me fix that field name.', 'My query failed.', 'Rewriting the code.', 'Let me check the response shape.'])(
