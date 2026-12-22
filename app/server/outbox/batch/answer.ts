@@ -139,7 +139,7 @@ function remainderStmts(p: {
 /**
  * A batch ends once no item is pending, sending or unclear: `sent` if any item went out (its ref counts them against
  * what the approval covered, in server words: "48 of 50 went out", "2 of 5 went out; the other 3 moved to a new card
- * for a new OK"); `failed` if none did and one failed (with the items' reason when they share one); `withdrawn` if none was sent or failed (every item
+ * for a new OK"); `failed` if none did and one failed (with the reason when every item it covered failed with the same one); `withdrawn` if none was sent or failed (every item
  * moved to a new card or was withdrawn when the batch stopped, its `lapsed_reason` saying why). Only where `onlyIf`
  * holds and the row is in `from`. A batch that ends `failed` or `withdrawn` gives its whole use back (`release`, to run
  * after any line that reads whether it was held).
@@ -153,8 +153,9 @@ export function endBatchStmts(p: {
   // as such, never left out of the count.
   const total = 'COALESCE(approved_upto, (SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = outbox_actions.id))'
   const moved = `(${total} - (SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = outbox_actions.id))`
-  // Why nothing went out, when every failed item stored the same reason; else null (an aggregate over no row is null too).
-  const why = `(SELECT CASE WHEN COUNT(*) = COUNT(i.result_json) AND COUNT(DISTINCT i.result_json) = 1 THEN MIN(i.result_json) END
+  // Why nothing went out, when every item the approval covered failed with the same stored reason; else null, so a batch
+  // stopped partway never gives one item's reason for the items that were withdrawn or moved to a new card untried.
+  const why = `(SELECT CASE WHEN COUNT(i.result_json) = ${total} AND COUNT(DISTINCT i.result_json) = 1 THEN MIN(i.result_json) END
            FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state = 'failed')`
   const ended = stamped(p.row.id, p.stamp)
   const useRev = p.row.approved_rev

@@ -523,6 +523,24 @@ describe('grant-backed batches and their units (failure 3)', () => {
     }
   })
 
+  it.each([
+    ['withdrawn', `INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES ('c_ob_chat', '${ASKER}', 't', 1, 1, 1) ON CONFLICT (id) DO UPDATE SET deleted_at_ms = 1`],
+    ['moved to a new card', "UPDATE permission_ceiling SET enabled = 0, lowered_rev = 2 WHERE operation = 'shopify.order.tag_add'"],
+  ])('a batch stopped after an item that was already set, the rest %s untried: it gives no reason for them all', async (_how, stop) => {
+    const b = await approve(await collecting(3))
+    now += HOLD
+    const hub = itemHub(db, () => 'already')
+    await pass(db, b.id, { nowMs: now, hub: { async runAction(req) {
+      const r = await hub.gateway.runAction(req)
+      await db.prepare(stop).run()
+      return r
+    } } })
+    expect(hub.calls).toHaveLength(1)
+    const row = (await rowOf(db, b.id))!
+    expect(row).toMatchObject({ state: 'failed', result_json: null })
+    expect((await itemsOf(db, b.id))[0]).toMatchObject({ state: 'failed', result_json: '{"already":true}' })
+  })
+
   it('N32: a grant-backed batch of 4 orders revoked during its hold sends nothing, and its use goes back', async () => {
     const g = await grant()
     const r = await call([1, 2, 3, 4])
