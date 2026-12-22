@@ -202,10 +202,12 @@ function TraceSteps({ trace }: { trace: TraceData }) {
     setSel(next)
     setReveal({ id: next })
   }
-  // A new object each press, so the only failed step is shown again too. Runs once the step's detail is in the page.
+  // A new object each press, so the only failed step is shown again too. Runs once the step's detail is in the page, and
+  // lets go when another row opens or this one closes, so the list never pulls away from what was just clicked.
   const [reveal, setReveal] = useState<{ id: string } | null>(null)
   useEffect(() => {
-    const row = reveal && listRef.current?.querySelector<HTMLElement>(`[data-step="${reveal.id}"]`)
+    if (!reveal || sel !== reveal.id) return
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-step="${reveal.id}"]`)
     if (!row) return
     row.focus({ preventScroll: true })
     const detail = document.getElementById(row.getAttribute('aria-controls') ?? '')
@@ -220,7 +222,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
     const watch = new ResizeObserver(show)
     watch.observe(detail)
     return () => watch.disconnect()
-  }, [reveal])
+  }, [reveal, sel])
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]

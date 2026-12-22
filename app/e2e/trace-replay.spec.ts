@@ -127,4 +127,10 @@ test('Problems: the count opens the failed step below the fold, with focus on it
   await expect(failed).toBeFocused()
   await expect(failed).toBeInViewport()
   await expect(dialog.getByText(/^This step ran into a problem/)).toBeInViewport()
+
+  // Opening another row afterwards: the list stays where the person is, not back on the failed step.
+  await rows.last().click()
+  await expect(rows.last()).toHaveAttribute('aria-expanded', 'true')
+  await expect(dialog.getByText(/^This step ran into a problem/)).toHaveCount(0)
+  await expect(rows.last()).toBeInViewport()
 })
