@@ -155,7 +155,7 @@ test('No source map is served, and the scripts don\'t point at one', async ({ pa
     expect(js.status()).toBe(200)
     expect(await js.text()).not.toContain('sourceMappingURL')
     const map = await page.request.get(`${src}.map`)
-    expect(map.status()).toBe(404)
+    // A miss is a 404, or the app's index.html beside a script outside /assets/; it must never be the map itself.
     expect(await map.text()).not.toContain('"mappings"')
   }
 })

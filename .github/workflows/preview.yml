@@ -203,7 +203,7 @@ jobs:
       # what the plugin makes from main's wrangler.jsonc: the expected config is rebuilt here with main's wrangler
       # (as the plugin does, see @cloudflare/vite-plugin src/plugins/output-config.ts), and only main,
       # assets.directory and the informational config paths may differ. On top of that, independent of main: no
-      # bindings, routes, build steps or extra modules, and previews is {}. A PR that changes wrangler.jsonc or
+      # bindings (but the static files' own), routes, build steps or extra modules, and previews is {}. A PR that changes wrangler.jsonc or
       # wrangler's version gets no preview until it merges.
       - name: Check the generated wrangler config
         working-directory: app
