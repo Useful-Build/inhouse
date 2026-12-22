@@ -256,6 +256,8 @@ function firstSentence(line: string): string | null {
     const end = match.index + match[0].length
     if (inside[end - 1]) continue
     if (end === line.length) return line
+    // A stop just inside a closing bracket ends a sentence only when the bracket holds all of it: no words come before it.
+    if (inside[match.index] && /[\p{L}\p{N}]/u.test(line.slice(0, inside.lastIndexOf(false, match.index) + 1))) continue
     if (/^\p{Ll}/u.test(line.slice(end + 1, end + 3))) continue
     const before = line.slice(Math.max(0, match.index - 16), match.index)
     if (match[0].startsWith('.') && ABBREVIATION.test(before)) continue
