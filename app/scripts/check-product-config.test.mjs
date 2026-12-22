@@ -219,8 +219,13 @@ describe('check-product-config', () => {
     .filter(e => e.isFile() && !e.name.startsWith('_'))
     .map(e => `/${relative(fileURLToPath(new URL('../public/', import.meta.url)), join(e.parentPath, e.name)).split(sep).join('/')}`)
   const STATICS = new Set([...publicFiles, DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, '/', '/assets/index-abc123.js', '/assets/index-abc123.css'])
-  /** Whether the Worker answers `path`: a rule sends it there, or no static file has it (the assets decode it and collapse its slashes). */
-  const workerAnswers = config => {
+  /**
+   * Whether the Worker answers `path`: a rule sends it there, or no static file has it (the assets decode it and collapse
+   * its slashes). True only of a config with the fallback off and no `!` rule, so that is checked first.
+   */
+  const workerAnswers = (name, config) => {
+    expect(config.assets.not_found_handling, name).toBe('none')
+    expect(config.assets.run_worker_first, name).toEqual(['/api/*'])
     const workerFirst = routesToWorker(config.assets.run_worker_first)
     return path => workerFirst(path) || !STATICS.has(decodeURIComponent(path).replace(/\/+/g, '/'))
   }
@@ -239,10 +244,7 @@ describe('check-product-config', () => {
 
   test('every product Worker config sends /api/*, the client ID page and every spelling of, or path under, both open paths to the Worker', () => {
     for (const name of PRODUCT_CONFIGS) {
-      const config = readConfig(name)
-      expect(config.assets.not_found_handling, name).toBe('none')
-      expect(config.assets.run_worker_first, name).toEqual(['/api/*'])
-      const toWorker = workerAnswers(config)
+      const toWorker = workerAnswers(name, readConfig(name))
       for (const path of ['/api/', '/api/brands', '/oauth/client.json']) expect(toWorker(path), `${name} ${path}`).toBe(true)
       for (const open of ['/oauth/client.json', '/diagram-frame.js']) {
         const all = spellings(open)
@@ -259,7 +261,7 @@ describe('check-product-config', () => {
   test('every static file and the app\'s page stay served before the Worker; a missing script or font reaches it', () => {
     expect(publicFiles.length).toBeGreaterThan(0)
     for (const name of PRODUCT_CONFIGS) {
-      const toWorker = workerAnswers(readConfig(name))
+      const toWorker = workerAnswers(name, readConfig(name))
       for (const path of STATICS) expect(toWorker(path), `${name} ${path}`).toBe(false)
       for (const path of ['/assets/index-gone.js', '/fonts/gone.woff2']) expect(toWorker(path), `${name} ${path}`).toBe(true)
     }

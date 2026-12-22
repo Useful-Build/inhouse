@@ -48,7 +48,7 @@ const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js']
 function onOpenPath(pathname: string): boolean {
   let decoded: string
   try { decoded = decodeURIComponent(pathname) } catch { return true }
-  // The assets binding collapses repeated slashes, so `//oauth/client.json/x` is `/oauth/client.json/x` there.
+  // Repeated slashes count as one, so `//oauth/client.json/x` is under the open path however Access reads it.
   const p = decoded.toLowerCase().replace(/\/+/g, '/')
   return OPEN_PATHS.some(o => p === o || p.startsWith(`${o}/`))
 }
