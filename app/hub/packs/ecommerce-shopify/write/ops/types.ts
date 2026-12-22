@@ -21,12 +21,14 @@ export interface ShopifyWriteOp<A, L = undefined> {
   key: ShopifyWriteKey
   /** The scope the mutation needs; the core refuses `scope_mismatch` before the send when the token lacks it. */
   scope: ShopifyWriteScope
+  /** Another scope that is enough on its own, for a mutation Shopify allows with either (a hold, by who ships the part). */
+  orScope?: ShopifyWriteScope
   /** Strict: anything outside it is `invalid_args`, `sent: 'no'`, before any upstream call. */
   args: z.ZodType<A>
   /** The mutation takes an idempotency key (`@idempotent`); a call without one is refused before any request. */
   idempotent: boolean
-  /** A query sent before the mutation, and what its `data` says: go ahead with these facts, or refuse. */
-  lookup?: { document(a: A): MutationDoc; decide(data: Record<string, unknown>, a: A): LookupVerdict<L> }
+  /** A query sent before the mutation, and what its `data` says under the scopes `granted`: go ahead with these facts, or refuse. */
+  lookup?: { document(a: A): MutationDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[]): LookupVerdict<L> }
   /** The one mutation document this call sends (one upstream write request per hub call). */
   document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
   /** Reads a 200's `data` into the answer: `sent: 'no'` only when nothing in the document ran. */
@@ -76,12 +78,13 @@ export function rootOutcome(payload: unknown, resultKey: string, isDone: (result
 export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
 /** A call whose arguments passed: an optional lookup query, then the mutation built from its answer. */
-export type PreparedCall = { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null): MutationStep }
+export type PreparedCall = { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
 
 /** An operation with its argument type closed over, so the table holds every operation under one type. */
 export interface PreparedShopifyWriteOp {
   key: ShopifyWriteKey
-  scope: ShopifyWriteScope
+  /** Any one of these lets the operation run; the first is the one a refusal names. */
+  scopes: readonly [ShopifyWriteScope, ...ShopifyWriteScope[]]
   idempotent: boolean
   /** Parses the arguments strictly: the call's steps, or the first bad path. */
   prepare(args: unknown, idempotencyKey: string | undefined): { ok: true; call: PreparedCall } | { ok: false; path: string }
@@ -90,7 +93,7 @@ export interface PreparedShopifyWriteOp {
 export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp {
   return {
     key: op.key,
-    scope: op.scope,
+    scopes: op.orScope === undefined ? [op.scope] : [op.scope, op.orScope],
     idempotent: op.idempotent,
     prepare(args, idempotencyKey) {
       if (op.idempotent && idempotencyKey === undefined) return { ok: false, path: 'idempotencyKey' }
@@ -104,10 +107,10 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
         ok: true,
         call: {
           lookup: lookup.document(a),
-          mutation: data => {
+          mutation: (data, granted) => {
             // The core sends the mutation only after a lookup answered with data.
             if (data === null) throw new Error(`${op.key}: the mutation was built with no lookup answer`)
-            const v = lookup.decide(data, a)
+            const v = lookup.decide(data, a, granted)
             return v.ok ? build(v.value) : v
           },
         },

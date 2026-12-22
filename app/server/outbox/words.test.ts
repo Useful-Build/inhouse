@@ -55,6 +55,9 @@ describe('failedText', () => {
     expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
     expect(failedText('{"already":true}')).toBe('It didn’t go out. It was already set that way in Shopify.')
     expect(failedText('{"changed":true}')).toBe('It didn’t go out. Its current setting in Shopify isn’t the one this change starts from.')
+    expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
+    expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
+    expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 })
@@ -87,6 +90,8 @@ describe('order words never carry Shopify\'s internal numbers', () => {
     expect(sentText(JSON.stringify({ ref: 'stock +20 at location 601 (item 8001)' }))).toBe('Sent. stock +20')
     expect(sentText(JSON.stringify({ ref: 'overselling stopped (variant 7001)' }))).toBe('Sent. overselling stopped')
     expect(sentText(JSON.stringify({ ref: 'selling paused, was active (product 5001)' }))).toBe('Sent. selling paused, was active')
+    expect(sentText(JSON.stringify({ ref: 'order 9001 put on hold (holds 501, 502)' }), new Map([['9001', '#1311']]))).toBe('Sent. order #1311 put on hold')
+    expect(sentText(JSON.stringify({ ref: 'Inhouse hold released on order 9001, another hold still stops it (hold 501)' }), new Map([['9001', '#1311']]))).toBe('Sent. Inhouse hold released on order #1311, another hold still stops it')
     expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
   })
 

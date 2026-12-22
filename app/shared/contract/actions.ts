@@ -152,6 +152,7 @@ export const ActionCardSchema = z.object({
   lines: z.array(z.string()),
   tool: WriteToolRefSchema,
   records: z.number().int().min(0),
+  /** The customer is contacted or sees it. False beside guardrail `customer` when it only affects them (an order's hold). */
   reachesCustomer: z.boolean(),
   reversible: z.boolean(),
   guardrail: GuardrailSchema.optional(),
@@ -167,6 +168,11 @@ export const ActionCardSchema = z.object({
   result: z.string().optional(),
   /** A connected tool's call that went out and whose tool answered with an error: `sent`, never sent again, and not a success. */
   toolError: z.literal(true).optional(),
+  /**
+   * Only part of the action was done, and `result` says which. While it needs a check the person can only say they've seen
+   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success.
+   */
+  partDone: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
   lapsed: z.string().optional(),
   /**

@@ -255,11 +255,11 @@ describe('the table', () => {
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
     const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
-    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling']
+    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
-      // Every shopper sees a product leave or come back, so each one is an exact approval that no grant covers.
+      // Every shopper sees a product leave or come back, and a held order's customer waits, so each one is an exact approval that no grant covers.
       if (shopperSees.includes(e.key)) {
         expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
         continue
@@ -429,5 +429,29 @@ describe('product settings and their undos', () => {
     const view = factsView(read.facts)
     expect(OPERATIONS['shopify.product.stop_overselling'].detail!(V, view)).toEqual({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M' }] })
     expect(OPERATIONS['shopify.product.pause_selling'].detail!(P, view)).toEqual({ rows: [{ ref: 'Product 5001', product: 'Linen shirt' }] })
+  })
+})
+
+// An order's hold and its release. Ways it could break: a hold goes out under a grant; the agent isn't told what it's for
+// (a held order leaves the late list while its customer waits); the card hides that the customer isn't told, or promises
+// more than our own hold comes off.
+describe('an order\'s hold and its release', () => {
+  const { 'shopify.order.hold': hold, 'shopify.order.release_hold': release } = OPERATIONS
+  const orderId = 'gid://shopify/Order/9001'
+  it('each is exact every time, one order, for one of three reasons', () => {
+    // Said without "Reaches customers", and still an exact approval of its own every time.
+    for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
+    for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
+    expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
+    expect(hold.args.safeParse({ orderId }).success).toBe(false)
+    expect(release.args.safeParse({ orderId, holdIds: ['1'] }).success).toBe(false)
+  })
+  it('the cards say exactly what happens', () => {
+    expect(hold.card({ orderId, reason: 'bad_batch' }, facts)).toEqual({ title: 'Hold order 9001', lines: ['What hasn’t shipped yet stays until the hold is released.', 'The customer isn’t told.', 'Reason: bad batch'] })
+    expect(release.card({ orderId }, facts)).toEqual({ title: 'Release the hold on order 9001', lines: ['It can ship again, unless someone else has a hold on it. Only Inhouse’s own hold is released.', 'The customer isn’t told.'] })
+  })
+  it('the agent reads what a hold is for, and that a late order isn\'t it, in the tool and in the prompt', () => {
+    expect(hold.description).toMatch(/Only for oversold stock, a bad batch or a fraud warning\. Never for a late order/)
+    expect(hold.promptWords).toMatch(/oversold stock, a bad batch or a fraud warning and never because it's late/)
   })
 })

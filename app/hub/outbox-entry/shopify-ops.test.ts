@@ -65,11 +65,14 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.product.allow_overselling': { variantId: VARIANT(7002) },
   'shopify.product.pause_selling': { productId: PRODUCT(5001), status: 'ACTIVE' },
   'shopify.product.resume_selling': { productId: PRODUCT(5003), status: 'ACTIVE' },
+  'shopify.order.hold': { orderId: ORDER(9001), reason: 'bad_batch' },
+  'shopify.order.release_hold': { orderId: ORDER(9005) },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
-/** A refund and a product setting send their lookup query first, so each makes two GraphQL requests (one write). */
+/** A refund, a product setting and an order's hold send their lookup query first, so each makes two GraphQL requests (one write). */
 const REQUESTS: Partial<Record<ShopifyKey, number>> = {
   'shopify.refund.create': 2, 'shopify.product.stop_overselling': 2, 'shopify.product.allow_overselling': 2, 'shopify.product.pause_selling': 2, 'shopify.product.resume_selling': 2,
+  'shopify.order.hold': 2, 'shopify.order.release_hold': 2,
 }
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({
@@ -117,7 +120,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   /** Write requests that reached the GraphQL endpoint (the token grant isn't one). */
   const graphql = () => fake.requests.filter(q => q.path.endsWith('/graphql.json'))
   /** Everything an operation can change in the fake store. */
-  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants] })
+  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], parts: fake.parts })
   return { fake, run, graphql, snapshot }
 }
 

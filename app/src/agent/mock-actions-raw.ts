@@ -17,7 +17,7 @@ export interface RawOperation {
   title: string; tool: ToolKey; scope: string; unitsLabel: string
   /** The default grant's limits; null for an operation no grant covers (it is always an exact approval). */
   perDay: number | null; unitsMax: number | null
-  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean
+  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean; customerNotTold?: true
 }
 /** A one-change card: an ask, one that needs a check, a teammate's, or one that went out under a permission. */
 export type RawSingle = {

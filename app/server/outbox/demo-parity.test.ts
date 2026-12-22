@@ -23,7 +23,7 @@ import { callSays } from '../../shared/call-words.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT, WITHDRAWN_TEXT } from './words.ts'
 
-type RawOperation = { title: string; unitsLabel: string; perDay: number | null; unitsMax: number | null; ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean }
+type RawOperation = { title: string; unitsLabel: string; perDay: number | null; unitsMax: number | null; ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean; customerNotTold?: true }
 type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[]; always?: string; where?: string; exact?: boolean; askedBy?: string }
 type RawBatch = { id: string; title: string; kind: string; count: number; tag: string; settled?: { failed: number[] } }
 const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/actions.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
@@ -48,6 +48,7 @@ describe("the demo's actions say what the server says", () => {
       expect(op.unitsLabel, key).toBe(server.unitsLabel)
       // An operation no grant covers (a stock reduction) has none, and the demo says so.
       expect([op.perDay, op.unitsMax], key).toEqual([server.defaults.grant?.perDay ?? null, server.defaults.grant?.unitsMax ?? null])
+      expect(op.customerNotTold, key).toBe(server.customerNotTold)
       expect([op.ceilingPerDay, op.ceilingUnitsMax], key).toEqual([server.defaults.ceiling.perDayMax, server.defaults.ceiling.unitsMax])
       expect(op.reversible ?? true, key).toBe(server.reversible)
     }
@@ -99,6 +100,7 @@ describe("the demo's actions say what the server says", () => {
     expect(draft.details).toHaveLength(2)
     expect(words(single('ac_demoStopOverselling000'))).toEqual(OPERATIONS['shopify.product.stop_overselling'].card({ variantId: 'gid://shopify/ProductVariant/7041' }, noFacts))
     expect(words(single('ac_demoPauseSelling000000'))).toEqual(OPERATIONS['shopify.product.pause_selling'].card({ productId: 'gid://shopify/Product/5012', status: 'ACTIVE' }, noFacts))
+    expect(words(single('ac_demoOrderHold000000000'))).toEqual(OPERATIONS['shopify.order.hold'].card({ orderId: 'gid://shopify/Order/4471', reason: 'fraud_warning' }, noFacts))
     expect(words(single('ac_demoStockReduce0000000'))).toEqual(stockCard('Remove', { inventoryItemId: 'gid://shopify/InventoryItem/8012', locationId: 'gid://shopify/Location/601', quantity: 40, reason: 'damaged' }))
   })
 
@@ -138,7 +140,7 @@ describe("the demo's actions say what the server says", () => {
     const server = await ceilingStore({ db: env.DB }).list()
     // One-door slice 4: the connected-tool write has no row there, on the server or in the demo.
     const listed = [...CEILING_OPERATIONS]
-    expect(listed).toHaveLength(11)
+    expect(listed).toHaveLength(13)
     expect(listed).not.toContain('mcp.tool.call')
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
@@ -147,7 +149,7 @@ describe("the demo's actions say what the server says", () => {
       // The shop's currency is the connected store's; the demo's store sells in dollars.
       const measure = row.measure.kind === 'money' ? { kind: 'money', currency: 'USD' } : row.measure
       expect({ ...d, measure: undefined }, row.operation).toEqual({
-        operation: row.operation, title: row.title, description: row.description, tool: row.tool, measure: undefined, applies: row.applies, guardrails: row.guardrails,
+        operation: row.operation, title: row.title, description: row.description, tool: row.tool, measure: undefined, applies: row.applies, guardrails: row.guardrails, ...(row.customerNotTold ? { customerNotTold: true } : {}),
         approverKind: row.approverKind, enabled: true, perDayMax: row.suggested.perDayMax, unitsMax: row.suggested.unitsMax, bulkThreshold: row.bulkThreshold, batchMax: row.batchMax, suggested: row.suggested,
       })
       expect(d.measure, row.operation).toEqual(measure)

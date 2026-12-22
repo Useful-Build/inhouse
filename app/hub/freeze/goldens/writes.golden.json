@@ -11,6 +11,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -25,6 +27,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -106,6 +110,8 @@
           "shopify.product.allow_overselling",
           "shopify.product.pause_selling",
           "shopify.product.resume_selling",
+          "shopify.order.hold",
+          "shopify.order.release_hold",
           "mcp.tool.call"
         ]
       },
@@ -214,7 +220,9 @@
     "shopify_product_stop_overselling",
     "shopify_product_allow_overselling",
     "shopify_product_pause_selling",
-    "shopify_product_resume_selling"
+    "shopify_product_resume_selling",
+    "shopify_order_hold",
+    "shopify_order_release_hold"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -281,6 +289,18 @@
       "ok": true,
       "value": {
         "ref": "shopify operation=shopify.product.resume_selling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.order.hold": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.hold account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.order.release_hold": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.release_hold account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

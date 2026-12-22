@@ -81,20 +81,20 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
 
   await openAs(page, context, 'admin', '#/tools/shopify')
   const rows = main(page).locator('[data-ability]')
-  await expect(rows).toHaveCount(16)
+  await expect(rows).toHaveCount(18)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('On')
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('switch')).toHaveCount(0)
   }
-  // Each of the ten changes has its own switch and a way to its limits.
-  await expect(main(page).getByRole('switch')).toHaveCount(10)
+  // Each of the twelve changes has its own switch and a way to its limits.
+  await expect(main(page).getByRole('switch')).toHaveCount(12)
   await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('switch', { name: 'Add tags to orders' })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
   await shot(page, 'S1-shopify-admin')
 
   await openAs(page, context, 'dana', '#/tools/shopify')
-  await expect(rows).toHaveCount(16)
+  await expect(rows).toHaveCount(18)
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
   await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/On|Off/)

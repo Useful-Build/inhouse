@@ -1,5 +1,7 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
+import type { OrderPart } from '../../shared/order-part.ts'
+import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
 import type { OutboxRefuseReason } from './types.ts'
@@ -119,10 +121,31 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
 }
 
 /**
+ * What a hold or a release did when it did only part of its order (hub-call.ts `partialJson`), and the permission that
+ * hides the rest when that's why; null for any other row. The row is `needs_check` until a person has seen it, then
+ * `sent`, and says this either way: the outcome is known, so nobody is asked whether it went out. "May": what the rest is
+ * now wasn't confirmed.
+ */
+export function partText(resultJson: string | null): string | null {
+  const p = resultJson ? (JSON.parse(resultJson) as { part?: OrderPart }).part : undefined
+  if (p === undefined) return null
+  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest may still ship.' : 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
+  return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
+}
+
+/** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
+export function partForAgent(resultJson: string | null): string | null {
+  const part = partText(resultJson)
+  return part === null ? null : `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
+}
+
+/**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of
  * this went out. Orders A12, A13 went out. Order A14 was refused. Check in the tool, then say whether it went out."
  */
 export function needsCheckText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const part = partText(resultJson)
+  if (part !== null) return part
   const partial = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
   if (!partial) return NEEDS_CHECK_TEXT
   return `${partial.sent.length > 0 ? 'Part of this went out. ' : ''}${partialText(partial, names)} Check in the tool, then say whether it went out.`
@@ -131,15 +154,17 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
-/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id. */
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id and an order's hold ids. */
 const REF_REFUND_ID = /^refund \d+ on /
-const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$/
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
 
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
  * ("order #1042: VIP"), never by Shopify's internal numbers. The stored ref keeps them as the audit text.
  */
 export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const part = partText(resultJson)
+  if (part !== null) return part
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
   if (typeof ref !== 'string' || ref === '') return SENT_TEXT
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
@@ -159,10 +184,25 @@ function missingScopeIn(resultJson: string | null): string | null {
   return typeof scope === 'string' ? scope : null
 }
 
-/** Why a failed setting's write wasn't sent (hub-call.ts `failedJson`): it was already that way, or it isn't what the write starts from. */
+/** The missing permission and the step an Admin takes. */
+const missingScopeText = (scope: string): string =>
+  `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
+
+/** Why a failed setting's or hold's write wasn't sent (hub-call.ts `failedJson`), or null. */
 function settingRefusalIn(resultJson: string | null): SettingRefusal | null {
-  const r = resultJson ? JSON.parse(resultJson) as { already?: unknown; changed?: unknown } : {}
-  return r.already === true ? 'already' : r.changed === true ? 'changed' : null
+  const r = resultJson ? JSON.parse(resultJson) as Partial<Record<SettingRefusal, unknown>> : {}
+  return SETTING_REFUSALS.find(s => r[s] === true) ?? null
+}
+
+const NOTHING_LEFT = 'There’s nothing left to do for it.'
+/** Each refusal as the card says it (`why`) and what the agent does next. */
+const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> = {
+  already: { why: 'It was already set that way in Shopify.', agent: NOTHING_LEFT },
+  changed: { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' },
+  already_held: { why: 'The order was already on hold in Shopify.', agent: NOTHING_LEFT },
+  nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
+  cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
+  no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },
 }
 
 /**
@@ -172,11 +212,10 @@ function settingRefusalIn(resultJson: string | null): SettingRefusal | null {
  */
 function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
   const setting = settingRefusalIn(resultJson)
-  if (setting === 'already') return { why: 'It was already set that way in Shopify.', agent: 'There’s nothing left to do for it.' }
-  if (setting === 'changed') return { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' }
+  if (setting !== null) return REFUSED[setting]
   const scope = missingScopeIn(resultJson)
   return scope === null ? null : {
-    why: `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`,
+    why: missingScopeText(scope),
     agent: 'Tell the person that, and don’t try again until they say it’s done.',
   }
 }

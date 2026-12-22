@@ -252,7 +252,7 @@ describe('View as: Admin and Member (B6)', () => {
     expect(await errorOf(a.ceiling())).toMatchObject({ code: 'forbidden' })
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
     expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
-    expect((await a.ceiling()).items).toHaveLength(11)
+    expect((await a.ceiling()).items).toHaveLength(13)
   })
 
   it('a member\'s questions are still theirs; Reset demo goes back to an admin\'s view only through the switch', async () => {
@@ -274,6 +274,7 @@ describe('Actions and limits (B9)', () => {
       ['Add tags to orders', true, 'person'], ['Post messages to Slack', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
       ['Stop overselling', true, 'person'], ['Allow overselling', true, 'person'], ['Pause selling', true, 'person'], ['Resume selling', true, 'person'],
+      ['Hold orders', true, 'person'], ['Release order holds', true, 'person'],
     ])
     // One-door slice 4: a connected tool's writes have no row; the confirmed tool and its own OK decide.
     expect(list.items.map(r => r.operation)).not.toContain('mcp.tool.call')
@@ -285,14 +286,14 @@ describe('Actions and limits (B9)', () => {
     const a = fresh()
     const list = ToolListSchema.parse(await a.shopifyTools())
     expect(list.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
-    expect(list.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling'])
+    expect(list.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold'])
     expect(list.can.edit).toBe(true)
     await a.setCeiling('shopify.order.tag_add', { enabled: false, perDayMax: 50, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ifRev: 1 })
     expect((await a.shopifyTools()).writes.find(w => w.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
     const asMember = await a.shopifyTools()
     expect(asMember.can.edit).toBe(false)
-    expect(asMember.writes).toHaveLength(10)
+    expect(asMember.writes).toHaveLength(12)
   })
 
   const VALUES = { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 }
@@ -302,7 +303,7 @@ describe('Actions and limits (B9)', () => {
     expect(saved).toMatchObject({ operation: 'shopify.order.tag_add', enabled: false, perDayMax: 50, rev: 2, updatedBy: 'Sam Mercer' })
     CeilingListSchema.parse(await a.ceiling())
     expect((await a.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
-    expect((await a.ceiling()).items.filter(r => r.enabled)).toHaveLength(10)
+    expect((await a.ceiling()).items.filter(r => r.enabled)).toHaveLength(12)
     const reloaded = new MockAgent()
     expect((await reloaded.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
   })
@@ -353,7 +354,7 @@ describe('Actions and limits (B9)', () => {
   it('shows in every scenario: it is the brand\'s, not a tool\'s', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
-    expect((await a.ceiling()).items).toHaveLength(11)
+    expect((await a.ceiling()).items).toHaveLength(13)
   })
 })
 
