@@ -96,7 +96,7 @@ describe('a spend\'s card', () => {
   test('one that moves real money keeps its inputs in view and says so, with no word of credits or a price', async () => {
     await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines: ['amount: 5000', 'currency: "usd"'] }))
     expect(answers()).toEqual(['Approve', 'No'])
-    expect(caption()).toBe('This can move real money, so it always asks first.')
+    expect(caption()).toBe('This tool can move real money, so it always asks first.')
     expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
     expect(rows()).toEqual([])
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()

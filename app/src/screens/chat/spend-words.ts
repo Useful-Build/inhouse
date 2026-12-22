@@ -10,11 +10,14 @@ const MONEY_WORDS = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'bu
 /** What a name with a money word in it says instead of how much: a price's id, an amount's currency. */
 const NOT_MONEY = new Set(['id', 'ids', 'currency', 'code', 'type', 'count', 'name'])
 
-/** Whether an input's line ("amount.value: 25") says how much money: by its name's own words, with a digit in its value. */
+/** A figure, as a number or in a string: 5000, "25.00", "$1,200", "25 USD". Never an id ("price_1Nq"). */
+const FIGURE = /^"?[$€£¥]?\s?\d[\d.,]*(?:\s?[A-Za-z]{3})?"?$/
+
+/** Whether an input's line ("amount.value: 25") says how much money: by its name's own words, with a figure for its value. */
 export function saysAmount(line: string): boolean {
   const at = line.indexOf(': ')
   const words = line.slice(0, at).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean)
-  return at > 0 && /\d/.test(line.slice(at)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
+  return at > 0 && FIGURE.test(line.slice(at + 2)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
 }
 
 /** A payment's inputs with how much first, so the card's first rows always hold it; any other card's as they came. */
@@ -48,8 +51,8 @@ export function spendRows(card: Spending): SpendRow[] {
 /** Under Approve: what pressing it spends. */
 export function spendCaption(card: Spending & Pick<ActionCard, 'lines'>): string | null {
   if (card.movesMoney) {
-    return card.lines.some(saysAmount) ? 'This can move real money, so it always asks first.'
-      : "This can move real money, and this card doesn't say how much. Ask for the amount if you're not sure."
+    return card.lines.some(saysAmount) ? 'This tool can move real money, so it always asks first.'
+      : "This tool can move real money, and this card shows no amount. Ask about it if you're not sure."
   }
   if (!card.spend) return null
   const { price } = card.spend
