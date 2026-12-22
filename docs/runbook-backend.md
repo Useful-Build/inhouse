@@ -42,7 +42,7 @@ on 2026-11-21, before the speed milestone's changes). The Worker var `RUNNER_KEE
 
 | Value | What it does | Cost per brand (from Cloudflare's prices, one `standard-4`) |
 |---|---|---|
-| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. Either way the Runner then tells the pool the container is up (`containerUp`), so a session can start ahead on it before any send. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
+| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. One that no turn can use is ended, and the next alarm starts a new one (below). Otherwise the Runner then tells the pool the container is up (`containerUp`), so a session can start ahead on it before any send. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
 | `on-open` | App open starts `runner-0` or re-arms its limit. No alarm: it sleeps after 10 idle minutes | about $25 a month (the owner's figure) |
 | `off` | Nothing warms it | $0 |
 
@@ -53,6 +53,12 @@ logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix 
 **Verify.** The alarm re-arming itself shows as a `runner.keep_warm` span every 5 minutes (`inhouse.outcome`: `running`,
 `starting` or `draining`). After 30 idle minutes there is no `container_started` or `container_exited` log line for
 `runner-0`, and the next send's `runner.boot` span is under 100 ms. A failed keep-warm start logs `keep_warm_failed`.
+
+**A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit
+from the last activity, and each alarm is one. So the keep-warm ends it itself and logs `container_ended` with `why`:
+`never answered /protocol` (its start's 150 s passed, then a second 150 s ask that found it running) or `no shared
+protocol version` (this Worker can't speak to it, and `/health` says no turn is left on it). The pool hears the exit as
+any other. The same line every 10 minutes means every new container fails too: look at the image, not the alarm.
 
 **Where a cold start goes.** On a `runner.boot` span that did start a container: `inhouse.t.start_ms` (the intercepts and
 `start()`), `inhouse.t.protocol_ms` (until the server answers `/protocol`: the platform's image pull and unpack, then
