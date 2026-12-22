@@ -615,7 +615,7 @@ Today: a problem being fixed (product contract)
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
             `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
             `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed, and never for orders a fix put on hold:
-            those read "3 orders on hold, not shipped.", each order counted once however many tries it took ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
+            those read "3 orders on hold, not shipped.", each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
             changes done." beside them), are never "Confirmed", and count as ordinary changes once released. A screen
             shows the `line` for them, whatever the verdict. A setting that was already right
             is named as that, and closes the fix as `cleared`. A change sent back with "Change

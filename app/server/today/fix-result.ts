@@ -3,8 +3,12 @@
 // once any item went out and a connected tool's own error is `sent` too, so an action's state alone never says it's done.
 import type { FixVerdict } from '../../shared/contract/today.ts'
 import type { PartialGroups } from '../../shared/partial-send.ts'
+import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import { all, stmt } from '../db/sql.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
+
+/** The hub's refusals that say what is true of an order's hold. */
+const HOLD_ANSWERS = ['already_held', 'nothing_to_hold', 'cannot_hold', 'no_hold'] as const satisfies readonly SettingRefusal[]
 
 /** One change of a fix's task: a single action, or one item of a batch. */
 export interface FixStep {
@@ -27,7 +31,7 @@ export interface FixStep {
   /** It puts a hold on an order, or takes Inhouse's off; null for every other change. */
   hold: { order: string; release: boolean } | null
   /** Why the hub refused a hold or a release, where that says what is true of the order. */
-  holdRefused: 'already_held' | 'no_hold' | null
+  holdRefused: (typeof HOLD_ANSWERS)[number] | null
 }
 
 type Part = 'done' | 'unclear' | 'inPart' | 'toolError' | 'failed' | 'declined' | 'sentBack' | 'withdrawn' | 'expired' | 'already' | 'open'
@@ -59,11 +63,19 @@ const MAY_HAVE_GONE: ReadonlySet<Part> = new Set(['done', 'inPart', 'unclear'])
 /** It ended Inhouse's hold, or found none left to end. */
 const endsHold = (s: FixStep): boolean => s.hold?.release === true && (s.holdRefused === 'no_hold' || MAY_HAVE_GONE.has(partOf(s)))
 
-/** What an order's hold tries since our hold last ended say of it now: a hold that stands isn't undone by a later try. */
+/** Whether the answer to a hold try says the order is on hold; null when it says neither, as for a try that never reached Shopify. */
+function saysHeld(t: FixStep): boolean | null {
+  if (t.holdRefused === 'already_held') return true
+  if (t.holdRefused === 'nothing_to_hold' || t.holdRefused === 'cannot_hold' || t.inPart) return false
+  return partOf(t) === 'done' ? true : null
+}
+
+/** What an order's hold tries since our hold last ended say of it now: the newest answer about the order wins. */
 function orderNow(tries: readonly FixStep[]): Part {
-  if (tries.some(t => t.holdRefused === 'already_held' || partOf(t) === 'done')) return 'done'
-  const parts = tries.map(partOf)
-  return parts.findLast(p => !SENT_NOTHING.has(p) && p !== 'sentBack') ?? parts.at(-1)!
+  const at = tries.findLastIndex(t => saysHeld(t) !== null)
+  if (at >= 0 && saysHeld(tries[at]!)) return 'done'
+  const parts = tries.slice(Math.max(at, 0)).map(partOf)
+  return parts.findLast(p => !SENT_NOTHING.has(p) && p !== 'sentBack') ?? parts.at(at >= 0 ? 0 : -1)!
 }
 
 interface Counts {
@@ -92,7 +104,8 @@ function count(all: readonly FixStep[]): Counts {
       n.done += s.partial.sent.length
       n.failed += s.partial.refused.length
       n[part] += s.partial.unclear.length
-    } else if (!SENT_NOTHING.has(part) || !steps.slice(i + 1).some(later => later.same === s.same)) n[part] += s.records
+    // Made again exactly, the later card stands for it even when that one was then replaced.
+    } else if (!SENT_NOTHING.has(part) || !all.slice(all.indexOf(s) + 1).some(later => later.same === s.same)) n[part] += s.records
   })
   const holds = { total: orders.size, held: 0, inPart: 0 }
   const waits = { open: false, unclear: false }
@@ -158,10 +171,10 @@ export function fixResult(steps: readonly FixStep[]): { verdict: FixVerdict; lin
   return { verdict, held, line: notes.length === 0 ? said : `${said} ${notes.join(', ')}.` }
 }
 
-interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_state: string | null; records: number; same: string; tool_error: number | null; already: number | null; partial: string | null; in_part: number; at_ms: number; sent_back_at_ms: number | null; operation: string; order_id: string | null; already_held: number | null; no_hold: number | null }
+interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_state: string | null; records: number; same: string; tool_error: number | null; already: number | null; partial: string | null; in_part: number; at_ms: number; sent_back_at_ms: number | null; operation: string; order_id: string | null; hold_refused: FixStep['holdRefused'] }
 
 // Only the flags of a stored result: a connected tool's own answer sits beside them, and it's the asker's alone.
-const flags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, json_extract(${r}, '$.already_held') AS already_held, json_extract(${r}, '$.no_hold') AS no_hold, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
+const flags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, CASE ${HOLD_ANSWERS.map(a => `WHEN json_extract(${r}, '$.${a}') THEN '${a}'`).join(' ')} END AS hold_refused, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
 const SENT_BACK = "CASE WHEN a.state = 'denied' AND a.change_note IS NOT NULL THEN a.final_at_ms END AS sent_back_at_ms"
 
 /** The steps of each of these tasks, oldest first. A card past its expiry can't be answered, swept yet or not. */
@@ -186,7 +199,7 @@ export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs
       partial: r.partial === null ? null : JSON.parse(r.partial) as PartialGroups,
       inPart: r.in_part === 1, atMs: r.at_ms, sentBackAtMs: r.sent_back_at_ms,
       hold: holding === undefined ? null : { order: r.order_id!, release: holding === 'release' },
-      holdRefused: r.already_held === 1 ? 'already_held' : r.no_hold === 1 ? 'no_hold' : null,
+      holdRefused: r.hold_refused,
     }
     steps.set(r.chat_id, [...(steps.get(r.chat_id) ?? []), step])
   }

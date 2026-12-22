@@ -32,11 +32,15 @@ const timed = (steps: readonly FixStep[]): FixStep[] => steps.map((s, i) => ({ .
 const succeeded = (s: FixStep) => s.state === 'sent' && !s.toolError && !s.inPart && (s.partial === null || s.partial.refused.length === 0)
 const sizeOf = (s: FixStep) => (s.partial === null ? s.records : s.partial.sent.length + s.partial.refused.length + s.partial.unclear.length)
 
+const sentNothing = (s: FixStep) => s.partial === null && !s.already && !(s.inPart && s.state === 'failed')
+  && (['failed', 'withdrawn', 'undone', 'expired'].includes(s.state) || (s.state === 'denied' && s.sentBackAtMs === null))
+
 describe('any mix of changes', () => {
-  test.prop([fc.array(step, { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once but those of a version replaced', made => {
-    const steps = timed(made)
+  test.prop([fc.array(fc.tuple(step, fc.option(fc.constantFrom('x', 'y'))), { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once but those of a version replaced or made again', made => {
+    const steps = timed(made.map(([s, again]) => (again === null ? s : { ...s, same: again })))
     const last = Math.max(...steps.map(s => s.atMs))
-    const counted = steps.filter(s => sizeOf(s) > 0 && (s.sentBackAtMs === null || last <= s.sentBackAtMs))
+    const counted = steps.filter((s, i) => sizeOf(s) > 0 && (s.sentBackAtMs === null || last <= s.sentBackAtMs)
+      && !(sentNothing(s) && steps.slice(i + 1).some(later => later.same === s.same)))
     const result = fixResult(steps)
     if (counted.length === 0) { expect(result).toBeNull(); return }
     const total = counted.reduce((n, s) => n + sizeOf(s), 0)
@@ -53,9 +57,11 @@ describe('any mix of changes', () => {
   })
 })
 
-type Try = 'held' | 'already_held' | 'partly' | 'unclear' | 'waiting' | 'declined' | 'failed' | 'expired'
+type Try = 'held' | 'already_held' | 'nothing_to_hold' | 'cannot_hold' | 'partly' | 'partly_unseen' | 'unclear' | 'waiting' | 'declined' | 'failed' | 'expired'
 const TRIES: Record<Try, () => FixStep> = {
   held: () => base('sent'), already_held: () => base('failed', { holdRefused: 'already_held' }), partly: () => base('sent', { inPart: true }),
+  nothing_to_hold: () => base('failed', { holdRefused: 'nothing_to_hold' }), cannot_hold: () => base('failed', { holdRefused: 'cannot_hold' }),
+  partly_unseen: () => base('needs_check', { inPart: true }),
   unclear: () => base('needs_check'), waiting: () => base('waiting'), declined: () => base('denied'), failed: () => base('failed'), expired: () => base('expired'),
 }
 type Release = 'released' | 'partly' | 'unclear' | 'no_hold' | 'declined' | 'waiting'
@@ -88,7 +94,9 @@ function expected(changes: readonly Change[]) {
       since.delete(c.order)
     }
   }
-  const held = [...since.values()].filter(t => t.includes('held') || t.includes('already_held')).length
+  // What Shopify said last about an order wins; a try it never answered, or left unclear, says nothing.
+  const ANSWERS: Partial<Record<Try, boolean>> = { held: true, already_held: true, partly: false, partly_unseen: false, nothing_to_hold: false, cannot_hold: false }
+  const held = [...since.values()].filter(tries => tries.reduce((now, t) => ANSWERS[t] ?? now, false)).length
   return { orders: since.size, held, others }
 }
 
@@ -136,6 +144,8 @@ describe('each kind of change', () => {
     [[base('denied', { sentBackAtMs: 5 })], 'nothing', '0 of 1 done. 1 was sent back for a change.'],
     [[base('denied', { sentBackAtMs: 5, records: 2 }), base('sent', { atMs: 4 })], 'partly', '1 of 3 done. 2 were sent back for a change.'],
     [[base('denied'), base('sent', { atMs: 6 })], 'partly', '1 of 2 done. 1 was declined.'],
+    // Failed, made again exactly, sent back: the new version stands for both.
+    [[base('failed', { same: 'z' }), base('denied', { same: 'z', atMs: 1, sentBackAtMs: 5 }), base('sent', { atMs: 6 })], 'done', '1 change done.'],
     [[base('sent', { inPart: true }), base('sent')], 'partly', '1 of 2 done. 1 was only partly done.'],
     [[base('failed', { inPart: true })], 'nothing', '0 of 1 done. 1 was only partly done.'],
     [[base('needs_check', { inPart: true })], 'needs_check', '0 of 1 done. 1 needs a check.'],
@@ -171,6 +181,12 @@ describe('each kind of change', () => {
     [[hold('1'), hold('1', 'failed')], 'done', '1 order on hold, not shipped.'],
     [[hold('1'), hold('1', 'waiting')], 'unfinished', '1 order on hold, not shipped.'],
     [[hold('1', 'sent', { inPart: true }), hold('1', 'denied')], 'nothing', 'No order is confirmed on hold. 1 is only partly on hold.'],
+    // What Shopify said last wins.
+    [[hold('1'), hold('1', 'failed', { holdRefused: 'nothing_to_hold' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
+    [[hold('1'), hold('1', 'failed', { holdRefused: 'cannot_hold' })], 'nothing', 'No order is confirmed on hold. 1 didn’t go out.'],
+    [[hold('1'), hold('1', 'sent', { inPart: true })], 'nothing', 'No order is confirmed on hold. 1 is only partly on hold.'],
+    [[hold('1'), hold('1', 'failed', { holdRefused: 'nothing_to_hold' }), hold('1', 'waiting')], 'unfinished', 'No order is confirmed on hold. 1 isn’t finished.'],
+    [[hold('1'), hold('1', 'expired')], 'done', '1 order on hold, not shipped.'],
     // Shopify says our hold is gone.
     [[hold('1'), base('failed', { hold: { order: '1', release: true }, holdRefused: 'no_hold' })], 'partly', '1 of 2 done. 1 didn’t go out.'],
     // Released since: nothing is on hold, and both are changes made.
