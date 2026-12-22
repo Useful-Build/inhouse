@@ -310,7 +310,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
    * app made (opened as it was made, as route 23 saves it).
    */
   chatUniverse(): { id: string; title: string; at: Instant; openedAt: Instant | null }[] {
-    const seed = this.read().chat.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt }))
+    const seed = this.read().chat.chats.filter(c => !this.created.has(c.id)).map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt }))
     const made = [...this.created].flatMap(id => { const i = this.createdInfo.get(id); return i ? [{ id, ...i, openedAt: i.at }] : [] })
     return [...made, ...seed]
   }

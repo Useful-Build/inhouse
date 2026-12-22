@@ -9,7 +9,7 @@ import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
 import { hasDraft, PRODUCT_STAGE } from '../state/derive'
-import { NO_TODAY_CHECK, NO_TODAY_SCENE } from '../../shared/today-cards'
+import { NO_TODAY_CHECK, NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
@@ -221,6 +221,8 @@ export const DATA: AgentData = {
   // The scenes' data (the day's picks among it) arrives with the scenes' chunk (`SCENES` below).
   todayScene: NO_TODAY_SCENE,
   todayCheck: NO_TODAY_CHECK,
+  // With the first load, unlike the scenes: the buttons never arrive after their cards. A card left out has none.
+  todayFixes: { ...NO_TODAY_FIXES, can: { oversell: { mode: 'agent', label: 'Stop overselling' }, stock: { mode: 'agent', label: 'Plan the reorder' } } },
   tools,
   routines: routineDefs(),
   skills,
@@ -248,7 +250,7 @@ const noUsage = (u: UsageData): UsageData => ({
 })
 /** Nothing found or done yet: no problems, picks, chats, Activity lines, audit lines or usage. */
 export const NOTHING_YET = {
-  problems: [], todayScene: NO_TODAY_SCENE, todayCheck: NO_TODAY_CHECK, activity: { today: [], earlier: [] }, auditLog: [],
+  problems: [], todayScene: NO_TODAY_SCENE, todayCheck: NO_TODAY_CHECK, todayFixes: NO_TODAY_FIXES, activity: { today: [], earlier: [] }, auditLog: [],
   usage: noUsage(usage), usageMonths: [noUsage(usage)],
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>

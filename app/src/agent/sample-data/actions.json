@@ -408,6 +408,7 @@
   "late": {
     "event": "Your Inhouse agent went on once the action was settled.",
     "trace": "order-tags-resume",
+    "changed": { "card": "Drafted again with your change: “{note}”", "chat": "Here's a new version with your change." },
     "questionTurns": {
       "q_demoWholesaleHeadsUp00": {
         "turn": "t_demoOrderTags000000006",

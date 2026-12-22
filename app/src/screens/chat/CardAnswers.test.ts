@@ -102,7 +102,7 @@ describe('what can be pressed', () => {
   test('while a press is out the pressed answer is marked and none takes a press', () => {
     show(card(), { busy: true, pressed: 'deny' })
     expect([...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].map(b => [b.disabled, b.hasAttribute('data-pressed')]))
-      .toEqual([[true, false], [true, false], [true, true]])
+      .toEqual([[true, false], [true, false], [true, false], [true, true]])
   })
   test('a card not read yet takes no press, and the pointer leaves its caption on the default', () => {
     show(card({ alwaysCovers: COVERS }), { unread: true })
@@ -130,7 +130,7 @@ describe('answers that change, and the one going out', () => {
     expect(host.querySelector('[data-pressed]')?.textContent).toBe('Approve')
     expect(answer('Approve').hasAttribute('data-arrow')).toBe(true)
     expect(host.querySelector('[data-card-answer-captions]')?.hasAttribute('data-going')).toBe(true)
-    for (const label of ['Approve', 'No']) act(() => answer(label).click())
+    for (const label of ['Approve', 'Change something', 'No']) act(() => answer(label).click())
     expect(pressed).toEqual([])
   })
   test('unread and busy are two looks: unread holds every answer with no mark, busy marks the pressed one', () => {

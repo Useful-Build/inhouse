@@ -13,5 +13,7 @@ export const STATE_LOOK: Record<HandledState, { stamp: string; chip: string; tex
   done: { stamp: 'DONE', chip: 'bg-success-tint text-success-text', text: 'text-success-text' },
   snoozed: { stamp: 'BACK TOMORROW', chip: 'bg-warning-tint text-warning-text', text: 'text-warning-text' },
   dismissed: { stamp: 'NOT A PROBLEM', chip: 'bg-fill text-foreground-3', text: 'text-foreground-3' },
+  fixed: { stamp: 'CHANGES DONE', chip: 'bg-success-tint text-success-text', text: 'text-success-text' },
+  closed: { stamp: 'CLOSED', chip: 'bg-fill text-foreground-3', text: 'text-foreground-3' },
   asked: { stamp: 'ASKED INHOUSE', chip: 'bg-brand-tint text-brand-text', text: 'text-brand-text' },
 }

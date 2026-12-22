@@ -9,12 +9,12 @@ import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
-import type { TodayAsideReason } from '../../../shared/contract/today'
+import type { StartFixResult, TodayAsideReason, TodayFix } from '../../../shared/contract/today'
 import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postOpened, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
 import { postLibraryWrite, reconcileSides } from './library'
-import { putAside } from './today'
+import { postFix, putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
 import { setPause } from './pause'
@@ -494,7 +494,10 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
       // A status card (`p_check_…`, TodayItemIdSchema) is never handled: the server's handled list holds the run's own items only.
       const handled = id.startsWith('p_check_') ? next.todayScene.handled : [...next.todayScene.handled, { item: s.problems[index], aside: aside[id] }]
-      return { ...next, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } }, todayScene: { ...next.todayScene, handled } }
+      // Setting a card aside ends its fix: an Undo brings the card back with none.
+      const open = { ...s.todayFixes.open }
+      delete open[id]
+      return { ...next, todayFixes: { ...s.todayFixes, open }, asideStash: { ...next.asideStash, [id]: { problem: s.problems[index], index } }, todayScene: { ...next.todayScene, handled } }
     }
     const show = (s: Slices): Slices => {
       // Set aside in this visit: back where it was. Set aside before a reload: today's handled list holds the card, so it
@@ -513,7 +516,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
-      undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene }),
+      undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene, todayFixes: before.todayFixes }),
       onConflict: (s, current) => {
         const record = k.ANSWERS.todayAside.safeParse(current)
         void this.loadProblems()
@@ -523,6 +526,29 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       after: reason === null && !held ? () => this.loadProblems() : undefined,
     })
   })
+
+  /**
+   * Route 179. The card shows the fix at once, this person's or the teammate's who was first (the conflict's record), and
+   * Today is read again for the rest. A refusal rejects as it came, for the card to say.
+   */
+  startFix = async (id: string, model: string): Promise<StartFixResult> => {
+    const k = this.k ?? await this.http.contract()
+    const show = (fix: TodayFix) => {
+      const { todayFixes } = this.s
+      this.patch({ todayFixes: { ...todayFixes, open: { ...todayFixes.open, [id]: fix } } })
+      void this.refreshList('problems', true)
+    }
+    try {
+      const started = await this.plain(() => postFix(this.http, k, id, model))
+      show({ state: 'working', by: this.s.me?.memberId ?? '', startedAt: instantOf(this.now()), taskId: started.taskId })
+      return started
+    } catch (e) {
+      const theirs = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.todayFix.safeParse(e.current) : null
+      if (theirs?.success) show(theirs.data)
+      else if (e instanceof AgentError && e.code === NOT_FOUND) void this.refreshList('problems', true)
+      throw e
+    }
+  }
 
   /** Route 86: a routine's own recent runs. A read: it changes nothing on screen, so a failure is the caller's to show. */
   routineRunHistory = (id: string): Promise<RoutineRunHistory> => guard(readRoutineRuns(this.http, id))

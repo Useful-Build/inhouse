@@ -46,6 +46,9 @@ export const NO_TODAY_SCENE: TodayScene = { handled: [], previous: [], progress:
 /** The check's times and the later finds before the first read, and in the demo's scenarios that set none. */
 export const NO_TODAY_CHECK = { lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] }
 
+/** No fix started, finished or offered: before the first read, from an older server, and in the demo until one starts. */
+export const NO_TODAY_FIXES = { open: {}, closed: [], can: {} }
+
 /** The card's facts row when the check gave none: its first 3 `found` rows (the check lists the most important first). */
 export function factsOf(found: readonly (readonly [string, string])[]): ProblemFact[] | undefined {
   const facts = found.slice(0, 3).map(([label, value]) => ({ label, value, note: '' }))

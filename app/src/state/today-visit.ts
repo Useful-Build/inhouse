@@ -70,8 +70,11 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
   })
 }
 
+/** What a person can say of a card: a finished fix isn't theirs to say. */
+export type AsideState = Exclude<HandledState, 'fixed' | 'closed'>
+
 /** Handles a card. `asked`: the task its question started, and who asked. `onList`: a Redo, so the list stays. */
-export function setCardAside(id: string, state: HandledState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean } = {}): void {
+export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean } = {}): void {
   const { asked } = opts
   change(id, s => ({
     acts: [...s.acts.filter(x => x !== id), id],

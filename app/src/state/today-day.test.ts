@@ -18,7 +18,8 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
-import { NO_TODAY_SCENE } from '../../shared/today-cards'
+import { NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/today-cards'
+import type { TodayFixed } from '../../shared/contract/today'
 import type { Display } from '../lib/format'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, parseCheckToolSet } from '../../shared/contract/settings-table'
 import { ToolsDataSchema } from '../../shared/contract/tools'
@@ -165,6 +166,29 @@ describe('To do and Handled today', () => {
     expect(ids(dayCards(ctx, NOW, D, { p_b: row! }, {}))).toEqual([['p_b'], ['p_a']])
     const again = ctxOf({ todayScene: { ...NO_TODAY_SCENE, handled: [served(a, '09:00'), served(b, '11:00')] } })
     expect(ids(dayCards(again, NOW, D, { p_b: row! }, {}))).toEqual([[], ['p_b', 'p_a']])
+  })
+  // Ways a finished fix could mislead: it stays to do until the next check, says "done" for what the server didn't count
+  // as done, keeps the old problem's number, comes back as something to do, or a restarted one hides the card.
+  describe('a finished fix', () => {
+    const closed = (over: Partial<TodayFixed> = {}): TodayFixed => ({ kind: 'oversold', name: 'Oversold', cardId: 'p_a', result: { verdict: 'done', line: 'All 6 changes done.' }, by: 'm_Sam', closedAt: on('13:00'), taskId: 'c_1', ...over })
+    const day = (fixes: Partial<AgentData['todayFixes']>, problems = [a, b]) => ctxOf({ problems, todayFixes: { ...NO_TODAY_FIXES, ...fixes } })
+    test("moves to Handled today, with the server's line in place of the old problem's words", () => {
+      const cards = dayCards(day({ closed: [closed()] }, [problem('p_a', { sub: '5 orders can\'t ship', facts: [{ label: 'Short', value: '5', note: '' }] }), b]), NOW, D, {}, {})
+      expect(ids(cards)).toEqual([['p_b'], ['p_a']])
+      expect(cards.handled[0]).toMatchObject({ state: 'fixed', chatId: 'c_1', result: { line: 'All 6 changes done.' }, item: { sub: '', facts: [], cost: { minor: 0 }, headline: null, next: 'All 6 changes done.' } })
+      expect(STATE_WORD.fixed).toBe('Changes done')
+    })
+    test('is only Closed for any other verdict, and still shows once the check dropped its card', () => {
+      for (const verdict of ['cleared', 'partly', 'nothing', 'needs_check', 'unfinished'] as const) {
+        expect(dayCards(day({ closed: [closed({ result: { verdict, line: 'x' } })] }, [b]), NOW, D, {}, {}).handled.map(h => [h.item.title, h.state])).toEqual([['Oversold', 'closed']])
+      }
+    })
+    test("started again, the card is to do once more; yesterday's is gone with its card", () => {
+      const open = { p_a: { state: 'working' as const, by: 'm_Sam', startedAt: on('14:00'), taskId: 'c_1' } }
+      const again = dayCards(day({ open, closed: [closed()] }), NOW, D, {}, {})
+      expect([again.live.map(p => p.id).sort(), again.handled]).toEqual([['p_a', 'p_b'], []])
+      expect(dayCards(day({ closed: [closed({ closedAt: on('15:00', '14') })] }, [b]), NOW, D, {}, {}).handled).toEqual([])
+    })
   })
   prop.prop([fc.uniqueArray(fc.integer({ min: 0, max: 9 })), fc.uniqueArray(fc.integer({ min: 0, max: 9 }))])('every card is in exactly one of the two, whatever was brought back', (handledIds, backIds) => {
     const all = Array.from({ length: 10 }, (_, i) => problem(`p_${i}`))

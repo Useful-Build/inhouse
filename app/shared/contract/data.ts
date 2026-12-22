@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { AgentMetaSchema } from './meta.ts'
 import { ProblemSchema } from './problem.ts'
-import { TodaySceneSchema, TodaySummarySchema } from './today.ts'
+import { TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodaySceneSchema, TodaySummarySchema } from './today.ts'
 import { ToolsDataSchema } from './tools.ts'
 import { RoutineDefSchema } from './routine.ts'
 import { SkillDefSchema, SkillSuggestionSchema } from './skill.ts'
@@ -37,6 +37,8 @@ export const AgentDataSchema = z.object({
     lastAt: InstantSchema.nullable(), nextAt: InstantSchema.nullable(),
     newAt: z.record(z.string(), InstantSchema), escalatedIds: z.array(z.string()),
   }),
+  /** The fixes started from Today's cards (route 57's `fixes`, `fixed` and `can`): the open ones and what each card's button can do, by card id, and the ones that closed in the last day. */
+  todayFixes: z.object({ open: z.record(z.string(), TodayFixSchema), closed: z.array(TodayFixedSchema), can: z.record(z.string(), TodayCanSchema) }),
   tools: ToolsDataSchema,
   routines: z.array(RoutineDefSchema),
   skills: z.array(SkillDefSchema),

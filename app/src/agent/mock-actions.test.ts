@@ -130,6 +130,28 @@ describe('the demo actions', () => {
     a.reset()
     expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent'])
   })
+  // A change asked for. Ways it could break: the change goes out, no new card comes, a reload loses the new one, or a batch's
+  // new version comes back with its items already withdrawn.
+  test('a change asked for sends nothing out and brings a new version, asked now, which a reload keeps; an empty note is refused', () => {
+    for (const [title, covers] of [[WHOLESALE, undefined], ['Restock 12 items', { upTo: 12, totals: { records: 12, units: 2400 } }]] as const) {
+      const { a, tick } = world()
+      const card = byTitle(a, title)
+      expect(refused(() => a.answer(card.id, card.rev, 'deny', covers, '  '))).toMatchObject({ code: 'invalid' })
+      tick(60_000)
+      expect(a.answer(card.id, card.rev, 'deny', covers, 'Only the small ones')).toMatchObject({ state: 'denied', changeNote: 'Only the small ones' })
+      const next = a.list().find(c => c.title === title && c.state === 'waiting')!
+      expect(next.id).not.toBe(card.id)
+      expect(next.says).toContain('Only the small ones')
+      expect(next.changeNote).toBeUndefined()
+      expect(next.askedAt.ms).toBeGreaterThan(card.askedAt.ms)
+      ActionCardSchema.parse(next)
+      if (covers) expect(new Set(a.items(next.id, 0).items.map(i => i.state))).toEqual(new Set(['pending']))
+      const again = world().a
+      again.restore(JSON.parse(JSON.stringify(a.snapshot())))
+      expect(again.list().filter(c => c.title === title).map(c => [c.id, c.state]).sort()).toEqual([[card.id, 'denied'], [next.id, 'waiting']].sort())
+      expect(again.answer(next.id, next.rev, 'approve' in next.can && next.can.approve ? 'approve' : 'once', covers).state).toBe('approved')
+    }
+  })
   test('the card that spends has a live price and offers Approve and No only', () => {
     const { a } = world(), card = byTitle(a, 'Generate 1 image in Higgsfield')
     expect(card.spend).toMatchObject({ makes: 'image', count: 1, price: { credits: 0.15, balance: 1.73, after: 1.58 } })

@@ -106,7 +106,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
     await expect(rows).toHaveCount(all.length)
     expect(await read()).toEqual(all)
-    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'No'])
+    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
     const value = panel.locator('[data-arg-value]').nth(1)

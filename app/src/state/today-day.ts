@@ -4,12 +4,12 @@
 import { adminNames, askAdmins } from '@/lib/admins'
 import type { Instant, Problem } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtTime, type Display } from '../lib/format'
-import type { TodaySkippedTool } from '../../shared/contract/today'
+import type { TodayFixed, TodaySkippedTool } from '../../shared/contract/today'
 import { SKIP } from '../../shared/today-cards'
 import type { Ctx } from './derive'
 import { vendorTools } from './derive'
 import {
-  BAND_ORDER, bandOfCard, checkStatus, handledToday, listWords, morningCheck, nextText, STORE, todayCards, whenText,
+  BAND_ORDER, bandOfCard, checkStatus, finishedFixes, handledToday, listWords, morningCheck, nextText, STORE, todayCards, whenText,
   type HandledReason, type HandledRow,
 } from './today'
 
@@ -182,13 +182,18 @@ export function clearButSkipped(ctx: Ctx): boolean {
 
 // ---------- To do and Handled today ----------
 
-/** How a card was handled, as Handled today shows it: set aside, or asked about (saved as done, with its task kept here). */
-export type HandledState = HandledReason | 'asked'
-export const STATE_WORD: Record<HandledState, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem', asked: 'Asked Inhouse' }
+/**
+ * How a card was handled, as Handled today shows it: set aside, asked about (saved as done, with its task kept here), or
+ * its fix finished: `fixed` only where the server counted every change done, else `closed`.
+ */
+export type HandledState = HandledReason | 'asked' | 'fixed' | 'closed'
+export const STATE_WORD: Record<HandledState, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem', asked: 'Asked Inhouse', fixed: 'Changes done', closed: 'Closed' }
 export interface HandledCard extends HandledRow {
   state: HandledState
-  /** The task an Ask Inhouse started, for `asked`. */
+  /** The task an Ask Inhouse or this person's fix started. */
   chatId: string | null
+  /** A finished fix's counted line. It is over, so the card can't be brought back. */
+  result?: TodayFixed['result']
 }
 /** The cards asked about in this browser: the task each started, by the card's id. */
 export type AskedCards = Readonly<Record<string, { chatId: string; by: string; atMs: number }>>
@@ -198,6 +203,15 @@ export interface DayCards {
   live: Problem[]
   /** Handled today, newest first. */
   handled: HandledCard[]
+}
+
+const NO_MONEY = { minor: 0, currency: 'USD' }
+/** A finished fix as a card: what the problem said about itself (its detail, facts, number and clock) is over. Its card may have left the check's list. */
+const finishedCard = (f: TodayFixed, card: Problem | undefined): Problem => {
+  const { due: _due, ...rest } = card ?? {
+    id: f.cardId, sev: '', area: '', title: f.name, logos: [], next: '', doneText: '', found: [], sources: [], draftedAt: f.closedAt, draft: { title: '', lines: [], cta: '' },
+  }
+  return { ...rest, next: f.result.line, sub: '', facts: [], cost: NO_MONEY, costNote: '', headline: null }
 }
 
 /**
@@ -217,6 +231,13 @@ export function dayCards(ctx: Ctx, now: number, d: Display, back: Readonly<Recor
     // Pre-flag records rely on the local task. A later explicit Done supersedes it.
     const mine = ask !== null && row.reason === 'done' && row.asked !== false && row.by === ask.by && row.by === ctx.data.meta.currentUser.id
     handled.push({ ...row, state: row.asked || mine ? 'asked' : row.reason, chatId: mine ? ask.chatId : null })
+  }
+  for (const f of finishedFixes(ctx)) {
+    const card = ctx.data.problems.find(p => p.id === f.cardId)
+    // Yesterday's stays only while the check still lists its card, so the card never comes back as something to do.
+    if (!card && daysBefore(f.closedAt, now, d) !== 0) continue
+    const { verdict } = f.result
+    handled.push({ item: finishedCard(f, card), reason: 'done', state: verdict === 'done' ? 'fixed' : 'closed', at: f.closedAt, by: f.by, chatId: f.taskId, result: f.result })
   }
   const all = [...listed, ...returned]
   return {

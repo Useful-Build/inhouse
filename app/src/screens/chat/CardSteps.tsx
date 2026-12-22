@@ -14,6 +14,7 @@ import { SettledCardDetails } from './AskCard'
 import type { AgentMsg } from './bubbles'
 import { cardFoldOf } from './card-fold'
 import { actionFoldWords, questionFoldWords, type FoldWords } from './fold-words'
+import { NO_CHANGE } from './change-slot'
 import { cardTitle } from './item-detail'
 import { LibraryDeleteBody } from '../approvals/LibraryDeleteBody'
 
@@ -39,7 +40,7 @@ function SeeAll({ card }: { card: ActionCard }) {
       </Button>
       {open && (
         <Suspense fallback={null}>
-          <BatchSheet card={card} opened={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onSawTip={() => {}} onAnswer={NO_ANSWER} onResolve={NO_ANSWER} />
+          <BatchSheet card={card} opened={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onSawTip={() => {}} onAnswer={NO_ANSWER} {...NO_CHANGE} onResolve={NO_ANSWER} />
         </Suspense>
       )}
     </>

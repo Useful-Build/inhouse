@@ -166,7 +166,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     await open(page, 'dana', '#/approvals')
     const cardOf = (id: string) => page.locator(`[data-action-id="${id}"]`)
     await expect(cardOf(mine.id).locator('[data-card-meta]')).toContainText('Notes deskNeeds your approval')
-    await expect(cardOf(mine.id).locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+    await expect(cardOf(mine.id).locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
     await expect(cardOf(theirs.id).locator('[data-card-meta]')).toContainText('Ops deskWaiting for an admin')
     await expect(cardOf(theirs.id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     // The server refuses her Approve on the other tool's card, whatever the page shows.

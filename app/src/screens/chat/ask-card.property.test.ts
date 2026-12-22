@@ -51,6 +51,9 @@ describe('buttons follow can and state (1, 2)', () => {
         expect(card.state).toBe('waiting')
         const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny' } as const
         expect(card.can[key[b.choice]]).toBe(true)
+      } else if (b.kind === 'change') {
+        // It's a No with words: offered wherever No is, and nowhere else.
+        expect([card.state, card.can.deny]).toEqual(['waiting', true])
       } else if (b.kind === 'level') {
         expect([card.state, card.kind, card.can.approve, card.levelTool !== undefined]).toEqual(['waiting', 'exact', true, true])
       } else if (b.kind === 'withdraw') {
