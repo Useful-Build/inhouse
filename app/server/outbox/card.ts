@@ -200,6 +200,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(result !== undefined ? { result } : {}),
     ...(toolErrorOf(row) ? { toolError: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
+    ...(row.change_note !== null ? { changeNote: row.change_note } : {}),
     ...(row.grant_id !== null && (asker || viewer.role === 'admin') ? { permissionId: row.grant_id } : {}),
     can: {
       allowOnce: own && waiting && kind === 'ask',

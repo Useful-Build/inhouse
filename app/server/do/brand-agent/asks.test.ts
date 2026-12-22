@@ -393,7 +393,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   }))
 
   it('the resume points to approval_get exactly when it carries a tool answer, and only when the resume runs as the person who asked', () => {
-    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER } as const
+    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, change_note: null } as const
     for (const state of ['sent', 'failed', 'needs_check'] as const) {
       for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
         for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
@@ -418,7 +418,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   })
 
   it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
-    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call' } as const
+    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call', change_note: null } as const
     const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system') })
     const sent = text({ ...row, state: 'sent', error_code: null, result_json: JSON.stringify({ ref: 'Notes desk', result: 'Note 7 saved in folder Secret plans.' }) })
     expect(sent).toContain(`"Add a note" went out (Notes desk). ${UNREADABLE_WORDS}`)

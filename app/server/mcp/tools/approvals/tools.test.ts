@@ -16,7 +16,7 @@ import { lastLineId, linesSince } from '../../../db/test-support.ts'
 import { POLICY_REV } from '../../../permissions/policy.ts'
 import { ceiling, insertGrant, person } from '../../../permissions/test-support.ts'
 import { itemsOf, wideArgs } from '../../../outbox/batch/test-support.ts'
-import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, outbox, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import type { ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
@@ -194,6 +194,14 @@ describe('M2-D: the egress\'s wiring (N14, N15)', () => {
 })
 
 describe('approval_get and approval_list (failure 4)', () => {
+  it('a declined approval with a change asked for says so, the approver\'s words in the data only', async () => {
+    const id = await made(1)
+    await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: 1, changeNote: 'Use wholesale' })
+    const r = await call('approval_get', { approval_id: id }, scope())
+    expect(text(r)).toBe(`Approval ${id} didn't go out: the approver asked for a change, in change_note. Draft it again with that change if you haven't yet; it gets a new card.`)
+    expect(data(r)).toMatchObject({ approval_id: id, status: 'denied', change_note: 'Use wholesale' })
+  })
+
   it("read the person's own actions only: another member's isn't found, and an admin gets no wider view in a chat", async () => {
     const mine = await made(1)
     const theirs = await made(2, scope(OTHER))

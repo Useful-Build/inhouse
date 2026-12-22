@@ -21,11 +21,11 @@ import type { StoredCard, Viewer } from './card.ts'
 import { spendOfCall, storedTitle } from './spend.ts'
 import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
-import { batchAnswerStmts, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
+import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
 import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
-  actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
+  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse,
 } from './sql.ts'
 import type { Exists } from './sql.ts'
@@ -95,13 +95,6 @@ const WITHIN_UNITS_MAX = `NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE 
   AND outbox_actions.units > pc.units_max)`
 
 
-/**
- * Stage 1 M3-X (N25): who may answer the row, in its answering update: its approver, or for an admins card any active
- * admin (first answer wins: the update's `state = 'waiting'` and `rev`). Two parameters, the actor's id twice.
- */
-const ANSWERER = `(CASE WHEN approver_kind = 'admins'
-  THEN EXISTS (SELECT 1 FROM members aa WHERE aa.id = ? AND aa.kind = 'person' AND aa.status = 'active' AND aa.role = 'admin')
-  ELSE approver = ? END)`
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
 
@@ -189,7 +182,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const stamp = writeStamp(d.requestId)
     const { stmts } = batchAnswerStmts({
       before, entry, actorId: actor.memberId, choice: input.choice, ifRev: input.ifRev, upTo: input.upTo, totals: input.totals, nowMs,
-      holdMs: timing().holdMs, stamp, requestId: d.requestId,
+      holdMs: timing().holdMs, stamp, requestId: d.requestId, changeNote: input.changeNote ?? null,
     }, hook)
     await runBatch(db, stmts)
     const after = await row(before.id)
@@ -237,6 +230,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (before.approver_kind === 'admins' ? actor.role !== 'admin' : before.approver !== actor.memberId) return refusal('forbidden', 'not_owner')
     // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
     if (await chatDeleted(before.chat_id)) return refusal('conflict')
+    if (input.changeNote !== undefined && input.choice !== 'deny') return refusal('invalid')
     const kind = kindOf(before)
     if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
     // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.
@@ -270,10 +264,10 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
       )
       : stmt(
-        `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, final_at_ms = ?, updated_at_ms = ?, stamp = ?
+        `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, change_note = ?, change_note_by = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
          WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND ${kindSql}
            AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active') AND ${CHAT_NOT_DELETED}`,
-        nowMs, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, actor.memberId,
+        ...changeNoteParams(input.changeNote ?? null, actor.memberId), nowMs, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, actor.memberId,
       )]
     const line = (permissionId?: string) => ({
       ...at(actor.memberId, nowMs),

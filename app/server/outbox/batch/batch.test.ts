@@ -230,11 +230,12 @@ describe('answers (failure 2)', () => {
 
   it('a No covers only what it saw: items 1 to `upTo` withdrawn with the batch, the rest on a new card', async () => {
     const b = await collecting(3)
-    const r = await outbox(db, clock).answer(ME, b.id, { choice: 'deny', ifRev: b.rev, upTo: 1, totals: await totals(b.id, 1) })
-    expect(r).toMatchObject({ action: { state: 'denied', items_n: 1 } })
+    const r = await outbox(db, clock).answer(ME, b.id, { choice: 'deny', ifRev: b.rev, upTo: 1, totals: await totals(b.id, 1), changeNote: 'Use wholesale' })
+    expect(r).toMatchObject({ action: { state: 'denied', items_n: 1, change_note: 'Use wholesale', change_note_by: ME.memberId } })
     expect((await itemsOf(db, b.id)).map(i => i.state)).toEqual(['withdrawn'])
     const rest = await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch' AND id <> ?").bind(b.id).first<OutboxActionRow>()
-    expect(rest).toMatchObject({ state: 'waiting', items_n: 2 })
+    // The change asked for is about what the card showed, never the items it didn't.
+    expect(rest).toMatchObject({ state: 'waiting', items_n: 2, change_note: null, change_note_by: null })
     expect((await itemsOf(db, rest!.id)).map(i => i.state)).toEqual(['pending', 'pending'])
   })
 
