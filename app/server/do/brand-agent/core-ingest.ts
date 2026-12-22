@@ -367,8 +367,12 @@ export class AgentCoreIngest extends AgentCoreStart {
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
       o.outcome, o.errorText ?? null, turnId, result.toolUseId,
     )
-    // The tabs that saw the step hear it failed (a parked turn's step keeps its own turn).
-    if (o.outcome === 'error' && row.step_id !== null) this.emit(t.run_id, turnId, { type: 'step.failed', turnId, stepId: row.step_id })
+    if (o.ran === true) {
+      this.sql.exec("UPDATE turn_trace SET json = json_set(json, '$.ran', json('true')) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?", turnId, result.toolUseId)
+    }
+    // The tabs that saw the step hear it failed, or that its change went out (a parked turn's step keeps its own turn).
+    const heard = o.outcome === 'error' ? 'step.failed' as const : o.ran === true ? 'step.ran' as const : null
+    if (heard !== null && row.step_id !== null) this.emit(t.run_id, turnId, { type: heard, turnId, stepId: row.step_id })
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {

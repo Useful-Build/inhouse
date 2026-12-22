@@ -492,7 +492,7 @@ describe('a step says its work and tool', () => {
       const words = sent === GENERIC ? said(call) : sent
       expect(plainStepWords(sent), call).toBe(sent)
       const [live] = mapLiveStepsToTraceRows(brand, [{ label: sent, tool: call }])
-      const [done] = mapTraceToTraceRows(brand, { ...trace(), steps: [step(sent, 0, 100, 'tool', 1, call)] })
+      const [done] = mapTraceToTraceRows(brand, { ...trace(), steps: [{ ...step(sent, 0, 100, 'tool', 1, call), outcome: 'ok' }] })
       expect([said(call, sent), live!.title, done!.title], call).toEqual([words, words, words])
     }
   })

@@ -205,6 +205,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional(), helper: HelperIdSchema.optional() }),
   // A step's call failed or was refused: its row never says it was done. An open tab that doesn't know it skips it.
   z.object({ type: z.literal('step.failed'), turnId: TurnIdSchema, stepId: StepIdSchema }),
+  // The change a step's call asked for went out, so its row says it was made, not only got ready. Skipped the same way.
+  z.object({ type: z.literal('step.ran'), turnId: TurnIdSchema, stepId: StepIdSchema }),
   // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
   // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended, with its one-line
   // finding (`summary`, the result's first whole sentence, capped, plain untrusted text the browser only shows as text); a turn

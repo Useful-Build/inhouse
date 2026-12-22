@@ -1733,6 +1733,60 @@
         }
       ]
     },
+    "stock-allowed": {
+      "title": "Add 40 units of stock to item 8012.",
+      "durationSeconds": 4.2,
+      "cost": {
+        "minor": 2,
+        "currency": "USD"
+      },
+      "tokens": "5.8k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 4.2,
+          "depth": 0,
+          "detail": "Question in the task"
+        },
+        {
+          "label": "Checking stock in Shopify",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 0.9,
+          "depth": 1,
+          "detail": "mcp__apps__inventory_levels_get",
+          "outcome": "ok"
+        },
+        {
+          "label": "Getting a change ready in Shopify",
+          "kind": "tool",
+          "startSeconds": 1,
+          "endSeconds": 2.1,
+          "depth": 1,
+          "detail": "mcp__actions__shopify_inventory_restock",
+          "outcome": "ok",
+          "ran": true
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 2.1,
+          "endSeconds": 4,
+          "depth": 1,
+          "detail": "Sonnet 5.6"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 4,
+          "endSeconds": 4.2,
+          "depth": 1,
+          "detail": "Sent to the task"
+        }
+      ]
+    },
     "order-tags-gift": {
       "title": "Tag order 4377 as Gift.",
       "durationSeconds": 5.1,

@@ -9,7 +9,7 @@ import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
+import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
  * A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it).
@@ -49,6 +49,8 @@ export interface ToolResult {
 export interface ToolOutcome {
   outcome: 'ok' | 'error'
   errorText?: string
+  /** A write's change went out and its tool gave no error. */
+  ran?: true
 }
 
 const utf8 = new TextEncoder()
@@ -112,10 +114,10 @@ const WRITE_NOT_DONE = new Set(['failed', 'needs_check'])
 /**
  * A write tool's own final state. The egress answers every state as a normal result (the agent reads the words, not an
  * error flag), so the state is read from the answer's data: `{ approval_id, status }`, alone as text or as the
- * `structuredContent` JSON the CLI hands on in its place. Returns the words the server gave for it, or null when the
- * answer names no state the write didn't reach.
+ * `structuredContent` JSON the CLI hands on in its place. Returns that state and the words the server gave for it, or
+ * null when the answer names none.
  */
-function writeNotDone(text: string): { words: string } | null {
+function writeState(text: string): { status: string; words: string } | null {
   // Whole first: the CLI may hand the data on pretty-printed. Then from the end: the data line always comes last, and
   // the words above it can carry a person's display name, so an earlier look-alike line must never win.
   for (const line of [text, ...text.split('\n').reverse()]) {
@@ -127,9 +129,8 @@ function writeNotDone(text: string): { words: string } | null {
       continue
     }
     if (!isRecord(data) || typeof data.approval_id !== 'string' || typeof data.status !== 'string') continue
-    if (!WRITE_NOT_DONE.has(data.status)) return null
     const words = typeof data.message === 'string' ? data.message : text.split('\n').find(l => !l.trimStart().startsWith('{')) ?? ''
-    return { words }
+    return { status: data.status, words }
   }
   return null
 }
@@ -147,9 +148,11 @@ export function toolOutcome(result: ToolResult, tool: string | null, known: read
   }
   if (!isWrite) return { outcome: 'ok' }
   if (result.cut) return null
-  const notDone = writeNotDone(result.text)
-  if (notDone === null) return { outcome: 'ok' }
-  const text = capUtf8(scrubSecrets(notDone.words, known), TOOL_ERROR_MAX_BYTES)
+  const state = writeState(result.text)
+  if (state === null) return { outcome: 'ok' }
+  // A connected tool's own error is a sent state too: only the server's words tell it from a change that was made.
+  if (!WRITE_NOT_DONE.has(state.status) && !state.words.startsWith(WENT_OUT_FAILED)) return { outcome: 'ok', ...(state.status === 'sent' ? { ran: true as const } : {}) }
+  const text = capUtf8(scrubSecrets(state.words, known), TOOL_ERROR_MAX_BYTES)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 
