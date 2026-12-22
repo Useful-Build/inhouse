@@ -102,6 +102,13 @@ describe('a spend\'s card', () => {
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
     expect(host.textContent).not.toMatch(/credit|price/i)
   })
+
+  test('a payment keeps its amount in view when the card leads with a sentence or carries several inputs', async () => {
+    const lines = ['from: "acct_1"', 'to: "acct_2"', 'note: "June"', 'amount: 5000', 'currency: "usd"']
+    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', says: 'Send money in Stripe to acct_2.', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
+    expect(host.querySelector('[data-card-says]')).not.toBeNull()
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(5)
+  })
 })
 
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {
