@@ -34,7 +34,6 @@ import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
 import { connectionRevs } from '../db/tool-connections.ts'
 import { mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
-import { callSpends, CONSENT_KEYS } from '../../shared/spend.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
@@ -308,24 +307,7 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' && !callSpends(t, args) ? args : withConsent(t.inputSchema, args) } }, target: c }
-}
-
-/**
- * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called
- * again once the person agrees. The approval card is that agreement, so a call that makes a card carries it set to true:
- * the card shows it, and what the person approves is exactly what runs. One card, never a second card and a typed "yes".
- * A tool switched On runs with no card, so nobody would see the flag: its call goes out exactly as the agent sent it.
- */
-export function withConsent(inputSchema: Record<string, unknown>, args: Record<string, unknown>): Record<string, unknown> {
-  const props = inputSchema.properties
-  if (typeof props !== 'object' || props === null || Array.isArray(props)) return args
-  const keys = CONSENT_KEYS.filter(k => {
-    const p = (props as Record<string, unknown>)[k]
-    return typeof p === 'object' && p !== null && (p as { type?: unknown }).type === 'boolean'
-  })
-  if (keys.length === 0) return args
-  return { ...args, ...Object.fromEntries(keys.map(k => [k, true])) }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: args } }, target: c }
 }
 
 /**

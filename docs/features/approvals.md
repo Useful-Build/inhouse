@@ -542,8 +542,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
   Expected: a write tool is confirmed `ask` (Ask each time: every call is the exact admins card above) or `write` (On),
             or `off`; a write tool whose schema has a top-level boolean `confirm` or `confirmed` (one that only previews
             without it) is proposed with it set to true, on the card and in the call that runs, so the card is the
-            vendor's "the person agreed" and one approval makes the change; a tool switched On (no card) sends the
-            agent's own value (server/egress/acting-writes.test.ts); a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
+            vendor's "the person agreed" and one approval makes the change, in a fix's task for a tool switched On too
+            (every change there gets a card); elsewhere a tool switched On (no card) sends the agent's own value
+            (server/egress/acting-writes.test.ts, fix-steps.test.ts); a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
             a tool left out as it is). The hub's record is v4 (modes read, write, ask, off, new; a v3 record reads as
             before, its write as Ask each time). On, an admin's call, or a member's when "Members can use changes" holds
             that tool, goes in approved with `approved_by` "switch" (no card), with no hold or Undo (#1570),

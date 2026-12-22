@@ -1039,7 +1039,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
       // Stage 1 M4-W2: the hub's `listWriteTools` now (a paused connection lists nothing).
       connections: async () => (hub.conn.paused ? [] : [{
         accountId: CONNECTION, label: 'Notes desk', generation: hub.conn.generation, policyRev: hub.conn.policyRev, paused: false, live: true,
-        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash }],
+        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash, inputSchema: { type: 'object' } }],
       }]),
     }),
     schedule: async () => {},

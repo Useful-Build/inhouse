@@ -396,7 +396,7 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
   // One live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
   connections: [{
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
-    writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
+    writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
   ...over,
 })
