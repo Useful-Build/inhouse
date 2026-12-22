@@ -10,13 +10,13 @@
 //  7. an upstream message that names the account's state reaches the member;
 //  8. a refusal before any generation is booked at its worst case because its body isn't the API's, or an error that can
 //     follow a billed one is booked at zero;
-//  9. the gateway's spend limit is sent again and again, or told as a rate limit; an error's content reaches a log.
+//  9. the gateway's spend limit is sent again and again, or told as a rate limit (or a rate limit as it); an error's content reaches a log.
 import { describe, expect, it } from 'vitest'
 import { SUPPORT_NAME } from '../../shared/support-contact.ts'
 import { gatewayUpstream } from './gateway.ts'
 import { FIRST_BYTE_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from './model.ts'
 import { handleEgress } from './index.ts'
-import { egressRequest, harness, sseFeed, until, NO_CAPTURE } from './testing/harness.ts'
+import { egressRequest, GRANT, harness, sseFeed, until, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
 
 const small = { model: 'claude-sonnet-5-6', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
@@ -371,20 +371,97 @@ describe("the gateway's spend limit (failure 9)", () => {
     expect(error.message).not.toMatch(/try again|1000|bucket/i)
     await settle(h)
     expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
-    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status: 429, account: true })
-    expect(JSON.stringify(h.logs)).not.toMatch(/bucket|1000/)
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'message', status: 429, account: true, shape: 'gateway', keys: ['success', 'error'], error_keys: ['message', 'bucket', 'spent', 'limit'] })
+    expect(JSON.stringify(h.logs)).not.toMatch(/bucket-secret|1000/)
   })
 
-  it('any other 429 keeps its status and its words: a gateway rate limit, and the spend limit\'s words in a body that is not the gateway\'s', async () => {
-    for (const body of [{ success: false, error: [{ code: 2018, message: 'Unified billing rate limit exceeded' }] }, { success: false, error: { message: 'Rate limited' } }, { success: false }]) {
-      const h = await harness()
-      h.answer = async () => Response.json(body, { status: 429 })
-      const res = await call(h)
-      expect(res.status).toBe(429)
-      expect(await res.json()).toMatchObject({ error: { type: 'rate_limit_error', message: 'The model service is rate limiting; try again shortly.' } })
-    }
+  const limited = async (body: BodyInit, status = 429) => {
     const h = await harness()
-    h.answer = async () => Response.json({ error: { message: 'Spending limit exceeded' } }, { status: 429 })
-    expect((await call(h)).status).toBe(429)
+    h.answer = async () => new Response(body, { status })
+    const res = await call(h)
+    const { error } = await res.json() as { error: { type: string; message: string } }
+    await settle(h)
+    return { h, status: res.status, message: error.message }
+  }
+
+  it.each([
+    ['error.message', JSON.stringify({ error: { message: 'Spending limit exceeded' } })],
+    ['error as a string', JSON.stringify({ success: false, error: 'SPEND LIMIT reached for this gateway' })],
+    ['errors[0].message', JSON.stringify({ success: false, errors: [{ code: 1, message: 'Your spending cap is used up' }] })],
+    ['error[0].message', JSON.stringify({ success: false, result: [], messages: [], error: [{ code: 1, message: 'Spend limits exceeded' }] })],
+    ['message', JSON.stringify({ message: 'spend_limit_exceeded' })],
+    ['a plain-text body', 'Request blocked: spending limit exceeded'],
+    ['a JSON string', '"Spending limit exceeded"'],
+  ])('is read from %s, in any case', async (_where, body) => {
+    const { h, status, message } = await limited(body)
+    expect(status).toBe(400)
+    expect(message).toContain("The service's spending limit is reached")
+    expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: 0, refused: true }, cut: false }])
+  })
+
+  it.each([
+    ["the gateway's rate limit, a list", JSON.stringify({ success: false, result: [], messages: [], error: [{ code: 2003, message: 'Rate limited' }] })],
+    ["the gateway's rate limit, an object", JSON.stringify({ success: false, error: { message: 'Rate limit exceeded' } })],
+    ['its billing rate limit', JSON.stringify({ success: false, errors: [{ code: 2018, message: 'Unified billing rate limit exceeded for this gateway. Please reduce request rate or use BYOK.' }] })],
+    ['plain text', 'Too Many Requests'],
+    ['no words at all', JSON.stringify({ success: false })],
+    ['a null error', JSON.stringify({ success: false, error: null, errors: [] })],
+    ["the API's own rate limit", JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'This request would exceed your rate limit of 50 requests per minute.' } })],
+  ])('never matches a rate limit, which keeps its status and words: %s', async (_what, body) => {
+    expect(await limited(body)).toMatchObject({ status: 429, message: 'The model service is rate limiting; try again shortly.' })
+  })
+
+  it("the CLI's own count at the limit answers the same, and is logged", async () => {
+    const h = await harness()
+    h.rpc.turns.add(GRANT.turnId)
+    h.answer = async () => new Response('Spending limit exceeded', { status: 429 })
+    const res = await handleEgress(egressRequest('/model/v1/messages/count_tokens', { body: small }), h.deps, NO_CAPTURE)
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain("The service's spending limit is reached")
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'cli_count', status: 429, account: true, shape: 'other', keys: [], error_keys: [] })
+  })
+
+  it("never matches the API's own body, or another status", async () => {
+    const own = JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'You reached your spend limit.' } })
+    expect(await limited(own)).toMatchObject({ status: 429, message: "The model service isn't taking requests right now. Try again later." })
+    const { h, status } = await limited('Spending limit exceeded', 503)
+    expect(status).toBe(503)
+    expect(releases(h)).toEqual([{ usage: { ...ZERO, micro: WORST }, cut: true }])
+  })
+})
+
+describe("the field names of an error that isn't the API's own are logged, never a value (failure 9)", () => {
+  const logged = async (status: number, body: string) => {
+    const h = await harness()
+    h.answer = async () => new Response(body, { status })
+    await call(h)
+    await settle(h)
+    return { line: h.logs.find(l => l.event === 'egress_model_refused')!, all: JSON.stringify(h.logs) }
+  }
+  const base = { event: 'egress_model_refused', route: 'model', call: 'message', account: false }
+
+  it.each([429, 500])('a %i: its own and its error\'s, whether refused or cut', async status => {
+    for (const error of [{ message: 'value-secret', bucket: 'value-secret' }, [{ message: 'value-secret', bucket: 'value-secret' }]]) {
+      const { line, all } = await logged(status, JSON.stringify({ success: false, error }))
+      expect(line).toEqual({ ...base, status, shape: 'gateway', keys: ['success', 'error'], error_keys: ['message', 'bucket'] })
+      expect(all).not.toContain('value-secret')
+    }
+  })
+
+  it('odd or long names are a question mark, and only the first few are kept', async () => {
+    const odd = { 'dana@example.test': 1, 'two words': 1, '': 1, ['k'.repeat(41)]: 1, ['k'.repeat(40)]: 1, 'line\nbreak': 1, 'ok-name_1': 1, eighth: 1, ninth: 1 }
+    const kept = ['?', '?', '?', '?', 'k'.repeat(40), '?', 'ok-name_1', 'eighth']
+    const { line } = await logged(429, JSON.stringify({ ...odd, error: odd }))
+    expect(line).toEqual({ ...base, status: 429, shape: 'other', keys: kept, error_keys: kept })
+  })
+
+  it("a body with no fields says its shape only; the API's own body logs neither", async () => {
+    for (const [body, shape] of [['', 'empty'], ['<p>value-secret</p>', 'html'], ['value-secret', 'other'], ['["value-secret"]', 'other']] as const) {
+      const { line, all } = await logged(429, body)
+      expect(line).toEqual({ ...base, status: 429, shape, keys: [], error_keys: [] })
+      expect(all).not.toContain('value-secret')
+    }
+    const { line } = await logged(429, JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }))
+    expect(line).toEqual({ ...base, status: 429 })
   })
 })

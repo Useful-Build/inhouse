@@ -81,10 +81,14 @@ const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 402, 404, 413, 429])
 /** What an error's body looks like, for the log: never any of its content. */
 export type ErrorShape = 'anthropic' | 'gateway' | 'html' | 'empty' | 'other'
 
-interface ErrorBody { type?: unknown; success?: unknown; error?: { type?: unknown; message?: unknown; details?: { error_code?: unknown } | null } | null }
+interface ErrorItem { type?: unknown; message?: unknown; details?: { error_code?: unknown } | null }
+interface ErrorBody { type?: unknown; success?: unknown; message?: unknown; error?: ErrorItem | null; errors?: unknown }
 
-/** The body as JSON (null when it isn't an object) and its shape. A body that breaks off while it's read is `other`. */
-async function readError(res: Response): Promise<{ body: ErrorBody | null; shape: ErrorShape }> {
+/**
+ * An error's body: its JSON (null when it isn't an object), its shape, and its text when it's plain text. A body that
+ * breaks off while it's read is `other`.
+ */
+async function readError(res: Response): Promise<{ body: ErrorBody | null; shape: ErrorShape; plain?: string }> {
   let text: string
   try {
     text = (await res.text()).trim()
@@ -94,13 +98,29 @@ async function readError(res: Response): Promise<{ body: ErrorBody | null; shape
   if (text === '') return { body: null, shape: 'empty' }
   if (text.startsWith('<')) return { body: null, shape: 'html' }
   const json = parseJson(new TextEncoder().encode(text))
-  if (typeof json !== 'object' || json === null) return { body: null, shape: 'other' }
+  if (typeof json !== 'object' || json === null) return { body: null, shape: 'other', plain: text }
   const body = json as ErrorBody
   return { body, shape: body.type === 'error' && typeof body.error?.type === 'string' ? 'anthropic' : body.success === false ? 'gateway' : 'other' }
 }
 
-/** The gateway's own words at its spend limit, on a 429 (its features/policies page, "Responses when a policy rejects a request"). */
-const GATEWAY_SPEND_LIMIT = 'Spending limit exceeded'
+/** A field that holds one error or a list of them: the first. */
+const firstOf = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v)
+const messageOf = (v: unknown): unknown => (typeof v === 'object' && v !== null ? (v as ErrorItem).message : v)
+
+/**
+ * A spending limit named in an error that isn't the API's own. The gateway's documented 429 says "Spending limit exceeded"
+ * in `error.message` (its features/policies page), but its older spend limits page gives no body, so its text is looked
+ * for wherever an error's text sits. A rate limit names no spending, so it never matches.
+ */
+const SPEND_LIMIT = /(?<![a-z])spend(ing)?[\s_-]*(limit|cap)s?(?![a-z])/i
+const namesSpendLimit = (body: ErrorBody | null, plain: string | undefined): boolean =>
+  [messageOf(firstOf(body?.error)), messageOf(firstOf(body?.errors)), body?.message, plain].some(t => typeof t === 'string' && SPEND_LIMIT.test(t))
+
+const KEYS_MAX = 8
+/** An object's first few field names, for the log. One that doesn't read as a field name (odd or long) could carry content: `?`. */
+const keyNames = (v: unknown): string[] =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).slice(0, KEYS_MAX).map(k => (/^[A-Za-z0-9_-]{1,40}$/.test(k) ? k : '?')) : []
+
 /** What the person reads then: no wait or retry helps, only our raising the limit does. */
 const GATEWAY_SPEND_LIMIT_MESSAGE = `The service's spending limit is reached, so your Inhouse agent can't answer right now. ${SUPPORT_LINE}`
 
@@ -113,6 +133,8 @@ export interface UpstreamError {
   account: boolean
   /** The gateway's spend limit: sending it again can't help. */
   spendLimit: boolean
+  /** For the log, when the body isn't the API's own: its shape and field names, never a value. */
+  foreign: { shape?: ErrorShape; keys?: string[]; error_keys?: string[] }
 }
 
 /**
@@ -121,9 +143,10 @@ export interface UpstreamError {
  * The gateway's spend limit goes back as a 400, which the CLI doesn't send again (it retries a 429 for close to a minute).
  */
 export async function mapUpstreamError(res: Response, headers: Headers): Promise<UpstreamError> {
-  const { body, shape } = await readError(res)
-  if (res.status === 429 && shape === 'gateway' && body?.error?.message === GATEWAY_SPEND_LIMIT) {
-    return { response: messagesError(400, 'invalid_request_error', GATEWAY_SPEND_LIMIT_MESSAGE), refused: true, shape, account: true, spendLimit: true }
+  const { body, shape, plain } = await readError(res)
+  const foreign = shape === 'anthropic' ? {} : { shape, keys: keyNames(body), error_keys: keyNames(firstOf(body?.error)) }
+  if (res.status === 429 && shape !== 'anthropic' && namesSpendLimit(body, plain)) {
+    return { response: messagesError(400, 'invalid_request_error', GATEWAY_SPEND_LIMIT_MESSAGE), refused: true, shape, account: true, spendLimit: true, foreign }
   }
   const t = body?.error?.type
   const own = shape === 'anthropic' && (ERROR_TYPES as readonly unknown[]).includes(t)
@@ -134,7 +157,7 @@ export async function mapUpstreamError(res: Response, headers: Headers): Promise
   let message = FIXED_MESSAGE[type]
   if (account) message = ACCOUNT_LIMIT_MESSAGE
   else if (type === 'invalid_request_error' && typeof m === 'string' && m.trim() !== '' && !ACCOUNT_STATE.test(m)) message = m.replace(/\s+/g, ' ').slice(0, PASSED_MESSAGE_MAX)
-  return { response: messagesError(res.status, type, message, headers), refused: own || REFUSED_STATUSES.has(res.status), shape, account, spendLimit: false }
+  return { response: messagesError(res.status, type, message, headers), refused: own || REFUSED_STATUSES.has(res.status), shape, account, spendLimit: false, foreign }
 }
 
 /** Request headers the model route forwards upstream (the Messages API's own, 8.1); `anthropic-beta` by value below. */
