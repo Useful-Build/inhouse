@@ -33,3 +33,8 @@ export function askAdmins(names: readonly string[], action?: string): string {
   const who = shown.length === 0 ? 'an admin' : eitherOr(shown)
   return action === undefined ? `Ask ${who}.` : `Ask ${who} to ${action}.`
 }
+
+/** What to do, as the viewer reads it: an Admin (`null`) is told to do it, a Member whom to ask. */
+export function doOrAsk(admins: readonly string[] | null, action: string): string {
+  return admins === null ? `${action.charAt(0).toUpperCase()}${action.slice(1)}` : askAdmins(admins, action).slice(0, -1)
+}

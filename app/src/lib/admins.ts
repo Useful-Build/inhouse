@@ -1,1 +1,1 @@
-export { adminNames, askAdmins } from '../../shared/admins'
+export { adminNames, askAdmins, doOrAsk } from '../../shared/admins'

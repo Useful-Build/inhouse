@@ -13,6 +13,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { store.delete(k) },
 })
 const { MockAgent } = await import('./mock')
+const { scenesReady } = await import('./mock-data')
 const { CHECK_TOOLS_MEMBER, CHECK_TOOLS_STEPS, checkToolsScript } = await import('./mock-script')
 const { CHECK_OFF_SETTING } = await import('../../shared/contract/settings-table')
 type Agent = InstanceType<typeof MockAgent>
@@ -80,5 +81,18 @@ describe('the demo agent switches a tool for the store check', () => {
     expect(checkToolsScript(h, 'Can you stop the store check reading Klaviyo?')).not.toBeNull()
     expect(checkToolsScript(h, 'Do not include Klaviyo in the store check')).not.toBeNull()
     expect(checkToolsScript(h, 'Stop the store check reading Stripe')).not.toBeNull()
+  })
+})
+
+describe("the demo's status card", () => {
+  it('tells an Admin what to do and a Member whom to ask, as the product does', async () => {
+    const a = await fresh()
+    await scenesReady
+    const next = (viewAs: 'admin' | 'member') => {
+      a.setDemo({ scenario: 'Store disconnected', viewAs })
+      return a.read().problems.filter(p => p.id.startsWith('p_check_')).map(p => p.next)
+    }
+    expect(next('admin')).toEqual(['Check the Shopify connection'])
+    expect(next('member')).toEqual([expect.stringMatching(/^Ask .+ to check the Shopify connection$/)])
   })
 })

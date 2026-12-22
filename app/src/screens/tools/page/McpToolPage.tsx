@@ -150,16 +150,20 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   async function remove(): Promise<void> {
     setConfirmingRemove(false)
     setWorking('remove')
+    useUi.getState().patch({ removingTool: toolKey })
     let revoked: boolean
     try {
       ({ revoked } = await agent.connections.remove(connection.id))
     } catch {
       // Told by the agent's notice: every code tells one.
+      useUi.getState().patch({ removingTool: null })
       if (alive.current) setWorking(null)
       return
     }
     // Not guarded on `alive`: the list read again drops this tool, which can unmount the page before this line runs.
     go('apps')
+    // Cleared only after leaving: the app may not have judged the old route yet while this page is still the current one.
+    useUi.getState().patch({ removingTool: null })
     showToast(removedText(name, revoked), revoked ? undefined : { icon: 'info', tier: 'stays' })
   }
 

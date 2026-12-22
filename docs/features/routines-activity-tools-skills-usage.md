@@ -1087,7 +1087,8 @@ only)
             withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
             controls held; once it's removed, back to Tools: the row leaves Connected, a catalog entry shows
             again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
-            revoked at the tool, Disconnect's words). A remove that fails keeps the page as it was, with the agent's
+            revoked at the tool, Disconnect's words). That is the only notice: the list is read again before the page leaves,
+            and the tool being gone then is never called a page that doesn't exist. A remove that fails keeps the page as it was, with the agent's
             notice. The remove withdraws the tool's waiting and approved cards in the
             same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
             revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
@@ -1279,7 +1280,7 @@ only)
             grants revoked with their lines),
             src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
             src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
-            failure keeps the page),
+            failure keeps the page), src/App.remove-tool.test.ts (removing says only that it is removed),
             hub/connections/call.test.ts (a remove during a call stops it), hub/oauth/flow.test.ts (a revoke that fails)
   Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline; no routine or skill
             records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member

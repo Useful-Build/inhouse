@@ -375,7 +375,7 @@ function useHashRoute() {
     if (page === 'app' && toolRoute(data.tools, appKey, data.resources.tools.status) === 'unknown') {
       hashBar.replace(toHash('apps', appKey, setTab, chatKey))
       useUi.getState().patch({ page: 'apps' })
-      notFound('Tools')
+      if (useUi.getState().removingTool !== appKey) notFound('Tools')
       return
     }
     // An unknown skill likewise, once the skills themselves have loaded (the product reads them after the first paint,
