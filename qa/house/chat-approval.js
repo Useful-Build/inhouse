@@ -1,8 +1,9 @@
 // F2. A write that always needs approval: adding a tag to the newest order on the test store.
 // The approval card must appear (no card is a FAIL); approving sends it at once, with no countdown
-// and no Undo. The write is the qa-check tag on the test store's newest order: adding a tag
-// the order already has changes nothing, so runs don't pile up. If the flow stops before the answer,
-// the finally answers a waiting card No, so nothing is left pending.
+// and no Undo. Change something sits beside No (fix-from-today.js presses it). The write is the
+// qa-check tag on the test store's newest order: adding a tag the order already has changes nothing,
+// so runs don't pile up. If the flow stops before the answer, the finally answers a waiting card No,
+// so nothing is left pending.
 // qa-interval: 500
 let pg = null;
 
@@ -28,6 +29,8 @@ try {
     const words = (await log.getByRole("group").filter({ has: pg.getByRole("button", { name: APPROVE }) }).first().innerText()).replace(/\s+/g, " ");
     qa.note(`card: ${words.slice(0, 200)}`);
     await qa.check("The card names the tool once (no doubled name like shopify_shopify_)", async () => !/\b([a-z]+)_\1_/i.test(words));
+    await qa.check("Change something is offered beside No", async () =>
+      (await log.getByRole("button", { name: "Change something" }).count()) === 1 && (await log.getByRole("button", { name: "No", exact: true }).count()) === 1);
   });
 
   await qa.step("Approve: it goes out at once, with no countdown and no Undo", async () => {
