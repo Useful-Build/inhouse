@@ -122,7 +122,8 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (alerts) await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
-  // The day's first store check, however it ended, is when the morning summary goes to Slack; the task holds it to one a day.
+  // Every store check's end, however it ended, runs the morning summary's task: it holds the post to one a day, and waits
+  // while a second try is still to come.
   if (slot.routine_id === MORNING_CHECK_ROUTINE) ctx.scheduler.schedule({ id: summaryTaskId(slot.local_date), kind: SUMMARY_TASK, dueAtMs: now })
   // After the store check, whatever its turn's outcome, the figures are read while Shopify is
   // connected (the check's own `not_connected` or `noFigures` says it isn't; a failed turn's own failure takes

@@ -6,6 +6,9 @@
 // run again, a restart or a retried task finds the day's action and stops, and what became of its send (failed, or
 // unclear and waiting for a person) never makes a second.
 //
+// A check the model service ended may get a second try (routines/retry.ts). The post waits for it, and says the store
+// wasn't checked only once nothing more is coming: the second try failed too, never came, or was lost.
+//
 // No customer's name, email or order reaches the channel: only the stock kinds use the check's own title, which names a
 // product; every other kind has fixed words. The hub escapes the text once, so a product title can't tag or link.
 import type { ConnectGateway } from '../../hub/index/contract.ts'
@@ -26,6 +29,7 @@ import { activeAdmins } from '../outbox/notify.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { GATE_OPEN } from '../outbox/sql.ts'
 import { openOutbox } from '../outbox/store.ts'
+import { pendingRetry } from '../routines/retry.ts'
 import { intlZone } from '../routines/slots.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
 import { brandZone } from './result.ts'
@@ -37,7 +41,7 @@ export const SUMMARY_TASK = 'today-summary'
 export const summaryTaskId = (localDate: string): string => `${SUMMARY_TASK}:${localDate}`
 /** While Slack or the brand is paused, or the hub doesn't answer, it's tried again this often. */
 const AGAIN_MS = 10 * 60_000
-/** Past this after the day's first check ended it's no morning summary: a channel picked at noon starts tomorrow. */
+/** Past this after the check it's about ended, it's no morning summary: a channel picked at noon starts tomorrow. */
 const LATE_MS = 2 * 3_600_000
 
 // ---------- the words ----------
@@ -99,6 +103,9 @@ function checkEnd(s: EndedSlot): CheckEnd {
 
 export type SummaryContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>
 
+/** The task's payload once it has waited for another check: until when, at least. */
+interface Waited { waitedToMs: number }
+
 const log = (outcome: string, more: Record<string, unknown> = {}) => console.log({ event: 'today_summary', outcome, ...more })
 
 export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<TaskResult> {
@@ -111,19 +118,30 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   const ended = await all<EndedSlot>(db, stmt(
     `SELECT slot_key, failure, result_text, ended_at_ms, run_id, turn_id, skipped_tools_json FROM routine_slots
      WHERE routine_id = ? AND local_date = ? AND state = 'ended' ORDER BY ended_at_ms, slot_key`, MORNING_CHECK_ROUTINE, date))
-  const firstEnd = ended[0]
   const newest = ended.at(-1)
-  if (firstEnd === undefined || newest === undefined) throw new Error(`today-summary: no store check has ended on ${date}`)
-  if (intlZone(await brandZone(db))(nowMs).date !== date || nowMs - firstEnd.ended_at_ms > LATE_MS) {
+  if (newest === undefined) throw new Error(`today-summary: no store check has ended on ${date}`)
+  const late = (): TaskResult => {
     log('too_late')
     return { done: true }
   }
-  const again = (why: string): TaskResult => {
+  if (intlZone(await brandZone(db))(nowMs).date !== date) return late()
+  const again = (why: string, waitedToMs: number | undefined): TaskResult => {
     log('waiting', { why })
-    ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: nowMs + AGAIN_MS })
+    ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: Math.max(nowMs, waitedToMs ?? 0) + AGAIN_MS, ...(waitedToMs === undefined ? {} : { payload: { waitedToMs } satisfies Waited }) })
     return { done: true }
   }
-  if (!(await first(db, stmt(GATE_OPEN)))) return again('paused')
+  const end = checkEnd(newest)
+  if (end.state === 'failed') {
+    // Another check's end runs this task at once. Looking again by itself is for one that never comes, or never ends.
+    const retry = await pendingRetry(db, MORNING_CHECK_ROUTINE, nowMs)
+    if (retry !== null) return again('second_try', Math.max(nowMs, retry.at_ms))
+    if (await first(db, stmt("SELECT 1 AS one FROM routine_slots WHERE routine_id = ? AND local_date = ? AND state IN ('claimed', 'started')", MORNING_CHECK_ROUTINE, date))) return again('check_running', nowMs)
+  }
+  // The day's first check with a result, or the newest failure while none has one; never before the wait above was over.
+  const waited = (task.payload as Waited | null)?.waitedToMs
+  const settled = ended.find(s => checkEnd(s).state === 'read') ?? newest
+  if (nowMs - Math.max(settled.ended_at_ms, waited ?? 0) > LATE_MS) return late()
+  if (!(await first(db, stmt(GATE_OPEN)))) return again('paused', waited)
 
   // Asked for by the Admin who picked the channel, or by another once they've left: whoever it is hears if the send is unclear.
   const admins = await activeAdmins(db)
@@ -141,7 +159,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   const byId = new Map(stored.map(r => [r.id, StoredTodayItemSchema.parse(JSON.parse(r.item_json))]))
   // A status card has no stored item: `checkEnd` says what it says.
   const lines = today.items.flatMap(i => { const item = byId.get(i.id); return item === undefined ? [] : [problemLine(item)] })
-  const post = summaryPost(lines, checkEnd(newest))
+  const post = summaryPost(lines, end)
 
   const requestId = `today-summary-${crypto.randomUUID()}`
   const connect = ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>
@@ -158,7 +176,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
     { mode: 'tool' },
   )
   // Slack paused or signed out, or a hub that didn't answer.
-  if (r.outcome === 'refused' && r.reason === 'account_unavailable') return again(r.reason)
+  if (r.outcome === 'refused' && r.reason === 'account_unavailable') return again(r.reason, waited)
   if (r.outcome === 'refused') console.error({ event: 'today_summary_refused', reason: r.reason })
   else log(r.outcome, { actionId: r.action.id })
   // Past the day's limit of Slack posts it's a card, as for any post.
