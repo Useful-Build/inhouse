@@ -277,10 +277,17 @@ describe('the Problem mapping', () => {
     expect(lead({ key: 'refund-spike', area: 'Money', number: null })).toEqual({ words: 'refunded in 24 hours' })
   })
   it('an item stored before cards led with a number, one with none, and one of a kind now unknown carry no headline: the card shows its money or nothing', () => {
-    for (const over of [{ key: 'oversold' }, { key: 'refund-spike' }, { key: 'oversold', number: null }, { key: 'oversold', number: 0 }, { key: 'old-slug', number: 4 }]) {
+    for (const over of [{ key: 'oversold' }, { key: 'refund-spike' }, { key: 'old-slug', number: 4 }]) {
       const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms)
       expect(p, JSON.stringify(over)).not.toHaveProperty('headline')
       expect(ProblemSchema.safeParse(p).success).toBe(true)
+    }
+    // This check's own item with no number it can show says so, so the page doesn't take its money for the lead.
+    for (const over of [{ key: 'oversold', number: null }, { key: 'oversold', number: 0 }, { key: 'flow-stopped', number: null }, { key: 'deliverability-drop', number: null }]) {
+      const p = toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms)
+      expect(p.headline, JSON.stringify(over)).toBeNull()
+      expect(p.cost).toEqual({ minor: 119000, currency: 'USD' })
+      expect(ProblemSchema.parse(p).headline).toBeNull()
     }
   })
   it('a null cost is zero in the brand currency with an empty note', () => {

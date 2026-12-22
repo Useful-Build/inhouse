@@ -5,12 +5,12 @@
 //    on the wrong place (not equal to its target mod 360);
 //  - a side card's veil is darker than the board's 0.6, isn't clear at the front, or gets lighter further round;
 //  - a drag snaps to the wrong card, or to -0;
-//  - the money at stake adds an unpriced card, mixes currencies, or miscounts the cards it covers;
+//  - the money at stake adds an unpriced card or money no card shows, mixes currencies, or miscounts the cards it covers;
 //  - a card leads with a placeholder instead of its number, its money or nothing.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
-import type { Display } from '../../lib/format'
+import { fmtMoney, type Display } from '../../lib/format'
 import { nearestAngle, offsetOf, snapOf, STEP, headerStake, leadOf, stakeOf, veilOf, VEIL_MAX, wrap } from './ring'
 
 const params = { numRuns: runs('default') }
@@ -80,12 +80,16 @@ describe('leadOf', () => {
     expect(leadOf({ cost }, d)).toEqual({ figure: '$1,235.94', words: 'at stake' })
     expect(leadOf({ cost: none }, d)).toBeNull()
   })
+  test('a counted kind this check gave no number leads with nothing, whatever its money', () => {
+    expect(leadOf({ headline: null, cost }, d)).toBeNull()
+    expect(leadOf({ headline: null, cost: none }, d)).toBeNull()
+  })
 })
 
 describe('stakeOf', () => {
   const money = fc.record({ minor: fc.integer({ min: 0, max: 10_000_000 }), currency: fc.constantFrom('USD', 'EUR') })
   test.prop([fc.array(money, { maxLength: 8 })], params)('adds only priced cards in one currency, and counts the rest', costs => {
-    const s = stakeOf(costs)
+    const s = stakeOf(costs.map(cost => ({ cost })))
     const priced = costs.filter(m => m.minor > 0)
     if (priced.length === 0) {
       expect(s).toBeNull()
@@ -97,13 +101,28 @@ describe('stakeOf', () => {
     expect(s!.note).toBe(`at stake${same.length === costs.length ? '' : ` in ${same.length} of ${costs.length}`}${other > 0 ? `, plus ${other} in another currency` : ''}`)
   })
 
+  const headline = fc.constantFrom(undefined, null, { words: 'refunded in 24 hours' }, { figure: '4', words: 'units short' })
+  test.prop([fc.array(fc.record({ cost: money, headline }), { maxLength: 8 })], params)('is the money the cards show, and nothing else', cards => {
+    const d: Display = { locale: 'en-US', timeZone: 'UTC' }
+    const s = stakeOf(cards)
+    const shown = cards.filter(c => leadOf(c, d)?.figure === fmtMoney(c.cost, d, { cents: 'always' }))
+    expect(s === null).toBe(shown.length === 0)
+    if (s === null) return
+    const same = shown.filter(c => c.cost.currency === shown[0]!.cost.currency)
+    expect(s.total).toEqual({ minor: same.reduce((t, c) => t + c.cost.minor, 0), currency: shown[0]!.cost.currency })
+  })
+
   test('the note says what the sum leaves out', () => {
-    const usd = { minor: 100, currency: 'USD' }
-    const none = { minor: 0, currency: 'USD' }
-    const eur = { minor: 100, currency: 'EUR' }
+    const usd = { cost: { minor: 100, currency: 'USD' } }
+    const none = { cost: { minor: 0, currency: 'USD' } }
+    const eur = { cost: { minor: 100, currency: 'EUR' } }
+    const counted = { ...eur, headline: { figure: '4', words: 'units short' } }
     expect(stakeOf([usd, usd])).toEqual({ total: { minor: 200, currency: 'USD' }, note: 'at stake' })
     expect(stakeOf([usd, usd, none])?.note).toBe('at stake in 2 of 3')
     expect(stakeOf([usd, eur, usd])).toEqual({ total: { minor: 200, currency: 'USD' }, note: 'at stake in 2 of 3, plus 1 in another currency' })
+    // Money on a card that leads with a count isn't added, sets no currency and isn't "in another currency".
+    expect(stakeOf([counted, usd, { ...usd, headline: null }])).toEqual({ total: { minor: 100, currency: 'USD' }, note: 'at stake in 1 of 3' })
+    expect(stakeOf([counted, counted])).toBeNull()
     // No card has money: no sum, and nothing in its place.
     expect(stakeOf([none, none])).toBeNull()
     expect(stakeOf([])).toBeNull()
@@ -111,14 +130,15 @@ describe('stakeOf', () => {
 })
 
 describe('headerStake', () => {
-  const usd = { minor: 100, currency: 'USD' }
-  const eur = { minor: 100, currency: 'EUR' }
-  const none = { minor: 0, currency: 'USD' }
+  const usd = { cost: { minor: 100, currency: 'USD' } }
+  const eur = { cost: { minor: 100, currency: 'EUR' } }
+  const none = { cost: { minor: 0, currency: 'USD' } }
   test('handling the last card leaves "nothing left" only where a card had an amount', () => {
-    expect(headerStake([usd], [none])).toEqual({ total: usd, note: 'at stake' })
+    expect(headerStake([usd], [none])).toEqual({ total: usd.cost, note: 'at stake' })
     // The cards still to do have no money: the handled ones' doesn't stand in for it.
     expect(headerStake([none], [usd])).toBeNull()
     expect(headerStake([], [none, eur])).toEqual({ total: { minor: 0, currency: 'EUR' }, note: 'nothing left at stake' })
     expect(headerStake([], [none, none])).toBeNull()
+    expect(headerStake([], [{ ...usd, headline: { figure: '4', words: 'units short' } }, { ...usd, headline: null }])).toBeNull()
   })
 })

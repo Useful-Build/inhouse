@@ -95,10 +95,13 @@ describe('headlineOf (failure 6)', () => {
   prop.prop([fc.constantFrom(...KIND_KEYS), anyNumber], { numRuns: 2000 })('any kind and any number: the kind\'s own words with the right plural, or no headline', (key, number) => {
     const kind = PROBLEM_KINDS[key].headline
     const h = headlineOf(key, number)
-    if (h === undefined) {
-      // Never dropped without cause: an older item, or a number the kind's rule can't give.
+    // Missing means one thing only: an item from before the check gave numbers.
+    expect(h === undefined).toBe(number === undefined)
+    if (h === undefined) return
+    if (h === null) {
+      // Never dropped without cause: a counted kind with no number, or one its rule can't give.
+      expect(kind.of).not.toBe('money')
       if (typeof number === 'number' && kind.of !== 'money') expect(number >= kind.min && number <= (kind.max ?? Infinity) && (kind.of === 'percent' || Number.isSafeInteger(number)), `${key} ${number}`).toBe(false)
-      else expect(number === undefined || kind.of !== 'money').toBe(true)
       return
     }
     expect(ProblemSchema.shape.headline.safeParse(h).success).toBe(true)
@@ -115,10 +118,10 @@ describe('headlineOf (failure 6)', () => {
     expect(h.words).toBe(kind.of === 'percent' ? kind.words : kind.words[shown === 1 ? 0 : 1])
   })
   it('holds the range before rounding, and shows a percent as finely as its tool can say it', () => {
-    expect(headlineOf('deliverability-drop', 1.96)).toBeUndefined()
+    expect(headlineOf('deliverability-drop', 1.96)).toBeNull()
     expect(headlineOf('deliverability-drop', 2.04)?.figure).toBe('2%')
-    expect(headlineOf('mer-drop', -19.96)).toBeUndefined()
-    expect(headlineOf('mer-drop', Number.NaN)).toBeUndefined()
+    expect(headlineOf('mer-drop', -19.96)).toBeNull()
+    expect(headlineOf('mer-drop', Number.NaN)).toBeNull()
     expect([-26.8, -26.9, -27].map(n => headlineOf('mer-drop', n)?.figure)).toEqual(['-27%', '-27%', '-27%'])
   })
   it('reads as the approved cards do', () => {

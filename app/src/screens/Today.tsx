@@ -301,7 +301,7 @@ function DeskToday() {
   let side: ReactNode
   if (scene && shown === 'scene') side = <TodaySceneSide {...scene} />
   else {
-    const stake = headerStake(live.map(p => p.cost), handled.map(h => h.item.cost))
+    const stake = headerStake(live, handled.map(h => h.item))
     const how = new Map(handled.map(h => [h.item.id, h]))
     const all = [...live, ...handled.map(h => h.item)]
     const bands: BandDotsRow[] = BAND_ORDER.flatMap(b => {
