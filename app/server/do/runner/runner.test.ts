@@ -996,10 +996,18 @@ describe('warm', () => {
 //  c. a failed start throws out of the alarm (the platform retries it) or leaves no next alarm;
 //  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container;
 //  e. the pool isn't told the container is up (so it still reads as asleep and nothing starts ahead on it), is told only
-//     once so a lost report is never made good, or is told of one still starting, sharing no version, or under a drain.
+//     once so a lost report is never made good, or is told of one still starting, sharing no version, or under a drain;
+//  f. a container that answers nothing, or shares no version, is kept alive for good (the alarm itself is activity, so its
+//     limit never comes), or its end goes unreported;
+//  g. a start that is only slow, one another caller began, or a container with turns still on it is ended for it.
 describe('kept warm', () => {
   const FIVE_MIN = 5 * 60_000
   const askedPaths = (c: FakeContainer) => c.requests.map(r => r.path)
+  /** A server that never answers: the ask goes to its deadline. */
+  const silent = (m: Made) => () => {
+    for (const a of m.aborts) a.abort()
+    throw new Error('no answer')
+  }
 
   it('app open on always starts the first runner and arms the 5-minute alarm; the next one only re-arms the limit', t(async state => {
     const c = new FakeContainer()
@@ -1055,28 +1063,148 @@ describe('kept warm', () => {
     c.route = fakeRunner([3, 2])
     const m = make(c, state)
     await m.core.keepWarm('always')
-    const asked = c.requests.length
     await m.core.keepWarm('always')
     expect(c.starts).toHaveLength(1)
-    expect(c.requests).toHaveLength(asked)
+    expect(askedPaths(c).filter(p => p === '/protocol')).toHaveLength(1)
     expect(m.upReports).toEqual([])
   }))
 
   it('a container left running with its version never learned is asked by the next alarm, and the pool is told; a failed ask is logged and tried again', t(async state => {
     const c = new FakeContainer()
-    c.route = fakeRunner([10, 9])
-    await make(c, state).core.keepWarm('always')
-    // A boot past its deadline, or an object restarted during one: running, nothing stored.
-    state.setProtocol(1, undefined)
     const m = make(c, state)
-    c.route = () => { m.aborts[0]!.abort(); throw new Error('no answer yet') }
+    c.route = silent(m)
+    // A slow start: past its own deadline, still running, nothing stored.
     await m.core.alarm('always')
-    expect(m.logs.map(l => l.event)).toEqual(['keep_warm_failed'])
+    expect(m.logs.map(l => l.event)).toEqual(['container_started', 'keep_warm_failed'])
     expect(m.upReports).toEqual([])
     c.route = fakeRunner([10, 9])
     await m.core.alarm('always')
     expect(m.upReports).toEqual([['runner-0', 1, 10]])
-    expect(c.starts).toHaveLength(1)
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
+  }))
+
+  it('a container that never answers is not re-armed: the alarm after its start ends it and says so, and the next one starts a new one, as long as it takes', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.route = silent(m)
+    for (let i = 1; i <= 6; i++) {
+      m.alarm.at = null
+      await m.core.alarm('always')
+      await settle()
+      // Started by the odd ones, ended by the even ones; the loop goes on through both.
+      expect([c.starts.length, c.destroys, c.running]).toEqual([Math.ceil(i / 2), Math.floor(i / 2), i % 2 === 1])
+      expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    }
+    // Each start's own arming, and nothing since.
+    expect(c.timeouts).toEqual([600_000, 600_000, 600_000])
+    // Never up, so each is a failed start to the pool, told once.
+    expect(m.ups).toEqual([[1, false], [2, false], [3, false]])
+    expect(m.logs).toContainEqual({ event: 'container_ended', gen: 1, why: 'never answered /protocol' })
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 4, 10]])
+  }))
+
+  it('a container that shares no version is ended by the next alarm once no turn is left on it, never before, and is not re-armed', t(async state => {
+    const c = new FakeContainer()
+    let live = 2
+    const other = fakeRunner([3, 2])
+    // Another version's `/health` may say fields this Worker doesn't know.
+    c.route = (path, init) => (path === '/health' ? json(200, { ok: true, protocol: 3, live, later: 'field' }) : other(path, init))
+    await make(c, state).core.keepWarm('always')
+    // A new object finds it, its mismatch already stored and nothing watched (a pending `monitor()` ends with its object).
+    c.monitors.length = 0
+    const m = make(c, state)
+    await m.core.alarm('always')
+    await m.core.alarm('always')
+    expect([c.destroys, c.running]).toEqual([0, true])
+    live = 0
+    await m.core.alarm('always')
+    expect([c.destroys, c.running]).toEqual([1, false])
+    expect(m.exits).toEqual([['runner-0', 1, 1]])
+    expect(c.timeouts).toEqual([600_000])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(2)
+    expect(m.upReports).toEqual([['runner-0', 2, 10]])
+  }))
+
+  it("a mismatched container whose turns can't be read is left alone, and the failure is logged", t(async state => {
+    const c = new FakeContainer()
+    const other = fakeRunner([3, 2])
+    c.route = (path, init) => (path === '/health' ? json(503, { error: 'not ready' }) : other(path, init))
+    const m = make(c, state)
+    await m.core.alarm('always')
+    await m.core.alarm('always')
+    expect(c.destroys).toBe(0)
+    expect(m.logs.at(-1)).toMatchObject({ event: 'keep_warm_failed' })
+  }))
+
+  it("an alarm that comes during a send's start does not end the container when that start's deadline passes: it asks once more", t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    let fail!: () => void
+    const waiting = new Promise<void>(r => (fail = r))
+    const up = fakeRunner([10, 9])
+    let first = true
+    c.route = async (path, init) => {
+      if (!first) return up(path, init)
+      await waiting
+      first = false
+      return silent(m)()
+    }
+    const sent = m.core.admit(RS)
+    await settle()
+    const alarm = m.core.alarm('always')
+    await settle()
+    fail()
+    expect(await sent).toMatchObject({ booting: true })
+    await alarm
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
+    expect(m.upReports).toEqual([['runner-0', 1, 10]])
+  }))
+
+  it('two callers that find the same dead container end it once, and never the one started after it', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.route = silent(m)
+    await m.core.alarm('always')
+    await Promise.allSettled([m.core.keepWarm('always'), m.core.alarm('always')])
+    await settle()
+    expect(m.exits).toEqual([['runner-0', 1, 1]])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect([c.starts.length, c.destroys, c.running]).toEqual([2, 1, true])
+  }))
+
+  it("a late /health answer from a mismatched container never ends the one started after it", t(async state => {
+    const c = new FakeContainer()
+    const idle = () => json(200, { ok: true, protocol: 3, live: 0 })
+    const other = fakeRunner([3, 2])
+    let answerLate!: (r: Response) => void
+    const late = new Promise<Response>(r => (answerLate = r))
+    let asks = 0
+    c.route = (path, init) => (path !== '/health' ? other(path, init) : ++asks === 1 ? late : idle())
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    const slow = m.core.keepWarm('always')
+    await settle()
+    await m.core.alarm('always')
+    expect(c.destroys).toBe(1)
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    answerLate(idle())
+    await slow
+    expect([c.starts.length, c.destroys, c.running]).toEqual([2, 1, true])
+  }))
+
+  it('a healthy container is re-armed by every alarm and never ended', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    for (let i = 0; i < 5; i++) await m.core.alarm('always')
+    expect(c.timeouts).toEqual(Array(5).fill(600_000))
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
   }))
 
   it('an alarm during a start shares it: the version is asked once, and both tell the pool', t(async state => {
