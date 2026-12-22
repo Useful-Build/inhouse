@@ -10,6 +10,9 @@
 //     at work or waiting sends one;
 //  7. one fix nobody can read (no answer from the BrandAgent, its item gone) takes all of Today down;
 //  8. a fix that began to wait between the read and the write is closed or started again all the same.
+//  9. "who it waits on" names someone who can't answer it, or is said of a fix that isn't waiting;
+//  10. a card only its fix kept on Today is lost once it's set aside: not handled, no way back; or it stays past its day,
+//     comes back with its closed fix, or shows beside the card of its kind the newest check found;
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { STARTING_MS, fixState } from './fixes.ts'
@@ -42,11 +45,11 @@ const start = async (who: string, nowMs = NOW) => {
   return r.fix
 }
 const stateAt = async (nowMs = NOW + STARTING_MS) => (await today.read(nowMs, false, ANA)).fixes![ITEM]?.state
-const card = (chatId: string, state: string, o: { report?: string | null; final?: number | null; expires?: number } = {}) => db.prepare(
-  `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
+const card = (chatId: string, state: string, o: { report?: string | null; final?: number | null; expires?: number; admins?: true } = {}) => db.prepare(
+  `INSERT INTO outbox_actions (id, approver_kind, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
      args_json, payload_hash, records, units, card_json, report, final_at_ms, expires_at_ms, created_at_ms, updated_at_ms)
-   VALUES ('ac_fix', 1, ?, 'ask', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h', 1, 1, '{}', ?, ?, ?, 1, 1)`,
-).bind(state, ANA, ANA, chatId, o.report ?? null, o.final ?? null, o.expires ?? 9e15).run()
+   VALUES ('ac_fix', ?, 1, ?, 'ask', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h', 1, 1, '{}', ?, ?, ?, 1, 1)`,
+).bind(o.admins ? 'admins' : 'person', state, ANA, ANA, chatId, o.report ?? null, o.final ?? null, o.expires ?? 9e15).run()
 const question = (chatId: string, expires = 9e15) => db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
   VALUES (?, ?, 't', 'tu_fix', ?, 'owner', 'Which?', '[]', 'open', 1, ?)`).bind(`q_${'f'.repeat(22)}`, chatId, ANA, expires).run()
 const LATER = NOW + STARTING_MS
@@ -54,13 +57,13 @@ const open = () => db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE close
 
 describe('the state (failures 1, 2 and 4)', () => {
   it('reads each fact alone: what waits for a person first, then work, else stopped', () => {
-    const f = { gone: 0, asking: 0, moving: 0, started_at_ms: 0 }
+    const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0 }
     expect(fixState(f, false, STARTING_MS)).toBe('stopped')
     expect(fixState(f, false, STARTING_MS - 1)).toBe('working')
     expect(fixState(f, true, STARTING_MS)).toBe('working')
     expect(fixState({ ...f, moving: 1 }, false, STARTING_MS)).toBe('working')
-    expect(fixState({ ...f, asking: 1 }, true, STARTING_MS)).toBe('waiting')
-    expect(fixState({ ...f, gone: 1, asking: 1, moving: 1 }, true, 0)).toBe('stopped')
+    expect(fixState({ ...f, waits_for: 'admin' as const }, true, STARTING_MS)).toBe('waiting')
+    expect(fixState({ ...f, gone: 1, waits_for: 'starter' as const, moving: 1 }, true, 0)).toBe('stopped')
   })
 
   it.each([
@@ -102,6 +105,104 @@ describe('the state (failures 1, 2 and 4)', () => {
   it('an open fix and no BrandAgent to ask throws', async () => {
     await start(ANA)
     await expect(todayStore({ db }).read(NOW)).rejects.toThrow(/no BrandAgent/)
+  })
+})
+
+describe('who a waiting fix waits on (failure 9)', () => {
+  const role = (id: string, as: 'admin' | 'member') => db.prepare('UPDATE members SET role = ? WHERE id = ?').bind(as, id).run()
+  const fixOf = async (viewer: string, nowMs = LATER) => (await today.read(nowMs, false, viewer)).fixes![ITEM]!
+
+  it.each([
+    ['their own card', 'waiting', false, 'member', 'starter'],
+    ['their own unclear send', 'needs_check', false, 'member', 'starter'],
+    ["an admins' card, from a Member", 'waiting', true, 'member', 'admin'],
+    ["an unclear send of an admins' card, from a Member", 'needs_check', true, 'member', 'admin'],
+    ["an admins' card, from an Admin", 'waiting', true, 'admin', 'starter'],
+  ] as const)('%s', async (_what, state, admins, as, expected) => {
+    await role(ANA, as)
+    const fix = await start(ANA)
+    await card(fix.chatId, state, admins ? { admins } : {})
+    // The same for a teammate, who sees nothing else of the task.
+    expect(await fixOf(BO)).toEqual({ state: 'waiting', waitingFor: expected, by: ANA, startedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, taskId: null, result: expect.anything() })
+    expect((await fixOf(ANA)).waitingFor).toBe(expected)
+    await role(ANA, 'member')
+  })
+
+  it('on both: the starter, who can act now; once their question expires, the admin', async () => {
+    const fix = await start(ANA)
+    await card(fix.chatId, 'waiting', { admins: true })
+    await question(fix.chatId, LATER + 1)
+    expect((await fixOf(BO)).waitingFor).toBe('starter')
+    expect((await fixOf(BO, LATER + 1)).waitingFor).toBe('admin')
+  })
+
+  it('a fix at work or stopped names nobody', async () => {
+    await start(ANA)
+    expect(await fixOf(ANA, NOW)).not.toHaveProperty('waitingFor')
+    expect(await fixOf(ANA)).not.toHaveProperty('waitingFor')
+  })
+})
+
+describe('a card only its fix kept on Today (failure 10)', () => {
+  const DAY_MS = 86_400_000
+  const NEXT = NOW + DAY_MS
+  const ids = (answer: Awaited<ReturnType<typeof today.read>>) => ({ items: answer.items.filter(i => !i.id.startsWith('p_check_')).map(i => i.id), handled: answer.handled.map(h => h.item.id), previous: answer.previous.map(p => p.id) })
+  /** The next day's check, which finds nothing (or the same kind again, under a new card). */
+  const nextDay = async (found: string | null) => {
+    const slot = await addSlot({ claimed: NEXT - 1000, kind: 'manual', state: 'ended', ended: NEXT - 500, text: 'found', localDate: '2026-06-02' })
+    if (found === null) return
+    await db.prepare(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms)
+      SELECT ?, key, '2026-06-02', ?, ?, ?, json_set(item_json, '$.id', ?), ? FROM today_items WHERE id = ?`).bind(found, slot.key, NEXT, slot.runId, found, NEXT, ITEM).run()
+  }
+
+  it("set aside, it's handled that day; an Undo lists it with no fix, and it can be started again", async () => {
+    await start(ANA)
+    await nextDay(null)
+    expect(ids(await today.read(NEXT, false, ANA))).toEqual({ items: [ITEM], handled: [], previous: [] })
+    expect(await today.setAside({ id: ITEM, reason: 'done', ifRev: 0 }, at(BO, NEXT))).toHaveProperty('ok')
+    expect(ids(await today.read(NEXT + 1, false, ANA))).toEqual({ items: [], handled: [ITEM], previous: [] })
+
+    expect(await today.setAside({ id: ITEM, reason: null, ifRev: 1 }, at(BO, NEXT + 2))).toHaveProperty('ok')
+    const back = await today.read(NEXT + 3, false, ANA)
+    expect(ids(back)).toEqual({ items: [ITEM], handled: [], previous: [] })
+    expect(back.fixes).toEqual({})
+    expect(await open()).toBe(0)
+
+    expect((await start(BO, NEXT + 4)).startedBy).toBe(BO)
+    const again = await today.read(NEXT + 5, false, ANA)
+    expect(ids(again)).toEqual({ items: [ITEM], handled: [], previous: [] })
+    expect(again.fixes![ITEM]).toMatchObject({ by: BO })
+  })
+
+  it.each([['set aside', 1], ['brought back', 2]])('%s, it is gone the next day', async (_what, writes) => {
+    await start(ANA)
+    await nextDay(null)
+    await today.setAside({ id: ITEM, reason: 'done', ifRev: 0 }, at(BO, NEXT))
+    if (writes === 2) await today.setAside({ id: ITEM, reason: null, ifRev: 1 }, at(BO, NEXT + 1))
+    expect(ids(await today.read(NEXT + DAY_MS, false, ANA))).toEqual({ items: [], handled: [], previous: [] })
+  })
+
+  it("a kind today's check found has that card alone, before and after its own set-aside and Undo", async () => {
+    const found = `p_${'c'.repeat(22)}`
+    await start(ANA)
+    await today.setAside({ id: ITEM, reason: 'done', ifRev: 0 }, at(BO, NEXT))
+    await nextDay(found)
+    expect(ids(await today.read(NEXT + 1, false, ANA))).toEqual({ items: [found], handled: [], previous: [] })
+    await today.setAside({ id: found, reason: 'done', ifRev: 0 }, at(BO, NEXT + 2))
+    expect(ids(await today.read(NEXT + 3, false, ANA))).toEqual({ items: [], handled: [found], previous: [] })
+    await today.setAside({ id: found, reason: null, ifRev: 1 }, at(BO, NEXT + 4))
+    expect(ids(await today.read(NEXT + 5, false, ANA))).toEqual({ items: [found], handled: [], previous: [] })
+  })
+
+  it("beside a check that failed, it's today's to handle and bring back, not yesterday's", async () => {
+    const THIRD = NEXT + DAY_MS
+    await start(ANA)
+    await nextDay(null)
+    await addSlot({ claimed: THIRD - 1000, kind: 'manual', state: 'ended', failure: 'sdk_error', ended: THIRD - 500, localDate: '2026-06-03' })
+    await today.setAside({ id: ITEM, reason: 'done', ifRev: 0 }, at(BO, THIRD))
+    expect(ids(await today.read(THIRD + 1, false, ANA))).toEqual({ items: [], handled: [ITEM], previous: [] })
+    await today.setAside({ id: ITEM, reason: null, ifRev: 1 }, at(BO, THIRD + 2))
+    expect(ids(await today.read(THIRD + 3, false, ANA))).toEqual({ items: [ITEM], handled: [], previous: [] })
   })
 })
 

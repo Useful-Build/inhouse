@@ -311,6 +311,8 @@ export type Script = {
   parts: MessagePart[]
   trace: TraceKey
   after?: (info: RunInfo, replaces?: string) => void
+  /** Awaited just before the answer's parts are shown: what makes the cards they name. */
+  before?: () => Promise<void>
   /** Checked as the answer is about to be shown (not when it was planned): a part that replaces the whole answer and skips `after`. */
   refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
@@ -368,6 +370,8 @@ export interface MockTurn {
   reply?: string
   /** A check-back turn (its source check_back): no question of its own, and this its script. */
   checkBack?: Script
+  /** A turn the server wrote for a fix (its start, or going on once its cards are answered): its source's line shows in place of a question. */
+  wrote?: { source: 'fix' | 'action'; script: Script }
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
 export interface MockRun {

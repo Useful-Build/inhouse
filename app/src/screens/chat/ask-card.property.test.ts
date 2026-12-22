@@ -32,6 +32,7 @@ const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   lapsed: fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
   alwaysCovers: fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
   level: fc.boolean(),
+  partDone: fc.boolean(),
 }).map(r => ({
   id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: r.kind, state: r.state, title: 'Add a tag to order 9001', lines: ['Tag: vip'],
   tool: { accountId: 'shopify:store', label: 'Shopify' }, records: r.records, reachesCustomer: r.reachesCustomer, reversible: r.reversible,
@@ -39,6 +40,8 @@ const cardArb: fc.Arbitrary<ActionCard> = fc.record({
   ...(r.state === 'approved' ? { sendAt: instant(r.serverNow + r.hold) } : {}), serverNow: instant(r.serverNow),
   ...(r.result ? { result: r.result } : {}), ...(r.lapsed ? { lapsed: r.lapsed } : {}),
   ...(r.alwaysCovers ? { alwaysCovers: r.alwaysCovers } : {}), ...(r.level ? { levelTool: { name: 'create_issue', defHash: 'h' } } : {}),
+  // Only a card that went out, or waits to be seen, can be done in part.
+  ...(r.partDone && (r.state === 'sent' || r.state === 'needs_check') ? { partDone: true as const } : {}),
   // The server never sets Always allow on an exact card (card.ts); the arbitrary keeps to what it can send.
   can: { ...r.can, alwaysAllow: r.kind === 'exact' ? false : r.can.alwaysAllow }, nudgeAlways: r.nudgeAlways && r.kind === 'ask' && r.can.alwaysAllow,
   approverKind: 'person' as const,
@@ -51,6 +54,9 @@ describe('buttons follow can and state (1, 2)', () => {
         expect(card.state).toBe('waiting')
         const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny' } as const
         expect(card.can[key[b.choice]]).toBe(true)
+      } else if (b.kind === 'change') {
+        // It's a No with words: offered wherever No is, and nowhere else.
+        expect([card.state, card.can.deny]).toEqual(['waiting', true])
       } else if (b.kind === 'level') {
         expect([card.state, card.kind, card.can.approve, card.levelTool !== undefined]).toEqual(['waiting', 'exact', true, true])
       } else if (b.kind === 'withdraw') {
@@ -59,6 +65,11 @@ describe('buttons follow can and state (1, 2)', () => {
         expect([card.state, card.can.resolve]).toEqual(['needs_check', true])
       }
     }
+  })
+  test.prop([cardArb])('a card done in part takes Got it alone, never a change or a "didn\'t go out", whatever else its can says', card => {
+    const part = { ...card, state: 'needs_check' as const, partDone: true as const }
+    expect(buttonsOf(part).map(b => b.label)).toEqual(card.can.resolve ? ['Got it'] : [])
+    expect(buttonsOf({ ...part, state: 'sent' })).toEqual([])
   })
   test.prop([cardArb])('nothing is offered with every can false', card => {
     const none = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }

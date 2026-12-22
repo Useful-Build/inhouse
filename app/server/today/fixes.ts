@@ -27,8 +27,11 @@ export interface OpenFix {
   started_at_ms: number
   /** 1: its task was deleted, or the person who started it isn't on the team any more. */
   gone: number
-  /** 1: a card or a question of its task waits for a person (an unclear send too: a person says whether it went out). */
-  asking: number
+  /**
+   * Who a card or a question of its task waits for (an unclear send too: a person says whether it went out), or null when
+   * none does. The starter wherever they can answer any of them.
+   */
+  waits_for: 'starter' | 'admin' | null
   /** 1: an action of its task is on its way out, or done and not yet told to the agent. */
   moving: number
 }
@@ -38,12 +41,20 @@ const GONE = `NOT EXISTS (SELECT 1 FROM chats c JOIN members m ON m.id = f.start
 /** Takes the time twice: past its expiry a card or a question can't be answered, swept yet or not. */
 const ASKING = `(EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND ((a.state = 'waiting' AND a.expires_at_ms > ?) OR a.state = 'needs_check'))
   OR EXISTS (SELECT 1 FROM questions q WHERE q.chat_id = f.chat_id AND q.state = 'open' AND q.expires_at_ms > ?))`
+/**
+ * Whether the starter themself can answer one of those: a question asked of them, their own card, and as an Admin an
+ * admins' card and any unclear send. Takes the time twice, as `ASKING`.
+ */
+const ASKING_STARTER = `(EXISTS (SELECT 1 FROM outbox_actions a JOIN members m ON m.id = f.started_by WHERE a.chat_id = f.chat_id
+    AND ((a.state = 'waiting' AND a.expires_at_ms > ?) OR a.state = 'needs_check')
+    AND CASE WHEN a.approver_kind = 'admins' OR (a.state = 'needs_check' AND m.role = 'admin') THEN m.role = 'admin' ELSE a.approver = f.started_by END)
+  OR EXISTS (SELECT 1 FROM questions q WHERE q.chat_id = f.chat_id AND q.asked_of = f.started_by AND q.state = 'open' AND q.expires_at_ms > ?))`
 const MOVING = `EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id
   AND (a.state IN ('approved', 'sending') OR (a.final_at_ms IS NOT NULL AND (a.report IS NULL OR a.report = 'later'))))`
 
 export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => all<OpenFix>(db, stmt(
-  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, ${GONE} AS gone, ${ASKING} AS asking, ${MOVING} AS moving
-   FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`, nowMs, nowMs,
+  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, ${GONE} AS gone, CASE WHEN ${ASKING_STARTER} THEN 'starter' WHEN ${ASKING} THEN 'admin' END AS waits_for, ${MOVING} AS moving
+   FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`, nowMs, nowMs, nowMs, nowMs,
 ))
 
 /**
@@ -53,9 +64,9 @@ export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => 
 export const STARTING_MS = 15_000
 
 /** What a fix is doing now. Something a person has to answer comes first: the agent may work on beside it. */
-export function fixState(f: Pick<OpenFix, 'gone' | 'asking' | 'moving' | 'started_at_ms'>, busy: boolean, nowMs: number): TodayFix['state'] {
+export function fixState(f: Pick<OpenFix, 'gone' | 'waits_for' | 'moving' | 'started_at_ms'>, busy: boolean, nowMs: number): TodayFix['state'] {
   if (f.gone === 1) return 'stopped'
-  if (f.asking === 1) return 'waiting'
+  if (f.waits_for !== null) return 'waiting'
   return busy || f.moving === 1 || nowMs - f.started_at_ms < STARTING_MS ? 'working' : 'stopped'
 }
 
@@ -69,13 +80,17 @@ export function busyOf(fixes: readonly OpenFix[], tasks: FixTasks | undefined): 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
 /** A fix as this viewer sees it: the task's id only on their own. */
-export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number, result?: TodayFix['result'] | null): TodayFix => ({
-  state: fixState(f, busy.includes(f.chat_id), nowMs),
-  by: f.started_by,
-  startedAt: instant(f.started_at_ms),
-  taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
-  ...(result ? { result: { verdict: result.verdict, line: result.line } } : {}),
-})
+export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number, result?: TodayFix['result'] | null): TodayFix => {
+  const state = fixState(f, busy.includes(f.chat_id), nowMs)
+  return {
+    state,
+    ...(state === 'waiting' && f.waits_for !== null ? { waitingFor: f.waits_for } : {}),
+    by: f.started_by,
+    startedAt: instant(f.started_at_ms),
+    taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
+    ...(result ? { result: { verdict: result.verdict, line: result.line } } : {}),
+  }
+}
 
 /** How long Today shows a closed fix's result: past the next morning's check for one that closed in the evening. */
 export const FIXED_SHOWN_MS = 86_400_000
@@ -135,6 +150,20 @@ export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stm
   `UPDATE today_fixes SET closed_at_ms = ?, outcome = ? WHERE closed_at_ms IS NULL AND kind = (SELECT key FROM today_items WHERE id = ?)
      AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
   nowMs, 'set_aside' satisfies FixOutcome, itemId, itemId, stamp)
+
+/**
+ * The cards whose set-aside closed a fix in the last day or so, one per kind, newest first: the stored item, and when the
+ * fix closed. The fix may have been all that kept its card on Today, so the card can't be found any other way. The
+ * set-aside and the close share their time, and an Undo moves only the record's.
+ */
+export const asideCards = async (db: D1Database, nowMs: number): Promise<{ id: string; kind: string; closed_at_ms: number }[]> => {
+  const rows = await all<{ id: string; kind: string; closed_at_ms: number }>(db, stmt(
+    `SELECT i.id, f.kind, f.closed_at_ms FROM today_fixes f JOIN today_items i ON i.key = f.kind JOIN today_aside a ON a.item_id = i.id AND a.at_ms >= f.closed_at_ms
+     WHERE f.outcome = ? AND f.closed_at_ms > ? ORDER BY f.closed_at_ms DESC, a.at_ms DESC, i.id`, 'set_aside' satisfies FixOutcome, nowMs - ASIDE_READ_MS))
+  return rows.filter((r, n) => rows.findIndex(x => x.kind === r.kind) === n)
+}
+/** Longer than any local day, a clock change included: the caller keeps the ones of its own day. */
+const ASIDE_READ_MS = 26 * 3_600_000
 
 /** Whether a task was started to fix a problem, its fix open or closed: every write in it waits for a card. */
 export const isFixTask = async (db: D1Database, chatId: string): Promise<boolean> =>

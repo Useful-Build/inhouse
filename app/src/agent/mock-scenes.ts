@@ -5,7 +5,7 @@ import scenesRaw from '@sample/today-scenes.json'
 import { keepTimesTogether } from './clock'
 import { runsOf, sampleAt } from './data'
 import { demoDateOf } from './demo-clock'
-import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
+import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, memberIdOf, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { CheckRun } from './mock-data'
 import type { ProblemSeed, RawCheckReport } from './data'
 import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-scenes'
@@ -60,6 +60,17 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
     ...busyDay,
     routines: withMorningLast({ at: lastAt, result: 'found 6 things' }, nextAt).map(r => (r.id === MORNING_CHECK ? { ...r, times: checks.times.map(clockOf) } : r)),
     todayCheck: { lastAt, nextAt, newAt: Object.fromEntries(Object.entries(checks.found).map(([id, v]) => [id, sampleAt("the Busy morning scenario's check", v)])), escalatedIds: [...checks.movedToNow] },
+  }
+  /**
+   * What the busy morning's buttons can do, and two fixes the team started: one the agent is at, one that stopped part
+   * way. The words are the server's (can.ts, fix-result.ts).
+   */
+  const fixes = scenes['Busy morning'].fixes
+  const FIXES = "the Busy morning scenario's fixes"
+  for (const id of [...Object.keys(fixes.can), ...Object.keys(fixes.open)]) busy(id, FIXES)
+  busyMorning.todayFixes = {
+    closed: [], can: fixes.can as AgentData['todayFixes']['can'],
+    open: Object.fromEntries(Object.entries(fixes.open).map(([id, f]) => [id, { ...f, by: memberIdOf(f.by), startedAt: sampleAt(FIXES, f.startedAt), taskId: null }])) as AgentData['todayFixes']['open'],
   }
   /** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */
   const partly = scenes['Partly checked']

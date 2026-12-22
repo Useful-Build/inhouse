@@ -77,7 +77,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
     await expect(card.locator('[data-arg]')).toHaveCount(0)
     await card.scrollIntoViewIfNeeded()
-    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
     await card.getByRole('button', { name: /^Show more/ }).click()
     const rows = page.locator('[data-card-sheet] [data-arg]')
     await expect(rows.first()).toBeVisible()
@@ -114,7 +114,7 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await expect(card).toBeVisible()
   await expect(card.locator('[data-card-tool]')).toHaveText('Larkdesk')
   await expect(card.locator('[data-card-kicker]')).toHaveText('Needs your approval')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
   await inside(page, '[data-action-card], [data-action-card] button')
   await checked(page, 'demo-unreviewed-card-member-phone')
   // The tool's page says it in plain words, inside the screen.

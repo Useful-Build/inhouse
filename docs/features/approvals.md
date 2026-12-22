@@ -103,7 +103,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
             several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last)
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
-            (Always allow first when the server nudges it), an exact one Approve and No; an approval goes out at once
+            (Always allow first when the server nudges it), an exact one Approve and No, each with Change something before its No
+            (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
@@ -194,6 +195,23 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
 
+Approvals: Change something on an approval card
+  Path:     a waiting card in its task, on Approvals, in its side panel or in a batch's full list -> Change something
+  Selector: `[data-card-answer="change"]`; `[data-change-form]` (a field named "What should change?", Send change, Cancel);
+            on the answered card `[data-card-change]`
+  Expected: offered wherever No is (`can.deny`), just before it. The form takes the answers' place with the keyboard in its
+            field: up to 1,000 characters ("N left" from the last 100), Send change off while it's empty, Cmd or Ctrl and
+            Enter sends, Escape or Cancel goes back to the button with the words kept (in the panels Escape closes the form
+            first). It sends a No with `changeNote`, for a batch with the items and totals shown, so nothing goes out. The
+            card then says Sent back, "You sent it back for a change. Nothing went out." and the note, with no strike through
+            its title; the note shows only to whom the server sends it (who answered and who asked). A refusal says why and
+            brings the form back with the words. The agent drafts a new version as a new card. The demo makes that new card at
+            once, saying the change it was drafted with, and keeps it over a reload
+  Covered:  src/screens/chat/AskCard.change.test.ts, src/screens/chat/ask-card.property.test.ts, src/agent/http/actions.test.ts,
+            src/agent/mock-actions.test.ts, src/agent/mock.fixes.test.ts, e2e/today-fix.spec.ts (the demo, axe in light and
+            dark), e2e/real/today-fix.spec.ts (the test build: the note is stored with the No and nothing goes out)
+  Gaps:     none known
+
 Approvals: batch cards (Stage 1 M3-U, N22 and N33)
   Path:     test build -> sign in as Dana -> Approvals (a 450-item batch seeded through the fakes hook: 5 waiting calls,
             then 450 that join the chat's collecting batch); the demo -> Approvals or the "VIP tags for big spenders"
@@ -218,7 +236,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             that arrive later wait for their own approval."; when one call holds several orders, so the items and the orders differ, every item count says
             "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
             "Approve all 150 changes"); after an answer `[data-left-over]`
-  Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
+  Expected: a batch is always exact (Approve all, Change something and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab
             shows (items joining keep its rev, so no `action.updated` names them) and its count follows; "See all" opens

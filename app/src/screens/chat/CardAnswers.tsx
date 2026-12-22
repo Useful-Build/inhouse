@@ -76,7 +76,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
           const fromEnd = (isCur && step < 0) || (a.key === was && !isCur && step > 0)
           const arrow = a.primary && ((going || busy) ? a.key === pressed : !unread && a.key === onCur)
           return (
-            <button key={a.key} type="button" disabled={held || kept} data-card-answer data-primary={a.primary || undefined}
+            <button key={a.key} type="button" disabled={held || kept} data-card-answer={a.key} data-primary={a.primary || undefined}
               data-cur={isCur || undefined} data-from-end={fromEnd || undefined} data-arrow={arrow || undefined}
               data-pressed={((going || busy) && a.key === pressed) || undefined}
               className={cn('relative isolate inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-base font-medium whitespace-nowrap text-foreground-2',

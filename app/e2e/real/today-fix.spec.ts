@@ -1,0 +1,126 @@
+// A problem fixed from Today, and a change asked for on an approval card, on the test build (routes 57, 122 and 179 and the
+// page are the real ones). It would fail if:
+//  - pressing a stopped fix's button didn't claim it and open the presser's own task;
+//  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
+//  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
+//  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
+// Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
+// without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
+import { expect, test } from '../support/test-build/index.js'
+import { open, signInAs } from '../support/clients/real.js'
+import { checkedStore } from '../support/clients/checked-store.js'
+import { actor, call, me } from '../api/kit.ts'
+import { writeSql } from '../api/db.ts'
+import { needsLocalD1 } from '../api/watch-kit.ts'
+import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { createChat } from '../api/chat-kit.ts'
+import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
+import { dock, frontCard, turnTo } from '../support/today-ring.js'
+
+const dana = actor('memberA')
+const ITEM = 'p_e2eFixFromTodayAAAAAAA'
+const SLOT = 'e2e-fix-from-today'
+const TITLE = 'A variant is oversold'
+const TAG_ADD = 'shopify.order.tag_add'
+const STOP = 'shopify.product.stop_overselling'
+
+test.describe('a fix from Today', () => {
+  const clean = () => {
+    writeSql('DELETE FROM today_fixes WHERE item_id = ?', ITEM)
+    writeSql('DELETE FROM today_aside WHERE item_id = ?', ITEM)
+    writeSql('DELETE FROM today_items WHERE id = ?', ITEM)
+    writeSql('DELETE FROM routine_slots WHERE slot_key = ?', SLOT)
+  }
+  test.beforeEach(async ({ request }) => {
+    needsLocalD1()
+    clean()
+    await setCeiling(request, STOP, false)
+    // What the button can do is read from D1. Any request for a change first copies the hub's connect date and write store
+    // there, once a read has made the connection; this one is then refused, so it leaves no card.
+    expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
+    const { memberId } = await me(request, dana)
+    expect(await requestAction(request, { memberId }, STOP, { variantId: 'gid://shopify/ProductVariant/7215' })).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
+    // Long enough ago that the shown run is still whichever the build's own check made.
+    const ms = Date.now() - 2 * 86_400_000
+    const day = new Date(ms).toISOString().slice(0, 10)
+    const leo = (await me(request, actor('memberB'))).memberId
+    writeSql(
+      `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, ended_at_ms, run_id, outcome, result_text)
+       VALUES (?, 'routine-morning-check', 'manual', ?, 'America/New_York', ?, ?, 'ended', 'rc_e2eFixFromToday', 'e2e-fix-from-today', 'x', '{}', 1, ?, ?, ?, 'r_e2eFixFromToday', 'done', 'found')`,
+      SLOT, day, ms, ms + 600_000, leo, ms, ms + 60_000)
+    const item = {
+      id: ITEM, key: 'oversold', sev: '#b23c22', area: 'Stock', title: TITLE, sub: 'One SKU below zero', cost: null, costNote: '', next: 'Stop selling the SKU',
+      found: [], sources: [], since: null, foundAt: { iso: new Date(ms).toISOString(), ms }, routineRun: 'r_e2eFixFromToday',
+    }
+    writeSql('INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', ITEM, 'oversold', day, SLOT, ms, 'r_e2eFixFromToday', JSON.stringify(item), ms)
+    const chat = await createChat(request, actor('memberB'))
+    writeSql('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?)', `fx_${ITEM.slice(2)}`, 'oversold', ITEM, chat, leo, ms)
+  })
+  test.afterEach(async ({ request }) => {
+    clean()
+    await setCeiling(request, STOP, false)
+  })
+
+  test("a teammate's stopped fix is started again by someone else, who gets their own task; the teammate sees who has it, live", async ({ page, context, browser, request }) => {
+    await signInAs(context, 'dana')
+    await checkedStore(page)
+    await open(page, 'dana', '#/today')
+    await turnTo(page, TITLE)
+    await expect(frontCard(page).locator('[data-fix-note]')).toContainText('started this. It stopped without proposing a change.')
+    await expect(dock(page).getByRole('button', { name: 'Open task' })).toHaveCount(0)
+    // No Admin has allowed the change yet: Dana, a Member, is told who to ask and can't start it.
+    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in What the agent can do\./)
+    await expect(dock(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await setCeiling(request, STOP, true)
+    // The test's switch sends no notice, so the page is read again.
+    await page.reload()
+    await turnTo(page, TITLE)
+    await expect(frontCard(page).locator('[data-fix-note]')).not.toContainText('to allow')
+
+    const theirs = await browser.newContext()
+    try {
+      await signInAs(theirs, 'leo')
+      const leo = await theirs.newPage()
+      await checkedStore(leo)
+      await open(leo, 'leo', '#/today')
+      await turnTo(leo, TITLE)
+      await expect(dock(leo).getByRole('button', { name: 'Open task' })).toBeVisible()
+
+      await dock(page).getByRole('button', { name: 'Try again' }).click()
+      await expect(page).toHaveURL(/#\/chats\/c_/)
+      // No reload on Leo's page: the write's own notice brings it, and the task is Dana's alone.
+      await expect(leo.locator('main [data-finding]').filter({ hasText: TITLE }).locator('[data-fix-note]')).toContainText(/Dana Kim (is on it|started this)\./)
+      await expect(dock(leo).getByRole('button', { name: 'Open task' })).toHaveCount(0)
+      await leo.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await theirs.close()
+    }
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+})
+
+test('Change something: the words go with the No, nothing goes out, and the card says it was sent back', async ({ page, context, request }) => {
+  expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
+  await setCeiling(request, TAG_ADD, true, 10_000, { room: true })
+  try {
+    const tag = `change-${Date.now().toString(36)}`
+    const { memberId } = await me(request, dana)
+    const asked = await requestAction(request, { memberId, chatId: await createChat(request, dana) }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [tag] })
+    expect(asked.outcome, JSON.stringify(asked)).toBe('waiting')
+    await signInAs(context, 'dana')
+    await open(page, 'dana', '#/approvals')
+    const card = page.locator('[data-action-card]').filter({ hasText: `Tag: ${tag}` })
+    await card.getByRole('button', { name: 'Change something' }).click()
+    await card.getByRole('textbox', { name: 'What should change?' }).fill('Use the wholesale tag')
+    await card.getByRole('button', { name: 'Send change' }).click()
+    await expect(card.locator('[data-card-kicker]')).toHaveText('Sent back')
+    await expect(card).toContainText('You sent it back for a change. Nothing went out.')
+    await expect(card.locator('[data-card-change]')).toContainText('Use the wholesale tag')
+    const stored = await call(request, dana, 'GET', `/api/actions/${asked.action.id}`)
+    expect(stored.json).toMatchObject({ state: 'denied', changeNote: 'Use the wholesale tag' })
+    const writes = (await hook(request, { op: 'state' })).json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }
+    expect(writes.writes.filter(w => w.variables.tags?.includes(tag))).toEqual([])
+  } finally {
+    await setCeiling(request, TAG_ADD, false)
+  }
+})

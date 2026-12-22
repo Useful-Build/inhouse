@@ -14,6 +14,7 @@ import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
+import type { MockFixes } from './mock-fixes'
 import { CHECK_OFF_SETTING, checkToolsOff, MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
 import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, libraryReady, sampleFiles, backgroundLoad, todayWithout, connectedVendors } from './mock-data'
@@ -227,7 +228,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = dataFor(this.demo.scenario)
-    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles()]
+    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles(), this.fixing, this.fixesOver]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -296,8 +297,9 @@ export class MockAgentCore {
       // and every check that needs it leaves the receipt, as it would have had the check run without it.
       ...(off ? { todayScene: off.todayScene } : {}),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
-      // When the person last opened each sample chat, as the demo's server keeps it.
-      ...(Object.keys(chatsOpened).length === 0 ? {} : { chat: { ...base.chat, chats: base.chat.chats.map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
+      todayFixes: this.fixesNow(base.todayFixes),
+      // When the person last opened each sample chat, as the demo's server keeps it; the tasks its fixes made come first.
+      ...(Object.keys(chatsOpened).length === 0 && this.fixTasks.length === 0 ? {} : { chat: { ...base.chat, chats: [...this.fixTasks, ...base.chat.chats].map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
       // whole team (`visibility`), as every skill made before sharing came in.
@@ -325,6 +327,41 @@ export class MockAgentCore {
       auditLog: failed.audit ? [] : base.auditLog,
       resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, status(k)])) as Record<ResourceKey, ResourceStatus>,
     }
+  }
+  // The fixes started from Today's cards (mock-fixes.ts, loaded with the first press), over the scenario's own.
+  /** What they came to, for the scenario they were started in. */
+  private fixing: { scenario: string; open: AgentData['todayFixes']['open']; closed: AgentData['todayFixes']['closed'] } | null = null
+  /** The cards set aside since: whatever fix each had is over, and an Undo brings the card back without it. */
+  protected fixesOver: readonly string[] = []
+  /** The tasks they made, newest first. */
+  private fixTasks: AgentData['chat']['chats'] = []
+  protected fixesInstance: MockFixes | null = null
+  private fixesNow(base: AgentData['todayFixes']): AgentData['todayFixes'] {
+    const mine = this.fixing?.scenario === this.demo.scenario ? this.fixing : null
+    const member = this.demo.viewAs === 'member'
+    if (mine === null && this.fixesOver.length === 0 && !member) return base
+    // A setup step is an Admin's: a Member is told who to ask.
+    const can = !member ? base.can : Object.fromEntries(Object.entries(base.can).map(([id, c]) => [id, !('step' in c) ? c
+      : { ...c, step: { ...c.step, by: 'admin' as const, text: `${doOrAsk(adminNames(this.members()), c.step.text.charAt(0).toLowerCase() + c.step.text.slice(1).replace(/\.$/, ''))}.` } }]))
+    return { can, closed: [...mine?.closed ?? [], ...base.closed], open: { ...Object.fromEntries(Object.entries(base.open).filter(([id]) => !this.fixesOver.includes(id))), ...mine?.open } }
+  }
+  protected async demoFixes(): Promise<MockFixes> {
+    if (!this.fixesInstance) {
+      const [{ MockFixes: Fixes }, engine] = await Promise.all([import('./mock-fixes'), this.loadEngine()])
+      const now = () => instantOf(demoNow(this.startedAt).getTime())
+      this.fixesInstance ??= new Fixes({
+        meId: ME_ID, session: SESSION, now, actions: () => this.demoActions(),
+        makeTask: (id, title) => {
+          this.created.add(id)
+          this.createdInfo.set(id, { title, at: now() })
+          this.fixTasks = [{ id, title, at: now(), openedAt: now(), turns: [] }, ...this.fixTasks]
+        },
+        turn: (chatId, source, text, script, model) => engine.serverTurn(chatId, text, source, { wrote: { source, script } }, model),
+        running: chatId => [...this.mockRuns.values()].some(r => r.live && r.chatId === chatId),
+        show: fixes => { this.fixing = { scenario: this.demo.scenario, ...fixes }; this.listeners.forEach(l => l()) },
+      })
+    }
+    return this.fixesInstance
   }
   /** The team's groups with the lines approved in this demo after the first group's own (a group of their own when there is none). */
   private withApproved(team: AgentData['memory']['team']): AgentData['memory']['team'] {
@@ -380,6 +417,7 @@ export class MockAgentCore {
     this.mockRuns.forEach(r => r.turns.forEach(t => t.hard.abort()))
     this.mockRuns.clear(); this.history.clear(); this.engine?.clear(); this.scripted = null; this.sendDelayMs = 0
     this.created.clear(); this.createdInfo.clear()
+    this.fixesInstance?.reset(); this.fixing = null; this.fixesOver = []; this.fixTasks = []
     this.runInfo.clear()
     // A demo whose actions or jobs loaded starts them again; one that never read them has nothing to reset.
     this.jobsResetEpoch++

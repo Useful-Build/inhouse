@@ -63,16 +63,16 @@ describe("the chat's action card drawn again", () => {
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
     // The first render alone, before any effect or read.
     act(() => { root.render(part()) })
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     expect(host.textContent).not.toContain('Loading the action.')
-    expect(disabled()).toEqual([true, true, true])
+    expect(disabled()).toEqual([true, true, true, true])
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
     await act(async () => { land(card({ rev: 2, state: 'denied', can: NONE })) })
     await flush()
     // Decided elsewhere: the answers it drew fold away, out of reach, as a press's do.
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
-    expect(disabled()).toEqual([true, true, true])
+    expect(disabled()).toEqual([true, true, true, true])
   })
 
   test("a card the thread's store knows settled shows its ending at once, while its own read is still out", async () => {
@@ -88,7 +88,7 @@ describe("the chat's action card drawn again", () => {
     await flush()
     expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('denied')
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('folded')
-    expect(disabled()).toEqual([true, true, true])
+    expect(disabled()).toEqual([true, true, true, true])
     // Its own read stayed out: nothing else asked for the card.
     expect(fake.action).toHaveBeenCalledTimes(1)
   })
@@ -105,8 +105,8 @@ describe("the chat's action card drawn again", () => {
     await act(async () => { host.querySelector('button')!.click() })
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(2)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    expect(disabled()).toEqual([false, false, false])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
+    expect(disabled()).toEqual([false, false, false, false])
   })
 
   test('a card never read in this tab loads', async () => {
@@ -123,7 +123,7 @@ describe("the chat's action card drawn again", () => {
     expect(host.textContent).toContain('Loading the action.')
     await act(async () => { land(card()) })
     await flush()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     expect(fake.action).not.toHaveBeenCalled()
   })
 
@@ -143,12 +143,12 @@ describe("the chat's action card drawn again", () => {
     // Read #1 lands after the notice: drawn, buttons still held, and read #2 goes out.
     await act(async () => { land1(card()) })
     await flush()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    expect(disabled()).toEqual([true, true, true])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
+    expect(disabled()).toEqual([true, true, true, true])
     expect(fake.action).toHaveBeenCalledTimes(2)
     await act(async () => { land2(card()) })
     await flush()
-    expect(disabled()).toEqual([false, false, false])
+    expect(disabled()).toEqual([false, false, false, false])
   })
 
   test('a card with nothing to press keeps its words through a failed read again: no alert, no Try again', async () => {
@@ -178,7 +178,7 @@ describe("the chat's action card drawn again", () => {
     await act(async () => { retry.click() })
     await flush()
     expect(host.querySelector('[data-card-actions="failed"]')).toBeNull()
-    expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
+    expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(4)
     expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Always allow covers every tag change on Shopify.')
   })
 

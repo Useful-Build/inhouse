@@ -13,31 +13,18 @@ import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { writeSql } from '../api/db.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
+import { checkedStore } from '../support/clients/checked-store.js'
 
-const MORNING_CHECK = 'routine-morning-check'
 const HOUR = 3_600_000
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-/** Route 57 with no cards (its summary as the server sent it), the store check with a last run, the store connected. */
+/** Route 57 with no cards (its summary as the server sent it), on a brand whose store was checked. */
 async function quietDay(page: Page): Promise<void> {
-  // The store counts as connected (the test brand connects none): a checked brand without it is the paused scene.
-  await page.route(url => url.pathname === '/api/tools', async route => {
-    if (route.request().method() !== 'GET') { await route.fallback(); return }
-    const res = await route.fetch()
-    const json = await res.json() as { connected: string[]; details: Record<string, unknown> }
-    const shopify = json.details.shopify ?? { name: 'Shopify', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', since: instant(Date.now() - 30 * 86_400_000) }
-    await route.fulfill({ response: res, json: { ...json, connected: [...new Set([...json.connected, 'shopify'])], details: { ...json.details, shopify } } })
-  })
+  await checkedStore(page)
   await page.route(url => url.pathname === '/api/today', async route => {
     const res = await route.fetch()
     const json = await res.json() as Record<string, unknown>
     await route.fulfill({ response: res, json: { ...json, items: [], aside: {}, newAt: {} } })
-  })
-  await page.route(url => url.pathname === '/api/routines', async route => {
-    const res = await route.fetch()
-    const json = await res.json() as { routines: { id: string }[] }
-    const last = { at: instant(Date.now() - HOUR), result: 'Checked the store' }
-    await route.fulfill({ response: res, json: { ...json, routines: json.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r)) } })
   })
 }
 

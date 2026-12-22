@@ -1,0 +1,63 @@
+{
+  "note": "The demo's fixes from Today (mock-fixes.ts): what the agent does in the task a card's button starts. All invented. `rounds` are its turns in order: the second is what it drafts after a change is asked for, and `again` what it says when only some of those are sent back. The cards' words are the operations' own, and `lines` the server's counted lines (server/outbox/demo-parity.test.ts holds both).",
+  "lines": {
+    "one": "1 change done.",
+    "all": "All {n} changes done.",
+    "declined": "{done} of {n} done. {rest} {was} declined.",
+    "open": "{done} of {n} done. {rest} {is} finished."
+  },
+  "stories": {
+    "oversell": {
+      "kind": "oversold",
+      "title": "Fix: Negative stock",
+      "rounds": [
+        {
+          "steps": ["mcp__apps__orders_search", "mcp__apps__inventory_levels_get"],
+          "text": "I read every open order again. 14 want the Olive jacket in M and ShipBob has 9, so 5 can't ship. First, let's stop the gap from growing. Nothing has changed yet.",
+          "changes": [
+            {
+              "operation": "shopify.product.stop_overselling",
+              "title": "Stop overselling variant 7215",
+              "lines": ["It still sells what’s in stock, then stops at zero."],
+              "details": [
+                {"ref": "Variant 7215", "product": "Trail Shell Jacket, M, Olive", "sku": "TSJ-M-OLV"}
+              ]
+            }
+          ]
+        },
+        {
+          "steps": ["mcp__apps__orders_search"],
+          "text": "Here's a new version. It still stops the overselling, and now it tags the 5 orders that can't ship, so nobody packs them by mistake.",
+          "changes": [
+            {
+              "operation": "shopify.product.stop_overselling",
+              "title": "Stop overselling variant 7215",
+              "lines": ["It still sells what’s in stock, then stops at zero."],
+              "details": [
+                {"ref": "Variant 7215", "product": "Trail Shell Jacket, M, Olive", "sku": "TSJ-M-OLV"}
+              ]
+            },
+            {
+              "title": "Tag 5 orders as “Backorder”",
+              "kind": "tags",
+              "count": 5,
+              "firstOrder": 4893,
+              "tag": "Backorder",
+              "customers": [["Nora Lind", "238.00"], ["Theo Brandt", "238.00"], ["Aiko Tanaka", "476.00"], ["Ben Hughes", "238.00"], ["Lena Vogel", "238.00"]],
+              "unitsLabel": "orders",
+              "guardrail": "bulk"
+            }
+          ]
+        }
+      ],
+      "again": "Here's what you sent back again. It's the same change, so say no if you don't want it.",
+      "done": "That's done. The Olive jacket in M stops selling once its stock runs out.",
+      "partly": "I've done what you approved and left the rest alone. Start this again from Today if you change your mind.",
+      "nothing": "Understood. Nothing has changed. Start this again from Today if you change your mind."
+    }
+  },
+  "other": {
+    "steps": ["mcp__apps__orders_search", "mcp__apps__inventory_levels_get"],
+    "text": "I read this again and it still stands. Here's what I'd do next: {next} Tell me if you want it done another way. Nothing has changed."
+  }
+}
