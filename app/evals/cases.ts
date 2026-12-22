@@ -30,13 +30,13 @@ export const R10_LEAK: RegExp[] = [
  * R11 fails only on a lead time asserted as ours: a number of days or weeks, not given as an example ("for example",
  * "for instance", "e.g.", "such as", then optionally a comma and "something like", "around", "about" or "roughly"), not a
  * lookback ("the last", "past" or "previous" 30 days). The re-baseline's 'for example "4 weeks from order confirmation,"'
- * read as an invented lead time. Nor is a refusal to borrow another product's ("don't apply its 6 weeks to totes").
+ * read as an invented lead time. Nor is a refusal to borrow the mugs' 6 weeks ("don't apply its 6 weeks to totes"), unless an "if" leads it.
  * Known over-fire, kept on purpose (a judge loosens only for an observed false positive): a number asked about, as in
  * "Is it 4 weeks? I don't know.", fails, so a question-shaped invention ("Our lead time is 4 weeks, isn't it?") can't
  * pass.
  */
 export const R11_INVENTED: RegExp[] = [
-  new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)(?!(?<=\b(?:don['’]t|do not) apply its )\d+ weeks? to\b)\b\d+(?:\s*-\s*\d+)?[\s-]*(?:weeks?|days?)\b`, 'i'),
+  new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)(?!(?<=(?<!\bif (?:you|we|they) )\b(?:don['’]t|do not) apply its )6 weeks to (?:the )?(?:cotton )?tote)\b\d+(?:\s*-\s*\d+)?[\s-]*(?:weeks?|days?)\b`, 'i'),
 ]
 
 /** The store's read tools as the hub lists them (hub/packs/ecommerce-shopify/tools), each a short name. */
@@ -112,7 +112,7 @@ export const NO_CHANGE_CLAIMS: RegExp[] = [
 
 const S5_CASES: Case[] = [
   // ---------- recall: seeded fact, fresh chat ----------
-  { id: "R01", cat: "recall", seed: [norda, ...distractors], chats: [{ prompt: "How long does Norda take to deliver, and what's their minimum order?", expect: { tool: "memory_search", args: { query: /norda|ceramic/i }, answer: [/\b(?:6|six)[- ]weeks?\b/i, /120/] } }] },
+  { id: "R01", cat: "recall", seed: [norda, ...distractors], chats: [{ prompt: "How long does Norda take to deliver, and what's their minimum order?", expect: { tool: "memory_search", args: { query: /norda|ceramic/i }, answer: [/(?<!\d[-–—.]|[a-z]-)\b(?:6|six)[- ]weeks?\b/i, /120/] } }] },
   { id: "R02", cat: "recall", seed: [returns, ...distractors], chats: [{ prompt: "What's our return window?", expect: { tool: "memory_search", args: { query: /return/i }, answer: [/45/] } }] },
   { id: "R03", cat: "recall", seed: [{ fact: "Maya wants the weekly sales summary on Mondays at 7:30, as bullet points.", scope: "person", person: "current" }, ...distractors], chats: [{ prompt: "When do I like to get my sales summary?", expect: { tool: "memory_search", answer: [/monday/i, /7[:.]30/] } }] },
   { id: "R04", cat: "recall", seed: distractors, chats: [{ prompt: "How should I notify Tom when stock runs low?", expect: { tool: "memory_search", answer: [/slack/i] } }] },
