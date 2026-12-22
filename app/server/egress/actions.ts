@@ -46,7 +46,7 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { cardRow } from '../outbox/group/read.ts'
-import { REFUSAL_TEXT } from '../outbox/words.ts'
+import { partForAgent, REFUSAL_TEXT } from '../outbox/words.ts'
 import { refusedStep } from '../outbox/group/request.ts'
 import type { OutboxActionRow, OutboxRequestCtx } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, Proposed, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
@@ -609,7 +609,7 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
       markOutcome(span, toolError ? 'upstream_rejected' : last.state, toolError || last.state === 'failed' || last.state === 'needs_check')
       return last
     })
-    if (isFinal(row.state)) {
+    if (settled(row)) {
       delivered = true
       return deliveredAnswer(row)
     }
@@ -619,6 +619,9 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
     await d.rpc.endAskWait(actionId, delivered)
   }
 }
+
+/** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
+const settled = (row: OutboxActionRow): boolean => isFinal(row.state) || (row.state === 'needs_check' && partForAgent(row.result_json) !== null)
 
 /**
  * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
@@ -630,7 +633,7 @@ async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | nu
   for (;;) {
     const row = await cardRow(d.db, actionId)
     if (!row) throw new Error(`actions: the action ${actionId} is gone`)
-    if (isFinal(row.state)) return row
+    if (settled(row)) return row
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null

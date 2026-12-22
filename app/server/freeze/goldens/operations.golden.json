@@ -11,6 +11,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "hub WriteOperationKeySchema.options": [
@@ -25,6 +27,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "shared WriteOperationArgSchema.options": [
@@ -39,6 +43,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "server OPERATION_KEYS": [
@@ -53,6 +59,8 @@
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "settings page order": [
@@ -66,7 +74,9 @@
     "shopify.product.stop_overselling",
     "shopify.product.allow_overselling",
     "shopify.product.pause_selling",
-    "shopify.product.resume_selling"
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold"
   ],
   "operations": [
     {
@@ -1459,6 +1469,227 @@
         {
           "what": "changed what the agent can do",
           "detail": "Resume selling in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.hold",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Put one order in the connected Shopify store on hold, so what hasn't shipped yet stays until the hold is released. Only for oversold stock, a bad batch or a fraud warning. Never for a late order: a held order leaves the late list while its customer still waits. No one is notified, the customer included. Refused when it's already on hold or nothing is left to ship. Undo it with shopify_order_release_hold. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.order.hold",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_order_hold",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_hold",
+        "description": "Put one order in the connected Shopify store on hold, so what hasn't shipped yet stays until the hold is released. Only for oversold stock, a bad batch or a fraud warning. Never for a late order: a held order leaves the late list while its customer still waits. No one is notified, the customer included. Refused when it's already on hold or nothing is left to ship. Undo it with shopify_order_release_hold. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "oversold",
+                "bad_batch",
+                "fraud_warning"
+              ]
+            }
+          },
+          "required": [
+            "orderId",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Hold orders",
+        "description": "Keep an order in Shopify from shipping until the hold is released. The customer isn't told.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Hold orders",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Hold orders in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Hold orders in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.release_hold",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Release the hold Inhouse placed on one order in the connected Shopify store: the undo of shopify_order_hold. Never releases a hold that a person or another app placed, and the order stays on hold while one is left. Only once what it was held for is settled. No one is notified, the customer included. Refused when Inhouse has no hold on it. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.order.release_hold",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_order_release_hold",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_release_hold",
+        "description": "Release the hold Inhouse placed on one order in the connected Shopify store: the undo of shopify_order_hold. Never releases a hold that a person or another app placed, and the order stays on hold while one is left. Only once what it was held for is settled. No one is notified, the customer included. Refused when Inhouse has no hold on it. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            }
+          },
+          "required": [
+            "orderId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Release order holds",
+        "description": "Take Inhouse's own hold off an order in Shopify, so it can ship. Holds from people or other apps stay.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Release order holds",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Release order holds in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Release order holds in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

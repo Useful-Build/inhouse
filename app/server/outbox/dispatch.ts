@@ -178,7 +178,7 @@ async function recordToolLinks(d: Pick<DispatchDeps, 'toolLinks'>, row: Pick<Out
 
 /**
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
- * `needs_check` result is stored only from `sending`. Returns whether it applied.
+ * late `needs_check` is stored only when it says which part was done (`sendOne`): what's known replaces what wasn't. Returns whether it applied.
  */
 async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' | 'toolLinks'>, row: OutboxActionRow, outcome: SendOutcome, nowMs: number, late: boolean): Promise<boolean> {
   if (outcome.kind === 'not_claimed') return false
@@ -208,7 +208,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
     // #487: a partly-sent call keeps the hub's groups (order numbers only) for the person who checks it.
     stmts.push(
       stmt(`UPDATE outbox_actions SET state = 'needs_check', rev = rev + 1, result_json = ?, updated_at_ms = ?, stamp = ?
-            WHERE id = ? AND attempt = ? AND state = 'sending'`, partialJson(outcome), nowMs, stamp, row.id, row.attempt),
+            WHERE id = ? AND attempt = ? AND ${from}`, partialJson(outcome), nowMs, stamp, row.id, row.attempt),
       actionLine({ ...who, args: { action: 'action.needs_check', actionId: row.id, attempt: row.attempt, why: outcome.why } }, mine),
     )
   }
@@ -332,10 +332,11 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
       console.error({ event: 'outbox_result_not_stored', actionId, attempt: claimed.attempt, outcome: outcome.kind })
     }
     if ('timeout' in answer) {
-      // The hub may still answer. A sure answer may then settle the row, while no person has resolved it.
+      // The hub may still answer. A sure answer, or one that says which part was done, may then settle the row, while no
+      // person has resolved it.
       const lateResult = settled.then(async a => {
         const o = outcomeOf(a)
-        if (o.kind === 'sent' || o.kind === 'failed') {
+        if (o.kind === 'sent' || o.kind === 'failed' || (o.kind === 'needs_check' && o.part !== undefined)) {
           const stored = await storeResult(d, claimed, o, Date.now(), true)
           console.log({ event: 'outbox_late_result', actionId, attempt: claimed.attempt, outcome: o.kind, stored })
         }

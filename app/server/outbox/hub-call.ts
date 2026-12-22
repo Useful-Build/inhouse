@@ -11,6 +11,8 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { missingScopeOf } from '../../shared/missing-scope.ts'
+import { orderPartOf } from '../../shared/order-part.ts'
+import type { OrderPart } from '../../shared/order-part.ts'
 import { partialOf } from '../../shared/partial-send.ts'
 import { settingRefusalOf } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
@@ -52,13 +54,17 @@ const ResultSchema = z.union([
 export type SendOutcome =
   | { kind: 'not_claimed' }
   | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[] }
-  /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's write wasn't sent. */
+  /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's or a hold's write wasn't sent. */
   | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal }
-  /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
-  | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
+  /** `partial`: a multi-order call the hub says went out in part, its groups by order number. `part`: one order held or released in part. */
+  | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups; part?: OrderPart }
 
-/** #487: what a `needs_check` stores in `result_json`: the groups of a partly-sent call, or nothing. */
-export const partialJson = (o: SendOutcome): string | null => (o.kind === 'needs_check' && o.partial ? JSON.stringify({ partial: o.partial }) : null)
+/** The ref a partly-done hold keeps beside its part, so a reader of refs alone never says all of it went out. */
+const PART_REF: Readonly<Record<OrderPart['did'], string>> = { held: 'only part of the order was put on hold', released: 'the hold came off only part of the order' }
+
+/** What a `needs_check` stores in `result_json`: the groups of a partly-sent call, the part of an order that was done, or nothing. */
+export const partialJson = (o: SendOutcome): string | null =>
+  o.kind !== 'needs_check' ? null : o.partial ? JSON.stringify({ partial: o.partial }) : o.part ? JSON.stringify({ part: o.part, ref: PART_REF[o.part.did] }) : null
 
 /** What a `failed` stores in `result_json`: the permission an Admin must add, why a setting was left as it is, or nothing. */
 export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
@@ -79,7 +85,8 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}), ...(r.value.links !== undefined ? { links: r.value.links } : {}) }
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
-    return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}) }
+    const part = orderPartOf(r.error.code, r.error.message)
+    return { kind: 'needs_check', why: part ? 'part' : 'unknown', ...(partial ? { partial } : {}), ...(part ? { part } : {}) }
   }
   const missingScope = missingScopeOf(r.error.code, r.error.message)
   const setting = settingRefusalOf(r.error.code, r.error.message)

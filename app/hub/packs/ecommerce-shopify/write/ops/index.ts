@@ -3,6 +3,7 @@
 import { draftOrderCreate } from './draft-order-create'
 import { inventoryReduce } from './inventory-reduce'
 import { inventoryRestock } from './inventory-restock'
+import { orderHold, orderReleaseHold } from './order-hold'
 import { orderTagAdd } from './order-tag-add'
 import { orderTagRemove } from './order-tag-remove'
 import { allowOverselling, pauseSelling, resumeSelling, stopOverselling } from './product'
@@ -22,6 +23,8 @@ export const SHOPIFY_WRITE_OPS: { readonly [K in ShopifyWriteKey]: PreparedShopi
   'shopify.product.allow_overselling': { ...prepared(allowOverselling), key: 'shopify.product.allow_overselling' },
   'shopify.product.pause_selling': { ...prepared(pauseSelling), key: 'shopify.product.pause_selling' },
   'shopify.product.resume_selling': { ...prepared(resumeSelling), key: 'shopify.product.resume_selling' },
+  'shopify.order.hold': { ...prepared(orderHold), key: 'shopify.order.hold' },
+  'shopify.order.release_hold': { ...prepared(orderReleaseHold), key: 'shopify.order.release_hold' },
 }
 
 export const isShopifyWriteKey = (key: string): key is ShopifyWriteKey => Object.hasOwn(SHOPIFY_WRITE_OPS, key)

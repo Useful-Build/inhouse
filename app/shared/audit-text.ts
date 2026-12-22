@@ -133,6 +133,7 @@ const NEEDS_CHECK: Record<string, string> = {
   timeout: 'no answer in time', unknown: 'the tool couldn’t say whether it went out', thrown: 'the call broke off',
   bad_result: 'the answer couldn’t be read', stale: 'it was sending for too long',
   restore: 'the brand’s data was restored from a backup, and it may have gone out since',
+  part: 'only part of it was done',
 }
 /** Why a send failed, from the hub's closed codes; any other code says the tool couldn't do it. */
 const FAILED: Record<string, string> = {
@@ -265,7 +266,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'action.failed': return { what: 'an action didn’t go out', detail: failedWhy(args.code) }
     case 'action.needs_check': return { what: 'an action needs a check', detail: NEEDS_CHECK[args.why] }
     case 'action.handed_over': return { what: 'an approval went to the admins', detail: 'The person who asked can no longer approve this tool’s changes' }
-    case 'action.resolved': return { what: args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }
+    case 'action.resolved': return { what: args.part ? 'saw that an action was only partly done' : args.outcome === 'sent' ? 'confirmed an action went out' : 'confirmed an action didn’t go out', detail: '' }
     case 'question.asked': return { what: 'the agent asked a question', detail: QUESTION_ASKED[args.askedOf] }
     case 'question.answered': return { what: 'answered a question', detail: '' }
     case 'question.expired': return { what: 'a question expired', detail: 'No one answered in 7 days' }

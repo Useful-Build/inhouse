@@ -128,17 +128,18 @@ export const ACTION_TEXTS: ActionTexts = {
     (cardId === null ? UNREADABLE_WORDS : '') +
     "If the task it was part of isn't finished, carry on now with what's left, without asking: nobody may be watching this chat. " +
     'Then tell the person in a few sentences what was done and what was not, in plain words.',
-  result: ({ title, state, result, toolError, answerId, failCode, failReason, readable, changeNote, laterWait }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null) : "didn't go out, and nothing was changed"}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, laterWait }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null) : "didn't go out, and nothing was changed"}. ` +
     (failReason !== null ? `${failReason} ` : '') +
+    (part !== null ? `${part} ` : '') +
     (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +
     (answerId !== null ? answerWhere(answerId, toolError) : '') +
     (readable ? '' : UNREADABLE_WORDS) +
     // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.
-    (state === 'sent' && !toolError
+    (state === 'sent' && !toolError && part === null
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +
-    (changeNote === null ? "Don't try the action again and don't ask for it again. " : '') +
+    (changeNote === null && part === null ? "Don't try the action again and don't ask for it again. " : '') +
     'Then tell the person in a sentence or two what happened, in plain words.',
 }

@@ -7,7 +7,7 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { failedForAgent } from '../outbox/words.ts'
+import { failedForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
 import { stepsWords } from '../prompt/steps.ts'
@@ -27,6 +27,7 @@ export const ACTION_WORDS = {
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
+  partly: (part: string) => `It was only partly done. ${part}`,
   needsCheck: (name: string) => `It isn't clear whether it went out, so ${name} was asked to check. Don't try it again.`,
   undone: (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)} undid it before it went out.`,
   withdrawn: 'It was withdrawn, so nothing went out.',
@@ -123,6 +124,8 @@ const toolErrored = (resultJson: string | null): boolean => resultJson !== null 
 export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean => row.state === 'sent' && toolErrored(row.result_json)
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
+  const part = row.state === 'needs_check' || row.state === 'sent' ? partForAgent(row.result_json) : null
+  if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
     case 'sent':
       if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
@@ -146,7 +149,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
 export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
-  if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
+  if (state === 'sent' && partForAgent(item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
   return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
 }
 

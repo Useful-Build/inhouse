@@ -11,7 +11,7 @@ import type { TableEntry } from './types.ts'
 export const outboxTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'outbox_gate', retention: 'config', personKeys: [], export: false },
   // `result_json` holds the safe ref and, for a connected tool's write that ran on its switch, the tool's own answer text
-  // (at most 16 KiB, outbox/dispatch.ts), or a failed write's missing store permission by its Shopify name: it ages and goes with its row (the steps period; a person's deletion deletes the
+  // (at most 16 KiB, outbox/dispatch.ts), a failed write's missing store permission by its Shopify name, or the ids of the holds placed on part of an order: it ages and goes with its row (the steps period; a person's deletion deletes the
   // rows they asked). `approved_by` is a member id, a grant's (`grant:<id>`) or `switch`, never a person for the last two.
   // `group_id` and `group_step` tie the steps of one card (0922): ids of this table, no one's data. They share their asker,
   // so a person's deletion takes them all, and retention takes them together (ops/retention/rules.ts).

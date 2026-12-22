@@ -143,21 +143,22 @@ export class ShopifyWriteCore {
   }
 
   /**
-   * The write token, granted when there's none, it's near expiry, or (#490) the stored grant's scopes don't cover `need`:
+   * The write token, granted when there's none, it's near expiry, or the stored grant's scopes don't hold all of `need`:
    * a token granted before an operation's scope was added would otherwise refuse that operation (`scope_mismatch`) until
-   * it expired. A new grant always holds the required scopes (`#doGrant`), so when it still misses `need`, the store
-   * hasn't granted that optional one: refused by its name, and the next call asks again, so a permission added since counts
-   * at once.
+   * it expired. Any one of `need` is enough to run. A new grant always holds the required scopes (`#doGrant`), so when it
+   * still has none of `need`, the store hasn't granted that optional one: refused by its name, and the next call asks again,
+   * so a permission added since counts at once.
    */
   async #acquire(
     ring: KeyRing,
     config: ShopifyConfig,
     upstream: Upstream,
-    need: ShopifyWriteScope | null,
+    need: readonly ShopifyWriteScope[],
   ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string }> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = this.#read()
-      const covers = r !== undefined && (need === null || r.scopes.includes(need))
+      // The second look follows a new grant: nothing more to ask Shopify for, so what it gave is what there is.
+      const covers = r !== undefined && (attempt > 0 || need.every(s => r.scopes.includes(s)))
       if (r?.token && covers && r.expiresAtMs !== null && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
         const opened = await open(ring, SHOPIFY_WRITE_SIGNIN_ACCOUNT, 'token', r.token)
         if (opened.ok && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
@@ -167,7 +168,7 @@ export class ShopifyWriteCore {
       const g = await this.#grant(ring, config, upstream)
       if (!g.ok) return g
       const granted = this.#read()
-      if (need !== null && granted !== undefined && !granted.scopes.includes(need)) return { ok: false, code: 'scope_mismatch', detail: `missing ${need}` }
+      if (need.length > 0 && granted !== undefined && !need.some(s => granted.scopes.includes(s))) return { ok: false, code: 'scope_mismatch', detail: `missing ${need[0]}` }
     }
     return { ok: false, code: 'upstream_unavailable' }
   }
@@ -176,11 +177,11 @@ export class ShopifyWriteCore {
    * Re-checks config, the approved store, the operation's scope and the account status right before an upstream request,
    * after every awaited step. Null when the request may go.
    */
-  async #recheck(req: ShopifyWriteInput, scope: ShopifyWriteScope, scopes: readonly string[]): Promise<WriteResult | null> {
+  async #recheck(req: ShopifyWriteInput, need: readonly ShopifyWriteScope[], scopes: readonly string[]): Promise<WriteResult | null> {
     const configNow = this.#d.config()
     if (!configNow) return writeErr('not_configured', 'no', 'shopify_write')
     if (configNow.shop !== req.expect.shop) return writeErr('connect_stale', 'no', 'shop')
-    if (!scopes.includes(scope)) return writeErr('scope_mismatch', 'no', `missing ${scope}`)
+    if (!need.some(s => scopes.includes(s))) return writeErr('scope_mismatch', 'no', `missing ${need[0]}`)
     return checkShopifyAccountState(await this.#d.accountStatus(req.accountId), req.expect.connectedAtMs)
   }
 
@@ -213,12 +214,12 @@ export class ShopifyWriteCore {
     if (!ring.ok) return writeErr('key_unavailable', 'no')
     const upstream = await this.#d.upstream()
 
-    const acquired = await this.#acquire(ring.ring, config, upstream, op.scope)
+    const acquired = await this.#acquire(ring.ring, config, upstream, op.scopes)
     if (!acquired.ok) return writeErr(acquired.code, 'no', acquired.detail)
 
     let lookupData: Record<string, unknown> | null = null
     if (prepared.call.lookup) {
-      const beforeLookup = await this.#recheck(req, op.scope, acquired.scopes)
+      const beforeLookup = await this.#recheck(req, op.scopes, acquired.scopes)
       if (beforeLookup) return beforeLookup
       const looked = await postMutation(upstream, this.#d.config() ?? config, acquired.token, prepared.call.lookup, this.#d.writeTimeoutMs)
       if (!looked.ok) {
@@ -228,11 +229,11 @@ export class ShopifyWriteCore {
       }
       lookupData = looked.data
     }
-    const step = prepared.call.mutation(lookupData)
+    const step = prepared.call.mutation(lookupData, acquired.scopes)
     if (!step.ok) return step.result
 
     // Re-check config, scopes, and account state right before the upstream write request (after every awaited step).
-    const rightBeforeSend = await this.#recheck(req, op.scope, acquired.scopes)
+    const rightBeforeSend = await this.#recheck(req, op.scopes, acquired.scopes)
     if (rightBeforeSend) return rightBeforeSend
     const configNow = this.#d.config()
     if (!configNow) return writeErr('not_configured', 'no', 'shopify_write')
@@ -279,7 +280,7 @@ export class ShopifyWriteCore {
       const ring = await this.#d.keyring()
       if (!ring.ok) return unread()
       const upstream = await this.#d.upstream()
-      const acquired = await this.#acquire(ring.ring, config, upstream, null)
+      const acquired = await this.#acquire(ring.ring, config, upstream, [])
       if (!acquired.ok) return unread()
       saved = this.#tokensSaved
       const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
@@ -327,7 +328,7 @@ export class ShopifyWriteCore {
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
     const upstream = await this.#d.upstream()
-    const acquired = await this.#acquire(ring.ring, config, upstream, null)
+    const acquired = await this.#acquire(ring.ring, config, upstream, [])
     if (!acquired.ok) return err(acquired.code, acquired.detail)
 
     const ask = async <T>(doc: MutationDoc, read: (data: Record<string, unknown>) => T | null): Promise<HubResult<T>> => {

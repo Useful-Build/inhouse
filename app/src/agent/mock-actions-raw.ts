@@ -12,5 +12,5 @@ export interface RawOperation {
   title: string; tool: ToolKey; scope: string; unitsLabel: string
   /** The default grant's limits; null for an operation no grant covers (it is always an exact approval). */
   perDay: number | null; unitsMax: number | null
-  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean
+  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean; customerNotTold?: true
 }

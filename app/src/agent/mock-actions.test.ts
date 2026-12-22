@@ -73,7 +73,7 @@ describe('the demo actions', () => {
       ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'], [DRAFT, 'person', null, 'sent'], ['Remove 12 units of stock from item 8031', 'person', null, 'failed'],
       [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
-      ['Pause selling product 5012', 'person', null, 'sent'], ['Stop overselling variant 7041', 'person', null, 'sent'],
+      ['Hold order 4471', 'person', null, 'sent'], ['Pause selling product 5012', 'person', null, 'sent'], ['Stop overselling variant 7041', 'person', null, 'sent'],
     ])
     for (const c of a.list()) ActionCardSchema.parse(c)
     expect(byTitle(a, 'Restock 12 items').batch).toMatchObject({ totals: { records: 12, units: 2400, unitsLabel: 'stock units' }, firstRows: [{ ref: 'Item 8001', change: 'Location 601 · stock received', amount: '+20' }, {}, {}, {}, {}, {}, {}, {}, {}, {}] })
@@ -128,7 +128,7 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent', 'sent'])
   })
   test('the card that spends has a live price and offers Approve and No only', () => {
     const { a } = world(), card = byTitle(a, 'Generate 1 image in Higgsfield')

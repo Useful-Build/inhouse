@@ -70,6 +70,7 @@ function rowOf(key: CeilingOperationKey, r: CeilingDbRow | undefined, currency: 
     measure: limits.money ? { kind: 'money', currency } : { kind: 'count', label: e.unitsLabel },
     applies: { perDay: limits.perDay, batch: limits.batch },
     guardrails: EFFECT_GUARDRAILS.filter(g => e.effects[g]),
+    ...(e.customerNotTold ? { customerNotTold: true } : {}),
     approverKind: e.memberMay ? 'person' : 'admins',
     suggested,
     rev: r ? r.rev : null,

@@ -32,7 +32,7 @@ export function actionFoldWords(card: ActionCard): FoldWords {
     icon: 'front_hand',
     asked: `${card.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${cardTitle(card)}`,
     facts: factsOf(card).join(' · '),
-    outcomeIcon: card.toolError ? 'error' : ACTION_ICON[card.state],
+    outcomeIcon: card.toolError || card.partDone ? 'error' : ACTION_ICON[card.state],
     outcome: outcomeOf(card) ?? kickerOf(card),
   }
 }

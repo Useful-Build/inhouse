@@ -34,7 +34,7 @@ import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
-import { failedForAgent } from '../../outbox/words.ts'
+import { failedForAgent, partForAgent } from '../../outbox/words.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
@@ -224,14 +224,14 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
  * connected tool's call that went out and answered with an error of its own. `answerId`: the approval whose
  * `approval_get` carries that tool's own answer, framed as its data, for the turn to read (null when there is none).
  * `failCode`: a failed send's closed code (never the tool's text). `failReason`: what we stored beyond it, as the waiting
- * turn reads it (outbox/words.ts `failedForAgent`). `readable`: the resume runs as the person who asked, the only one `approval_get` reads the action for; a routine's run (`m_system`) never is. `changeNote`: on a declined
+ * turn reads it (outbox/words.ts `failedForAgent`). `part`: what was done when only part of it was (`partForAgent`). `readable`: the resume runs as the person who asked, the only one `approval_get` reads the action for; a routine's run (`m_system`) never is. `changeNote`: on a declined
  * action, the change its approver asked for (their words, credited to them, never to the chat's owner).
  * `laterWait`: that card's later items still wait on a card of their own (outbox/batch/answer.ts `laterItemsWait`).
  */
 export interface ActionTexts {
   /** A whole fix's one resume turn, once any step of it ran: every step's outcome. `cardId`: null when the resume can't read the card (`readable`). */
   steps(p: { title: string; steps: readonly StepRow[]; cardId: string | null }): string
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; readable: boolean; changeNote: string | null; laterWait: boolean }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean }): string
 }
 
 /**
@@ -241,13 +241,14 @@ export interface ActionTexts {
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
  * when it runs as them, and otherwise says it can't be read.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; readable: boolean; changeNote: string | null } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null } {
   const readable = owner === row.asked_by
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, readable, changeNote: row.change_note }
+  const part = row.state === 'sent' ? partForAgent(row.result_json) : null
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, readable, changeNote: row.change_note }
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
 }
 
 export interface AsksDeps {

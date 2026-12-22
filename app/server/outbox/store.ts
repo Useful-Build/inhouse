@@ -21,7 +21,7 @@ import type { StoredCard, Viewer } from './card.ts'
 import { spendOfCall, storedTitle } from './spend.ts'
 import { accountOf, brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
 import { callDetail } from './detail.ts'
-import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
+import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItem } from './batch/answer.ts'
 import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
@@ -40,7 +40,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
-import { REFUSAL_TEXT } from './words.ts'
+import { partText, REFUSAL_TEXT } from './words.ts'
 import { isFixTask } from '../today/fixes.ts'
 
 export interface OutboxDeps {
@@ -211,21 +211,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (input.choice === 'approve' && entry.connector !== 'mcp' && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${ITEMS_WITHIN_UNITS_MAX}`, after.id, input.upTo))) !== null) {
       return refusal('conflict', 'over_limit')
     }
-    return refusal('forbidden')
-  }
-
-  /** Stage 1 M3-B (N22): one unclear item of a batch, by its position. */
-  async function resolveBatchItem(actor: OutboxActor, before: OutboxActionRow, input: Parameters<OutboxPort['resolve']>[2], nowMs: number): Promise<OutboxChange> {
-    if (input.item === undefined) return refusal('invalid')
-    const item = await first<{ n: number; units: number; state: string }>(db, stmt('SELECT n, units, state FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
-    if (!item) return refusal('not_found')
-    const stamp = writeStamp(d.requestId)
-    await runBatch(db, resolveItemStmts({
-      before, item, outcome: input.outcome, ifRev: input.ifRev, actorId: actor.memberId, nowMs, stamp, requestId: d.requestId, hook,
-    }))
-    const after = await row(before.id)
-    if (after && after.stamp === stamp) return { action: await cardOfRow(db, after) }
-    if (!after || after.rev !== input.ifRev || after.state !== 'needs_check' || item.state !== 'needs_check') return refusal('conflict')
     return refusal('forbidden')
   }
 
@@ -689,14 +674,17 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const before = await row(actionId)
       if (!before || !mayView(before, actor)) return refusal('not_found')
       if (before.approver !== actor.memberId && actor.role !== 'admin') return refusal('forbidden', 'not_owner')
-      if (before.kind === 'batch') return resolveBatchItem(actor, before, input, nowMs)
+      if (before.kind === 'batch') return resolveItem({ db, requestId: d.requestId, hook, nowMs }, actor, before, input)
       // Stage 1 M3 (N22): an item belongs to a batch's resolve only.
       if (input.item !== undefined) return refusal('invalid')
+      // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
+      const part = partText(before.result_json) !== null
+      if (part && input.outcome === 'failed') return refusal('invalid')
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       // The use was reserved at the approved revision (the claim moved `rev` on).
       const useRev = before.approved_rev ?? before.rev
-      const line = (released: boolean) => ({ ...at(actor.memberId, nowMs), args: { action: 'action.resolved' as const, actionId, outcome: input.outcome, released } })
+      const line = (released: boolean) => ({ ...at(actor.memberId, nowMs), args: { action: 'action.resolved' as const, actionId, outcome: input.outcome, released, ...(part ? { part: true as const } : {}) } })
       const stmts: Stmt[] = [
         stmt(
           `UPDATE outbox_actions SET state = ?, rev = rev + 1, resolved_by = ?, resolved_at_ms = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?

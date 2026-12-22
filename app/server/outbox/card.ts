@@ -20,7 +20,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { fixChatsOf } from '../today/fixes.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
@@ -192,7 +192,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     lines: batch === undefined ? stored.lines : batch.firstLines,
     tool: { accountId: row.account_id, label: stored.label },
     records: row.records,
-    reachesCustomer: entry.effects.customer,
+    reachesCustomer: entry.effects.customer && entry.customerNotTold !== true,
     reversible: entry.reversible || stored.reads === true,
     ...(row.guardrail ? { guardrail: row.guardrail } : {}),
     // One door: only the asker's own chat. A routine's ask sits in the routine principal's run chat, which no person opens
@@ -204,6 +204,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     serverNow: instant(nowMs),
     ...(result !== undefined ? { result } : {}),
     ...(toolErrorOf(row) ? { toolError: true } : {}),
+    ...((row.state === 'needs_check' || row.state === 'sent') && partText(row.result_json) !== null ? { partDone: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
     // The approver's words to the agent, not a fact of the action: only for who may answer the card and who asked for it.
     ...(row.change_note !== null && (own || asker) ? { changeNote: row.change_note } : {}),

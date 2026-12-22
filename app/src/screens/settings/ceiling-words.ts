@@ -52,7 +52,8 @@ export const GUARDRAIL_WORDS: Readonly<Record<Exclude<Guardrail, 'bulk' | 'count
 
 /** Why an action always asks, from its guardrails ("it moves money and it reaches a customer"), or null when none applies. */
 function whyOf(r: CeilingRow): string | null {
-  const why = r.guardrails.map(g => (Object.hasOwn(GUARDRAIL_WORDS, g) ? GUARDRAIL_WORDS[g as keyof typeof GUARDRAIL_WORDS] : '')).filter(Boolean)
+  // Its card says the customer isn't told, so this line doesn't say it reaches them.
+  const why = r.guardrails.map(g => (g === 'customer' && r.customerNotTold ? 'it affects a customer' : Object.hasOwn(GUARDRAIL_WORDS, g) ? GUARDRAIL_WORDS[g as keyof typeof GUARDRAIL_WORDS] : '')).filter(Boolean)
   return why.length > 0 ? why.join(' and ') : null
 }
 

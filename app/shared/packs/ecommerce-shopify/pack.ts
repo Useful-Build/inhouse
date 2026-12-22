@@ -24,5 +24,7 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.product.allow_overselling', order: 9, title: 'Allow overselling', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },
     { key: 'shopify.product.pause_selling', order: 10, title: 'Pause selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
   ],
 } as const satisfies PackData
