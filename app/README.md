@@ -8,7 +8,7 @@ The brand team's app: Today, Library, Approvals, Routines, Activity, Tools, Skil
 
 - React 19 + TypeScript, built with Vite.
 - Tailwind v4 + shadcn/ui (Radix base) from ui-base (the base registry), with light and dark themes. The base's rules are in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) (rewritten on every update), Inhouse's own layer in [`DESIGN_APP.md`](DESIGN_APP.md).
-- Cloudflare Workers with static assets (the `create-cloudflare` React template). `worker/index.ts` returns 404 for anything that is not a static asset; everything else is the single-page app.
+- Cloudflare Workers with static assets (the `create-cloudflare` React template). `worker/index.ts` takes error reports, returns 404 for any other `/api/*` path and for a missing script or font, and answers the app's page for every other path.
 - Sign-in is Cloudflare Access in front of the product Worker: each brand has one host behind one Access app, and a person is a Member or an Admin. The app has no login code; the Worker checks the Access token against `INHOUSE_ACCESS` (team domain, audience and origin, filled per brand at release).
 - State: a small zustand store for UI state; domain state lives in the agent client.
 
