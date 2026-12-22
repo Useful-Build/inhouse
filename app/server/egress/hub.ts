@@ -59,7 +59,7 @@ import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
 import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 import { budgetText, type ReadBudget } from './read-budget.ts'
-import { outsideFields, refusedParts } from './hub-error-words.ts'
+import { mayBeTheInputs, outsideFields, refusedParts } from './hub-error-words.ts'
 import type { MediaOutcome, ToolMedia } from './media.ts'
 import { savedWords } from './media-words.ts'
 import type { QuoteKeeper } from './spend-quote.ts'
@@ -748,7 +748,12 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }
-        if (toolError) text = framedResult(entry, answerOf.data, undefined, entry.inputSchema)
+        // Its input fields go once per tool and turn (again once the turn cache's entry is too old, or in another isolate).
+        const fieldsKey = turnKey(grant, JSON.stringify(['fields', name]))
+        if (toolError && mayBeTheInputs(answerOf.data.texts) && cache?.get(fieldsKey, deps.now()) === undefined) {
+          text = framedResult(entry, answerOf.data, undefined, entry.inputSchema)
+          cache?.set(fieldsKey, true, deps.now())
+        }
         // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
         // save that throws never fails the read: the answer goes back, saying none of them was saved.
         const media = answerOf.data.media

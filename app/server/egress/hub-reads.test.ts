@@ -16,8 +16,8 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallToolOptions, CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
-import { errorText, OUTSIDE_FIELDS_NOTE } from './hub-error-words.ts'
-import { framedResult, handleHub, hubCaptureSource, leakText, listedTool, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { errorText, mayBeTheInputs, OUTSIDE_FIELDS_NOTE } from './hub-error-words.ts'
+import { framedResult, handleHub, HubTurnCache, hubCaptureSource, leakText, listedTool, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress, type EgressOptions } from './index.ts'
 import { taintStore, type TaintStore } from './taint.ts'
 import { TAINT_MAX_TOKENS_PER_RESULT } from '../../shared/taint/tokens.ts'
@@ -354,6 +354,35 @@ describe("a call refused for its inputs says the tool's own input fields", () =>
     f.answer = () => ({ ok: true, value: { data } })
     expect(JSON.parse((await callDirect(f, 'notes_search')).text)).not.toHaveProperty('inputFields')
   })
+
+  it("a connection's own errors carry them once per tool and turn, and not at all on an error that isn't about them", async () => {
+    const f = fakeHub([{ ...NOTES, inputSchema: SCHEMA }, { ...CRM, inputSchema: SCHEMA }])
+    const turnCache = new HubTurnCache()
+    const said = async (name: string, text: string, turnId = GRANT.turnId) => {
+      f.answer = () => ({ ok: true, value: { data: { texts: [text], dropped: 0, isError: true } } })
+      const res = await handleHub(rpc(callBody(name)), { ...GRANT, turnId }, { ...routeDeps(f), turnCache })
+      const body = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }
+      const answer = JSON.parse(body.result.content[0]!.text) as Record<string, unknown>
+      expect([body.result.isError, answer.error, answer.content]).toEqual([true, true, [text]])
+      return 'inputFields' in answer
+    }
+    // The rate limit says nothing of them and doesn't use up the turn's one time.
+    expect(await said('notes_search', 'Rate limit exceeded. Retry in 30 s.')).toBe(false)
+    expect(await said('notes_search', 'query: Required')).toBe(true)
+    expect(await said('notes_search', 'query: Required')).toBe(false)
+    expect(await said('crm_find', 'query: Required')).toBe(true)
+    expect(await said('notes_search', 'query: Required', 't_turn2')).toBe(true)
+  })
+
+  it.each([
+    'Rate limit exceeded', 'You are being rate limited.', 'You have exceeded your API rate limit', 'rate_limited', '429 Too Many Requests', '{"status":429,"message":"slow down"}',
+    'The request timed out', 'Timeout after 30000ms', 'connect ETIMEDOUT', '504 Gateway Timeout', 'context deadline exceeded',
+    'Unauthorized', 'HTTP 401', 'Authentication required', 'Your session has expired', 'token_expired', 'Please log in again.', 'invalid_auth', 'not_authed',
+  ])('not about the inputs: %s', text => expect(mayBeTheInputs(['Error:', text])).toBe(false))
+  it.each([
+    'query: Required', 'timeout must be a number', 'Unknown field "rate_limit"', 'rate_limit: expected an integer', 'limit must be at most 20', 'login_id is required', "Invalid token ']' at position 4",
+    'No campaign with id 4290401', 'session_id: Required', 'authorized_by must be an email', 'status must be one of open, closed', 'expires_at: Invalid date', 'code: Required',
+  ])('may be about the inputs: %s', text => expect(mayBeTheInputs([text])).toBe(true))
 })
 
 describe('errorText', () => {
