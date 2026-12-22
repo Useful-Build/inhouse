@@ -11,9 +11,11 @@ import {
   nextCursor,
   nullableEnum,
   runQuery,
+  shippedAt,
   within,
   zCount,
   zCursor,
+  zFulfillments,
   zHasNext,
   zId,
   zInstantInput,
@@ -52,6 +54,7 @@ export const orderCore = {
   returnStatus: z.string(),
   currentTotalPriceSet: zMoneyBag,
   totalRefundedSet: zMoneyBag,
+  fulfillments: zFulfillments,
 }
 
 const parser = z.object({
@@ -79,6 +82,7 @@ export function mapOrderCore(o: OrderCore, cut: Cut) {
     financialStatus: nullableEnum(o.displayFinancialStatus),
     fulfillmentStatus: enumValue(o.displayFulfillmentStatus),
     returnStatus: enumValue(o.returnStatus),
+    shippedAt: shippedAt(within(o.fulfillments, LIMITS.fulfillments)),
     total: money(o.currentTotalPriceSet.shopMoney.amount, o.currentTotalPriceSet.shopMoney.currencyCode),
     refunded: money(o.totalRefundedSet.shopMoney.amount, o.totalRefundedSet.shopMoney.currencyCode),
   }
@@ -140,7 +144,7 @@ export const ordersSearch: ToolDef<Input> = {
     '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
     `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
     'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
-    'id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item ' +
+    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, statuses, current total and refunded amount in minor units, item ' +
     `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
     'emails, phones and addresses are never available.',
   mode: 'read',

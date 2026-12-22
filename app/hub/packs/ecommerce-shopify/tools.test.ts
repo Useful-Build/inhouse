@@ -401,7 +401,7 @@ describe('planted cases on the hand dataset', () => {
 
   it('inventory_levels_get: near running out, oversold, unknown, and over the level cap', async () => {
     const lantern = await value<any>('inventory_levels_get', { sku: 'HX-0013' })
-    expect(lantern.matches[0].levels).toEqual([{ location: 'Warehouse', available: 29, onHand: 31, committed: 2, incoming: 40 }])
+    expect(lantern.matches[0].levels).toEqual([{ locationId: expect.stringMatching(/^gid:\/\/shopify\/Location\/\d+$/), location: 'Warehouse', available: 29, onHand: 31, committed: 2, incoming: 40 }])
     const mug = await value<any>('inventory_levels_get', { sku: 'HX-0038' })
     expect(mug.matches[0].levels[0].available).toBe(-4)
     expect(await value('inventory_levels_get', { sku: 'NO-SUCH-SKU' })).toEqual({ sku: 'NO-SUCH-SKU', matches: [], moreMatches: false })
@@ -413,5 +413,76 @@ describe('planted cases on the hand dataset', () => {
 
   it('an injection-shaped sku matches nothing on orders', async () => {
     expect(await value('orders_search', { sku: 'X" OR status:"any' })).toEqual({ items: [], nextCursor: null })
+  })
+})
+
+describe('what a change needs from the reads', () => {
+  const data = (edit: (d: any) => void) => {
+    const d = structuredClone(handDataset) as any
+    edit(d)
+    return fakeClient(d)
+  }
+  const many = (n: number) => (d: any) => {
+    const p = d.products[0]
+    const v = p.variants.nodes[0]
+    p.variants.nodes = Array.from({ length: n }, (_, i) => ({ ...structuredClone(v), id: `gid://shopify/ProductVariant/${900 + i}`, sku: `V-${i}` }))
+  }
+
+  it('products_search by productId pages every variant, 50 at a time', async () => {
+    const client = data(many(60))
+    const id = (handDataset as any).products[0].id
+    const first = await value<Items<any>>('products_search', { productId: id }, client)
+    expect(first.items.map(p => p.id)).toEqual([id])
+    expect(first.items[0].variants).toHaveLength(50)
+    expect(first.items[0].moreVariants).toBe(true)
+    const rest = await value<Items<any>>('products_search', { productId: id, after: first.nextCursor }, client)
+    expect(rest.items[0].variants.map((v: any) => v.sku)).toEqual(Array.from({ length: 10 }, (_, i) => `V-${50 + i}`))
+    expect(rest.nextCursor).toBeNull()
+    expect(await value('products_search', { productId: 'gid://shopify/Product/999999' }, client)).toEqual({ items: [], nextCursor: null })
+  })
+
+  it('products_search by productId refuses a different product than the one asked for', async () => {
+    const data = structuredClone(MAXIMAL.products_search!.data) as { products: { nodes: unknown[] } }
+    data.products.nodes.length = 1
+    expect(await call('products_search', { productId: 'gid://shopify/Product/1' }, dataClient(data))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+  })
+
+  it('productId takes no other filter', () => {
+    const input = TOOLS.products_search!.tool.input
+    expect(input.safeParse({ productId: 'gid://shopify/Product/1', text: 'tent' }).success).toBe(false)
+    expect(input.safeParse({ productId: 'gid://shopify/Product/1', first: 5 }).success).toBe(false)
+  })
+
+  it('a variant carries what can be sold, whether it oversells, and null stock when untracked', async () => {
+    const client = data(d => {
+      many(2)(d)
+      const [a, b] = d.products[0].variants.nodes
+      Object.assign(a, { inventoryQuantity: 7, inventoryPolicy: 'CONTINUE' })
+      b.inventoryItem.tracked = false
+    })
+    const { items } = await value<Items<any>>('products_search', { productId: (handDataset as any).products[0].id }, client)
+    expect(items[0].variants.map((v: any) => [v.available, v.oversell])).toEqual([[7, true], [null, false]])
+  })
+
+  it('inventory_levels_get carries the ids a stock change, a policy change or a pause needs', async () => {
+    const r = await value<any>('inventory_levels_get', { sku: 'HX-0013' })
+    expect(r.matches[0]).toMatchObject({
+      productId: expect.stringMatching(/^gid:\/\/shopify\/Product\//),
+      productStatus: 'ACTIVE',
+      inventoryItemId: expect.stringMatching(/^gid:\/\/shopify\/InventoryItem\//),
+      oversell: false,
+    })
+  })
+
+  it('shippedAt is the first shipment that went through, and null before any', async () => {
+    const client = data(d => {
+      d.orders.find((o: any) => o.name === '#1001').fulfillments = [
+        { createdAt: '2026-11-01T00:00:00Z', status: 'CANCELLED' },
+        { createdAt: '2026-11-05T00:00:00Z', status: 'SUCCESS' },
+        { createdAt: '2026-11-03T00:00:00Z', status: 'SUCCESS' },
+      ]
+    })
+    expect((await value<any>('order_get', { name: '#1001' }, client)).order.shippedAt.iso).toBe('2026-11-03T00:00:00.000Z')
+    expect((await value<any>('order_get', { name: '#1002' }, client)).order.shippedAt).toBeNull()
   })
 })

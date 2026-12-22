@@ -475,6 +475,19 @@ Tools: list and pages
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
             (the connect dialog still shows the specific one)
 
+Tools: what Shopify's reads tell the agent
+  Path:     a chat or the store check -> the agent reads the store (no screen of its own)
+  Expected: `products_search` gives each variant's sellable stock (`available`, not on hand; null when stock isn't
+            tracked) and whether it keeps selling at zero (`oversell`), three variants a product; with only a
+            `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
+            with the product, variant, inventory item and location ids a change needs, the product's status and
+            `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
+            failed (null when nothing has shipped)
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+            `late-deliveries`)
+  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet; the recorded fixture
+            predates the new fields, so its orders show no shipment
+
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
   Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads

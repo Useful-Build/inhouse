@@ -18,7 +18,8 @@ export type SearchRoot = 'orders' | 'products' | 'productVariants'
 export const SEARCH_KEYS: Readonly<Record<SearchRoot, { eq: readonly EqField[]; range: readonly string[]; below: readonly string[]; phrase: boolean }>> = {
   orders: { eq: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'], range: ['processed_at', 'updated_at'], below: [], phrase: false },
   // Product titles carry no protected data; products_search sends a phrase. Orders match free text against customers.
-  products: { eq: ['status', 'sku'], range: [], below: ['inventory_total'], phrase: true },
+  // id: one product's page of variants (products_search's productId).
+  products: { eq: ['status', 'sku', 'id'], range: [], below: ['inventory_total'], phrase: true },
   productVariants: { eq: ['sku'], range: [], below: [], phrase: false },
 }
 

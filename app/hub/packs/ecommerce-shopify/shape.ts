@@ -108,6 +108,16 @@ export function cap(cut: Cut, s: string, maxBytes: number): string {
 
 export const capNullable = (cut: Cut, s: string | null, maxBytes: number): string | null => (s === null ? null : cap(cut, s, maxBytes))
 
+export const zFulfillments = z.array(z.object({ createdAt: z.string(), status: z.string() }))
+
+/** When the order's first shipment that wasn't cancelled or failed was recorded; null when nothing has shipped. */
+export function shippedAt(list: readonly { createdAt: string; status: string }[]): Instant | null {
+  const sent = list.filter(f => enumValue(f.status) === 'SUCCESS').map(f => instant(f.createdAt))
+  return sent.length === 0 ? null : sent.reduce((a, b) => (b.ms < a.ms ? b : a))
+}
+
+export const zInventoryPolicy = z.enum(['DENY', 'CONTINUE'])
+
 /** A list must not be longer than requested: an upstream that sends more is malformed. */
 export function within<T>(list: readonly T[], max: number): readonly T[] {
   if (list.length > max) fail('list longer than requested')

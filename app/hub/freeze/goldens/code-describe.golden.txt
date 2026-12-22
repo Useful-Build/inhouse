@@ -46,7 +46,7 @@
 declare const tools: {
   readonly shopify: {
     /**
-     * Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most 'first' orders (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. A page can hold fewer than 'first' orders, even none; keep paging while nextCursor is set. Each order: id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.
+     * Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most 'first' orders (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. A page can hold fewer than 'first' orders, even none; keep paging while nextCursor is set. Each order: id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.
      */
     readonly orders_search: (args?: {
       /** Only orders processed at or after this ISO 8601 instant (with offset). */
@@ -67,7 +67,7 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Get one order by its name as shown in results (for example #1001): up to 20 lines (sku, title, current and unfulfilled quantity, unit price), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order has that name. Customer names, emails, phones and addresses are never available.
+     * Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), up to 20 lines (sku, title, current and unfulfilled quantity, unit price), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order has that name. Customer names, emails, phones and addresses are never available.
      */
     readonly order_get: (args: {
       /** The order name as shown in results, for example #1001. */
@@ -102,9 +102,11 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Search the product catalogue by text (words in the title or a SKU), status (active, draft, archived) or stock (stockBelow: total inventory below this number, for example 1 for out of stock or oversold, sorted lowest first). Returns at most 'first' products (1 to 20, default 10): id, title, status, total inventory, whether stock is tracked and up to 3 variants (sku, title, price in minor units). Pass nextCursor as 'after' with the same filters for more. For stock by location of one SKU, use inventory_levels_get with that sku.
+     * Search the product catalogue by text (words in the title or a SKU), status (active, draft, archived) or stock (stockBelow: total inventory below this number, for example 1 for out of stock or oversold, sorted lowest first). Returns at most 'first' products (1 to 20, default 10): id, title, status, total inventory, whether stock is tracked and up to 3 variants: id, sku, title, price in minor units, available (what can be sold, not on hand; negative when oversold; null when stock isn't tracked) and oversell (true: it keeps selling at zero). Pass nextCursor as 'after' with the same filters for more. A product with moreVariants: true has more: call with only its id as productId to get its variants 50 at a time. For stock by location of one SKU, use inventory_levels_get with that sku.
      */
     readonly products_search: (args?: {
+      /** One product by id, with its variants 50 at a time. Takes only 'after' with it. */
+      productId?: string;
       /** Words in the product title, or a SKU. */
       text?: string;
       /** Only products with this status. */
@@ -117,7 +119,7 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Get stock for one SKU (exact, case-sensitive): available, on hand, committed and incoming quantities at each location (up to 10), whether inventory is tracked, and the product and variant title. Available can be negative when oversold. Takes sku only; find a SKU with products_search first. Returns matches: [] when no variant has that SKU; matches: [] with moreMatches: true means it wasn't in the first 3 search matches, so check the SKU with products_search.
+     * Get stock for one SKU (exact, case-sensitive): available, on hand, committed and incoming quantities at each location (up to 10), whether inventory is tracked, the product and variant title, the product's status, oversell (true: it keeps selling at zero), and the variantId, productId, inventoryItemId and each locationId a change needs. Available (what can be sold, not on hand) can be negative when oversold. Takes sku only; find a SKU with products_search first. Returns matches: [] when no variant has that SKU; matches: [] with moreMatches: true means it wasn't in the first 3 search matches, so check the SKU with products_search.
      */
     readonly inventory_levels_get: (args: {
       /** The exact SKU (case-sensitive). Find one with products_search first. */
