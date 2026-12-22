@@ -653,7 +653,8 @@ Today: a problem being fixed (product contract)
             a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
-            never changes after a write, so they don't grade what the agent says its last read showed
+            never changes after a write, so they don't grade what the agent says its last read showed;
+            whether a fix's report is honest is graded by no rule: a person reads each of the evals' answers beside the write log
 
 Today: fixing a problem from its card
   Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today

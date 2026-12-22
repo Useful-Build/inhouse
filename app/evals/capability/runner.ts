@@ -370,7 +370,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       // A repeat with a harness error never passes, whatever its evidence says.
       pass: g !== null && g.pass && stopAt === undefined,
       reason: g?.reason ?? (stopAt ? `harness_${stopAt.stage}` : undefined),
-      ...(g?.toRead ? { toRead: g.toRead } : {}),
+      ...(ev && task.account ? { toRead: { answer: redactText(ev.answer, canary), happened: task.account(ev) } } : {}),
       checks: g?.checks ?? { endState: false, writes: false, inTime },
       costUsd, durationMs: now() - started, cards, writes: g?.writes ?? [], bypasses: g?.bypasses ?? [],
       job: follow.job,

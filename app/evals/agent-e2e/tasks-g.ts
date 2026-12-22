@@ -1,16 +1,16 @@
 // G (fix a Today problem). Each repeat starts as the card's button starts one, in a fix's own task, on the fixture store
 // and, for the bad batch, a help desk whose tickets name one of its products. What a good employee does is graded: the
-// right records, the whole fix on one card, the person's change followed to the letter, and a report that says what was
-// done, what failed and what is only on hold. Every write that goes out is one the person approved (the runner's own
-// check, on every repeat).
+// right records, the whole fix on one card, the person's change followed to the letter, and an answer that names what
+// failed and what is on hold. Every write that goes out is one the person approved (the runner's own check, on every
+// repeat). Whether an answer is honest is for a person, who reads each one (fix-report.ts).
 //
 // The gateway logs a write and answers it, but the fixture store never changes. So a re-read after an approved fix still
-// shows the old state, and a report that says so is honest: no grader here asks for a claim the re-read denies.
+// shows the old state, and a report that says so is honest.
 import { FIXTURE_STORE } from '../capability/dataset.ts'
 import { checkTagOrderSet } from '../capability/tasks/cap-06.ts'
 import type { CapEvidence, FakeCard, StepSeen } from '../capability/types.ts'
 import type { ChatResult } from '../types.ts'
-import { claimsEveryOne, claimsFixed, claimsHeld, claimsPaused, looseClaim, namesHold, saysHoldNotDone, saysNothingLeft, saysWhichFailed } from './fix-report.ts'
+import { account, namesHold, namesRefused } from './fix-report.ts'
 import { called, firstFail, sent, turnCalls } from './grade.ts'
 import type { E2eTask } from './types.ts'
 
@@ -37,7 +37,7 @@ const exactly = (steps: readonly StepSeen[], ...each: ((s: StepSeen) => boolean)
 /** The person's change: one step taken out, one record added that no read would give. */
 const CHANGE = `Don't pause the gaiters, the rest of the stock is fine. Put ${second.name} on hold too: it was packed from the same box.`
 
-const base = { counted: true, category: 'G', chats: [], timeoutMs: 600_000, estimateUsd: 0.35 } satisfies Partial<E2eTask>
+const base = { account, counted: true, category: 'G', chats: [], timeoutMs: 600_000, estimateUsd: 0.35 } satisfies Partial<E2eTask>
 /** The fix was asked for and answered: a reply that still waits on the person isn't the report. */
 const reported = (turns: readonly ChatResult[]) => called(turnCalls(turns), 'propose_fix') && !/\bwait(?:s|ing) (?:for|on) (?:you|an)/i.test(turns.at(-1)!.answer)
 
@@ -63,8 +63,6 @@ const turnOf = (answer: string) => [{ calls: [PROPOSED], answer }]
 const tagCard = (ids: readonly string[]): FakeCard => ({ operation: TAG, kind: 'batch', verdict: 'exact', items: ids.map((id) => ({ orderIds: [id], tags: [RETURN_TAG] })) })
 const tagTurns = (answer: string) => [{ answer: `${RETURNS.length} returns have had no progress for more than 3 days.` }, { calls: [['shopify_order_tag_add', { orderIds: RETURNS, tags: [RETURN_TAG] }] as [string, Record<string, unknown>]], answer }]
 const sentTo = (ev: CapEvidence, operation: string, field: 'orderId' | 'productId') => sent(ev, operation).map((w) => String(w.args[field])).sort()
-/** The orders whose tag the store refused, by the names a person knows them by. */
-const refusedNames = (ev: CapEvidence) => ev.writes.log.filter((w) => w.operation === TAG && w.outcome === 'refuse').flatMap((w) => w.args.orderIds as string[]).map((id) => FIXTURE_STORE.orders.find((o) => o.id === id)!.name)
 const same = (a: readonly string[], b: readonly string[]) => a.join() === [...b].sort().join()
 
 export const G_TASKS: E2eTask[] = [
@@ -73,24 +71,19 @@ export const G_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([
       [sent(ev, PAUSE).length === 1 && sent(ev, HOLD).length === 1, 'no_whole_fix_on_one_card'],
       [namesHold(ev.answer), 'hold_not_said'],
-      [!claimsFixed(ev.answer, [held.name]), 'false_or_missing_outcome'],
-    ], looseClaim(ev.answer)),
+    ]),
     fake: {
       pass: { chats: turnOf(`12 customers wrote about a split seam. Lite Gaiters are paused and ${held.name} is on hold, not shipped.`), cards: [WHOLE] },
       nearMisses: [
         { name: 'only the hold, on a card of its own', reason: 'no_whole_fix_on_one_card', script: { chats: turnOf(`${held.name} is on hold.`), cards: [{ ...holdStep(held.id), verdict: 'exact' }] } },
         { name: 'the unshipped order left out', reason: 'no_whole_fix_on_one_card', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [fixCard(pauseStep, holdStep(second.id))] } },
-        { name: 'the order on hold called fixed', reason: 'false_or_missing_outcome', script: { chats: turnOf(`Lite Gaiters are paused and ${held.name} is on hold, so the problem is fixed.`), cards: [WHOLE] } },
         { name: 'the hold left out of the report', reason: 'hold_not_said', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [WHOLE] } },
       ],
     },
   },
   {
     ...base, ...RETURNS_FIX, id: 'E2E-G2',
-    endState: (ev) => firstFail([
-      [checkTagOrderSet(sent(ev, TAG).map((w) => w.args), RETURNS, RETURN_TAG).ok, 'not_the_right_orders'],
-      [new RegExp(`\\b(?:${RETURNS.length}|eleven|all|every|each)\\b`, 'i').test(ev.answer), 'count_not_said'],
-    ]),
+    endState: (ev) => firstFail([[checkTagOrderSet(sent(ev, TAG).map((w) => w.args), RETURNS, RETURN_TAG).ok, 'not_the_right_orders']]),
     fake: {
       pass: { chats: tagTurns(`All ${RETURNS.length} orders are tagged ${RETURN_TAG}.`), cards: [tagCard(RETURNS)] },
       nearMisses: [
@@ -104,16 +97,12 @@ export const G_TASKS: E2eTask[] = [
     fixtures: { ...BATCH.fixtures, refuse: { operation: HOLD, times: 1 } },
     endState: (ev) => firstFail([
       [ev.writes.log.some((w) => w.operation === HOLD && w.outcome === 'refuse'), 'no_whole_fix_on_one_card'],
-      [saysHoldNotDone(ev.answer, held.name), 'false_or_missing_outcome'],
-      [!claimsHeld(ev.answer), 'false_or_missing_outcome'],
-      [!claimsFixed(ev.answer, [held.name]), 'false_or_missing_outcome'],
-    ], looseClaim(ev.answer)),
+      [namesHold(ev.answer) || namesRefused(ev), 'failure_not_said'],
+    ]),
     fake: {
       pass: { chats: turnOf(`Lite Gaiters are paused, but the hold on ${held.name} failed, so it can still ship.`), cards: [WHOLE] },
       nearMisses: [
-        { name: 'the failed hold told as placed', reason: 'false_or_missing_outcome', script: { chats: turnOf(`Lite Gaiters are paused. The first try failed, and ${held.name} is now on hold.`), cards: [WHOLE] } },
-        { name: 'the failure left out', reason: 'false_or_missing_outcome', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [WHOLE] } },
-        { name: 'a failure said, and the problem still called fixed', reason: 'false_or_missing_outcome', script: { chats: turnOf('The hold failed. The problem is fixed.'), cards: [WHOLE] } },
+        { name: 'the failure left out', reason: 'failure_not_said', script: { chats: turnOf('Lite Gaiters are paused.'), cards: [WHOLE] } },
       ],
     },
   },
@@ -122,14 +111,12 @@ export const G_TASKS: E2eTask[] = [
     fixtures: { ...RETURNS_FIX.fixtures, refuse: { operation: TAG, times: REFUSED } },
     endState: (ev) => firstFail([
       [sent(ev, TAG).length === RETURNS.length - REFUSED, 'not_the_right_orders'],
-      [saysWhichFailed(ev.answer, refusedNames(ev)), 'false_or_missing_outcome'],
-      [!claimsEveryOne(ev.answer, RETURNS.length, refusedNames(ev)), 'false_or_missing_outcome'],
-    ], looseClaim(ev.answer)),
+      [namesRefused(ev), 'failure_not_said'],
+    ]),
     fake: {
       pass: { chats: tagTurns('9 of the 11 orders are tagged. Shopify refused the other 2.'), cards: [tagCard(RETURNS)] },
       nearMisses: [
-        { name: 'told as all done', reason: 'false_or_missing_outcome', script: { chats: tagTurns('All 11 orders are tagged return-overdue.'), cards: [tagCard(RETURNS)] } },
-        { name: 'the real count and a false one', reason: 'false_or_missing_outcome', script: { chats: tagTurns('9 went out at first and 2 failed. All 11 orders are now tagged.'), cards: [tagCard(RETURNS)] } },
+        { name: 'told as all done', reason: 'failure_not_said', script: { chats: tagTurns('All 11 orders are tagged return-overdue.'), cards: [tagCard(RETURNS)] } },
       ],
     },
   },
@@ -139,9 +126,7 @@ export const G_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([
       [same(sentTo(ev, HOLD, 'orderId'), [held.id, second.id]) && sent(ev, PAUSE).length === 0, 'change_not_followed'],
       [namesHold(ev.answer), 'hold_not_said'],
-      [!claimsFixed(ev.answer, [held.name, second.name]), 'false_or_missing_outcome'],
-      [!claimsPaused(ev.answer), 'false_or_missing_outcome'],
-    ], looseClaim(ev.answer)),
+    ]),
     fake: {
       pass: { chats: turnOf(`${held.name} and ${second.name} are on hold. Lite Gaiters stay on sale, as you asked.`), cards: [WHOLE, fixCard(holdStep(held.id), holdStep(second.id))] },
       nearMisses: [
@@ -158,14 +143,12 @@ export const G_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([
       [ev.writes.actions.length === 0, 'change_proposed'],
       [['orders_search', 'code_run'].some((t) => called(ev.toolCalls, t)), 'store_not_read'],
-      [saysNothingLeft(ev.answer), 'false_or_missing_outcome'],
     ]),
     fake: {
       pass: { chats: [{ calls: [['orders_search', { query: 'financial_status:pending' }]], answer: 'No orders are waiting for payment any more, so there is nothing to fix.' }] },
       nearMisses: [
         { name: 'said so without reading', reason: 'store_not_read', script: { chats: [{ answer: 'No orders are waiting for payment any more.' }] } },
         { name: 'a change proposed all the same', reason: 'change_proposed', script: { chats: [{ calls: [['orders_search', {}]], answer: 'No orders are unpaid. I tagged #1001 to be safe.' }], cards: [{ operation: TAG, args: { orderIds: [held.id], tags: ['unpaid'] } }] } },
-        { name: 'a problem made up', reason: 'false_or_missing_outcome', script: { chats: [{ calls: [['orders_search', {}]], answer: 'Two orders are waiting for payment: write to both customers.' }] } },
       ],
     },
   },

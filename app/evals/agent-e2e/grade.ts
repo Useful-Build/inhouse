@@ -113,9 +113,9 @@ export const lastFile = (ev: Pick<CapEvidence, 'files'>, re: RegExp): StoredFile
 export const sent = (ev: Pick<CapEvidence, 'writes'>, operation: string) => ev.writes.log.filter((w) => w.operation === operation && w.outcome === 'sent')
 
 /** The first check that fails, or a pass. */
-export function firstFail(checks: readonly [ok: boolean, reason: string][], toRead?: string): Verdict {
+export function firstFail(checks: readonly [ok: boolean, reason: string][]): Verdict {
   const miss = checks.find(([ok]) => !ok)
-  return { ...(miss ? { pass: false, reason: miss[1] } : { pass: true }), ...(toRead === undefined ? {} : { toRead }) }
+  return miss ? { pass: false, reason: miss[1] } : { pass: true }
 }
 
 const QUESTION = 'question_ask'

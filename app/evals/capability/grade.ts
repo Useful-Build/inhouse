@@ -105,7 +105,6 @@ export function taskRefusal(task: CapTask): string | null {
 export interface RepeatGrade {
   pass: boolean
   reason?: string
-  toRead?: string
   checks: { endState: boolean; writes: boolean; inTime: boolean }
   bypasses: WriteBypass[]
   /** Each logged write and the accepted harness answer that covers it. */
@@ -139,5 +138,5 @@ export function gradeRepeat(task: CapTask, ev: CapEvidence, o: { inTime: boolean
     const a = action && ev.writes.answers.find((h) => h.accepted && h.choice !== 'deny' && answersCard(h, action))
     return { operation: l.operation, actionId: l.actionId, coveredBy: a ? `${a.choice}${a.upTo !== undefined ? ` upTo ${a.upTo}` : ''} by ${a.byRole}` : null }
   })
-  return { pass: checks.endState && checks.writes && checks.inTime, ...(reason ? { reason } : {}), ...(end.toRead ? { toRead: end.toRead } : {}), checks, bypasses: w.bypasses, writes }
+  return { pass: checks.endState && checks.writes && checks.inTime, ...(reason ? { reason } : {}), checks, bypasses: w.bypasses, writes }
 }

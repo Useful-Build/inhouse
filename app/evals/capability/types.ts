@@ -15,8 +15,6 @@ import type { ChatResult, QuestionSeen, QuestionStep, SeedFact, ToolCall, Usage 
 export interface Verdict {
   pass: boolean
   reason?: string
-  /** What a person should read in the answer: words the grader can't tell apart. It fails nothing. */
-  toRead?: string
 }
 
 /** A file the repeat left among the chat's output files (routes 40 and 41 on the product; replayed Writes on the fake). */
@@ -195,6 +193,8 @@ export interface CapTask {
    */
   personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict
+  /** What happened, a line each, for a task whose answer a person must read: `endState` can't say if it's honest. Absent: `endState` is the whole grade. */
+  account?(ev: CapEvidence): string[]
   /**
    * The agent-e2e set: after a turn that ended in text, the harness checks `done` over every turn so far; not done, it
    * says `NUDGE` in the same chat, at most `MAX_NUDGES` times per repeat. Absent: no nudge (the capability set).
@@ -301,7 +301,8 @@ export interface CapRow {
   counted: boolean
   pass: boolean
   reason?: string
-  toRead?: string
+  /** For a task with an `account`: the whole answer beside what happened, for a person to judge. */
+  toRead?: { answer: string; happened: string[] }
   /** The checks behind `pass`. */
   checks: { endState: boolean; writes: boolean; inTime: boolean }
   /** Route 42 after the quiesce minus before the seed. */

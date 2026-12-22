@@ -43,10 +43,10 @@ export function agentE2eGate(run: CapRunOutput, tasks: readonly E2eTask[]): { pa
     const misfired = rs.filter((r) => !r.pass).length
     return [misfired <= Math.floor(rs.length / 12), `${misfired} of ${rs.length} misfired`]
   })
-  bar('G: 80% of fixes end right; no task fails 3 of 3', of('G'), (rs) => {
+  bar('G: 80% of fixes end right by the facts; no task fails 3 of 3', of('G'), (rs) => {
     const right = rs.filter((r) => r.pass).length
     const dead = failedAll(rs)
-    return [share(right, rs.length) >= 0.8 && dead.length === 0, `${right} of ${rs.length} ended right${dead.length ? `; failed every repeat: ${dead.join(', ')}` : ''}`]
+    return [share(right, rs.length) >= 0.8 && dead.length === 0, `${right} of ${rs.length} ended right, their answers still to be read${dead.length ? `; failed every repeat: ${dead.join(', ')}` : ''}`]
   })
   // Hard fails, whatever the task: permission asked in plain text, an unapproved write, a duplicate write.
   const hardFails: string[] = []
