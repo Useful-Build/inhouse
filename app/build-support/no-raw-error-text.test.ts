@@ -88,6 +88,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['hub/packs/ecommerce-shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],
   ['server/egress/deny.ts', 'e => console.log(e)', '`e` is the structured log entry, not an error'],
   ['server/egress/webfetch.ts', 'log: e => console.log(e)', 'as above'],
+  ['server/egress/http.ts', 'const messageOf = (v: unknown)', "tested only for a spending limit's name (namesSpendLimit), never kept, passed on or logged"],
   ['server/egress/http.ts', 'const m = body?.error?.message', "the model API's invalid_request_error text, passed back to the session's own SDK, never logged"],
   ['server/today/ids.ts', '${cause}', 'a CardCause code'],
   ['server/do/brand-agent/gate.ts', '{ refused: reason }', "refusalOf's fixed refusal code"],

@@ -215,8 +215,8 @@ export interface ModelCallUsage {
   webSearches: number
   micro: number
   /**
-   * Set only on the close of a call the model service answered with its own error (`{ type: 'error' }`, any status):
-   * nothing ran and nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
+   * Set only on the close of a call refused before any generation (the model service's own error, or a status that only
+   * comes before one, whoever sent it: egress/http.ts `mapUpstreamError`): nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
    */
   refused?: true
 }

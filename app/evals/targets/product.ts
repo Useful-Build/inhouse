@@ -857,9 +857,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         answer = textAnswer
         break
       }
-      // The chat read shows a turn's rows only once the turn has ended (they land in one batch), and an answered turn has no
-      // end row. So any agent part means the turn is over: nothing more will appear, and polling on would run to the chat
-      // timeout and leave the turn ungraded. Only a turn with no part yet is still going.
+      // The chat read shows a turn's rows only once the turn has ended (they land in one batch), and only a turn that
+      // didn't end well has an end row. So any agent part means the turn is over: nothing more will appear, and polling
+      // on would run to the chat timeout and leave the turn ungraded. Only a turn with no part yet is still going.
       // A parked `question_ask` or `connect_propose` leaves a `question` part, with or without text: the open question is
       // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
       // part at all, so it is read while nothing is there yet.
@@ -874,6 +874,11 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       }
       if (mine.length > 0) {
         answer = textAnswer
+        // Text and a failed end: the words are the engine's own ("API Error: 429 ..."), or an answer that never finished.
+        if (end?.failure !== undefined) {
+          sawError = true
+          failure = endCause(end)
+        }
         break
       }
       await d.sleep(d.pollMs)

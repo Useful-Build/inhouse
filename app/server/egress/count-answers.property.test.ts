@@ -140,6 +140,28 @@ describe.each(ROUTES)('a count rate limited: %s', route => {
   })
 })
 
+describe.each(ROUTES)("a count at the gateway's spend limit: %s", route => {
+  const over = bodyOf({ textBytes: 700_000, packedPdf: false, search: false, maxTokens: 32_000 })
+  it.each([
+    [JSON.stringify({ success: false, error: { message: 'Spending limit exceeded', bucket: 'b', spent: 2, limit: 1 } }), 'gateway', ['success', 'error'], ['message', 'bucket', 'spent', 'limit']],
+    [JSON.stringify({ errors: [{ message: 'SPEND LIMIT reached' }] }), 'other', ['errors'], []],
+    ['Spending limit exceeded', 'other', [], []],
+  ] as const)('ends the call with its own words, not as a count to send again: %s', async (body, shape, keys, errorKeys) => {
+    const { h, res, message } = await send(route, over, { status: 429, body })
+    expect(res.status).toBe(400)
+    expect(message).toContain("The service's spending limit is reached")
+    expect(sentCalls(h)).toEqual([])
+    expect(held(h)).toEqual([])
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account: true, shape, keys, error_keys: errorKeys })
+  })
+
+  it("the gateway's rate limit is still a count to send again", async () => {
+    const { h, res } = await send(route, over, { status: 429, body: JSON.stringify({ success: false, error: [{ code: 2003, message: 'Rate limited' }] }) })
+    expect(res.status).toBe(503)
+    expect(h.logs).toContainEqual({ event: 'egress_model_refused', route: 'model', call: 'count', status: 429, account: false, shape: 'gateway', keys: ['success', 'error'], error_keys: ['code', 'message'] })
+  })
+})
+
 // The refusals the API documents, the ones it says to retry, and a gateway's own bodies.
 const RETRIED = [408, 409, 429, 500, 502, 503, 504, 529]
 const answerArb: fc.Arbitrary<CountAnswer> = fc.oneof(
