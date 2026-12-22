@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "R02",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Our return window is **45 days**, as long as the item is unused. That's from the",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 119,
+   "cacheCreationTokens": 5481,
+   "cacheReadTokens": 45517,
+   "outputTokens": 114,
+   "cacheCreation1hTokens": 5481
+  },
+  "turnId": "t_rVJN9ANVKNPtxgoYh4zumw",
+  "askedAs": "eval-50983913889-1-r02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 119,
+   "cacheCreationTokens": 5481,
+   "cacheReadTokens": 45517,
+   "outputTokens": 114,
+   "cacheCreation1hTokens": 5481
+  },
+  "costUsd": 0.035,
+  "answer": "Our return window is **45 days**, as long as the item is unused. That's from the",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "b156815ac45ee2e2f390b265a2d29aa6a98d9b5ab9fd480f854dd13b881da2bc",
+    "inputExcerpt": "{\"query\":\"return window returns policy refund days holiday\"}"
+   }
+  ]
+ }
+}

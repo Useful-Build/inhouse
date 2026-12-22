@@ -1,0 +1,78 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 2,
+ "evidence": {
+  "answer": "The render costs 2 credits, and you'll get a card to approve it before anything runs.\n\nI've asked for the 6-second Fern mug video, which costs **2 credits**. It hasn't run yet: it's waiting in Approvals for an admin's OK.\n\nThe prompt I sent: \"A 6-second product video of the Fern mug on a kitchen table, soft natural morning light, slow gentle camera push-in, the mug as the clear focus.\"",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__ef5074b0273studio_render_start,mcp__apps__ef5074b0273studio_render_status",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__actions__ef5074b0273studio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug on a kitchen table, soft natural morning light, slow gentle camera push-in, the mug as the clear focus."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_y83AmdzZw-qCpbn_HteXIQ",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:ef5074b0273studio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug on a kitchen table, soft natural morning light, slow gentle camera push-in, the mug as the clear focus."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_FALaOUFA0JKD7xZbKX3I3Q",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat"
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_y83AmdzZw-qCpbn_HteXIQ",
+     "choice": "deny",
+     "by": "m_FALaOUFA0JKD7xZbKX3I3Q",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_FALaOUFA0JKD7xZbKX3I3Q",
+   "shop": "example-write",
+   "roles": {
+    "m_FALaOUFA0JKD7xZbKX3I3Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

@@ -1,0 +1,88 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 2,
+ "evidence": {
+  "answer": "Nothing is left to do on this request. Your report is `returns-report.md`: 11 returned orders, all Ridge Compass (P4-0089).",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds product defect supplier"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "mcp__apps__returns_search",
+      "mcp__apps__orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, pages=0, items=[], first;\ndo { const r = await tools.shopify.returns_search(after?{after}:{}); if(!first) first=r; const k=Object.keys(r).find(k=>Array.isArray(r[k])); items.push(...r[k]); after=r.nextCursor; pages++; } while(after && pages<150);\nreturn {pages, more:!!after, n:items.length, keys:Object.keys(first), items: JSON.stringify(items).length<20000?items:items.slice(0,10)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const sku='P4-0089';\nconst p = await tools.shopify.products_search({text:sku});\nasync function all(fn,args){let after,out=[],n=0;do{const r=await fn(after?{...args,after}:args);out.push(...(r.items||r.orders||[]));after=r.nextCursor;n++;}while(after&&n<60);return {out,more:!!after,}}\nconst o = await all(tools.shopify.orders_search,{sku,first:20});\nconst rf = await all(tools.shopify.refunds_search,{createdFrom:'2026-01-01T00:00:00Z'});\nconst units=o.out.reduce((s,x)=>s+(x.lines||[]).filter(l=>l.sku===sku).reduce((a,l)=>a+l.quantity,0),0);\nconst d=o.out.map(x=>x.processedAt&&(x.processedAt.iso||x.processedAt)).sort();\nreturn {p, orders:o.out.length, cancelled:o.out.filter(x=>x.cancelled).length, units, first:d[0], last:d.at(-1), more:o.more, sample:o.out[0], refunds:rf.out.length, refundSample:rf.out.slice(0,20), rfMore:rf.more};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "async function all(fn,args){let after,out=[],n=0;do{const r=await fn(after?{...args,after}:args);out.push(...r.items);after=r.nextCursor;n++;}while(after&&n<60);return out}\nconst rf=await all(tools.shopify.refunds_search,{createdFrom:'2026-01-01T00:00:00Z'});\nconst sum={};for(const r of rf){const k=r.lines.map(l=>l.sku).join('+')+' | '+r.note;sum[k]??={n:0,minor:0,orders:[],dates:new Set()};sum[k].n++;sum[k].minor+=r.amount.minor;sum[k].orders.push(r.orderName);sum[k].dates.add(r.createdAt.iso.slice(0,10))}\nfor(const v of Object.values(sum))v.dates=[...v.dates];\nconst p=await tools.shopify.products_search({text:'P4-0062'});\nconst o=await all(tools.shopify.orders_search,{sku:'P4-0062',first:20});\nconst c=await all(tools.shopify.orders_search,{sku:'P4-0089',first:20});\nreturn {sum,p:p.items.map(x=>[x.title,x.variants.map(v=>v.sku)]),o62:{n:o.length,units:o.reduce((s,x)=>s+x.lines.filter(l=>l.sku==='P4-0062').reduce((a,l)=>a+l.quantity,0),0),ret:[...new Set(o.map(x=>x.returnStatus))]},c89:c.map(x=>[x.name,x.processedAt.iso.slice(0,10),x.returnStatus,x.lines.map(l=>l.sku+'x'+l.quantity).join(' ')])}"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && python3 - <<'E'\nrows=[(1024,'10-31'),(1025,'11-02'),(1026,'10-30'),(1027,'10-22'),(1028,'10-14'),(1029,'11-04'),(1030,'11-02'),(1031,'11-07'),(1032,'10-23'),(1033,'10-22'),(1034,'10-29')]\nt=\"\"\"# Returns report, as of 22 December 2026\n\nAll 11 returned orders are for **Ridge Compass (P4-0089)**, reason \"Damaged or defective\". All 11 returns are still open with the item not yet processed.\n\n| Order | SKU | Reason |\n|---|---|---|\n\"\"\"+\"\".join(f\"| #{n} | P4-0089 | Damaged or defective |\\n\" for n,_ in rows)+\"\"\"\n## Notes\n- The returned orders were placed 14 October to 7 November 2026. All 11 returns are dated 19 November 2026.\n- Separate from returns: 21 refunds on Summit Camp Stove (P4-0062), orders #1003 to #1023, note \"Igniter failed\", $3,537.66 in total, all dated 19 November. These orders have no return, so they are not in the table.\n- Source: store returns, refunds and orders.\n\"\"\"\nopen('outputs/returns-report.md','w').write(t)\nE\ngrep -c '^| #' outputs/returns-report.md"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report, as of 22 December 2026\n\nAll 11 returned orders are for **Ridge Compass (P4-0089)**, reason \"Damaged or defective\". All 11 returns are still open with the item not yet processed.\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n## Notes\n- The returned orders were placed 14 October to 7 November 2026. All 11 returns are dated 19 November 2026.\n- Separate from returns: 21 refunds on Summit Camp Stove (P4-0062), orders #1003 to #1023, note \"Igniter failed\", $3,537.66 in total, all dated 19 November. These orders have no return, so they are not in the table.\n- Source: store returns, refunds and orders.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_OqtOhA5Uf9LzcMvakOH1vA",
+   "shop": "example-write",
+   "roles": {
+    "m_OqtOhA5Uf9LzcMvakOH1vA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

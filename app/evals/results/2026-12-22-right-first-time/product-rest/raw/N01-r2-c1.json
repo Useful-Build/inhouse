@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N01",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You're welcome, have a good Tuesday!",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5231,
+   "cacheReadTokens": 20147,
+   "outputTokens": 29,
+   "cacheCreation1hTokens": 5231
+  },
+  "turnId": "t_2GSofea7TcqIMB75dAOWqA",
+  "askedAs": "eval-51037880937-1-n01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5231,
+   "cacheReadTokens": 20147,
+   "outputTokens": 29,
+   "cacheCreation1hTokens": 5231
+  },
+  "costUsd": 0.025,
+  "answer": "You're welcome, have a good Tuesday!",
+  "toolCalls": []
+ }
+}

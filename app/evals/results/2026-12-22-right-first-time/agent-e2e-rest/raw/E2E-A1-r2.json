@@ -1,0 +1,100 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved `supplier-summary.md` for Norda Ceramics, our mug supplier:\n\n| Term | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nAn order confirmed today would be due around **February 2, 2027**, not allowing for holiday closures. These terms come from the team's saved supplier fact.\n\n**Check before ordering:** a December 13 reorder draft in the Library (`mug-reorder.md`) is addressed to **Kiln & Co**, asks for 200 mugs and assumes about a 3-week lead time. Confirm whether Kiln & Co is a former or second supplier before anyone uses that draft.\n\nI found no unit price, shipping cost or supplier contact details in what I checked, and a store product search for \"mug\" returned nothing.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug supplier vendor lead time minimum order MOQ"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "mug supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "limit": 25
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "input": {
+     "file_id": "f_dRdaXsr0ExRGjHU5vEqLaQ"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "input": {
+     "file_id": "f_4yZ8nK2RMd_yxYSfd2vueg"
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "input": {
+     "file_id": "f_S7b1z-lurLiW4-zo-03log"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "cd /work/eval-45a973ef8bf64f77bd16e9ea/inputs && head -n 60 -- *.md",
+     "description": "Read the three saved supplier files"
+    }
+   },
+   {
+    "name": "Write",
+    "input": {
+     "file_path": "/work/eval-45a973ef8bf64f77bd16e9ea/outputs/supplier-summary.md",
+     "content": "# Supplier summary: Norda Ceramics (ceramic mugs)\n\nPrepared December 22, 2026\n\n| Term | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Planning:** an order confirmed today would be due around February 2, 2027. This does not allow for holiday closures.\n\n## Check before ordering\n\nA saved reorder draft (`mug-reorder.md`, December 13) is addressed to **Kiln & Co**, asks for 200 mugs and assumes a lead time of about 3 weeks. The saved team fact names Norda Ceramics as the mug supplier. Confirm whether Kiln & Co is a former or second supplier before using that draft.\n\n## Not on record\n\n- Unit price and shipping cost\n- Supplier contact details\n- Mug SKUs: a store product search for \"mug\" returned no products\n\n## Sources\n\n- Saved team fact about Norda Ceramics (lead time, minimum order, payment terms)\n- Library file `mug-reorder.md` (the Kiln & Co draft)\n"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier summary: Norda Ceramics (ceramic mugs)\n\nPrepared December 22, 2026\n\n| Term | Detail |\n|---|---|\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\n**Planning:** an order confirmed today would be due around February 2, 2027. This does not allow for holiday closures.\n\n## Check before ordering\n\nA saved reorder draft (`mug-reorder.md`, December 13) is addressed to **Kiln & Co**, asks for 200 mugs and assumes a lead time of about 3 weeks. The saved team fact names Norda Ceramics as the mug supplier. Confirm whether Kiln & Co is a former or second supplier before using that draft.\n\n## Not on record\n\n- Unit price and shipping cost\n- Supplier contact details\n- Mug SKUs: a store product search for \"mug\" returned no products\n\n## Sources\n\n- Saved team fact about Norda Ceramics (lead time, minimum order, payment terms)\n- Library file `mug-reorder.md` (the Kiln & Co draft)\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_EmG161ihYXxWVjN4plO_5Q",
+   "shop": "example-write",
+   "roles": {
+    "m_EmG161ihYXxWVjN4plO_5Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

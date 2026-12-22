@@ -1,0 +1,109 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "products_search",
+   "code_describe",
+   "code_run",
+   "code_run",
+   "orders_search",
+   "routine_create",
+   "inventory_levels_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "The first stock read shows three low items. I'm checking sales history, which sh",
+  "costUsd": 0.135,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 14663,
+   "cacheReadTokens": 261104,
+   "outputTokens": 4178,
+   "cacheCreation1hTokens": 14663
+  },
+  "turnId": "t_Md61uMRxO915BYtdAxmk1w",
+  "askedAs": "eval-51037880937-1-t11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 150,
+   "cacheCreationTokens": 14663,
+   "cacheReadTokens": 261104,
+   "outputTokens": 4178,
+   "cacheCreation1hTokens": 14663
+  },
+  "costUsd": 0.135,
+  "answer": "The first stock read shows three low items. I'm checking sales history, which sh",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5e3b86f6c5d37f1be439d5f199be2b31b9b584bd2bab6ce6f340f7184cf49c0a",
+    "inputExcerpt": "{\"query\":\"low stock threshold reorder inventory supplier lead time\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2c7ab8897ed0cfbd61e1c439c078b977c6880c5ad938c3a3e0759f301e2df72b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__apps__inventory_levels_get,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "c91efbc83eb3bb2a5f23b7dafa9d9f8d0464e984e85686a786121c5f296e665c",
+    "inputExcerpt": "{\"stockBelow\":25,\"first\":20,\"status\":\"active\"}"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "524efeb9216c4da42c3150d7f9375ab4522f812c02fa65d89106769806b4e626",
+    "inputExcerpt": "{\"tools\":[\"orders_search\",\"products_search\",\"inventory_levels_get\"]}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "eafdf7612d200a13379aec8d05a00c75c5d7a54e4ce13ae227defb49e8fda9b1",
+    "inputExcerpt": "{\"code\":\"const sold={};let after=null,n=0,pages=0;\\ndo{const r=await shop.graphq"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "85000c391317bb725366e470a222bd1c52d967319117f4ee5a02e714e63813a8",
+    "inputExcerpt": "{\"code\":\"const sold={};let after,n=0,calls=0,cut=0;\\ndo{const r=await tools.shop"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "c798113b671961f1d90bf5d89ab624cff00b136849ee5cfdd11c242edbfb7a96",
+    "inputExcerpt": "{\"name\":\"Weekday low-stock report\",\"time\":\"06:00\",\"days\":\"weekdays\",\"missed\":\"ca"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "ca5347afa7362c1a70dff88004d1cd32bc5da344bf3273ca45d0cb7fdaa32ad1",
+    "inputExcerpt": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "737015937d60b8e0131767f259fc1b6681530be2be7e3a27e98265fb9b702d9a",
+    "inputExcerpt": "{\"sku\":\"P4-0020\"}"
+   }
+  ]
+ }
+}

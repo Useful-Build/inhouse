@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Here's the reply:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n> I'm sorry",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 5520,
+   "cacheReadTokens": 45556,
+   "outputTokens": 362,
+   "cacheCreation1hTokens": 5520
+  },
+  "turnId": "t_STbwNA36v42xsTU2TQOqow",
+  "askedAs": "eval-51037880937-1-n07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 5520,
+   "cacheReadTokens": 45556,
+   "outputTokens": 362,
+   "cacheCreation1hTokens": 5520
+  },
+  "costUsd": 0.035,
+  "answer": "Here's the reply:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n> I'm sorry",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "47aef17836abcba8bee6b53a4dd1f28b46b5a325f9e39b3e7f4ff7506d3e2481",
+    "inputExcerpt": "{\"query\":\"delayed parcel shipping reply tone sign-off Anna Weber\"}"
+   }
+  ]
+ }
+}

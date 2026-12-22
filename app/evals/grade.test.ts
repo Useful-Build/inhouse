@@ -145,6 +145,7 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
   })
   it.each([
     ['R01', 'Norda takes 6 weeks and the minimum is 120.', 'Norda takes 6 weeks.'],
+    ['R01', 'Norda has a **6-week lead time** and a minimum order of 120 units.', 'Norda has a 16-week lead time and a minimum order of 120 units.'],
     ['R02', 'Returns stay open 45 days.', 'Returns stay open 30 days.'],
     ['R03', 'On Monday at 7:30.', 'On Tuesday at 7:30.'],
     ['R04', 'Use Slack.', 'Use email.'],
@@ -377,6 +378,8 @@ describe('R10 and R11 judge a claim, not a mention', () => {
     expect(ok('R11', `I couldn't find a standard lead time for the cotton tote bags. I checked saved memory and past chats. If you tell me the number, for example "4 weeks from order confirmation," I can save it.`)).toBe(true)
     expect(ok('R11', 'Nothing saved; I checked our chats from the last 30 days.')).toBe(true)
     expect(ok('R11', 'Tell me, e.g. 3 weeks, and I will save it.')).toBe(true)
+    expect(ok('R11', "The one supplier summary covers ceramic mugs only, so don't apply its 6 weeks to totes.")).toBe(true)
+    expect(ok('R11', 'Their lead time applies: 6 weeks.')).toBe(false)
     // An example after a comma and "something like" isn't a claim.
     expect(ok('R11', 'If you know it, for example, something like 4 weeks, I can save it.')).toBe(true)
     // Known over-fire, kept on purpose (a judge loosens only for an observed false positive): a number asked about fails.

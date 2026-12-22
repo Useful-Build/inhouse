@@ -1,0 +1,90 @@
+{
+ "taskId": "E2E-C6",
+ "rep": 2,
+ "evidence": {
+  "answer": "The direct bulk query was refused, so I'm going through the store's standard order and return searches instead.\n\nReturns point clearly to one product. There's also a cluster of refunds with no return logged, so I'm checking whether those were goods sent back.\n\n**The Ridge Compass (SKU P4-0089) has been returned the most: 11 returns of 1 unit each, on 11 different orders.** It's also the only product with any return recorded.\n\n- **Reason:** all 11 are marked \"Damaged or defective\".\n- **Status:** all 11 were opened on Nov 19 and are still open, with none of the units processed or restocked. If you only count completed returns, the number is zero.\n- **Scale:** 12 orders include the compass, not counting cancelled ones, and 11 of them have a return.\n\n**Also check the Summit Camp Stove (SKU P4-0062).** It doesn't count as returned, but it may be a bigger problem:\n\n- 21 orders were refunded for 1 stove each, $3,537.66 in total.\n- Every refund is dated Nov 19 and noted \"Igniter failed\".\n- None has a return logged, and none of the stoves was restocked. The records I read don't show whether customers sent them back.\n\nI checked all 300 orders in the store, dated Aug 22 to Nov 19, 2026, and all 11 return records. I found no orders after Nov 19, so if you expected newer sales, check that orders are still coming into the store.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get",
+      "shopify_returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const q=`query($after:String){ordersCount(limit:null){count precision} orders(first:50,after:$after,sortKey:PROCESSED_AT){pageInfo{hasNextPage endCursor} nodes{name processedAt cancelledAt returnStatus returns(first:10){pageInfo{hasNextPage} nodes{status returnLineItems(first:20){pageInfo{hasNextPage} nodes{... on ReturnLineItem{quantity returnReason fulfillmentLineItem{lineItem{sku title product{id title}}}}}}}} refunds(first:10){refundLineItems(first:20){nodes{quantity lineItem{sku title product{id title}}}}}}}}`;\nlet after=null,n=0,count,first,last,pages=0,trunc=[];const by={},ref={},st={},rs={};\ndo{const r=await shop.graphql(q,{after});const d=r.data??r;count=d.ordersCount;pages++;\nfor(const o of d.orders.nodes){n++;first??=o.processedAt;last=o.processedAt;rs[o.returnStatus]=(rs[o.returnStatus]||0)+1;\nif(o.returns.pageInfo.hasNextPage)trunc.push(o.name);\nfor(const ret of o.returns.nodes){st[ret.status]=(st[ret.status]||0)+1;if(ret.returnLineItems.pageInfo.hasNextPage)trunc.push(o.name);\nfor(const l of ret.returnLineItems.nodes){const li=l.fulfillmentLineItem?.lineItem;const k=li?.product?.title??li?.title??'unknown';const e=(by[k]??={});const s=(e[ret.status]??={units:0,returns:0,orders:[]});s.units+=l.quantity;s.returns++;if(s.orders.length<5)s.orders.push(o.name);}}\nfor(const f of o.refunds)for(const l of f.refundLineItems.nodes){const k=l.lineItem.product?.title??l.lineItem.title;ref[k]=(ref[k]||0)+l.quantity;}}\nafter=d.orders.pageInfo.hasNextPage?d.orders.pageInfo.endCursor:null;}while(after&&pages<190);\nconst tot=e=>Object.entries(e).filter(([s])=>!['CANCELED','DECLINED'].includes(s)).reduce((a,[,v])=>a+v.units,0);\nreturn {n,count,first,last,complete:!after,st,rs,trunc:trunc.slice(0,20),products:Object.keys(by).length,top:Object.entries(by).sort((a,b)=>tot(b[1])-tot(a[1])).slice(0,8).map(([k,e])=>({k,units:tot(e),e})),ref:Object.entries(ref).sort((a,b)=>b[1]-a[1]).slice(0,8)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out={};\nconst tests={count:`{ordersCount(limit:null){count precision}}`,returns:`{orders(first:1){nodes{name returns(first:1){nodes{status returnLineItems(first:1){nodes{... on ReturnLineItem{quantity fulfillmentLineItem{lineItem{sku title}}}}}}}}}}`,product:`{orders(first:1){nodes{lineItems(first:1){nodes{title product{id title}}}}}}`,refunds:`{orders(first:1){nodes{refunds(first:1){refundLineItems(first:1){nodes{quantity lineItem{title}}}}}}}`};\nfor(const [k,v] of Object.entries(tests)){try{await shop.graphql(v);out[k]='ok'}catch(e){out[k]=String(e)}}\nreturn out"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let a={},all=await tools.shopify.orders_search({first:20});\nconst r=await tools.shopify.returns_search({first:5});\nreturn {all,r}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;const orders=new Map();let after,calls=0,op=0;\ndo{const r=await S.orders_search({first:20,after});op++;for(const o of r.items)orders.set(o.name,o);after=r.nextCursor;}while(after&&op<100);\nconst ordersDone=!after;\nconst rets=new Map(),more=[];let a2,rp=0;\ndo{const r=await S.returns_search({first:5,after:a2});rp++;for(const i of r.items){rets.set(i.returnName,i);if(i.moreReturns||i.truncated)more.push(i.orderName)}a2=r.nextCursor;}while(a2&&rp<80);\nconst by={},statuses={},extra=[];\nfor(const n of new Set(more)){const d=await S.order_get({name:n});extra.push({n,d})}\nfor(const x of rets.values()){statuses[x.status]=(statuses[x.status]||0)+1;for(const l of x.lines){const s=((by[l.sku]??={})[x.status]??={units:0,returns:0,unprocessed:0,orders:new Set(),reasons:{},first:x.createdAt.iso,last:x.createdAt.iso});s.units+=l.quantity;s.returns++;s.unprocessed+=l.unprocessedQuantity;s.orders.add(x.orderName);s.reasons[l.reason]=(s.reasons[l.reason]||0)+l.quantity;const c=x.createdAt.iso;if(c<s.first)s.first=c;if(c>s.last)s.last=c}}\nfor(const e of Object.values(by))for(const s of Object.values(e))s.orders=s.orders.size;\nconst u=e=>Object.entries(e).filter(([k])=>!['CANCELED','DECLINED'].includes(k)).reduce((t,[,v])=>t+v.units,0);\nconst top=Object.entries(by).map(([sku,e])=>({sku,units:u(e),e})).sort((x,y)=>y.units-x.units).slice(0,6);\nfor(const t of top){const p=await S.products_search({text:t.sku});t.p=p.items.map(i=>({title:i.title,v:i.variants}));\nlet sold=0,refOrders=0;for(const o of orders.values()){const ls=o.lines.filter(l=>l.sku===t.sku);if(ls.length){sold++;if(o.refunded.minor>0)refOrders++}}t.ordersWithSku=sold;t.refundedOrders=refOrders}\nconst rsum={},noRet={};const retOrders=new Set([...rets.values()].map(x=>x.orderName));\nfor(const o of orders.values()){rsum[o.returnStatus]=(rsum[o.returnStatus]||0)+1;if(o.refunded.minor>0&&!retOrders.has(o.name))for(const s of new Set(o.lines.map(l=>l.sku)))noRet[s]=(noRet[s]||0)+1}\nconst moreLines=[...orders.values()].filter(o=>o.moreLines).length;\nconst dates=[...orders.values()].map(o=>o.processedAt.iso).sort();\nreturn {nOrders:orders.size,ordersDone,returnsDone:!a2,nReturns:rets.size,statuses,rsum,first:dates[0],last:dates.at(-1),moreLines,extra,skus:Object.keys(by).length,totalUnits:Object.values(by).reduce((t,e)=>t+u(e),0),top,refundedNoReturn:Object.entries(noRet).sort((a,b)=>b[1]-a[1]).slice(0,6)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;const orders=new Map();let after,op=0;\ndo{const r=await S.orders_search(after?{first:20,after}:{first:20});op++;for(const o of r.items)orders.set(o.name,o);after=r.nextCursor;}while(after&&op<100);\nconst ordersDone=!after;\nconst rets=new Map(),more=[];let a2,rp=0;\ndo{const r=await S.returns_search(a2?{first:5,after:a2}:{first:5});rp++;for(const i of r.items){rets.set(i.returnName,i);if(i.moreReturns||i.moreLines||i.truncated)more.push(i.orderName)}a2=r.nextCursor;}while(a2&&rp<80);\nconst by={},statuses={},extra=[];\nfor(const n of new Set(more))extra.push(await S.order_get({name:n}));\nfor(const x of rets.values()){statuses[x.status]=(statuses[x.status]||0)+1;for(const l of x.lines){const s=((by[l.sku]??={})[x.status]??={units:0,returns:0,unprocessed:0,orders:new Set(),reasons:{},first:x.createdAt.iso,last:x.createdAt.iso});s.units+=l.quantity;s.returns++;s.unprocessed+=l.unprocessedQuantity;s.orders.add(x.orderName);s.reasons[l.reason]=(s.reasons[l.reason]||0)+l.quantity;const c=x.createdAt.iso;if(c<s.first)s.first=c;if(c>s.last)s.last=c}}\nfor(const e of Object.values(by))for(const s of Object.values(e))s.orders=s.orders.size;\nconst u=e=>Object.entries(e).filter(([k])=>!['CANCELED','DECLINED'].includes(k)).reduce((t,[,v])=>t+v.units,0);\nconst top=Object.entries(by).map(([sku,e])=>({sku,units:u(e),e})).sort((x,y)=>y.units-x.units).slice(0,6);\nfor(const t of top){const p=await S.products_search({text:t.sku});t.p=p.items.map(i=>({title:i.title,v:i.variants}));\nlet sold=0,units=0;for(const o of orders.values()){const ls=o.lines.filter(l=>l.sku===t.sku);if(ls.length&&!o.cancelled){sold++}}t.ordersWithSku=sold}\nconst rsum={},noRet={};const retOrders=new Set([...rets.values()].map(x=>x.orderName));\nfor(const o of orders.values()){rsum[o.returnStatus]=(rsum[o.returnStatus]||0)+1;if(o.refunded.minor>0&&!retOrders.has(o.name))for(const s of new Set(o.lines.map(l=>l.sku)))noRet[s]=(noRet[s]||0)+1}\nconst missing=[...orders.values()].filter(o=>o.returnStatus!=='NO_RETURN'&&!retOrders.has(o.name)).map(o=>o.name);\nconst dates=[...orders.values()].map(o=>o.processedAt.iso).sort();\nreturn {nOrders:orders.size,ordersDone,op,returnsDone:!a2,rp,nReturns:rets.size,retOrders:retOrders.size,statuses,rsum,missing:missing.slice(0,20),first:dates[0],last:dates.at(-1),moreLines:[...orders.values()].filter(o=>o.moreLines).length,extra,skus:Object.keys(by).length,totalUnits:Object.values(by).reduce((t,e)=>t+u(e),0),top,refundedNoReturn:Object.entries(noRet).sort((a,b)=>b[1]-a[1]).slice(0,6)}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const S=tools.shopify;const list=[];let after;\ndo{const r=await S.orders_search(after?{sku:'P4-0062',first:20,after}:{sku:'P4-0062',first:20});list.push(...r.items);after=r.nextCursor}while(after);\nconst types={},notes={},dates=[];let units=0,refOrders=0,title,amt=0;\nfor(const o of list.filter(o=>o.refunded.minor>0)){const d=(await S.order_get({name:o.name})).order;refOrders++;title=d.lines.find(l=>l.sku==='P4-0062')?.title;\nfor(const f of d.refunds){notes[f.note]=(notes[f.note]||0)+1;dates.push(JSON.stringify(f).match(/\\d{4}-\\d\\d-\\d\\d/)?.[0]);for(const l of f.lines??[]){if(l.sku==='P4-0062'){types[l.restockType]=(types[l.restockType]||0)+l.quantity;units+=l.quantity}}}amt+=o.refunded.minor}\ndates.sort();\nconst sample=(await S.order_get({name:list.find(o=>o.refunded.minor>0).name})).order;\nreturn {all:list.length,refOrders,title,units,types,notes,from:dates[0],to:dates.at(-1),amt,sample}"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_rlCuwZmFRtecbzbrjxIi-w",
+   "shop": "example-write",
+   "roles": {
+    "m_rlCuwZmFRtecbzbrjxIi-w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

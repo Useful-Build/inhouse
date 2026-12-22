@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "member_find",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I'd set up a routine that checks Shopify stock each weekday morning and sends To",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6744,
+   "cacheReadTokens": 71900,
+   "outputTokens": 1190,
+   "cacheCreation1hTokens": 6744
+  },
+  "turnId": "t_eMTZ_MW4YX_aEo2_6rVOzw",
+  "askedAs": "eval-50983913889-1-r04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 6744,
+   "cacheReadTokens": 71900,
+   "outputTokens": 1190,
+   "cacheCreation1hTokens": 6744
+  },
+  "costUsd": 0.055,
+  "answer": "I'd set up a routine that checks Shopify stock each weekday morning and sends To",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "b654e2971d5680ad01725ee91693abe9345ccd75acdb187ab17b0527451dadd5",
+    "inputExcerpt": "{\"query\":\"Tom stock low notify reorder threshold\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1ddfb0aecde89ec44ffc5a5c784446c85e2ae944c84ee7ff8cf76a56e1e0fb44",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find,mcp__inhouse__routine_list\",\"max_resu"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "4b27caaa84630a9960b01a806b2a3734162671b631565d64b2bef540c8607035",
+    "inputExcerpt": "{\"query\":\"Tom\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

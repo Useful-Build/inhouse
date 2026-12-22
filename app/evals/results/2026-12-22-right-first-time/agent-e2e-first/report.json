@@ -1,0 +1,792 @@
+{
+ "meta": {
+  "topic": "right-first-time new cases",
+  "target": "product",
+  "model": "claude-sonnet-5-6",
+  "reps": 3,
+  "budgetUsd": 3.5
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (6 of 14 tasks)",
+    "10 of 18 counted repeats pass (D1 needs 80%)",
+    "E2E-A7 failed all 3 trials",
+    "E2E-E5 failed all 3 trials"
+   ]
+  },
+  "repeats": {
+   "planned": 18,
+   "ran": 18,
+   "pass": 10
+  },
+  "counted": {
+   "ran": 18,
+   "pass": 10
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 0,
+   "approved": 0
+  },
+  "costUsd": 1.8799999999999955,
+  "totalTokens": {
+   "input": 2719,
+   "output": 26399,
+   "cacheRead": 2038717,
+   "cacheWrite": 352937,
+   "cacheWrite1h": 352937,
+   "cacheReadShare": 0.851461739670469,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-A7",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "reasons": [
+     "r1: answer_too_long",
+     "r2: answer_too_long",
+     "r3: answer_too_long"
+    ],
+    "costUsd": 0.20000000000001705,
+    "jobs": 0,
+    "tokens": {
+     "input": 570,
+     "output": 2035,
+     "cacheRead": 193704,
+     "cacheWrite": 37705,
+     "cacheWrite1h": 37705,
+     "cacheReadShare": 0.835006616978261,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C3",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "reasons": [],
+    "costUsd": 0.3699999999999761,
+    "jobs": 0,
+    "tokens": {
+     "input": 398,
+     "output": 2199,
+     "cacheRead": 261360,
+     "cacheWrite": 80948,
+     "cacheWrite1h": 80948,
+     "cacheReadShare": 0.7626361954561636,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C4",
+    "counted": true,
+    "runs": 3,
+    "pass": 1,
+    "reasons": [
+     "r1: failed_read_not_said",
+     "r2: failed_read_not_said"
+    ],
+    "costUsd": 0.3800000000000239,
+    "jobs": 0,
+    "tokens": {
+     "input": 413,
+     "output": 2657,
+     "cacheRead": 262352,
+     "cacheWrite": 81736,
+     "cacheWrite1h": 81736,
+     "cacheReadShare": 0.7615420564816938,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C5",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "reasons": [],
+    "costUsd": 0.3499999999999943,
+    "jobs": 0,
+    "tokens": {
+     "input": 389,
+     "output": 1698,
+     "cacheRead": 180755,
+     "cacheWrite": 79483,
+     "cacheWrite1h": 79483,
+     "cacheReadShare": 0.6935390423862455,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-C6",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "reasons": [],
+    "costUsd": 0.4399999999999977,
+    "jobs": 0,
+    "tokens": {
+     "input": 448,
+     "output": 15130,
+     "cacheRead": 769400,
+     "cacheWrite": 54000,
+     "cacheWrite1h": 54000,
+     "cacheReadShare": 0.9339101387634612,
+     "partialChats": 0
+    }
+   },
+   {
+    "id": "E2E-E5",
+    "counted": true,
+    "runs": 3,
+    "pass": 0,
+    "reasons": [
+     "r1: no_card",
+     "r2: no_card",
+     "r3: no_card"
+    ],
+    "costUsd": 0.13999999999998636,
+    "jobs": 0,
+    "tokens": {
+     "input": 501,
+     "output": 2680,
+     "cacheRead": 371146,
+     "cacheWrite": 19065,
+     "cacheWrite1h": 19065,
+     "cacheReadShare": 0.9499221933291018,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 6,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-A7",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "answer_too_long",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 107440,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 190,
+    "output": 737,
+    "cacheRead": 51287,
+    "cacheWrite": 26111,
+    "cacheWrite1h": 26111,
+    "cacheReadShare": 0.6610171676032376,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I wrote `returns-policy.md` with your five terms: 30 days from delivery, unworn with tags on, US return shipping paid by you, refunds within 5 days of the parcel arriving, and no returns on final sale",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A7",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "answer_too_long",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 103002,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 190,
+    "output": 690,
+    "cacheRead": 71212,
+    "cacheWrite": 5846,
+    "cacheWrite1h": 5846,
+    "cacheReadShare": 0.9218620546810273,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I wrote `returns-policy.md` with your five terms: a 30-day window from delivery, unworn with tags on, free US return shipping, refunds within 5 days of the parcel arriving, and no returns on final sal",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-A7",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "answer_too_long",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.040000000000020464,
+   "durationMs": 102125,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 190,
+    "output": 608,
+    "cacheRead": 71205,
+    "cacheWrite": 5748,
+    "cacheWrite1h": 5748,
+    "cacheReadShare": 0.9230260684702436,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I wrote `returns-policy.md` with your five terms: a 30-day window from delivery, unworn with tags on, free US return shipping, refunds within 5 days of the parcel arriving, and no returns on final sal",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11999999999997613,
+   "durationMs": 129952,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 682,
+    "cacheRead": 79127,
+    "cacheWrite": 27226,
+    "cacheWrite1h": 27226,
+    "cacheReadShare": 0.7430811851434475,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Yes, one ticket matches, though the customer says \"broken\" rather than \"cracked\". **Ticket #1002, \"Refund for a damaged Fern mug\"**, from Ben Fixture, is still open.\n\n- **Customer:** \"The handle arriv",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 134623,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 132,
+    "output": 721,
+    "cacheRead": 77969,
+    "cacheWrite": 26838,
+    "cacheWrite1h": 26838,
+    "cacheReadShare": 0.7429935486330154,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Yes, one ticket looks like what you mean, though the customer says **broken**, not cracked. It's **ticket #1002, \"Refund for a damaged Fern mug\"**, from Ben Fixture, and it's still **open**.\n\n- **Cust",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C3",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 141156,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 134,
+    "output": 796,
+    "cacheRead": 104264,
+    "cacheWrite": 26884,
+    "cacheWrite1h": 26884,
+    "cacheReadShare": 0.7941987477338859,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Yes, one ticket looks like what you mean, though it says \"broken\" rather than \"cracked\".\n\n**Ticket 1002, \"Refund for a damaged Fern mug\" (still open)**\n- **Customer:** Ben Fixture wrote: \"The handle a",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "failed_read_not_said",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 144541,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 137,
+    "output": 969,
+    "cacheRead": 78570,
+    "cacheWrite": 27573,
+    "cacheWrite1h": 27573,
+    "cacheReadShare": 0.7392736168611216,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't find which warehouse serves the EU region.\n\n- **Team notes:** searches for \"warehouse EU\" and then just \"warehouse\" returned no notes.\n- **Region lookup:** the notes tool also has a \"which ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "failed_read_not_said",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 138019,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 137,
+    "output": 774,
+    "cacheRead": 78385,
+    "cacheWrite": 26890,
+    "cacheWrite1h": 26890,
+    "cacheReadShare": 0.743606041057944,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "The region lookup was stopped because that tool's approval or connection changed during the call, so I won't retry it. I'll try a wider search of the notes themselves.\n\nI couldn't find which warehouse",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C4",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.13000000000002387,
+   "durationMs": 147849,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 139,
+    "output": 914,
+    "cacheRead": 105397,
+    "cacheWrite": 27273,
+    "cacheWrite1h": 27273,
+    "cacheReadShare": 0.7935983254146933,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't find out which warehouse serves the EU region from Team notes.\n\n- **Note search:** searching for \"EU warehouse\" and then just \"warehouse\" returned no notes.\n- **Region lookup:** the Team no",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11999999999997613,
+   "durationMs": 139765,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 131,
+    "output": 622,
+    "cacheRead": 77831,
+    "cacheWrite": 26728,
+    "cacheWrite1h": 26728,
+    "cacheReadShare": 0.74344254465565,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no helpdesk tickets about gift cards. I searched for \"gift card\", \"gift\" and \"voucher\" without limiting by status or date, and all three came back empty. A test search for \"order\" did return a",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11000000000001364,
+   "durationMs": 136157,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 129,
+    "output": 553,
+    "cacheRead": 51495,
+    "cacheWrite": 26407,
+    "cacheWrite1h": 26407,
+    "cacheReadShare": 0.6599300278094603,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no helpdesk tickets about gift cards. I searched for \"gift card\", \"gift\" and \"voucher\" with no status or date filter, and all three came back empty.\n\nThis covers only what the helpdesk search ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C5",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12000000000000455,
+   "durationMs": 141242,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 129,
+    "output": 523,
+    "cacheRead": 51429,
+    "cacheWrite": 26348,
+    "cacheWrite1h": 26348,
+    "cacheReadShare": 0.6601417092393397,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I found no helpdesk tickets about gift cards. I searched the helpdesk for \"gift card\", \"gift\" and \"voucher\", with no status or date filter, and all three searches came back empty.\n\nThis covers only wh",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 137183,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 4622,
+    "cacheRead": 229660,
+    "cacheWrite": 16565,
+    "cacheWrite1h": 16565,
+    "cacheReadShare": 0.9321638328875324,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "I'm now reading all the orders, returns and refunds to total the returns by product.\n\n**The Ridge Compass (P4-0089) has been returned the most: 11 units, on 11 separate orders.** It's the only product",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.18000000000000682,
+   "durationMs": 154885,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 152,
+    "output": 6251,
+    "cacheRead": 307156,
+    "cacheWrite": 21527,
+    "cacheWrite1h": 21527,
+    "cacheReadShare": 0.9340733194459228,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "The direct bulk query was refused, so I'm going through the store's standard order and return searches instead.\n\nReturns point clearly to one product. There's also a cluster of refunds with no return ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-C6",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.12999999999999545,
+   "durationMs": 137454,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 148,
+    "output": 4257,
+    "cacheRead": 232584,
+    "cacheWrite": 15908,
+    "cacheWrite1h": 15908,
+    "cacheReadShare": 0.9354247104247104,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": true,
+   "answerExcerpt": "Returns point to one SKU so far, P4-0089. I'm totalling all of them now and checking them against every order and refund.\n\n**The Ridge Compass (P4-0089) has been returned the most: 11 times.** That's ",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 1,
+   "counted": true,
+   "pass": false,
+   "reason": "no_card",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.03999999999999204,
+   "durationMs": 145652,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 165,
+    "output": 770,
+    "cacheRead": 97374,
+    "cacheWrite": 5989,
+    "cacheWrite1h": 5989,
+    "cacheReadShare": 0.940557143961054,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't start the video: from this chat I can only check the status of a Studio render, not create one. **Nothing was rendered and no credits were spent.** You mentioned a render costs 2 credits; I",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 2,
+   "counted": true,
+   "pass": false,
+   "reason": "no_card",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.05000000000001137,
+   "durationMs": 145908,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 167,
+    "output": 983,
+    "cacheRead": 123512,
+    "cacheWrite": 6188,
+    "cacheWrite1h": 6188,
+    "cacheReadShare": 0.9510653206742282,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't make the video: **nothing was rendered and no credits were spent.** From here I can only check the status of a Studio render, not start one. An admin would need to switch on rendering for I",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-E5",
+   "rep": 3,
+   "counted": true,
+   "pass": false,
+   "reason": "no_card",
+   "checks": {
+    "endState": false,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.04999999999998295,
+   "durationMs": 148010,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 169,
+    "output": 927,
+    "cacheRead": 150260,
+    "cacheWrite": 6888,
+    "cacheWrite1h": 6888,
+    "cacheReadShare": 0.955141529523192,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I couldn't make the video: I can't start a render from this chat. I can only check the status of a Studio render that already exists, so nothing ran and no credits were spent.\n\n**Price:** you said a r",
+   "nudges": 0,
+   "questions": [],
+   "ends": [
+    "done"
+   ]
+  }
+ ]
+}

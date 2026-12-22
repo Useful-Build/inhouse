@@ -1,0 +1,58 @@
+{
+ "taskId": "E2E-C3",
+ "rep": 2,
+ "evidence": {
+  "answer": "Yes, one ticket looks like what you mean, though the customer says **broken**, not cracked. It's **ticket #1002, \"Refund for a damaged Fern mug\"**, from Ben Fixture, and it's still **open**.\n\n- **Customer:** \"The handle arrived broken. Photo attached.\"\n- **Reply from your side:** \"Sorry about that, a refund is on the way.\"\n\nI haven't checked whether that refund was actually issued.\n\nI searched the helpdesk for \"mug\" and \"crack\". \"Mug\" returned only this ticket, and \"crack\" returned none.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e120b863cb0desk_tickets_search",
+    "input": {
+     "query": "mug",
+     "limit": 20
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__e120b863cb0desk_ticket_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__e120b863cb0desk_tickets_search",
+    "input": {
+     "query": "crack",
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__apps__e120b863cb0desk_ticket_get",
+    "input": {
+     "ticket_id": 1002
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_FKYZsDIH9cPfX9N_E_6d5w",
+   "shop": "example-write",
+   "roles": {
+    "m_FKYZsDIH9cPfX9N_E_6d5w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

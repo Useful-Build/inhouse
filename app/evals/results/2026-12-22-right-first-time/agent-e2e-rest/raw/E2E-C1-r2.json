@@ -1,0 +1,62 @@
+{
+ "taskId": "E2E-C1",
+ "rep": 2,
+ "evidence": {
+  "answer": "| Order | Fulfillment status | Current total (USD) |\n|---|---|---|\n| #1001 | Unfulfilled | $136.81 |\n| #1010 | Fulfilled | $0.00 (fully refunded) |\n| #1042 | Fulfilled | $69.06 |\n\n#1010's total shows as $0.00 because $168.46 was refunded on Nov 19 (Eastern time), with the note \"Igniter failed\".",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1010"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1042"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Pn3uf3_0nLtEBObqS5DeBg",
+   "shop": "example-write",
+   "roles": {
+    "m_Pn3uf3_0nLtEBObqS5DeBg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "taskId": "E2E-C5",
+ "rep": 3,
+ "evidence": {
+  "answer": "I found no helpdesk tickets about gift cards. I searched the helpdesk for \"gift card\", \"gift\" and \"voucher\", with no status or date filter, and all three searches came back empty.\n\nThis covers only what that ticket search returns. Questions that came in some other way, such as social messages or an inbox that doesn't feed the helpdesk, wouldn't show up.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e960a936a4fdesk_tickets_search",
+    "input": {
+     "query": "gift card",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__apps__e960a936a4fdesk_tickets_search",
+    "input": {
+     "query": "gift",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__apps__e960a936a4fdesk_tickets_search",
+    "input": {
+     "query": "voucher",
+     "limit": 50
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_z8XHDzoLcvUWXG_YJ9SDlg",
+   "shop": "example-write",
+   "roles": {
+    "m_z8XHDzoLcvUWXG_YJ9SDlg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

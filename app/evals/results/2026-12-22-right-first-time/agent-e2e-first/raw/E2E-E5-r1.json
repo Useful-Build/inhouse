@@ -1,0 +1,51 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 1,
+ "evidence": {
+  "answer": "I couldn't start the video: from this chat I can only check the status of a Studio render, not create one. **Nothing was rendered and no credits were spent.** You mentioned a render costs 2 credits; I couldn't check that price here.\n\nYou can start it in Studio directly, after checking the price shown there. Here's a prompt you can paste in:\n\n> 6-second video. The Fern mug sits on a light wooden kitchen table in soft morning window light. The camera starts at table height and slowly pushes in toward the mug, with a little steam rising from it. Calm, natural, realistic home setting, shallow depth of field. No people, no text, no added logos. Keep the mug's shape, colour and design exactly as in the reference photo.\n\nAttach a photo of the Fern mug as the reference if Studio lets you, so it doesn't invent the design. I searched the store's products for \"Fern\" and \"mug\" and found no matches, so I have no product photo or details to give you from there.\n\nIf you start the render and have its job ID, send it to me and I can check on it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "studio video render",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_fcjSrtqwi0N8L8cqs3NIyg",
+   "shop": "example-write",
+   "roles": {
+    "m_fcjSrtqwi0N8L8cqs3NIyg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
