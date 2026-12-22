@@ -16,7 +16,7 @@
       "headline": { "figure": "5", "words": "units short" },
       "rule": "any variant with more open orders than stock to ship them.",
       "due": "Started 2 days ago",
-      "next": "Pause the Olive M variant on Shopify, then tell the 5 customers about the delay",
+      "next": "Stop overselling the Olive M variant, then tag the 5 orders that can't ship",
       "question": "How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?",
       "review": "Customers involved",
       "doneText": "Nothing done yet",
@@ -70,7 +70,7 @@
         }
       ],
       "draft": {
-        "title": "Pause the Olive M variant on Shopify, then tell the 5 customers about the delay",
+        "title": "Stop overselling the Olive M variant, then tag the 5 orders that can't ship",
         "lines": [],
         "cta": "Approve"
       }

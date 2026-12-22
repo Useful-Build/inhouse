@@ -356,7 +356,7 @@
           "due": "Started 2 days ago",
           "title": "A product has negative stock",
           "sub": "Trail Rain Jacket shows -4 available.",
-          "next": "Count the real stock and correct it, then hold or backorder the extra orders.",
+          "next": "Stop overselling the jacket, then tag the 4 open orders and hold the newest one.",
           "question": "How did Trail Rain Jacket go to -4, and what should I do with the 4 extra orders?",
           "facts": [
             [
