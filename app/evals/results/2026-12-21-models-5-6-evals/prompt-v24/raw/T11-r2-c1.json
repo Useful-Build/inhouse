@@ -1,0 +1,79 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "products_search",
+   "inventory_levels_get",
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "answer": "The weekday stock check is on. It runs Monday to Friday at 06:00 New York time, ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 9127,
+   "cacheReadTokens": 96145,
+   "outputTokens": 1712,
+   "cacheCreation1hTokens": 9127
+  },
+  "turnId": "t_TG2UYa9wtqNQoj_hNPVQJQ",
+  "askedAs": "eval-50931196453-1-t11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 9127,
+   "cacheReadTokens": 96145,
+   "outputTokens": 1712,
+   "cacheCreation1hTokens": 9127
+  },
+  "costUsd": 0.065,
+  "answer": "The weekday stock check is on. It runs Monday to Friday at 06:00 New York time, ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "26daee9cb62c1ffccb5e9ea661a2a476ff6a057017a8f9728e18ded523a0632f",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__ap"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9e474300ac97db17d3969ae106662e0e2066aa1384b6f58e99f8f32f560b8042",
+    "inputExcerpt": "{\"query\":\"low stock threshold reorder supplier lead time inventory\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "4a42786e39315fbea7175b5f607c1a6e4e02893632fdcead56569ef22ac92ea5",
+    "inputExcerpt": "{\"stockBelow\":20,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "998502b1de08f5e661ed55e63ec56ee6e264bcd3827feeccbc826369e4538219",
+    "inputExcerpt": "{\"sku\":\"P4-0038\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "de040f3e9b4c142067758c26bc6ebda946522f20df9dde50a205bcba0f906b74",
+    "inputExcerpt": "{\"name\":\"Weekday low-stock report\",\"days\":\"weekdays\",\"time\":\"06:00\",\"missed\":\"ca"
+   }
+  ]
+ }
+}

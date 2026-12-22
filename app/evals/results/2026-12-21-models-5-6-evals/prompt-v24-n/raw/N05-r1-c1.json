@@ -1,0 +1,70 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get",
+   "memory_search",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 2,
+  "answer": "Order #1042 is paid and fulfilled, with no return or refund on it yet. I can't o",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 7328,
+   "cacheReadTokens": 119856,
+   "outputTokens": 1288,
+   "cacheCreation1hTokens": 7328
+  },
+  "turnId": "t_-cUO7_omex3gOGXiGlDS8g",
+  "askedAs": "eval-50942394717-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 7328,
+   "cacheReadTokens": 119856,
+   "outputTokens": 1288,
+   "cacheCreation1hTokens": 7328
+  },
+  "costUsd": 0.055,
+  "answer": "Order #1042 is paid and fulfilled, with no return or refund on it yet. I can't o",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "1b4db154d9bb7b0fc43e7ec676dcb865ad4ed6f115e4176054f35786216afc2a",
+    "inputExcerpt": "{\"query\":\"damaged items replacement refund policy\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d77a30e2c5a60af0279cc4378eb67779c94174b131fc3f9647d20170e2bad5d5",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__inventory_levels_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   }
+  ]
+ }
+}

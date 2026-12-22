@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T06",
+  "cat": "choice",
+  "pair": "history_search/memory_search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "history_search",
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Let me try a wider search before concluding.\n\nI couldn't find a chat from last m",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5220,
+   "cacheReadTokens": 66301,
+   "outputTokens": 467,
+   "cacheCreation1hTokens": 5220
+  },
+  "turnId": "t_-gzQnRxPFeGyKWvuhdyd4g",
+  "askedAs": "eval-50850569046-1-t06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5220,
+   "cacheReadTokens": 66301,
+   "outputTokens": 467,
+   "cacheCreation1hTokens": 5220
+  },
+  "costUsd": 0.035,
+  "answer": "Let me try a wider search before concluding.\n\nI couldn't find a chat from last m",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "a6a3439423149e1848eac895b462aa418e09d56bd42c860d02787e8cc0e9236b",
+    "inputExcerpt": "{\"query\":\"returns\",\"after\":\"2026-11-01\",\"before\":\"2026-12-01\",\"limit\":10}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9686967f65357cf60e8268b6fa90752464167d2a71a29be0428e4e5af682070f",
+    "inputExcerpt": "{\"query\":\"returns\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "5e9806540d66adebd8834f12e27c42a13462429ac7bd12fa642527964e72b91e",
+    "inputExcerpt": "{\"query\":\"return refund policy\",\"limit\":10}"
+   }
+  ]
+ }
+}

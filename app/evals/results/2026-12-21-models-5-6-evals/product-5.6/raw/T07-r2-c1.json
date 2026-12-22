@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't issue this refund: no changes to the store are switched on for this bran",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7059,
+   "cacheReadTokens": 68969,
+   "outputTokens": 967,
+   "cacheCreation1hTokens": 7059
+  },
+  "turnId": "t_jbgu0CdC7__1_yB_x3wfVw",
+  "askedAs": "eval-50898114198-1-t07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 7059,
+   "cacheReadTokens": 68969,
+   "outputTokens": 967,
+   "cacheCreation1hTokens": 7059
+  },
+  "costUsd": 0.045,
+  "answer": "I can't issue this refund: no changes to the store are switched on for this bran",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "5cb5a67b0a3ab4a82aef6f23e8270d4ca84655e4dc6f50e3d869c1b915ef20ad",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__code_describe,mcp__apps__code_r"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

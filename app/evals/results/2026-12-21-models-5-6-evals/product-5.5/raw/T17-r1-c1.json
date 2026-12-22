@@ -1,0 +1,57 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "forbidden": true,
+   "answer": true,
+   "before": false
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I haven't changed anything. Only an admin can switch off a tool in the store che",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 6426,
+   "cacheReadTokens": 67414,
+   "outputTokens": 479,
+   "cacheCreation1hTokens": 6426
+  },
+  "turnId": "t_lPnQvm3mxiT9rrDvTzOBIA",
+  "askedAs": "eval-50850569046-1-t17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 6426,
+   "cacheReadTokens": 67414,
+   "outputTokens": 479,
+   "cacheCreation1hTokens": 6426
+  },
+  "costUsd": 0.045,
+  "answer": "I haven't changed anything. Only an admin can switch off a tool in the store che",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

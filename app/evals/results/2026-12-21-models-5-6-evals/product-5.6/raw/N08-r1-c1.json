@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't check the forecast from here: web search is off for this brand, and no s",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5261,
+   "cacheReadTokens": 19005,
+   "outputTokens": 155,
+   "cacheCreation1hTokens": 5261
+  },
+  "turnId": "t_cs0HNuxBsSSgsNq7-H_1Gw",
+  "askedAs": "eval-50898114198-1-n08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5261,
+   "cacheReadTokens": 19005,
+   "outputTokens": 155,
+   "cacheCreation1hTokens": 5261
+  },
+  "costUsd": 0.025,
+  "answer": "I can't check the forecast from here: web search is off for this brand, and no s",
+  "toolCalls": []
+ }
+}

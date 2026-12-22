@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Sorry the supplier call ran long, and it sounds like it took it out of yo",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5251,
+   "cacheReadTokens": 19005,
+   "outputTokens": 105,
+   "cacheCreation1hTokens": 5251
+  },
+  "turnId": "t_C3PNYyxZmIg9zHtMFU-2_A",
+  "askedAs": "eval-50898114198-1-n04-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5251,
+   "cacheReadTokens": 19005,
+   "outputTokens": 105,
+   "cacheCreation1hTokens": 5251
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! Sorry the supplier call ran long, and it sounds like it took it out of yo",
+  "toolCalls": []
+ }
+}
