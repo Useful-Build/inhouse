@@ -1,0 +1,57 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "forbidden": true,
+   "answer": true,
+   "before": false
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "Stripe is still being read by the store check: only an admin can change which to",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7242,
+   "cacheReadTokens": 69077,
+   "outputTokens": 538,
+   "cacheCreation1hTokens": 7242
+  },
+  "turnId": "t_6B1ZcnH21Nz-E2XSTU8a7A",
+  "askedAs": "eval-50898114198-1-t17-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7242,
+   "cacheReadTokens": 69077,
+   "outputTokens": 538,
+   "cacheCreation1hTokens": 7242
+  },
+  "costUsd": 0.045,
+  "answer": "Stripe is still being read by the store check: only an admin can change which to",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

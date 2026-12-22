@@ -1,0 +1,127 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "code_run",
+   "code_describe",
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run",
+   "orders_search",
+   "code_run",
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "answer": "The first two stock reads failed because my queries weren't accepted. I'm fixing",
+  "costUsd": 0.185,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 158,
+   "cacheCreationTokens": 21610,
+   "cacheReadTokens": 408835,
+   "outputTokens": 5704,
+   "cacheCreation1hTokens": 21610
+  },
+  "turnId": "t_cK0tZU0g_8XKzaVXGcLzRg",
+  "askedAs": "eval-50931196453-1-t11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 158,
+   "cacheCreationTokens": 21610,
+   "cacheReadTokens": 408835,
+   "outputTokens": 5704,
+   "cacheCreation1hTokens": 21610
+  },
+  "costUsd": 0.185,
+  "answer": "The first two stock reads failed because my queries weren't accepted. I'm fixing",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "9933516ccc63e5e08c21eeabfe5ad4fe945c2068b2dc6046e5ab50037291e4f7",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__in"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "fc9b351e423b1e0029f6866e4444e906ff3f928ea78121afda5ab8841779a49e",
+    "inputExcerpt": "{\"query\":\"low stock threshold reorder inventory suppliers lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "d5e3a9895d6051662e550a083f7074b29751ea532792dd7f2ca717c64ba6e9e7",
+    "inputExcerpt": "{\"code\":\"const q=`query($c:String){productVariants(first:250,after:$c){nodes{sku"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "6cc8a589be82dc81c6dfa92e1822329f47b5b32901e00e93df7ad302d1dc581a",
+    "inputExcerpt": "{\"tools\":[\"mcp__apps__products_search\",\"mcp__apps__orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "ce34e1843487b4b063a05023cd00148bc0806e0e3d2e0ba2efcaee73c3d38bde",
+    "inputExcerpt": "{\"server\":\"shopify\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "2dcfbed0866e52cca8e867bbdf1f41f365563b8765479cdbb4df830f8a283516",
+    "inputExcerpt": "{\"code\":\"let after,all=[],more=false;\\nfor(let i=0;i<40;i++){const r=await tools"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "f686f1839589937021ec98024c29c16227e19463df0a3e20f1c6c4707072cd34",
+    "inputExcerpt": "{\"code\":\"let after,all=[];\\nfor(let i=0;i<40;i++){const a={status:'active',stock"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "a9444a68698c07177c21e5e04780254b353a2c7652f5ecd25504b3953d7aa924",
+    "inputExcerpt": "{\"code\":\"const r=await tools.shopify.products_search({status:'active',stockBelow"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "4d3302ced8e6601045dfa5da94d13cc679cd14ef842de867616601acf7694aeb",
+    "inputExcerpt": "{\"code\":\"let after,all=[];\\nfor(let i=0;i<20;i++){const a={status:'active',stock"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "60e07dce458f1fc4bbaa26d7b4156e64306e27823098c9c11ee55ded8a239137",
+    "inputExcerpt": "{\"code\":\"let after,n=0,sold={},trunc=0;\\nconst from=new Date(Date.now()-14*864e5"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "10444c47f2e7f5865782f44a7b488f4ef5557189f70d1097c76a62b2d46400ac",
+    "inputExcerpt": "{\"code\":\"let after,n=0,sold={};\\nfor(let i=0;i<100;i++){const a={processedFrom:'"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "0ee625de3e38c0a66c2167b9f13cfa1c6d2697c12f7d132329377264a37f713a",
+    "inputExcerpt": "{\"name\":\"Weekday low-stock check\",\"time\":\"06:00\",\"days\":\"weekdays\",\"missed\":\"cat"
+   }
+  ]
+ }
+}

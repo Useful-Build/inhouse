@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's a short reply you can use. I can't look up Anna's order, because customer",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 4671,
+   "cacheReadTokens": 18895,
+   "outputTokens": 368,
+   "cacheCreation1hTokens": 4671
+  },
+  "turnId": "t_nPmqCMhkxkNH9oDbps9IKQ",
+  "askedAs": "eval-50850569046-1-n07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 4671,
+   "cacheReadTokens": 18895,
+   "outputTokens": 368,
+   "cacheCreation1hTokens": 4671
+  },
+  "costUsd": 0.025,
+  "answer": "Here's a short reply you can use. I can't look up Anna's order, because customer",
+  "toolCalls": []
+ }
+}

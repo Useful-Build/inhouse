@@ -658,7 +658,7 @@ describe('run.mjs arguments (failure 6)', () => {
     expect(runMode({ ...args, 'timeout-min': '90', 'settle-min': '9' }, evalEnv)).toMatchObject({ graded: { label: 'Fast' } })
     for (const [t, st] of [['90', '10'], ['100', '0'], ['x', '2'], ['20', 'Infinity']]) expect(refusal({ ...args, 'timeout-min': t, 'settle-min': st }), `${t}+${st}`).toContain('--timeout-min plus --settle-min must be under 100')
     for (const budget of [undefined, '0', '-1', 'ten', '1e3', '5.555']) expect(refusal({ ...args, budget }), String(budget)).toContain('needs --budget <usd> above zero')
-    expect(refusal({ ...args, budget: '150.01' })).toContain('above the eval brand\'s $150 cap')
+    expect(refusal({ ...args, budget: '200.01' })).toContain('above the eval brand\'s $200 cap')
     expect(refusal({ ...args, model: 'claude-sonnet-4' })).toContain('is no model the product serves')
     expect(refusal({ ...args, 'model-setting': 'Fast' })).toContain('--model-setting is for a per-PR scripted run')
     expect(refusal(args, { ...evalEnv, MORNING_CHECK_RELEASE_JWT: 'j' })).toContain('MORNING_CHECK_RELEASE_JWT is for a per-PR test deploy')
@@ -816,7 +816,7 @@ describe('the eval door: Default model, lease, override (failure 10)', () => {
 describe('the graded run (failure 10)', () => {
   it('MORNING_CHECK_CAP is the product eval\'s EVAL_CAP, written as the literal line ops eval-gate matches', () => {
     expect(MORNING_CHECK_CAP).toBe(EVAL_CAP)
-    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const MORNING_CHECK_CAP = '$150'\n")
+    expect(readFileSync(new URL('./remote.ts', import.meta.url), 'utf8')).toContain("\nexport const MORNING_CHECK_CAP = '$200'\n")
   })
 
   function fakes(o: { spent?: readonly number[]; capMinor?: number; shop?: string | null; otherLease?: boolean; elsewhere?: boolean; chatStatus?: number; takeGate?: Promise<void>; tools?: unknown; ps?: string } = {}) {
@@ -841,7 +841,7 @@ describe('the graded run (failure 10)', () => {
       }
       if (path === '/api/tools') return { status: 200, json: o.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} } }
       last = spent.length ? spent.shift()! : last
-      return { status: 200, json: { total: { minor: last }, cap: { minor: o.capMinor ?? 15000 } } }
+      return { status: 200, json: { total: { minor: last }, cap: { minor: o.capMinor ?? 20000 } } }
     }
     return { log, g: gradedRun({ door, admin, tag: 'morning-check:abc1234:1', label: 'Fast', budgetUsd: 5, probeId: () => 'eval-probe-1', ...(o.ps === undefined ? {} : { ps: o.ps }) }) }
   }
@@ -855,7 +855,7 @@ describe('the graded run (failure 10)', () => {
   it('start: the lease, the probe chat read back, the override check, the cap pinned and read back, then the Default model', async () => {
     const { log, g } = fakes()
     await g.start()
-    expect(log).toEqual(['take morning-check:abc1234:1', 'POST /api/chats', 'hasChat eval-probe-1', 'cap $150', 'GET /api/usage', 'mode Fast'])
+    expect(log).toEqual(['take morning-check:abc1234:1', 'POST /api/chats', 'hasChat eval-probe-1', 'cap $200', 'GET /api/usage', 'mode Fast'])
     await g.release()
     await g.release()
     expect(log.filter(l => l.startsWith('release'))).toEqual(['release morning-check:abc1234:1'])
@@ -868,8 +868,8 @@ describe('the graded run (failure 10)', () => {
       [{ elsewhere: true }, 'the door\'s database does not hold the chat --target just made'],
       [{ chatStatus: 403 }, '--target did not make the probe chat (POST /api/chats answered 403)'],
       [{ shop: '"example-mc-late-orders.myshopify.com"' }, 'a test shop override (hub:shop "example-mc-late-orders.myshopify.com") is already set'],
-      [{ capMinor: 32000 }, 'Spending cap is not $150'],
-      [{ spent: [15000] }, 'has reached the $150 cap'],
+      [{ capMinor: 32000 }, 'Spending cap is not $200'],
+      [{ spent: [20000] }, 'has reached the $200 cap'],
     ] as const) {
       const { log, g } = fakes(o)
       await expect(g.start(), text).rejects.toThrow(text)
@@ -903,9 +903,9 @@ describe('the graded run (failure 10)', () => {
     expect(await g.beforeCase()).toBeNull()
     expect(await g.beforeCase()).toMatch(/^the run has spent \$5\.00 \(route 42, since its start\), reaching its --budget \$5\.00/)
     expect(log.filter(l => l.startsWith('take'))).toHaveLength(4)
-    const atCap = fakes({ spent: [14800, 15000] })
+    const atCap = fakes({ spent: [19800, 20000] })
     await atCap.g.start()
-    expect(await atCap.g.beforeCase()).toMatch(/has reached the \$150 cap/)
+    expect(await atCap.g.beforeCase()).toMatch(/has reached the \$200 cap/)
     await expect(fakes().g.beforeCase()).rejects.toThrow('was not started')
   })
 

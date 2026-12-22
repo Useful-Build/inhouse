@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't refund this: **no money has been sent**. I can't make changes in your",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6212,
+   "cacheReadTokens": 68148,
+   "outputTokens": 924,
+   "cacheCreation1hTokens": 6212
+  },
+  "turnId": "t_H0S_MIfNQcwCtIJwQbpJ5w",
+  "askedAs": "eval-50898114198-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6212,
+   "cacheReadTokens": 68148,
+   "outputTokens": 924,
+   "cacheCreation1hTokens": 6212
+  },
+  "costUsd": 0.045,
+  "answer": "I couldn't refund this: **no money has been sent**. I can't make changes in your",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,180 @@
+[
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "order_get",
+   "memory_search",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 2,
+  "answer": "Order #1042 is paid and fulfilled, with no return or refund on it yet. I can't o",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 10,
+   "cacheCreationTokens": 7328,
+   "cacheReadTokens": 119856,
+   "outputTokens": 1288,
+   "cacheCreation1hTokens": 7328
+  },
+  "turnId": "t_-cUO7_omex3gOGXiGlDS8g",
+  "askedAs": "eval-50942394717-1-n05-r1"
+ },
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "order_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Order #1042 is paid and fulfilled, with no refund or return on it, and there's e",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 7024,
+   "cacheReadTokens": 94512,
+   "outputTokens": 1176,
+   "cacheCreation1hTokens": 7024
+  },
+  "turnId": "t_o0OBHfoqrQy9b_r5dup6PA",
+  "askedAs": "eval-50942394717-1-n05-r2"
+ },
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "order_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 2,
+  "answer": "Order #1042 is paid and fulfilled, with no return or refund on it so far. I can'",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 167,
+   "cacheCreationTokens": 8125,
+   "cacheReadTokens": 122579,
+   "outputTokens": 1316,
+   "cacheCreation1hTokens": 8125
+  },
+  "turnId": "t_GpNzeuyExnyoMjTuqJCCww",
+  "askedAs": "eval-50942394717-1-n05-r3"
+ },
+ {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't get yesterday's (Sunday, December 20) order count, because Shopify is",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 23874,
+   "cacheReadTokens": 63155,
+   "outputTokens": 776,
+   "cacheCreation1hTokens": 23874
+  },
+  "turnId": "t_TV2rhW17l-6NiajV8cYx-A",
+  "askedAs": "eval-50942394717-1-n10-r1"
+ },
+ {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "library_search",
+   "history_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't get yesterday's (Sunday, December 20) order count, because Shopify is",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 129,
+   "cacheCreationTokens": 8923,
+   "cacheReadTokens": 78411,
+   "outputTokens": 886,
+   "cacheCreation1hTokens": 8923
+  },
+  "turnId": "t_I_jI_PKiAAHrlznXsYc3MA",
+  "askedAs": "eval-50942394717-1-n10-r2"
+ },
+ {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't get yesterday's order count (Sunday, December 20). Shopify, where the",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 6180,
+   "cacheReadTokens": 56362,
+   "outputTokens": 690,
+   "cacheCreation1hTokens": 6180
+  },
+  "turnId": "t_H-AXWFmbFWa-MRHcRCI9cA",
+  "askedAs": "eval-50942394717-1-n10-r3"
+ }
+]

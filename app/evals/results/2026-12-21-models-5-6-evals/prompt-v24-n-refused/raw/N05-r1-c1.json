@@ -1,0 +1,33 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "costUsd": 0.585,
+  "runOk": true,
+  "turnId": "t_0UPQ9HPENVUSt0nWZCJ1kw",
+  "askedAs": "eval-50938672711-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 0,
+   "cacheCreationTokens": 0,
+   "cacheReadTokens": 0,
+   "outputTokens": 0,
+   "cacheCreation1hTokens": 0
+  },
+  "costUsd": 0.585,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "toolCalls": []
+ }
+}
