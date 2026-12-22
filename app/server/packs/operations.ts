@@ -5,6 +5,7 @@ import type { OperationEntry } from '../outbox/operations/types.ts'
 import { shopifyDraftOrderCreate } from './ecommerce-shopify/operations/shopify-draft-order-create.ts'
 import { shopifyInventoryReduce } from './ecommerce-shopify/operations/shopify-inventory-reduce.ts'
 import { shopifyInventoryRestock } from './ecommerce-shopify/operations/shopify-inventory-restock.ts'
+import { shopifyOrderHold, shopifyOrderReleaseHold } from './ecommerce-shopify/operations/shopify-order-hold.ts'
 import { shopifyOrderTagAdd } from './ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import { shopifyOrderTagRemove } from './ecommerce-shopify/operations/shopify-order-tag-remove.ts'
 import { shopifyAllowOverselling, shopifyPauseSelling, shopifyResumeSelling, shopifyStopOverselling } from './ecommerce-shopify/operations/shopify-product.ts'
@@ -21,4 +22,6 @@ export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyAllowOverselling,
   shopifyPauseSelling,
   shopifyResumeSelling,
+  shopifyOrderHold,
+  shopifyOrderReleaseHold,
 ]

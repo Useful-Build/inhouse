@@ -34,7 +34,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
-import { REFUSAL_TEXT } from './words.ts'
+import { REFUSAL_TEXT, partText } from './words.ts'
 import { isFixTask } from '../today/fixes.ts'
 
 export interface OutboxDeps {
@@ -209,8 +209,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   /** Stage 1 M3-B (N22): one unclear item of a batch, by its position. */
   async function resolveBatchItem(actor: OutboxActor, before: OutboxActionRow, input: Parameters<OutboxPort['resolve']>[2], nowMs: number): Promise<OutboxChange> {
     if (input.item === undefined) return refusal('invalid')
-    const item = await first<{ n: number; units: number; state: string }>(db, stmt('SELECT n, units, state FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
+    const item = await first<{ n: number; units: number; state: string; result_json: string | null }>(db, stmt('SELECT n, units, state, result_json FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
     if (!item) return refusal('not_found')
+    if (partText(item.result_json) !== null && input.outcome === 'failed') return refusal('invalid')
     const stamp = writeStamp(d.requestId)
     await runBatch(db, resolveItemStmts({
       before, item, outcome: input.outcome, ifRev: input.ifRev, actorId: actor.memberId, nowMs, stamp, requestId: d.requestId, hook,
@@ -684,11 +685,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (before.kind === 'batch') return resolveBatchItem(actor, before, input, nowMs)
       // Stage 1 M3 (N22): an item belongs to a batch's resolve only.
       if (input.item !== undefined) return refusal('invalid')
+      // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
+      const part = partText(before.result_json) !== null
+      if (part && input.outcome === 'failed') return refusal('invalid')
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       // The use was reserved at the approved revision (the claim moved `rev` on).
       const useRev = before.approved_rev ?? before.rev
-      const line = (released: boolean) => ({ ...at(actor.memberId, nowMs), args: { action: 'action.resolved' as const, actionId, outcome: input.outcome, released } })
+      const line = (released: boolean) => ({ ...at(actor.memberId, nowMs), args: { action: 'action.resolved' as const, actionId, outcome: input.outcome, released, ...(part ? { part: true as const } : {}) } })
       const stmts: Stmt[] = [
         stmt(
           `UPDATE outbox_actions SET state = ?, rev = rev + 1, resolved_by = ?, resolved_at_ms = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?

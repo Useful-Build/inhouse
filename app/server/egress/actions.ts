@@ -46,7 +46,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
-import { failedForAgent } from '../outbox/words.ts'
+import { failedForAgent, partForAgent } from '../outbox/words.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
@@ -133,6 +133,7 @@ export const ACTION_WORDS = {
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
+  partly: (part: string) => `It was only partly done. ${part}`,
   needsCheck: (name: string) => `It isn't clear whether it went out, so ${name} was asked to check. Don't try it again.`,
   undone: (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)} undid it before it went out.`,
   withdrawn: 'It was withdrawn, so nothing went out.',
@@ -243,6 +244,8 @@ const toolErrorAnswers = new WeakSet<object>()
 
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
+  const part = row.state === 'needs_check' || row.state === 'sent' ? partForAgent(row.result_json) : null
+  if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
     case 'sent':
       if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
@@ -266,7 +269,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
 export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
-  if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
+  if (state === 'sent' && partForAgent(item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
   return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
 }
 
@@ -690,7 +693,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       markOutcome(span, toolError ? 'upstream_rejected' : last.state, toolError || last.state === 'failed' || last.state === 'needs_check')
       return last
     })
-    if (isFinal(row.state)) {
+    if (settled(row)) {
       delivered = true
       return deliveredAnswer(row)
     }
@@ -700,6 +703,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     await d.rpc.endAskWait(actionId, delivered)
   }
 }
+
+/** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
+const settled = (row: OutboxActionRow): boolean => isFinal(row.state) || (row.state === 'needs_check' && partForAgent(row.result_json) !== null)
 
 /**
  * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
@@ -711,7 +717,7 @@ async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | nu
   for (;;) {
     const row = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
     if (!row) throw new Error(`actions: the action ${actionId} is gone`)
-    if (isFinal(row.state)) return row
+    if (settled(row)) return row
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null

@@ -49,10 +49,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-question="answered"]')).toContainText('You answered: Every wholesale order')
   })
 
-  test(`Actions and limits fits a phone: seven rows, each with Edit (${theme})`, async ({ page }) => {
+  test(`Actions and limits fits a phone: thirteen rows, each with Edit (${theme})`, async ({ page }) => {
     await start(page, '#/settings/team-ceiling', theme)
-    await expect(page.locator('main [data-ceiling]')).toHaveCount(11)
-    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(11)
+    await expect(page.locator('main [data-ceiling]')).toHaveCount(13)
+    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(13)
     await fits(page, 'main [data-ceiling]')
     await checked(page, `demo-ceiling-phone-${theme}`)
   })

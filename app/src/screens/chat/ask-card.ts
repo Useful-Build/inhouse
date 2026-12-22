@@ -82,9 +82,10 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'sending': return 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
-    case 'sent': return card.toolError ? "Didn't work" : card.batch?.failedCount ? 'Partly done' : 'Done'
+    case 'sent': return card.toolError ? "Didn't work" : card.partDone || card.batch?.failedCount ? 'Partly done' : 'Done'
     case 'failed': return "Didn't go out"
-    case NEEDS_CHECK: return 'Needs a check'
+    // What was done is known; it only waits for the person to see it.
+    case NEEDS_CHECK: return card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
     case 'denied': return 'Not approved'
     case 'withdrawn': return 'Withdrawn'
@@ -97,9 +98,9 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
  * amber ("Partly done" isn't a success), one that didn't go out or didn't work is bad, one that needs a check warns; the rest are quiet.
  */
 export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
-export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError'>): KickerTone {
+export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError' | 'partDone'>): KickerTone {
   switch (card.state) {
-    case 'sent': return card.toolError ? 'bad' : card.batch?.failedCount ? 'part' : 'good'
+    case 'sent': return card.toolError ? 'bad' : card.partDone || card.batch?.failedCount ? 'part' : 'good'
     case 'failed': return 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'
@@ -112,7 +113,8 @@ export function factsOf(card: ActionCard): string[] {
   if (card.records > 1) facts.push(`${fmtCount(card.records, display())} records`)
   if (card.reachesCustomer && card.guardrail !== 'customer') facts.push('Reaches customers')
   if (!card.reversible && card.guardrail !== 'destructive') facts.push("Can't be taken back")
-  if (card.guardrail) facts.push(GUARDRAIL_TEXT[card.guardrail])
+  // A change that only affects the customer (an order's hold) doesn't claim to reach them.
+  if (card.guardrail && !(card.guardrail === 'customer' && !card.reachesCustomer)) facts.push(GUARDRAIL_TEXT[card.guardrail])
   return facts
 }
 
@@ -164,7 +166,8 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
   }
   // A batch's unclear items are settled one at a time, in its full list (BatchSheet), never all at once from the card.
-  if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
+  if (card.state === NEEDS_CHECK && can.resolve && card.partDone) out.push({ kind: 'resolve', outcome: 'sent', label: 'Got it', primary: false, key: 'sent' })
+  else if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
     out.push({ kind: 'resolve', outcome: 'sent', label: 'It went out', primary: false, key: 'sent' })
     out.push({ kind: 'resolve', outcome: 'failed', label: "It didn't go out", primary: false, key: 'failed' })
   }
@@ -332,7 +335,7 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
     }
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
-    case 'sent': return plain('Marks it as sent.')
+    case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
     case 'failed': return plain('Marks it as not sent.')
     case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
   }
@@ -420,7 +423,7 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  */
 export function answeredToast(
   choice: ActionChoice | 'withdraw' | ActionResolution,
-  cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged'> } = {},
+  cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged' | 'partDone'> } = {},
 ): string {
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
@@ -431,7 +434,7 @@ export function answeredToast(
       return "Allowed. Your Inhouse agent won't ask next time."
     case 'approve': return "Approved. It's going out now."
     case 'deny': return 'Not approved. Nothing goes out.'
-    case 'sent': return 'Marked as sent.'
+    case 'sent': return cards.answered?.partDone ? 'Marked as seen.' : 'Marked as sent.'
     case 'failed': return 'Marked as not sent.'
   }
 }

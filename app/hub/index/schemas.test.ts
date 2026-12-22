@@ -152,11 +152,12 @@ describe('schemas.ts mirrors contract.ts', () => {
   // with an extra key (a caller-supplied scope or a flag riding along), a missing account generation, an attempt of 0, a
   // result that says it failed without saying whether anything went out, or a `sent` other than 'no' and 'unknown'.
   it('write requests and results parse strictly', () => {
-    // The list also has tag_remove, draft_order.create, restock, reduce, refund and the four product settings; nothing else.
+    // The list also has tag_remove, draft_order.create, restock, reduce, refund the four product settings and an order's hold and release; nothing else.
     // `mcp.tool.call`, the one write on a tool connected by address.
     expect(WRITE_OPERATIONS).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
       'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create',
-      'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'mcp.tool.call'])
+      'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling',
+      'shopify.order.hold', 'shopify.order.release_hold', 'mcp.tool.call'])
     expect(WriteOperationKeySchema.options).toEqual([...WRITE_OPERATIONS])
     const req = { actionId: 'a_1', attempt: 1, requestId: 'q', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: { orderId: '1', tags: ['x'] } }
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)

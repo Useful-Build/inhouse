@@ -136,6 +136,8 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.allow_overselling': 'stop or allow overselling',
     'shopify.product.pause_selling': 'pause or resume selling',
     'shopify.product.resume_selling': 'pause or resume selling',
+    'shopify.order.hold': 'hold orders or release its own holds',
+    'shopify.order.release_hold': 'hold orders or release its own holds',
   }
   it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
@@ -161,7 +163,7 @@ describe('about-inhouse: what it can change', () => {
     expect(section('Slack')).toContain('unless someone chose Always allow for that channel')
   })
   it("says refunds and removing stock never get Always allow (the pack's exact-only operations), and only an admin approves a refund", () => {
-    expect(section('Approvals')).toContain('Refunds, removing stock and pausing or resuming sales always need an OK for that exact change, and only an admin can approve a refund.')
+    expect(section('Approvals')).toContain('Refunds, removing stock, order holds and pausing or resuming sales always need an OK for that exact change, and only an admin can approve a refund.')
   })
 })
 

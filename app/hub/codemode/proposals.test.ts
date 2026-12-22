@@ -226,7 +226,7 @@ describe('a write in an admitted script is a proposal, never a call (N48)', () =
 
   it('every compiled write but `mcp.tool.call` is proposable by its tool name, and code mode\'s own tools never', () => {
     expect([...COMPILED_WRITE_TOOLS].sort()).toEqual([
-      'shopify_draft_order_create', 'shopify_inventory_reduce', 'shopify_inventory_restock', 'shopify_order_tag_add',
+      'shopify_draft_order_create', 'shopify_inventory_reduce', 'shopify_inventory_restock', 'shopify_order_hold', 'shopify_order_release_hold', 'shopify_order_tag_add',
       'shopify_order_tag_remove', 'shopify_product_allow_overselling', 'shopify_product_pause_selling', 'shopify_product_resume_selling', 'shopify_product_stop_overselling',
       'shopify_refund_create', 'slack_channel_post',
     ])

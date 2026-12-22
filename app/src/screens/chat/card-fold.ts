@@ -70,8 +70,8 @@ function set(key: string, k: Known): void {
   listeners.forEach(l => l())
 }
 
-/** A card that stays: its state says so, or it is a sent batch some of whose items didn't go out (seen where it was asked). */
-const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && (card.batch?.failedCount ?? 0) > 0)
+/** A card that stays: its state says so, or it went out only in part (seen where it was asked). */
+const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && ((card.batch?.failedCount ?? 0) > 0 || card.partDone === true))
 
 function actionKnown(card: ActionCard): Known {
   return staysOf(card) ? { at: 'open', card } : { at: 'settled', fold: { kind: 'action', card } }

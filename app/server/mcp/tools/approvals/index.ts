@@ -27,7 +27,7 @@ import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { operationForTool } from '../../../outbox/operations/index.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
-import { REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { answer, fromConnection, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { TEXT } from './words.ts'
@@ -100,6 +100,12 @@ async function activePerson(db: D1Database, memberId: string): Promise<{ memberI
 const stateOf = (row: OutboxActionRow, nowMs: number): ActionState =>
   row.state === 'waiting' && row.expires_at_ms <= nowMs ? 'expired' : row.state
 
+/** What the agent reads of a row only part of which was done, or null. */
+const partly = (row: OutboxActionRow): string | null => {
+  const part = partForAgent(row.result_json)
+  return part === null ? null : TEXT.partly(row.id, part)
+}
+
 /** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
 async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
   const [card] = await cardsOf(db, [row], { memberId: row.asked_by, role: 'member' }, scope.nowMs)
@@ -115,6 +121,7 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     this_chat: row.chat_id === scope.chatId,
     ...(card.lapsed !== undefined ? { lapsed: card.lapsed } : {}),
     ...(card.changeNote !== undefined ? { change_note: card.changeNote } : {}),
+    ...(card.partDone && card.result !== undefined ? { partly_done: card.result } : {}),
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
   }
 }
@@ -183,7 +190,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
               { ...(await view(deps.db, r.action, scope)), created: !r.existing },
             )
           case 'existing':
-            return answer(TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs)), { ...(await view(deps.db, r.action, scope)), created: false })
+            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs)), { ...(await view(deps.db, r.action, scope)), created: false })
           case 'approved':
             // `ask_only` never runs (store.ts `decide`). Reaching here is a bug in the outbox: fail loud, never report a send.
             throw new Error(`approval_request: the outbox approved ${r.action.id} under ask_only`)
@@ -205,7 +212,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         if (!row) return refusal('not_found', TEXT.notFound)
         const data = await view(deps.db, row, scope)
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
-        if (result === null) return answer(row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id), data)
+        if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Captured as the connection's own only while it is still the one the call went to (not removed, at the
         // generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a
