@@ -441,6 +441,11 @@ describe('what a change needs from the reads', () => {
     expect(await value('products_search', { productId: 'gid://shopify/Product/999999' }, client)).toEqual({ items: [], nextCursor: null })
   })
 
+  it('products_search by productId refuses a different product than the one asked for', async () => {
+    const upstream = dataClient(MAXIMAL.products_search!.data)
+    expect(await call('products_search', { productId: 'gid://shopify/Product/1' }, upstream)).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+  })
+
   it('productId takes no other filter', () => {
     const input = TOOLS.products_search!.tool.input
     expect(input.safeParse({ productId: 'gid://shopify/Product/1', text: 'tent' }).success).toBe(false)

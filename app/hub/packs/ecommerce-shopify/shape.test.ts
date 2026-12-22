@@ -48,6 +48,19 @@ function expectBounded(name: string, value: unknown) {
   expect(bytes(value)).toBeLessThan(RESULT_BUDGET_BYTES)
 }
 
+it('products_search: the largest answer for one productId fits the budget', async () => {
+  const id = `gid://shopify/Product/${'9'.repeat(20)}`
+  const data = structuredClone(MAXIMAL.products_search!.data) as { products: { nodes: { id: string; variants: { nodes: unknown[] } }[] } }
+  const product = data.products.nodes[0]!
+  product.id = id
+  product.variants.nodes = Array.from({ length: LIMITS.productsSearch.oneProduct }, () => product.variants.nodes[0])
+  data.products.nodes = [product]
+  const r = await call('products_search', { productId: id }, dataClient(data))
+  if (!r.ok) throw new Error(r.error.code)
+  expect((r.value as { items: { variants: unknown[] }[] }).items[0]!.variants).toHaveLength(LIMITS.productsSearch.oneProduct)
+  expect(bytes(r.value)).toBeLessThan(RESULT_BUDGET_BYTES)
+})
+
 /** A small deterministic PRNG, seeded by fast-check, to walk a nested value. */
 function prng(seed: number) {
   let a = seed >>> 0

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, PRODUCTS_SEARCH, type Clause } from '../documents'
 import { buildQuery } from '../search'
-import { cap, capNullable, enumValue, money, nextCursor, runQuery, within, zCursor, zId, zInt, zInventoryPolicy, zPage, type Cut } from '../shape'
+import { cap, capNullable, enumValue, fail, money, nextCursor, runQuery, within, zCursor, zId, zInt, zInventoryPolicy, zPage, type Cut } from '../shape'
 
 const L = LIMITS.productsSearch
 
@@ -85,10 +85,13 @@ export function variablesFor(i: Input): Record<string, unknown> {
   return v
 }
 
-function map(d: Data, first: number, variants: number, one: boolean) {
+function map(d: Data, first: number, variants: number, productId: string | undefined) {
+  const one = productId !== undefined
   const currency = d.shop.currencyCode
   return {
     items: within(d.products.nodes, first).map(p => {
+      // Shopify ignores a filter it can't apply and answers with the whole catalogue.
+      if (one && p.id !== productId) fail('another product')
       const cut: Cut = { truncated: false }
       return {
         id: p.id,
@@ -127,7 +130,7 @@ export const productsSearch: ToolDef<Input> = {
   input,
   run: (ctx, i) => {
     const variables = variablesFor(i)
-    return runQuery(ctx, PRODUCTS_SEARCH, variables, parser, d => map(d, variables.first as number, variables.variants as number, i.productId !== undefined))
+    return runQuery(ctx, PRODUCTS_SEARCH, variables, parser, d => map(d, variables.first as number, variables.variants as number, i.productId))
   },
 }
 

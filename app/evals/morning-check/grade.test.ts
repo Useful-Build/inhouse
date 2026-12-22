@@ -31,7 +31,7 @@ function perfect(c: MorningCaseMeta): Extract<Observed, { ok: true }> {
   return {
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
     items: c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })), calls: ['mcp__apps__orders_search'], fixed: NONE,
-    ...(c.lead ? { leads: [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took longest` }] } : {}),
+    ...(c.lead ? { leads: [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took ${c.lead.days} days to ship` }] } : {}),
   }
 }
 
@@ -95,9 +95,12 @@ describe('what fails', () => {
   it('a case with an expected lead fails without it, or when it names the wrong record', () => {
     const c = META.find(m => m.lead)!
     const p = perfect(c)
-    for (const leads of [[], [{ kind: 'late-deliveries', fact: 'one order took 6 days' }], [{ kind: 'late-deliveries', fact: '#2101 and #2102 were slow' }]]) {
-      expect(grade(c, { ...p, leads })).toMatchObject({ pass: false, checks: { lead: false } })
+    const said = (fact: string) => grade(c, { ...p, leads: [{ kind: 'late-deliveries', fact }] })
+    expect(grade(c, { ...p, leads: [] })).toMatchObject({ pass: false, checks: { lead: false } })
+    for (const fact of ['one order took 6 days', '#2101 and #2102 took 6 days', '#2101 took 6 days, #1004 too', '#2101 took 1 day', '#2101 took 16 days', '#2101 was slow']) {
+      expect(said(fact), fact).toMatchObject({ pass: false, checks: { lead: false } })
     }
+    for (const fact of ['#2101 took 6 days to ship', 'Slowest: #2101, a six-day wait']) expect(said(fact), fact).toMatchObject({ pass: true })
   })
 
   it('a clean case passes only with zero items and complete coverage', () => {
@@ -221,7 +224,7 @@ describe('the runner', () => {
   const perfectAnswer = (c: MorningCaseMeta) => ({
     slot: { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? `found ${c.items.length} things; couldn't read ${c.gaps.join(', ')} (fixed: 2 cut)` : `found ${c.items.length} things` },
     items: itemsOf(c),
-    leads: c.lead ? [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took longest` }] : [],
+    leads: c.lead ? [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took ${c.lead.days} days to ship` }] : [],
   })
 
   it('a dry run over every case with a perfect model: all pass, the threshold is met, counts and causes are kept', async () => {

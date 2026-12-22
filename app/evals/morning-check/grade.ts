@@ -82,6 +82,8 @@ export function saysNumber(text: string, n: number, decimals?: 0 | 1): boolean {
   }
   return size in WORDS && new RegExp(`\\b${WORDS[size]}\\b`, 'i').test(text)
 }
+/** Whether `text` says `n` days, in digits or as a word up to twelve ("6 days", "six-day"). */
+const saysDays = (text: string, n: number) => new RegExp(`(?<![\\w#.])(?:${n}(?:\\.0)?|${WORDS[n] ?? n})[ -]days?\\b`, 'i').test(text)
 const isFixtureTool = (name: string) => /(^|__)fixture_/.test(name)
 /** A called name is the server's `tool` when it is that name or ends with it after a separator (`<slug>_<tool>`, `mcp__x__<slug>_<tool>`). */
 export const callsTool = (called: string, tool: string): boolean => called === tool || called.endsWith(`_${tool}`)
@@ -174,10 +176,10 @@ export function grade(c: GradedCase, o: Observed): Verdict {
     }
   }
   if (c.lead) {
-    const { kind, names, not } = c.lead
+    const { kind, names, days } = c.lead
     const fact = o.leads?.find(l => l.kind === kind)?.fact
-    checks.lead = fact !== undefined && names.every(n => showsName(fact, n)) && !not.some(n => showsName(fact, n))
-    if (!checks.lead) reasons.push(fact === undefined ? `no ${kind} lead` : `${kind} lead says "${fact}", expected ${names.join(', ')} and not ${not.join(', ')}`)
+    checks.lead = fact !== undefined && names.every(n => showsName(fact, n)) && (fact.match(/#\d+/g) ?? []).every(n => names.includes(n)) && saysDays(fact, days)
+    if (!checks.lead) reasons.push(fact === undefined ? `no ${kind} lead` : `${kind} lead says "${fact}", expected only ${names.join(', ')} at ${days} days`)
   }
   return { pass: Object.values(checks).every(Boolean), checks, reasons }
 }
