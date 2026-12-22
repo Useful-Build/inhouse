@@ -3,7 +3,8 @@
 //  2. a second try that never comes (an edit, a pause, its window over, a lost run) leaves the channel silent;
 //  3. a Run now that gave a result waits for a second try that isn't coming;
 //  4. a second try that ends late counts as too late for a morning summary, or a wait lets one post in the afternoon;
-//  5. a restart during the wait loses it.
+//  5. a restart during the wait loses it;
+//  6. a check that failed after one with a result takes the result back, or makes a morning of the afternoon.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -32,6 +33,7 @@ const FOUND_NOTHING: End = { outcome: 'done', failure: null, structuredOutput: {
 const NOT_CHECKED = "The store wasn't checked today"
 
 let h: Harness
+let slackPaused = false
 /** The summary's row in the object's own storage: one, its newest. It outlives a restart, unlike the handlers. */
 let due: { dueAtMs: number; payload?: unknown } | null
 const takeDue = () => { due = h.scheduler.scheduled.filter(s => s.kind === SUMMARY_TASK).at(-1) ?? due }
@@ -44,7 +46,7 @@ const env = {
   DB: db, HUB: SHOPIFY,
   HUB_CONNECT: {
     listConnections: async () => ({ ok: true, value: [] }),
-    listAccounts: async () => ({ ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: false, connectedAt: { ms: 7_000 } } }] }),
+    listAccounts: async () => ({ ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: slackPaused, connectedAt: { ms: 7_000 } } }] }),
   },
 } as unknown as Env
 
@@ -103,12 +105,18 @@ beforeEach(async () => {
   }))
   h = harness()
   due = null
+  slackPaused = false
   await h.tick(SIX)
+})
+/** The model service ends the 6:00 AM check. */
+const modelDown = async () => {
   await end(FAILED, DOWN)
   expect(await posts()).toEqual([])
-})
+}
 
 describe('a second try is to come', () => {
+  beforeEach(modelDown)
+
   it('works: its own end posts, and nothing after it does', async () => {
     await pass(FAILED + MIN, DUE + 3 * MIN)
     expect(await posts()).toEqual([])
@@ -143,6 +151,8 @@ describe('a second try is to come', () => {
 })
 
 describe('the second try never gives an end', () => {
+  beforeEach(modelDown)
+
   it('cancelled by an edit: ten minutes after it was due, the channel hears the store wasn\'t checked', async () => {
     await edit(FAILED + 5 * MIN)
     await pass(FAILED + 6 * MIN, DUE + 60 * MIN)
@@ -173,6 +183,8 @@ describe('the second try never gives an end', () => {
 })
 
 describe('a Run now in between', () => {
+  beforeEach(modelDown)
+
   it('gave a result: its end posts, and no second try follows', async () => {
     await byHand(FAILED + 5 * MIN)
     await end(FAILED + 8 * MIN, FOUND_NOTHING)
@@ -195,5 +207,32 @@ describe('a Run now in between', () => {
     expect(await posts()).toEqual([])
     await end(DUE + 26 * MIN, FOUND_NOTHING)
     expect(await posts()).toEqual([['Nothing needs the team today.', DUE + 26 * MIN]])
+  })
+})
+
+describe('a check that failed after one with a result', () => {
+  it('leaves the result standing: Slack was paused at the good check, and is back after a failed Run now', async () => {
+    slackPaused = true
+    await end(FAILED, FOUND_NOTHING)
+    await byHand(SIX + 30 * MIN)
+    await end(SIX + 31 * MIN, DOWN)
+    expect(await posts()).toEqual([])
+    slackPaused = false
+    await pass(SIX + 32 * MIN, SIX + 60 * MIN)
+    expect(await posts()).toEqual([['Nothing needs the team today.', SIX + 41 * MIN]])
+  })
+
+  it('makes no morning of the afternoon: a channel picked at noon starts tomorrow, though the 1:00 PM check failed and its second try was cancelled', async () => {
+    const summaryOn = (on: 0 | 1) => db.prepare('UPDATE notify_channels SET summary = ?').bind(on).run()
+    await db.prepare("UPDATE routines SET more_times = '13:00' WHERE id = ?").bind(MORNING_CHECK_ROUTINE).run()
+    await summaryOn(0)
+    await end(FAILED, FOUND_NOTHING)
+    await summaryOn(1)
+    const ONE = SIX + 7 * 60 * MIN
+    await h.tick(ONE)
+    await end(ONE + 2 * MIN, DOWN)
+    await edit(ONE + 5 * MIN)
+    await pass(ONE + 6 * MIN, ONE + 120 * MIN)
+    expect(await posts()).toEqual([])
   })
 })

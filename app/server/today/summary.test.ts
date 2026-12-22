@@ -5,12 +5,16 @@
 //  3. it posts twice in a day: the task again, a later check, a send that failed or is unclear;
 //  4. it posts with no channel picked, after the permission ended, or in the afternoon;
 //  5. Slack paused or the brand paused drops the day's post, or turns it into a card;
-//  6. the pick's permission lets the agent post, or takes the alerts channel's with it when it goes.
+//  6. the pick's permission lets the agent post, or takes the alerts channel's with it when it goes;
+//  7. a person makes a chat with the posts' chat id, and deleting it stops them; or Approvals can't show a post's card.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ActionsListSchema } from '../../shared/contract/actions.ts'
+import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import type { WriteRequest, WriteResult } from '../../hub/index/contract.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import { sendAction } from '../outbox/dispatch.ts'
+import { outboxStore } from '../outbox/store.ts'
 import { outbox, resetOutbox } from '../outbox/test-support.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import { account, ceiling, person } from '../permissions/test-support.ts'
@@ -167,6 +171,23 @@ describe('the task', () => {
     await run()
     expect(await posts()).toEqual([])
     expect((await notifyChannelStore({ db }).list()).channels.find(c => c.channelId === OPS)?.summary).toEqual({ on: false })
+  })
+
+  it('its chat id is one nobody can make, and Approvals still reads its cards: approved, waiting and unclear', async () => {
+    expect(ChatIdSchema.safeParse(SUMMARY_CHAT).success).toBe(false)
+    await pick(OPS)
+    await check()
+    await run()
+    const store = outboxStore({ db })
+    const viewer = { memberId: ADMIN, role: 'admin' as const }
+    const cards = async () => ActionsListSchema.parse({ items: await store.cards(viewer, await store.list(viewer, {}), NOW) }).items.map(c => [c.state, c.chatId])
+    expect(await cards()).toEqual([['approved', null]])
+    await send({ ok: false, error: { code: 'upstream_unavailable', message: '?' }, sent: 'unknown' })
+    expect(await cards()).toEqual([['needs_check', null]])
+    // The permission's one post a day is used, so another waits for an OK.
+    await db.prepare('DELETE FROM outbox_actions').run()
+    await run()
+    expect(await cards()).toEqual([['waiting', null]])
   })
 
   it('waits while Slack is paused, the hub is down or the brand is paused, with no card, then posts', async () => {

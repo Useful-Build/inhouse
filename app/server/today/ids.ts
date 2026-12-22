@@ -11,9 +11,10 @@ export const itemId = async (key: string, localDate: string): Promise<string> =>
 
 /**
  * The chat id of the morning summary's posts in the outbox. No such chat exists, so no turn resumes about one, and with
- * the day as the call's id the outbox's `(chat_id, tool_use_id)` index holds the brand to one a day.
+ * the day as the call's id the outbox's `(chat_id, tool_use_id)` index holds the brand to one a day. A browser names its
+ * own new chats, and `ChatIdSchema` refuses the colon: a chat with this id, once deleted, would stop the posts.
  */
-export const SUMMARY_CHAT = 'today-summary'
+export const SUMMARY_CHAT = 'today:summary'
 
 export type CardCause = 'incomplete' | 'failed' | 'not_run' | 'not_connected' | 'off'
 

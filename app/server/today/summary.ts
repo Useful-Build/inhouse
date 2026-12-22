@@ -62,7 +62,7 @@ export function problemLine(item: Pick<StoredTodayItem, 'key' | 'title' | 'numbe
   return headline?.figure === undefined ? label : `${label}: ${headline.figure} ${headline.words}`
 }
 
-/** How the newest check ended: what it couldn't read, in words, or that it gave no result at all. */
+/** How a check ended: what it couldn't read, in words, or that it gave no result at all. */
 export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: boolean } | { state: 'failed' } | { state: 'not_connected' }
 
 /** The post: the count as its bold line and a line each; a quiet day is one plain line (its title and text are the same). */
@@ -130,17 +130,20 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
     ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: Math.max(nowMs, waitedToMs ?? 0) + AGAIN_MS, ...(waitedToMs === undefined ? {} : { payload: { waitedToMs } satisfies Waited }) })
     return { done: true }
   }
-  const end = checkEnd(newest)
+  // A check with a result stands: a later one that failed takes nothing back, and is waited on for nothing.
+  const read = ended.filter(s => checkEnd(s).state === 'read')
+  const check = read.at(-1) ?? newest
+  const end = checkEnd(check)
   if (end.state === 'failed') {
     // Another check's end runs this task at once. Looking again by itself is for one that never comes, or never ends.
     const retry = await pendingRetry(db, MORNING_CHECK_ROUTINE, nowMs)
     if (retry !== null) return again('second_try', Math.max(nowMs, retry.at_ms))
     if (await first(db, stmt("SELECT 1 AS one FROM routine_slots WHERE routine_id = ? AND local_date = ? AND state IN ('claimed', 'started')", MORNING_CHECK_ROUTINE, date))) return again('check_running', nowMs)
   }
-  // The day's first check with a result, or the newest failure while none has one; never before the wait above was over.
+  // From the day's first check with a result. While none has one, from the newest end, or from the end of the wait above.
   const waited = (task.payload as Waited | null)?.waitedToMs
-  const settled = ended.find(s => checkEnd(s).state === 'read') ?? newest
-  if (nowMs - Math.max(settled.ended_at_ms, waited ?? 0) > LATE_MS) return late()
+  const fromMs = read[0]?.ended_at_ms ?? Math.max(newest.ended_at_ms, waited ?? 0)
+  if (nowMs - fromMs > LATE_MS) return late()
   if (!(await first(db, stmt(GATE_OPEN)))) return again('paused', waited)
 
   // Asked for by the Admin who picked the channel, or by another once they've left: whoever it is hears if the send is unclear.
@@ -170,7 +173,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   }).request(
     {
       asker, origin: 'routine', routine: await summaryRoutine(), chatId: SUMMARY_CHAT, nowMs, jobId: null,
-      invocation: { runId: newest.run_id ?? newest.slot_key, turnId: newest.turn_id ?? newest.slot_key, toolUseId: date },
+      invocation: { runId: check.run_id ?? check.slot_key, turnId: check.turn_id ?? check.slot_key, toolUseId: date },
     },
     { operation: 'slack.channel.post', args: { channel: channel.channel_id, ...post } },
     { mode: 'tool' },
