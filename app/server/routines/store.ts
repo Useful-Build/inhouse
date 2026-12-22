@@ -427,14 +427,15 @@ export async function allRoutines(db: D1Database): Promise<{ live: ListedRoutine
 }
 
 /**
- * The creator of the routine a run or turn id ran for, when the id is a routine run's: its slot names it and its chat is
- * the routine principal's (route 33). Null for any other id.
+ * The routine run a run or turn id is, when it is one: its slot names it and its chat is the routine principal's (route 33).
+ * The creator, the routine's name and when the run started. Null for any other id.
  */
-export async function routineRunCreator(db: D1Database, id: string): Promise<string | null> {
+export async function routineRunOf(db: D1Database, id: string): Promise<{ creatorId: string; name: string; atMs: number } | null> {
   return db.prepare(
-    `SELECT s.creator_id FROM routine_slots s JOIN chats c ON c.id = s.chat_id
+    `SELECT s.creator_id AS creatorId, r.name AS name, COALESCE(s.started_at_ms, s.claimed_at_ms) AS atMs
+       FROM routine_slots s JOIN chats c ON c.id = s.chat_id JOIN routines r ON r.id = s.routine_id
       WHERE c.owner_id = 'm_system' AND (s.run_id = ? OR s.turn_id = ?) LIMIT 1`,
-  ).bind(id, id).first<string>('creator_id')
+  ).bind(id, id).first<{ creatorId: string; name: string; atMs: number }>()
 }
 
 /**
@@ -496,7 +497,7 @@ export function routineStore({ db }: { db: D1Database }) {
     runNow: (id: string, clientKey: string, at: At) => runNow(db, id, clientKey, at),
     remove: (id: string, ifRev: number, at: At) => withLast(db, id, () => deleteRoutine(db, id, ifRev, at)),
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
-    routineRunCreator: (id: string) => routineRunCreator(db, id),
+    routineRunOf: (id: string) => routineRunOf(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
     runOfChat: (id: string, chatId: string, viewerId: string) => runOfChat(db, id, chatId, viewerId),
   }
