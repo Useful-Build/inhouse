@@ -107,12 +107,14 @@ export type ActionKind = 'chat' | 'reconnect'
 /**
  * What a kind's card leads with, in fixed words after the number: the card's money (its `cost`), or the number the check
  * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
- * `decimals` is how finely a percent can be known from what its tool answers.
+ * `decimals` is how finely a percent can be known from what its tool answers. `or`: the other measures a kind's rule can
+ * catch, each with a range of its own, so the number alone says which words go beside it.
  */
+export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2 }
 export type KindHeadline =
   | { of: 'money'; words: string }
   | { of: 'count'; words: readonly [one: string, many: string]; min: number; max?: number }
-  | { of: 'percent'; words: string; min: number; max: number; decimals: 0 | 1 }
+  | ({ of: 'percent'; or?: readonly PercentHeadline[] } & PercentHeadline)
 
 export interface KindDef {
   area: Area
@@ -244,7 +246,10 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   },
   'deliverability-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['klaviyo'], reads: ['klaviyo:campaigns'], due: 'started', label: 'Email delivery worse', name: 'Email delivery',
-    headline: { of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1 },
+    headline: {
+      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1,
+      or: [{ words: 'marked as spam', min: 0.1, max: 1.99, decimals: 2 }, { words: 'open rate', min: -100, max: -50, decimals: 0 }],
+    },
     ask: 'What is hurting email delivery, and what should I fix first?',
     rule: 'in the last 7 days, bounces over 2% of sends, spam complaints over 0.1%, or opens at half the 30-day average or less.',
     actionKind: 'chat', thresholdNote: 'Bounces over 2% or complaints over 0.1%',

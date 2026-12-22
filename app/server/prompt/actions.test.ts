@@ -247,6 +247,17 @@ describe('the acting line names exact-only and admin-only operations, and the ba
     expect(line).not.toContain('\u2014')
   })
 
+  // What a fix stops a problem with, in the words the person knows them by.
+  it.each([
+    ['shopify.order.hold', "so it doesn't ship"], ['shopify.order.release_hold', "release inhouse's own hold"],
+    ['shopify.product.stop_overselling', 'from selling past zero stock'], ['shopify.product.pause_selling', 'pause selling a product'], ['shopify.product.resume_selling', 'sell a paused product in the shopify store again'],
+  ] as const)('names %s when it is on, and not when it is off', (key, words) => {
+    const tool = `\`${OPERATIONS[key].tool}\``
+    const [on, off] = [actingLine([key, 'shopify.order.tag_add']), actingLine(['shopify.order.tag_add'])]
+    expect([on.includes(tool), on.toLowerCase().includes(words)]).toEqual([true, true])
+    expect(off).not.toContain(tool)
+  })
+
   test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])('the batch words show only for an operation that takes many records or collects', ops => {
     const line = actingLine(ops)
     expect(line.includes(SPLIT)).toBe(ops.some(k => MANY.includes(k)))

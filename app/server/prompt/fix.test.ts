@@ -3,11 +3,13 @@
 //  2. it lets the agent work from the check's list, change something when nothing matches any more, or take a tool that
 //     is On for one that needs no OK;
 //  3. it is past what a send may hold;
-//  4. it has the agent ask for each change of one fix on a card of its own.
+//  4. it has the agent ask for each change of one fix on a card of its own;
+//  5. a change the person asked for comes back alone, or with the rest of the fix redone; what failed or never ran goes
+//     unsaid; an order on hold is told as fixed.
 import { describe, expect, it } from 'vitest'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { CHECK_TOOL_NAMES, KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
-import { fixText } from './fix.ts'
+import { fixCountedText, fixText } from './fix.ts'
 
 describe('fixText', () => {
   it.each(KIND_KEYS)('%s', kind => {
@@ -20,7 +22,21 @@ describe('fixText', () => {
     expect(text).toContain("every change waits for a person's OK on a card")
     expect(text).toContain('never say you sent it')
     expect(text).toContain('two or more changes go together in one propose_fix call')
+    expect(text).toContain('what it already touched, such as orders still to ship')
+    expect(text).toContain('bring back the whole fix as a new card with exactly that changed and the rest as it was')
+    expect(text).toContain("report what was done, what failed and what never ran, then offer only what's left")
+    expect(text).toContain('on hold and not shipped: never call it fixed or done')
     expect(text).not.toMatch(/[—–]/)
     expect(text.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
+  })
+})
+
+describe('fixCountedText', () => {
+  it('gives the server\'s count, asks for the re-read, and keeps an order on hold from being called fixed', () => {
+    const text = fixCountedText('1 change done and 1 failed.')
+    expect(text).toContain('Counted from the changes themselves: 1 change done and 1 failed.')
+    expect(text).toContain('read the same records again now')
+    expect(text).toContain('Say the problem is fixed only if every change went through and the records show it.')
+    expect(text).toContain('never call it fixed or done')
   })
 })

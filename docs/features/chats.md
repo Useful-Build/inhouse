@@ -2075,12 +2075,13 @@ Chat: a chat's session starts before its next message
 Chat: what the agent says about searches, files, paid steps and its own work
   Path:     any task -> the agent's answer; a request that needs an approval -> the card
   Selector: no screen of its own; the answer card and the approval card
-  Expected: the agent is told (prompt v25) to try one wider search before it says nothing was found, and then to say where
+  Expected: the agent is told (prompt v26) to try one wider search before it says nothing was found, and then to say where
             it looked and for what period; to say a read that failed as a failed read, never as nothing there; to say in
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a
-            finished file by name in one or two sentences, never with a folder path; and to keep notes about its code or
-            tools out of what the person reads
+            finished file in one or two short sentences (its name, its main finding and the one thing most worth
+            checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
+            what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
             evals/agent-e2e (the paid evals, checked at no cost by set.test.ts: E2E-A7 a file request, E2E-C3 an empty
             first search with a hit on a wider one, E2E-C4 a failed read, E2E-C5 a true empty, E2E-C6 an answer worked

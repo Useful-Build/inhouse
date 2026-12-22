@@ -6,21 +6,25 @@ import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kin
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 
+/** A hold keeps an order where it is: the customer still waits, so it's no one's idea of fixed. */
+const ON_HOLD = "An order you put on hold is on hold and not shipped: never call it fixed or done."
+
 export function fixText(kind: ProblemKey): string {
   const { name, rule, tools } = PROBLEM_KINDS[kind]
   return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
     + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
     + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
-    + 'Otherwise say in a sentence or two what you found and what you would do, then draft the exact changes with your write tools: '
-    + 'two or more changes go together in one propose_fix call, in the order they have to run, so the person answers the whole fix once; a single change goes through its own tool. '
+    + 'Otherwise say in a sentence or two what you found and what you would do, then draft the whole fix with your write tools: what stops the problem, and what it already touched, such as orders still to ship. '
+    + 'So the person answers once, two or more changes go together in one propose_fix call; a single change goes through its own tool. '
     + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
+    + 'If they ask for a change, bring back the whole fix as a new card with exactly that changed and the rest as it was. '
     + 'If a part needs a person, prepare what you can and walk them through the rest. '
     + 'If the fix is a message to customers and no tool here can send one, write each message for the person to copy and send, and never say you sent it. '
-    + "Once the changes went out, read the same records again and report what's done and what isn't."
+    + `Once the changes ran, read the same records again and report what was done, what failed and what never ran, then offer only what's left. ${ON_HOLD}`
 }
 
 /** After the last change of a fix has its result, at the end of that result's note: the server's counts, then the re-read. */
 export const fixCountedText = (counted: string): string =>
   `This task fixes a problem from Today, and no other change of it is waiting. Counted from the changes themselves: ${counted} `
   + "If you have no more changes to propose, read the same records again now and report here what's done and what isn't, from what you read and that count. "
-  + "Say it's fixed or done only if every change went through and the records show it."
+  + `Say the problem is fixed only if every change went through and the records show it. ${ON_HOLD}`
