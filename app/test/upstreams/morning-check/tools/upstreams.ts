@@ -3,10 +3,10 @@
 // FIX_TOOL_CASES) by the case's API key. Each case's datasets are named and checked here, at load, so a slip fails the
 // build's tests, not a paid run.
 // Imports no npm package (bundled into the hub).
-import { FIX_TOOL_CASES, TOOL_META } from '../../../../evals/morning-check/expected'
-import { BUILDERS } from './datasets'
-import { toolUpstreams } from './servers'
-import type { Upstream } from './servers'
+import { FIX_TOOL_CASES, TOOL_META } from '../../../../evals/morning-check/expected.ts'
+import { BUILDERS } from './datasets.ts'
+import { toolUpstreams } from './servers.ts'
+import type { Upstream } from './servers.ts'
 
 const CASES = [...TOOL_META, ...FIX_TOOL_CASES]
 for (const c of CASES) {

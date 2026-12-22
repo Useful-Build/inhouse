@@ -36,8 +36,8 @@
 // its link, and a render job that stays running; fixtures.ts names its link host). Detect's (detect.ts):
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
 
-import { type FixtureLoginServer, authorizationServerOf, PROFILE_IDS, PROFILES, type ProfileId, type ProfileSpec } from './as'
-import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire'
+import { type FixtureLoginServer, authorizationServerOf, PROFILE_IDS, PROFILES, type ProfileId, type ProfileSpec } from './as.ts'
+import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire.ts'
 
 export const MODERN_SERVER_INFO = { name: 'fixture-modern', version: '1.0.0' } as const
 /** TEST-ONLY invented API key for `/key/mcp`. */

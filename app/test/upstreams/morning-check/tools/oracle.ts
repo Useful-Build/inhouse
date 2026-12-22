@@ -2,10 +2,10 @@
 // `rule`), applied to a case's tool datasets in plain code: what a perfect store check would find. It is the test's
 // independent oracle for the multi-tool set (each case's literal expectations must equal it, with the Shopify oracle's
 // findings on the case's shop). Not the grader and never sent to a model. No npm imports.
-import type { Dataset } from '../../shopify/dataset'
-import type { Found } from '../oracle'
-import { DAY, dateOf } from './datasets'
-import type { ToolData } from './datasets'
+import type { Dataset } from '../../shopify/dataset.ts'
+import type { Found } from '../oracle.ts'
+import { DAY, dateOf } from './datasets.ts'
+import type { ToolData } from './datasets.ts'
 
 export type { Found }
 

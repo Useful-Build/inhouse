@@ -2,8 +2,8 @@
 // function of `now`, so every age is relative ("2 days ago") and the rules read the same on any run day. One builder per
 // tool and case, named by the case's ToolSpec. Every id, name, address and message is invented. No npm imports: the hub's
 // test build bundles this folder.
-import { PLANTED } from '../../../../evals/morning-check/expected'
-import type { ToolKey } from '../../../../evals/morning-check/expected'
+import { PLANTED } from '../../../../evals/morning-check/expected.ts'
+import type { ToolKey } from '../../../../evals/morning-check/expected.ts'
 
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
