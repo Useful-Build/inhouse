@@ -50,7 +50,7 @@ type Row = { [K in Kind]: [K, string, Values[K]] }[Kind]
  * A member's tool lists as the hub answers them now, hashed, with the prompt's word on writes; null when unreadable.
  * `lists` is null when the hub said its read or write list is short (a connection it couldn't read now): no hash of it
  * is kept. `writes` is null when the write list is short and names no tool: the connection left out may hold one. `reads`:
- * the write list's tools that only read, by the name the agent calls; null when that list is short.
+ * the write list's tools that only read and ask first, by the name the agent calls; null when that list is short.
  */
 export type MemberListsRead = (acting: string | null) => Promise<{ writes: boolean | null; lists: string | null; reads: string[] | null } | null>
 
@@ -71,7 +71,7 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
     ])
     if (!tools.ok || writes === null) return null
     const anyWrites = writes.connections.length > 0
-    const reads = writes.partial ? null : writes.connections.flatMap(c => c.writeTools.filter(t => t.reads === true).map(t => t.hubName))
+    const reads = writes.partial ? null : writes.connections.flatMap(c => c.writeTools.filter(t => t.reads === true && t.mode === 'ask').map(t => t.hubName))
     // A short list's hash would change the stamp now and again when the connection answers, ending the kept session. So
     // would a short write list's "no writes": the Actions line and server would drop, then come back.
     if (tools.partial || writes.partial) return { writes: writes.partial && !anyWrites ? null : anyWrites, lists: null, reads }

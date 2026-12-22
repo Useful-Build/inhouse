@@ -24,7 +24,7 @@ import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { CHANGE_WAIT_MS, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: true }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: 'ask' | 'write' }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -50,7 +50,7 @@ function fakeHub(h: Hub) {
     listWriteTools: async () => {
       h.calls++
       if (h.writes === 'throws') throw new Error('hub down')
-      return { ok: true, value: (await h.writes) ? [{ ...DESK_REPLY, ...(h.reads ? { reads: true } : {}) }] : [], ...(h.writesPartial ? { partial: true } : {}) }
+      return { ok: true, value: (await h.writes) ? [{ ...DESK_REPLY, ...(h.reads ? { reads: true, mode: h.reads } : {}) }] : [], ...(h.writesPartial ? { partial: true } : {}) }
     },
     listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') },
   }
@@ -458,7 +458,11 @@ describe("the tool lists' stamp", () => {
       const none = [false, false, false, false]
       await stamp(BASE)
       expect(asks()).toEqual(none)
-      hub.reads = true
+      // Always allow: it runs with nobody asked.
+      hub.reads = 'write'
+      await stamp(BASE)
+      expect(asks()).toEqual(none)
+      hub.reads = 'ask'
       await stamp(BASE)
       expect(asks()).toEqual([true, false, false, false])
       await stamp({ ...BASE, writes: false, writesPartial: true })

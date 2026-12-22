@@ -681,7 +681,7 @@ export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: Mc
   prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (!classedRead(manifest, next) && next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
 
 /** Whether a reviewed manifest classes the tool a read (`classOf` falls back to the hint only with no classes). */
-const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+export const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
   classedBy(manifest) !== null && classOf(manifest, t) === 'read'
 
 /**

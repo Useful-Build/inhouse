@@ -131,7 +131,7 @@ export interface ConnectionWriteToolFacts {
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
-  /** The tool only reads, by the hub's class: how its card and steps are worded, never whether it asks. Absent: a change, or not known. */
+  /** The tool only reads, by a class Inhouse vouches for (never the server's word alone): how its card and steps are worded, never whether it asks. Absent: a change, or not known. */
   reads?: true
   /** The hub's review says it spends the account's balance or real money: every call asks, whatever `mode` says (shared/spend.ts). */
   spends?: ToolSpend

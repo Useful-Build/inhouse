@@ -115,8 +115,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             "Looking things up in …"; Higgsfield's price check says "Checking a price in Higgsfield"), and its change as "Getting a change ready in …"
             (finished: "Made a change in …" once it went out, under Always allow or an OK given while the task waited
             (`step.ran`), else "Got a change ready in …"); a tool that only reads but is set to ask first says "Asking to read
-            in …", then "Asked to read in …", or "Read from …" once it went out (the hub says which tools only read; not
-            known, it keeps the change words). Any other connection by address
+            in …", then "Asked to read in …", or "Read from …" once it went out (our own review
+            or connector says which tools only read; on the server's word alone it keeps the change words). Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right

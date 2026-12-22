@@ -533,7 +533,7 @@ export type WriteToolInfo = {
   trusted: boolean
   /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
   mode: 'write' | 'ask'
-  /** The tool only reads (its class, defaults.ts `classOn`): the product words it as a read. Never whether it asks. Absent: a change, or not known. */
+  /** The tool only reads, by a reviewed manifest or our own connector's code, never the server's word alone: the product words it as a read. Never whether it asks. Absent: a change, or not known. */
   reads?: true
   /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
   spends?: ToolSpend
