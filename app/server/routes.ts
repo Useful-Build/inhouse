@@ -332,7 +332,7 @@ export interface PublicRoute { readonly method: 'GET'; readonly pattern: string;
 /**
  * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides Shopify's webhooks.
  * Its row is a `webhook`-class row (access-matrix.ts: refused to every principal, so api.ts never serves it); it isn't
- * under /api/*, so the Worker config's `assets.run_worker_first` reaches it through its dotted-path pattern.
+ * under /api/*, and reaches the Worker as a path no static file has.
  */
 export const publicRoutes: readonly PublicRoute[] = [
   /* 170 */ { method: 'GET', pattern: '/oauth/client.json', handler: getClientId },

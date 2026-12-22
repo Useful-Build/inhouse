@@ -1,8 +1,8 @@
 // The routes outside sign-in that aren't webhooks (route 170): server/index.ts asks here before api.ts,
 // next to serve webhooks. The closed list is routes.ts `publicRoutes`; each needs its `webhook`-class row in the access
 // matrix (which refuses every principal, so api.ts could never serve one), or it answers 500 and never runs.
-// A listed path answers GET and HEAD from its handler; any other method is 405 (it must never fall to the static
-// assets, whose single-page fallback would answer a page). Any other path returns null and takes the usual way.
+// A listed path answers GET and HEAD from its handler; any other method is 405 (it must never go on to
+// index.ts's answer for a path no file has, the app's page). Any other path returns null and takes the usual way.
 import type { AccessRow } from '../access-matrix.ts'
 import { apiError, SECURITY_HEADERS } from '../http.ts'
 import type { PublicContext } from '../api/tool-connections/client-id.ts'

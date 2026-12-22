@@ -20,9 +20,9 @@
 	"compatibility_flags": ["enable_request_signal", "global_fetch_strictly_public"],
 	"assets": {
 		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
+		"not_found_handling": "none",
 		// As the product's (wrangler.product.jsonc says why).
-		"run_worker_first": ["/api/*", "/*.*", "!/assets/*", "!/fonts/*", "!/logos/*", "!/favicon.svg", "!/theme-init.js", "!/diagram-frame.js"]
+		"run_worker_first": ["/api/*"]
 	},
 	"d1_databases": [
 		{
