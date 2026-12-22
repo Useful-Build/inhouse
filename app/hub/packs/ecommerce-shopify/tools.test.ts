@@ -442,8 +442,9 @@ describe('what a change needs from the reads', () => {
   })
 
   it('products_search by productId refuses a different product than the one asked for', async () => {
-    const upstream = dataClient(MAXIMAL.products_search!.data)
-    expect(await call('products_search', { productId: 'gid://shopify/Product/1' }, upstream)).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    const data = structuredClone(MAXIMAL.products_search!.data) as { products: { nodes: unknown[] } }
+    data.products.nodes.length = 1
+    expect(await call('products_search', { productId: 'gid://shopify/Product/1' }, dataClient(data))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 
   it('productId takes no other filter', () => {
