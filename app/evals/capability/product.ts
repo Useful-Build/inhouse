@@ -230,6 +230,8 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       // Routines an earlier run left are deleted before any repeat (none stays scheduled to spend).
       const errors = await deleteRoutines(d.rows, admin, 0, deletedRoutines)
       if (errors.length) throw new DoorRefusal(errors.join('; '))
+      // The check's fake tools a killed run left connected: the agent of any task here would see them, not only a fix's.
+      if (o.tools || (o.env[EVAL_ORIGIN_VAR] && o.env[EVAL_AUD_VAR])) await tools().sweep()
     },
     async modelCheck() {
       const now = await readDefaultModel((await ready()).sql)

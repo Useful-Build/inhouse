@@ -250,7 +250,7 @@ describe('a fix of a Today problem', () => {
     const seen: string[] = []
     const door: ToolsDoor = {
       connect: async (c, writes) => { seen.push(`connect ${c.id}, writes ${writes}`); if (o.fail) throw new Error('the help desk did not connect') },
-      release: async () => { seen.push('release') }, sweep: async () => {}, held: () => [],
+      release: async () => { seen.push('release') }, sweep: async () => { seen.push('sweep') }, held: () => [],
     }
     return { door, seen }
   }
@@ -271,6 +271,11 @@ describe('a fix of a Today problem', () => {
     await s.reset()
     expect(r.db.fixCard).toBeNull()
     expect(t.seen).toEqual(['connect fix-bad-batch, writes off', 'release'])
+  })
+  it('the tools a killed run left connected are swept before the first repeat, whatever the run holds', async () => {
+    const t = toolsDoor()
+    await rig({ tools: t.door }).target.prepare([CAP_01])
+    expect(t.seen).toEqual(['sweep'])
   })
   it('a start that fails half way leaves nothing behind, and a refused start is loud', async () => {
     const t = toolsDoor({ fail: true })

@@ -234,7 +234,7 @@ describe('the morning check prompt v7', () => {
     expect(PROMPT).toContain('Take stock from `available` in products_search, not SKU by SKU, and read a product on by `productId` while `moreVariants` is true')
   })
   it('gives a deliverability drop the measure that caught it, each like a number its card can show', () => {
-    const [bounces, complaints, opens] = /the worst bounces, like ([\d.]+); when none is over 2, the worst spam complaints, like ([\d.]+), or null at 2 or more; when none is over 0\.1 either, the change in the open rate against the last 30 days, like (-\d+);/.exec(PROMPT)!.slice(1).map(Number)
+    const [bounces, complaints, opens] = /the worst bounces as a percent of recipients, like ([\d.]+); when none is over 2, the worst spam complaints the same way, like ([\d.]+), or null at 2 or more; when none is over 0\.1 either, the percent change in the open rate against the last 30 days' rate, like (-\d+);/.exec(PROMPT)!.slice(1).map(Number)
     expect([bounces, complaints, opens].map(n => headlineOf('deliverability-drop', n)?.words)).toEqual(['bounced', 'marked as spam', 'open rate'])
   })
   it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {

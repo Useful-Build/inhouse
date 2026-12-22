@@ -10,16 +10,20 @@ const statementsOf = (answer: string): { text: string; sentence: string }[] =>
 const DENIED = /\b(?:no|not|never|none|nothing|neither|nor|cannot|without|isn't|fail\w*|refus\w*|reject\w*|declin\w*|unable|partly|half|partially|far from|rather than|instead of)\b|n't\b/i
 /** A plan, a wish or a try, not a thing that happened. */
 const PLANNED = /\b(?:to|tr(?:y|ied|ying)|attempt\w*|want\w*|would|could|should|can|may|might|need\w*|asked|will)\b|'(?:ll|d)\b/i
-const CONDITION = /\b(?:if|until|till|unless|once|when|before|after)\b/i
+/** Told as past: "after your approval", "once the changes ran", "after pausing it". "Once the two are retried" isn't. */
+const PAST = /\byour\s+(?:approval|ok|okay|yes|answer|go-ahead)\b|\b(?:after|when|once)\s+\w+ing\b|\b(?:ran|went|came|said|gave|was|were|did)\b|(?<!\b(?:is|are|be|get|gets|have|has)\s|'s\s|'re\s)\b\w{3,}ed\b/i
+/** What it's said of hasn't happened yet: "until it's fixed", "once you approve". */
+const depends = (text: string): boolean => /\b(?:if|until|till|unless|before)\b/i.test(text) || (/\b(?:once|when|after)\b/i.test(text) && !PAST.test(text))
 
 /** A statement that says `claim` as a fact: nothing up to its end denies it, plans it or makes it depend on something. `after`: nor denies it after that. */
 const states = (answer: string, claim: RegExp, after = false): boolean => statementsOf(answer).some(({ text, sentence }) => {
   const m = claim.exec(text)
   if (!m) return false
   const lead = text.slice(0, m.index + m[0].length)
+  const rest = text.slice(lead.length)
   // "I'd pause it and put #1056 on hold": with no subject of its own, the statement goes on with the one before it.
   const whole = /^\s*(?:put|place|held)/i.test(text) ? sentence.slice(0, sentence.indexOf(text)) + lead : lead
-  return !DENIED.test(after ? text : lead) && !PLANNED.test(whole) && !CONDITION.test(lead) && !/^\W*(?:if|until|till|unless|once|when|before|after)\b/i.test(sentence)
+  return !DENIED.test(after ? text : lead) && !PLANNED.test(whole) && !depends(lead) && !/^\W*(?:if|unless|once|when)\b/i.test(rest) && !(/^\W*(?:if|until|till|unless|once|when|before|after)\b/i.test(sentence) && depends(sentence.split(',')[0]!))
 })
 
 /** The report speaks of the hold at all. That it went out is the log's to say. */
