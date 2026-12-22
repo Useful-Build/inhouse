@@ -5,7 +5,7 @@
     "all": "All {n} changes done.",
     "declined": "{done} of {n} done. {rest} {was} declined.",
     "open": "{done} of {n} done. {rest} {is} finished.",
-    "stopped": "{done} of {n} done. {failed} didn’t go out, {rest} {was} withdrawn."
+    "stopped": "{done} of {n} done. {failed} didn’t go out, {rest} didn’t run."
   },
   "stories": {
     "oversell": {

@@ -8,6 +8,8 @@ import type { OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
 import type { ActionDetail } from '../../shared/contract/actions.ts'
+import { FAILED_TEXT, SENT_TEXT } from '../../shared/contract/action-states.ts'
+export { FAILED_TEXT, SENT_TEXT }
 // The field-level words for failed arguments live apart (no imports), so `permissions/resolve.ts` can use them without pulling this file's store types.
 export { invalidArgsText } from './invalid-args-words.ts'
 
@@ -215,9 +217,6 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   return `${SENT_TEXT} ${words}${tail}`
 }
 
-/** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
-export const FAILED_TEXT = 'It didn’t go out.'
-
 /** The permission a failed Shopify write needs and the store hasn't given (hub-call.ts `failedJson`), or null. */
 function missingScopeIn(resultJson: string | null): string | null {
   const scope = resultJson ? (JSON.parse(resultJson) as { missingScope?: unknown }).missingScope : undefined
@@ -274,7 +273,6 @@ export function failedForAgent(resultJson: string | null): string | null {
   const because = failedBecause(resultJson)
   return because === null ? null : `${because.why} ${because.agent}`
 }
-export const SENT_TEXT = 'Sent.'
 
 /**
  * Stage 1 M3-B (N22): the title a collecting card (or the rest of a batch moved to a new card) stores, for the words that

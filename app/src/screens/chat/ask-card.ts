@@ -3,7 +3,7 @@
 // them. Which buttons show follows the card's `can`, which is for display: the server checks every answer again.
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, AnswerCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { NEEDS_CHECK, NOT_RUN } from '../../../shared/contract/action-states'
+import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, SENT_TEXT } from '../../../shared/contract/action-states'
 import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
@@ -403,6 +403,18 @@ export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
     case NEEDS_CHECK: return 'Needs a check'
     case 'withdrawn': return 'Withdrawn'
   }
+}
+
+/**
+ * What came of one item, said once. The server's result opens with the outcome its status already says ("It didn’t go out.
+ * The order was already on hold."), so exactly that sentence gives way to the status and what follows it stays.
+ */
+export function itemOutcome({ state, result, partDone }: Pick<ActionItem, 'state' | 'result' | 'partDone'>): string | null {
+  const status = partDone ? 'Partly done' : itemStatus({ state })
+  if (status === null || result === undefined) return status
+  const said = partDone ? null : state === 'sent' ? SENT_TEXT : state === 'failed' ? FAILED_TEXT : null
+  if (result === said) return status
+  return `${status}. ${said !== null && result.startsWith(`${said} `) ? result.slice(said.length + 1) : result}`
 }
 
 /** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own approval." */

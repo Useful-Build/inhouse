@@ -34,7 +34,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
   if (phone()) {
     const card = page.getByRole('article', { name: OVERSELL })
     await expect(card).toContainText('5 units short')
-    await expect(card).toContainText('Suggested: Pause the Olive M variant on Shopify')
+    await expect(card).toContainText('Suggested: Stop overselling the Olive M variant')
   } else {
     await expect(page.locator('main [data-finding]')).toHaveCount(3)
     await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
@@ -44,7 +44,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
     await expect(face).toContainText('14 open orders on Shopify')
     await expect(face).toContainText('5 units short')
     await expect(face).toContainText('Started 2 days ago')
-    await expect(face).toContainText('Pause the Olive M variant on Shopify, then tell the 5 customers about the delay')
+    await expect(face).toContainText('Stop overselling the Olive M variant, then tag the 5 orders that can\'t ship')
     // The flip shows every source it read, the rule, and that it changed nothing.
     await front(page).getByRole('button', { name: /^How I found this/ }).click()
     const back = page.locator('[data-ring-back]')
