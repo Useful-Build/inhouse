@@ -17,6 +17,9 @@ import { callAction, itemWords, wordsFor } from '../egress/actions.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { cardOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
+import { outboxNotifier } from './notify.ts'
+import type { OutboxNotifier } from './notify.ts'
+import { NEEDS_CHECK_TEXT } from './words.ts'
 import { ASKER, HUB_FACTS, PART_HELD, fakeHub, fresh, notices, outbox, requestCtx, rowOf, sendNow, tagArgs, world } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
 import type { OutboxItemRow } from './types.ts'
@@ -30,7 +33,7 @@ const PART = /^Only part of this order is on hold\. The rest may still ship\. .*
 beforeEach(() => world(db))
 
 /** An approved action sent once through a fake hub that answers `mode`. */
-async function sent(mode: HubMode) {
+async function sent(mode: HubMode, notify?: OutboxNotifier) {
   const r = await store.request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
   if (r.outcome !== 'waiting') throw new Error(`expected a card, got ${r.outcome}`)
   await store.answer(ME, r.action.id, { choice: 'once', ifRev: r.action.rev })
@@ -38,7 +41,7 @@ async function sent(mode: HubMode) {
   const note = notices()
   const late: Promise<void>[] = []
   const out = await sendAction(r.action.id, {
-    db, nowMs: T0, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 5, onLate: p => late.push(p),
+    db, nowMs: T0, hub: hub.gateway, notify: notify ?? note.notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 5, onLate: p => late.push(p),
   })
   return { out, note, hub, late, row: (await rowOf(db, r.action.id))! }
 }
@@ -100,6 +103,19 @@ it('the waiting turn hears it at once, and only once (failure 3)', async () => {
   expect(clock.now).toBe(sentAt)
   // Delivered, so "Got it" later starts no turn that says it again.
   expect(rpc.calls.find(c => c.method === 'endAskWait')!.args).toEqual([expect.stringMatching(/^ac_/), true])
+})
+
+it('a late answer rewrites the bell already there, with what the card says, and adds none', async () => {
+  const bells = async () => (await db.prepare("SELECT body FROM notices WHERE template = 'needs_check'").all<{ body: string }>()).results.map(r => r.body)
+  await db.prepare('DELETE FROM notices').run()
+  const { row, hub, late } = await sent('hang', outboxNotifier(env))
+  expect(await bells()).toEqual([NEEDS_CHECK_TEXT])
+  await db.prepare("INSERT INTO notice_reads (member_id, notice_id, at_ms) SELECT ?, id, ? FROM notices WHERE template = 'needs_check'").bind(ASKER, T0).run()
+  const reads = () => db.prepare("SELECT COUNT(*) AS n FROM notice_reads r JOIN notices n ON n.id = r.notice_id WHERE n.template = 'needs_check'").first('n')
+  hub.release(PART_HELD)
+  await Promise.all(late)
+  expect(await bells()).toEqual([cardOf((await rowOf(db, row.id))!, ME, T0).result])
+  expect(await reads()).toBe(1)
 })
 
 it('an answer after the wait for the hub replaces "no answer" (failure 4)', async () => {

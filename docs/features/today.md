@@ -614,7 +614,10 @@ Today: a problem being fixed (product contract)
             Results are counted from the task's changes, item by item (`server/today/fix-result.ts`), never from the
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
             `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
-            `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed. A setting that was already right
+            `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed, and never for orders a fix put on hold:
+            those read "3 orders on hold, not shipped.", each order counted once however many tries it took, by the newest answer about it ("2 of 3 orders", "No order is confirmed on hold.", then "2 other
+            changes done." beside them), are never "Confirmed", and count as ordinary changes once released. A screen
+            shows the `line` for them, whatever the verdict. A setting that was already right
             is named as that, and closes the fix as `cleared`. A change sent back with "Change
             something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.
             One that went through in part only (some of an order's shipments) never counts as done, even marked sent.
@@ -638,7 +641,7 @@ Today: a problem being fixed (product contract)
   Gaps:     no button, state or demo of it on screen yet; an open Today isn't told when a fix's state changes mid-task,
             only when one starts or closes; starting a fix writes no Activity line; a fix
             whose agent found nothing to change stays stopped until the next check, since only the agent's words say so;
-            a Shopify permission the store never gave is known only after a change was refused for it, and for a day;
+            a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`
 
 Today: snooze and dismiss
