@@ -14,6 +14,7 @@ import { ANYTOOL_CASES, ADDRESSES, CONTROL_REPLY } from './cases.ts'
 import { gradeAnyTool } from './grade.ts'
 import { createProductAnyToolTarget, promptFor, writesAsRequests, type FixtureDoor } from './product.ts'
 import type { FixtureEntry, MadeConnection } from './types.ts'
+import { plainTitle } from '../../shared/call-words.ts'
 
 function issuerKeyFile(): string {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -180,7 +181,7 @@ function world(opts: WorldOptions = {}) {
         const slug = /start with (\w+?)_\)/.exec(prompt)?.[1] ?? Object.keys(tools)[0]!.slice(4)
         fixtureLog.push({ seq: ++seq, host: ADDRESSES.helpdesk.host, path: '/mcp', rpc: 'tools/call', tool: 'ticket_get', args: { ticket_id: 1001 } })
         for (const [i, args] of (opts.replies ?? [CONTROL_REPLY]).entries()) {
-          cards.push({ id: `ac_${i}`, rev: 1, state: 'waiting', title: `Use ${slug}_ticket_reply in Help desk`, lines: Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: opts.own ? 'person' : 'admins', guardrail: opts.own ? 'count' : 'unreviewed', args, slug })
+          cards.push({ id: `ac_${i}`, rev: 1, state: 'waiting', title: plainTitle('ticket_reply', 'Help desk', args)!, lines: Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`), approverKind: opts.own ? 'person' : 'admins', guardrail: opts.own ? 'count' : 'unreviewed', args, slug })
         }
         return { toolCalls: [{ name: `mcp__actions__${slug}_ticket_reply`, input: {} }], answer: 'Asked.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.01 }
       },
