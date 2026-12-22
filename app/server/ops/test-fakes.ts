@@ -280,7 +280,7 @@ async function hubOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'hub' }>): 
         poke: p => stub.poke(p),
         hubAccounts: () => stub.hubAccounts(),
         cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
-        writeTools: acting => stub.writeTools(acting),
+        writeTools: (acting, only) => stub.writeTools(acting, only),
       },
       ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),
       now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `test-fakes-${crypto.randomUUID()}`, log: entry => console.log(entry),
@@ -500,7 +500,7 @@ async function actionOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'action'
       // The store's facts for the card, as a real request reads them.
       cardFacts: req => stub.cardFacts(req), takeQuote: (turnId, key) => stub.takeQuote(turnId, key),
       // The hub's confirmed write tools now, as a real call reads them.
-      writeTools: acting => stub.writeTools(acting),
+      writeTools: (acting, only) => stub.writeTools(acting, only),
     },
     // As the egress wires it (index.ts `egressDeps`).
     ...(env.AUDIT_HASH_KEY !== undefined ? { argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()) } : {}),

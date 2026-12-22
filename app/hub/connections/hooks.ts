@@ -148,8 +148,8 @@ export type MethodHooks = {
   listConnectionTools(ctx: MethodHookContext, req: ListToolsRequest): Promise<HubResult<ConnectionTools>>
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
-  /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
-  listWriteTools(ctx: MethodHookContext, as?: string): Promise<ListWriteToolsResult>
+  /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. `only`: one connection's. */
+  listWriteTools(ctx: MethodHookContext, as?: string, only?: string): Promise<ListWriteToolsResult>
   refreshConnectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ refreshed: boolean; icon: string | null }>>
   connectionIcon(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; hash: string }): Promise<HubResult<ConnectionIconAnswer>>
 }

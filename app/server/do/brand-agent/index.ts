@@ -331,10 +331,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     })
   }
 
-  /** The hub's confirmed write tools now (write-tools.ts). */
-  async writeTools(actingMemberId: string | null): Promise<HubWriteTools> {
+  /** The hub's confirmed write tools now (write-tools.ts); `only`: one connection's. */
+  async writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools> {
     return hubWriteTools({
-      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId,
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId, ...(only !== undefined ? { only } : {}),
       requestId: `actions-write-tools-${crypto.randomUUID()}`, log: entry => console.log(entry),
     })
   }

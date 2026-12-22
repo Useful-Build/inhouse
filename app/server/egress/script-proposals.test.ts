@@ -85,7 +85,7 @@ class BrandAgentFace extends RpcTarget {
   hubAccounts() { return this.#fake.hubAccounts() }
   cardFacts(...a: Parameters<ScriptRpc['cardFacts']>) { return this.#fake.cardFacts(...a) }
   takeQuote(...a: Parameters<ScriptRpc['takeQuote']>) { return this.#fake.takeQuote(...a) }
-  writeTools(acting: string | null) { return this.#fake.writeTools(acting) }
+  writeTools(...a: Parameters<ScriptRpc['writeTools']>) { return this.#fake.writeTools(...a) }
   async askNoted(turnId: string, actionId: string) {
     this.#seen.push(`askNoted ${actionId}`)
     await this.#agent.askNoted(turnId, actionId)
@@ -441,6 +441,19 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
       ['notes_notes_write', 'refused', ACTION_WORDS.connectionOff], ['desk_ticket_reply', 'waiting', expect.any(String)],
     ])
     expect((await rows()).map(r => r.tool_use_id)).toEqual([`${s.toolUseId}#2`])
+  })
+
+  it('proposals to two connections in one script each go in, while a third connection hangs', async () => {
+    const notes = (text: string) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text } })
+    const desk = { tool: 'desk_ticket_reply', args: { ticket_id: 1001, body: 'Thanks', channel: 'email' } }
+    const s = setup([{ data: 1, proposals: [notes('one'), desk, notes('two')] }], { connections: [NOTES(true), DESK] })
+    const answer = s.rpc.writeTools.bind(s.rpc)
+    s.rpc.writeTools = (acting, only) => (only === undefined ? new Promise<never>(() => {}) : answer(acting, only))
+    s.rpc.hubAccounts = () => new Promise<never>(() => {})
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.tool, p.status])).toEqual([['notes_notes_write', 'waiting'], ['desk_ticket_reply', 'waiting'], ['notes_notes_write', 'waiting']])
+    // Each connection is read once for the set.
+    expect(s.rpc.calls.filter(c => c.method === 'writeTools').map(c => c.args[1])).toEqual(['mcp:notes', 'mcp:desk'])
   })
 
   it('a Slack post proposed while the brand\'s Slack connection is switched off for the message is refused; a Shopify one still asks', async () => {

@@ -127,7 +127,7 @@ export async function requestProposals(
   if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
   let accounts: ReturnType<typeof d.rpc.hubAccounts> | null = null
-  let writes: Promise<HubWriteTools> | null = null
+  const writes = new Map<string | undefined, Promise<HubWriteTools>>()
   // Each method named and called on `d.rpc` itself: in the product it is BrandAgent's Durable Object stub, which can't be
   // spread, and where every property read is a remote method, so `d.rpc.askNoted.bind` would be a call to a remote
   // `bind` (M4-E's AT13: the first proposal's card was made, then the set failed with `{"error":"internal"}`).
@@ -138,14 +138,18 @@ export async function requestProposals(
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
     cardFacts: (...a) => d.rpc.cardFacts(...a), takeQuote: (...a) => d.rpc.takeQuote(...a),
     hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
-    // Every proposal of the set is the same run's, so the one acting member's list stands for all of them.
-    writeTools: acting => (writes ??= d.rpc.writeTools(acting)),
+    // Every proposal of the set is the same run's, so the one acting member's list of a connection stands for all of them.
+    writeTools: (acting, only) => {
+      const read = writes.get(only) ?? d.rpc.writeTools(acting, only)
+      writes.set(only, read)
+      return read
+    },
   }
   const once: ScriptRouteDeps = { ...d, rpc }
 
   const outcomes: (ProposalOutcome | null)[] = proposals.map(() => null)
   const asked: { i: number; proposed: Proposed }[] = []
-  let connections: ConnectionWriteTools[] | undefined
+  const connections = new Map<string, ConnectionWriteTools>()
   // The first proposal of each payload (tool and arguments, canonical); later equal ones answer as it.
   const firstOf = new Map<string, number>()
   const sameAs = new Map<number, number>()
@@ -171,7 +175,7 @@ export async function requestProposals(
     if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
     if ('described' in c) { refuse('refused', SCRIPT_WORDS.schemaAsk); continue }
     if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
-    connections = c.connections
+    connections.set(c.target.accountId, c.target)
     asked.push({ i, proposed: c.proposed })
   }
 
@@ -179,8 +183,9 @@ export async function requestProposals(
     // The turn's request id on the outbox rows a script proposes (a fresh one for a turn no request sent).
     db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc),
-      ...(connections ? { connections: async () => connections!, takeQuote: (turnId, key) => rpc.takeQuote(turnId, key) } : {}),
+      // A set of connected writes alone needs no built-in account (actions.ts `callAction`).
+      db: d.db, hubAccounts: async () => (asked.every(a => a.proposed.operation === 'mcp.tool.call') ? [] : rpc.hubAccounts()), cardFacts: cardFactsReader(rpc),
+      ...(connections.size > 0 ? { connections: async () => [...connections.values()], takeQuote: (turnId, key) => rpc.takeQuote(turnId, key) } : {}),
     }),
     schedule: (actionId, atMs) => rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })

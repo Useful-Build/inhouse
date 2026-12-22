@@ -528,9 +528,9 @@ export interface BrandAgentRpc {
    * The confirmed write tools of the live, unpaused connections, by connection, read now through the
    * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused); `partial` when the
    * list is short of a connection the hub couldn't read now. A personal connection's only for `actingMemberId`, its owner
-   * (routines/acting.ts); null lists none.
+   * (routines/acting.ts); null lists none. `only`: that one connection's, so a call never waits on another.
    */
-  writeTools(actingMemberId: string | null): Promise<HubWriteTools>
+  writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools>
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read now from the write store
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the

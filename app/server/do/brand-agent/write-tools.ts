@@ -60,6 +60,8 @@ type WriteToolsDeps = {
   connect: Pick<ConnectGateway, 'listWriteTools'>; db: D1Database; requestId: string; log(e: Record<string, unknown>): void
   /** The run's acting member (routines/acting.ts): the hub lists their personal connections' writes, no one else's. Null: none. */
   actingMemberId: string | null
+  /** One connection's tools only (`mcp:<slug>`): what a call by a tool's name needs, with no other connection waited on. */
+  only?: string
 }
 
 /** The hub's confirmed write tools now, by connection (module header); none, and short, when its answer can't be read. */
@@ -72,7 +74,7 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<HubWriteTool
   const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId, ...(d.actingMemberId !== null ? { actingMemberId: d.actingMemberId } : {}) }
   let raw: unknown
   try {
-    raw = await settledAnswer(d.connect.listWriteTools(scope))
+    raw = await settledAnswer(d.connect.listWriteTools(scope, ...(d.only !== undefined ? [{ only: d.only }] : [])))
   } catch (err) {
     d.log({ event: 'actions_write_tools_unreadable', why: 'threw', error: safeError(err) })
     return null
