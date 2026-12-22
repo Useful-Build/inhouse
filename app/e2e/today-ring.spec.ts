@@ -447,7 +447,7 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
 const LONG = {
   title: 'A chargeback on a large wholesale order is due in two days',
   reason: 'Damaged or defective',
-  product: 'Ridge Company Rain Jacket',
+  product: 'Canvas Trail Rain Jacket',
   tooLong: 'Damaged or defective on arrival, with the outer box crushed in transit',
 }
 const SWAPS = [
@@ -480,7 +480,12 @@ test('Long facts: a value takes two lines, nothing runs off the card, and one st
   const face = () => frontCard(page).locator('[data-ring-front-face]')
   const value = (text: string) => face().locator('[data-fact-value]').filter({ hasText: text })
   const clipped = (text: string) => value(text).evaluate(el => el.scrollHeight > el.clientHeight)
-  const lines = (text: string) => value(text).evaluate(el => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))
+  // Counted from where the words land: a value's line height is `normal`, which is no number.
+  const lines = (text: string) => value(text).evaluate(el => {
+    const words = document.createRange()
+    words.selectNodeContents(el)
+    return new Set([...words.getClientRects()].map(r => Math.round(r.top))).size
+  })
   // Layout boxes, which the card's place in the 3D ring doesn't change: every block in turn, none over the next or past the face.
   const fits = () => face().evaluate(el => {
     const card = el as HTMLElement
@@ -506,6 +511,7 @@ test('Long facts: a value takes two lines, nothing runs off the card, and one st
 
   await turnTo(page, UNSHIPPED)
   await atRest(page)
+  await expect.poll(() => lines(LONG.product)).toBe(2)
   await expect.poll(() => clipped(LONG.product)).toBe(false)
   await expect.poll(() => clipped(LONG.tooLong)).toBe(true)
   await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })

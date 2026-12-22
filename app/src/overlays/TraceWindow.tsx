@@ -217,9 +217,14 @@ function TraceSteps({ trace }: { trace: TraceData }) {
       row.scrollIntoView({ block: 'nearest' })
     }
     show()
-    // The detail grows open over several frames, so the list follows it until its height stops changing.
+    // The detail grows open over several frames, so the list follows it while it gets taller, and not for a change of width.
     if (!detail || typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(show)
+    let tallest = 0
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry!.contentRect.height <= tallest) return
+      tallest = entry!.contentRect.height
+      show()
+    })
     watch.observe(detail)
     return () => watch.disconnect()
   }, [reveal, sel])
