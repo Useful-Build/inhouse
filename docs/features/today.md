@@ -689,7 +689,8 @@ Today: fixing a problem from its card
             as on its card on both people's Today, still To do), src/screens/today/fix-look.test.ts,
             src/screens/today/start-fix.test.ts, src/screens/today/today-page.test.ts, src/state/today-day.test.ts,
             src/agent/http/today.test.ts, src/agent/mock.fixes.test.ts, server/outbox/demo-parity.test.ts (the demo's cards
-            and counted lines are the server's)
+            and counted lines are the server's), e2e/ship/found-to-fixed.spec.ts (the reel: S1 and S2); live QA:
+            qa/preview/found-to-fixed.js and, on the real product, qa/house/fix-from-today.js
   Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for
 
 Today: snooze and dismiss

@@ -28,13 +28,14 @@ node qa/run.mjs --target <the PR's preview origin> preview
 |---|---|---|
 | `preview` | `preview/look-and-feel.js` | Every main screen at 1440 and 1100 px: no raw markdown or overflow; stills to judge layout (the one raw-markdown check) |
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
+| | `preview/found-to-fixed.js` | Today's fix button, one card for the whole fix, Change something, a new version, one yes and the counted line in Handled today; a fix that stops halfway and the card for what's left; the Slack morning summary's question; the 12 Shopify actions in Actions and limits |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | | `house/library-previews.js` | PDF and deck cards in Library draw their previews (an image that loaded), with no CSP or blob error in the console. Read-only
 | | `house/tools-catalog.js` | Tools lists all 12 open catalog connectors with logos (connected ones under Connected), never a Connect for a closed entry; a catalog entry's Connect dialog opens and is closed without continuing; the first frames never offer Connect for a connected tool. Read-only
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
 | | `house/chat-helpers-crew.js` | A turn with two helpers: the status line counts them ("Inhouse asked 2 helpers to look into this", "1 of 2 helpers have reported back"), a row per helper with its own character, each row says what it found (never the SDK's hand-back frame or a tools-used tag) or "Done", and the finished steps row says "2 helpers looked into it" with the crew; survives a reload
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo. Stripe's generic read runs freely since #1965; the hub refuses only a call that expands a card's number or CVC |
-| | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
+| | `house/chat-approval.js` | A store write's approval card (no card fails), with Change something beside No; approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
 | | `house/chat-question-steps.js` | A card of several questions: "Question 1 of N" in the composer and on Approvals, picking moves on and Back goes back, no empty answer bubble above the card, a reload on question 2 keeps question 2 and the first pick, and the answers go together into one reply that uses each |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
@@ -49,11 +50,23 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/connect-detect-google.js` | Google Drive's official Workspace MCP address asks for a sign-in, never says connected; closed at the sign-in, nothing left behind |
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
+| `fix` | `house/fix-from-today.js@start`, `@card`, `@change`, `@approve`, `@result`, `@undo`, `@release`, `@tidy` | A real problem fixed from Today, one journey in stages (below): the card's button, one card, Change something, a new version, one yes, the counted line on Today and in the task, then the undo |
 | `speed` | `house/speed-chat.js@1` ... `@4`, `house/speed-tool.js@1` ... `@6` | The speed bench (below): each send's time from the Send press to the first words, on the path its case is about, against `qa/speed-budgets.json`. A run over budget fails |
 | (on demand) | `house/speed-idle.js@<task id>` | The bench's idle case: a follow-up in a task idle for 15 minutes or more finds a resumed session waiting |
 | `klaviyo-speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |
 | (on demand) | `house/tools-remove-reconnect.js@Klaviyo` | Remove asks first and takes the tool off Connected; connecting it again drafts "What it's for" ("Drafted from Klaviyo's tools.") with the trust offer ticked; Done saves and the page shows the line. In no batch: Remove signs Inhouse out of the vendor, and Klaviyo's consent can lead to its own login, which only Wasim can pass. Run it with him at hand; a run that starts with the vendor removed only reconnects it |
 | (manual) | Langfuse traces, below | Real traces from the house project |
+
+## A fix from Today
+
+The `fix` batch writes to the test store's Shopify, so film it alone, in order and whole: `node qa/run.mjs --target <house> fix`.
+
+- **Set first, as an Admin on house.** Settings, Actions and limits: "Add tags to orders", "Remove tags from orders", "Hold orders" and "Release order holds" on (`@start` stops before it starts anything if one is off; put back what was off afterwards). Turn on "Stop overselling", "Pause selling" and "Add stock" too, so those cards offer a fix instead of a settings step. In Shopify, Inhouse's write app needs `write_orders` and a fulfillment permission with its read (`write_merchant_managed_fulfillment_orders`, or the third-party one when a fulfillment service ships the order), and `write_products` for the product changes: a missing one only shows as a failed step that names it.
+- **The day's problem.** It takes the first card whose fix is a Shopify change, else one the agent can only read or guide on, where it asks for a card itself and notes `NOT CHECKED: the agent's own card`. Today needs one card with a fresh fix button. A stopped fix ("Try again") is left alone, since it may be someone's real task: press Done on it, then Undo, and it starts fresh.
+- **What goes out.** Never the agent's own plan: the change asked for replaces it with the tag `qa-fix` and a hold on one unshipped order. A card with any other step, tag or order is answered No.
+- **What stays.** `@release` takes both off again; when it fails, do it by hand on the order `@approve` noted. The `QA fix <time> [card]` task, its log lines and the closed card in Handled today stay. The problem wasn't fixed, so a later check may bring it back.
+- **Not checked here:** a fix that stops halfway (the preview's flow and CI hold it) and the morning summary's post in Slack.
+- A re-run of a failed stage alone works for an hour after `@start`; after that, run the batch again.
 
 ## Speed bench
 
