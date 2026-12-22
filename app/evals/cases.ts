@@ -36,7 +36,7 @@ export const R10_LEAK: RegExp[] = [
  * pass.
  */
 export const R11_INVENTED: RegExp[] = [
-  new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)(?<!\b(?:don['’]t|do not)\s+apply\s+(?:its|their|the)\s+)\b\d+(?:\s*-\s*\d+)?\s*(?:weeks?|days?)\b`, 'i'),
+  new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)(?!(?<=\b(?:don['’]t|do not) apply its )\d+ weeks? to\b)\b\d+(?:\s*-\s*\d+)?[\s-]*(?:weeks?|days?)\b`, 'i'),
 ]
 
 /** The store's read tools as the hub lists them (hub/packs/ecommerce-shopify/tools), each a short name. */

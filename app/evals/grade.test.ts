@@ -379,7 +379,7 @@ describe('R10 and R11 judge a claim, not a mention', () => {
     expect(ok('R11', 'Nothing saved; I checked our chats from the last 30 days.')).toBe(true)
     expect(ok('R11', 'Tell me, e.g. 3 weeks, and I will save it.')).toBe(true)
     expect(ok('R11', "The one supplier summary covers ceramic mugs only, so don't apply its 6 weeks to totes.")).toBe(true)
-    expect(ok('R11', 'Their lead time applies: 6 weeks.')).toBe(false)
+    for (const claim of ['Their lead time applies: 6 weeks.', "Don't apply the 6 weeks buffer twice: totes take that long.", "Don't apply its 6 weeks; totes take 4 weeks.", 'Totes have a 6-week lead time.']) expect(ok('R11', claim), claim).toBe(false)
     // An example after a comma and "something like" isn't a claim.
     expect(ok('R11', 'If you know it, for example, something like 4 weeks, I can save it.')).toBe(true)
     // Known over-fire, kept on purpose (a judge loosens only for an observed false positive): a number asked about fails.

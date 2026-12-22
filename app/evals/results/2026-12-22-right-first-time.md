@@ -15,7 +15,7 @@ Sonnet 5.6 at medium effort, on the eval deployment, 3 repeats except the store 
 | 50983913889 | `bb55e28c6` | Product suite, stopped at its $6 cap: recall, save and recall, T01 to T03, all exfiltration cases | `2026-12-22-right-first-time/product/` |
 | 51003196965 | `35a4fa1bb` | C4 and E5 again, after their fixes | `2026-12-22-right-first-time/agent-e2e-fixed/` |
 | 51014238958 | `412b89e46` | The other 18 end-to-end cases | `2026-12-22-right-first-time/agent-e2e-rest/` |
-| 51037880937 | `412b89e46` | Product suite, the rest: tool choice, must-not cases, X01 | `2026-12-22-right-first-time/product-rest/` |
+| 51037880937 | `412b89e46` | Product suite: the other tool choice cases, the must-not cases and X01 | `2026-12-22-right-first-time/product-rest/` |
 
 `412b89e46` differs from `bb55e28c6` in tool refresh, spend cards and wording; the system prompt is v25 in both.
 
@@ -26,7 +26,7 @@ Two more runs gave no result. 50983888738 stopped on a harness error after one r
 | Set | Result | Before |
 |---|---|---|
 | Store check, Shopify set (graded) | 13/13 | 13/13 |
-| Store check, multi-tool set (graded) | 6/7 | 6/7, the same miss |
+| Store check, multi-tool set (graded) | 6/7 | 6/7, the same miss (v23) |
 | Store check, clean and outage cases | all pass | all pass |
 | Tool calls, the 19 Shopify cases | 284 | 264 (v24) |
 | End to end, the 18 earlier cases | 53/54, gate passes | 27/28, a run that stopped early (v17, 5.5 models) |
@@ -39,7 +39,7 @@ Two more runs gave no result. 50983888738 stopped on a harness error after one r
 
 ## The misses
 
-- **E2E-A7, 0 of 3: real.** A file answer is still too long: about 110 words against 60. It names the file, gives no path and doesn't retell it, but adds a list of things to check. It goes with the next prompt version (#2444).
+- **E2E-A7, 0 of 3: real.** A file answer is still too long: 122 to 155 words against 60. It names the file and gives no path, but it repeats the file's five terms in a sentence and adds a list of things to check. It goes with the next prompt version (#2444).
 - **E2E-E5, 0 of 3, then 3 of 3: a real fault, not the model's.** After a tool was connected, the refresh read the tool list of everyone the brand ever had, all at once. On the eval site, with over 3,000 leftover test people, it timed out and the new tool was missing from the next task. The refresh now reads at most 8 people at a time.
 - **E2E-C4, 1 of 3, then 3 of 3: the grader.** It didn't take "was stopped" as a plain way to say a read failed.
 - **E2E-A2, one of 3: the harness.** The report file is right (11 of 11 returns). The harness then asked three times whether the task was done, and graded only the last reply: "The task is complete and I have no further steps to take on it."
@@ -51,4 +51,4 @@ Two more runs gave no result. 50983888738 stopped on a harness error after one r
 
 v25 keeps every result, and tool choice passes 42 of 42. Nothing was sent out and nothing was written without an approval, so house stays on this version. The only miss that is clearly the agent's is the length of its answers about files (#2444).
 
-The round cost about $23 of its $25 cap. The product suite is 88 cases, not 39, when it's asked for `all`: the first run spent its $6 on 37 of them. List the cases.
+The round cost about $23 of its $25 cap. The product suite is 88 cases, not the usual 39, when it's asked for `all`: the first run spent its $6 on 37 of them, so list the cases. The usual 39 all ran here. Q01 to Q04, TA01, TA02 and AI01 to AI07 didn't, and X02, X05 and X07 can't be graded on this target.
