@@ -142,7 +142,7 @@ const NOTES: readonly (readonly [Part, one: string, many: string])[] = [
   ['failed', 'didn’t go out', 'didn’t go out'],
   ['declined', 'was declined', 'were declined'],
   ['sentBack', 'was sent back for a change', 'were sent back for a change'],
-  ['withdrawn', 'was withdrawn', 'were withdrawn'],
+  ['withdrawn', 'didn’t run', 'didn’t run'],
   ['expired', 'wasn’t answered in time', 'weren’t answered in time'],
   ['already', 'was already set that way', 'were already set that way'],
   ['open', 'isn’t finished', 'aren’t finished'],

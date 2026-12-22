@@ -5,6 +5,7 @@
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
 //  - a whole fix's card couldn't be approved from the page with its count, didn't follow its steps to where they stopped, or
 //    its unclear step couldn't be settled there;
+//  - a fix that stopped halfway read as done or handled on anyone's Today, or its counts there weren't its card's;
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
 // without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
@@ -24,6 +25,7 @@ const ITEM = 'p_e2eFixFromTodayAAAAAAA'
 const SLOT = 'e2e-fix-from-today'
 const TITLE = 'A variant is oversold'
 const TAG_ADD = 'shopify.order.tag_add'
+const TAG_REMOVE = 'shopify.order.tag_remove'
 const STOP = 'shopify.product.stop_overselling'
 
 test.describe('a fix from Today', () => {
@@ -109,6 +111,70 @@ test.describe('a fix from Today', () => {
     } finally {
       await fault('succeed')
       await setCeiling(request, TAG_ADD, false)
+    }
+  })
+
+  test('a step the store refuses: the ones behind it never run, and the card and everyone\'s Today count it alike, never as handled', async ({ page, context, browser, request }) => {
+    const { memberId } = await me(request, dana)
+    const chatId = await createChat(request, dana)
+    writeSql('UPDATE today_fixes SET chat_id = ?, started_by = ? WHERE item_id = ?', chatId, memberId, ITEM)
+    const removals = async (enabled: boolean) => {
+      const r = await hook(request, { op: 'ceiling', operation: TAG_REMOVE, enabled, perDayMax: 100, room: true })
+      expect(r.status, r.text).toBe(200)
+    }
+    const fault = async (kind: 'succeed' | 'refuse') => {
+      const r = await hook(request, { op: 'set', shopifyWrite: { faults: { [TAG_ADD]: kind } } })
+      expect(r.status, r.text).toBe(200)
+    }
+    const theirs = await browser.newContext()
+    try {
+      await removals(true)
+      await setCeiling(request, TAG_ADD, true, 10_000, { room: true })
+      await fault('refuse')
+      const tag = `partly-${Date.now().toString(36)}`
+      const change = (tool: string, order: number) => ({ tool, args: { orderIds: [`gid://shopify/Order/${order}`], tags: [tag] } })
+      const steps = [change('shopify_order_tag_remove', 9001), change('shopify_order_tag_add', 9001), change('shopify_order_tag_add', 9002)]
+      const asked = await hook(request, { op: 'action', as: { memberId, chatId }, operation: 'mcp.tool.call', tool: 'propose_fix', args: { steps } })
+      expect(asked.json?.result?.outcome, asked.text).toBe('waiting')
+
+      // A teammate has Today open all along.
+      await signInAs(theirs, 'leo')
+      const leo = await theirs.newPage()
+      await checkedStore(leo)
+      await open(leo, 'leo', '#/today')
+      await turnTo(leo, TITLE)
+      await expect(frontCard(leo).locator('[data-fix-note]')).toContainText("Dana Kim is on it. It's waiting for their answer.")
+
+      await signInAs(context, 'dana')
+      await checkedStore(page)
+      await open(page, 'dana', '#/approvals')
+      const card = page.locator(`[data-action-id="${asked.json.result.action.id as string}"]`)
+      await card.getByRole('button', { name: 'Approve all 3 steps' }).click()
+      await expect(card).toHaveAttribute('data-action-card', 'failed', { timeout: 45_000 })
+      await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 2')
+      await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Failed$/, /Didn't run$/])
+      await expect(card.locator('[data-step-why]')).toHaveText(['It didn’t go out.', 'A step before it didn’t finish, so this one didn’t run.'])
+      await expect(card).toContainText('1 of 3 steps is done. 1 failed. 1 didn’t run.')
+
+      await page.evaluate(() => { location.hash = '#/today' })
+      await turnTo(page, TITLE)
+      for (const p of [page, leo]) {
+        await expect(frontCard(p)).toHaveAttribute('aria-label', TITLE)
+        await expect(frontCard(p).locator('[data-fix-note]')).toContainText('1 of 3 done. 1 didn’t go out, 1 didn’t run.', { timeout: 20_000 })
+        await expect(p.getByRole('tab', { name: /^To do/ })).toHaveAttribute('aria-selected', 'true')
+      }
+      const today = await call(request, dana, 'GET', '/api/today')
+      expect(today.json.fixes[ITEM].result.verdict).toBe('partly')
+      expect((today.json.fixed as { cardId: string }[]).map(f => f.cardId)).not.toContain(ITEM)
+      const store = (await hook(request, { op: 'state' })).json.shopifyWrite as { writes: { operation: string; variables: { tags?: string[] } }[] }
+      expect(store.writes.filter(w => w.variables.tags?.includes(tag)).map(w => w.operation)).toEqual([TAG_REMOVE, TAG_ADD])
+      await leo.unrouteAll({ behavior: 'ignoreErrors' })
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await theirs.close()
+      await fault('succeed')
+      await setCeiling(request, TAG_ADD, false)
+      await removals(false)
     }
   })
 

@@ -97,7 +97,7 @@ describe('what Today says of an open fix (failures 1 and 4)', () => {
     await action(chat, 'denied', { items: [['withdrawn', 2]] })
     await action(chat, 'expired', { items: [['withdrawn', 3]] })
     await action(chat, 'withdrawn', { items: [['withdrawn', 4]] })
-    expect((await resultOf('late-orders'))!.line).toBe('0 of 9 done. 2 were declined, 4 were withdrawn, 3 weren’t answered in time.')
+    expect((await resultOf('late-orders'))!.line).toBe('0 of 9 done. 2 were declined, 4 didn’t run, 3 weren’t answered in time.')
     await action(chat, 'waiting', { items: [['pending', 5]] })
     expect(await resultOf('late-orders')).toMatchObject({ verdict: 'unfinished' })
     await db.prepare("UPDATE outbox_actions SET expires_at_ms = ? WHERE state = 'waiting'").bind(LATER).run()

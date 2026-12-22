@@ -4,19 +4,19 @@ import type { ActionItem, ActionResolution } from '../../agent/types'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { cn } from '@/lib/utils'
 import { ResolveAnswers } from './ResolveAnswers'
-import { itemStatus } from './ask-card'
+import { itemOutcome } from './ask-card'
 
 /** `answers`: this person may settle it. */
 export function ItemOutcome({ item, answers, disabled, tap, onResolve }: {
   item: ActionItem; answers: boolean; disabled: boolean; tap?: string; onResolve: (outcome: ActionResolution) => void
 }) {
   const part = item.partDone === true
-  const status = part ? 'Partly done' : itemStatus(item)
+  const outcome = itemOutcome(item)
   return (
     <>
-      {status && (
+      {outcome && (
         <div className={cn('mt-0.5 text-xs wrap-anywhere', part || item.state === 'failed' || item.state === NEEDS_CHECK ? 'font-medium text-warning-text' : 'text-muted-foreground')}>
-          {item.result ? `${status}. ${item.result}` : status}
+          {outcome}
         </div>
       )}
       {answers && item.state === NEEDS_CHECK && <ResolveAnswers of={item.row.ref || item.line} seenOnly={part} disabled={disabled} tap={tap} onResolve={onResolve} />}

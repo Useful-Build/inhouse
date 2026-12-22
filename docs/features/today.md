@@ -685,7 +685,8 @@ Today: fixing a problem from its card
             fix that stops at its second step and then offers what is left. In memory only, as the demo's
             tasks are: a reload starts the card afresh
   Covered:  e2e/today-fix.spec.ts (the demo's story and states; axe and screenshots in light and dark), e2e/real/today-fix.spec.ts
-            (a stopped fix taken over on the test build, and the teammate's open Today following), src/screens/today/fix-look.test.ts,
+            (a stopped fix taken over on the test build, and the teammate's open Today following; a fix that stopped halfway counted
+            as on its card on both people's Today, still To do), src/screens/today/fix-look.test.ts,
             src/screens/today/start-fix.test.ts, src/screens/today/today-page.test.ts, src/state/today-day.test.ts,
             src/agent/http/today.test.ts, src/agent/mock.fixes.test.ts, server/outbox/demo-parity.test.ts (the demo's cards
             and counted lines are the server's)

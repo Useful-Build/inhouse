@@ -627,7 +627,7 @@ Approvals and chat: a whole fix on one card (product and demo)
             step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done", "Needs
             a check" or "Didn't run" with why. A step the store needed nothing for is
             Done and says so unopened ("The order was already on hold in Shopify."). An unclear step is answered on the step
-            ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read); a partly done one takes only "Got it".
+            ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read; an item says its outcome once, then any reason); a partly done one takes only "Got it".
             The steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
             uses an earlier step's result, spends, already waits or may already have gone out; so is the whole of it when
             five cards already wait in the task with a single change of a kind it holds (a whole fix counts as one card). The card holds each step (number, title, lines, a
@@ -652,12 +652,15 @@ Approvals and chat: a whole fix on one card (product and demo)
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
             10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
             once, after the last step, with every step's outcome
-  Covered:  server/outbox/group/group.test.ts, run.test.ts, done.test.ts and group.property.test.ts (a crash at every
-            point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+  Covered:  server/outbox/group/group.test.ts, run.test.ts (the sender gone with a step at the tool, then started again), done.test.ts
+            and group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
             server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
             src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
             server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe
-            and screenshots in light and dark), e2e/real/today-fix.spec.ts (the test build: approve, an unclear step settled)
-  Gaps:     the phone's layout isn't checked (phone work is frozen)
+            and screenshots in light and dark), e2e/real/today-fix.spec.ts (the test build: approve, an unclear step settled, a step
+            the store refuses), e2e/real/fix-steps-ui.spec.ts (the test build: two Admins on one card, the asker's page following by
+            itself; the page offline and a tool disconnected mid-fix), src/screens/chat/ask-card.test.ts (an item's outcome said once)
+  Gaps:     the phone's layout isn't checked (phone work is frozen); a page that lost its connection mid-fix keeps the last state it
+            read and doesn't say it's offline; the sender stopping halfway is proven on the server only (the test build can't stop it)
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

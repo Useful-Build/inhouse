@@ -407,7 +407,7 @@ test('A finding has no approver to ask; the audit CSV has plain spaces', async (
   // The oversell is a finding (the product has no approver note), so neither face of its card names an approver to ask.
   const card = frontCard(page)
   await expect(card).toHaveAttribute('aria-label', 'Trail Shell Jacket (M, Olive) is oversold by 5')
-  await expect(card).toContainText(/pause the Olive M variant on Shopify/i)
+  await expect(card).toContainText(/stop overselling the Olive M variant/i)
   await card.getByRole('button', { name: /^How I found this/ }).click()
   await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
   await expect(card).not.toContainText(/Ask Leo|signs off/)
