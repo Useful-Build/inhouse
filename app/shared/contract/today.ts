@@ -258,6 +258,11 @@ export const FixResultSchema = z.strictObject({ verdict: z.enum(FIX_VERDICTS), l
  */
 export const TodayFixSchema = z.strictObject({
   state: z.enum(['working', 'waiting', 'stopped']),
+  /**
+   * Only while `waiting`: who can answer what it waits on. `starter` wherever they can answer any of it, `admin` when only
+   * an Admin can. Absent from an older server.
+   */
+  waitingFor: z.enum(['starter', 'admin']).optional(),
   /** The member who started it. */
   by: MemberIdSchema,
   /** When they started it, or last started it again. */
@@ -322,7 +327,8 @@ export const TodayAnswerSchema = z.strictObject({
   escalatedIds: z.array(z.string()).optional(),
   /**
    * The open fixes, by the id of the card in `items` each is on. A card with one is always in `items`, whatever the
-   * newest check found and however it was set aside before. Absent from an older server.
+   * newest check found and however it was set aside before. One set aside closes its fix and stays in `handled` for that
+   * day, and an Undo lists it again with no fix. Absent from an older server.
    */
   fixes: z.record(z.string(), TodayFixSchema).optional(),
   /** The fixes that closed by their counted result in the last day, newest first. Absent from an older server. */

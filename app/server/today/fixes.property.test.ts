@@ -4,7 +4,8 @@
 //     card was set aside before it was started; or it is there twice, or among yesterday's cards;
 //  3. someone else sees the task's id;
 //  4. a fix at work or waiting for a person is taken over, or a stopped one can't be;
-//  5. setting the card aside leaves its fix open.
+//  5. setting the card aside leaves its fix open;
+//  6. a kind shows twice: a card its fix's set-aside left behind beside the one a check found, or beside the next fix's.
 // The model here is the test's own: who holds each kind and whether their agent is at work, from the steps alone.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -156,7 +157,8 @@ describe('a problem and its one fix', () => {
       expect(tasks, 'a task with no fix').toBe(0)
       for (const viewer of PEOPLE) {
         const answer = TodayAnswerSchema.parse(await today.read(now, false, viewer))
-        expect(new Set(answer.items.map(i => i.id)).size).toBe(answer.items.length)
+        const shown = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous].filter(i => !i.id.startsWith('p_check_')).map(i => i.title)
+        expect(new Set(shown).size, `one card per kind: ${shown.join(', ')}`).toBe(shown.length)
         const seen = Object.entries(answer.fixes ?? {}).map(([id, f]) => {
           const cards = answer.items.filter(i => i.id === id)
           expect(cards, `the card of ${id}`).toHaveLength(1)

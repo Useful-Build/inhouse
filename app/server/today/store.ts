@@ -20,7 +20,7 @@ import { brandCurrency, brandZone } from './result.ts'
 import { askableAdmins, cansOf } from './can.ts'
 import { cardId } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
-import { STARTING_MS, busyOf, claimStmts, closeForAside, closedFixes, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
+import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
 import type { FixTasks, OpenFix } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
@@ -68,12 +68,14 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
 export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean }
 
 interface Shown {
-  /** The cards to list, in order: the shown run's items, the open fixes' own cards it no longer has, then the status cards. */
+  /** The cards to list, in order: the shown run's items, the open and today's set-aside fixes' own cards it no longer has, then the status cards. */
   problems: Problem[]
   /** Which of them are the shown run's items (not status cards): what the handled list may hold. */
   itemIds: Set<string>
   /** The open fixes, by the id of the card each is on: the shown run's item of its kind, else the one it was started from. */
   fixed: Map<string, OpenFix>
+  /** The cards the shown run doesn't have whose set-aside closed a fix today: handled, or listed again after an Undo. */
+  setAside: Set<string>
   /** Each listed problem's kind, by its card's id: a status card, and a kind this build has no rule for, have none. */
   kinds: Map<string, ProblemKey>
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
@@ -143,14 +145,16 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     return new Map(rows.filter(r => mayReadRunChat(r, '')).map(r => [r.run_id, r.chat_id]))
   }
 
+  const itemsById = async (ids: readonly string[]): Promise<{ item: StoredTodayItem; row: ItemRow }[]> =>
+    ids.length === 0 ? [] : (await all<ItemRow>(db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid', JSON.stringify(ids))))
+      .map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
+
   /**
    * The stored items of open fixes the shown run has no card for. Retention keeps an item while an open fix names it, so
    * one that's gone is broken data: logged, and that fix isn't shown, so the rest of Today still opens.
    */
   async function fixItems(fixes: readonly OpenFix[]): Promise<{ item: StoredTodayItem; row: ItemRow }[]> {
-    if (fixes.length === 0) return []
-    const rows = await all<ItemRow>(db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid', JSON.stringify(fixes.map(f => f.item_id))))
-    const found = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
+    const found = await itemsById(fixes.map(f => f.item_id))
     for (const f of fixes) if (!found.some(i => i.item.id === f.item_id)) console.error({ event: 'today_fix_item_gone', fixId: f.id, itemId: f.item_id })
     return found
   }
@@ -184,7 +188,9 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const retryAt = retry === null ? null : zone(retry.at_ms).time
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins, retryAt)))
     const ofKind = new Map(items.map(i => [i.item.key, i.item.id]))
-    const kept = await fixItems(fixes.filter(f => !ofKind.has(f.kind)))
+    // A kind the shown run found, or whose fix is open again, has its card already.
+    const asideToday = (await asideCards(db, nowMs)).filter(a => zone(a.closed_at_ms).date === today && !ofKind.has(a.kind) && !fixes.some(f => f.kind === a.kind)).map(a => a.id)
+    const kept = [...await fixItems(fixes.filter(f => !ofKind.has(f.kind))), ...await itemsById(asideToday)]
     const listed = new Set([...items, ...kept].map(i => i.item.id))
     const fixed = new Map(fixes.map(f => [ofKind.get(f.kind) ?? f.item_id, f] as const).filter(([id]) => listed.has(id)))
     const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
@@ -230,7 +236,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
     const kinds = new Map([...items, ...kept].flatMap(({ item }) => (Object.hasOwn(PROBLEM_KINDS, item.key) ? [[item.id, item.key as ProblemKey] as const] : [])))
-    return { problems, fixed, kinds, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    return { problems, fixed, setAside: new Set(asideToday), kinds, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -268,11 +274,12 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       const previous = s.standing === 'previous' ? open.filter(p => s.itemIds.has(p.id) && !s.fixed.has(p.id)) : []
       const items = s.standing === 'today' ? open : open.filter(p => !s.itemIds.has(p.id) || s.fixed.has(p.id))
       const listed = new Set(open.map(p => p.id))
-      // The shown run's items a person set aside on the brand's local today (the "All handled" list); a status card isn't one.
+      // The items a person set aside on the brand's local today (the "All handled" list): the shown run's, and one only its
+      // fix still kept here. A status card isn't one.
       const today = s.zone(nowMs).date
       const handled: TodayHandled[] = s.problems.flatMap(p => {
         const r = byId.get(p.id)
-        return r !== undefined && !listed.has(p.id) && s.itemIds.has(p.id) && s.zone(r.at_ms).date === today ? [{ item: p, aside: record(r) }] : []
+        return r !== undefined && !listed.has(p.id) && (s.itemIds.has(p.id) || s.setAside.has(p.id)) && s.zone(r.at_ms).date === today ? [{ item: p, aside: record(r) }] : []
       })
       // With no answer from the BrandAgent (it's being replaced, or overloaded) Today still opens, and every fix reads as at
       // work, so it isn't offered to anyone else.
@@ -360,7 +367,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       const after = await current()
       if (after === undefined) return { refused: 'not_found' }
       if (!own(after)) return { taken: viewFix(after, await busyOf([after], tasks), at.actorId, at.nowMs) }
-      const send = after.asking === 0 && at.nowMs - after.started_at_ms < STARTING_MS
+      const send = after.waits_for === null && at.nowMs - after.started_at_ms < STARTING_MS
       return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: `${after.id}.${after.started_at_ms}`, send } }
     },
   }
