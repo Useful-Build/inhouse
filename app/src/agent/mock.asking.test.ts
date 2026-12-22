@@ -186,7 +186,7 @@ describe('the mock: asking first and Always allow', () => {
   })
 
   describe("what a finding opens", () => {
-    it('its routine run, the morning check, not a drafted fix; a draft opens how it was made, and a post sent back to a finding opens the run too', async () => {
+    it('its routine run, the morning check, not a drafted fix; a draft opens how it was made, and a post sent back to a finding opens the run that found it', async () => {
       const a = fresh()
       const steps = async (id: string) => (await a.getTrace(`draft:${id}`))!
       for (const id of ['stock', 'oversell', 'po']) {
@@ -196,8 +196,12 @@ describe('the mock: asking first and Always allow', () => {
       }
       expect((await steps('returns')).title).toBe('Drafted a fix for 11 returns are not restocked')
       expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect((await steps('stuck')).title).toMatch(/^Drafted a fix for /)
       await unlist(a)
-      expect((await steps('payout')).title).toBe('Morning check')
+      expect((await steps('stuck')).title).toBe('Morning check')
+      // The payout check found this one, and its own steps aren't recorded: never the morning check's.
+      expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect(a.read().problems.find(p => p.id === 'payout')).not.toHaveProperty('runChatId')
     })
   })
 })

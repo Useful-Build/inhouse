@@ -99,7 +99,7 @@ test('S1: Today opens at the morning start with the same six things and the same
   const today = main(page).locator('section').first()
   await expect(today).toContainText('Today')
   const morning = today.locator('button[data-activity-row]').filter({ hasText: 'Morning check: read' })
-  await expect(morning).toContainText('found 6 things')
+  await expect(morning).toContainText('found 5 things')
   await expect(morning).toContainText(/7:30\s*AM/)
   await expect(main(page).locator('section').filter({ hasText: 'Fri, Nov 13' }).first()).toBeVisible()
   // A file made this morning: its time reads from the demo clock in the Library list (desktop only: the list's time column

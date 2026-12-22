@@ -19,6 +19,7 @@
     "wait": "what waits for a person",
     "partial": "Run: your Inhouse agent did part (done) and the rest waits (wait)",
     "draft.runTitle / runLines / doneNote": "Run version of a partial draft (doneNote as { text, times }, like done)",
+    "foundBy": "the routine that found it, when that isn't the morning check",
     "doneText": "confirmation text after approval",
     "runDoneText": "confirmation text in Run for a partial draft",
     "facts": "up to 3 facts for the review panel's strip: label, value, note, source (a sources[].n), tone \"bad\" for the bad news; shortLabel and shortNote are the phone's wording",
@@ -194,6 +195,7 @@
     },
     {
       "id": "payout",
+      "foundBy": "Amazon payout check",
       "draftedAt": "0d 06:06",
       "sev": "#b23c22",
       "area": "Money",

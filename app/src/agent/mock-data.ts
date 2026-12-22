@@ -1,6 +1,6 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
 import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, libraryPlaces, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
-import { CHECK_RUN, draftTimes, routineIdOf, sampleAt, sampleRuns } from './data'
+import { CHECK_RUN, draftTimes, foundByRoutine, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, MessagePart, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
 import { STAGES } from './types'
@@ -210,7 +210,7 @@ export const DRAFT_TRACE = 'draft:'
 /** A problem as Today and Approvals read it: a draft names how it was made, a finding the morning check's run that found it. */
 const withSource = (p: ProblemSeed): Problem => {
   const made = { ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] }
-  return hasDraft(made) ? made : { ...made, runChatId: CHECK_RUN }
+  return hasDraft(made) || foundByRoutine.has(p.id) ? made : { ...made, runChatId: CHECK_RUN }
 }
 /** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
 export const DATA: AgentData = {

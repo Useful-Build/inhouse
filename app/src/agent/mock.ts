@@ -2,7 +2,7 @@
 // makes no model calls: same input, same output, same timings. The real client (http/) implements
 // the same AgentClient interface.
 import { problems } from './data'
-import { draftTimes, loadSkillBodies } from './data'
+import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
 import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
@@ -230,8 +230,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     if (!this.recorded) return null
     const { traces, traceDisconnectedVariant } = this.recorded
     const problem = id.startsWith(DRAFT_TRACE) ? problems.find(p => p.id === id.slice(DRAFT_TRACE.length)) : undefined
-    // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made.
-    const finding = problem && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
+    // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made,
+    // and so does another routine's find: that routine's own steps aren't recorded.
+    const finding = problem && !foundByRoutine.has(problem.id) && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })
     const info = this.runInfo.get(id)
     const key = finding ? 'morning' : problem ? 'draft' : info?.trace ?? id
     const found = Object.hasOwn(traces, key) ? traces[key] : undefined

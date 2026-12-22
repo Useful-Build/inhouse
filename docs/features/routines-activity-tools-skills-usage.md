@@ -168,8 +168,7 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, on Tools data in the shape
             route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
             check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
-  Gaps:     the demo's Today still counts the Amazon payout card (the Amazon payout check's find, which cites Amazon
-            and Xero) among the six things the morning check "found"; the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
+  Gaps:     the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
             connect; the phone layout has no baseline (frozen)
 
 Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)

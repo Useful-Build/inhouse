@@ -97,18 +97,21 @@ const needOf = (what: string, need: unknown): StageIndex => {
 export const meta = { brand: metaJson.brand, currentUser: metaJson.currentUser }
 /** A problem as the sample data has it: the mock adds `draftedAt` from `draftTimes` (see `DATA` in mock.ts). */
 export type ProblemSeed = Omit<Problem, 'draftedAt'>
-type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown }
+type RawProblem = Omit<ProblemSeed, 'cost' | 'done' | 'draft'> & { cost: unknown; done?: unknown; draft: Omit<Draft, 'doneNote'> & { doneNote?: unknown }; draftedAt: unknown; foundBy?: string }
 /** When the agent made each problem's draft or finding, by problem id: what Approvals sorts by. */
 export const draftTimes: Record<string, Instant> = {}
+/** The problems a routine of the team's found, by id: the morning check's report, run and steps aren't theirs. */
+export const foundByRoutine = new Map<string, string>()
 /**
  * Each problem with its amount checked, its band from its severity and area (as the server derives it) and, when the
  * agent did it by itself in Run, what it did and when (`done.times.at`).
  */
 export const problems: ProblemSeed[] = (problemsJson.problems as unknown as RawProblem[]).map(p => {
   const what = `the problem "${p.id}"`
-  const { done, draft, draftedAt, ...rest } = p
+  const { done, draft, draftedAt, foundBy, ...rest } = p
   const { doneNote, ...dr } = draft
   draftTimes[p.id] = sampleAt(`${what}'s draftedAt`, draftedAt)
+  if (foundBy !== undefined) foundByRoutine.set(p.id, foundBy)
   return {
     ...rest,
     band: bandOf(rest),

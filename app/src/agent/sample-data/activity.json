@@ -1,5 +1,5 @@
 {
-  "note": "Today is built from live state (see README, Activity). These are the fixed lines: the morning check first, then the routines that ran today (no recorded steps, so no trace). In the morning line, {read}, {readNames} and {found} are filled in from the tools read and the problems found. `by` is { text, times }: each {key:time} in text is times[key], a sample time like \"-4d 10:12\".",
+  "note": "Today is built from live state (see README, Activity). These are the fixed lines: the morning check first, then the routines that ran today (no recorded steps, so no trace). In the morning line, {read} and {readNames} are filled in from the tools read, and {result} is what its routine says of its last run. `by` is { text, times }: each {key:time} in text is times[key], a sample time like \"-4d 10:12\".",
   "kinds": {
     "read": "read only",
     "change": "changed a tool or sent something",
@@ -10,10 +10,10 @@
     {
       "at": "0d 07:30",
       "kind": "read",
-      "text": "Morning check: read {read} tools, found {found} things",
+      "text": "Morning check: read {read} tools, {result}",
       "who": "Read only",
       "why": "Scheduled routine, every day at 7:30 AM and three more times on weekdays.",
-      "result": "Read {readNames}. Found {found} things that need you and updated Today at 7:32 AM. Nothing was changed in any tool.",
+      "result": "Read {readNames} and updated Today at 7:32 AM. Nothing was changed in any tool.",
       "by": { "text": "Inhouse agent, on schedule.", "times": {} },
       "trace": "morning",
       "run": { "routine": "Morning check", "run": 0 }
