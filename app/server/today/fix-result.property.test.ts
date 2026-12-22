@@ -3,7 +3,10 @@
 //     answered with the tool's own error, or was already that way;
 //  2. a change goes uncounted, or is counted as something it isn't;
 //  3. the same change made again after it didn't go out holds the fix back for good, or one that did go out, or may have,
-//     is forgotten because it was made again.
+//     is forgotten because it was made again;
+//  4. a change sent back for another version holds the fix back once there is one, or is forgotten while there's none
+//     (a card that already waited beside it isn't one), or a plain No is forgotten with it;
+//  5. a change that went through in part only reads as done because a person marked it sent.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
@@ -11,7 +14,7 @@ import { fixResult } from './fix-result.ts'
 import type { FixStep } from './fix-result.ts'
 
 let made = 0
-const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, ...over })
+const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, inPart: false, atMs: 0, sentBackAtMs: null, ...over })
 const STATES = ['sent', 'failed', 'needs_check', 'denied', 'withdrawn', 'undone', 'expired', 'waiting', 'approved', 'sending', 'pending']
 const orders = fc.array(fc.constant('1'), { maxLength: 3 })
 const step: fc.Arbitrary<FixStep> = fc.oneof(
@@ -19,15 +22,21 @@ const step: fc.Arbitrary<FixStep> = fc.oneof(
   { weight: 1, arbitrary: fc.constant(null).map(() => base('sent', { toolError: true })) },
   { weight: 1, arbitrary: fc.constant(null).map(() => base('failed', { already: true })) },
   { weight: 3, arbitrary: fc.tuple(fc.constantFrom(...STATES), fc.integer({ min: 1, max: 5 })).map(([s, records]) => base(s, { records })) },
+  { weight: 1, arbitrary: fc.constantFrom('sent', 'failed', 'needs_check').map(s => base(s, { inPart: true })) },
+  { weight: 3, arbitrary: fc.tuple(fc.integer({ min: 1, max: 5 }), fc.integer({ min: 1, max: 25 })).map(([records, sentBackAtMs]) => base('denied', { records, sentBackAtMs })) },
   { weight: 1, arbitrary: fc.record({ sent: orders, refused: orders, unclear: orders }).chain(partial => fc.constantFrom('sent', 'failed', 'needs_check').map(s => base(s, { partial }))) },
 )
+/** Proposed ten apart in the order given; a No comes 1 to 25 after its card, so a later card may already wait by then. */
+const timed = (steps: readonly FixStep[]): FixStep[] => steps.map((s, i) => ({ ...s, atMs: i * 10, sentBackAtMs: s.sentBackAtMs === null ? null : i * 10 + s.sentBackAtMs }))
 /** The test's own rule for one change, from its facts alone. */
-const succeeded = (s: FixStep) => s.state === 'sent' && !s.toolError && (s.partial === null || s.partial.refused.length === 0)
+const succeeded = (s: FixStep) => s.state === 'sent' && !s.toolError && !s.inPart && (s.partial === null || s.partial.refused.length === 0)
 const sizeOf = (s: FixStep) => (s.partial === null ? s.records : s.partial.sent.length + s.partial.refused.length + s.partial.unclear.length)
 
 describe('any mix of changes', () => {
-  test.prop([fc.array(step, { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once', steps => {
-    const counted = steps.filter(s => sizeOf(s) > 0)
+  test.prop([fc.array(step, { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once but those of a version replaced', made => {
+    const steps = timed(made)
+    const last = Math.max(...steps.map(s => s.atMs))
+    const counted = steps.filter(s => sizeOf(s) > 0 && (s.sentBackAtMs === null || last <= s.sentBackAtMs))
     const result = fixResult(steps)
     if (counted.length === 0) { expect(result).toBeNull(); return }
     const total = counted.reduce((n, s) => n + sizeOf(s), 0)
@@ -58,6 +67,15 @@ describe('each kind of change', () => {
     [[base('failed', { already: true })], 'cleared', '0 of 1 done. 1 was already set that way.'],
     // A person said the call went out; Shopify had refused one of its orders.
     [[base('sent', { records: 3, partial: { sent: ['1'], refused: ['2'], unclear: ['3'] } })], 'partly', '2 of 3 done. 1 didn’t go out.'],
+    // Sent back for a change: the next version stands for it, and until there is one it's said as that.
+    [[base('denied', { sentBackAtMs: 5 }), base('sent', { atMs: 6 })], 'done', '1 change done.'],
+    [[base('denied', { sentBackAtMs: 5 }), base('denied', { atMs: 6 })], 'nothing', '0 of 1 done. 1 was declined.'],
+    [[base('denied', { sentBackAtMs: 5 })], 'nothing', '0 of 1 done. 1 was sent back for a change.'],
+    [[base('denied', { sentBackAtMs: 5, records: 2 }), base('sent', { atMs: 4 })], 'partly', '1 of 3 done. 2 were sent back for a change.'],
+    [[base('denied'), base('sent', { atMs: 6 })], 'partly', '1 of 2 done. 1 was declined.'],
+    [[base('sent', { inPart: true }), base('sent')], 'partly', '1 of 2 done. 1 was only partly done.'],
+    [[base('failed', { inPart: true })], 'nothing', '0 of 1 done. 1 was only partly done.'],
+    [[base('needs_check', { inPart: true })], 'needs_check', '0 of 1 done. 1 needs a check.'],
   ] as [FixStep[], string, string][])('%#: %s', (steps, verdict, line) => {
     expect(fixResult(steps)).toEqual({ verdict, line })
   })

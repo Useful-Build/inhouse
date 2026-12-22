@@ -595,7 +595,9 @@ Today: a problem being fixed (product contract)
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
             `verdict` and a `line` of counts only ("38 of 40 done. 2 were declined."), the same for everyone. Only
             `verdict: 'done'` ("All 40 changes done.") may be shown as done or fixed. A setting that was already right
-            is named as that, and closes the fix as `cleared`. A change sent back for another draft counts as declined.
+            is named as that, and closes the fix as `cleared`. A change sent back with "Change
+            something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.
+            One that went through in part only (some of an order's shipments) never counts as done, even marked sent.
             The exact same change made again after it didn't go out counts once, as the later try. A fix closes when its
             agent's turn finished and nothing is left to change, or when a later check read the area and no longer found
             it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the

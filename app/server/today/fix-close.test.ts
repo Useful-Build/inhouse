@@ -128,13 +128,26 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     expect(await start('late-orders', BO, LATER)).not.toBe(chat)
   })
 
-  it.each([['failed', undefined], ['denied', undefined], ['needs_check', undefined], ['sent', { ref: 'x', toolError: true }]])('one change %s beside one that went out: it stays open', async (state, result) => {
+  it.each([['failed', undefined], ['denied', undefined], ['needs_check', undefined], ['sent', { ref: 'x', toolError: true }], ['sent', { part: { did: 'held', holds: ['501'] } }]])('one change %s beside one that went out: it stays open', async (state, result) => {
     await found(['late-orders'], NOW)
     const chat = await start('late-orders')
     await action(chat, 'sent')
     await action(chat, state, { result })
     expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
     expect((await row(chat))!.closed_at_ms).toBeNull()
+  })
+
+  it.each([['a card', undefined], ['a whole batch', [['withdrawn', 2], ['withdrawn', 1]] as [string, number][]]])('%s sent back for a change holds the fix until the next version goes out', async (_, items) => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'denied', { items, atMs: NOW })
+    await db.prepare("UPDATE outbox_actions SET change_note = ?, change_note_by = ?, final_at_ms = ?").bind(SECRET, ANA, NOW + 1000).run()
+    const back = items ? '0 of 3 done. 3 were sent back for a change.' : '0 of 1 done. 1 was sent back for a change.'
+    expect(await resultOf('late-orders')).toEqual({ verdict: 'nothing', line: back })
+    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    await action(chat, 'sent', { items, ...(items ? { items: items.map(([, r]) => ['sent', r] as [string, number]) } : {}), atMs: NOW + 2000 })
+    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: items ? 'All 3 changes done.' : '1 change done.' })
   })
 
   it('all of it already that way closes as cleared, never done', async () => {
