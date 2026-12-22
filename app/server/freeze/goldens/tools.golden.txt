@@ -215,6 +215,12 @@ Inhouse: the tool refused these arguments. If an argument is named after "argume
 === action result: expired ===
 [Automatic note from Inhouse, not a message from the person] An action you asked for earlier has a result: "Tag 3 orders" expired: no one answered in 7 days, so nothing went out. If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without asking: nobody may be watching this chat. Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.
 
+=== action result: denied, a change asked for ===
+[Automatic note from Inhouse, not a message from the person] An action you asked for earlier has a result: "Tag 3 orders" didn't go out, and nothing was changed. The approver asked for a change: "Use \"wholesale\", not \"vip\".". Draft it again with that change: make the call again with the new details. If it needs an OK, it gets a new card. If you can't make that change, say why instead. If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without asking: nobody may be watching this chat. Then tell the person in a sentence or two what happened, in plain words.
+
+=== action result: denied, a change asked for, later items waiting ===
+[Automatic note from Inhouse, not a message from the person] An action you asked for earlier has a result: "Tag 3 orders" didn't go out, and nothing was changed. The approver asked for a change: "Use \"wholesale\", not \"vip\".". Draft it again with that change: make the call again with the new details. If it needs an OK, it gets a new card. If you can't make that change, say why instead. Changes added after the approver looked weren't part of that answer: they still wait on another card, without this change, and your new draft may join that card. Don't make those again; tell the person they're still waiting as they were. If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without asking: nobody may be watching this chat. Then tell the person in a sentence or two what happened, in plain words.
+
 === check_back: set (1 of 3) ===
 Check-back 1 of 3 is set: this chat opens again by itself in about 4 minutes. If the job still isn't done then, you can set 2 more. Now tell the person in one short sentence when you'll look again, and end your reply. Don't read the job's status again in this reply.
 

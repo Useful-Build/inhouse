@@ -20,6 +20,7 @@ import { failedWhy } from '../../shared/audit-text.ts'
 import type { ActionTexts } from '../do/brand-agent/asks.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
+import { changeAskedWords } from './change-asked.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 import { NO_ACTIONS_LINE } from './system.ts'
 
@@ -140,12 +141,14 @@ export const UNREADABLE_WORDS = "This run can't read the action with approval_ge
 
 /**
  * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
- * own answer (or that this run can't), then what to do with it.
+ * own answer (or that this run can't), then what to do with it. A declined action whose approver asked for a change is the
+ * one the agent asks for again, changed.
  */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result, toolError, answerId, failCode, failReason, readable }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError, failReason === null ? failCode : null)}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, readable, changeNote, laterWait }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null) : "didn't go out, and nothing was changed"}. ` +
     (failReason !== null ? `${failReason} ` : '') +
+    (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +
     (answerId !== null ? answerWhere(answerId, toolError) : '') +
     (readable ? '' : UNREADABLE_WORDS) +
     // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.
@@ -153,5 +156,6 @@ export const ACTION_TEXTS: ActionTexts = {
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +
-    "Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.",
+    (changeNote === null ? "Don't try the action again and don't ask for it again. " : '') +
+    'Then tell the person in a sentence or two what happened, in plain words.',
 }
