@@ -146,13 +146,13 @@ describe('the scripted model', () => {
     const model = createScriptedModel(SCENARIOS)
     expect((await model.handle(mainReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')).status).toBe(400)
     expect(model.misses.at(-1)!.reason).toContain("doesn't carry the not-saved line")
-    const other = NOT_SAVED_LINE.replace('page.html', 'other.html')
+    const other = NOT_SAVED_LINE.replace('pages.zip', 'other.zip')
     expect((await model.handle(mainReq([{ role: 'user', content: `where is the page?\n\n${other}` }]), 'told-not-saved')).status).toBe(400)
     const res = await model.handle(notSavedReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')
     expect(res.status).toBe(200)
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(NOT_SAVED_ANSWER)
     const turn0 = SCENARIOS['write-refused-type']!.turns[0]!.content as { type: string; name?: string; input?: { command?: string } }[]
-    expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/page.html') } })
+    expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/pages.zip') } })
   })
 
   it('memory-save: turn 0 saves the literal person fact; turn 1 answers only a request carrying the save\'s result', async () => {

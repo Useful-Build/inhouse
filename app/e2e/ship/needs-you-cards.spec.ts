@@ -33,7 +33,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
   await expect(page.getByRole('main').getByRole('button', { name: /^Approve/ })).toHaveCount(0)
   if (phone()) {
     const card = page.getByRole('article', { name: OVERSELL })
-    await expect(card).toContainText('$1,190.00')
+    await expect(card).toContainText('5 units short')
     await expect(card).toContainText('Suggested: pause the Olive M variant on Shopify')
   } else {
     await expect(page.locator('main [data-finding]')).toHaveCount(3)
@@ -42,7 +42,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
     await expect(face).toContainText('NOW')
     await expect(face).toContainText('Orders')
     await expect(face).toContainText('14 open orders on Shopify')
-    await expect(face).toContainText('$1,190.00')
+    await expect(face).toContainText('5 units short')
     await expect(face).toContainText('Started 2 days ago')
     await expect(face).toContainText('pause the Olive M variant on Shopify, then tell the 5 customers about the delay')
     // The flip shows every source it read, the rule, and that it changed nothing.
@@ -117,7 +117,7 @@ test('S4: In dark, Today\'s card and Approvals\' draft sheet stay readable', asy
   await start(page, fx, '#/today', 'dark')
   await expect(page.locator('html')).toHaveClass(/dark/)
   if (phone()) {
-    await expect(page.getByRole('article', { name: OVERSELL })).toContainText('$1,190.00')
+    await expect(page.getByRole('article', { name: OVERSELL })).toContainText('5 units short')
   } else {
     await expect(front(page)).toHaveAttribute('aria-label', OVERSELL)
     await front(page).getByRole('button', { name: /^How I found this/ }).click()
