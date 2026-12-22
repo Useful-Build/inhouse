@@ -203,6 +203,10 @@ describe('GET /api/today `can`', () => {
     expect(await can(listing())).toEqual(['guide', 'permission shopify'])
     await tried('sent', NOW - 2 * HOUR, { ref: 'x' })
     expect(await can(listing())).toEqual(['guide', 'agent'])
+    // A change that went through in part only, marked sent by "Got it": the rest still needs the permission.
+    await tried('sent', NOW - 1.5 * HOUR, { part: { did: 'held', holds: ['501'], ...MISSING } })
+    expect(await can(listing())).toEqual(['guide', 'permission shopify'])
+    await tried('sent', NOW - 1.4 * HOUR, { ref: 'x' })
     await tried('failed', NOW - HOUR, null, [['failed', MISSING], ['failed', MISSING]])
     expect(await can(listing())).toEqual(['guide', 'permission shopify'])
     await db.prepare('UPDATE connector_accounts SET connected_at_ms = ?').bind(NOW - 1000).run()

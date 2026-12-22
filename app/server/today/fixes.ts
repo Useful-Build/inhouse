@@ -88,7 +88,7 @@ export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | 
     by: f.started_by,
     startedAt: instant(f.started_at_ms),
     taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
-    ...(result ? { result } : {}),
+    ...(result ? { result: { verdict: result.verdict, line: result.line } } : {}),
   }
 }
 

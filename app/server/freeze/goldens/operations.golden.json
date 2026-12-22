@@ -1494,6 +1494,7 @@
             "access": false,
             "unreviewed": false
           },
+          "holdsOrder": "place",
           "idempotent": false,
           "key": "shopify.order.hold",
           "memberMay": true,
@@ -1609,6 +1610,7 @@
             "access": false,
             "unreviewed": false
           },
+          "holdsOrder": "release",
           "idempotent": false,
           "key": "shopify.order.release_hold",
           "memberMay": true,

@@ -127,7 +127,7 @@ describe("the demo's actions say what the server says", () => {
         expect([c.title, c.lines]).toEqual([card.title, card.lines])
       }
     }
-    const step = (state: string, records = 1): FixStep => ({ state, records, same: `${state}${records}`, toolError: false, already: false, partial: null, inPart: false, atMs: 1, sentBackAtMs: null })
+    const step = (state: string, records = 1): FixStep => ({ state, records, same: `${state}${records}`, toolError: false, already: false, partial: null, inPart: false, atMs: 1, sentBackAtMs: null, hold: null, holdRefused: null })
     const say = (text: string, by: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(by[k]))
     expect(fixResult([step('sent')])?.line).toBe(lines.one)
     expect(fixResult([step('sent'), step('sent', 5)])?.line).toBe(say(lines.all, { n: 6 }))
