@@ -1,6 +1,7 @@
 // A problem fixed from Today, and a change asked for on an approval card, on the test build (routes 57, 122 and 179 and the
 // page are the real ones). It would fail if:
 //  - pressing a stopped fix's button didn't claim it and open the presser's own task;
+//  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
@@ -21,6 +22,7 @@ const ITEM = 'p_e2eFixFromTodayAAAAAAA'
 const SLOT = 'e2e-fix-from-today'
 const TITLE = 'A variant is oversold'
 const TAG_ADD = 'shopify.order.tag_add'
+const STOP = 'shopify.product.stop_overselling'
 
 test.describe('a fix from Today', () => {
   const clean = () => {
@@ -32,6 +34,12 @@ test.describe('a fix from Today', () => {
   test.beforeEach(async ({ request }) => {
     needsLocalD1()
     clean()
+    await setCeiling(request, STOP, false)
+    // What the button can do is read from D1. Any request for a change first copies the hub's connect date and write store
+    // there, once a read has made the connection; this one is then refused, so it leaves no card.
+    expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
+    const { memberId } = await me(request, dana)
+    expect(await requestAction(request, { memberId }, STOP, { variantId: 'gid://shopify/ProductVariant/7215' })).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
     // Long enough ago that the shown run is still whichever the build's own check made.
     const ms = Date.now() - 2 * 86_400_000
     const day = new Date(ms).toISOString().slice(0, 10)
@@ -48,15 +56,26 @@ test.describe('a fix from Today', () => {
     const chat = await createChat(request, actor('memberB'))
     writeSql('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?)', `fx_${ITEM.slice(2)}`, 'oversold', ITEM, chat, leo, ms)
   })
-  test.afterEach(clean)
+  test.afterEach(async ({ request }) => {
+    clean()
+    await setCeiling(request, STOP, false)
+  })
 
-  test("a teammate's stopped fix is started again by someone else, who gets their own task; the teammate sees who has it, live", async ({ page, context, browser }) => {
+  test("a teammate's stopped fix is started again by someone else, who gets their own task; the teammate sees who has it, live", async ({ page, context, browser, request }) => {
     await signInAs(context, 'dana')
     await checkedStore(page)
     await open(page, 'dana', '#/today')
     await turnTo(page, TITLE)
     await expect(frontCard(page).locator('[data-fix-note]')).toContainText('started this. It stopped without proposing a change.')
     await expect(dock(page).getByRole('button', { name: 'Open task' })).toHaveCount(0)
+    // No Admin has allowed the change yet: Dana, a Member, is told who to ask and can't start it.
+    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in What the agent can do\./)
+    await expect(dock(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await setCeiling(request, STOP, true)
+    // The test's switch sends no notice, so the page is read again.
+    await page.reload()
+    await turnTo(page, TITLE)
+    await expect(frontCard(page).locator('[data-fix-note]')).not.toContainText('to allow')
 
     const theirs = await browser.newContext()
     try {

@@ -15,7 +15,7 @@ import { atRest, fontsReady } from './states.js'
 import { dock, frontCard, turnTo } from './support/today-ring.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
-const STOP = 'Stop overselling variant 7215'
+const STOP = 'Stop overselling Trail Shell Jacket, M, Olive'
 const TAG = 'Tag 5 orders as “Backorder”'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cardOf = (page: Page, title: string) => log(page).locator('[data-action-card="waiting"]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })

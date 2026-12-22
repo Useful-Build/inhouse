@@ -5,8 +5,10 @@
 //  4. a finished fix leaves its problem to do, or a stopped one can't be started again;
 //  5. setting the card aside, a pause, a teammate's fix or Reset demo is ignored;
 //  6. a problem with no story of its own promises a change it never makes;
-//  7. the demo's fix records drift from the contract's shapes.
+//  7. the demo's fix records drift from the contract's shapes;
+//  8. the first card keeps a person waiting, or its heading isn't the product's name.
 import { describe, expect, it, vi } from 'vitest'
+import { cardTitle } from '../screens/chat/item-detail'
 import { TodayCanSchema, TodayFixedSchema, TodayFixSchema } from '../../shared/contract/today'
 import type { ActionCard } from './types'
 
@@ -49,15 +51,18 @@ describe('the demo fixes a problem from Today', () => {
     // Pressed again while it works: the same task (failure 1).
     expect(await a.startFix('oversell', 'sonnet')).toEqual({ taskId })
     expect(a.read().chat.chats.filter(c => c.id === taskId)).toHaveLength(1)
-    await advance(TURN)
+    // The card is there to answer within three seconds of the press (failure 8).
+    await advance(3_000)
     expect(TodayFixSchema.parse(fixes(a).open.oversell)).toMatchObject({ state: 'waiting', waitingFor: 'starter' })
     const [first] = await waiting(a, taskId)
     expect(first).toMatchObject({ title: 'Stop overselling variant 7215', can: { deny: true, alwaysAllow: false } })
+    expect(cardTitle(first!)).toBe('Stop overselling Trail Shell Jacket, M, Olive')
 
     await a.answerAction(first!.id, first!.rev, 'deny', undefined, 'Tag the orders too')
     await advance(TURN)
     const next = await waiting(a, taskId)
     expect(next.map(c => c.records)).toEqual([1, 5])
+    expect(next.map(cardTitle)).toEqual(['Stop overselling Trail Shell Jacket, M, Olive', 'Tag 5 orders as “Backorder”'])
     expect(next.every(c => !c.can.alwaysAllow)).toBe(true)
 
     await approve(a, next[0]!)

@@ -27,7 +27,7 @@
         },
         {
           "steps": ["mcp__apps__orders_search"],
-          "text": "Here's a new version. It still stops the overselling, and now it tags the 5 orders that can't ship, so nobody packs them by mistake. (The demo makes this same change whatever you ask for.)",
+          "text": "Here's a new version. It still stops the overselling, and now it tags the 5 orders that can't ship, so nobody packs them by mistake.",
           "changes": [
             {
               "operation": "shopify.product.stop_overselling",
@@ -50,7 +50,7 @@
           ]
         }
       ],
-      "again": "Here's another version of what you sent back. (The demo drafts it the same way each time.)",
+      "again": "Here's what you sent back again. It's the same change, so say no if you don't want it.",
       "done": "That's done. The Olive jacket in M stops selling once its stock runs out.",
       "partly": "I've done what you approved and left the rest alone. Start this again from Today if you change your mind.",
       "nothing": "Understood. Nothing has changed. Start this again from Today if you change your mind."
