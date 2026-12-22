@@ -60,6 +60,12 @@ const answerless = (row: Record<string, unknown>): Record<string, unknown> => {
   return { ...row, result_json: JSON.stringify(rest) }
 }
 /**
+ * An action without the change its approver asked for, unless the card shows it to this caller (outbox/card.ts): they asked
+ * for the action, or answer it (an admins card, as the caller is an Admin). Anyone else's note is their words to their agent.
+ */
+const noteFor = (row: Record<string, unknown>, c: ExportCaller): Record<string, unknown> =>
+  (row.asked_by === c.memberId || row.approver === c.memberId || row.approver_kind === 'admins' ? row : without(row, ['change_note', 'change_note_by']))
+/**
  * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
  * person's routine's run its creator only, a system routine's an Admin (route 95's only person); nobody when the run's routine can't be found (null).
  */
@@ -214,10 +220,10 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   // routine principal's run chat, which no person opens).
   outbox_actions: {
     kind: 'rows',
-    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's",
+    why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's, a change note only on a card they asked for or answer",
     where: everyRow,
     project: (row, c) => (row.asked_by === c.memberId && row.origin !== 'routine' ? row
-      : answerless(without(row, ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
+      : answerless(without(noteFor(row, c), ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
   },
   // Stage 1 M3-B. Route 125 shows a batch's items (position, line, outcome) to whoever sees its card: an Admin every
   // batch's. An item never carries its chat or call ids out (a collected item's call may be

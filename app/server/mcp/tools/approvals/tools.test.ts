@@ -198,7 +198,7 @@ describe('approval_get and approval_list (failure 4)', () => {
     const id = await made(1)
     await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: 1, changeNote: 'Use wholesale' })
     const r = await call('approval_get', { approval_id: id }, scope())
-    expect(text(r)).toBe(`Approval ${id} didn't go out: the approver asked for a change, in change_note. Draft it again with that change if you haven't yet; it gets a new card.`)
+    expect(text(r)).toBe(`Approval ${id} didn't go out: the approver asked for a change, in change_note. Draft it again with that change if you haven't yet; if it needs an OK, it gets a new card.`)
     expect(data(r)).toMatchObject({ approval_id: id, status: 'denied', change_note: 'Use wholesale' })
   })
 

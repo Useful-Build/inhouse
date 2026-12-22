@@ -145,9 +145,9 @@ export const UNREADABLE_WORDS = "This run can't read the action with approval_ge
  * one the agent asks for again, changed.
  */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result, toolError, answerId, failCode, readable, changeNote }) =>
+  result: ({ title, state, result, toolError, answerId, failCode, readable, changeNote, laterWait }) =>
     `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${changeNote === null ? outcome(state, result, toolError, failCode) : "didn't go out, and nothing was changed"}. ` +
-    (changeNote === null ? '' : `${changeAskedWords(changeNote)} `) +
+    (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +
     (answerId !== null ? answerWhere(answerId, toolError) : '') +
     (readable ? '' : UNREADABLE_WORDS) +
     // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.

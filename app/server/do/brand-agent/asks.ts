@@ -27,6 +27,7 @@ import { isCeilingOperation } from '../../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
+import { laterItemsWait } from '../../outbox/batch/answer.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
@@ -220,9 +221,10 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
  * `failCode`: a failed send's closed code (never the tool's text). `readable`: the resume runs as the person who asked,
  * the only one `approval_get` reads the action for; a routine's run (`m_system`) never is. `changeNote`: on a declined
  * action, the change its approver asked for (their words, credited to them, never to the chat's owner).
+ * `laterWait`: that card's later items still wait on a card of their own (outbox/batch/answer.ts `laterItemsWait`).
  */
 export interface ActionTexts {
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean; changeNote: string | null }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean; changeNote: string | null; laterWait: boolean }): string
 }
 
 /**
@@ -496,7 +498,7 @@ export class Asks {
       ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
-        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner) }), priority: 'next',
+        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner), laterWait: await laterItemsWait(this.p.db, full, this.p.now()) }), priority: 'next',
         model: settings.pickerId, attachments: [], ...connectionsOffFrom(asking?.connections_off_json ?? null),
       },
     }

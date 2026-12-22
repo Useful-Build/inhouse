@@ -44,6 +44,7 @@ import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
+import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
@@ -127,7 +128,7 @@ export const ACTION_WORDS = {
   sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
   /** A No with a change asked for: the approver's words, credited to them. */
-  changeAsked: (note: string) => `It didn't go out. ${changeAskedWords(note)}`,
+  changeAsked: (note: string, laterWait: boolean) => `It didn't go out. ${changeAskedWords(note, laterWait)}`,
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
@@ -239,12 +240,13 @@ const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boo
 /** The answers made from such a row, so the egress.action span knows it without the model's answer saying more. */
 const toolErrorAnswers = new WeakSet<object>()
 
-export function wordsFor(row: OutboxActionRow, name: string): string {
+/** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
+export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   switch (row.state) {
     case 'sent':
       if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
       return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
-    case 'denied': return row.change_note === null ? ACTION_WORDS.denied : ACTION_WORDS.changeAsked(row.change_note)
+    case 'denied': return row.change_note === null ? ACTION_WORDS.denied : ACTION_WORDS.changeAsked(row.change_note, laterWait)
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
@@ -257,11 +259,11 @@ export function wordsFor(row: OutboxActionRow, name: string): string {
 }
 
 /** A collected call's words: its own item's state in server words. */
-export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): string {
+export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state }, name)
+  return wordsFor({ ...batch, kind: 'single', state }, name, laterWait)
 }
 
 // ---------- the route ----------
@@ -616,7 +618,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     const state = itemState(r.item, batch)
     const final = isFinal(state)
     return toolAnswer(
-      `${itemWords(r.item, batch, name)}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
+      `${itemWords(r.item, batch, name, await laterItemsWait(d.db, batch, d.now()))}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
       { approval_id: batch.id, item: r.item.n, status: state },
     )
   }
@@ -629,12 +631,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     return answer
   }
   const answerFor = async (row: OutboxActionRow, note?: string) =>
-    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
+    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
   /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
     const result = sentResult(row)
     if (result === null) return answerFor(row)
-    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
+    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
     captureSources.set(answer, row.account_id)
     return answer
   }

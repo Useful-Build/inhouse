@@ -8,7 +8,7 @@
 //  - Resolve: one unclear item at a time; "it didn't go out" gives its units back to a grant-backed batch's use once.
 //    The batch ends `sent` or `failed` once no item is unclear (or still to send).
 import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
-import { stmt } from '../../db/sql.ts'
+import { first, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
@@ -93,6 +93,17 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
     atMs: nowMs, actorId: a.actorId, requestId: a.requestId, args: { action: 'action.answered', actionId: before.id, choice: a.choice, upTo: a.upTo },
   }, mine)))
   return { stmts, remainderId }
+}
+
+/**
+ * Whether items that joined this declined card after its approver saw it still wait on a card of their own (the remainder
+ * below). Asked only for a No with a change note: the agent is told those changes stand as they were.
+ */
+export async function laterItemsWait(db: D1Database, row: Pick<OutboxActionRow, 'id' | 'chat_id' | 'kind' | 'change_note'>, nowMs: number): Promise<boolean> {
+  if (row.kind !== 'batch' || row.change_note === null) return false
+  return (await first<{ one: number }>(db, stmt(
+    `SELECT 1 AS one FROM outbox_actions k WHERE k.chat_id = ? AND k.state = 'waiting' AND k.kind = 'batch' AND k.expires_at_ms > ?
+       AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = k.id AND i.moved_from = ?) LIMIT 1`, row.chat_id, nowMs, row.id))) !== null
 }
 
 /**

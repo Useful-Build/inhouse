@@ -169,7 +169,10 @@ export const ActionCardSchema = z.object({
   toolError: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
   lapsed: z.string().optional(),
-  /** A declined card whose approver asked for a change: what they asked for, in their own words. Text, never markup. */
+  /**
+   * A declined card whose approver asked for a change: what they asked for, in their own words.
+   * Text, never markup. Only for a viewer who may answer the card or who asked for it: absent for any other Admin.
+   */
   changeNote: z.string().optional(),
   /**
    * The permission the action ran under ("Always allow"), so "Stop allowing this" names that one. Only for
