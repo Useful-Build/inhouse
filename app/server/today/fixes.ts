@@ -25,8 +25,10 @@ export interface OpenFix {
   started_by: string
   /** When it was started, or last started again by the same person. */
   started_at_ms: number
-  /** When its task's last turn ended well, while the task has never proposed a change; else null. */
+  /** When its agent answered: its first end since the start was a good one (`settleFix`), and it has proposed no change since. Else null. */
   answered_at_ms: number | null
+  /** 1: answered, and a check that began after the answer found the problem again. Its card has its button from then on. */
+  again: number
   /** 1: its task was deleted, or the person who started it isn't on the team any more. */
   gone: number
   /**
@@ -54,8 +56,12 @@ const ASKING_STARTER = `(EXISTS (SELECT 1 FROM outbox_actions a JOIN members m O
 const MOVING = `EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id
   AND (a.state IN ('approved', 'sending') OR (a.final_at_ms IS NOT NULL AND (a.report IS NULL OR a.report = 'later'))))`
 
+const NOTHING_PROPOSED = 'NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id)'
+/** `foundSince` the answer, of any day's card: the fix holds its kind no more, whatever is asked in its task, until it proposes a change. */
+const AGAIN = `(f.answered_at_ms IS NOT NULL AND ${NOTHING_PROPOSED} AND EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND i.found_claimed_at_ms > f.answered_at_ms))`
+
 export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => all<OpenFix>(db, stmt(
-  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, CASE WHEN NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id) THEN f.answered_at_ms END AS answered_at_ms, ${GONE} AS gone, CASE WHEN ${ASKING_STARTER} THEN 'starter' WHEN ${ASKING} THEN 'admin' END AS waits_for, ${MOVING} AS moving
+  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, CASE WHEN ${NOTHING_PROPOSED} THEN f.answered_at_ms END AS answered_at_ms, ${AGAIN} AS again, ${GONE} AS gone, CASE WHEN ${ASKING_STARTER} THEN 'starter' WHEN ${ASKING} THEN 'admin' END AS waits_for, ${MOVING} AS moving
    FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`, nowMs, nowMs, nowMs, nowMs,
 ))
 
@@ -67,9 +73,11 @@ export const STARTING_MS = 15_000
 
 /**
  * What a fix is doing now. Something a person has to answer comes first: the agent may work on beside it. An answer stands
- * even once its task is gone, and at once: its turn is over, so the fix isn't starting any more.
+ * even once its task is gone, and at once: its turn is over, so the fix isn't starting any more. Once its problem was found
+ * again it's only an answer, whatever the person goes on to ask there.
  */
-export function fixState(f: Pick<OpenFix, 'gone' | 'waits_for' | 'moving' | 'started_at_ms' | 'answered_at_ms'>, busy: boolean, nowMs: number): TodayFix['state'] {
+export function fixState(f: Pick<OpenFix, 'gone' | 'waits_for' | 'moving' | 'started_at_ms' | 'answered_at_ms' | 'again'>, busy: boolean, nowMs: number): TodayFix['state'] {
+  if (f.again === 1) return 'answered'
   if (f.gone === 0) {
     if (f.waits_for !== null) return 'waiting'
     if (busy || f.moving === 1) return 'working'
@@ -137,16 +145,16 @@ export async function kindOfItem(db: D1Database, itemId: string): Promise<Proble
   return row !== null && Object.hasOwn(PROBLEM_KINDS, row.key) ? row.key as ProblemKey : null
 }
 
-/** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way. */
+/** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way (or it only answered, and its problem was found again). */
 export const stillStopped = (f: Pick<OpenFix, 'id' | 'started_at_ms'>, nowMs: number) => ({
-  sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR NOT (${ASKING} OR ${MOVING}))`,
+  sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR ${AGAIN} OR NOT (${ASKING} OR ${MOVING}))`,
   params: [f.id, f.started_at_ms, nowMs, nowMs],
 })
 
-/** The starter's own stopped fix, started again in its task: one of two clicks moves the time, and it's at work from then. */
+/** The starter's own stopped fix, started again in its task: one of two clicks moves the time, it's at work from then, and how the last start ended is forgotten. */
 export function restartStmt(f: OpenFix, nowMs: number): Stmt {
   const stopped = stillStopped(f, nowMs)
-  return stmt(`UPDATE today_fixes AS f SET started_at_ms = ? WHERE ${stopped.sql}`, nowMs, ...stopped.params)
+  return stmt(`UPDATE today_fixes AS f SET started_at_ms = ?, answered_at_ms = NULL, stopped_at_ms = NULL WHERE ${stopped.sql}`, nowMs, ...stopped.params)
 }
 
 /**

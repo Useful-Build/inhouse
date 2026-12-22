@@ -15,14 +15,17 @@ import { fixResult, fixSteps } from './fix-result.ts'
 
 export const FIX_SETTLE_KIND = 'fix-settle'
 
+/** How a turn of a fix's task ended: well or not, and when. */
+export interface TurnEnd { finished: boolean; endedAtMs: number }
+
 /**
  * `storeFinal`'s hook (core.ts `addFinalHook`): every turn that ends in a fix's task may be its last. The task's own first
  * turn says it's a fix, so an ordinary task costs nothing here. `schedule`, not `ensure`: a turn ending while the last
- * one's settle still runs gets its own.
+ * one's settle still runs gets its own. `endedAtMs`: the settle may run after the fix was started again.
  */
 export function fixTurnFinal(sql: SqlStorage, scheduler: TaskContext['scheduler'], t: { chat_id: string; outcome?: string | null }, nowMs: number): void {
   if (sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND source = 'fix' LIMIT 1", t.chat_id).toArray().length === 0) return
-  scheduler.schedule({ id: `${FIX_SETTLE_KIND}:${t.chat_id}`, kind: FIX_SETTLE_KIND, dueAtMs: nowMs, payload: { finished: t.outcome === 'done' } })
+  scheduler.schedule({ id: `${FIX_SETTLE_KIND}:${t.chat_id}`, kind: FIX_SETTLE_KIND, dueAtMs: nowMs, payload: { finished: t.outcome === 'done', endedAtMs: nowMs } satisfies TurnEnd })
 }
 
 interface TaskFix { id: string; started_at_ms: number; closed_at_ms: number | null; line: string | null }
@@ -30,19 +33,20 @@ interface TaskFix { id: string; started_at_ms: number; closed_at_ms: number | nu
 /**
  * A fix whose task's agent just finished: it closes once nothing is left to change. One that did only part stays open and
  * stopped, its line worked out at each read. One that has proposed nothing stays open too, so a change its task proposes
- * later is still the fix's: `answered_at_ms` says its last turn ended well, and goes when a later one doesn't. One that
- * closed by its result and then changed more in the same task has its line moved on, so it never keeps saying done.
+ * later is still the fix's. How that start ended is written once, at the agent's first end since it, an answer
+ * (`answered_at_ms`) or not (`stopped_at_ms`), and only starting again clears it: what the person asks in the task later
+ * never changes what the card says or takes its button away, whether that turn answers, fails or asks something nobody
+ * answers. A turn that ended before the fix was started again says nothing of the new start. One that closed by its result and then changed more in the same task has its line moved on, so it never keeps saying done.
  * Returns whether anything changed.
  */
-export async function settleFix(db: D1Database, chatId: string, finished: boolean, tasks: FixTasks, nowMs: number): Promise<boolean> {
+export async function settleFix(db: D1Database, chatId: string, { finished, endedAtMs }: TurnEnd, tasks: FixTasks, nowMs: number): Promise<boolean> {
   const f = await first<TaskFix>(db, stmt('SELECT id, started_at_ms, closed_at_ms, line FROM today_fixes WHERE chat_id = ? AND (closed_at_ms IS NULL OR line IS NOT NULL)', chatId))
-  if (f === null) return false
+  if (f === null || (f.closed_at_ms === null && f.started_at_ms > endedAtMs)) return false
   const result = fixResult((await fixSteps(db, [chatId], nowMs)).get(chatId) ?? [])
   const stopped = stillStopped(f, nowMs)
   if (result === null) {
     if (f.closed_at_ms !== null || (await tasks.busyChats([chatId])).length > 0) return false
-    const answered = finished ? nowMs : null
-    const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET answered_at_ms = ? WHERE f.answered_at_ms IS NOT ? AND ${stopped.sql}`, answered, answered, ...stopped.params)])
+    const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET ${finished ? 'answered_at_ms' : 'stopped_at_ms'} = ? WHERE f.answered_at_ms IS NULL AND f.stopped_at_ms IS NULL AND ${stopped.sql}`, endedAtMs, ...stopped.params)])
     return r!.meta.changes > 0
   }
   if (f.closed_at_ms !== null) {
@@ -57,8 +61,7 @@ export async function settleFix(db: D1Database, chatId: string, finished: boolea
 }
 
 export async function fixSettle(task: DueTask, ctx: Pick<TaskContext, 'env' | 'nowMs'> & { agent: Pick<TaskContext['agent'], 'changed'> }): Promise<TaskResult> {
-  const { finished } = task.payload as { finished: boolean }
-  if (await settleFix(ctx.env.DB, task.id.slice(FIX_SETTLE_KIND.length + 1), finished, brandAgent(ctx.env), ctx.nowMs)) ctx.agent.changed(['problems'], null)
+  if (await settleFix(ctx.env.DB, task.id.slice(FIX_SETTLE_KIND.length + 1), task.payload as TurnEnd, brandAgent(ctx.env), ctx.nowMs)) ctx.agent.changed(['problems'], null)
   return { done: true }
 }
 

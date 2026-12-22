@@ -62,7 +62,7 @@ const open = () => db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE close
 
 describe('the state (failures 1, 2 and 4)', () => {
   it('reads each fact alone: what waits for a person first, then work, else stopped', () => {
-    const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0, answered_at_ms: null }
+    const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0, answered_at_ms: null, again: 0 }
     expect(fixState(f, false, STARTING_MS)).toBe('stopped')
     expect(fixState(f, false, STARTING_MS - 1)).toBe('working')
     expect(fixState(f, true, STARTING_MS)).toBe('working')
@@ -73,6 +73,8 @@ describe('the state (failures 1, 2 and 4)', () => {
     const answered = { ...f, answered_at_ms: 1 }
     expect([fixState(answered, false, 1), fixState({ ...answered, gone: 1 }, false, 1), fixState(answered, true, 1), fixState({ ...answered, waits_for: 'starter' as const }, false, 1)])
       .toEqual(['answered', 'answered', 'working', 'waiting'])
+    // Found again since: only an answer, whatever goes on in its task.
+    expect(fixState({ ...answered, again: 1, waits_for: 'starter' as const }, true, 1)).toBe('answered')
   })
 
   it.each([
@@ -228,7 +230,7 @@ describe('found again (failure 11)', () => {
   /** The fix's end: its change went out and it closed, or its agent answered with nothing proposed. */
   const end = async (chatId: string, how: 'closed' | 'answered', atMs: number) => {
     if (how === 'closed') await card(chatId, 'sent', { report: 'tool', final: atMs })
-    expect(await settleFix(db, chatId, true, { busyChats: async () => [] }, atMs)).toBe(true)
+    expect(await settleFix(db, chatId, { finished: true, endedAtMs: atMs }, { busyChats: async () => [] }, atMs)).toBe(true)
   }
   /** What Today has of the kind: its card, the state of the fix on it, and the card its closed fix covers. */
   const seen = async (nowMs: number) => {
@@ -268,6 +270,22 @@ describe('found again (failure 11)', () => {
     await check(NEXT, TODAYS)
     expect((await seen(NEXT + 60_000)).cards).toEqual([[TODAYS, undefined]])
     expect((await today.startFix(TODAYS, at(BO, NEXT + 60_000)))).toMatchObject({ fix: { startedBy: BO, send: true } })
+  })
+
+  it.each([
+    ['the agent is at it', async () => { busyChats = async ids => ids }],
+    ['it asks something', question],
+    ['it has answered', (chat: string) => settleFix(db, chat, { finished: true, endedAtMs: LATER + 90_000 }, { busyChats: async () => [] }, LATER + 90_000)],
+    ['it has failed', (chat: string) => settleFix(db, chat, { finished: false, endedAtMs: LATER + 90_000 }, { busyChats: async () => [] }, LATER + 90_000)],
+  ])('found again after the answer, then the person asks more in the old task and %s: the card keeps its button, and it starts a new fix', async (_what, asks) => {
+    const { chatId } = await start(ANA)
+    await end(chatId, 'answered', LATER)
+    await check(LATER + 1)
+    await asks(chatId)
+    expect((await seen(LATER + 120_000)).cards).toEqual([[ITEM, undefined]])
+    const next = await today.startFix(ITEM, at(BO, LATER + 120_000))
+    expect(next).toMatchObject({ fix: { startedBy: BO, send: true } })
+    expect(await open()).toBe(1)
   })
 
   it('answered, and the person goes on in the task: the change it then proposes is on the card again', async () => {

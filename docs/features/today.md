@@ -608,7 +608,9 @@ Today: a problem being fixed (product contract)
             `waitingFor`: `starter` when the person who started it can answer anything it waits on, else `admin`. `state` is read from the task each time, never
             stored: `waiting` when an unexpired card or question of it, or an unclear send, needs a person, `working` while a run is live, a check-back
             is due, an action is going out or the fix was started under 15 seconds ago, `answered` when its
-            newest turn ended well and nothing was ever proposed (the server keeps the time it ended), else `stopped`. The
+            agent's first end since the start was a good one with nothing proposed, else `stopped`. That first end is stored once,
+            with its time, and only starting the fix again clears it: a question the person asks in the task later, answered,
+            failed or left with a question nobody answers, never changes what the card says once the agent is done, or takes its button away. The
             starter's click on their own stopped fix sends a new turn in the same task; anyone else's closes it as replaced
             and gets their own task, unless something in the old task began to wait or go out meanwhile (then it's a 409).
             When the BrandAgent can't answer, Today still opens and its fixes read as `working` (`waiting` where a card or
@@ -639,7 +641,8 @@ Today: a problem being fixed (product contract)
             kind's card, whichever day's card the fix was started from, stays handled: `fixed[].cardId` names it, and is
             null once it's found again, when the card is back in `items` with its button and the closed fix stays in `fixed`.
             An `answered` fix shows on its card, and a change proposed later in its task is still counted on it. Once a later
-            check finds the problem again the card has its button and no fix; pressing it closes the answered one as replaced
+            check finds the problem again the card has its button and no fix, even while the agent works on a question in the
+            old task; pressing it closes the answered one as replaced
             and makes a new task. A later check that read the area and found nothing closes it as `cleared`.
             `can` says what the button on each problem card can do for this viewer, by card id: `agent`, `needs_setup` (the
             first step in the way, who takes it and its words: "Ask Sam to reconnect Gorgias.") or `guide` (only a person
@@ -658,7 +661,7 @@ Today: a problem being fixed (product contract)
             E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
             change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
             harness against the real database in server/today/fix-door.test.ts and server/outbox/group/eval-fix.test.ts
-  Gaps:     an open Today isn't told when an agent stops mid-task without proposing anything (the page reads again every 10 s
+  Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line;
             once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
             a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;

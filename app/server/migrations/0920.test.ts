@@ -54,6 +54,12 @@ describe('0920_today_fixes', () => {
     await fix()
   })
 
+  it('refuses a fix that both answered and stopped (failure 3)', async () => {
+    await fix({ kind: 'k_ended' })
+    await db.prepare("UPDATE today_fixes SET answered_at_ms = 5 WHERE kind = 'k_ended'").run()
+    await expect(db.prepare("UPDATE today_fixes SET stopped_at_ms = 5 WHERE kind = 'k_ended'").run()).rejects.toThrow(/CHECK/)
+  })
+
   it('refuses a half-closed fix, an unknown member and a shared task (failure 3)', async () => {
     await expect(fix({ kind: 'k1', closed_at_ms: 2 })).rejects.toThrow(/CHECK/)
     await expect(fix({ kind: 'k2', outcome: 'set_aside' })).rejects.toThrow(/CHECK/)

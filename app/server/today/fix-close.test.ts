@@ -9,7 +9,9 @@
 //  6. the resume note sends the agent to read again in an ordinary task, or while another change still waits;
 //  7. a turn that ends in a fix's task never reaches any of this;
 //  8. a turn that ended well with nothing proposed reads as stopped, or one that failed, or that ended on a question,
-//     as answered; or the task's later change isn't the fix's any more.
+//     as answered; or the task's later change isn't the fix's any more;
+//  9. what the person asks in the task later changes how the fix ended, so a card loses its button; or a turn that ended
+//     before the fix was started again says how the new start ended.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -23,7 +25,7 @@ import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { FIX_SETTLE_KIND, checkedFixes, fixResumeNote, fixSettle, fixTurnFinal, settleFix } from './fix-close.ts'
 import { runBatch } from '../db/sql.ts'
-import { STARTING_MS } from './fixes.ts'
+import { STARTING_MS, openFixes, restartStmt } from './fixes.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 import { DAY, addSlot } from './test-kit.ts'
@@ -112,13 +114,13 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     await found(['late-orders'], NOW)
     const chat = await start('late-orders')
     await action(chat, 'sent', { items: [['sent', 2], ['sent', 1]] })
-    expect(await settleFix(db, chat, false, idle, LATER)).toBe(false)
-    expect(await settleFix(db, chat, true, { busyChats: async ids => ids }, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: false, endedAtMs: LATER }, idle, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, { busyChats: async ids => ids }, LATER)).toBe(false)
     // Done, and the agent hasn't been told: it goes on in a moment.
     await db.prepare('UPDATE outbox_actions SET report = NULL').run()
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
     await db.prepare("UPDATE outbox_actions SET report = 'resume'").run()
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toEqual({ outcome: 'done', line: 'All 3 changes done.', closed_at_ms: LATER })
     const cardId = await itemId('late-orders', DAY)
     const mine = await read(ANA, LATER)
@@ -130,37 +132,70 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     expect(await start('late-orders', BO, LATER)).not.toBe(chat)
   })
 
-  it('nothing proposed: answered while its last turn ended well, for everyone, and still the fix of a change its task makes later (failure 8)', async () => {
+  it('nothing proposed: answered once its turn ended well, for everyone, whatever is asked there later, and still the fix of a change its task makes later (failures 8 and 9)', async () => {
     await found(['low-stock'], NOW)
     const chat = await start('low-stock')
     const state = async (who = ANA) => (await read(who)).fixes![await itemId('low-stock', DAY)]
-    expect(await settleFix(db, chat, true, { busyChats: async ids => ids }, NOW + 1)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 1 }, { busyChats: async ids => ids }, NOW + 1)).toBe(false)
     // At once, though a fix just started counts as at work.
-    expect(await settleFix(db, chat, true, idle, NOW + 1)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 1 }, idle, NOW + 1)).toBe(true)
     expect(TodayAnswerSchema.parse(await today.read(NOW + 1, false, ANA)).fixes![await itemId('low-stock', DAY)]).toMatchObject({ state: 'answered', taskId: chat })
     expect(await state(BO)).toEqual({ state: 'answered', by: ANA, startedAt: expect.anything(), taskId: null })
-    // The person goes on in the task: that turn fails, and the next one ends well.
-    expect(await settleFix(db, chat, false, idle, NOW + 2)).toBe(true)
-    expect((await state())!.state).toBe('stopped')
-    expect(await settleFix(db, chat, false, idle, NOW + 3)).toBe(false)
-    await settleFix(db, chat, true, idle, NOW + 4)
+    // The person goes on in the task: one turn fails, one ends well, and one asks something nobody answers.
+    for (const finished of [false, true]) {
+      expect(await settleFix(db, chat, { finished, endedAtMs: NOW + 3 }, idle, NOW + 3)).toBe(false)
+      expect((await state())!.state).toBe('answered')
+    }
+    await question(chat, NOW + 10)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 4 }, idle, NOW + 4)).toBe(false)
+    expect((await state())!.state).toBe('answered')
+    expect(await ended(chat)).toEqual({ answered_at_ms: NOW + 1, stopped_at_ms: null })
     // Then it proposes a change after all: declined, it's a fix that stopped; done, the fix closes by its count.
     await action(chat, 'waiting')
     expect(await state()).toMatchObject({ state: 'waiting', result: { verdict: 'unfinished' } })
     await db.prepare("UPDATE outbox_actions SET state = 'denied', report = 'resume', final_at_ms = 1").run()
-    expect(await settleFix(db, chat, true, idle, NOW + 5)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 5 }, idle, NOW + 5)).toBe(false)
     expect(await state()).toMatchObject({ state: 'stopped', result: { line: '0 of 1 done. 1 was declined.' } })
     await db.prepare("UPDATE outbox_actions SET state = 'sent'").run()
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 change done.' })
+  })
+
+  const ended = (chat: string) => db.prepare('SELECT answered_at_ms, stopped_at_ms FROM today_fixes WHERE chat_id = ?').bind(chat).first()
+  const question = (chat: string, expiresAtMs: number) => db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+    VALUES (?, ?, 't', 'tu_close', ?, 'owner', 'Which?', '[]', 'open', 1, ?)`).bind(`q_${'c'.repeat(22)}`, chat, ANA, expiresAtMs).run()
+
+  it('one that stopped keeps Try again when the person asks something in its task, and starts over when it is pressed (failure 9)', async () => {
+    await found(['low-stock'], NOW)
+    const chat = await start('low-stock')
+    const state = async (nowMs: number) => TodayAnswerSchema.parse(await today.read(nowMs, false, ANA)).fixes![await itemId('low-stock', DAY)]!.state
+    expect(await settleFix(db, chat, { finished: false, endedAtMs: NOW + 1 }, idle, NOW + 1)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 2 }, idle, NOW + 2)).toBe(false)
+    expect(await state(LATER)).toBe('stopped')
+    expect(await start('low-stock', ANA, LATER)).toBe(chat)
+    expect(await ended(chat)).toEqual({ answered_at_ms: null, stopped_at_ms: null })
+    // The turn before it ended first and is settled only now: it says nothing of the new start, which stays its starter's.
+    for (const finished of [true, false]) expect(await settleFix(db, chat, { finished, endedAtMs: LATER - 1 }, idle, LATER + 1)).toBe(false)
+    expect(await state(LATER + 1)).toBe('working')
+    expect(await today.startFix(await itemId('low-stock', DAY), { actorId: BO, requestId: 'req_bo', nowMs: LATER + 1 })).toMatchObject({ taken: { by: ANA, state: 'working' } })
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER + 2 }, idle, LATER + 2)).toBe(true)
+    expect(await state(LATER + 2)).toBe('answered')
+  })
+
+  it('an answer written just before the press is forgotten by it (failure 9)', async () => {
+    await found(['low-stock'], NOW)
+    const chat = await start('low-stock')
+    const read = (await openFixes(db, LATER))[0]!
+    await settleFix(db, chat, { finished: true, endedAtMs: NOW + 1 }, idle, NOW + 1)
+    await runBatch(db, [restartStmt(read, LATER)])
+    expect(await ended(chat)).toEqual({ answered_at_ms: null, stopped_at_ms: null })
   })
 
   it('a turn that ends on a question to the person has not answered (failure 8)', async () => {
     await found(['low-stock'], NOW)
     const chat = await start('low-stock')
-    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
-      VALUES (?, ?, 't', 'tu_close', ?, 'owner', 'Which?', '[]', 'open', 1, ?)`).bind(`q_${'c'.repeat(22)}`, chat, ANA, LATER).run()
-    expect(await settleFix(db, chat, true, idle, NOW + 1)).toBe(false)
+    await question(chat, LATER)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: NOW + 1 }, idle, NOW + 1)).toBe(false)
     expect((await read()).fixes![await itemId('low-stock', DAY)]!.state).toBe('stopped')
   })
 
@@ -169,7 +204,7 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     const chat = await start('late-orders')
     await action(chat, 'sent')
     await action(chat, state, { result })
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
     expect((await row(chat))!.closed_at_ms).toBeNull()
   })
 
@@ -180,9 +215,9 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     await db.prepare("UPDATE outbox_actions SET change_note = ?, change_note_by = ?, final_at_ms = ?").bind(SECRET, ANA, NOW + 1000).run()
     const back = items ? '0 of 3 done. 3 were sent back for a change.' : '0 of 1 done. 1 was sent back for a change.'
     expect(await resultOf('late-orders')).toEqual({ verdict: 'nothing', line: back })
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
     await action(chat, 'sent', { items, ...(items ? { items: items.map(([, r]) => ['sent', r] as [string, number]) } : {}), atMs: NOW + 2000 })
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toMatchObject({ outcome: 'done', line: items ? 'All 3 changes done.' : '1 change done.' })
   })
 
@@ -190,7 +225,7 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     await found(['oversold'], NOW)
     const chat = await start('oversold')
     await action(chat, 'failed', { result: { already: true } })
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toMatchObject({ outcome: 'cleared', line: '0 of 1 done. 1 was already set that way.' })
   })
 
@@ -198,13 +233,13 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     await found(['late-orders'], NOW)
     const chat = await start('late-orders')
     await action(chat, 'sent')
-    await settleFix(db, chat, true, idle, LATER)
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
     await action(chat, 'failed')
-    expect(await settleFix(db, chat, false, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: false, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toEqual({ outcome: 'partly', line: '1 of 2 done. 1 didn’t go out.', closed_at_ms: LATER })
     await db.prepare("UPDATE today_fixes SET outcome = 'set_aside', line = NULL").run()
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
   })
 
   it('every turn that ends in a fix task gets its settle, on the real object, and no other task does (failure 7)', async () => {
@@ -222,11 +257,11 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
       fixTurnFinal(s.storage.sql, scheduler as never, { chat_id: chat, outcome: 'done' }, NOW)
       fixTurnFinal(s.storage.sql, scheduler as never, { chat_id: 'c_ordinary', outcome: 'done' }, NOW)
       s.storage.sql.exec('DELETE FROM turns WHERE chat_id IN (?, ?)', chat, 'c_ordinary')
-      expect(tasks).toMatchObject([{ id: `${FIX_SETTLE_KIND}:${chat}`, payload: { finished: true } }])
+      expect(tasks).toMatchObject([{ id: `${FIX_SETTLE_KIND}:${chat}`, payload: { finished: true, endedAtMs: NOW } }])
     })
     await action(chat, 'sent')
     const told: unknown[] = []
-    await fixSettle({ id: `${FIX_SETTLE_KIND}:${chat}`, kind: FIX_SETTLE_KIND, gen: 1, dueAtMs: LATER, payload: { finished: true }, attempts: 0 }, { env, nowMs: LATER, agent: { changed: lists => { told.push(lists) } } })
+    await fixSettle({ id: `${FIX_SETTLE_KIND}:${chat}`, kind: FIX_SETTLE_KIND, gen: 1, dueAtMs: LATER, payload: { finished: true, endedAtMs: LATER }, attempts: 0 }, { env, nowMs: LATER, agent: { changed: lists => { told.push(lists) } } })
     expect(await row(chat)).toMatchObject({ outcome: 'done' })
     expect(told).toEqual([['problems']])
   })
@@ -251,7 +286,7 @@ describe('what a later check says of it (failure 5)', () => {
     await found([kind], NOW)
     const chat = await start(kind)
     await action(chat, 'sent')
-    await settleFix(db, chat, true, idle, LATER)
+    await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)
     return chat
   }
 
@@ -262,7 +297,7 @@ describe('what a later check says of it (failure 5)', () => {
     await check(AT_2PM + 3_600_000)
     expect((await row(chat))!.line).toBe(`${DONE} Confirmed at the 2:00 PM check.`)
     // The agent's later turn with nothing more changed leaves the check's word there.
-    expect(await settleFix(db, chat, true, idle, AT_2PM + 1)).toBe(false)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: AT_2PM + 1 }, idle, AT_2PM + 1)).toBe(false)
   })
 
   it('a check that was already reading when the fix closed, and saved the problem after it, does not keep the next one from confirming it', async () => {
@@ -295,7 +330,7 @@ describe('what a later check says of it (failure 5)', () => {
   it('an answered fix the check no longer finds closes as cleared', async () => {
     await found(['low-stock'], NOW)
     const chat = await start('low-stock')
-    await settleFix(db, chat, true, idle, LATER)
+    await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)
     await check(AT_2PM)
     expect(await row(chat)).toMatchObject({ outcome: 'cleared', line: 'Nothing was changed. The 2:00 PM check didn’t find it any more.' })
   })
@@ -335,12 +370,12 @@ describe('a fix that holds orders', () => {
     const said = '3 orders on hold, not shipped.'
     expect(await resultOf('oversold')).toMatchObject({ line: said })
     expect(await fixResumeNote(db, { chat_id: chat, state: 'sent' }, LATER)).toContain(`Counted from the changes themselves: ${said} `)
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toMatchObject({ outcome: 'done', line: said })
     await runBatch(db, await checkedFixes(db, { clear: ['oversold'], claimedAtMs: LATER + 1000, clock: '2:00 PM', nowMs: LATER + 2000, tasks: idle }))
     expect(await row(chat)).toMatchObject({ line: said })
     await action(chat, 'sent', order('release_hold', 2))
-    expect(await settleFix(db, chat, true, idle, LATER)).toBe(true)
+    expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(true)
     expect(await row(chat)).toMatchObject({ line: '2 orders on hold, not shipped. 2 other changes done.' })
   })
 
