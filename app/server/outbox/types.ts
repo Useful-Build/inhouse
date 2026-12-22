@@ -91,6 +91,12 @@ export interface OutboxActionRow {
    * (permissions/members-approve.ts).
    */
   mark_rev: number | null
+  /**
+   * A declined card whose approver asked for a change: their own words, and who wrote them (an admins card names no person
+   * in `approver`). Both null on every other row.
+   */
+  change_note: string | null
+  change_note_by: string | null
   created_at_ms: number
   updated_at_ms: number
   stamp: string | null
@@ -228,9 +234,9 @@ export interface OutboxPort {
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
    * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`. An approval's
-   * send starts at once (timing.ts `holdMs`).
+   * send starts at once (timing.ts `holdMs`). `changeNote`: with `deny` only, the change the approver asks for.
    */
-  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals }): Promise<OutboxChange>
+  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals; changeNote?: string }): Promise<OutboxChange>
   /** `approved` to `undone`, only before the claim. */
   undo(actor: OutboxActor, actionId: string, input: { ifRev: number }): Promise<OutboxChange>
   /**

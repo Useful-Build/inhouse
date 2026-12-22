@@ -392,11 +392,11 @@ describe('the result (failure 5)', () => {
     expect(s.row).toMatchObject({ state: 'failed', error_code: 'scope_mismatch', result_json: JSON.stringify({ missingScope: 'write_products' }) })
     expect(await unreleasedUses(db, s.id)).toEqual([])
     expect(cardOf(s.row, ASKER_ACTOR, now).result).toMatch(/^It didn’t go out\. .*write_products permission\. An Admin needs to add it/)
-    expect(wordsFor(s.row, 'Asker')).toMatch(/Nothing was changed\..*write_products permission\. An Admin needs to add it.* Tell the person that/)
+    expect(wordsFor(s.row, 'Asker', false)).toMatch(/Nothing was changed\..*write_products permission\. An Admin needs to add it.* Tell the person that/)
     // A turn that hears of it later reads the same reason and step, not only the closed code's words.
     const facts = resumeFacts(s.row, s.row.asked_by)
-    expect(wordsFor(s.row, 'Asker')).toBe(`${ACTION_WORDS.failed} ${facts.failReason}`)
-    expect(ACTION_TEXTS.result({ title: 'Pause', lines: [], state: 'failed', ...facts })).toContain(`"Pause" didn't go out, and nothing was changed. ${facts.failReason} `)
+    expect(wordsFor(s.row, 'Asker', false)).toBe(`${ACTION_WORDS.failed} ${facts.failReason}`)
+    expect(ACTION_TEXTS.result({ title: 'Pause', lines: [], state: 'failed', ...facts, laterWait: false })).toContain(`"Pause" didn't go out, and nothing was changed. ${facts.failReason} `)
   })
 
   for (const [mode, why] of [['unknown', 'unknown'], ['throw', 'thrown'], ['bad', 'bad_result'], ['not_data', 'bad_result'], ['hang', 'timeout']] as const) {

@@ -8,7 +8,7 @@ import { inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 describe('the registry (obligation 12)', () => {
   it('holds exactly the P3 kinds, each a handler', () => {
     expect(Object.keys(taskHandlers).sort()).toEqual([
-      'action-deliver', 'ask-turn-end', 'asks-sweep', 'audit-copy', 'authority-sweep', 'backup', 'call-lease', 'chat-file-sweep', 'check-back', 'deferred-hook', 'deferred-resume', 'flush-turn',
+      'action-deliver', 'ask-turn-end', 'asks-sweep', 'audit-copy', 'authority-sweep', 'backup', 'call-lease', 'chat-file-sweep', 'check-back', 'deferred-hook', 'deferred-resume', 'fix-settle', 'flush-turn',
       'job-deadline', 'job-end', 'job-step', 'langfuse-retention', 'outbox-send', 'outbox-sweep', 'pool-retry', 'question-expiry', 'retention', 'routine-end',
       'routine-tick', 'run-advance', 'today-figures', 'today-summary', 'turn-watch', 'usage-sweep',
     ])

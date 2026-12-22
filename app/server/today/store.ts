@@ -2,8 +2,8 @@
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
 // (`StoredTodayItemSchema`: a kind, area or severity a newer build stored still reads, for a rollback) and fail loud on
 // a row that doesn't parse.
-import { adminNames } from '../../shared/admins.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
+import { PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { StoredTodayItemSchema, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
@@ -17,8 +17,10 @@ import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
+import { askableAdmins, cansOf } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
-import { STARTING_MS, busyOf, claimStmts, closeForAside, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
+import { fixResult, fixSteps } from './fix-result.ts'
+import { STARTING_MS, busyOf, claimStmts, closeForAside, closedFixes, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
 import type { FixTasks, OpenFix } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
@@ -72,6 +74,8 @@ interface Shown {
   itemIds: Set<string>
   /** The open fixes, by the id of the card each is on: the shown run's item of its kind, else the one it was started from. */
   fixed: Map<string, OpenFix>
+  /** Each listed problem's kind, by its card's id: a status card, and a kind this build has no rule for, have none. */
+  kinds: Map<string, ProblemKey>
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
@@ -174,9 +178,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
     )
     const items = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
-    const admins = viewerIsAdmin ? null : view.cards.length === 0 ? [] : adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
-      "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
-    )))
+    const admins = viewerIsAdmin ? null : view.cards.length === 0 ? [] : await askableAdmins(db)
     // A failed check isn't final while its automatic second try is still to come: its card says when.
     const retry = view.cards.some(c => c.cause === 'failed') ? await pendingRetry(db, MORNING_CHECK_ROUTINE, nowMs) : null
     const retryAt = retry === null ? null : zone(retry.at_ms).time
@@ -227,7 +229,8 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
-    return { problems, fixed, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    const kinds = new Map([...items, ...kept].flatMap(({ item }) => (Object.hasOwn(PROBLEM_KINDS, item.key) ? [[item.id, item.key as ProblemKey] as const] : [])))
+    return { problems, fixed, kinds, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -273,13 +276,20 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       })
       // With no answer from the BrandAgent (it's being replaced, or overloaded) Today still opens, and every fix reads as at
       // work, so it isn't offered to anyone else.
-      const busy = await busyOf(fixes, tasks).catch((err: unknown) => {
-        console.error({ event: 'today_fix_state_unread', error: safeError(err) })
-        return fixes.map(f => f.chat_id)
-      })
+      const [busy, steps, fixed, can] = await Promise.all([
+        busyOf(fixes, tasks).catch((err: unknown) => {
+          console.error({ event: 'today_fix_state_unread', error: safeError(err) })
+          return fixes.map(f => f.chat_id)
+        }),
+        fixSteps(db, fixes.map(f => f.chat_id), nowMs),
+        closedFixes(db, viewerId, nowMs),
+        cansOf({ db, hub: hub?.connections }, new Map([...s.kinds].filter(([id]) => listed.has(id))), { id: viewerId, admin: viewerIsAdmin }, nowMs),
+      ])
       return {
         items,
-        fixes: Object.fromEntries([...s.fixed].map(([id, f]) => [id, viewFix(f, busy, viewerId, nowMs)])),
+        fixes: Object.fromEntries([...s.fixed].map(([id, f]) => [id, viewFix(f, busy, viewerId, nowMs, fixResult(steps.get(f.chat_id) ?? []))])),
+        fixed,
+        can,
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,

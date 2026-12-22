@@ -17,6 +17,7 @@ describe('fixText', () => {
     expect(text).toContain('not only the ones the card or an earlier check named')
     expect(text).toContain('change nothing')
     expect(text).toContain("every change waits for a person's OK on a card")
+    expect(text).toContain('never say you sent it')
     expect(text).not.toMatch(/[—–]/)
     expect(text.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
   })

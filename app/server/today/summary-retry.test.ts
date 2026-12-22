@@ -4,7 +4,8 @@
 //  3. a Run now that gave a result waits for a second try that isn't coming;
 //  4. a second try that ends late counts as too late for a morning summary, or a wait lets one post in the afternoon;
 //  5. a restart during the wait loses it;
-//  6. a check that failed after one with a result takes the result back, or makes a morning of the afternoon.
+//  6. a check that failed after one with a result takes the result back, or makes a morning of the afternoon;
+//  7. a fix the check's own end just closed is counted as still open, or reading Today for the words logs an error.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -15,7 +16,7 @@ import { routineEnd } from '../routines/end.ts'
 import { END_KIND } from '../routines/render.ts'
 import { RETRY_AFTER_MS } from '../routines/retry.ts'
 import { readRoutine, runNow, updateRoutine } from '../routines/store.ts'
-import { MIN, at, db, fresh, harness, insertRoutine, routine, setZone } from '../routines/test-kit.ts'
+import { MIN, at, db, fresh, harness, insertRoutine, insertSlot, routine, setZone } from '../routines/test-kit.ts'
 import type { Harness } from '../routines/test-kit.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
 import { SUMMARY_TASK, todaySummary } from './summary.ts'
@@ -43,7 +44,7 @@ const restart = () => {
   for (const [k, t] of turns) h.runs.turns.set(k, t)
 }
 const env = {
-  DB: db, HUB: SHOPIFY,
+  DB: db, HUB: SHOPIFY, BRAND_AGENT: { getByName: () => ({ busyChats: async () => [] }) },
   HUB_CONNECT: {
     listConnections: async () => ({ ok: true, value: [] }),
     listAccounts: async () => ({ ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: slackPaused, connectedAt: { ms: 7_000 } } }] }),
@@ -90,8 +91,8 @@ beforeAll(() => { silence = [vi.spyOn(console, 'error').mockImplementation(() =>
 afterAll(() => { for (const s of silence) s.mockRestore() })
 beforeEach(async () => {
   await resetOutbox(db)
+  await db.batch(['tool_calls', 'today_fixes', 'today_items'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await fresh()
-  await db.prepare('DELETE FROM tool_calls').run()
   await setZone('America/New_York')
   await person(db, ADMIN, 'admin')
   await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
@@ -234,5 +235,41 @@ describe('a check that failed after one with a result', () => {
     await edit(ONE + 5 * MIN)
     await pass(ONE + 6 * MIN, ONE + 120 * MIN)
     expect(await posts()).toEqual([])
+  })
+})
+
+describe("yesterday's card with a fix", () => {
+  /** Yesterday's check found late orders. The fix's task was deleted since, so it's stopped. */
+  const fixFromYesterday = async () => {
+    const atMs = SIX - 24 * 60 * MIN
+    const slot = await insertSlot({ routine_id: MORNING_CHECK_ROUTINE, local_date: '2026-05-31', claimed_at_ms: atMs })
+    const item = {
+      id: 'p_late', key: 'late-orders', sev: '#b23c22', area: 'Orders', title: 'Jane Doe is still waiting', sub: 's', cost: null, costNote: '', next: 'n', number: null, found: [], sources: [{ n: 'Order', text: 't' }],
+      since: null, foundAt: { iso: new Date(atMs).toISOString(), ms: atMs }, routineRun: 'r_x',
+    }
+    await db.batch([
+      db.prepare("INSERT INTO today_items (id, key, slot_key, run_id, local_date, item_json, claimed_at_ms, created_at_ms, first_slot_key) VALUES ('p_late', 'late-orders', ?1, 'r_x', '2026-05-31', ?2, ?3, ?3, ?1)").bind(slot.slot_key, JSON.stringify(item), atMs),
+      db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_late', 'late-orders', 'p_late', 'c_fix_late', ?, ?)").bind(ADMIN, atMs + MIN),
+    ])
+  }
+  const outcome = () => db.prepare("SELECT outcome FROM today_fixes WHERE id = 'fx_late'").first('outcome')
+  const text = async () => (await db.prepare('SELECT args_json FROM outbox_actions WHERE chat_id = ?').bind(SUMMARY_CHAT).all<{ args_json: string }>()).results.map(p => (JSON.parse(p.args_json) as { text: string }).text)
+
+  it('closed by the check that no longer finds it: a plain quiet day, and nothing logged as an error', async () => {
+    await fixFromYesterday()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await end(FAILED, FOUND_NOTHING)
+    expect(await outcome()).toBe('cleared')
+    expect(await text()).toEqual(['Nothing needs the team today.'])
+    expect(errors.mock.calls).toEqual([])
+  })
+
+  it('left open by a check that read less: one line says so, and nothing is logged as an error', async () => {
+    await fixFromYesterday()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await end(FAILED, { ...FOUND_NOTHING, outcome: 'failed', failure: 'sdk_error' })
+    expect(await outcome()).toBeNull()
+    expect(await text()).toEqual(["The store check didn't finish, so there may be problems it hasn't found.\n1 fix from an earlier day is still open."])
+    expect(errors.mock.calls).toEqual([])
   })
 })

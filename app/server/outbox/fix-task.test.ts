@@ -3,16 +3,20 @@
 //     card: each is asserted approved in an ordinary task first, so the case would really have run;
 //  2. a fix that closed runs them again in the same task;
 //  3. Off and role rules change: a refused operation becomes a card, or a member's card stops being the admins';
-//  4. the card offers "Always allow this tool", which wouldn't stop the next card in this task.
+//  4. the card offers "Always allow this tool", which wouldn't stop the next card in this task;
+//  5. a change asked for on a card doesn't reach the agent, or the changed draft goes out on the grant or the switch.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant, membersApproveSetting } from '../permissions/test-support.ts'
 import type { Proposed } from '../permissions/types.ts'
+import { resumeFacts } from '../do/brand-agent/asks.ts'
+import { wordsFor } from '../egress/actions.ts'
+import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
-import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, requestCtx, tagArgs, tagKey, world } from './test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, tagArgs, tagKey, world } from './test-support.ts'
 
 declare global {
   var __INHOUSE_HUB_TEST__: boolean
@@ -95,5 +99,27 @@ describe('what stays (failures 3 and 4)', () => {
       return (JSON.parse(r.action.card_json) as { askMode?: true }).askMode
     }
     expect([await offered(ORDINARY), await offered(FIX)]).toEqual([true, undefined])
+  })
+})
+
+describe('a change asked for on a card in a fix (failure 5)', () => {
+  const changedTag = (): Proposed => ({ operation: 'shopify.order.tag_add', args: tagArgs(2) })
+  it.each([
+    ['a write a grant covers', tag, changedTag],
+    ['a connected tool switched On', note, note],
+  ] as [string, () => Proposed, () => Proposed][])('%s: the note reaches the waiting turn and the resume, and the changed draft is a new card', async (_name, first, changed) => {
+    const card = await ask(FIX, first())
+    if (card.outcome !== 'waiting') throw new Error(card.outcome)
+    const answered = await outbox(db, () => T0).answer(ADMIN_ASKS, card.action.id, { choice: 'deny', ifRev: card.action.rev, changeNote: 'Order 2 instead' })
+    if (!('action' in answered)) throw new Error('refused')
+    const resume = ACTION_TEXTS.result({ title: 'The change', lines: [], state: answered.action.state, ...resumeFacts(answered.action, ADMIN), laterWait: false })
+    for (const words of [wordsFor(answered.action, 'Admin', false), resume]) expect(words).toContain('The approver asked for a change: "Order 2 instead". Draft it again with that change')
+    // The same draft in an ordinary task would have gone out by itself.
+    expect(await ask(ORDINARY, changed())).toMatchObject({ outcome: 'approved' })
+    scheduled.length = 0
+    const again = await ask(FIX, changed())
+    expect(again).toMatchObject({ outcome: 'waiting', existing: false, action: { state: 'waiting', approved_by: null, grant_id: null, send_at_ms: null, change_note: null } })
+    expect('action' in again && again.action.id).not.toBe(card.action.id)
+    expect(scheduled).toEqual([])
   })
 })

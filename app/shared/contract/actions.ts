@@ -6,6 +6,7 @@ import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 import { DefHashSchema, ServerToolNameSchema } from './connections.ts'
+import { cleanOwnWords } from '../question-answers.ts'
 import { SPEND_MAKES } from '../spend.ts'
 import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema } from './permissions.ts'
 
@@ -169,6 +170,11 @@ export const ActionCardSchema = z.object({
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
   lapsed: z.string().optional(),
   /**
+   * A declined card whose approver asked for a change: what they asked for, in their own words.
+   * Text, never markup. Only for a viewer who may answer the card or who asked for it: absent for any other Admin.
+   */
+  changeNote: z.string().optional(),
+  /**
    * The permission the action ran under ("Always allow"), so "Stop allowing this" names that one. Only for
    * a viewer who may remove it (its holder, the asker, or an admin).
    */
@@ -268,14 +274,20 @@ export type ActionAnswerTotals = z.infer<typeof ActionAnswerTotalsSchema>
 export const AnswerFromSchema = z.enum(['chat', 'approvals'])
 export type AnswerFrom = z.infer<typeof AnswerFromSchema>
 
-/** `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all. */
+/**
+ * `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all. `changeNote`: with `deny` only, what the
+ * approver wants changed, already clean (shared/question-answers.ts `ownWords`, at most `QUESTION_ANSWER_MAX_CHARS`): the
+ * card is declined, and the agent drafts it again with that change as a new card.
+ */
 export const AnswerActionInputSchema = z.object({
   choice: ActionChoiceSchema,
   ifRev: RowIfRevSchema,
   upTo: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
   totals: ActionAnswerTotalsSchema.optional(),
   from: AnswerFromSchema.optional(),
+  changeNote: z.string().refine(cleanOwnWords, { message: 'Empty, too long, or with hidden characters or spaces at either end' }).optional(),
 }).strict().refine(a => (a.upTo === undefined) === (a.totals === undefined), { message: 'upTo and totals come together', path: ['totals'] })
+  .refine(a => a.changeNote === undefined || a.choice === 'deny', { message: 'A change note goes with deny only', path: ['changeNote'] })
 
 /** `undoAction(id, ifRev)`: an approved action, before its claim. */
 export const UndoActionInputSchema = z.object({ ifRev: RowIfRevSchema }).strict()
