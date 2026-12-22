@@ -169,7 +169,7 @@ for (const theme of ['light', 'dark'] as const) {
     await turnTo(page, LOW_STOCK)
     await expect(noteWords(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
     await expect(note(page)).toHaveAttribute('data-fix-note', 'check_circle')
-    await expect(dock(page).getByRole('button')).toHaveText(['Tomorrow', 'Not a problem', /Done$/, 'Open task'])
+    await expect(dock(page).getByRole('button')).toHaveText([/Tomorrow$/, 'Not a problem', /Done$/, 'Open task'])
     await axe(page)
     await shot(page, `fix-answered-${theme}`)
     await dock(page).getByRole('button', { name: 'Open task' }).click()
