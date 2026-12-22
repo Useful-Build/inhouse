@@ -42,7 +42,7 @@ interface RawOperation {
   title: string; tool: ToolKey; scope: string; unitsLabel: string
   /** The default grant's limits; null for an operation no grant covers (it is always an exact approval). */
   perDay: number | null; unitsMax: number | null
-  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean
+  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean; customerNotTold?: true
 }
 /** A one-change card: an ask, one that needs a check, a teammate's, or one that went out under a permission. */
 type RawSingle = {
@@ -294,7 +294,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   return {
     sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
     card: {
-      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides,
+      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides && !op.customerNotTold,
       ...(s.exact ? { guardrail: hides ? 'customer' as const : 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
       serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
       ...(s.result !== undefined ? { result: s.result } : {}), ...(s.lapsed ? { lapsed: raw.lapsed[s.lapsed] } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),

@@ -439,6 +439,8 @@ describe('an order\'s hold and its release', () => {
   const { 'shopify.order.hold': hold, 'shopify.order.release_hold': release } = OPERATIONS
   const orderId = 'gid://shopify/Order/9001'
   it('each is exact every time, one order, for one of three reasons', () => {
+    // Said without "Reaches customers", and still an exact approval of its own every time.
+    for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
     for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
     expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
     expect(hold.args.safeParse({ orderId }).success).toBe(false)

@@ -120,10 +120,23 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
   return parts.join(' ')
 }
 
-/** What a hold or a release did to only part of its order, and the permission that hides another part when that's why. */
-function orderPartText(p: OrderPart): string {
-  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest can still ship.' : 'Inhouse’s hold came off only part of this order. The rest is still held.'
+/**
+ * What a hold or a release did when it did only part of its order (hub-call.ts `partialJson`), and the permission that
+ * hides the rest when that's why; null for any other row. The row is `needs_check` until a person has seen it, then
+ * `sent`, and says this either way: the outcome is known, so nobody is asked whether it went out. "May": what the rest is
+ * now wasn't confirmed.
+ */
+export function partText(resultJson: string | null): string | null {
+  const p = resultJson ? (JSON.parse(resultJson) as { part?: OrderPart }).part : undefined
+  if (p === undefined) return null
+  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest may still ship.' : 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
   return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
+}
+
+/** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
+export function partForAgent(resultJson: string | null): string | null {
+  const part = partText(resultJson)
+  return part === null ? null : `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
 }
 
 /**
@@ -131,8 +144,9 @@ function orderPartText(p: OrderPart): string {
  * this went out. Orders A12, A13 went out. Order A14 was refused. Check in the tool, then say whether it went out."
  */
 export function needsCheckText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
-  const { partial, part } = resultJson ? JSON.parse(resultJson) as { partial?: PartialGroups; part?: OrderPart } : {}
-  if (part) return `${orderPartText(part)} Check the order in Shopify, then say whether that’s enough.`
+  const part = partText(resultJson)
+  if (part !== null) return part
+  const partial = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
   if (!partial) return NEEDS_CHECK_TEXT
   return `${partial.sent.length > 0 ? 'Part of this went out. ' : ''}${partialText(partial, names)} Check in the tool, then say whether it went out.`
 }
@@ -149,6 +163,8 @@ const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+
  * ("order #1042: VIP"), never by Shopify's internal numbers. The stored ref keeps them as the audit text.
  */
 export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const part = partText(resultJson)
+  if (part !== null) return part
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
   if (typeof ref !== 'string' || ref === '') return SENT_TEXT
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").

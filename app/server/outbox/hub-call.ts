@@ -59,7 +59,7 @@ export type SendOutcome =
   /** `partial`: a multi-order call the hub says went out in part, its groups by order number. `part`: one order held or released in part. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups; part?: OrderPart }
 
-/** What a card and the agent read once a person says a partly-done hold went out: never that all of it did. */
+/** The ref a partly-done hold keeps beside its part, so a reader of refs alone never says all of it went out. */
 const PART_REF: Readonly<Record<OrderPart['did'], string>> = { held: 'only part of the order was put on hold', released: 'the hold came off only part of the order' }
 
 /** What a `needs_check` stores in `result_json`: the groups of a partly-sent call, the part of an order that was done, or nothing. */
@@ -86,7 +86,7 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
     const part = orderPartOf(r.error.code, r.error.message)
-    return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}), ...(part ? { part } : {}) }
+    return { kind: 'needs_check', why: part ? 'part' : 'unknown', ...(partial ? { partial } : {}), ...(part ? { part } : {}) }
   }
   const missingScope = missingScopeOf(r.error.code, r.error.message)
   const setting = settingRefusalOf(r.error.code, r.error.message)

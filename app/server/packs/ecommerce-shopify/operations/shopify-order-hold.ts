@@ -27,6 +27,7 @@ const hold = {
   facts: (a: { orderId: string }) => ({ orderIds: [a.orderId], variantIds: [] }),
   detail: (a: { orderId: string }, f: CardFactsView) => detailOf([orderRow(f, a.orderId)]),
   effects: { money: false, customer: true, destructive: false, access: false, unreviewed: false },
+  customerNotTold: true,
   memberMay: true,
   reversible: true,
   idempotent: false,

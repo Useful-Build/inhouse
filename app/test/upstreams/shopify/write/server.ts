@@ -109,6 +109,8 @@ export type FakePart = {
   status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
   units: number
   holds: { id: string; handle: string; ours: boolean }[]
+  /** Shopify no longer has its location, so who ships it can't be told. */
+  locationGone?: true
 }
 /** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
 const startParts = (): FakePart[] => [

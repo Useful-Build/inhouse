@@ -65,6 +65,8 @@ export const CeilingRowSchema = CeilingValuesSchema.extend({
    */
   applies: z.object({ perDay: z.boolean(), batch: z.boolean() }),
   guardrails: z.array(GuardrailSchema),
+  /** Set beside guardrail `customer` on a change that affects a customer without telling them (an order's hold). */
+  customerNotTold: z.literal(true).optional(),
   approverKind: ActionApproverKindSchema,
   /** The values suggested for a new row (the operation's entry). */
   suggested: z.object({ perDayMax: LimitSchema, unitsMax: LimitSchema }),

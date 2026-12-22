@@ -1478,6 +1478,7 @@
         "values": {
           "coalesces": false,
           "connector": "shopify",
+          "customerNotTold": true,
           "defaults": {
             "grant": null,
             "ceiling": {
@@ -1592,6 +1593,7 @@
         "values": {
           "coalesces": false,
           "connector": "shopify",
+          "customerNotTold": true,
           "defaults": {
             "grant": null,
             "ceiling": {

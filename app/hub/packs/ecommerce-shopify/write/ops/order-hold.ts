@@ -5,12 +5,14 @@
 // Holding: every open part that isn't on hold gets one hold of ours. Refused, `sent: 'no'`, when nothing is left to ship
 // (`nothing_to_hold`), when every open part is on hold (`already_held`) or when Shopify offers no hold for the rest
 // (`cannot_hold`, a part someone is already shipping). Releasing: only holds this app placed under our handle, always by
-// their ids (without ids Shopify releases everyone's); `no_hold` when there are none.
+// their ids (without ids Shopify releases everyone's); `no_hold` when there are none and every part was seen.
 //
 // Part of an order never reads as done. Shopify silently leaves out the fulfillment orders the grant has no permission for
 // (merchant-managed and third-party each have their own), so when one of the two is missing the units left to ship are
-// counted against the units in the parts we can see. A part left out, refused or not holdable makes the answer
-// `sent: 'unknown'` with `part held` and the hold ids, and names the missing permission (shared/order-part.ts).
+// counted against the units in the parts we can see. A grant with only the read of the other one shows a part we may not
+// write to: it is never sent (Shopify's denial would cost the whole answer, and with it the ids of the holds placed beside
+// it). A part left out, not ours to write, refused or not holdable makes the answer `sent: 'unknown'` with `part held` and
+// the hold ids, and names the missing permission (shared/order-part.ts).
 //
 // Nobody is notified: `notifyMerchant` is false, and Shopify has no customer notice for a hold.
 //
@@ -21,7 +23,8 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/input-objects/FulfillmentOrderHoldInput (`handle`, unique per app and part)
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/FulfillmentHold (`heldByRequestingApp`)
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/FulfillmentOrder ("API access scopes": "only receive a
-//   subset"; `supportedActions`), .../enums/FulfillmentOrderStatus and .../objects/LineItem (`nonFulfillableQuantity`)
+//   subset"; `supportedActions`), .../objects/Location (`isFulfillmentService`, readable with `read_inventory`, which the
+//   required `write_inventory` includes: a part there is third-party, any other merchant-managed), .../enums/FulfillmentOrderStatus and .../objects/LineItem (`nonFulfillableQuantity`)
 // - https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits (one query costs at most 1,000 points)
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
@@ -49,7 +52,7 @@ export type OrderReleaseHoldArgs = z.infer<typeof OrderReleaseHoldArgsSchema>
 /** Whichever covers a part's shipper is enough, so one of the two lets the write start. */
 const SCOPE = { scope: 'write_merchant_managed_fulfillment_orders', orScope: 'write_third_party_fulfillment_orders' } as const
 
-/** The page sizes keep the query near 700 points of Shopify's 1,000. `displayable` leaves out parts merged or moved away. */
+/** The page sizes keep the query near 720 points of Shopify's 1,000. `displayable` leaves out parts merged or moved away. */
 const PAGES = { parts: 10, partLines: 50, orderLines: 100, displayable: true } as const
 export const ORDER_PARTS_QUERY = `query OrderFulfillmentParts($id: ID!, $parts: Int!, $partLines: Int!, $orderLines: Int!, $displayable: Boolean!) {
   order(id: $id) {
@@ -68,6 +71,11 @@ export const ORDER_PARTS_QUERY = `query OrderFulfillmentParts($id: ID!, $parts: 
       nodes {
         id
         status
+        assignedLocation {
+          location {
+            isFulfillmentService
+          }
+        }
         supportedActions {
           action
         }
@@ -98,6 +106,7 @@ const zHold = z.object({ id: z.string().regex(HOLD_GID), handle: z.string().null
 const zPart = z.object({
   id: z.string().regex(PART_GID),
   status: z.string(),
+  assignedLocation: z.object({ location: z.object({ isFulfillmentService: z.boolean() }).nullable() }),
   supportedActions: z.array(z.object({ action: z.string() })),
   fulfillmentHolds: z.array(zHold),
   lineItems: zPage(z.object({ remainingQuantity: zCount })),
@@ -114,6 +123,7 @@ type Part = z.infer<typeof zPart>
 const OVER: readonly string[] = ['CLOSED', 'CANCELLED', 'INCOMPLETE']
 
 const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
+const lacks = (scope: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('scope_mismatch', `missing ${scope}`), sent: 'no' } })
 const unread: LookupVerdict<never> = { ok: false, result: { ok: false, error: hubError('upstream_unavailable', 'lookup'), sent: 'no' } }
 
 const partsDoc = (a: { orderId: string }): MutationDoc => ({ query: ORDER_PARTS_QUERY, variables: { id: a.orderId, ...PAGES } })
@@ -128,10 +138,24 @@ function readOrder(data: Record<string, unknown>, orderId: string): LookupVerdic
 
 const sum = (ns: readonly number[]) => ns.reduce((a, b) => a + b, 0)
 
+/** The one of the two permissions the grant lacks, or null when it has both (with neither, the core asks nothing). */
+const lacking = (granted: readonly string[]): string | null => [SCOPE.scope, SCOPE.orScope].find(s => !granted.includes(s)) ?? null
+
+/**
+ * Whether the grant may write to this part. Without the missing permission's read, Shopify shows only parts we may write
+ * to. With it, the part's location says who ships it, and one that can't be told is left alone.
+ */
+function writable(p: Part, granted: readonly string[]): boolean {
+  const missing = lacking(granted)
+  if (missing === null || !granted.includes(missing.replace(/^write_/, 'read_'))) return true
+  const at = p.assignedLocation.location
+  return at !== null && granted.includes(at.isFulfillmentService ? SCOPE.orScope : SCOPE.scope)
+}
+
 /** The missing permission that hides a part still to ship, or null when every unit left is in a part we can see. */
 function hiddenBehind(order: Order, open: readonly Part[], granted: readonly string[]): string | null {
-  const missing = [SCOPE.scope, SCOPE.orScope].find(s => !granted.includes(s))
-  if (missing === undefined) return null
+  const missing = lacking(granted)
+  if (missing === null) return null
   const left = sum(order.lineItems.nodes.map(l => Math.min(l.unfulfilledQuantity, Math.max(0, l.quantity - l.nonFulfillableQuantity))))
   const seen = sum(open.flatMap(p => p.lineItems.nodes.map(l => l.remainingQuantity)))
   // A list cut at its page can't be counted: a part may be hidden, so the person is told rather than not.
@@ -167,11 +191,11 @@ export const orderHold: ShopifyWriteOp<OrderHoldArgs, ToHold> & { key: 'shopify.
       const read = readOrder(data, a.orderId)
       if (!read.ok) return read
       const { order, open } = read.value
-      const missing = hiddenBehind(order, open, granted)
       const free = open.filter(p => p.status !== 'ON_HOLD')
-      const ids = free.filter(p => p.supportedActions.some(s => s.action === 'HOLD')).map(p => p.id)
+      const missing = free.every(p => writable(p, granted)) ? hiddenBehind(order, open, granted) : lacking(granted)
+      const ids = free.filter(p => writable(p, granted) && p.supportedActions.some(s => s.action === 'HOLD')).map(p => p.id)
       if (ids.length > 0) return { ok: true, value: { ids, before: free.length < open.length, rest: ids.length < free.length, missing } }
-      if (missing !== null) return { ok: false, result: { ok: false, error: hubError('scope_mismatch', `missing ${missing}`), sent: 'no' } }
+      if (missing !== null) return lacks(missing)
       return refuse(open.length === 0 ? 'nothing_to_hold' : free.length > 0 ? 'cannot_hold' : 'already_held')
     },
   },
@@ -202,7 +226,10 @@ ${roots(looked.ids, n => `fulfillmentOrderHold(id: $id${n}, fulfillmentHold: $ho
   },
 }
 
-type ToRelease = { id: string; holds: string[] }[]
+/** The holds we placed on a part, by id. */
+const oursOn = (p: Part): string[] => p.fulfillmentHolds.filter(h => h.heldByRequestingApp && h.handle === HOLD_HANDLE).map(h => h.id)
+
+type ToRelease = { parts: { id: string; holds: string[] }[]; missing: string | null }
 
 export const orderReleaseHold: ShopifyWriteOp<OrderReleaseHoldArgs, ToRelease> & { key: 'shopify.order.release_hold' } = {
   key: 'shopify.order.release_hold',
@@ -211,18 +238,21 @@ export const orderReleaseHold: ShopifyWriteOp<OrderReleaseHoldArgs, ToRelease> &
   args: OrderReleaseHoldArgsSchema,
   lookup: {
     document: partsDoc,
-    decide(data, a) {
+    decide(data, a, granted) {
       const read = readOrder(data, a.orderId)
       if (!read.ok) return read
-      const ours = read.value.open
-        .map(p => ({ id: p.id, holds: p.fulfillmentHolds.filter(h => h.heldByRequestingApp && h.handle === HOLD_HANDLE).map(h => h.id) }))
-        .filter(p => p.holds.length > 0)
-      return ours.length > 0 ? { ok: true, value: ours } : refuse('no_hold')
+      const { order, open } = read.value
+      const held = open.filter(p => oursOn(p).length > 0)
+      const missing = held.every(p => writable(p, granted)) ? hiddenBehind(order, open, granted) : lacking(granted)
+      const parts = held.filter(p => writable(p, granted)).map(p => ({ id: p.id, holds: oursOn(p) }))
+      if (parts.length > 0) return { ok: true, value: { parts, missing } }
+      // A part we can't see or write to may still have our hold, so "no hold" would be a guess.
+      return missing === null ? refuse('no_hold') : lacks(missing)
     },
   },
   document: (_a, { looked }) => ({
-    query: `mutation OrderReleaseHold(${looked.map((_, n) => `$id${n}: ID!, $holds${n}: [ID!]!`).join(', ')}) {
-${roots(looked.map(p => p.id), n => `fulfillmentOrderReleaseHold(id: $id${n}, holdIds: $holds${n}) {
+    query: `mutation OrderReleaseHold(${looked.parts.map((_, n) => `$id${n}: ID!, $holds${n}: [ID!]!`).join(', ')}) {
+${roots(looked.parts.map(p => p.id), n => `fulfillmentOrderReleaseHold(id: $id${n}, holdIds: $holds${n}) {
     fulfillmentOrder {
       id
       fulfillmentHolds {
@@ -235,19 +265,20 @@ ${roots(looked.map(p => p.id), n => `fulfillmentOrderReleaseHold(id: $id${n}, ho
     }
   }`)}
 }`,
-    variables: Object.fromEntries(looked.flatMap((p, n) => [[`id${n}`, p.id], [`holds${n}`, p.holds]])),
+    variables: Object.fromEntries(looked.parts.flatMap((p, n) => [[`id${n}`, p.id], [`holds${n}`, p.holds]])),
   }),
   read(data, a, looked) {
     const zLeft = z.object({ id: z.string(), fulfillmentHolds: z.array(z.object({ id: z.string() })) })
-    const outcomes = looked.map((p, n) => rootOutcome(data[`p${n}`], 'fulfillmentOrder', o => {
+    const outcomes = looked.parts.map((p, n) => rootOutcome(data[`p${n}`], 'fulfillmentOrder', o => {
       const left = zLeft.safeParse(o)
       return left.success && left.data.id === p.id && !left.data.fulfillmentHolds.some(h => p.holds.includes(h.id))
     }))
-    const released = looked.filter((_, n) => outcomes[n] === 'done')
-    const others = looked.some((_, n) => outcomes[n] === 'done' && zLeft.parse((data[`p${n}`] as { fulfillmentOrder: unknown }).fulfillmentOrder).fulfillmentHolds.length > 0)
+    const released = looked.parts.filter((_, n) => outcomes[n] === 'done')
+    const others = looked.parts.some((_, n) => outcomes[n] === 'done' && zLeft.parse((data[`p${n}`] as { fulfillmentOrder: unknown }).fulfillmentOrder).fulfillmentHolds.length > 0)
     const holds = released.flatMap(p => p.holds)
     return added({
-      did: 'released', holds, unclear: outcomes.includes('unclear'), missing: null, whole: released.length === looked.length,
+      did: 'released', holds, unclear: outcomes.includes('unclear'), missing: looked.missing,
+      whole: released.length === looked.parts.length && looked.missing === null,
       ref: `Inhouse hold released on order ${number(a.orderId)}${others ? ', another hold still stops it' : ''} ${recorded(holds)}`,
     })
   },

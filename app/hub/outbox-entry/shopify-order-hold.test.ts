@@ -35,11 +35,15 @@ function world(...optional: string[]) {
     accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: at, scopes: ['read_orders'], lastError: null, paused: false,
     kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
   }
-  const core = new ShopifyWriteCore({
-    store: new MemStore(), now: () => START_MS, upstream: async () => fake.fetch, keyring: async () => ring,
+  let store = new MemStore()
+  const newCore = () => new ShopifyWriteCore({
+    store, now: () => START_MS, upstream: async () => fake.fetch, keyring: async () => ring,
     config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
     accountStatus: async () => ok(status),
   })
+  let core = newCore()
+  /** The next call asks Shopify for a new token, as it does once the old one expired. */
+  const regrant = () => { store = new MemStore(); core = newCore() }
   const run = (operation: string, args: unknown) => core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args })
   const hold = (n: number, reason = 'oversold') => run('shopify.order.hold', { orderId: ORDER(n), reason })
   const release = (n: number) => run('shopify.order.release_hold', { orderId: ORDER(n) })
@@ -56,7 +60,7 @@ function world(...optional: string[]) {
       return Response.json(body, { headers: { 'X-Shopify-API-Version': '2026-10' } })
     }
   }
-  return { fake, hold, release, parts, answer }
+  return { fake, regrant, hold, release, parts, answer }
 }
 const errorOf = (r: WriteResult) => {
   if (r.ok) throw new Error('expected a refusal')
@@ -148,6 +152,30 @@ describe('a store with only some of the permissions', () => {
     expect(refusal(await w.hold(9003))).toBe('nothing_to_hold')
   })
 
+  // The read of the other permission shows its part; Shopify still denies a write to it.
+  it.each([
+    [MERCHANT, THIRD_PARTY, 1002], [THIRD_PARTY, MERCHANT, 1003],
+  ])('with %s and only the read of %s, the part it may not write to is never sent and the ids of the rest are kept', async (has, lacks, mine) => {
+    const w = world(has, lacks.replace('write_', 'read_'))
+    expect(part(await w.hold(9002))).toEqual({ did: 'held', holds: ['501'], missingScope: lacks })
+    expect(w.fake.writes).toHaveLength(1)
+    expect(w.fake.writes[0]!.variables).toMatchObject({ id0: `gid://shopify/FulfillmentOrder/${mine}` })
+    expect(w.fake.writes[0]!.variables).not.toHaveProperty('id1')
+    // Trying again finds only that part left: refused by the permission's name, never as already on hold.
+    const again = await w.hold(9002)
+    expect(missingScopeOf(errorOf(again).code, errorOf(again).message)).toBe(lacks)
+    expect(w.fake.writes).toHaveLength(1)
+  })
+
+  it('a visible part whose shipper can\'t be told is left alone while a permission is missing', async () => {
+    const w = world(MERCHANT, 'read_third_party_fulfillment_orders')
+    w.parts(9002)[1]!.locationGone = true
+    expect(part(await w.hold(9002))).toEqual({ did: 'held', holds: ['501'], missingScope: THIRD_PARTY })
+    const both = world()
+    both.parts(9002)[1]!.locationGone = true
+    expect(await both.hold(9002)).toMatchObject({ ok: true })
+  })
+
   it('with neither, nothing is asked of the store', async () => {
     const w = world('write_products')
     for (const r of [await w.hold(9001), await w.release(9005)]) expect(missingScopeOf(errorOf(r).code, errorOf(r).message)).toBe(MERCHANT)
@@ -179,6 +207,21 @@ describe('releasing', () => {
     expect(await w.release(9002)).toEqual({ ok: true, value: { ref: 'Inhouse hold released on order 9002 (holds 501, 502)' } })
     expect(w.parts(9002).map(p => p.status)).toEqual(['OPEN', 'OPEN'])
     expect(refusal(await w.release(9001))).toBe('no_hold')
+  })
+
+  // A permission taken away between the hold and its release.
+  it.each([['hidden', []], ['shown by its read alone', ['read_third_party_fulfillment_orders']]])('a part with our hold that is %s: never released as a whole, never "no hold"', async (_, reads) => {
+    const w = world()
+    await w.hold(9002)
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES, MERCHANT, ...reads]
+    w.regrant()
+    expect(part(await w.release(9002))).toEqual({ did: 'released', holds: ['501'], missingScope: THIRD_PARTY })
+    expect(w.fake.writes[1]!.variables).not.toHaveProperty('id1')
+    expect(w.parts(9002)[1]!.holds).toHaveLength(1)
+    // The part we could release is free now, so only the other one can still have our hold.
+    const again = await w.release(9002)
+    expect(again).toMatchObject({ ok: false, sent: 'no' })
+    expect(missingScopeOf(errorOf(again).code, errorOf(again).message)).toBe(THIRD_PARTY)
   })
 
   it('a hold still listed after the release isn\'t done: one part of two, or the only one', async () => {

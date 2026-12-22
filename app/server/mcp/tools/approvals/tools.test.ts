@@ -202,6 +202,17 @@ describe('approval_get and approval_list (failure 4)', () => {
     expect(data(r)).toMatchObject({ approval_id: id, status: 'denied', change_note: 'Use wholesale' })
   })
 
+  it('one that did only part says which part, waiting to be seen and after', async () => {
+    const id = await made(1)
+    for (const state of ['needs_check', 'sent']) {
+      await db.prepare('UPDATE outbox_actions SET state = ?, result_json = ? WHERE id = ?')
+        .bind(state, JSON.stringify({ part: { did: 'released', holds: ['501'] }, ref: 'the hold came off only part of the order' }), id).run()
+      const r = await call('approval_get', { approval_id: id }, scope())
+      expect(text(r)).toContain(`Approval ${id} was only partly done. Inhouse’s hold came off only part of this order. The rest may still be on hold.`)
+      expect(data(r)).toMatchObject({ status: state, partly_done: 'Inhouse’s hold came off only part of this order. The rest may still be on hold.' })
+    }
+  })
+
   it("read the person's own actions only: another member's isn't found, and an admin gets no wider view in a chat", async () => {
     const mine = await made(1)
     const theirs = await made(2, scope(OTHER))
