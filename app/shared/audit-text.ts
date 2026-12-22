@@ -231,6 +231,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'notify.channels': {
       const parts = [args.added.length ? `${plural(args.added.length, 'channel')} added` : '', args.removed.length ? `${plural(args.removed.length, 'channel')} removed` : '']
       if (args.alerts !== undefined) parts.push(args.alerts === null ? 'no alerts channel' : 'alerts channel set')
+      if (args.summary !== undefined) parts.push(args.summary === null ? 'morning summary off' : 'morning summary channel set')
       return { what: 'changed the Slack channels for notices', detail: parts.filter(Boolean).join(', ') }
     }
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
@@ -246,7 +247,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'permission.granted':
       return {
         what: 'let the agent act without asking',
-        detail: args.holder === 'brand' ? `${operation(args.operation)}, for the whole team` : args.routineId ? `${operation(args.operation)}, for one routine` : operation(args.operation),
+        detail: args.holder === 'brand' ? `${operation(args.operation)}, ${args.routineId ? 'for the morning summary' : 'for the whole team'}` : args.routineId ? `${operation(args.operation)}, for one routine` : operation(args.operation),
       }
     case 'permission.revoked':
       return args.reason === 'removed'

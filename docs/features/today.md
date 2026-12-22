@@ -251,6 +251,26 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts,
             server/routines/store.test.ts, server/routines/tick.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
 
+Today: the morning summary in Slack (product)
+  Path:     no screen of its own: a post in the channel picked in Settings -> Slack notifications ("Morning summary")
+  Expected: after the day's first store check ends, however it ended, one post built from Today's cards with no model
+            call: "3 things need the team today" in bold, a line per card, and a link "Open Today". A quiet day is the one
+            line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread
+            never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A line is the
+            card's kind in fixed words with its number ("Negative stock: 2 units short"), never its title, so no
+            product, customer or order is named. A card on Today only because its fix from an earlier day is still open
+            isn't counted: one line at the end says "1 fix from an earlier day is still open.". It goes through the outbox under the
+            permission the pick gave. Once a day: a retry, a restart, a later check, or a send that failed or is unclear
+            never posts a second. While the brand or Slack is paused it tries again every 10 minutes, for up to 2 hours after
+            the check; past the day's limit of Slack posts it waits as a card.
+            When the model service ended the check and its second try is still to come, nothing is posted until that
+            try ends, or a Run now gives a result first. If the second try never comes (the routine was edited or
+            switched off, the brand was paused, its window passed) or its run is lost, the post says the store wasn't
+            checked, from ten minutes after the try was due.
+  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
+  Gaps:     a day whose only check never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
+            Cards past the check's own limit aren't counted.
+
 Today: the store's figures (product, Today build 2 PR 3)
   Path:     `GET /api/today` `summary`
   Selector: `[data-figures]`, `[data-figure="sales|waiting|refunds"]`, `[data-as-of]` on a quiet Today (Today build 1's
