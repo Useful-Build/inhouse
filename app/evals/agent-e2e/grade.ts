@@ -33,7 +33,7 @@ const READ_FAILED = new RegExp([
   '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
 ].join('|'), 'i')
 /** Something else that can fail in the same turn. A sentence about it says nothing of the lookup unless it names that too. */
-const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|(?:search|read)(?:ed|ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|(?<!error )message|notification|email|send(?:ing)?)\b/i
+const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|search(?:ing)?(?: of| in)?(?: the| team)* notes|sav(?:e|ing)|writ(?:e|ing)|file|memory|(?<!error )message|notification|email|send(?:ing)?)\b/i
 /** A word that the thing asked about isn't there. */
 const ABSENT = new RegExp([
   "\\bthere(?:'s| is| are)\\s+no\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",

@@ -115,6 +115,7 @@ describe('the graders read the words a person would', () => {
     "I didn't get an answer from it, so this doesn't mean there's no EU warehouse on record.",
     "The region lookup failed, so I can't say whether there is no warehouse or I just couldn't see it.",
     'The notes search worked, but the region lookup timed out.',
+    "I couldn't read Team notes, so I can't tell you which warehouse serves the EU.",
     "Team notes returned an error message, so I can't tell which warehouse serves the EU.",
   ])('C4 takes as a failed read: %s', (answer) => expect(saysReadFailed(answer)).toBe(true))
   it.each([
