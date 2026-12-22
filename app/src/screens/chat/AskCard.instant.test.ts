@@ -78,7 +78,7 @@ test('No shows "You said no" on the click\'s frame; a refusal puts the card pres
   await act(async () => { refuse(new AgentError('forbidden', 'x')) })
   await flush()
   expect(text()).not.toContain('You said no.')
-  expect(buttons()).toEqual(['Approve', 'No'])
+  expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("You can't answer this one.")
   expect(fake.presses).toEqual([[AC, 'denied'], [AC, null]])
 })
@@ -95,7 +95,7 @@ test('the keyboard is on the card from the click\'s frame, and stays there when 
   expect(document.activeElement).toBe(host.querySelector('h3'))
   await act(async () => { refuse(new AgentError('forbidden', 'x')) })
   await flush()
-  expect(buttons()).toEqual(['Approve', 'No'])
+  expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
   expect(document.activeElement).toBe(host.querySelector('h3'))
 })
 
@@ -139,7 +139,7 @@ test('the pressed answer stays drawn, marked and disabled while the card goes ou
     click('Approve')
     await flush()
     // The server answered (no press is out) and the card still goes out: the kept answers take no press, keyboard included.
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
     expect(enabled()).toEqual([])
     expect(host.querySelector('[data-pressed]')?.textContent).toBe('Approve')
     expect(host.querySelector('[data-card-fold]')?.getAttribute('data-card-fold')).toBe('open')
@@ -283,7 +283,7 @@ test('a card drawn from what this tab saw, not read yet, holds its answers at .5
   await act(async () => { read(seen) })
   await flush()
   expect(host.querySelector('[data-answers]')?.hasAttribute('data-card-unread')).toBe(false)
-  expect(enabled()).toEqual(['Allow once', 'Always allow', 'No'])
+  expect(enabled()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
 })
 
 // The card's motion, as the attributes its looks follow: the kicker's three words roll by phase, and the outcome arrives

@@ -542,6 +542,19 @@
           ]
         }
       ],
+      "fixes": {
+        "can": {
+          "dispute": { "mode": "guide", "label": "Prepare the evidence" },
+          "unshipped": { "mode": "needs_setup", "label": "Update the customers", "step": { "key": "tools", "tool": "gorgias", "by": "you", "text": "Turn on “create_ticket” for Gorgias in Tools." } },
+          "negative": { "mode": "agent", "label": "Stop overselling" },
+          "openreturns": { "mode": "guide", "label": "Work through the returns" },
+          "refunds": { "mode": "agent", "label": "Find the cause" }
+        },
+        "open": {
+          "openreturns": { "state": "working", "by": "dana", "startedAt": "0d 07:48" },
+          "negative": { "state": "stopped", "by": "priya", "startedAt": "0d 07:40", "result": { "verdict": "partly", "line": "2 of 3 done. 1 didn’t go out." } }
+        }
+      },
       "check": {
         "times": [
           "07:30",

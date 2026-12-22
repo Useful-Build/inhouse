@@ -28,10 +28,10 @@ export const readAction = (http: Transport, id: string): Promise<ActionCard> =>
 
 /**
  * Route 122: an answer to a waiting card, at the rev it was read at. A batch's names the items it covers
- * and their totals as the card showed them.
+ * and their totals as the card showed them. `changeNote` goes with a No: what the approver wants changed.
  */
-export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: { upTo: number; totals: ActionAnswerTotals }): Promise<ActionCard> =>
-  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...(covers ? { upTo: covers.upTo, totals: covers.totals } : {}) }) })
+export const postAnswer = (http: Transport, k: Contract, id: string, ifRev: number, choice: ActionChoice, covers?: { upTo: number; totals: ActionAnswerTotals }, changeNote?: string): Promise<ActionCard> =>
+  http.call({ method: 'POST', path: `/api/actions/${enc(id)}/answer`, schema: 'actionCard', json: k.BODIES.answerAction.parse({ choice, ifRev, ...(covers ? { upTo: covers.upTo, totals: covers.totals } : {}), ...(changeNote !== undefined ? { changeNote } : {}) }) })
 
 /** Route 124: whether a "Needs a check" action went out; a batch's one item at a time, by position. */
 export const postResolve = (http: Transport, k: Contract, id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> =>

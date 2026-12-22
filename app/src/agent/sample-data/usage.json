@@ -156,7 +156,6 @@
       ]
     ]
   },
-  "rowShape": "[name, sub-line, dollars, conversations]. Every breakdown sums to totalDollars and 412 conversations.",
   "capReached": {
     "note": "The Cap reached scenario: the same month with spend at the cap. Every figure is this month scaled as one, so the cost per conversation, the chart and the breakdowns agree with the total.",
     "totalDollars": 250,

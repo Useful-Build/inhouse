@@ -20,9 +20,9 @@ import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSche
 import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { RoutineDefSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
-import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
-import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
+import type { TodayAnswer, TodayAside, TodayCan, TodayFix, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
 import { ModelModeSchema } from '../../../shared/contract/model'
@@ -74,11 +74,28 @@ const TodaySceneRead = {
   picks: PicksReadSchema.nullable().default(null),
 }
 
+/**
+ * An open fix, a closed one and what a button can do, as the client reads them. Unknown keys are dropped, and an entry
+ * whose state, result or step this build doesn't know is left out: its card then offers what it did before fixes.
+ */
+const FixResultRead = z.object(FixResultSchema.shape)
+const TodayFixReadSchema: z.ZodType<TodayFix> = z.object({ ...TodayFixSchema.shape, result: FixResultRead.optional() })
+const TodayFixedRead = z.object({ ...TodayFixedSchema.shape, result: FixResultRead })
+const [CanAgent, CanSetup, CanGuide] = TodayCanSchema.options
+const TodayCanRead: z.ZodType<TodayCan> = z.discriminatedUnion('mode', [
+  z.object(CanAgent.shape), z.object({ ...CanSetup.shape, step: z.object(CanSetup.shape.step.shape) }), z.object(CanGuide.shape),
+])
+const known = <T,>(entry: z.ZodType<T>) => (v: unknown): T[] => { const r = entry.safeParse(v); return r.success ? [r.data] : [] }
+const knownById = <T,>(entry: z.ZodType<T>) => z.record(z.string(), z.unknown())
+  .transform(all => Object.fromEntries(Object.entries(all).flatMap(([id, v]) => known(entry)(v).map(x => [id, x] as const))))
+
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
-  fixes: z.record(z.string(), z.object(TodayFixSchema.shape)).optional(),
+  fixes: knownById(TodayFixReadSchema).optional(),
+  fixed: z.array(z.unknown()).transform(all => all.flatMap(known(TodayFixedRead))).optional(),
+  can: knownById(TodayCanRead).optional(),
   summary: TodaySummaryReadSchema.nullable(),
   ...TodaySceneRead,
 })
@@ -117,8 +134,8 @@ export const ANSWERS = {
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
   routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
-  // Today (routes 57 and 58).
-  today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema,
+  // Today (routes 57, 58 and 179; `todayFix` is a conflict's record).
+  today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
   // The Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
@@ -150,7 +167,7 @@ export const BODIES = {
   memoryApprove: MemoryApproveInputSchema,
   notificationsRead: NotificationsReadInputSchema,
   libraryWrite: LibraryWriteSchema,
-  todayAside: SetAsideBodySchema,
+  todayAside: SetAsideBodySchema, startFix: StartFixBodySchema,
   routineEnabled: RoutineEnabledInputSchema, routineRun: RoutineRunInputSchema, routineRev: RoutineRevInputSchema,
   skillDelete: BrandSkillDeleteInputSchema, skillSharing: BrandSkillSharingInputSchema,
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,

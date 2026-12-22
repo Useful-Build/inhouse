@@ -4,6 +4,7 @@
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
+import type { TodayFixed } from '../../shared/contract/today'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
 import { NOTHING_SAVED, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
@@ -33,13 +34,20 @@ export function statusOf(p: Pick<Problem, 'id'>): { date: string; cause: CheckCa
 
 // ---------- findings ----------
 
+/** Fixes that finished in the last day, except where the card's fix was started again since. */
+export const finishedFixes = (ctx: Ctx): TodayFixed[] => {
+  const { open, closed } = ctx.data.todayFixes
+  return closed.filter(f => !Object.hasOwn(open, f.cardId))
+}
+
 /**
  * Today's cards: what the check found and nobody set aside, never a draft (those wait in Approvals) or a status card
- * (the freshness line says it). One list, urgent first, then newest.
+ * (the freshness line says it), nor one whose fix finished: the check may list it until it runs again. One list, urgent first, then newest.
  */
 export function todayFindings(ctx: Ctx): Problem[] {
+  const finished = new Set(finishedFixes(ctx).map(f => f.cardId))
   return visibleProblems(ctx)
-    .filter(p => !hasDraft(p) && statusOf(p) === null)
+    .filter(p => !hasDraft(p) && statusOf(p) === null && !finished.has(p.id))
     .sort((a, b) => Number(isUrgent(b.sev)) - Number(isUrgent(a.sev)) || b.draftedAt.ms - a.draftedAt.ms)
 }
 

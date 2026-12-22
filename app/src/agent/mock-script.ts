@@ -1,6 +1,8 @@
 // What the demo agent answers with: the scripted replies, and the reading of a request for a routine or a skill. It loads with
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
-import { chatScript, clockTimeOf, problems, seedTable } from './data'
+import chatScriptRaw from '@sample/chat-script.json'
+import { keepTimesTogether } from './clock'
+import { clockTimeOf, problems, seedChat, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
 import { dayIndexOf, sampleQuestions } from '../state/sample-questions'
@@ -20,6 +22,8 @@ import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds'
 import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES, type DrawnDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
+
+const chatScript = keepTimesTogether(chatScriptRaw)
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** A question as typed, for matching a seeded one: case, spaces and the closing punctuation don't count. */
@@ -1080,7 +1084,7 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (/stuck/i.test(q)) {
     const s = pick('stuck') as { thinking: string[]; delayMs: number }
-    const seedText = (chatScript.seedThread.turns[1] as { agent: { text?: string }[] }).agent[0].text!
+    const seedText = (seedChat.turns[1] as { agent: { text?: string }[] }).agent[0].text!
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {

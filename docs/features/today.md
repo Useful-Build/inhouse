@@ -592,7 +592,7 @@ Today: the day's picks (morning check v2)
 
 Today: a problem being fixed (product contract)
   Path:     `POST /api/today/:id/fix` (route 179); `GET /api/today` `fixes`; `PUT /api/today/:id/aside`
-  Selector: none yet (no screen starts or shows a fix)
+  Selector: none (the screen is the next entry)
   Expected: a Member or an Admin starts a fix from a card. The server claims the card's kind in `today_fixes` (one open fix
             per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
@@ -600,7 +600,8 @@ Today: a problem being fixed (product contract)
             click only opens the same task, and someone else's gets a 409 whose `current` is the fix as they may see it. A bad body, a model that's off or a paused
             brand is refused with nothing claimed.
             `fixes` holds each open fix by its card's id: `state`, `by` (a member id), `startedAt` (the
-            last start) and `taskId` (the starter's only; null for everyone else, Admins included). `state` is read from the task each time, never
+            last start), `taskId` (the starter's only; null for everyone else, Admins included) and, only while `waiting`,
+            `waitingFor`: `starter` when the person who started it can answer anything it waits on, else `admin`. `state` is read from the task each time, never
             stored: `waiting` when an unexpired card or question of it, or an unclear send, needs a person, `working` while a run is live, a check-back
             is due, an action is going out or the fix was started under 15 seconds ago, else `stopped`. The
             starter's click on their own stopped fix sends a new turn in the same task; anyone else's closes it as replaced
@@ -609,7 +610,8 @@ Today: a problem being fixed (product contract)
             question waits); a fix whose stored item is gone is logged and left out.
             A card with an open fix is always in `items`, over midnight and after a check that no longer finds it; its
             stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays), and
-            an Undo doesn't open it again. In a fix's task every change waits for a card, open or closed (Approvals:
+            an Undo doesn't open it again: a card only its fix kept listed stays in `handled` that day, and an Undo lists it
+            again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed (Approvals:
             "every change in a fix asks first").
             Results are counted from the task's changes, item by item (`server/today/fix-result.ts`), never from the
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
@@ -635,11 +637,44 @@ Today: a problem being fixed (product contract)
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179)
-  Gaps:     no button, state or demo of it on screen yet; an open Today isn't told when a fix's state changes mid-task,
-            only when one starts or closes; starting a fix writes no Activity line; a fix
+  Gaps:     an open Today isn't told when an agent stops mid-task without proposing anything (the page reads again every 10 s
+            while a fix works); starting a fix writes no Activity line; a fix
             whose agent found nothing to change stays stopped until the next check, since only the agent's words say so;
             a Shopify permission the store never gave is known only after a change was refused for it, and for a day;
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`
+
+Today: fixing a problem from its card
+  Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today
+  Selector: `[data-fix-note]` on the card (`role="status"` on the front one, `role="alert"` for a refusal), `[data-ring-main]`
+            in the dock (toolbar "Card actions"), `[data-ring-hint]`; Handled today: `[data-band-chip]`, `[data-dock-note]`,
+            `[data-handled][data-reason="closed"]` in the list
+  Expected: a card named in `can` has a main button with the server's label beside Tomorrow, Not a problem, Done and Ask
+            Inhouse; the line under the dock then says "Nothing changes until you approve it." for one the agent can do.
+            For `guide` the note says the next step and "I'll prepare it and walk you through it." When a step is missing the
+            note is the server's sentence for it, and the button takes the step ("Connect Gorgias", "Open Gorgias", "Open
+            settings"), only for whoever can take it. A card left out of `can` with no fix is as it was.
+            A press starts the fix on the composer's model and opens its task (if the person is still on Today); "Starting"
+            holds the button meanwhile, so two presses send one. A refusal is said in the note until the next press (paused,
+            model off, restarting, too many at once); a teammate who was first shows on the card, with a toast that names them.
+            The note says where it stands: "Your Inhouse agent is working on it." or "Dana Kim is on it."; "It's waiting for
+            your answer." ("their answer", "an admin's answer") with Review the fix for its starter, or Open Approvals for an
+            Admin when only an Admin can answer; a stopped one offers Try again to anyone. The server's counted line follows
+            when there is one. Only the starter gets Open task. While a fix works or waits, Done alone takes the card off
+            Today, and its Undo brings it back with no fix.
+            A finished fix moves its card to Handled today: stamped CLOSED whatever its verdict (orders put on hold are `done` too),
+            with the server's line in place of the old problem's detail and number, and Open task for its starter. It can't
+            be brought back, and Today never says "fixed" by itself. The page follows without a reload (the notice of a
+            start, a close or an approval, and a read every 10 s while a fix works).
+            The demo: Normal's oversold jacket plays the whole story (press, a card, Change something, a new version with a
+            second change, both approved, "All 6 changes done."); its low stock card reads and stops with nothing proposed;
+            Busy morning shows a guide, a missing step, a teammate at work and a stopped fix. In memory only, as the demo's
+            tasks are: a reload starts the card afresh
+  Covered:  e2e/today-fix.spec.ts (the demo's story and states; axe and screenshots in light and dark), e2e/real/today-fix.spec.ts
+            (a stopped fix taken over on the test build, and the teammate's open Today following), src/screens/today/fix-look.test.ts,
+            src/screens/today/start-fix.test.ts, src/screens/today/today-page.test.ts, src/state/today-day.test.ts,
+            src/agent/http/today.test.ts, src/agent/mock.fixes.test.ts, server/outbox/demo-parity.test.ts (the demo's cards
+            and counted lines are the server's)
+  Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

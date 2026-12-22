@@ -1,5 +1,4 @@
 {
-  "note": "Demo switches. In production these are real states.",
   "scenarios": {
     "Normal": {},
     "First day": {

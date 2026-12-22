@@ -109,7 +109,7 @@ test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Appr
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
   await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
   await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'Change something', 'No'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`)
 })

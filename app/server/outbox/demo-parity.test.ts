@@ -15,6 +15,8 @@ import { ceilingStore } from '../api/ceiling-store.ts'
 import { OPERATIONS, ceilingEntry } from './operations/index.ts'
 import { tagsBatchTitle, tagsCard, tagsWhere } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { alwaysCoversText } from './card.ts'
+import { shopifyStopOverselling } from '../packs/ecommerce-shopify/operations/shopify-product.ts'
+import { fixResult, type FixStep } from '../today/fix-result.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
 import { argsHaveJoiners, argumentLines, MCP_CARD, mcpArgsRefusal } from './operations/mcp-tool-call.ts'
 import { callSays } from '../../shared/call-words.ts'
@@ -109,6 +111,29 @@ describe("the demo's actions say what the server says", () => {
     // server/outbox/batch/answer.ts `endBatchStmts`: `${SENT_TEXT} ${sent} of ${total} went out`, a failed item says FAILED_TEXT.
     expect(`${demo.resolved.sent} ${b.count - b.settled!.failed.length} of ${b.count} went out`).toBe(`${SENT_TEXT} 447 of 450 went out`)
     expect(demo.resolved.failed).toBe(FAILED_TEXT)
+  })
+
+  test("a fix from Today: its cards are their operations' words, and its counted lines are the ones the server counts", () => {
+    const { stories, lines } = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/fixes.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
+      lines: Record<'one' | 'all' | 'declined' | 'open', string>; stories: Record<string, { rounds: { changes: { operation?: string; title: string; lines?: string[]; count?: number; tag?: string }[] }[] }>
+    }
+    const changes = Object.values(stories).flatMap(s => s.rounds.flatMap(r => r.changes))
+    expect(changes.length).toBeGreaterThan(0)
+    for (const c of changes) {
+      if (c.operation === undefined) expect(c.title).toBe(tagsBatchTitle('add', c.count!, { orderIds: ['gid://shopify/Order/4893'], tags: [c.tag!] }))
+      else {
+        expect(c.operation).toBe('shopify.product.stop_overselling')
+        const card = shopifyStopOverselling.card({ variantId: 'gid://shopify/ProductVariant/7215' }, { accounts: {} } as unknown as ResolveFacts)
+        expect([c.title, c.lines]).toEqual([card.title, card.lines])
+      }
+    }
+    const step = (state: string, records = 1): FixStep => ({ state, records, same: `${state}${records}`, toolError: false, already: false, partial: null, inPart: false, atMs: 1, sentBackAtMs: null })
+    const say = (text: string, by: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(by[k]))
+    expect(fixResult([step('sent')])?.line).toBe(lines.one)
+    expect(fixResult([step('sent'), step('sent', 5)])?.line).toBe(say(lines.all, { n: 6 }))
+    expect(fixResult([step('sent'), step('denied', 5)])?.line).toBe(say(lines.declined, { done: 1, n: 6, rest: 5, was: 'were' }))
+    expect(fixResult([step('sent', 5), step('denied')])?.line).toBe(say(lines.declined, { done: 5, n: 6, rest: 1, was: 'was' }))
+    expect(fixResult([step('sent'), step('waiting', 5)])?.line).toBe(say(lines.open, { done: 1, n: 6, rest: 5, is: 'aren’t' }))
   })
 
   test("What the agent can do: the demo's seven rows are the server's, in its order, each at the values the server suggests, on", async () => {

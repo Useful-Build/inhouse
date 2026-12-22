@@ -42,7 +42,8 @@ import { useRing } from './today/ring-state'
 import { useTodayFit } from './today/fit'
 import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
-import { HandledDock, TodayRing, TodoDock, type DockAction } from './today/TodayRing'
+import { CardDock, HandledDock, TodayRing } from './today/TodayRing'
+import type { DockAction } from './today/dock'
 import { TodaySwitch } from './today/TodaySwitch'
 import { tabId, VIEW_PANEL, type TodayView } from './today/view'
 import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
@@ -93,19 +94,21 @@ function useTodayView() {
 
 /** How often Today reads again while a check runs, so its sources move on their own. */
 const CHECK_POLL_MS = 4000
+/** The same while the agent works on a fix: its cards tell Today by themselves, but one that stops without any tells nobody. */
+const FIX_POLL_MS = 10_000
 
 /**
- * While a check runs (`progress` isn't null), Today reads its list again every few seconds while the tab is shown, until
- * the check ends or the page goes. The demo has nothing to read.
+ * While a check runs (`progress` isn't null) or the agent works on a fix, Today reads its list again every few seconds while
+ * the tab is shown, until that ends or the page goes. Null: nothing to wait for. The demo has nothing to read.
  */
-function usePollWhileChecking(checking: boolean) {
+function useProblemsPoll(everyMs: number | null) {
   useEffect(() => {
-    if (!checking || demo) return
+    if (everyMs === null || demo) return
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') void agent.refresh('problems')
-    }, CHECK_POLL_MS)
+    }, everyMs)
     return () => window.clearInterval(id)
-  }, [checking])
+  }, [everyMs])
 }
 
 /** How soon after a check is due Today looks for it, how often, and how many times. */
@@ -151,7 +154,8 @@ function DeskToday() {
   const { live, handled } = cards
   const progress = ctx.data.todayScene.progress
   const times = checkTimes(ctx)
-  usePollWhileChecking(progress !== null)
+  const fixing = Object.values(ctx.data.todayFixes.open).some(f => f.state === 'working')
+  useProblemsPoll(progress !== null ? CHECK_POLL_MS : fixing ? FIX_POLL_MS : null)
   useReadWhenDue(progress === null ? times.next : null)
   const acts = useTodayVisit(s => s.acts)
   const back = useTodayVisit(s => s.back)
@@ -321,6 +325,9 @@ function DeskToday() {
   }
 
   const front = live[todoRing.front]
+  const { open, can } = ctx.data.todayFixes
+  // The front card's button starts the agent on a change: the line under it says who decides.
+  const offers = front !== undefined && !Object.hasOwn(open, front.id) && can[front.id]?.mode === 'agent'
   const frontHandled = handled[handledRing.front]
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
   // Lists and scenes keep their readable size and scroll inside the panel below the switch; the ring fits by scale.
@@ -340,11 +347,11 @@ function DeskToday() {
               {shown === 'handled' ? (
                 <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
                   dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                  hint={<span>{`${handledRing.front + 1} of ${handled.length} handled. Bring any of them back to To do.`}</span>} />
+                  hint={<span>{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>} />
               ) : shown === 'todo' ? (
                 <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  dock={<TodoDock asked={front !== undefined && about?.id === front.id} onAct={act} onAsk={() => front && ask(front)} />}
-                  hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. Drag to spin, or use the arrow keys.`}</span>} />
+                  dock={front && <CardDock p={front} asked={about?.id === front.id} onAct={act} onAsk={() => ask(front)} />}
+                  hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>} />
               ) : (
                 <div className={cn('origin-top today-lift', composing && 'scale-96')}>
                   {shown === 'list'

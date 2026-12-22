@@ -40,7 +40,7 @@ const POST_TURN = 'One more thing: should the Wholesale heads-up go out'
 test('an approval said No to leaves the thread for its turn\'s steps at once, and a reload shows the same', async ({ page }) => {
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   const firstRow = (await card.locator('[data-card-detail] li, [data-card-rows] li').first().innerText()).trim()
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect(card).toHaveCount(0)
@@ -77,8 +77,9 @@ for (const theme of ['light', 'dark'] as const) {
     await start(page, '#/chats/order-tags', 1440, theme)
     const card = cardOf(page, WHOLESALE)
     const title = card.getByRole('heading', { name: WHOLESALE })
-    await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
     await card.getByRole('button', { name: 'Allow once', exact: true }).focus()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(card.getByRole('button', { name: 'No', exact: true })).toBeFocused()
@@ -108,7 +109,7 @@ test('an approval answered with the mouse draws no ring on the card', async ({ p
   await page.clock.install()
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   try {
     // Paused, so the card can't fold before its title is checked.
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
@@ -125,7 +126,7 @@ test('an approval said No to in chat shows how it ended before it folds: struck,
   await page.clock.install()
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   try {
     // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
@@ -148,7 +149,7 @@ test('an approval allowed once in chat shows it went out before it folds: Done, 
   await page.clock.install()
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   try {
     // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)

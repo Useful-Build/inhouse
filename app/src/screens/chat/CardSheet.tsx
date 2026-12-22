@@ -3,6 +3,7 @@
 // the card. The card's rows arrive as `children`, drawn by the card (AskCard) so the panel and the card never read apart.
 // Loaded with its first opening, outside Today's first load.
 import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { ActionCard } from '../../agent/types'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
@@ -14,6 +15,7 @@ import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { useUi } from '../../state/store'
 import { answerable, subtitleOf } from './ask-card'
 import { CardAnswers } from './CardAnswers'
+import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot'
 import type { CardButton, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
 import { cardTitle } from './item-detail'
@@ -27,7 +29,10 @@ export interface CardSheetProps {
   unread?: boolean
   refusal: string | null
   onClose: () => void
-  onAnswer: (b: CardButton) => void
+  onAnswer: (b: CardButton, note?: string) => void
+  /** "Change something": the words typed, and whether the form stands in the answers' place. */
+  change: ChangeDraft
+  onChange: (change: ChangeDraft) => void
   /** The card's own buttons (none when it is gone), drawn as the card draws them, with the same caption. */
   buttons: readonly CardButton[]
   /** What Always allow covers: the card's own line, which its caption shows (kept so the panel's props stay the card's). */
@@ -37,7 +42,7 @@ export interface CardSheetProps {
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, buttons, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   // The answer pressed here: held at .6 while its press is out.
@@ -45,11 +50,15 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const sub = subtitleOf(card, whose)
+  const changing = change.open && buttons.some(b => b.kind === 'change')
+  const closeForm = () => { flushSync(() => onChange({ ...change, open: false })); focusChange(panel.current) }
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose() }}>
       <SheetContent ref={panel} side={phone ? 'bottom' : 'right'} showCloseButton={false} aria-describedby={undefined}
         onPointerDownOutside={keepForToast} onInteractOutside={keepForToast}
         overlayProps={{ className: NO_MOTION }}
+        // Escape closes the form first (its own key handler), then the panel.
+        onEscapeKeyDown={e => { if (changing && panel.current?.querySelector('[data-change-form]')?.contains(document.activeElement)) e.preventDefault() }}
         onOpenAutoFocus={e => { before.current = claimTrigger(); e.preventDefault(); panel.current?.focus() }}
         onCloseAutoFocus={e => {
           e.preventDefault()
@@ -72,9 +81,11 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
         {(refusal || buttons.length > 0) && (
           <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
-            {buttons.length > 0 && (
+            {changing ? (
+              <ChangeSlot text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
+            ) : buttons.length > 0 && (
               <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
-                onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); setPressed(b.key); onAnswer(b) }} />
+                onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
             )}
           </div>
         )}

@@ -9,6 +9,7 @@
 //  - A batch that needs a check is settled here, one unclear item at a time, at the live card's rev.
 // The live card (`card`) decides whether an answer is still possible: once it isn't waiting, the buttons go.
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { agent } from '../../agent'
 import type { ActionCard, ActionItem, ActionResolution } from '../../agent/types'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
@@ -25,6 +26,7 @@ import { answerable, buttonsOf, coversText, footerTotal, isTable, itemsText, ite
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
 import { CardAnswers } from './CardAnswers'
+import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot'
 import { detailWords } from './item-detail'
 import { CARD_SHEET } from './ask-look'
 
@@ -42,7 +44,10 @@ export interface BatchSheetProps {
   onClose: () => void
   /** The most items the list saw on this batch (pages past the opened count included). */
   onSawTip: (n: number) => void
-  onAnswer: (b: CardButton) => void
+  onAnswer: (b: CardButton, note?: string) => void
+  /** "Change something": the words typed, and whether the form stands in the answers' place. */
+  change: ChangeDraft
+  onChange: (change: ChangeDraft) => void
   onResolve: (outcome: ActionResolution, n: number) => void
 }
 
@@ -64,7 +69,7 @@ function merged(items: readonly ActionItem[], page: readonly ActionItem[]): Acti
 /** A search over a row's own words: its record, its change, its amount, its full line and the store's facts on it (#578). */
 const matches = (it: ActionItem, q: string) => [it.row.ref, it.row.change, it.row.amount ?? '', it.line, ...detailWords(it.detail)].some(t => t.toLowerCase().includes(q))
 
-export function BatchSheet({ card, opened, whose, busy, unread = false, refusal, onClose, onSawTip, onAnswer, onResolve }: BatchSheetProps) {
+export function BatchSheet({ card, opened, whose, busy, unread = false, refusal, onClose, onSawTip, onAnswer, change, onChange, onResolve }: BatchSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   const before = useRef<HTMLElement | null>(null)
@@ -135,7 +140,9 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
   const rows = q ? read.items.filter(it => matches(it, q)) : read.items
   // Items that joined after it opened: from the pages, or from a newer read of the card.
   const past = Math.max(read.past, waiting && card.state === 'waiting' ? (card.batch?.itemCount ?? 0) - shown : 0)
-  const answers = waiting && card.state === 'waiting' ? buttonsOf(opened).filter(b => b.kind === 'answer') : []
+  const answers = waiting && card.state === 'waiting' ? buttonsOf(opened).filter(b => b.kind === 'answer' || b.kind === 'change') : []
+  const changing = change.open && answers.some(b => b.kind === 'change')
+  const closeForm = () => { flushSync(() => onChange({ ...change, open: false })); focusChange(panel.current) }
   const resolving = card.state === NEEDS_CHECK && card.can.resolve
   const count = fmtCount(shown, display())
   // A call collected into a batch past its first lines reads no store facts (the server's `collect`): the list says so once,
@@ -153,6 +160,8 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
       <SheetContent ref={panel} side={phone ? 'bottom' : 'right'} showCloseButton={false} aria-describedby={undefined}
         onPointerDownOutside={keepForToast} onInteractOutside={keepForToast}
         overlayProps={{ className: NO_MOTION }}
+        // Escape closes the form first (its own key handler), then the list.
+        onEscapeKeyDown={e => { if (changing && panel.current?.querySelector('[data-change-form]')?.contains(document.activeElement)) e.preventDefault() }}
         onOpenAutoFocus={e => { before.current = claimTrigger(); e.preventDefault(); panel.current?.focus() }}
         // Back to what the card remembered as it closed the list (its heading, after an answer), else the opener (#581).
         onCloseAutoFocus={e => {
@@ -210,10 +219,12 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
           {footer && <p className="m-0 mb-3 text-sm text-foreground-2" data-sheet-totals>{footer}</p>}
           {past > 0 && waiting && <p className="m-0 mb-3 text-sm text-muted-foreground" data-more-arrived>{moreArrivedText(past)}</p>}
           {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
-          {answers.length > 0 && (
+          {changing ? (
+            <ChangeSlot text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
+          ) : answers.length > 0 && (
             // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
             <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed}
-              onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); setPressed(b.key); onAnswer(b) }} />
+              onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: the full list has no Check each change.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
           )}
         </div>}
       </SheetContent>

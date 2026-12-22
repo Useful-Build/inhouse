@@ -3,8 +3,8 @@
 // ring: a handled card wears a stamp in its band's place, and its dock brings it back. Built from the approved board: 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective. A side card is
 // dimmed by a veil in the page's colour, never by opacity (that flattens the 3D scene). Only the front card is exposed to
 // a screen reader and the keyboard; a side card is one click to bring to the front.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import type { Problem } from '../../agent'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import type { AgentData, Problem } from '../../agent'
 import { citedFound, factsOf, foundView, sourceRef } from '../../../shared/today-cards'
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
@@ -20,8 +20,7 @@ import { HANDLED_VEIL, leadOf, nearestAngle, offsetOf, RADIUS, STEP, veilOf } fr
 import { useRingDrag, type Ring } from './ring-state'
 import { BAND_LOOK, STATE_LOOK } from './bands'
 import { ToolLogos } from './ToolLogos'
-
-export type DockAction = 'done' | 'snoozed' | 'dismissed'
+import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
 
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
@@ -124,14 +123,27 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
   )
 }
 
+// What a card's fix says and offers loads with the first card that has one (FixCard.tsx), outside Today's first load. Until
+// then the card keeps its suggestion and the dock its height.
+const loadFix = () => import('./FixCard')
+const FixNote = lazy(() => loadFix().then(m => ({ default: m.FixNote })))
+const FinishedNote = lazy(() => loadFix().then(m => ({ default: m.FinishedNote })))
+const FixDock = lazy(() => loadFix().then(m => ({ default: m.FixDock })))
+
+/** Whether the server said anything about this card's fix: one open, or what its button can do. */
+const hasFix = (fixes: AgentData['todayFixes'], id: string): boolean => Object.hasOwn(fixes.open, id) || Object.hasOwn(fixes.can, id)
+
+/** The front card's dock: with a button or a fix, that one's; else the plain one. */
+export function CardDock({ p, ...dock }: { p: Problem; asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+  return hasFix(useCtx().data.todayFixes, p.id) ? <Suspense fallback={<span className="h-10.5 w-100" />}><FixDock p={p} {...dock} /></Suspense> : <TodoDock {...dock} />
+}
+
 /** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now). */
-export function TodoDock({ asked, onAct, onAsk }: { asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+function TodoDock({ asked, onAct, onAsk }: { asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   return (
     <>
-      <DockButton onClick={() => onAct('snoozed')}><Icon name="dark_mode" size={15} />Tomorrow</DockButton>
-      <DockButton onClick={() => onAct('dismissed')} className="text-foreground-3">Not a problem</DockButton>
-      <DockButton onClick={() => onAct('done')}><Icon name="check" size={16} />Done</DockButton>
-      <span aria-hidden="true" className="mx-1 h-6 w-px bg-border-strong" />
+      <PutOff onAct={onAct} />
+      <DockDivider />
       <button type="button" data-ring-ask onClick={onAsk}
         className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-4.5 font-semibold transition hover:opacity-86',
           asked ? 'bg-brand-tint text-brand-text' : 'bg-primary text-primary-foreground')}>
@@ -148,9 +160,9 @@ export function HandledDock({ card, onBack }: { card: HandledCard; onBack: () =>
     <>
       <span data-dock-note className="pr-2.5 pl-3 text-sm whitespace-nowrap text-muted-foreground">{card.state === 'snoozed' ? 'Snoozed' : STATE_WORD[card.state]} at {fmtTime(card.at, display())}</span>
       {chatId !== null && <DockButton onClick={() => useUi.getState().openChat(chatId)}>Open task</DockButton>}
-      <button type="button" data-ring-back-to-do onClick={onBack} className="flex h-10.5 items-center gap-1.75 rounded-full bg-primary px-4.5 font-semibold whitespace-nowrap text-primary-foreground transition hover:opacity-86">
+      {!card.result && <button type="button" data-ring-back-to-do onClick={onBack} className="flex h-10.5 items-center gap-1.75 rounded-full bg-primary px-4.5 font-semibold whitespace-nowrap text-primary-foreground transition hover:opacity-86">
         <Icon name="undo" size={15} />Bring back to To do
-      </button>
+      </button>}
     </>
   )
 }
@@ -211,6 +223,11 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
   const clock = isNew ? `Found at ${fresh.time}` : p.due
   const facts = p.facts ?? factsOf(p.found) ?? []
   const lead = leadOf(p, d)
+  const note = (
+    <div className="relative mt-2.5 flex gap-2.25 rounded-ring-note bg-muted px-3 py-2.5 text-sm leading-body text-foreground-2">
+      <Icon name="spark" size={14} className="mt-0.5 flex-none text-brand" /><span>{p.next}</span>
+    </div>
+  )
   const sheenStyle = { '--sheen-x': `${sheen?.sheenX ?? 50}%`, '--sheen-y': `${sheen?.sheenY ?? 0}%`, opacity: sheen ? 1 : 0 } as CSSProperties
   return (
     <CardFace data-ring-front-face inert={(isFront && flipped) || undefined} aria-hidden={(isFront && flipped) || undefined}
@@ -222,11 +239,11 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
         {fresh && !handled && <FreshChip {...fresh} />}
         <span className="ellipsis min-w-0 flex-1 text-sm font-medium text-foreground-3">{p.area}</span>
         {/* The tools sit on the button that shows them, and nowhere else on the card. */}
-        <button type="button" data-ring-flip tabIndex={isFront ? undefined : -1} onClick={onFlip}
+        {(p.sources.length > 0 || p.found.length > 0 || p.rule) && <button type="button" data-ring-flip tabIndex={isFront ? undefined : -1} onClick={onFlip}
           aria-label={p.logos.length > 0 ? `How I found this, from ${listWords(p.logos.map(k => toolName(ctx, k)))}` : undefined}
           className="-mr-2 flex h-7.5 flex-none items-center gap-1.75 rounded-full pr-2.25 pl-1.5 text-note font-medium whitespace-nowrap text-foreground-3 transition-colors hover:bg-fill">
           <ToolLogos tools={p.logos} />How I found this
-        </button>
+        </button>}
       </div>
       <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
       <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
@@ -255,9 +272,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
           </span>
         )}
       </div>
-      <div className="relative mt-2.5 flex gap-2.25 rounded-ring-note bg-muted px-3 py-2.5 text-sm leading-body text-foreground-2">
-        <Icon name="spark" size={14} className="mt-0.5 flex-none text-brand" /><span>{p.next}</span>
-      </div>
+      <Suspense fallback={note}>{handled?.result ? <FinishedNote result={handled.result} /> : !handled && hasFix(ctx.data.todayFixes, p.id) ? <FixNote p={p} front={isFront} /> : note}</Suspense>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-today-wall orbit-veil" style={{ opacity: veil }} />
       {side && <button type="button" tabIndex={-1} aria-label={`Turn to: ${p.title}`} onClick={onFocus} className="absolute inset-0 cursor-pointer" />}
     </CardFace>
@@ -361,15 +376,6 @@ function DockArrow({ label, icon, disabled, onClick }: { label: string; icon: st
     <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
       className="grid size-11 place-items-center rounded-full bg-ring-dock shadow-slab transition-colors hover:bg-fill disabled:pointer-events-none disabled:opacity-50">
       <Icon name={icon} size={16} />
-    </button>
-  )
-}
-
-function DockButton({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick}
-      className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-3.5 font-medium whitespace-nowrap transition-colors hover:bg-fill', className)}>
-      {children}
     </button>
   )
 }

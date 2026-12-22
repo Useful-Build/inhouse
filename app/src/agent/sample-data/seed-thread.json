@@ -1,0 +1,70 @@
+{
+  "title": "Stuck orders over 3 days",
+  "turns": [
+    {
+      "user": "Which orders are stuck over 3 days?"
+    },
+    {
+      "agent": [
+        {
+          "type": "text",
+          "text": "3 orders are stuck over 3 days. All three are paid and waiting at ShipBob. #4821 is the one to chase first: it's a repeat customer."
+        },
+        {
+          "type": "table",
+          "title": "Stuck over 3 days",
+          "summary": "3 orders · $556",
+          "rows": [
+            {
+              "order": "#4821",
+              "age": "4 days",
+              "why": "Not picked at ShipBob",
+              "value": "$312"
+            },
+            {
+              "order": "#4807",
+              "age": "5 days",
+              "why": "Address check failed",
+              "value": "$148"
+            },
+            {
+              "order": "#4799",
+              "age": "6 days",
+              "why": "Waiting on Summit Fleece",
+              "value": "$96"
+            }
+          ],
+          "sources": [
+            "Shopify · Orders",
+            "ShipBob · Shipments"
+          ]
+        }
+      ],
+      "trace": "stuck",
+      "model": "sonnet"
+    },
+    {
+      "user": "Chase ShipBob on #4821, and check for stuck orders every morning from now on."
+    },
+    {
+      "agent": [
+        {
+          "type": "text",
+          "text": "Done. I drafted a post to #ops-alerts asking the team to chase ShipBob, for you to approve, and set up a morning check. From tomorrow it looks for orders stuck over 3 days at 7:00 AM, and only posts here when it finds one."
+        },
+        {
+          "type": "approval",
+          "problemId": "stuck"
+        },
+        {
+          "type": "routine",
+          "name": "Stuck orders check",
+          "next": "+1d 07:00",
+          "note": "Posts here only when it finds a stuck order"
+        }
+      ],
+      "trace": "routine",
+      "model": "sonnet"
+    }
+  ]
+}

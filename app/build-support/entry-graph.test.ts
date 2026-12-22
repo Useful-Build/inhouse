@@ -55,6 +55,18 @@ describe("what stays out of Today's first load", () => {
     expect([...packages]).toContain('radix-ui')
   })
 
+  // The sample data is most of the demo's own first load. Its scripted answers wait for the chat engine, and notes about it
+  // are in sample-data/README.md: in a file here, every visitor downloads them.
+  it("the demo's sample data with the entry has no scripted answers and no notes of its own", () => {
+    const sample = [...new Set(files.flatMap(f => [...readFileSync(join(APP, f), 'utf8').matchAll(/^import\s+(?!type\b).*'@sample\/([^']+)'/gm)].map(m => m[1])))]
+    expect(sample).toContain('problems.json')
+    expect(sample).not.toContain('chat-script.json')
+    for (const f of sample) {
+      const keys = Object.keys(JSON.parse(readFileSync(join(APP, 'src/agent/sample-data', f), 'utf8')) as object)
+      expect(keys.filter(k => ['note', 'fieldGuide', 'rowShape'].includes(k)), f).toEqual([])
+    }
+  })
+
   it('the command palette and cmdk load on first open, not with the entry', () => {
     expect(files).not.toContain('src/overlays/CommandPalette.tsx')
     expect(files).not.toContain('src/components/ui/command.tsx')
