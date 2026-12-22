@@ -55,7 +55,7 @@ const cleanup = async (request: APIRequestContext, ctx: Ctx) => {
 
 /** The turn's agent rows: the one thing a `slow-bash` turn says before its Bash call. */
 const agentRows = (rows: Stored[], turnId: string) => rows.filter(m => m.role === 'agent' && m.turnId === turnId)
-const SAID = { id: expect.stringMatching(/\.0$/), role: 'agent', part: { type: 'text', text: 'Waiting a while.' } }
+const SAID = { id: expect.stringMatching(/\.0$/), role: 'agent', part: { type: 'text', text: 'Waiting a while.', linksChecked: true } }
 
 for (const action of ['stop', 'interrupt'] as const) {
   const outcome = action === 'stop' ? 'stopped' : 'interrupted'
