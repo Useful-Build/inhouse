@@ -52,17 +52,17 @@ async function actionsSetup() {
 
 describe('`actions`: one list', () => {
   it.each([
-    ['a brand with a connected tool', 'mcp:notes', 4, 2, ['checkRunToken', 'writeTools']],
-    ['a brand with none (no acting member read, the hub not asked)', null, 3, 1, ['checkRunToken']],
-  ] as const)('%s: the ceiling and whether this is a fix\'s task beside the connection copy, then the acting member only for a connection, and the BrandAgent calls it always made', async (_what, connection, reads, inARow, calls) => {
+    ['a brand with a connected tool', 'mcp:notes', 3, 2, ['checkRunToken', 'writeTools']],
+    ['a brand with none (no acting member read, the hub not asked)', null, 2, 1, ['checkRunToken']],
+  ] as const)('%s: the ceiling beside the connection copy, then the acting member only for a connection, and the BrandAgent calls it always made', async (_what, connection, reads, inARow, calls) => {
     await copiedConnection(env.DB, connection)
     const { h, d1, deps } = await actionsSetup()
     const res = await handleEgress(egressRequest('/actions/', { body: LIST, headers: json }), deps, NO_CAPTURE)
     expect(res.status).toBe(200)
     const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
     expect(names.includes('notes_notes_write')).toBe(connection !== null)
-    expect(d1.n.reads, countGuard(PATH, '`actions` D1 reads (the ceiling, whether this is a fix\'s task, the connection copy, the acting member only with a connection)', FILE)).toBe(reads)
-    expect(d1.n.inARow, countGuard(PATH, '`actions` D1 reads in a row (the ceiling and the fix beside the connection copy)', FILE)).toBe(inARow)
+    expect(d1.n.reads, countGuard(PATH, '`actions` D1 reads (the ceiling, the connection copy, the acting member only with a connection)', FILE)).toBe(reads)
+    expect(d1.n.inARow, countGuard(PATH, '`actions` D1 reads in a row (the ceiling beside the connection copy)', FILE)).toBe(inARow)
     expect(h.rpc.calls.map(c => c.method), countGuard(PATH, '`actions` BrandAgent calls (the token check, the hub\'s write tools)', FILE)).toEqual(calls)
   })
 

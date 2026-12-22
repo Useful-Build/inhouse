@@ -136,6 +136,13 @@ export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stm
      AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
   nowMs, 'set_aside' satisfies FixOutcome, itemId, itemId, stamp)
 
+/** Which of these tasks were started to fix a problem (`isFixTask`), in one read. */
+export async function fixChatsOf(db: D1Database, chatIds: readonly string[]): Promise<Set<string>> {
+  if (chatIds.length === 0) return new Set()
+  const rows = await all<{ chat_id: string }>(db, stmt('SELECT chat_id FROM today_fixes WHERE chat_id IN (SELECT value FROM json_each(?))', JSON.stringify([...new Set(chatIds)])))
+  return new Set(rows.map(r => r.chat_id))
+}
+
 /** Whether a task was started to fix a problem, its fix open or closed: every write in it waits for a card. */
 export const isFixTask = async (db: D1Database, chatId: string): Promise<boolean> =>
   (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM today_fixes WHERE chat_id = ?', chatId))) !== null

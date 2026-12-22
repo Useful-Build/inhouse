@@ -22,6 +22,7 @@ import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
 import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
+import { fixChatsOf } from '../today/fixes.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
 import type { RunOfChat } from '../routines/run-access.ts'
 
@@ -137,9 +138,10 @@ function saysOf(row: OutboxActionRow, label: string): string | null {
 /**
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
- * are the row's (the items on the card now).
+ * are the row's (the items on the card now). `inFix`: every change in its task asks whatever is allowed (today/fixes.ts), so
+ * it offers no "Always allow".
  */
-export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat): ActionCard {
+export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard
   if (row.kind === 'batch' && batch === undefined) throw new Error(`outbox: batch ${row.id}'s card was asked for without its lines`)
   const entry = operationEntry(row.operation)
@@ -163,7 +165,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   // operation's grant defaults) under the ceiling now. No ceiling row read: no words.
   const ceiling = ceilings?.get(row.operation)
   const grant = entry.defaults.grant
-  const alwaysCovers = kind === 'ask' && row.kind !== 'batch' && stored.always && grant && ceiling !== undefined
+  const offersAlways = kind === 'ask' && !inFix
+  const alwaysCovers = offersAlways && row.kind !== 'batch' && stored.always && grant && ceiling !== undefined
     ? alwaysCoversText(stored.always, { perDay: Math.min(grant.perDay, ceiling.perDayMax), unitsMax: Math.min(grant.unitsMax, ceiling.unitsMax) }, row.origin === 'routine') : undefined
   // Stage 2 S-41: a routine's ask card offers "Always allow for this routine".
   const alwaysForRoutine = kind === 'ask' && row.origin === 'routine'
@@ -207,7 +210,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(row.grant_id !== null && (asker || viewer.role === 'admin') ? { permissionId: row.grant_id } : {}),
     can: {
       allowOnce: own && waiting && kind === 'ask',
-      alwaysAllow: own && waiting && kind === 'ask',
+      alwaysAllow: own && waiting && offersAlways,
       approve: own && waiting && kind === 'exact',
       deny: own && waiting,
       // An approval goes out at once (timing.ts `holdMs`): there is nothing to take back, so Undo is never offered.
@@ -216,7 +219,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
       // Stage 1 M3-X (N25): the asker takes back a waiting card someone else answers.
       withdraw: admins && asker && waiting,
     },
-    nudgeAlways: own && waiting && kind === 'ask' && stored.nudge,
+    nudgeAlways: own && waiting && offersAlways && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),
     ...(alwaysForRoutine ? { alwaysForRoutine: true } : {}),
     // The run a routine's card came from: its routine for anyone who sees the card, its chat only for one who may read it.
@@ -270,9 +273,10 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
     ? new Map((await all<{ operation: string; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, per_day_max, units_max FROM permission_ceiling')))
       .map(c => [c.operation, { perDayMax: c.per_day_max, unitsMax: c.units_max }]))
     : undefined
+  const fixes = await fixChatsOf(db, rows.filter(r => kindOf(r) === 'ask').map(r => r.chat_id))
   // A routine's card sits in its run's chat: the run, found by that chat.
   const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
-  const own = (r: OutboxActionRow) => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id))
+  const own = (r: OutboxActionRow) => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id))
   // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.
   return rows.map(r => {
     const of = r.group_id === null ? undefined : steps.get(r.group_id)

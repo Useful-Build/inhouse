@@ -244,8 +244,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
     // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.
     if (input.upTo !== undefined || input.totals !== undefined) return refusal('invalid')
-    if ((input.choice === 'once' || input.choice === 'always') && kind !== 'ask') return refusal('invalid')
-    if (input.choice === 'approve' && kind !== 'exact') return refusal('invalid')
+    if (input.choice !== 'deny' && kind !== (input.choice === 'approve' ? 'exact' : 'ask')) return refusal('invalid')
+    if (input.choice === 'always' && await isFixTask(db, before.chat_id)) return refusal('invalid') // In a fix every change asks, whatever is allowed.
     const entry = operationEntry(before.operation)
     if (!entry) throw new Error(`outbox: a stored action names no operation (${actionId})`)
     const stamp = writeStamp(d.requestId)
