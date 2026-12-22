@@ -26,6 +26,8 @@ const step = (card: Locator, n: number) => card.locator(`[data-step="${n}"]`)
 /** The button that opens a step. */
 const opener = (card: Locator, n: number) => step(card, n).locator('button[aria-expanded]')
 const note = (page: Page) => frontCard(page).locator('[data-fix-note]')
+/** The note's words alone: its icon is drawn from a word too. */
+const noteWords = (page: Page) => note(page).locator(':scope > span').last()
 const today = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true })
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const axe = async (page: Page) => {
@@ -165,7 +167,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(log(page)).toContainText('Nothing has changed.', { timeout: 15_000 })
     await today(page).click()
     await turnTo(page, LOW_STOCK)
-    await expect(note(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
+    await expect(noteWords(page)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
     await expect(note(page)).toHaveAttribute('data-fix-note', 'check_circle')
     await expect(dock(page).getByRole('button')).toHaveText(['Tomorrow', 'Not a problem', /Done$/, 'Open task'])
     await axe(page)
@@ -182,7 +184,7 @@ test('the other states: a missing step, a teammate at work, and a stopped fix an
   await expect(dock(page).getByRole('button', { name: 'Prepare the evidence' })).toBeVisible()
 
   await turnTo(page, 'Paid orders still not shipped')
-  await expect(note(page)).toContainText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
+  await expect(noteWords(page)).toHaveText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
   await shot(page, 'fix-missing-step')
 
   await turnTo(page, 'Returns open with no progress')

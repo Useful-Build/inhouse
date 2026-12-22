@@ -10,6 +10,7 @@
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
 // without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
+import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { checkedStore } from '../support/clients/checked-store.js'
@@ -28,6 +29,8 @@ const TITLE = 'A variant is oversold'
 const TAG_ADD = 'shopify.order.tag_add'
 const TAG_REMOVE = 'shopify.order.tag_remove'
 const STOP = 'shopify.product.stop_overselling'
+/** The front card's note, its words alone: its icon is drawn from a word too. */
+const noteWords = (page: Page) => frontCard(page).locator('[data-fix-note] > span').last()
 
 test.describe('a fix from Today', () => {
   const clean = () => {
@@ -186,7 +189,7 @@ test.describe('a fix from Today', () => {
     await checkedStore(page)
     await open(page, 'dana', '#/today')
     await turnTo(page, TITLE)
-    await expect(frontCard(page).locator('[data-fix-note]')).toContainText('started this. Your Inhouse agent answered in their task. Nothing was changed.')
+    await expect(noteWords(page)).toHaveText(/^\S.* started this\. Your Inhouse agent answered in their task\. Nothing was changed\.$/)
     await expect(dock(page).getByRole('button', { name: /^(Try again|Stop overselling|Open task)$/ })).toHaveCount(0)
     await expect(dock(page).getByRole('button', { name: 'Not a problem' })).toBeVisible()
     const theirs = await browser.newContext()
@@ -196,7 +199,7 @@ test.describe('a fix from Today', () => {
       await checkedStore(leo)
       await open(leo, 'leo', '#/today')
       await turnTo(leo, TITLE)
-      await expect(frontCard(leo).locator('[data-fix-note]')).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
+      await expect(noteWords(leo)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
       await expect(dock(leo).getByRole('button', { name: 'Open task' })).toBeVisible()
       await expect(dock(leo).getByRole('button', { name: 'Try again' })).toHaveCount(0)
       await leo.unrouteAll({ behavior: 'ignoreErrors' })
