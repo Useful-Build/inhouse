@@ -7,7 +7,7 @@ import type { ConnectionSummary, HubResult } from '../index/contract'
 import type { ObjectOpContext } from './hooks'
 import { loadManifests } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { manifestOf, manifestStart } from './defaults'
+import { judgedAs, manifestOf, manifestStart } from './defaults'
 import { confirmHolds, summaryOf, type ConnectionRecord } from './record'
 import { refreshIfStale } from './snapshot'
 
@@ -36,6 +36,6 @@ export async function recoverChangedOp(ctx: ObjectOpContext): Promise<HubResult<
   if (!r) return err('unknown_tool')
   if (!recoverable(r, manifestOf(r, manifests))) return ok({ refreshed: false })
   if (!(await refreshIfStale(ctx)).stored) return ok({ refreshed: false })
-  const now = ctx.read()
+  const now = judgedAs(ctx.read(), manifests)
   return ok({ refreshed: true, ...(now ? { summary: summaryOf(now) } : {}) })
 }

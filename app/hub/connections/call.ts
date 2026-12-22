@@ -302,8 +302,9 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
     const held = r0.tools.find(t => t.name === req.tool)
     if (hidden.has(req.tool) || !held) return refused('unknown_tool')
     // A call that carries a quote leaves only with a person's own approval of it, on a tool the review doesn't name too
-    // (one it names asks already: `judged`).
-    if (req.kind === 'write' && req.expect.authority !== 'approval' && carriesQuote(req.args)) return refused('write_refused')
+    // (one it names asks already: `judged`). A read never has one: its tool may be a read on the server's word alone.
+    const approved = req.kind === 'write' && req.expect.authority === 'approval'
+    if (!approved && carriesQuote(req.args)) return refused('write_refused')
     const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies) ?? expandRefusal(manifest, req.tool, req.args)
     if (broken !== null) return refused('invalid_args', 'no', broken)
     args = withFixed(manifest, req.tool, req.args)

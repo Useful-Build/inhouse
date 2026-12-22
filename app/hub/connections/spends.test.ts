@@ -4,7 +4,9 @@
 //  2. a level set before the review named it still lets it run: the list says `write`, or the send goes out on the switch;
 //  3. a call that carries a quote goes out on the switch on a tool nobody named;
 //  4. one stored as a read shows as asking, and its approved send is then refused; or its old level is confirmed again;
-//  5. a person's own approval of the call is refused too, or a tool that doesn't spend is held.
+//  5. a person's own approval of the call is refused too, or a tool that doesn't spend is held;
+//  6. a tool nobody named that calls itself a read takes a quote and spends with no card, asked directly or by a script;
+//  7. the product's copy (the sync's summary, or the one a recovery answers) still counts a tool that spends as a read.
 import type { Tool } from '@modelcontextprotocol/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
@@ -13,6 +15,8 @@ import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, spendsAsk } from './defaults'
 import * as G from './gateway'
 import { objectOps } from './hooks'
+import { connectionReads, QUOTE_NEEDS_OK } from './read'
+import { RECOVER_CHANGED } from './recover'
 import { mcpWriteVia } from '../outbox-entry/gateway'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { confirmed, readList, toolsOf, withDefaults, withList } from './snapshot'
@@ -21,6 +25,7 @@ import { writeToolsOf } from './write'
 
 const OPEN = `https://${HOSTS.modern}/open/mcp`
 const ID = 'mcp:helpdesk'
+const QUOTE = 'quote:sampleQuoteRef00000001'
 const review = vi.hoisted(() => ({ on: [] as unknown[] }))
 vi.mock('../connectors/mcp/manifests/index', async original => {
   const real = await original<typeof import('../connectors/mcp/manifests/index')>()
@@ -117,7 +122,44 @@ describe('its send', () => {
   })
 
   it('a call that carries a quote never goes out on the switch, on a tool no review names', async () => {
-    expect(await send('switch', { folder: 'ops', text: JSON.stringify({ ref: 'quote:sampleQuoteRef00000001' }) })).toMatchObject({ ok: false, sent: 'no' })
+    expect(await send('switch', { folder: 'ops', text: JSON.stringify({ ref: QUOTE }) })).toMatchObject({ ok: false, sent: 'no' })
     expect(calls()).toBe(0)
+    expect(await send('approval', { folder: 'ops', text: JSON.stringify({ ref: QUOTE }) }), 'a person approved it').toMatchObject({ ok: true })
+    expect(calls()).toBe(1)
+  })
+
+  // A helper's read is the same call as the agent's own: the hub isn't told which of them asked.
+  it.each([
+    ['the agent\'s or a helper\'s', {}],
+    ['a script\'s', { trustedOnly: true, budget: { bytes: 65_536, ms: 5_000 } }],
+  ] as const)('%s read that carries a quote never leaves, and says what to do; one without still reads', async (_who, opts) => {
+    expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: (w.raw(ID) as ConnectionRecord).policyRev })).ok).toBe(true)
+    const read = (args: Record<string, unknown>) => connectionReads(w.deps(), undefined).call('helpdesk_notes_search', args, opts)
+    for (const args of [{ query: QUOTE }, { params: { items: [{ ref: QUOTE }] } }, { query: JSON.stringify({ params: { ref: QUOTE } }) }]) {
+      const r = await read(args)
+      expect(r, JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'write_refused', message: expect.stringContaining(QUOTE_NEEDS_OK) } })
+    }
+    expect(calls()).toBe(0)
+    expect(await read({ query: 'fern' })).toMatchObject({ ok: true })
+    expect(calls()).toBe(1)
+  })
+
+  it("the product's copy is told a tool stored as a read asks once the review names it, by the sync's read and by a recovery", async () => {
+    const modes = (tools: { name: string; mode: string }[]) => Object.fromEntries(tools.filter(t => t.name.startsWith('notes_')).map(t => [t.name, t.mode]))
+    const synced = async () => {
+      const r = await w.object(ID).connectionSummary(ID)
+      if (!r.ok) throw new Error(r.error.code)
+      return modes(r.value.tools)
+    }
+    expect(await synced()).toMatchObject({ notes_search: 'read', notes_write: 'write' })
+    review.on = [spending(OPEN, { notes_search: { makes: 'other' } })]
+    expect(await synced()).toMatchObject({ notes_search: 'ask', notes_write: 'write' })
+
+    // Left out of use by an older rule, its list stale: the recovery lists again and answers its own summary.
+    const r = w.raw(ID) as ConnectionRecord
+    w.store(ID).put('record', { ...r, state: 'needs_review', list: { ...r.list!, fetchedAtMs: w.clock.ms - r.list!.ttlMs - 1 } })
+    const recovered = await w.object(ID).connectionOp(ID, RECOVER_CHANGED, {}) as { ok: true; value: { refreshed: boolean; summary: { tools: { name: string; mode: string }[] } } }
+    expect(recovered).toMatchObject({ ok: true, value: { refreshed: true } })
+    expect(modes(recovered.value.summary.tools)).toMatchObject({ notes_search: 'ask', notes_write: 'write' })
   })
 })
