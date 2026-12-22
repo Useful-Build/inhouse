@@ -448,9 +448,11 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with at least six
-            inputs on the card: the amount, its currency and who gets it first, wherever they sit in the call, then every
-            other amount, currency and payee (up to 40 rows), then the rest, which wait behind Show more past six. Nested
-            ones read in plain words ("Amount", "Recipient email", "Fee amount" beside "Transfer amount"), a value as it
+            inputs on the card: an amount, its currency and who gets it first when the call names
+            them (a fee, tax, tip or discount leads only when there is no other), then every other input that could be an
+            amount (a number or money in text whose name doesn't say it's an id, a count, a date or the like; 40 at most),
+            then other currencies and payee details while there is room; the rest wait behind Show more, which says how
+            many. Nested ones read in plain words with what they're of ("Tax amount", "Recipient email"), a value as it
             was sent, never converted or given a currency sign; the panel lists every input by its full name. No Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.

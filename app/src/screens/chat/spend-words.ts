@@ -3,29 +3,41 @@
 import type { ActionCard } from '../../../shared/contract/actions'
 import { creditAmount, creditsText } from '../../../shared/spend'
 import { MONEY_ROWS } from './ask-look'
-import { ARGS_SHOWN, humanize } from './unreviewed'
+import { ARGS_SHOWN, humanize, readPath } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
 type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
 
 const MONEY_WORDS = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid'])
-/** What a name with a money word in it says instead of how much: a price's id, an amount's currency. */
-const NOT_MONEY = new Set(['id', 'ids', 'currency', 'code', 'type', 'count', 'name'])
+/** Last words of a name that says something other than how much: a price's id, an amount's currency, how many, when. */
+const NOT_MONEY = new Set(['id', 'ids', 'uuid', 'currency', 'code', 'type', 'count', 'name', 'quantity', 'qty', 'date', 'at', 'timestamp', 'phone', 'version'])
+/** Names of what is added to or taken off a payment: never the amount that leads while there is another. */
+const EXTRA_WORDS = new Set(['fee', 'fees', 'tax', 'taxes', 'tip', 'tips', 'discount', 'discounts'])
 
-/** A figure, as a number or in a string: 5000, "25.00", "$1,200", "25 USD". Never an id ("price_1Nq"). */
-const FIGURE = /^"?[$€£¥]?\s?\d[\d.,]*(?:\s?[A-Za-z]{3})?"?$/
+/** A value that reads like money: 5000, -5000, 1e21, "25.00", "$1,200", "USD 25000.00", "25 USD", "$25k". Never an id ("price_1Nq") or a bank account ("GB12"). */
+const FIGURE = /^[-+(]?\s?(?:[A-Za-z]{3}\s?|[A-Za-z]{1,3}\.?\s|[A-Z]{1,2}(?=\p{Sc}))?(?:\p{Sc}\s?)?[-+]?\d[\d.,'\s]*(?:[eE][-+]?\d+)?\s?\p{Sc}?(?:[kKmMbB]n?|\s?[A-Za-z]{3}|\s[A-Za-z]{1,10})?\)?$/u
 
 const wordsIn = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean)
 /** An input's path as its names, list positions left out: `items[0].amount.value` is items, amount, value. */
 const namesIn = (path: string): string[] => path.split(/\.|\[\d+\]/).filter(Boolean)
+const isMoney = (name: string): boolean => wordsIn(name).some(w => MONEY_WORDS.has(w) || MONEY_WORDS.has(w.replace(/s$/, '')))
+const isExtra = (name: string): boolean => wordsIn(name).some(w => EXTRA_WORDS.has(w))
 
-/** Whether an input's line ("amount.value: 25") says how much money: by its name's own words, with a figure for its value. */
-export function saysAmount(line: string): boolean {
-  const at = line.indexOf(': ')
-  const words = wordsIn(line.slice(0, at))
-  return at > 0 && FIGURE.test(line.slice(at + 2)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
+/** An input's line as its path and its value as sent; a line that isn't one (no inputs) has neither. */
+function readLine(line: string): { path: string; value: string } {
+  const p = readPath(line)
+  return p ? { path: p.path, value: line.slice(p.end + 2) } : { path: '', value: '' }
 }
+
+/** Whether an input could be how much: its value reads like money and its name doesn't say it's something else. */
+function couldBeAmount(line: string): boolean {
+  const { path, value } = readLine(line)
+  return FIGURE.test(value.replace(/^"|"$/g, '').trim()) && !NOT_MONEY.has(wordsIn(namesIn(path).at(-1) ?? '').at(-1) ?? '')
+}
+
+/** Whether an input's line ("amount.value: 25") says how much money by its name's own words, not only by its value. */
+export const saysAmount = (line: string): boolean => couldBeAmount(line) && namesIn(readLine(line).path).some(isMoney)
 
 /** Names of whoever the money goes to; a name that starts with "to" (to, toAccount) is one too. */
 const PAYEE_WORDS = new Set(['recipient', 'recipients', 'receiver', 'receivers', 'payee', 'beneficiary', 'destination', 'customer', 'vendor', 'supplier'])
@@ -34,15 +46,11 @@ const NOT_WHO = new Set(['type', 'kind', 'count', 'note', 'message'])
 const isPayee = (name: string): boolean => { const w = wordsIn(name); return w[0] === 'to' || w.some(x => PAYEE_WORDS.has(x)) }
 const isCurrency = (name: string): boolean => wordsIn(name).includes('currency')
 
-type MoneyPart = 'amount' | 'currency' | 'payee'
-const MONEY_PARTS: readonly MoneyPart[] = ['amount', 'currency', 'payee']
-
-/** What an input's line says of a payment: how much, in what currency or who gets it. Null for anything else. */
-function moneyPart(line: string): MoneyPart | null {
+/** What an input's line says of a payment by its name: how much, in what currency or who gets it. Null for anything else. */
+function moneyPart(line: string): 'amount' | 'currency' | 'payee' | null {
   if (saysAmount(line)) return 'amount'
-  const at = line.indexOf(': ')
-  const names = namesIn(line.slice(0, Math.max(0, at)))
-  const value = line.slice(at + 2)
+  const { path, value } = readLine(line)
+  const names = namesIn(path)
   if (names.length === 0 || /^(?:true|false|null|""|\[\]|\{\})$/.test(value)) return null
   if (value.startsWith('"') && names.some(isCurrency)) return 'currency'
   // The lines of a postal address say where, not who.
@@ -52,24 +60,36 @@ function moneyPart(line: string): MoneyPart | null {
 
 /**
  * A payment's inputs with what the person approves first: one amount, its currency and who gets it (each from outside a
- * list when there is one there), then the others like them as sent, then the rest. Any other card's as they came.
+ * list when there is one there), then every other input that could be an amount, whatever its name, then the other
+ * currencies and payee details, then the rest. Any other card's as they came.
  */
 export function amountFirst(card: Pick<ActionCard, 'movesMoney' | 'lines'>): string[] {
   if (!card.movesMoney) return card.lines
-  const inputs = card.lines.map(line => ({ line, part: moneyPart(line), listed: /^[^:]*\[\d/.test(line) }))
-  const lead = MONEY_PARTS.map(p => inputs.find(x => x.part === p && !x.listed) ?? inputs.find(x => x.part === p)).filter(x => x !== undefined)
-  const others = inputs.filter(x => !lead.includes(x))
-  return [...lead, ...others.filter(x => x.part !== null), ...others.filter(x => x.part === null)].map(x => x.line)
+  const inputs = card.lines.map(line => {
+    const { path } = readLine(line)
+    return { line, part: moneyPart(line), money: couldBeAmount(line), extra: namesIn(path).some(isExtra), listed: /\[\d/.test(path) }
+  })
+  type Input = (typeof inputs)[number]
+  const first = (is: (x: Input) => boolean) => inputs.find(x => is(x) && !x.listed) ?? inputs.find(is)
+  // An amount by name, then one only its value suggests; a fee, a tax, a tip or a discount leads only when it is all there is.
+  const amount = first(x => x.part === 'amount' && !x.extra) ?? first(x => x.money && x.part === null && !x.extra) ?? first(x => x.money && !x.extra) ?? first(x => x.money)
+  const currency = first(x => x.part === 'currency' && !x.extra) ?? first(x => x.part === 'currency')
+  const lead = new Set([amount, currency, first(x => x.part === 'payee')].filter(x => x !== undefined))
+  const others = inputs.filter(x => !lead.has(x))
+  return [...lead, ...others.filter(x => x.money), ...others.filter(x => !x.money && x.part !== null), ...others.filter(x => !x.money && x.part === null)].map(x => x.line)
 }
 
-/** How many inputs a payment's card shows: every amount, currency and payee, up to as many as the panel opens with. */
+/**
+ * How many inputs a payment's card shows: every one that could be an amount, up to as many as the panel opens with, beside
+ * the leading currency and payee; then the other currencies and payee details while there is room.
+ */
 export const moneyRows = (lines: readonly string[]): number =>
-  Math.min(ARGS_SHOWN, Math.max(MONEY_ROWS, lines.filter(l => moneyPart(l) !== null).length))
+  Math.min(ARGS_SHOWN + 2, Math.max(MONEY_ROWS, lines.filter(l => couldBeAmount(l) || moneyPart(l) !== null).length))
 
 /**
- * A payment's rows, each by a plain name: `transfer.amount.value` reads "Amount" and `recipient.email` "Recipient email".
- * Rows of one list that would read alike take their position ("Amount 2"), other rows that would are named in full
- * ("Fee amount"). Only a name no words can tell apart, or one that isn't plain words, stays as the tool wrote it.
+ * A payment's rows, each by a plain name with what it is of: `tax.amount.value` reads "Tax amount" and `recipient.email`
+ * "Recipient email". Rows of one list that would read alike take their position ("Items amount 2"), other rows that would
+ * are named in full. Only a name no words can tell apart, or one that isn't plain words, stays as the tool wrote it.
  */
 export function moneyLabels(rows: readonly ArgRow[]): string[] {
   const named = rows.map(({ label, rawLabel }) => {
@@ -78,7 +98,11 @@ export function moneyLabels(rows: readonly ArgRow[]): string[] {
     const shape = label.replace(/\[\d+\]/g, '[]')
     // "value" under a name says nothing of its own.
     const said = names.length > 1 && names.at(-1)!.toLowerCase() === 'value' ? names.slice(0, -1) : names
-    const from = said.findLastIndex(n => wordsIn(n).some(w => MONEY_WORDS.has(w)) || isCurrency(n) || isPayee(n))
+    const payee = said.findLastIndex(isPayee)
+    const own = said.findLastIndex(n => isMoney(n) || isCurrency(n))
+    const extra = said.findIndex(isExtra)
+    // A payee's detail starts at the payee; anything else at the name above it, or at the fee or tax it is part of.
+    const from = extra >= 0 ? extra : own < 0 && payee >= 0 ? payee : Math.max(0, (own < 0 ? said.length - 1 : own) - 1)
     const short = humanize(said.slice(from).join(' '))
     const item = /\[(\d+)\]/.exec(label)
     const full = humanize(label.replace(/\.value$/i, '').replace(/\[(\d+)\]/g, (_, n: string) => ` ${Number(n) + 1}`).replace(/\./g, ' '))
