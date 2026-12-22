@@ -18,7 +18,8 @@ import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
-import { STARTING_MS, busyOf, claimStmts, closeForAside, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
+import { fixResult, fixSteps } from './fix-result.ts'
+import { STARTING_MS, busyOf, claimStmts, closeForAside, closedFixes, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
 import type { FixTasks, OpenFix } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
@@ -269,13 +270,18 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       })
       // With no answer from the BrandAgent (it's being replaced, or overloaded) Today still opens, and every fix reads as at
       // work, so it isn't offered to anyone else.
-      const busy = await busyOf(fixes, tasks).catch((err: unknown) => {
-        console.error({ event: 'today_fix_state_unread', error: safeError(err) })
-        return fixes.map(f => f.chat_id)
-      })
+      const [busy, steps, fixed] = await Promise.all([
+        busyOf(fixes, tasks).catch((err: unknown) => {
+          console.error({ event: 'today_fix_state_unread', error: safeError(err) })
+          return fixes.map(f => f.chat_id)
+        }),
+        fixSteps(db, fixes.map(f => f.chat_id), nowMs),
+        closedFixes(db, viewerId, nowMs),
+      ])
       return {
         items,
-        fixes: Object.fromEntries([...s.fixed].map(([id, f]) => [id, viewFix(f, busy, viewerId, nowMs)])),
+        fixes: Object.fromEntries([...s.fixed].map(([id, f]) => [id, viewFix(f, busy, viewerId, nowMs, fixResult(steps.get(f.chat_id) ?? []))])),
+        fixed,
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,

@@ -1,0 +1,77 @@
+// What a fix came to, on any mix of its changes. Ways it can fail, written first:
+//  1. a fix reads as done while a change failed, was refused, declined, withdrawn, expired, unclear, still on its way,
+//     answered with the tool's own error, or was already that way;
+//  2. a change goes uncounted, or is counted as something it isn't;
+//  3. the same change made again after it didn't go out holds the fix back for good, or one that did go out, or may have,
+//     is forgotten because it was made again.
+import { fc, test } from '@fast-check/vitest'
+import { describe, expect, it } from 'vitest'
+import { runs } from '../../shared/testing/prop-runs.ts'
+import { fixResult } from './fix-result.ts'
+import type { FixStep } from './fix-result.ts'
+
+let made = 0
+const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, ...over })
+const STATES = ['sent', 'failed', 'needs_check', 'denied', 'withdrawn', 'undone', 'expired', 'waiting', 'approved', 'sending', 'pending']
+const orders = fc.array(fc.constant('1'), { maxLength: 3 })
+const step: fc.Arbitrary<FixStep> = fc.oneof(
+  { weight: 5, arbitrary: fc.integer({ min: 1, max: 5 }).map(records => base('sent', { records })) },
+  { weight: 1, arbitrary: fc.constant(null).map(() => base('sent', { toolError: true })) },
+  { weight: 1, arbitrary: fc.constant(null).map(() => base('failed', { already: true })) },
+  { weight: 3, arbitrary: fc.tuple(fc.constantFrom(...STATES), fc.integer({ min: 1, max: 5 })).map(([s, records]) => base(s, { records })) },
+  { weight: 1, arbitrary: fc.record({ sent: orders, refused: orders, unclear: orders }).chain(partial => fc.constantFrom('sent', 'failed', 'needs_check').map(s => base(s, { partial }))) },
+)
+/** The test's own rule for one change, from its facts alone. */
+const succeeded = (s: FixStep) => s.state === 'sent' && !s.toolError && (s.partial === null || s.partial.refused.length === 0)
+const sizeOf = (s: FixStep) => (s.partial === null ? s.records : s.partial.sent.length + s.partial.refused.length + s.partial.unclear.length)
+
+describe('any mix of changes', () => {
+  test.prop([fc.array(step, { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once', steps => {
+    const counted = steps.filter(s => sizeOf(s) > 0)
+    const result = fixResult(steps)
+    if (counted.length === 0) { expect(result).toBeNull(); return }
+    const total = counted.reduce((n, s) => n + sizeOf(s), 0)
+    // A call the tool answered for in full, whatever a person said of it later, is done for the orders it took.
+    const every = counted.every(s => succeeded(s) || (s.partial !== null && s.partial.sent.length === sizeOf(s)))
+    expect(result!.verdict === 'done').toBe(every)
+    expect(/^(1 change|All \d+ changes) done\.$/.test(result!.line)).toBe(every)
+    expect(result!.line).not.toMatch(/fixed/i)
+    if (every) return
+    const m = /^(\d+) of (\d+) done\. (.+)\.$/.exec(result!.line)!
+    expect(Number(m[2])).toBe(total)
+    expect(Number(m[1])).toBeLessThan(total)
+    expect(Number(m[1]) + m[3]!.split(', ').reduce((n, note) => n + Number.parseInt(note, 10), 0)).toBe(total)
+  })
+})
+
+describe('each kind of change', () => {
+  it.each([
+    [[base('sent')], 'done', '1 change done.'],
+    [[base('sent', { records: 5 }), base('sent')], 'done', 'All 6 changes done.'],
+    [[base('sent', { records: 38 }), base('denied'), base('failed')], 'partly', '38 of 40 done. 1 didn’t go out, 1 was declined.'],
+    [[base('sent', { toolError: true })], 'nothing', '0 of 1 done. 1 came back with an error.'],
+    [[base('sent'), base('needs_check')], 'needs_check', '1 of 2 done. 1 needs a check.'],
+    [[base('sent'), base('waiting')], 'unfinished', '1 of 2 done. 1 isn’t finished.'],
+    [[base('expired'), base('withdrawn')], 'nothing', '0 of 2 done. 1 was withdrawn, 1 wasn’t answered in time.'],
+    // Already that way: nothing left to change, and not the fix's work.
+    [[base('sent', { records: 3 }), base('failed', { already: true }), base('failed', { already: true })], 'cleared', '3 of 5 done. 2 were already set that way.'],
+    [[base('failed', { already: true })], 'cleared', '0 of 1 done. 1 was already set that way.'],
+    // A person said the call went out; Shopify had refused one of its orders.
+    [[base('sent', { records: 3, partial: { sent: ['1'], refused: ['2'], unclear: ['3'] } })], 'partly', '2 of 3 done. 1 didn’t go out.'],
+  ] as [FixStep[], string, string][])('%#: %s', (steps, verdict, line) => {
+    expect(fixResult(steps)).toEqual({ verdict, line })
+  })
+
+  it('a change that sent nothing and was made again exactly is the later try; one that went out, or may have, still counts', () => {
+    const again = (first: string, over: Partial<FixStep> = {}) => fixResult([base(first, { same: 'x', ...over }), base('sent', { same: 'x' })])!.line
+    for (const s of ['failed', 'denied', 'withdrawn', 'expired']) expect(again(s), s).toBe('1 change done.')
+    expect(again('sent')).toBe('All 2 changes done.')
+    expect(again('needs_check')).toBe('1 of 2 done. 1 needs a check.')
+    expect(again('sent', { toolError: true })).toBe('1 of 2 done. 1 came back with an error.')
+    expect(fixResult([base('sent', { same: 'x' }), base('failed', { same: 'x' })])!.line).toBe('1 of 2 done. 1 didn’t go out.')
+  })
+
+  it('a state it was never taught fails loud', () => {
+    expect(() => fixResult([base('a-newer-state')])).toThrow(/unknown state/)
+  })
+})

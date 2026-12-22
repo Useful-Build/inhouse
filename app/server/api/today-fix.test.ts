@@ -6,7 +6,8 @@
 //  4. the turn is kept as the person's words, or its chat asks the side model for a title over the server's;
 //  5. a task whose agent is at work reads as idle (someone could take it over), or an idle one as at work;
 //  6. the starter's click on their own stopped fix answers 200 and the agent never gets the instruction again, or a double
-//     click there sends it twice, or a click while it works or waits sends it.
+//     click there sends it twice, or a click while it works or waits sends it;
+//  7. a turn that ends in the task never leads to the fix closing.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,6 +100,16 @@ describe('route 179: start a fix', () => {
     else s.storage.sql.exec("UPDATE turns SET state = 'cancelled', outcome = NULL, failure = NULL, cancel_why = 'pool_full', ended_at_ms = ? WHERE chat_id = ?", at, chatId)
     s.storage.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE chat_id = ?", at, chatId)
     s.storage.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ?', chatId)
+  })
+
+  it("a turn that ends in the fix's task may close the fix: its settle is due in the same step (failure 7)", async () => {
+    const taskId = (await click(alice)).body.taskId!
+    const due = await runInDurableObject(brandAgent(env), async (i, s) => {
+      const turnId = s.storage.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE chat_id = ?', taskId).one().turn_id
+      expect(await i.stop(turnId, { kind: 'person', memberId: alice })).toEqual({ ok: true })
+      return s.storage.sql.exec<{ id: string; payload_json: string }>("SELECT id, payload_json FROM due_tasks WHERE id = ?", `fix-settle:${taskId}`).toArray().map(r => ({ ...r }))
+    })
+    expect(due).toEqual([{ id: `fix-settle:${taskId}`, payload_json: '{"finished":false}' }])
   })
 
   it.each(['failed', 'cancelled'] as const)("the starter's click on their own fix whose turn %s sends the instruction again in the same task, once for a double click (failure 6)", async how => {

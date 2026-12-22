@@ -10,6 +10,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import type { SlotRow } from './rows.ts'
 import type { FiguresRepick } from '../today/figures-task.ts'
+import type { FixTasks } from '../today/fixes.ts'
 
 /** The slot an end lands on, as the end handler read it. */
 export interface EndSlot {
@@ -89,6 +90,8 @@ export interface ResultContext {
   turnId: string
   /** The run's id: what a Today item keeps as its trace. */
   runId: string
+  /** Which tasks have the agent at work, for the fixes a check may close; needed as soon as one is open. */
+  tasks?: FixTasks
 }
 
 /** A pack's system routine, by its saved names (`prompt_ref` and result kind). */

@@ -16,3 +16,9 @@ export function fixText(kind: ProblemKey): string {
     + 'If a part needs a person, prepare what you can and walk them through the rest. '
     + "Once the changes went out, read the same records again and report what's done and what isn't."
 }
+
+/** After the last change of a fix has its result, at the end of that result's note: the server's counts, then the re-read. */
+export const fixCountedText = (counted: string): string =>
+  `This task fixes a problem from Today, and no other change of it is waiting. Counted from the changes themselves: ${counted} `
+  + "If you have no more changes to propose, read the same records again now and report here what's done and what isn't, from what you read and that count. "
+  + "Say it's fixed or done only if every change went through and the records show it."
