@@ -22,9 +22,10 @@ import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { answerable, buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
+import { answerable, buttonsOf, coversText, footerTotal, isTable, itemsText, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
+import { ItemOutcome } from './ItemOutcome'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot'
 import { detailWords } from './item-detail'
@@ -186,24 +187,11 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
         <div className="min-h-0 flex-1 overflow-auto px-5" data-sheet-list tabIndex={0} role="region" aria-label={`All ${count} changes`}>
           {detailNote && <p className="m-0 pt-3 text-xs text-muted-foreground" data-sheet-detail-note>{`Store details are shown for the first ${litLines} items.`}</p>}
           <ul className="m-0 list-none p-0">
-            {rows.map(it => {
-              const status = itemStatus(it)
-              return (
-                <ItemRowView key={it.n} row={it.row} detail={it.detail} data-item={it.n} data-item-state={it.state}>
-                  {status && (
-                    <div className={cn('mt-0.5 text-xs wrap-anywhere', it.state === 'failed' || it.state === NEEDS_CHECK ? 'font-medium text-warning-text' : 'text-muted-foreground')}>
-                      {it.result ? `${status}. ${it.result}` : status}
-                    </div>
-                  )}
-                  {resolving && it.state === NEEDS_CHECK && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" className={tap} disabled={busy || unread} aria-label={`It went out: ${it.row.ref || it.line}`} onClick={() => onResolve('sent', it.n)}>It went out</Button>
-                      <Button variant="outline" size="sm" className={tap} disabled={busy || unread} aria-label={`It didn't go out: ${it.row.ref || it.line}`} onClick={() => onResolve('failed', it.n)}>{"It didn't go out"}</Button>
-                    </div>
-                  )}
-                </ItemRowView>
-              )
-            })}
+            {rows.map(it => (
+              <ItemRowView key={it.n} row={it.row} detail={it.detail} data-item={it.n} data-item-state={it.state}>
+                <ItemOutcome item={it} answers={resolving} disabled={busy || unread} tap={tap} onResolve={outcome => onResolve(outcome, it.n)} />
+              </ItemRowView>
+            ))}
           </ul>
           {q && complete && rows.length === 0 && <p role="status" className="m-0 py-6 text-center text-sm text-muted-foreground">Nothing matches.</p>}
           <div ref={setEnd} className="h-px" />

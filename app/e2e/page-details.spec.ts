@@ -50,7 +50,7 @@ test("Routines: the built-in check's run opens with a report that names each car
   await expect(report).toContainText('I checked Shopify, Gorgias and ShipBob and found 5 things for Today.')
   await expect(report.getByRole('listitem')).toHaveCount(5)
   await expect(report.getByRole('listitem').first()).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
-  await expect(report.getByRole('listitem').first()).toContainText('Next: pause the Olive M variant on Shopify')
+  await expect(report.getByRole('listitem').first()).toContainText('Next: Pause the Olive M variant on Shopify')
   await expect(sheet).not.toContainText("This run didn't write a report.")
   await sheet.getByRole('button', { name: 'Ask about this' }).click()
   await expect(page.locator('[data-composer]')).toContainText('found 5 things for Today')

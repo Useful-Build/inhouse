@@ -343,7 +343,9 @@ export class MockAgentCore {
     // A setup step is an Admin's: a Member is told who to ask.
     const can = !member ? base.can : Object.fromEntries(Object.entries(base.can).map(([id, c]) => [id, !('step' in c) ? c
       : { ...c, step: { ...c.step, by: 'admin' as const, text: `${doOrAsk(adminNames(this.members()), c.step.text.charAt(0).toLowerCase() + c.step.text.slice(1).replace(/\.$/, ''))}.` } }]))
-    return { can, closed: [...mine?.closed ?? [], ...base.closed], open: { ...Object.fromEntries(Object.entries(base.open).filter(([id]) => !this.fixesOver.includes(id))), ...mine?.open } }
+    // A fix that finished took over the scenario's own of its card, as one set aside ended it: neither shows again.
+    const over = new Set([...this.fixesOver, ...(mine?.closed ?? []).map(f => f.cardId)])
+    return { can, closed: [...mine?.closed ?? [], ...base.closed], open: { ...Object.fromEntries(Object.entries(base.open).filter(([id]) => !over.has(id))), ...mine?.open } }
   }
   protected async demoFixes(): Promise<MockFixes> {
     if (!this.fixesInstance) {

@@ -422,7 +422,7 @@
     }
   },
   "resolved": { "sent": "Sent.", "failed": "It didn’t go out." },
-  "withdrawn": { "account_changed": "The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again." },
+  "withdrawn": { "account_changed": "The tool’s connection changed, so this was withdrawn. Ask the agent to propose it again.", "step_stopped": "A step before it didn’t finish, so this one didn’t run." },
   "lapsed": { "paused": "Your Inhouse agent was paused, so this needs your approval again.", "permission_removed": "The auto-approval was removed, so this needs your approval again.", "channel_not_listed": "The channel isn’t listed any more, so this needs your approval again.", "approver_not_allowed": "The approver can no longer approve this, so it needs approval again." },
   "permissions": [
     { "id": "pg_demoAddStock0000000000", "operation": "shopify.inventory.restock", "holder": "sam", "grantedBy": "sam", "grantedAt": "-6d 10:20" },

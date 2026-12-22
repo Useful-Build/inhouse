@@ -64,6 +64,6 @@ export const raw = actionsRaw as {
   routineAsk: { routine: string; line: string; always: string }
   resolved: Record<ActionResolution, string>
   lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
-  withdrawn: { account_changed: string }
+  withdrawn: { account_changed: string; step_stopped: string }
   permissions: RawPermission[]
 }

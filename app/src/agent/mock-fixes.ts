@@ -2,16 +2,17 @@
 // as a card, a change asked for gets a new version, and what was approved is counted from the cards, as the server counts
 // it (server/today/fix-result.ts). The story is sample-data/fixes.json; a card with none gets a read and a next step.
 // Loaded with the first press. In memory only, as the demo's tasks are: a reload starts the card afresh.
+import { NOT_RUN } from '../../shared/contract/action-states'
 import fixesRaw from '@sample/fixes.json'
 import { ACTION_CARRIED_ON_TEXT, FIX_STARTED_TEXT } from '../../shared/server-turn-text'
 import type { TodayFix, TodayFixed } from '../../shared/contract/today'
 import type { MockActions, ProposedBatch, ProposedSingle } from './mock-actions'
 import type { Script } from './mock-saved'
-import type { ActionCard, Instant, MessagePart } from './types'
+import type { ActionCard, ActionStep, Instant, MessagePart } from './types'
 
 type Change = ProposedSingle | ProposedBatch
-type Round = { steps: string[]; text: string; changes: Change[] }
-type Story = { kind: string; title: string; rounds: Round[]; again: string; done: string; partly: string; nothing: string }
+type Round = { steps: string[]; text: string; changes: Change[]; stopAt?: number }
+type Story = { kind: string; rounds: Round[]; left?: Round; again: string; done: string; partly: string; nothing: string }
 const STORIES = fixesRaw.stories as unknown as Record<string, Story>
 
 /** A step every 800 ms (mock-data.ts `THINKING_STEP_MS`). */
@@ -37,25 +38,35 @@ export interface MockFixesHost {
 interface Fix {
   cardId: string; taskId: string; startedAt: Instant; story: Story | null; round: number; next: string; title: string; model: string
   /** Every card proposed, in order, with what it proposed and in which round. */
-  cards: { id: string; round: number; change: Change }[]
+  cards: { id: string; round: number; changes: Change[] }[]
+  /** It has offered what a stopped run left. */
+  offeredLeft: boolean
   /** It has said how it ended. */
   told: boolean
 }
 
 const fill = (text: string, by: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(by[k]))
 
-/** The server's counted line for these cards, or null when none counts. One sent back is left out once a newer version stands for it. */
+type Came = 'done' | 'failed' | 'open' | 'declined' | 'sentBack' | 'withdrawn'
+/** What became of a card's records, as the server counts them (fix-result.ts): by step, and by item where some didn't go out. */
+function cameOf(card: ActionCard): [Came, number][] {
+  if (card.state === 'denied') return [[card.changeNote === undefined ? 'declined' : 'sentBack', card.records]]
+  const one = (state: ActionCard['state'] | ActionStep['state'], records: number, failed: number): [Came, number][] =>
+    state === 'failed' && failed === 0 ? [['failed', records]] : state === 'sent' || state === 'done' || state === 'failed' ? [['done', records - failed], ['failed', failed]] : state === NOT_RUN ? [['withdrawn', records]] : [['open', records]]
+  return card.steps ? card.steps.items.flatMap(s => one(s.state, s.records, s.batch?.failedCount ?? 0)) : one(card.state, card.records, 0)
+}
+
+/** The server's counted line for these cards, or null when none counts. `replaced`: a newer version stands for what a card didn't send. */
 export function countedLine(cards: readonly { card: ActionCard; replaced: boolean }[]): TodayFix['result'] | null {
-  const counted = cards.filter(c => !(c.replaced && c.card.changeNote !== undefined)).map(c => c.card)
-  const sum = (of: readonly ActionCard[]) => of.reduce((n, c) => n + c.records, 0)
-  const n = sum(counted)
-  if (n === 0) return null
-  const done = sum(counted.filter(c => c.state === 'sent'))
-  const open = sum(counted.filter(c => c.state === 'waiting' || c.state === 'approved' || c.state === 'sending'))
-  if (done === n) return { verdict: 'done', line: n === 1 ? fixesRaw.lines.one : fill(fixesRaw.lines.all, { n }) }
-  const rest = open > 0 ? open : n - done
-  const line = fill(open > 0 ? fixesRaw.lines.open : fixesRaw.lines.declined, { done, n, rest, was: rest === 1 ? 'was' : 'were', is: rest === 1 ? 'isn’t' : 'aren’t' })
-  return { verdict: open > 0 ? 'unfinished' : done > 0 ? 'partly' : 'nothing', line }
+  const n: Record<Came, number> = { done: 0, failed: 0, open: 0, declined: 0, sentBack: 0, withdrawn: 0 }
+  for (const { card, replaced } of cards) for (const [came, records] of cameOf(card)) if (came === 'done' || came === 'open' || !replaced) n[came] += records
+  const total = Object.values(n).reduce((a, b) => a + b, 0)
+  const { done, failed } = n
+  if (total === 0) return null
+  if (done === total) return { verdict: 'done', line: total === 1 ? fixesRaw.lines.one : fill(fixesRaw.lines.all, { n: total }) }
+  const rest = total - done - failed
+  const line = fill(n.open > 0 ? fixesRaw.lines.open : failed > 0 ? fixesRaw.lines.stopped : fixesRaw.lines.declined, { done, n: total, failed, rest, was: rest === 1 ? 'was' : 'were', is: rest === 1 ? 'isn’t' : 'aren’t' })
+  return { verdict: n.open > 0 ? 'unfinished' : done > 0 ? 'partly' : 'nothing', line }
 }
 
 export class MockFixes {
@@ -73,10 +84,10 @@ export class MockFixes {
     if (have && !have.told) return have.taskId
     const story = Object.hasOwn(STORIES, card.id) ? STORIES[card.id]! : null
     const fix: Fix = {
-      cardId: card.id, taskId: have?.taskId ?? `c_fix${this.h.session}${++this.made}`, startedAt: this.h.now(), story, round: 0, next: card.next, title: card.title, model, cards: [], told: false,
+      cardId: card.id, taskId: have?.taskId ?? `c_fix${this.h.session}${++this.made}`, startedAt: this.h.now(), story, round: 0, next: card.next, title: card.title, model, cards: [], offeredLeft: false, told: false,
     }
     this.open.set(card.id, fix)
-    if (!have) this.h.makeTask(fix.taskId, story?.title ?? `Fix: ${card.title}`)
+    if (!have) this.h.makeTask(fix.taskId, `Fix: ${card.title}`)
     this.play(fix, 'fix')
     await this.moved()
     return fix.taskId
@@ -90,21 +101,24 @@ export class MockFixes {
     const epoch = this.epoch
     this.h.turn(fix.taskId, source, source === 'fix' ? FIX_STARTED_TEXT : ACTION_CARRIED_ON_TEXT, {
       thinking: round.steps, delayMs: (round.steps.length + 1) * STEP_MS, trace: 'generic', parts,
-      // The cards exist from the moment the answer shows them, as the outbox makes them inside the turn.
+      // The card exists from the moment the answer shows it, as the outbox makes it inside the turn.
       before: async () => {
         if (round.changes.length === 0) return
-        const ids = (await this.h.actions()).propose(fix.taskId, round.changes)
+        const actionId = (await this.h.actions()).propose(fix.taskId, round.changes, round.stopAt)
         if (this.epoch !== epoch) return
-        fix.cards.push(...ids.map((id, i) => ({ id, round: fix.round, change: round.changes[i]! })))
-        parts.push(...ids.map(actionId => ({ type: 'ask' as const, actionId })))
+        fix.cards.push({ id: actionId, round: fix.round, changes: round.changes })
+        parts.push({ type: 'ask', actionId })
       },
     }, fix.model)
   }
 
   /** A card of a task was answered: the agent goes on once the change has had its moment to go out. */
   answered(actionId: string) {
+    if ([...this.open.values()].some(f => f.cards.some(c => c.id === actionId))) this.soon()
+  }
+  private soon() {
     const epoch = this.epoch
-    if ([...this.open.values()].some(f => f.cards.some(c => c.id === actionId))) setTimeout(() => { if (this.epoch === epoch) void this.moved() }, RESUME_MS)
+    setTimeout(() => { if (this.epoch === epoch) void this.moved() }, RESUME_MS)
   }
 
   /** Works out where each fix stands, from its task and its cards, and tells Today. Runs when a turn ends and after an answer. */
@@ -116,12 +130,19 @@ export class MockFixes {
     for (const fix of [...this.open.values()]) {
       const cards = fix.cards.map(c => ({ ...c, card: actions.get(c.id) }))
       const waits = cards.some(c => c.card.state === 'waiting')
+      // Its steps are still going out: looked at again until the last has.
+      const sends = cards.some(c => c.card.state === 'approved' || c.card.state === 'sending')
+      if (sends) this.soon()
       const count = () => countedLine(cards.map(c => ({ card: c.card, replaced: c.round < fix.round })))
-      if (!this.h.running(fix.taskId) && !waits && !fix.told) {
+      if (!this.h.running(fix.taskId) && !waits && !sends && !fix.told) {
         const back = cards.filter(c => c.round === fix.round && c.card.changeNote !== undefined)
         if (back.length > 0) {
           const next = fix.story!.rounds[++fix.round]
-          this.play(fix, 'action', next ?? { steps: [], text: fix.story!.again, changes: back.map(c => c.change) })
+          this.play(fix, 'action', next ?? { steps: [], text: fix.story!.again, changes: back.flatMap(c => c.changes) })
+        } else if (fix.story?.left && !fix.offeredLeft && cards.some(c => c.card.state === 'failed')) {
+          fix.offeredLeft = true
+          fix.round++
+          this.play(fix, 'action', fix.story.left)
         } else {
           fix.told = true
           const end = count()
