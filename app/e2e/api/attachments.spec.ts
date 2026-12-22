@@ -241,7 +241,7 @@ test('a file the agent writes outside outputs/ is refused, and the same turn sav
   expect(got.text).toBe(WRITE_OUTSIDE_CONTENT)
 })
 
-// Prompt v9 S-04: the runner refuses a zip after the query, so the agent can't hear of it that turn. The chat's next
+// The runner refuses a zip after the query, so the agent can't hear of it that turn. The chat's next
 // turn ends with the server's line naming the file and why; the scenario answers only when its prompt carries that line.
 test("a file the runner didn't keep is named, with why, in the chat's next turn", { tag: '@remote' }, async ({ request }) => {
   needsContainer()
