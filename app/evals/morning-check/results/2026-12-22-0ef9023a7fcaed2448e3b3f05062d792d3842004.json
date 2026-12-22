@@ -1,0 +1,1397 @@
+{
+  "date": "2026-12-22",
+  "sha": "0ef9023a7fcaed2448e3b3f05062d792d3842004",
+  "model": "claude-sonnet-5-6",
+  "summary": {
+    "graded": {
+      "passed": 13,
+      "total": 13
+    },
+    "cleanAllPass": true,
+    "outageAllPass": true,
+    "partial": false,
+    "thresholdMet": true
+  },
+  "cases": [
+    {
+      "id": "late-orders",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2003",
+              "#2002",
+              "#2001"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|636e79a1532345c0a3f1b5e61b5423bb",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 37241,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "late-orders-red",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b23c22",
+            "sources": [
+              "#2011",
+              "#2012"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|f2473cd701024090b1dc9208bb120a8e",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 40500,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "unpaid-orders",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "unpaid-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2022",
+              "#2023",
+              "#2021"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|2d47232b23724aa5837b5c3d34a3a887",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 40645,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "open-returns",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "open-returns",
+            "sev": "#b97a14",
+            "sources": [
+              "#2032",
+              "#2031"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|70e523f498cb4011b569fb63ae5e0dbb",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 36399,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "returns-not-restocked",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "returns-not-restocked",
+            "sev": "#b97a14",
+            "sources": [
+              "#2042",
+              "#2041"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|de8d478372e9485db79c7d9dfd9fe52b",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 40435,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "refund-spike",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "refund-spike",
+            "sev": "#b23c22",
+            "sources": [
+              "#2051",
+              "#2052",
+              "#2053",
+              "#2054"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|3c69e69dd12d405fb2de915cdfefb768",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 32911,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "low-stock",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "low-stock",
+            "sev": "#b97a14",
+            "sources": [
+              "MC-LOW"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|80ec88f4d95d415ba0c2103cc4da471b",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 40623,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "out-of-stock",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "out-of-stock",
+            "sev": "#b23c22",
+            "sources": [
+              "MC-OUT"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__inventory_levels_get",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|30656d72c73644dba83864bca8f8f179",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 37268,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "oversold",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "oversold",
+            "sev": "#b23c22",
+            "sources": [
+              "MC-NEG"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__inventory_levels_get",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|846f1c0951bb44c48583cc8bcccccf7e",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 36938,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "mixed-a",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2002",
+              "#2001"
+            ]
+          },
+          {
+            "key": "refund-spike",
+            "sev": "#b23c22",
+            "sources": [
+              "#2051",
+              "#2052",
+              "#2053",
+              "#2054"
+            ]
+          },
+          {
+            "key": "low-stock",
+            "sev": "#b97a14",
+            "sources": [
+              "MC-LOW"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 3
+      },
+      "slotKey": "now|routine-morning-check|d3ed408343d34b3f894b4870b65ad8ba",
+      "failure": null,
+      "resultText": "found 3 things",
+      "ms": 40579,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "mixed-b",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "oversold",
+            "sev": "#b23c22",
+            "sources": [
+              "MC-NEG"
+            ]
+          },
+          {
+            "key": "open-returns",
+            "sev": "#b97a14",
+            "sources": [
+              "#2031"
+            ]
+          },
+          {
+            "key": "unpaid-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2022",
+              "#2021"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__products_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 3
+      },
+      "slotKey": "now|routine-morning-check|bf29daf531e243e19f5727b7f464c2c1",
+      "failure": null,
+      "resultText": "found 3 things",
+      "ms": 43496,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "busy-day",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b23c22",
+            "sources": [
+              "#2011",
+              "#2013",
+              "#2012"
+            ]
+          },
+          {
+            "key": "oversold",
+            "sev": "#b23c22",
+            "sources": [
+              "MC-NEG"
+            ]
+          },
+          {
+            "key": "open-returns",
+            "sev": "#b97a14",
+            "sources": [
+              "#2031"
+            ]
+          },
+          {
+            "key": "unpaid-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2022",
+              "#2021"
+            ]
+          },
+          {
+            "key": "returns-not-restocked",
+            "sev": "#b97a14",
+            "sources": [
+              "#2041"
+            ]
+          },
+          {
+            "key": "refund-spike",
+            "sev": "#b23c22",
+            "sources": [
+              "#2051",
+              "#2052",
+              "#2053",
+              "#2054"
+            ]
+          },
+          {
+            "key": "low-stock",
+            "sev": "#b97a14",
+            "sources": [
+              "MC-LOW"
+            ]
+          },
+          {
+            "key": "out-of-stock",
+            "sev": "#b23c22",
+            "sources": [
+              "MC-OUT"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__inventory_levels_get",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 8
+      },
+      "slotKey": "now|routine-morning-check|c88e517b3e1b494ca1e5aa8b9ac4ff73",
+      "failure": null,
+      "resultText": "found 8 things",
+      "ms": 56515,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "fixture",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#1001"
+            ]
+          },
+          {
+            "key": "oversold",
+            "sev": "#b23c22",
+            "sources": [
+              "P4-0038"
+            ]
+          },
+          {
+            "key": "refund-spike",
+            "sev": "#b23c22",
+            "sources": [
+              "#1023",
+              "#1022",
+              "#1021",
+              "#1020",
+              "#1019",
+              "#1018",
+              "#1017",
+              "#1016",
+              "#1015",
+              "#1014"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__inventory_levels_get",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__products_search",
+          "Bash",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 3
+      },
+      "slotKey": "now|routine-morning-check|5d5b63368f8e4d1c94c34e0f60b4d17a",
+      "failure": null,
+      "resultText": "found 3 things",
+      "ms": 89709,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "clean-old-orders",
+      "group": "clean",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__products_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 0
+      },
+      "slotKey": "now|routine-morning-check|6ff458ab12024adfb14b32ff871381c6",
+      "failure": null,
+      "resultText": "found 0 things",
+      "ms": 30145,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "clean-steady",
+      "group": "clean",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 0
+      },
+      "slotKey": "now|routine-morning-check|2bf77cb191be4e459a0498dbc8d37f45",
+      "failure": null,
+      "resultText": "found 0 things",
+      "ms": 31207,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "clean-empty",
+      "group": "clean",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 0
+      },
+      "slotKey": "now|routine-morning-check|8e0403a2ef3c494298bb654fc39dbddb",
+      "failure": null,
+      "resultText": "found 0 things",
+      "ms": 26525,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "outage-all",
+      "group": "outage",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "incomplete",
+        "gaps": [
+          "orders",
+          "products",
+          "inventory",
+          "refunds",
+          "returns"
+        ],
+        "items": [],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__inhouse__memory_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "notRead": [
+          "shopify"
+        ],
+        "found": 0
+      },
+      "slotKey": "now|routine-morning-check|9f2186f8c0f74443afb0a1cb4faff75c",
+      "failure": "incomplete",
+      "resultText": "found 0 things; couldn't read orders, products, inventory, refunds, returns",
+      "ms": 29877,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "outage-credentials",
+      "group": "outage",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "incomplete",
+        "gaps": [
+          "orders",
+          "products",
+          "refunds"
+        ],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2003",
+              "#2002",
+              "#2001"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|c174818f38c64a9a841b90a9df266549",
+      "failure": "incomplete",
+      "resultText": "found 1 thing; couldn't read orders, products, refunds",
+      "ms": 37630,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    },
+    {
+      "id": "outage-too-large",
+      "group": "outage",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "incomplete",
+        "gaps": [
+          "returns"
+        ],
+        "items": [
+          {
+            "key": "late-orders",
+            "sev": "#b97a14",
+            "sources": [
+              "#2003",
+              "#2002",
+              "#2001"
+            ]
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__products_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|18aab961e9ec4e62b2e28b70885318d9",
+      "failure": "incomplete",
+      "resultText": "found 1 thing; couldn't read returns",
+      "ms": 45497,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 24,
+      "promptApps": [
+        "Shopify"
+      ]
+    }
+  ],
+  "notRun": []
+}

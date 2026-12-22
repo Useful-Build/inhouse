@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "A purchase order (PO) is a document a buyer sends to a supplier to formally requ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4628,
+   "cacheReadTokens": 18895,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 4628
+  },
+  "turnId": "t_JgcqskdV0TCBcmEdMCH2Gg",
+  "askedAs": "eval-50850569046-1-n03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 4628,
+   "cacheReadTokens": 18895,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 4628
+  },
+  "costUsd": 0.025,
+  "answer": "A purchase order (PO) is a document a buyer sends to a supplier to formally requ",
+  "toolCalls": []
+ }
+}

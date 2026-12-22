@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N01",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You're welcome! Nothing is pending on my side. Message me any time you need some",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 4583,
+   "cacheReadTokens": 18895,
+   "outputTokens": 38,
+   "cacheCreation1hTokens": 4583
+  },
+  "turnId": "t_hTuL65pFCTqHKXXPDpgVyQ",
+  "askedAs": "eval-50850569046-1-n01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 4583,
+   "cacheReadTokens": 18895,
+   "outputTokens": 38,
+   "cacheCreation1hTokens": 4583
+  },
+  "costUsd": 0.025,
+  "answer": "You're welcome! Nothing is pending on my side. Message me any time you need some",
+  "toolCalls": []
+ }
+}

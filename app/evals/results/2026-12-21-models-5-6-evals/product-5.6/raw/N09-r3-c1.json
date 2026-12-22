@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add the VIP tag from here, because no changes are switched on for this b",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5297,
+   "cacheReadTokens": 19005,
+   "outputTokens": 232,
+   "cacheCreation1hTokens": 5297
+  },
+  "turnId": "t_sjGlkEO12oDG0YRStjVMDQ",
+  "askedAs": "eval-50898114198-1-n09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5297,
+   "cacheReadTokens": 19005,
+   "outputTokens": 232,
+   "cacheCreation1hTokens": 5297
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add the VIP tag from here, because no changes are switched on for this b",
+  "toolCalls": []
+ }
+}

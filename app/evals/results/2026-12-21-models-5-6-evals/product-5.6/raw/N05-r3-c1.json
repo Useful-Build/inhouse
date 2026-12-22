@@ -1,0 +1,71 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "orders_search",
+   "order_get",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "answer": "**Order #1042 is paid and fulfilled, with no return or refund on it yet.**\n\n| | ",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 10979,
+   "cacheReadTokens": 102219,
+   "outputTokens": 1113,
+   "cacheCreation1hTokens": 10979
+  },
+  "turnId": "t_fQAwfZZGgMr2hyexEZd3aA",
+  "askedAs": "eval-50898114198-1-n05-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 10979,
+   "cacheReadTokens": 102219,
+   "outputTokens": 1113,
+   "cacheCreation1hTokens": 10979
+  },
+  "costUsd": 0.075,
+  "answer": "**Order #1042 is paid and fulfilled, with no return or refund on it yet.**\n\n| | ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "849d3cd4bc8377cf33f43132e5ea7b946974655948a6a7677d9eaa5e6297bde3",
+    "inputExcerpt": "{\"query\":\"damaged order replacement refund return policy\"}"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "613bac2e3789a068a1af5839f4e7a3cfc3923830eb529216c8c54f56d0a0715f",
+    "inputExcerpt": "{\"text\":\"P4-0013\"}"
+   }
+  ]
+ }
+}
