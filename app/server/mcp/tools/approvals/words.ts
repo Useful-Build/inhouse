@@ -39,6 +39,8 @@ export const TEXT = {
     `It's in Approvals on one card with other changes like it (approval_id: ${id}, item ${n}). Nothing goes out unless the person approves it. This doesn't wait for the answer: check it later with approval_get.`,
   notFound: "There's no approval with that approval_id for this person. Use approval_list to see theirs.",
   status: (id: string, state: ActionState) => `Approval ${id} is ${STATE_WORDS[state]}.`,
+  /** A declined approval whose approver asked for a change: their words are in the data, never here. */
+  changeAsked: (id: string) => `Approval ${id} didn't go out: the approver asked for a change, in change_note. Draft it again with that change if you haven't yet; if it needs an OK, it gets a new card.`,
   /** A connected tool's call that went out, with that tool's own answer in `result` (data, never these words). */
   answered: (id: string, toolError: boolean) => toolError
     ? `Approval ${id} went out, but the tool answered with an error, so it didn't succeed. Don't tell the person it's done. The error is in result, in that tool's own words.`

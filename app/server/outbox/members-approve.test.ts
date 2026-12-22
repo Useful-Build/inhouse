@@ -515,7 +515,7 @@ describe('a removed admin re-invited as a member, and a connected tool\'s batch 
       const t = (await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ?').bind(id).first<{ records: number; units: number }>())!
       const { stmts } = batchAnswerStmts({
         before, entry: mcpToolCall, actorId: ASKER, choice: 'approve', ifRev: before.rev, upTo: before.items_n, totals: t,
-        nowMs: T0 + 1, holdMs: timing().holdMs, stamp: fresh('st'), requestId: fresh('req'),
+        nowMs: T0 + 1, holdMs: timing().holdMs, stamp: fresh('st'), requestId: fresh('req'), changeNote: null,
       }, s => s)
       await runBatch(db, stmts)
       return (await rowOf(db, id))!.state

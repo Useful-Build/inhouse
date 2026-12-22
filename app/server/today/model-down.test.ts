@@ -41,7 +41,7 @@ describe('a store check whose turn failed', () => {
         failure: 'model_unavailable', result_text: "didn't finish", failed_step: null, read_areas_json: '["orders"]',
         report_text: "The model service wasn't available. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.",
       },
-      cards: [["The 6:00 AM check didn't finish", "The model service wasn't available. Nothing from that run was saved.", 'Run the check again']],
+      cards: [["The 6:00 AM check didn't finish", "The model service wasn't available. It tries again by itself at 6:48 AM. Nothing from that run was saved.", 'Run the check again']],
     })
   })
 

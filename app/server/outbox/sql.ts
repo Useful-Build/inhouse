@@ -130,3 +130,11 @@ export const unreleasedUse = (actionId: string, rev: number): Exists =>
 export const both = (a: Exists, b: Exists): Exists => ({ sql: `${a.sql} AND EXISTS (${b.sql})`, params: [...a.params, ...b.params] })
 /** `a AND NOT b`. */
 export const butNot = (a: Exists, b: Exists): Exists => ({ sql: `${a.sql} AND NOT EXISTS (${b.sql})`, params: [...a.params, ...b.params] })
+
+/**
+ * Stage 1 M3-X (N25): who may answer the row, in its answering update: its approver, or for an admins card any active
+ * admin (first answer wins: the update's `state = 'waiting'` and `rev`). Two parameters, the actor's id twice.
+ */
+export const ANSWERER = `(CASE WHEN approver_kind = 'admins'
+  THEN EXISTS (SELECT 1 FROM members aa WHERE aa.id = ? AND aa.kind = 'person' AND aa.status = 'active' AND aa.role = 'admin')
+  ELSE approver = ? END)`

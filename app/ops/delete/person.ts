@@ -21,6 +21,7 @@ import type { PersonDataAnswer } from '../../server/do/brand-agent/ports.ts'
 import { CASCADE_R2, cascadeRowStatements, chatIds, countCascade, deleteCascadeObjects, outsideOwnChats, ownedBy } from '../coverage/chat-watch-connectors/chat-cascade.ts'
 import type { TableEntry } from '../tables/types.ts'
 import { runLog } from './log.ts'
+import { outboxStatements } from './outbox.ts'
 import { questionStatements } from './questions.ts'
 import type { DeletionLogEntry } from './log.ts'
 import { deleteKeys, ident, isMemberId, listAll, personPrefix, registryOf } from './r2.ts'
@@ -52,8 +53,9 @@ const CUSTOM_PARTS: Readonly<Record<string, CustomPart>> = {
   BrandAgent: 'agent',
   notices: 'notices',
   questions: 'questions',
+  outbox_actions: 'outbox',
 }
-type CustomPart = 'chat' | 'agent' | 'notices' | 'questions'
+type CustomPart = 'chat' | 'agent' | 'notices' | 'questions' | 'outbox'
 /** The BrandAgent's counts go under `BrandAgent.<table>` in a plan's counts. */
 const AGENT = 'BrandAgent.'
 
@@ -173,6 +175,11 @@ async function countAll(deps: DeletionDeps, steps: readonly Step[], parts: reado
       n += c.n
     }
     counts.questions = n
+  }
+  if (parts.includes('outbox')) {
+    const c = await first<{ n: number }>(deps.db, outboxStatements(memberId).count)
+    if (!c) throw new Error('person deletion: no count from outbox_actions')
+    counts.outbox_actions = c.n
   }
   if (parts.includes('agent')) Object.assign(counts, await agentCounts(deps, memberId))
   return { counts }
@@ -299,6 +306,7 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
   }))
   if (parts.includes('notices')) for (const st of noticeStatements(memberId, readsStepIn(steps)).run) batch.push({ store: 'notices', stmt: st })
   if (parts.includes('questions')) for (const st of questionStatements(memberId).run) batch.push({ store: 'questions', stmt: st })
+  if (parts.includes('outbox')) for (const st of outboxStatements(memberId).run) batch.push({ store: 'outbox_actions', stmt: st })
   if (parts.includes('chat')) batch.push(...cascadeRowStatements(ownedBy(memberId)))
   if (batch.length > 0) {
     // Each statement returns a row per row it deleted: D1's `meta.changes` counts rows its triggers changed too (the
