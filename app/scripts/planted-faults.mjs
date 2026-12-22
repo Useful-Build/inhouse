@@ -27,6 +27,7 @@ export const FILES = [
   'server/outbox/write-safety.batch-send.property.test.ts',
   'server/outbox/outbox.property.test.ts',
   'server/outbox/batch/batch.property.test.ts',
+  'server/outbox/group/group.property.test.ts',
 ]
 
 /** How many statements the fault changed in each file (server/testing/planted-faults.ts prints it at each file's end). */
@@ -52,6 +53,7 @@ export const PROPERTY_TIERS = [
   ['holds every invariant over every kind of step', 'outbox'],
   ['holds every invariant on the send path', 'outbox.send-path'],
   ['holds B1 to B11 over random sequences', 'batch'],
+  ['holds G1 to G8 for random cards, tools and orders', 'outbox.group'],
 ]
 
 export function parseInputs(env) {

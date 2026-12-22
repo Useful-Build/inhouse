@@ -215,3 +215,10 @@ export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r:
   if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0) return null
   return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
 }
+
+/** The account a resolved call writes to, as its card names it; null when the operation has none now. A connection's has no store to read facts from. */
+export function accountOf(entry: OperationEntry, r: Resolved, rf: ResolveFacts): { label: string; shop: string | null } | null {
+  if (entry.connector !== 'mcp') return rf.accounts[entry.connector]
+  const c = rf.connections.find(x => x.accountId === r.accountId)
+  return c ? { label: c.label, shop: null } : null
+}

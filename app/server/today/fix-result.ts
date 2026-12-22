@@ -97,7 +97,9 @@ interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_
 
 // Only the flags of a stored result: a connected tool's own answer sits beside them, and it's the asker's alone.
 const flags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
-const SENT_BACK = "CASE WHEN a.state = 'denied' AND a.change_note IS NOT NULL THEN a.final_at_ms END AS sent_back_at_ms"
+// The steps of a whole fix are sent back together, with the one note on the step their card goes by.
+const SENT_BACK = `CASE WHEN a.state = 'denied' AND (SELECT c.change_note FROM outbox_actions c WHERE c.id = COALESCE(a.group_id, a.id)) IS NOT NULL
+  THEN a.final_at_ms END AS sent_back_at_ms`
 
 /** The steps of each of these tasks, oldest first. A card past its expiry can't be answered, swept yet or not. */
 export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs: number): Promise<Map<string, FixStep[]>> {

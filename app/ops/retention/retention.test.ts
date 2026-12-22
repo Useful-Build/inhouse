@@ -157,3 +157,24 @@ describe('what retention refuses (failures 2, 4, 6)', () => {
     await expect(planRetention({ db, bucket, at }, { periods: periodsFor(tables) })).rejects.toThrow(/runs only inside the object/)
   })
 })
+
+describe('rows that go together (`together`)', () => {
+  it('none of them goes while one is newer than the cutoff or still open; then all do, and a row on its own as before', async () => {
+    await db.prepare('CREATE TABLE retention_together (id TEXT PRIMARY KEY, at_ms INTEGER, tie TEXT)').run()
+    const store: TableEntry = { kind: 'd1', name: 'retention_together', retention: 'retention_period', personKeys: [], export: false }
+    const cutoff = BASE - 10 * DAY
+    const put = (id: string, atMs: number | null, tie: string | null) => db.prepare('INSERT INTO retention_together (id, at_ms, tie) VALUES (?, ?, ?)').bind(id, atMs, tie).run()
+    for (const [id, atMs, tie] of [['a1', cutoff - 5, 'a'], ['a2', cutoff - 1, 'a'], ['b1', cutoff - 5, 'b'], ['b2', null, 'b'], ['c1', cutoff - 5, 'c'], ['c2', cutoff, 'c'], ['d', cutoff - 5, null], ['e', cutoff, null]] as const) await put(id, atMs, tie)
+    const over = { registry: [...registry, store], rules: { ...rules, retention_together: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id', together: 'tie' } } } satisfies Partial<RetentionDeps>
+    const pass = async (nowMs: number) => {
+      const plan = await planRetention(deps(nowMs, over), { periods: { retention_fixture: null, [FIXTURE_PREFIX]: null, retention_together: 10 } })
+      const { removed } = await runRetention(deps(nowMs, over), plan, { roundSize: 1 })
+      expect(removed.retention_together).toBe(plan.counts.retention_together)
+      return (await db.prepare('SELECT id FROM retention_together ORDER BY id').all<{ id: string }>()).results.map(r => r.id)
+    }
+    expect(await pass(BASE)).toEqual(['b1', 'b2', 'c1', 'c2', 'e'])
+    await db.prepare("UPDATE retention_together SET at_ms = ? WHERE id = 'b2'").bind(cutoff).run()
+    expect(await pass(BASE + 1)).toEqual([])
+    await db.prepare('DROP TABLE retention_together').run()
+  })
+})

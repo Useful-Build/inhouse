@@ -8,15 +8,19 @@
 //  - Resolve: one unclear item at a time; "it didn't go out" gives its units back to a grant-backed batch's use once.
 //    The batch ends `sent` or `failed` once no item is unclear (or still to send).
 import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
-import { first, stmt } from '../../db/sql.ts'
+import { writeStamp } from '../../db/ids.ts'
+import { first, runBatch, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
+import { refusal } from '../exists.ts'
+import { cardOfRow } from '../group/read.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
-import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
+import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
+import { partText } from '../words.ts'
 import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
@@ -202,7 +206,7 @@ export function endBatchList(p: Parameters<typeof endBatchStmts>[0]): Stmt[] {
 }
 
 /** One unclear item resolved: the batch's revision moves (the person's `ifRev`), then the item, then maybe the batch's end. */
-export function resolveItemStmts(p: {
+function resolveItemStmts(p: {
   before: OutboxActionRow; item: Pick<OutboxItemRow, 'n' | 'units'>; outcome: ActionResolution; ifRev: number; actorId: string; nowMs: number
   stamp: string; requestId: string; hook: (s: Stmt) => Stmt
 }): Stmt[] {
@@ -241,4 +245,20 @@ export function resolveItemStmts(p: {
       : [line(false, itemNow(p.outcome))]),
     ...endBatchList({ row: before, from: 'needs_check', onlyIf: mine, nowMs, requestId: p.requestId, stamp }),
   ]
+}
+
+/** A person's word on one unclear item of a batch, by its position (store.ts `resolve`, which checked who may say it). */
+export async function resolveItem(
+  d: { db: D1Database; requestId: string; hook: (s: Stmt) => Stmt; nowMs: number }, actor: OutboxActor, before: OutboxActionRow, input: Parameters<OutboxPort['resolve']>[2],
+): Promise<OutboxChange> {
+  if (input.item === undefined) return refusal('invalid')
+  const item = await first<Pick<OutboxItemRow, 'n' | 'units' | 'state' | 'result_json'>>(d.db, stmt('SELECT n, units, state, result_json FROM outbox_items WHERE action_id = ? AND n = ?', before.id, input.item))
+  if (!item) return refusal('not_found')
+  if (partText(item.result_json) !== null && input.outcome === 'failed') return refusal('invalid')
+  const stamp = writeStamp(d.requestId)
+  await runBatch(d.db, resolveItemStmts({ before, item, outcome: input.outcome, ifRev: input.ifRev, actorId: actor.memberId, nowMs: d.nowMs, stamp, requestId: d.requestId, hook: d.hook }))
+  const after = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', before.id))
+  if (after && after.stamp === stamp) return { action: await cardOfRow(d.db, after) }
+  if (!after || after.rev !== input.ifRev || after.state !== 'needs_check' || item.state !== 'needs_check') return refusal('conflict')
+  return refusal('forbidden')
 }
