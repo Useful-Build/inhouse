@@ -106,6 +106,13 @@ describe('actions (routes 120 to 124)', () => {
     ])
   })
 
+  test("a whole fix's answer carries how many steps it showed, with a No's note too", async () => {
+    const { agent, calls } = client({ [`POST /api/actions/${AC}/answer`]: { body: card({ rev: 4, state: 'denied' }) } })
+    await agent.answerAction(AC, 3, 'approve', { steps: 3 })
+    await agent.answerAction(AC, 3, 'deny', { steps: 3 }, 'Leave out the hold')
+    expect(calls.map(body)).toEqual([{ choice: 'approve', ifRev: 3, steps: 3 }, { choice: 'deny', ifRev: 3, steps: 3, changeNote: 'Leave out the hold' }])
+  })
+
   test('a page of items that does not parse rejects (unknown)', async () => {
     const { agent } = client({ [`GET /api/actions/${AC}/items?after=0`]: { body: { items: [{ n: 0, line: 'x', row: { ref: '', change: 'x' }, state: 'pending' }] } } })
     expect(await refused(agent.actionItems(AC, 0))).toMatchObject({ code: 'unknown' })

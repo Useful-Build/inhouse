@@ -78,13 +78,15 @@ export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } 
 export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
-export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, AnswerFrom } from '../../shared/contract/actions'
+export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, ActionStep, AnswerFrom } from '../../shared/contract/actions'
 
 /**
  * What a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
  * answered showed them. The server refuses it (a conflict: its totals changed) when they no longer match.
  */
 export interface BatchCovers { upTo: number; totals: ActionAnswerTotals }
+/** What an answer says the card showed: a batch's items, or how many steps a whole fix has. */
+export type AnswerCovers = BatchCovers | { steps: number }
 export type { Guardrail, Permission, PermissionHolder } from '../../shared/contract/permissions'
 export type { CeilingList, CeilingMeasure, CeilingRow, CeilingValues, UpdateCeilingInput } from '../../shared/contract/ceiling'
 export type { Question } from '../../shared/contract/questions'
@@ -444,16 +446,17 @@ export interface AgentClient {
    * Route 122: answers a waiting card at the rev it was read at: `once` and `always` an ask card, `approve` an exact one,
    * `deny` either. Resolves to the card after the answer. A stale rev, or a card another answer moved first, rejects with
    * `conflict` and the card as it is now in `current`; one this person may not answer with `forbidden`. A batch's answer
-   * carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
+   * carries `covers`, the items and totals the card showed, a whole fix's how many steps; a single card's never does. Items after `upTo`
    * (added while it was open) move to a new card. `from`: where it was answered; an approval from the card in its chat
    * holds 5 s, any other 10 s (server/outbox/timing.ts). `changeNote` goes with `deny` only, already clean
    * (shared/question-answers.ts `ownWords`): nothing goes out, and the agent drafts it again as a new card.
    */
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, changeNote?: string): Promise<ActionCard>
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard>
   /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A
-   * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none.
+   * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none. A whole fix's step is settled on its own id and rev,
+   * and the answer is the whole fix's card.
    */
   resolveAction(id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard>
   /**
