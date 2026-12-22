@@ -601,14 +601,23 @@ Today: a problem being fixed (product contract)
             it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the
             2:00 PM check." once, only for kinds whose rule reads what is so now (`clearMeansFixed`). After the last
             change's result the resume note gives the agent the counts and tells it to read the records again.
+            `can` says what the button on each problem card can do for this viewer, by card id: `agent`, `needs_setup` (the
+            first step in the way, who takes it and its words: "Ask Sam to reconnect Gorgias.") or `guide` (only a person
+            can; the agent prepares it). Each kind's action and the ability it needs are fixed
+            (`shared/contract/today-actions.ts`). It is worked out from stored facts (`server/today/can.ts`), never by
+            calling a tool or the store. With no Gorgias connected, messages to customers are the person's to send and the
+            agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
             server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
+            server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179)
   Gaps:     no button, state or demo of it on screen yet; an open Today isn't told when a fix's state changes mid-task,
             only when one starts or closes; starting a fix writes no Activity line; a fix
-            whose agent found nothing to change stays stopped until the next check, since only the agent's words say so
+            whose agent found nothing to change stays stopped until the next check, since only the agent's words say so;
+            a Shopify permission the store never gave is known only after a change was refused for it, and for a day;
+            Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

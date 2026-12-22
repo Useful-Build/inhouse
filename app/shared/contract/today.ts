@@ -284,6 +284,24 @@ export const TodayFixedSchema = z.strictObject({
 })
 export type TodayFixed = z.infer<typeof TodayFixedSchema>
 
+/**
+ * What the button on a card can do for this viewer now. `agent`: the agent can do it, each change still waiting for its
+ * OK. `needs_setup`: it could after one step, by the viewer or an Admin. `guide`: only a person can; the agent prepares
+ * everything and walks them through it. `label` is the kind's fixed action, `text` server words ("Ask Sam to reconnect Shopify.").
+ */
+export const TodayCanSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('agent'), label: z.string() }),
+  z.strictObject({
+    mode: z.literal('needs_setup'), label: z.string(),
+    step: z.strictObject({
+      key: z.enum(['connect', 'reconnect', 'resume', 'tools', 'trust', 'allow', 'write_app', 'permission']),
+      tool: z.enum(CHECK_TOOLS), by: z.enum(['you', 'admin']), text: z.string(),
+    }),
+  }),
+  z.strictObject({ mode: z.literal('guide'), label: z.string() }),
+])
+export type TodayCan = z.infer<typeof TodayCanSchema>
+
 /** Route 179 `POST /api/today/:id/fix`: the model the task runs on, by its picker id. */
 export const StartFixBodySchema = z.strictObject({ model: ModelIdSchema })
 /** Its answer: the caller's task, new or already open. Someone else on it is a `conflict` with their `TodayFix` as `current`. */
@@ -309,6 +327,11 @@ export const TodayAnswerSchema = z.strictObject({
   fixes: z.record(z.string(), TodayFixSchema).optional(),
   /** The fixes that closed by their counted result in the last day, newest first. Absent from an older server. */
   fixed: z.array(TodayFixedSchema).optional(),
+  /**
+   * What each problem card's button can do for this viewer (`items`, `previous`), by card id. A card left out: something
+   * it turns on isn't known (the hub can't answer), or it's no problem's. Absent from an older server.
+   */
+  can: z.record(z.string(), TodayCanSchema).optional(),
   ...TodaySceneSchema.shape,
 })
 export type TodayAnswer = z.infer<typeof TodayAnswerSchema>
