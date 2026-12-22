@@ -135,7 +135,8 @@ const PICKING = STEP_LABELS.ToolSearch!
  * A finished turn's live steps as its lists show them: finding a tool isn't work a person cares about, so it's left out,
  * unless it failed (the trace says) or it is all there is.
  */
-export function workSteps<S extends { label: string }>(steps: readonly S[], trace?: Trace | null): readonly S[] {
+export function workSteps<S extends { label: string; failed?: boolean }>(steps: readonly S[], trace?: Trace | null): readonly S[] {
+  if (steps.some(s => s.failed === true && plainStepWords(s.label) === PICKING)) return steps
   if (trace?.steps.some(s => isFailedStep(s) && plainStepWords(s.label) === PICKING)) return steps
   const work = steps.filter(s => plainStepWords(s.label) !== PICKING)
   return work.length === 0 ? steps : work
@@ -233,7 +234,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number; failed?: boolean }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -272,8 +273,8 @@ export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome'
 )
 
 /**
- * Maps live `step` events of a running turn into `TraceRow`s: the latest step is `running` and earlier ones are `done`;
- * `failed` marks the last row `error`, while `stopped`, `interrupted`, `cancelled`, or `done` clears running state.
+ * Maps live `step` events of a running turn into `TraceRow`s: the latest step is `running` and earlier ones are `done`, one
+ * whose call failed is `error` as a saved trace shows it; an outcome of `failed` marks the last row `error`, while `stopped`, `interrupted`, `cancelled`, or `done` clears running state.
  */
 export function mapLiveStepsToTraceRows(
   data: AgentData,
@@ -284,9 +285,9 @@ export function mapLiveStepsToTraceRows(
   const keys = opts.keys ?? Object.keys(data.tools.details)
   const flat: TraceRow[] = steps.map((s, i) => {
     const isLast = i === steps.length - 1
-    const status: TraceRowStatus = isLast
-      ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
-      : 'done'
+    const status: TraceRowStatus = s.failed === true ? 'error'
+      : !isLast ? 'done'
+      : outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
     // The tool the raw call went to first (the connector key the server sends, `app`, is read from the same call by the
     // same rule; never a tool whose name is the call's: a connection named "Task" isn't the agent's helper), so a live row

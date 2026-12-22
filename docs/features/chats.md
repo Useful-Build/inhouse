@@ -116,7 +116,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
-            tool" unless it failed or is the only step (`workSteps`; the trace window keeps it)); every step label uses the plain
+            tool" unless it failed or is the only step (`workSteps`; the trace window keeps it). A call that failed or
+            was refused is never said as done: the server marks its step (`step.failed`), and its row keeps the running
+            words in red with the error icon, the same while the tab watches, in a reopened task and in a helper's list;
+            Activity's line keeps those words too, in red); every step label uses the plain
             words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
             a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
             and so on; a step that changes something says "Working on …", so its finished "Worked on …" is true even
@@ -141,7 +144,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/LiveSteps.test.ts (each state's move, a step's from its tool; the seam on a change of move and
             never on the first; the old words only drawn by CSS), src/screens/chat/step-data.test.ts (`moveOf`),
-            src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past),
+            src/screens/chat/Steps.test.ts (the steps row's dots: still from history, once in view, amber when cut or stored as stopped), src/screens/chat/past-words.test.ts (every step label has a past), src/screens/chat/failed-step.test.ts and
+            server/do/brand-agent/step-failed.test.ts (a failed or refused step, live and reopened),
             hub/connections/step-words.test.ts (every registry tool and every read a manifest classes has its own words),
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
@@ -279,7 +283,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
             when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
-            off.
+            off; a step whose call failed or was refused is red with the error icon, in the running words.
             The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
             first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
             Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks

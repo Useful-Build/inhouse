@@ -38,12 +38,12 @@ export interface TurnInfo {
   model?: string
 }
 /** One live step emitted while a turn is running. */
-export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
+export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean }
 /**
  * A turn's frames that tell its helpers' story, each at its frame's time: every helper's start, step and end, then the
  * turn's own end. Kept as they came; the helper rows are worked out from them outside Today's first load (helpers.ts).
  */
-export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.ended' | 'step' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
+export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.ended' | 'step' | 'step.failed' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
 /** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
  *  folded row can list each note with the steps that followed it. */
 export interface TurnStep extends LiveStep { after: number }
@@ -256,6 +256,14 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const turnSteps = { ...v.turnSteps, [ev.turnId]: at0 < 0 ? [...had, kept] : had.map((s, i) => (i === at0 ? kept : s)) }
       const helperFrames = ev.helper === undefined ? v.helperFrames : framed(v, ev.turnId, ev, at.ms)
       return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, helperFrames }
+    }
+    case 'step.failed': {
+      // Not only the live turn's: a resumed call's result marks the parked turn's step.
+      const mark = <S extends LiveStep>(s: S): S => (s.id === ev.stepId ? { ...s, failed: true } : s)
+      const had = v.turnSteps[ev.turnId]
+      const turnSteps = had === undefined ? v.turnSteps : { ...v.turnSteps, [ev.turnId]: had.map(mark) }
+      const helperFrames = Object.hasOwn(v.helperFrames, ev.turnId) ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames
+      return { ...v, liveSteps: v.liveSteps.map(mark), turnSteps, helperFrames }
     }
     case 'helper.started':
     case 'helper.ended':
