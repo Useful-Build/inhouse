@@ -14,7 +14,7 @@ import { fixResult } from './fix-result.ts'
 import type { FixStep } from './fix-result.ts'
 
 let made = 0
-const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, inPart: false, atMs: 0, sentBackAtMs: null, hold: null, ...over })
+const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, inPart: false, atMs: 0, sentBackAtMs: null, hold: null, holdRefused: null, ...over })
 const STATES = ['sent', 'failed', 'needs_check', 'denied', 'withdrawn', 'undone', 'expired', 'waiting', 'approved', 'sending', 'pending']
 const orders = fc.array(fc.constant('1'), { maxLength: 3 })
 const step: fc.Arbitrary<FixStep> = fc.oneof(
@@ -50,6 +50,69 @@ describe('any mix of changes', () => {
     expect(Number(m[2])).toBe(total)
     expect(Number(m[1])).toBeLessThan(total)
     expect(Number(m[1]) + m[3]!.split(', ').reduce((n, note) => n + Number.parseInt(note, 10), 0)).toBe(total)
+  })
+})
+
+type Try = 'held' | 'already_held' | 'partly' | 'unclear' | 'waiting' | 'declined' | 'failed' | 'expired'
+const TRIES: Record<Try, () => FixStep> = {
+  held: () => base('sent'), already_held: () => base('failed', { holdRefused: 'already_held' }), partly: () => base('sent', { inPart: true }),
+  unclear: () => base('needs_check'), waiting: () => base('waiting'), declined: () => base('denied'), failed: () => base('failed'), expired: () => base('expired'),
+}
+type Release = 'released' | 'partly' | 'unclear' | 'no_hold' | 'declined' | 'waiting'
+const RELEASES: Record<Release, () => FixStep> = {
+  released: () => base('sent'), partly: () => base('sent', { inPart: true }), unclear: () => base('needs_check'),
+  no_hold: () => base('failed', { holdRefused: 'no_hold' }), declined: () => base('denied'), waiting: () => base('waiting'),
+}
+type Change = { order: string; try: Try } | { order: string; release: Release } | { other: string }
+const orderArb = fc.constantFrom('1', '2', '3')
+const changeArb: fc.Arbitrary<Change> = fc.oneof(
+  { weight: 5, arbitrary: fc.record({ order: orderArb, try: fc.constantFrom(...Object.keys(TRIES) as Try[]) }) },
+  { weight: 2, arbitrary: fc.record({ order: orderArb, release: fc.constantFrom(...Object.keys(RELEASES) as Release[]) }) },
+  { weight: 1, arbitrary: fc.record({ other: fc.constantFrom('sent', 'failed', 'denied') }) },
+)
+const stepOf = (c: Change): FixStep => 'other' in c ? base(c.other)
+  : 'try' in c ? { ...TRIES[c.try](), hold: { order: c.order, release: false } }
+    : { ...RELEASES[c.release](), hold: { order: c.order, release: true } }
+
+/** The test's own walk, one order at a time: a release that ended our hold forgets the tries before it. */
+function expected(changes: readonly Change[]) {
+  const since = new Map<string, Try[]>()
+  let others = 0
+  for (const c of changes) {
+    if ('other' in c) others++
+    else if ('try' in c) since.set(c.order, [...(since.get(c.order) ?? []), c.try])
+    else {
+      others++
+      if (c.release === 'declined' || c.release === 'waiting') continue
+      others += since.get(c.order)?.length ?? 0
+      since.delete(c.order)
+    }
+  }
+  const held = [...since.values()].filter(t => t.includes('held') || t.includes('already_held')).length
+  return { orders: since.size, held, others }
+}
+
+describe('any mix of holds and releases', () => {
+  test.prop([fc.array(changeArb, { minLength: 1, maxLength: 9 })], { numRuns: runs('default') })('each order counted once, the numbers add up, and a held order is never called done', changes => {
+    const { orders, held, others } = expected(changes)
+    const { line, held: onHold } = fixResult(timed(changes.map(stepOf)))!
+    expect(onHold).toBe(held)
+    if (orders === 0) { expect(line).not.toMatch(/on hold, not shipped|confirmed on hold/); return }
+    const said = held === 0 ? 'No order is confirmed on hold.'
+      : `${held === orders ? held : `${held} of ${orders}`} ${(held === orders ? held : orders) === 1 ? 'order' : 'orders'} on hold, not shipped.`
+    expect(line.startsWith(said), line).toBe(true)
+    let rest = line.slice(said.length).trim()
+    let othersDone = 0
+    const m = /^(?:(\d+) of )?(\d+) other changes? done\.\s*/.exec(rest)
+    expect(m !== null, line).toBe(others > 0)
+    if (m !== null) {
+      expect(Number(m[2])).toBe(others)
+      othersDone = Number(m[1] ?? m[2])
+      rest = rest.slice(m[0].length)
+    }
+    const noted = rest === '' ? 0 : rest.replace(/\.$/, '').split(', ').reduce((n, note) => n + Number.parseInt(note, 10), 0)
+    expect(held + othersDone + noted, line).toBe(orders + others)
+    expect(line).not.toMatch(/fixed|All \d+ changes|^\d+ changes? done/i)
   })
 })
 
@@ -101,6 +164,15 @@ describe('each kind of change', () => {
     [[hold('1'), base('sent')], 'done', '1 order on hold, not shipped. 1 other change done.'],
     [[hold('1'), hold('2'), base('sent', { records: 5 })], 'done', '2 orders on hold, not shipped. 5 other changes done.'],
     [[hold('1'), base('sent'), base('failed')], 'partly', '1 order on hold, not shipped. 1 of 2 other changes done. 1 didn’t go out.'],
+    // One order, however many tries: it's on hold once a hold went through whole, or it already was.
+    [[hold('1', 'sent', { inPart: true }), hold('1')], 'done', '1 order on hold, not shipped.'],
+    [[hold('1'), hold('1', 'failed', { holdRefused: 'already_held' })], 'done', '1 order on hold, not shipped.'],
+    [[hold('1', 'denied'), hold('1')], 'done', '1 order on hold, not shipped.'],
+    [[hold('1'), hold('1', 'failed')], 'done', '1 order on hold, not shipped.'],
+    [[hold('1'), hold('1', 'waiting')], 'unfinished', '1 order on hold, not shipped.'],
+    [[hold('1', 'sent', { inPart: true }), hold('1', 'denied')], 'nothing', 'No order is confirmed on hold. 1 is only partly on hold.'],
+    // Shopify says our hold is gone.
+    [[hold('1'), base('failed', { hold: { order: '1', release: true }, holdRefused: 'no_hold' })], 'partly', '1 of 2 done. 1 didn’t go out.'],
     // Released since: nothing is on hold, and both are changes made.
     [[hold('1'), release('1')], 'done', 'All 2 changes done.'],
     [[hold('1'), release('1', 'denied')], 'partly', '1 order on hold, not shipped. 0 of 1 other change done. 1 was declined.'],

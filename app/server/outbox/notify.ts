@@ -60,7 +60,7 @@ async function rewriteBells(db: D1Database, key: string, body: string): Promise<
   const bounded = boundBody(body, { escape: false, max: SYSTEM_BODY_MAX })
   if (!bounded.ok) throw new Error(`outbox notice body refused: ${bounded.reason}`)
   await runBatch(db, [stmt(
-    `UPDATE notices SET body = ? WHERE id IN (SELECT id FROM notify_sends WHERE source = 'approvals' AND kind = 'bell' AND system_key = ?)`,
+    `UPDATE notices SET body = ? WHERE id IN (SELECT id FROM notify_sends WHERE source <> 'agent' AND source = 'approvals' AND +kind = 'bell' AND system_key = ?)`,
     bounded.text, key)])
 }
 

@@ -110,9 +110,12 @@ it('a late answer rewrites the bell already there, with what the card says, and 
   await db.prepare('DELETE FROM notices').run()
   const { row, hub, late } = await sent('hang', outboxNotifier(env))
   expect(await bells()).toEqual([NEEDS_CHECK_TEXT])
+  await db.prepare("INSERT INTO notice_reads (member_id, notice_id, at_ms) SELECT ?, id, ? FROM notices WHERE template = 'needs_check'").bind(ASKER, T0).run()
+  const reads = () => db.prepare("SELECT COUNT(*) AS n FROM notice_reads r JOIN notices n ON n.id = r.notice_id WHERE n.template = 'needs_check'").first('n')
   hub.release(PART_HELD)
   await Promise.all(late)
   expect(await bells()).toEqual([cardOf((await rowOf(db, row.id))!, ME, T0).result])
+  expect(await reads()).toBe(1)
 })
 
 it('an answer after the wait for the hub replaces "no answer" (failure 4)', async () => {
