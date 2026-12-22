@@ -92,18 +92,25 @@ async function cliCount(body: object, headers: Headers, grant: RunGrant, d: Egre
   } catch {
     return messagesError(503, 'api_error', 'The model service did not answer.')
   }
-  return passBack(res)
+  return passBack(res, d)
 }
 
 /** An upstream answer that carries no usage (a count): its JSON whole, or its error mapped. */
-async function passBack(res: Response): Promise<Response> {
+async function passBack(res: Response, d: EgressDeps): Promise<Response> {
   const h = responseHeaders(res.headers)
   if (res.status >= 300 && res.status < 400) return messagesError(502, 'api_error', 'The model service redirected.')
-  if (!res.ok) return (await mapUpstreamError(res, h)).response
+  if (!res.ok) {
+    const mapped = await mapUpstreamError(res, h)
+    d.log({ event: 'egress_model_refused', route: 'model', call: 'cli_count', status: res.status, account: mapped.account, ...mapped.foreign })
+    return mapped.response
+  }
   return new Response(await res.arrayBuffer(), { status: res.status, headers: h })
 }
 
-/** The 4xx the API says to send again (its errors page, "Retries", read 2026-12-21): the count not answered now. */
+/**
+ * The 4xx the API says to send again (its errors page, "Retries", read 2026-12-21): the count not answered now. Not the
+ * gateway's spend limit, a 429 that no second try gets past.
+ */
 const COUNT_AGAIN: ReadonlySet<number> = new Set([408, 409, 429])
 
 /**
@@ -113,14 +120,11 @@ const COUNT_AGAIN: ReadonlySet<number> = new Set([408, 409, 429])
 async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<number | Response | 'unavailable'> {
   try {
     const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta })
-    if (res.status >= 400 && res.status < 500) {
-      const mapped = await mapUpstreamError(res, responseHeaders(res.headers))
-      d.log({ event: 'egress_model_refused', route: 'model', call: 'count', status: res.status, account: mapped.account })
-      return COUNT_AGAIN.has(res.status) ? 'unavailable' : mapped.response
-    }
     if (!res.ok) {
-      await res.body?.cancel()
-      return 'unavailable'
+      const mapped = await mapUpstreamError(res, responseHeaders(res.headers))
+      d.log({ event: 'egress_model_refused', route: 'model', call: 'count', status: res.status, account: mapped.account, ...mapped.foreign })
+      if (mapped.spendLimit) return mapped.response
+      return res.status < 400 || res.status >= 500 || COUNT_AGAIN.has(res.status) ? 'unavailable' : mapped.response
     }
     const n = ((await res.json()) as { input_tokens?: unknown }).input_tokens
     return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : 'unavailable'
@@ -368,10 +372,11 @@ async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price,
 
 /**
  * How a call closes. `unsent`: no upstream request went out (a connect failure, the caller gone before the send), so
- * nothing was billed: zero, not cut. `refused`: the model service answered with its own error, which bills nothing: zero,
- * marked `refused` for the trace. `tally`: the answer is whole and carried its usage: priced from it. `cut`: anything
- * else after the send (aborted, cancelled, timed out, lease gone, no final event, no usage): priced at the larger of its
- * admitted worst case (8.3) and its running tally (search results past the allowance can pass the worst case).
+ * nothing was billed: zero, not cut. `refused`: the model service or the gateway refused it before a generation, which
+ * bills nothing (`mapUpstreamError`): zero, marked `refused` for the trace. `tally`: the answer is whole and carried its
+ * usage: priced from it. `cut`: anything else after the send (aborted, cancelled, timed out, lease gone, no final event,
+ * no usage): priced at the larger of its admitted worst case (8.3) and its running tally (search results past the
+ * allowance can pass the worst case).
  */
 type CloseKind = 'unsent' | 'refused' | 'tally' | 'cut'
 
@@ -581,11 +586,12 @@ class CallLease {
       return messagesError(502, 'api_error', 'The model service redirected.')
     }
     if (!res.ok) {
-      // The API's own error answer bills nothing: closed at zero, marked refused. Any other error body (a gateway 5xx or
-      // 524 after forwarding) may follow a generation the model billed: cut.
+      // A refusal before any generation bills nothing: closed at zero, marked refused. Any other error (a gateway 5xx or
+      // 524 after forwarding) may follow a generation the model billed: cut, and logged by its status and body's shape.
       const mapped = await mapUpstreamError(res, h)
-      this.d.log({ event: 'egress_model_refused', route: 'model', call: 'message', status: res.status, account: mapped.account })
-      await this.close(mapped.anthropic ? 'refused' : 'cut')
+      this.d.log({ event: 'egress_model_refused', route: 'model', call: 'message', status: res.status, account: mapped.account, ...mapped.foreign })
+      if (!mapped.refused) this.d.log({ event: 'egress_model_error_cut', route: 'model', status: res.status, shape: mapped.shape })
+      await this.close(mapped.refused ? 'refused' : 'cut')
       return mapped.response
     }
     const streamed = (res.headers.get('content-type') ?? '').includes('text/event-stream')
