@@ -237,6 +237,20 @@ describe('a stop (failures 1, 2 and 6)', () => {
     const unclear = (await view(other.id)).steps!.items[0]!
     expect(unclear.state).toBe('needs_check')
     expect(unclear.partDone).toBeUndefined()
+    // Its list says which one: only the partly done change refuses "it didn't go out".
+    const list = async () => {
+      const r = await outboxStore({ db }).items(ME, unclear.id, { after: 0 })
+      if (!('page' in r)) throw new Error(JSON.stringify(r))
+      return r.page.items
+    }
+    expect((await list()).map(i => [i.state, i.partDone])).toEqual([['sent', undefined], ['needs_check', true], ['needs_check', undefined], ['sent', undefined]])
+    const rev = () => view(other.id).then(c => c.steps!.items[0]!.rev)
+    expect(await port(db, clock).resolve(ME, unclear.id, { outcome: 'failed', ifRev: await rev(), item: 2 })).toEqual({ refused: { code: 'invalid' } })
+    await port(db, clock).resolve(ME, unclear.id, { outcome: 'failed', ifRev: await rev(), item: 3 })
+    await port(db, clock).resolve(ME, unclear.id, { outcome: 'sent', ifRev: await rev(), item: 2 })
+    // Seen, it still says so.
+    expect((await list()).map(i => [i.state, i.partDone])).toEqual([['sent', undefined], ['sent', true], ['failed', undefined], ['sent', undefined]])
+    expect((await list())[1]!.result).toMatch(/^Only part of this order is on hold\./)
   })
 
   it('a call the tool did for some orders and refused for others (failure 7): not done, whatever a person says of the rest', async () => {

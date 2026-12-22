@@ -630,7 +630,8 @@ Approvals and chat: a whole fix on one card (product, server only)
             unclear one never is until a person says it didn't go. A step only partly done (part of an order held) ends it
             too and is never counted as done: the card says "1 was only partly done", the agent hears it at once, and the
             step takes only "Got it", after which it is `failed` with `partDone` and the same words. A step the tool refused
-            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out. An Admin or the approver settles an unclear step by the
+            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out.
+            In a batch step the item list marks each such item `partDone`, so the others can still be settled either way. An Admin or the approver settles an unclear step by the
             step's own id, which starts nothing again
             A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
             the whole card back to wait while no step has started; once one has, even a step of many records that hasn't sent

@@ -165,6 +165,12 @@ export function partText(resultJson: string | null): string | null {
   return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
 }
 
+/** What was done of an action or an item that did only part of what was approved, once that is known: null while a person still has to say, and for any other. */
+export function partDoneText(state: string, resultJson: string | null, names: OrderNames): string | null {
+  if (state !== 'needs_check' && state !== 'sent' && state !== 'failed') return null
+  return partText(resultJson) ?? (state === 'needs_check' ? null : partialSeenText(state, resultJson, names))
+}
+
 /** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
 export function partForAgent(resultJson: string | null): string | null {
   const part = partText(resultJson)

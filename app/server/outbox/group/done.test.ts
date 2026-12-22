@@ -102,6 +102,13 @@ it.each([
   expect(whole).toBe(4)
 })
 
+it('a hold and then its release, both sent: nothing reads as on hold, whatever the steps’ ids (failure 2)', async () => {
+  for await (const p of pairs([hold(1), release(1)])) {
+    if (p.what !== JSON.stringify([HOLD_ENDS[0], HOLD_ENDS[0]])) continue
+    expect(fixResult((await fixSteps(db, [FIX], T0)).get(FIX)!)).toEqual({ verdict: 'done', held: 0, line: 'All 2 changes done.' })
+  }
+})
+
 it('two holds on one order: whole on the card is whole for Today, which may also go by the newest answer alone (failure 1)', async () => {
   const onlyToday: string[] = []
   for await (const p of pairs([hold(1), hold(1, 'oversold')])) {

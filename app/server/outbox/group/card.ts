@@ -1,7 +1,7 @@
 // The card of a whole fix, from its steps' own cards (card.ts builds each as if it stood alone, so a step says exactly what
 // its own card would): what each step is and came to, the group's counts, and what the card says of all of them together.
 import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/contract/actions.ts'
-import { alreadyText, orderNamesOf, partialSeenText, partText, stepNotRunText } from '../words.ts'
+import { alreadyText, orderNamesOf, partDoneText, stepNotRunText } from '../words.ts'
 import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
 import type { StepRow } from './read.ts'
@@ -30,7 +30,7 @@ export const stepLapsed = (row: Pick<StepRow, 'state' | 'lapsed_reason'>): strin
 export function stepPart(row: Pick<StepRow, 'state' | 'kind' | 'result_json' | 'parts' | 'unclear'>, names: OrderNames): string | null {
   if (row.unclear === 1 || (row.state !== 'needs_check' && row.state !== 'sent' && row.state !== 'failed')) return null
   if (row.kind === 'batch') return row.parts === 0 ? null : `${row.parts} of its changes ${row.parts === 1 ? 'was' : 'were'} only partly done.`
-  return partText(row.result_json) ?? (row.state === 'needs_check' ? null : partialSeenText(row.state, row.result_json, names))
+  return partDoneText(row.state, row.result_json, names)
 }
 
 function stepOf(row: StepRow, card: ActionCard): ActionStep {

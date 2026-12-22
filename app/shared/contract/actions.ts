@@ -392,6 +392,11 @@ export const ActionItemSchema = z.object({
   state: ActionItemStateSchema,
   /** The outcome in server words, once it has one (sent with its safe ref, or the failure). */
   result: z.string().optional(),
+  /**
+   * Only part of the item was done, and `result` says which. While it needs a check the person can only say they've seen it
+   * (`resolve` takes `sent` alone), whatever its batch's other items still need; it stays set after that.
+   */
+  partDone: z.literal(true).optional(),
   /** The item's detail rows ("#3901 · Alex Moore · $642.10"). */
   detail: ActionDetailSchema.optional(),
 })
