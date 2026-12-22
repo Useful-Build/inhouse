@@ -169,6 +169,38 @@ function FreshChip({ kind, time }: { kind: 'new' | 'up'; time: string }) {
   )
 }
 
+/**
+ * The card's detail is the one thing that gives way when the card is full (a long title, a value on two lines): it then
+ * drops to the lines that fit, with the ellipsis, and is never cut through a line.
+ */
+function wholeLines(el: HTMLParagraphElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const fit = () => {
+    el.style.webkitLineClamp = ''
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    // 2px of slack: heights are whole pixels and lines aren't.
+    const lines = Math.floor((el.clientHeight + 2) / line)
+    if (lines < 3 && el.scrollHeight > el.clientHeight) el.style.webkitLineClamp = String(Math.max(1, lines))
+  }
+  const watch = new ResizeObserver(fit)
+  watch.observe(el)
+  return () => watch.disconnect()
+}
+
+/** A fact's value on up to two lines; one still cut off says itself in full on hover. */
+function FactValue({ value }: { value: string }) {
+  const el = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <Tooltip open={open} onOpenChange={next => setOpen(next && el.current !== null && el.current.scrollHeight > el.current.clientHeight)}>
+      <TooltipTrigger asChild>
+        <div ref={el} data-fact-value className="mt-0.75 line-clamp-2 text-base font-medium tracking-stat wrap-break-word tabular-nums">{value}</div>
+      </TooltipTrigger>
+      <TooltipContent>{value}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** A card's front: its band (or how it was handled), what's new about it, its area and tools, the title, detail and facts, the number it leads with and its clock, the suggestion. */
 function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onFlip, onFocus }: {
   p: Problem; handled: HandledCard | null; flash: boolean; isFront: boolean; side: boolean; veil: number; flipped: boolean; sheen: Tilt | null; onFlip: () => void; onFocus: () => void
@@ -200,13 +232,14 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
         </button>
       </div>
       <h2 className="relative m-0 mt-3.5 text-today-heading leading-ring-title font-semibold tracking-stat">{p.title}</h2>
-      <p className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
+      <p ref={wholeLines} data-card-detail className="relative m-0 mt-1.5 line-clamp-3 text-today-lead leading-body text-foreground-3">{p.sub}</p>
       {facts.length > 0 && (
         <div className="relative mt-3.5 grid grid-cols-3 border-y border-border">
           {facts.map((f, j) => (
-            <div key={f.label} className={cn('min-w-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
-              <div data-fact-label className="line-clamp-2 min-h-7.5 text-xs leading-tight text-muted-foreground">{f.label}</div>
-              <div className="mt-0.75 truncate text-base font-medium tracking-stat tabular-nums">{f.value}</div>
+            // The two rows are the strip's own: the label row is as tall as the longest label, and the values line up.
+            <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
+              <div data-fact-label className="line-clamp-2 text-xs leading-tight text-muted-foreground">{f.label}</div>
+              <FactValue value={f.value} />
             </div>
           ))}
         </div>

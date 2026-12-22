@@ -117,8 +117,9 @@ Today: the ring of cards (Today and New Task redesign)
             ring turns 0.8s and each card 0.7s; past the last card it wraps on round the back the short way. The front
             card tilts toward the pointer with a sheen. A card's front: band chip, NEW ("New since the 11:30 AM check") or
             MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
-            show nowhere else on the card; the button's name lists every tool), title, sub (3 lines), three facts (a label
-            takes two lines, a value one), the number that matters for its problem with its words small after it on the same
+            show nowhere else on the card; the button's name lists every tool), title, sub (up to 3 lines, fewer, in whole lines, when the card is full), three facts (labels and
+            values line up across the three; the label row is as tall as the longest label, up to 2 lines, and a value takes
+            up to 2 lines, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
             baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
             screen reader; words that don't fit beside the clock note go under the number whole, and a card with no
             number and no amount shows nothing there, never a placeholder), its clock note (amber for NOW, "Found at 11:30 AM"
@@ -148,7 +149,7 @@ Today: the ring of cards (Today and New Task redesign)
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
-            motion), e2e/page-actions.spec.ts,
+            motion, long facts on the tightest card: two-line values, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
             (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
             visual.spec.ts), src/screens/today/ring.property.test.ts (the
