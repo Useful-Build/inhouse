@@ -5,6 +5,7 @@
 import { storedSkippedTools } from '../../server/today/view.ts'
 import { gapsOfSummary } from '../../server/today/words.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import { percentOf } from '../../shared/today-headline.ts'
 import { META, REMOTE_TOOL_META, TOOL_META, hostOf, offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
 import { grade, saysNumber, summarise } from './grade.ts'
@@ -138,8 +139,8 @@ interface StoredItem { key: string; sev: string; sources: { n: string }[]; title
 /** A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. */
 function observedItem(it: StoredItem): ObservedItem {
   const kind = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline
-  const decimals = kind?.of === 'percent' ? kind.decimals : undefined
   const headline = (kind?.of === 'money' ? it.cost?.minor : it.number) ?? null
+  const decimals = kind?.of === 'percent' && headline !== null ? percentOf(kind, headline)?.decimals : undefined
   return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
 }
 

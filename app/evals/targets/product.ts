@@ -1012,6 +1012,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       await d.writes?.resetWrites()
     },
     chatIds: () => [...chats],
+    adopt(chatId) {
+      chats.push(chatId)
+    },
   }
 }
 

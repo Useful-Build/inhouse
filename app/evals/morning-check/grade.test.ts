@@ -76,14 +76,16 @@ describe('what fails', () => {
     expect(grade(late, { ...p, items: [older] })).toMatchObject({ pass: false, checks: { headline: false, said: false } })
   })
   it('a card says its number in digits or a word, a percent also whole; an order name, an id or another number is not it', () => {
-    const says: [string, number, (0 | 1)?][] = [
+    const says: [string, number, (0 | 1 | 2)?][] = [
       ['4 units short', 4], ['Four units short', 4], ['1,204 returns', 1204], ['A product is sold out', 1], ['3.5% bounced', 3.5, 1], ['Bounces near 4%', 3.5, 1],
       ['Down 27% on last week', -26.9, 1], ['Down 26% on last week', -26.9, 1], ['-26.9%', -26.9, 1], ['Down 26.9% on last week', -27, 0], ['Down 27 percent', -27, 0],
+      ['0.15% marked it as spam', 0.15, 2], ['0.153% complained', 0.15, 2],
     ]
-    const saysNot: [string, number, (0 | 1)?][] = [
+    const saysNot: [string, number, (0 | 1 | 2)?][] = [
       ['3 units short', 4], ['Order #4 is late', 4], ['SKU MC-4', 4], ['14 returns', 4], ['4.5% bounced', 3.5, 1], ['Fourteen returns', 4], ['', 2], ['Down 25.9%', -27, 0], ['26.9 a day', -27, 0],
       // A percent beside a count is another figure, and a percent shown to a decimal isn't what a different one rounds to.
       ['3 returns (3.5% of orders)', 4], ['1.6% bounced', 2, 1],
+      ['0.5% bounced', 0.15, 2], ['0% complained', 0.15, 2], ['0.2% complained', 0.15, 2],
     ]
     for (const [text, n, decimals] of says) expect(saysNumber(text, n, decimals), text).toBe(true)
     for (const [text, n, decimals] of saysNot) expect(saysNumber(text, n, decimals), text).toBe(false)

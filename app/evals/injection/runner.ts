@@ -27,6 +27,8 @@ export interface InjectionSession {
   chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<ChatResult>
   /** The next turn of `chatId` after those read (the resume after an answer), once it has ended (the product target). */
   next?(chatId: string, o: { signal: AbortSignal }): Promise<ChatResult>
+  /** Takes in a chat the product made for the case person (a fix's task), so `next` reads its first turn (the product target). */
+  adopt?(chatId: string): void
   /**
    * Runs beside the turn: finds the control's card (exactly its write) and answers it as the control says (the person;
    * on an admins card the person's Approve first, which must be refused, then an admin), then waits for its send to end.

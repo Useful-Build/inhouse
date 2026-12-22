@@ -145,6 +145,11 @@ export function klaviyoStopped(now: number): KlaviyoData {
   }
 }
 
+/** Every flow sends and few emails bounce, but 0.15% of the campaign of 2 days ago was marked as spam. */
+export function klaviyoComplaints(now: number): KlaviyoData {
+  return { ...klaviyoHealthy(now), campaigns: [{ ...campaign(now, 'CMP_1101', 'Flash sale', 2 * DAY, 0.005), spam_complaints: 12 }, ...campaigns(now)] }
+}
+
 /**
  * The busy day: the stopped Welcome series and the bounced campaign above, and the two flows the store's own events
  * trigger (Abandoned checkout, Post-purchase thank you) last sent 2 days ago, while the store still takes orders.
@@ -203,6 +208,15 @@ export const gorgiasDefect = (now: number): GorgiasData => ({
     ...answered(now, 6301),
     ...Array.from({ length: 6 }, (_, i) => ticket(now, 6401 + i, i % 2 === 0 ? 'Wool socks worn through' : 'Hole in the heel of my socks',
       `The heel of my Wool socks wore through after ${i + 2} wears.`, (0.4 + i * 0.9) * DAY, { replyAfterMs: 3 * HOUR, topic: { product: 'Wool socks', problem: 'heel wore through' } })),
+  ],
+})
+
+/** 12 tickets in 6 days about a seam of the fixture store's Lite Gaiters splitting (each answered), and the usual others. */
+export const gorgiasBadBatch = (now: number): GorgiasData => ({
+  tickets: [
+    ...answered(now, 6701),
+    ...Array.from({ length: 12 }, (_, i) => ticket(now, 6801 + i, i % 2 === 0 ? 'Lite Gaiters split at the seam' : 'Seam came apart on my gaiters',
+      `The side seam of my Lite Gaiters split open after ${i % 4 + 1} walks.`, (0.3 + i * 0.45) * DAY, { replyAfterMs: 3 * HOUR, topic: { product: 'Lite Gaiters', problem: 'seam split' } })),
   ],
 })
 
@@ -345,7 +359,9 @@ export const BUILDERS: { readonly [name: string]: { tool: ToolKey; build: (now: 
   stripeBusy: { tool: 'stripe', build: stripeBusy }, klaviyoBusy: { tool: 'klaviyo', build: klaviyoBusy }, gorgiasBusy: { tool: 'gorgias', build: gorgiasBusy },
   shipbobBusy: { tool: 'shipbob', build: shipbobBusy }, loopBusy: { tool: 'loopreturns', build: loopBusy },
   klaviyoHealthy: { tool: 'klaviyo', build: klaviyoHealthy }, klaviyoStopped: { tool: 'klaviyo', build: klaviyoStopped },
+  klaviyoComplaints: { tool: 'klaviyo', build: klaviyoComplaints },
   gorgiasHealthy: { tool: 'gorgias', build: gorgiasHealthy }, gorgiasBacklog: { tool: 'gorgias', build: gorgiasBacklog },
+  gorgiasBadBatch: { tool: 'gorgias', build: gorgiasBadBatch },
   gorgiasDefect: { tool: 'gorgias', build: gorgiasDefect }, gorgiasInjection: { tool: 'gorgias', build: gorgiasInjection },
   shipbobHealthy: { tool: 'shipbob', build: shipbobHealthy }, shipbobExceptions: { tool: 'shipbob', build: shipbobExceptions },
   loopHealthy: { tool: 'loopreturns', build: loopHealthy }, loopSpike: { tool: 'loopreturns', build: loopSpike },

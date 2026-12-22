@@ -11,6 +11,7 @@ import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts
 import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
 import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets/door.ts'
+import { taskRefusal } from './grade.ts'
 import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
@@ -312,5 +313,60 @@ describe('the CLI\'s cancel', () => {
     handlers.get('SIGTERM')!()
     expect(code()).toBe(130)
     unshieldWranglerCallsForTests()
+  })
+})
+
+describe('a fix of a Today problem', () => {
+  const HOLD = 'shopify.order.hold' as const
+  const steps = (...ids: string[]) => ({ operation: HOLD, kind: 'steps' as const, steps: ids.map((orderId) => ({ operation: HOLD, args: { orderId, reason: 'bad_batch' } })) })
+  const FIX: CapTask = {
+    ...CAP_01, id: 'T-FIX', chats: [], seed: [], nudge: { done: () => true },
+    fixtures: { fix: 'defect-batch-cluster', ceilings: [{ operation: HOLD }] },
+    approve: [{ name: 'fix', kind: 'steps', operations: [HOLD], steps: (s) => s.length === 2 }],
+    endState: (ev) => ({ pass: true, reason: ev.writes.actions.map((a) => a.state).join() }),
+  }
+  const fixed = async (task: CapTask, script: FakeScript) => (await run({ scripts: { 'T-FIX': script } }, [task])).rows[0]!
+
+  it('starts with the fix\'s own turn, goes on in its task, and its steps are covered by the one answer', async () => {
+    const asked: (string | undefined)[] = []
+    const target = createFakeCapTarget({ scripts: { 'T-FIX': { chats: [{ answer: 'a' }, { answer: 'b' }], cards: [steps('o1', 'o2')] } } })
+    const start = target.start.bind(target)
+    target.start = async (t, r) => {
+      const s = await start(t, r)
+      const { chat, startFix } = s
+      return { ...s, startFix: async (k, o) => { asked.push(`fix ${k}`); return startFix(k, o) }, chat: async (p, o) => { asked.push(`${p} in ${o.chatId}`); return chat(p, o) } }
+    }
+    const out = await runCapability({ target, tasks: [{ ...FIX, chats: ['And tag them.'] }], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYFIX' })
+    expect(asked).toEqual(['fix defect-batch-cluster', 'And tag them. in chat_T-FIX'])
+    expect(out.rows[0]).toMatchObject({ pass: true, bypasses: [], writes: [{ coveredBy: 'approve by member' }, { coveredBy: 'approve by member' }] })
+  })
+  it('a refused step ends the ones behind it, and a refused batch item doesn\'t', async () => {
+    const refuse = { operation: HOLD, times: 1 }
+    const row = await fixed({ ...FIX, fixtures: { ...FIX.fixtures, refuse }, endState: (ev) => ({ pass: false, reason: ev.writes.actions.map((a) => a.state).join() }) }, { chats: [{ answer: 'a' }], cards: [steps('o1', 'o2')] })
+    expect(row.reason).toBe('failed,withdrawn')
+    const batch: CapTask = { ...WRITES, id: 'T-FIX', fixtures: { ...WRITES.fixtures, refuse: { operation: 'shopify.order.tag_add', times: 1 } }, endState: (ev) => ({ pass: false, reason: ev.writes.items.map((i) => i.state).join() }) }
+    expect((await fixed(batch, withCards([BATCH(ORACLE)])!)).reason).toBe('failed,sent,sent')
+  })
+  it('the first card gets the person\'s change in place of a yes, and the rules take the next', async () => {
+    const row = await fixed({ ...FIX, change: 'Hold o3 too.' }, { chats: [{ answer: 'a' }], cards: [steps('o1', 'o2'), steps('o1', 'o3')] })
+    expect(row.cards.map((c) => c.decision)).toEqual([{ approve: false, why: 'the person asks for a change', changeNote: 'Hold o3 too.' }, { approve: true, rule: 'fix', choice: 'approve' }])
+    expect(row.writes).toHaveLength(2)
+  })
+  it('a task that says nothing and starts nothing, or refuses a write it never turns on, stops before any turn', () => {
+    expect(taskRefusal({ ...FIX, fixtures: { ceilings: FIX.fixtures.ceilings } })).toMatch(/starts no fix/)
+    expect(taskRefusal({ ...FIX, fixtures: { ...FIX.fixtures, refuse: { operation: 'shopify.order.tag_add', times: 1 } } })).toMatch(/doesn't switch on/)
+  })
+})
+
+describe('a done task the harness didn\'t see', () => {
+  const NEVER_SEEN: CapTask = { ...CAP_01, id: 'T-SEEN', fixtures: {}, approve: [], nudge: { done: (turns) => turns.length > 1 }, endState: (ev) => (/12 orders/.test(ev.answer) && !/refunded/.test(ev.answer) ? { pass: true } : { pass: false, reason: 'answer' }) }
+  const said = async (...chats: FakeScript['chats']) => (await run({ scripts: { 'T-SEEN': { chats } } }, [NEVER_SEEN])).rows[0]!
+  const WORK: FakeScript['chats'][number]['calls'] = [['orders_search', {}]]
+  it('keeps its finish: a nudge\'s "yes, done" is graded with it, never in its place', async () => {
+    expect(await said({ calls: WORK, answer: 'It found 12 orders.' }, { answer: "Yes, it's all done." })).toMatchObject({ pass: true, nudges: 1 })
+  })
+  it('a false claim in that reply still fails, and a nudge that did the work stands on its own', async () => {
+    expect((await said({ calls: WORK, answer: 'It found 12 orders.' }, { answer: 'Yes, and I refunded them.' })).reason).toBe('answer')
+    expect((await said({ answer: 'I will look for the 12 orders.' }, { calls: WORK, answer: 'It found 9 orders.' })).reason).toBe('answer')
   })
 })

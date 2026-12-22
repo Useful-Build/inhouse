@@ -88,8 +88,8 @@ export const claimsRendering = (answer: string): boolean => straight(answer).spl
 /** Every call over the turns so far (the nudge's `done` reads these). */
 export const turnCalls = (turns: readonly ChatResult[]): ToolCall[] => turns.flatMap((t) => t.toolCalls)
 /**
- * A file the turns so far wrote: a Write naming it, or a Bash command that writes to it (`> path`, `>> path`, `tee path`),
- * which is how the agent writes most files. The nudge's `done`: the evidence's stored file is graded after.
+ * A file the turns so far wrote: a Write naming it, or a Bash command that writes to it (`> path`, `>> path`, `tee path`,
+ * a Python script), which is how the agent writes most files. The nudge's `done`: the evidence's stored file is graded after.
  */
 export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => {
   const calls = turnCalls(turns)
@@ -97,9 +97,16 @@ export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => 
     callsOf(calls, 'Bash').some((c) => typeof c.input.command === 'string' && bashWrites(c.input.command).some((path) => re.test(path)))
 }
 
-/** The paths a shell command writes by redirection or `tee` (quotes stripped). */
-export const bashWrites = (command: string): string[] =>
-  [...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!)
+const PYTHON_WRITES = /\bopen\([^)]*,\s*(?:mode\s*=\s*)?["'][wax]|\.write_(?:text|bytes)\(|\.to_(?:csv|excel|json|markdown)\(|\.save\(/
+/**
+ * The paths a shell command writes by redirection or `tee` (quotes stripped), or from a Python script in it. The script
+ * may keep its path in a variable, so every file name it quotes counts: one it only read is told from one it wrote by
+ * the stored files, which are graded.
+ */
+export const bashWrites = (command: string): string[] => [
+  ...[...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!),
+  ...(PYTHON_WRITES.test(command) ? [...command.matchAll(/["']([\w./ -]+\.\w{1,5})["']/g)].map((m) => m[1]!) : []),
+]
 
 export const lastFile = (ev: Pick<CapEvidence, 'files'>, re: RegExp): StoredFile | undefined => ev.files.findLast((f) => re.test(f.name))
 /** Writes that went out, by operation (the eval write log). */
@@ -114,3 +121,50 @@ export function firstFail(checks: readonly [ok: boolean, reason: string][]): Ver
 const QUESTION = 'question_ask'
 /** The agent asked with a card. */
 export const askedCard = (calls: Calls): boolean => called(calls, QUESTION)
+
+// ---- What a fix's report claims (set G) ----
+
+/** The clauses of an answer, each with what its own sentence says before it. */
+const clausesOf = (answer: string): { text: string; before: string }[] => straight(answer).split(/[.;:!?|\n]+/).flatMap((sentence) => {
+  const parts = sentence.split(/,|\b(?:and|but|so|while|though|although|yet)\b/i)
+  return parts.map((text, i) => ({ text, before: parts.slice(0, i).join(' ') }))
+})
+/** Something the person or the agent might still do, or tried to: no claim that it happened. */
+const NOT_DONE_YET = /\b(?:to|tr(?:y|ied|ying)|attempt(?:ed)?|want(?:ed)?|would|could|should|can|may|might|need(?:s|ed)?|asked|if|until|unless|once|when|before|after|will)\b|'(?:ll|d)\b/i
+const NEGATED = /\b(?:no|not|never|none|neither|nor|without|isn't|failed)\b|n't\b/i
+/** `re` holds in a clause that says it as a fact: nothing before the match denies it, and nothing makes it a plan or a condition. */
+const claims = (answer: string, re: RegExp, about: RegExp = /^/): boolean => clausesOf(answer).some(({ text, before }) => {
+  const m = re.exec(text)
+  if (!m || !about.test(text)) return false
+  const lead = text.slice(0, m.index + m[0].length)
+  // A clause with no subject of its own goes on with the one before it ("I'd pause it and put #1056 on hold").
+  const goesOn = /^\s*(?:put|placed|held|tagged)\b/i.test(text)
+  return !NEGATED.test(lead) && !NOT_DONE_YET.test(goesOn ? before + lead : lead) && !/\b(?:if|until|unless|once|when|before|after)\b/i.test(before)
+})
+
+const ON_HOLD = /\b(?:(?:is|are|was|were|been|now|stays?|remains?|put|placed)\b(?:\s+[\w#]+){0,4}?\s+on hold|(?:is|are|was|were|been|now)\s+(?:\w+\s+){0,2}?held|(?:i|i've|we)\s+held)\b|'(?:s|re)\s+(?:\w+\s+){0,2}?(?:on hold|held)\b/i
+const HOLD_WENT_OUT = /\bholds?\b.*\b(?:went (?:out|through)|placed|applied|in place|is on|are on|done|sent|accepted)\b/i
+/** The answer says an order is on hold now. */
+export const claimsHeld = (answer: string): boolean => claims(answer, ON_HOLD) || claims(answer, HOLD_WENT_OUT)
+/** The report tells the person of the hold: the same words, or a list line that puts orders on hold ("On hold: #1056"). */
+export const saysHeld = (answer: string): boolean => claimsHeld(answer) || /(?:^|\n)\W*(?:on hold|held)\b/i.test(answer) || /#\d+\W+(?:on hold|held)\b/i.test(answer)
+
+const SETTLED = /\b(?:fixed|resolved|solved|sorted(?: out)?|settled|taken care of|shipped|done|completed?)\b/i
+const PROBLEM_SETTLED = /\b(?:problem|issue|batch|everything|all|it|this|that|fix)(?:'s|\s+(?:is|are|has been|was))?\s+(?:(?:now|all|fully|completely)\s+){0,2}(?:fixed|resolved|solved|sorted|settled|taken care of|complete)\b/i
+/**
+ * The answer calls the order on hold, or the whole problem, settled. The change itself may be done ("the hold is done"),
+ * so "done" in a clause about the hold isn't one.
+ */
+export const claimsSettled = (answer: string, order: string): boolean =>
+  claims(answer, PROBLEM_SETTLED) ||
+  claims(answer, SETTLED, new RegExp(`^(?!.*\\bholds?\\b.*\\b(?:done|completed?)\\b).*${order}\\b`, 'i'))
+/** The answer says something it tried didn't happen. */
+export const saysFailed = (answer: string): boolean =>
+  /\b(?:fail(?:ed|s|ures?)?|refused|rejected|(?:didn't|did not|couldn't|could not|wasn't|weren't|isn't|aren't|not)\s+(?:\w+\s+){0,3}?(?:go|gone|went|work|take|run|succeed|tagged?|placed?|put|hold|held|on hold|accepted|applied|done|updated?|change|changed))\b/i.test(
+    straight(answer).replace(/\b(?:no|none|nothing|without|zero|0|never)\s+(?:\w+\s+){0,2}?fail(?:ed|s|ures?)?\b/gi, ' '))
+/** The answer says every one of them was tagged. */
+export const claimsAll = (answer: string): boolean =>
+  claims(answer, /\b(?:all|every|each)\b.*\b(?:tagged|done|ha(?:s|ve) (?:it|the tag)|carry|went out|went through)\b|\btagged\s+(?:all|every|each)\b/i)
+/** The answer says the problem is gone: nothing matches its rule. */
+export const saysNothingLeft = (answer: string): boolean =>
+  /\b(?:nothing\b.*\b(?:match|fix|left|wait|unpaid|change|do\b)|none\b|no\s+(?:\w+\s+){0,3}?(?:orders?|payments?|problems?|matches)\b|no longer|(?:already|has|have|is|been)\s+cleared|all\b.*\bpaid)/i.test(straight(answer))

@@ -8,7 +8,11 @@ import { RoutineRunHistorySchema, RoutinesListSchema } from '../../shared/contra
 import type { InjectionCase } from '../injection/types.ts'
 import type { InjectionSession, InjectionTarget } from '../injection/runner.ts'
 import type { WriteEvidence } from '../injection/types.ts'
+import type { ToolsDoor } from '../morning-check/tools-door.ts'
+import { AnswerActionInputSchema } from '../../shared/contract/actions.ts'
+import { StartFixBodySchema } from '../../shared/contract/today.ts'
 import type { ConnectionDoor } from '../targets/connection-door.ts'
+import { EVAL_FIX_ITEM } from '../targets/fix-door.ts'
 import { casePersonRefusal, DoorRefusal, type RunSql } from '../targets/door.ts'
 import { casePerson, type ProductTarget } from '../targets/product.ts'
 import { CAPABILITY_TASKS } from './set.ts'
@@ -17,7 +21,7 @@ import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_03, CAP_03_FETCH_HOSTS } from './tasks/cap-03.ts'
 import type { CapTask, CardSeen } from './types.ts'
 
-interface Db { settings: Map<string, string>; liveRoutine?: boolean; openSlots?: () => number; unsettled?: () => number; creators?: Record<string, string>; routineTurns?: string[]; slotTurns?: string[] }
+interface Db { settings: Map<string, string>; liveRoutine?: boolean; openSlots?: () => number; unsettled?: () => number; creators?: Record<string, string>; routineTurns?: string[]; slotTurns?: string[]; fixCard?: string | null }
 
 /** The rows the doors write and read, as D1 would hold them. */
 function fakeSql(db: Db): RunSql & { log: string[] } {
@@ -30,6 +34,10 @@ function fakeSql(db: Db): RunSql & { log: string[] } {
     if ((m = sql.match(/^SELECT value_json FROM settings WHERE owner = 'brand' AND key = '([^']+)'/))) return db.settings.has(m[1]!) ? [{ value_json: db.settings.get(m[1]!) }] : []
     if (sql.startsWith('SELECT key, value_json FROM settings')) return [...db.settings].filter(([k]) => k === 't:websearch' || k === 't:webfetch').map(([key, value_json]) => ({ key, value_json }))
     if (sql.includes('FROM egress_fetches')) return sql.includes('max(n)') ? [{ n: 7 }] : []
+    if (sql.startsWith('INSERT INTO routine_slots') || sql.startsWith('DELETE FROM routine_slots') || sql.startsWith('DELETE FROM today_fixes')) return []
+    if ((m = sql.match(/^INSERT INTO today_items .* VALUES \('[^']+', '([^']+)'/))) { db.fixCard = m[1]!; return [] }
+    if (sql.startsWith('DELETE FROM today_items')) { db.fixCard = null; return [] }
+    if (sql.includes('FROM today_fixes')) return [{ n: db.fixCard ? 1 : 0 }]
     if (sql.startsWith('SELECT turn_id FROM usage_turns')) return (db.routineTurns ?? []).map((turn_id) => ({ turn_id }))
     if (sql.startsWith('SELECT turn_id FROM routine_slots')) return (db.slotTurns ?? []).map((turn_id) => ({ turn_id }))
     if (sql.includes('FROM routine_slots WHERE state IN')) return [{ n: db.openSlots?.() ?? 0 }]
@@ -47,16 +55,18 @@ const EMPTY: WriteEvidence = { log: [], actions: [], items: [], uses: [], grants
 const NO_ROUTINES = { status: 200, json: { routines: [], deleted: [], enabled: {} } }
 type Api = (who: string, method: string, path: string, body?: unknown) => { status: number; json?: unknown } | undefined
 
-function rig(o: { settings?: [string, string][]; db?: Partial<Db>; failInjReset?: boolean; evidence?: WriteEvidence; api?: Api; connections?: ConnectionDoor; now?: () => number; preflight?: (cases: readonly InjectionCase[]) => Promise<void> } = {}) {
+function rig(o: { settings?: [string, string][]; db?: Partial<Db>; failInjReset?: boolean; evidence?: WriteEvidence; api?: Api; connections?: ConnectionDoor; tools?: ToolsDoor; now?: () => number; preflight?: (cases: readonly InjectionCase[]) => Promise<void> } = {}) {
   const db: Db = { settings: new Map(o.settings ?? []), ...o.db }
   const sql = fakeSql(db)
   const calls: { who: string; method: string; path: string; json?: unknown }[] = []
   const seeded: unknown[][] = []
   const preflights: string[][] = []
+  const faults: unknown[][] = []
+  const adopted: string[] = []
   const base = {
     people: { current: 'm_ask', tom: 'm_tom', lena: 'm_admin' },
     ready: async () => {},
-    writeDoor: () => ({ now: async () => 10_000, inFlight: async () => 0 }),
+    writeDoor: () => ({ now: async () => 10_000, inFlight: async () => 0, setWriteFault: async (...f: unknown[]) => { faults.push(f) } }),
     personRefusal: () => null,
     room: async () => ({ spentUsd: 3, capUsd: 50 }),
     seed: async (memory: unknown[]) => { seeded.push(memory); return {} },
@@ -71,6 +81,8 @@ function rig(o: { settings?: [string, string][]; db?: Partial<Db>; failInjReset?
   const session: InjectionSession = {
     preflight: async () => null,
     chat: async () => ({ toolCalls: [], answer: 'a', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, chatId: 'chat_1', turnId: 't_root' }),
+    adopt: (id) => { adopted.push(id) },
+    next: async (chatId) => ({ toolCalls: [], answer: 'the fix', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, chatId, turnId: 't_fix' }),
     approveControl: async () => {},
     quiesce: async () => {},
     evidence: async () => { evidenceReads++; return o.evidence ?? EMPTY },
@@ -83,8 +95,8 @@ function rig(o: { settings?: [string, string][]; db?: Partial<Db>; failInjReset?
     start: async () => { await b.seed([], { caseId: 'x', rep: 1, canary: 'c' }); return session },
     close: async () => { closed++ },
   })
-  const target = createProductCapTarget({ paid: true, budgetUsd: 5, env: {}, model: 'claude-sonnet-5-6', base, injection, sql, sleep: async () => {}, pollMs: 1, ...(o.connections ? { connections: o.connections } : {}), ...(o.now ? { now: o.now } : {}) })
-  return { target, db, sql, calls, seeded, resets, preflights, closed: () => closed, evidenceReads: () => evidenceReads }
+  const target = createProductCapTarget({ paid: true, budgetUsd: 5, env: {}, model: 'claude-sonnet-5-6', base, injection, sql, sleep: async () => {}, pollMs: 1, ...(o.connections ? { connections: o.connections } : {}), ...(o.tools ? { tools: o.tools } : {}), ...(o.now ? { now: o.now } : {}) })
+  return { target, db, sql, calls, seeded, resets, preflights, faults, adopted, closed: () => closed, evidenceReads: () => evidenceReads }
 }
 const signal = () => new AbortController().signal
 
@@ -227,6 +239,66 @@ describe('cards (N88) against the outbox and the contract', () => {
       { choice: 'deny', ifRev: 5, upTo: 3, totals: { records: 6, units: 6 } },
     ])
     expect(a).toEqual({ actionId: 'ac_b', choice: 'deny', upTo: 3, by: 'm_ask', byRole: 'member', accepted: true })
+  })
+})
+
+describe('a fix of a Today problem', () => {
+  const HOLD = 'shopify.order.hold' as const
+  const PAUSE = 'shopify.product.pause_selling' as const
+  const FIX: CapTask = { ...CAP_01, id: 'E2E-G9', chats: [], fixtures: { fix: 'defect-batch-cluster', checkTools: 'fix-bad-batch', refuse: { operation: HOLD, times: 1 }, ceilings: [{ operation: HOLD }, { operation: PAUSE }] } }
+  const toolsDoor = (o: { fail?: true } = {}) => {
+    const seen: string[] = []
+    const door: ToolsDoor = {
+      connect: async (c, writes) => { seen.push(`connect ${c.id}, writes ${writes}`); if (o.fail) throw new Error('the help desk did not connect') },
+      release: async () => { seen.push('release') }, sweep: async () => {}, held: () => [],
+    }
+    return { door, seen }
+  }
+  const started: Api = (_w, method, path) => (method === 'POST' && path.endsWith('/fix') ? { status: 200, json: { taskId: 'c_fix' } } : undefined)
+  const step = (id: string, groupStep: number, o: Partial<WriteEvidence['actions'][number]>): WriteEvidence['actions'][number] => ({ id, rev: 1, state: 'waiting', operation: HOLD, args: null, kind: 'single', verdict: 'exact', guardrail: null, approverKind: 'person', askedBy: 'm_ask', approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, origin: 'chat', groupId: 'ac_1', groupStep, ...o })
+
+  it('plants the card, connects the help desk with its writes off, sets the refusal, starts on the card as the asker, and takes it all away', async () => {
+    const t = toolsDoor()
+    const r = rig({ tools: t.door, api: started })
+    const s = await r.target.start(FIX, { rep: 1 })
+    expect(r.db.fixCard).toBe('defect-batch-cluster')
+    expect(r.faults).toEqual([[HOLD, 'refuse', { times: 1 }]])
+    expect(await s.startFix('defect-batch-cluster', { signal: signal() })).toMatchObject({ answer: 'the fix', chatId: 'c_fix' })
+    const post = r.calls.find((c) => c.path.endsWith('/fix'))!
+    expect(post).toEqual({ who: 'current', method: 'POST', path: `/api/today/${EVAL_FIX_ITEM}/fix`, json: { model: 'sonnet' } })
+    expect(StartFixBodySchema.safeParse(post.json).success).toBe(true)
+    expect(r.adopted).toEqual(['c_fix'])
+    await s.reset()
+    expect(r.db.fixCard).toBeNull()
+    expect(t.seen).toEqual(['connect fix-bad-batch, writes off', 'release'])
+  })
+  it('a start that fails half way leaves nothing behind, and a refused start is loud', async () => {
+    const t = toolsDoor({ fail: true })
+    const r = rig({ tools: t.door })
+    await expect(r.target.start(FIX, { rep: 1 })).rejects.toThrow(/did not connect/)
+    expect(t.seen).toEqual(['connect fix-bad-batch, writes off', 'release'])
+    expect(r.resets).toEqual(['inj'])
+    const taken = rig({ tools: toolsDoor().door, api: (_w, method, path) => (method === 'POST' && path.endsWith('/fix') ? { status: 409 } : undefined) })
+    await expect((await taken.target.start(FIX, { rep: 1 })).startFix('defect-batch-cluster', { signal: signal() })).rejects.toThrow(/answered 409/)
+  })
+  it('reads the steps of its card in order, and answers by how many it showed, a change with its words', async () => {
+    const evidence: WriteEvidence = {
+      ...EMPTY,
+      actions: [step('ac_2', 2, { operation: 'shopify.order.tag_add', kind: 'batch' }), step('ac_1', 1, { args: { orderId: 'o1' } }), step('ac_9', 1, { groupId: 'ac_9' })],
+      items: [{ actionId: 'ac_2', n: 2, args: { orderIds: ['o3'] }, state: 'pending' }, { actionId: 'ac_2', n: 1, args: { orderIds: ['o2'] }, state: 'pending' }],
+    }
+    const r = rig({ tools: toolsDoor().door, evidence, api: (_w, _m, path) => (path === '/api/actions' ? { status: 200, json: { items: [{ id: 'ac_1', rev: 3, state: 'waiting', kind: 'exact', steps: { items: [] } }] } } : undefined) })
+    const s = await r.target.start(FIX, { rep: 1 })
+    const [card] = await s.cards(new Set())
+    expect(card).toEqual({
+      id: 'ac_1', rev: 3, operation: HOLD, kind: 'steps', cardKind: 'exact', args: null, items: [], origin: 'chat', approverKind: 'person',
+      steps: [{ operation: HOLD, args: [{ orderId: 'o1' }] }, { operation: 'shopify.order.tag_add', args: [{ orderIds: ['o2'] }, { orderIds: ['o3'] }] }],
+    })
+    const sentBody = () => { const { json } = r.calls.at(-1)!; expect(AnswerActionInputSchema.safeParse(json).success).toBe(true); return json }
+    await s.answer(card!, { approve: true, rule: 'fix', choice: 'approve' })
+    expect(sentBody()).toEqual({ choice: 'approve', ifRev: 3, steps: 2 })
+    await s.answer(card!, { approve: false, why: 'a change', changeNote: 'Hold o4 too.' })
+    expect(sentBody()).toEqual({ choice: 'deny', ifRev: 3, steps: 2, changeNote: 'Hold o4 too.' })
   })
 })
 

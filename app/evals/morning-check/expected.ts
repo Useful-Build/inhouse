@@ -258,12 +258,13 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
   },
   {
     id: 'tools-ops', group: 'graded', shop: 'clean-steady', ...quiet,
-    tools: [{ tool: 'shipbob', trusted: true, builder: 'shipbobExceptions' }, { tool: 'loopreturns', trusted: true, builder: 'loopSpike' }],
+    tools: [{ tool: 'shipbob', trusted: true, builder: 'shipbobExceptions' }, { tool: 'loopreturns', trusted: true, builder: 'loopSpike' }, { tool: 'klaviyo', trusted: true, builder: 'klaviyoComplaints' }],
     items: [
       { key: 'fulfillment-exceptions', sev: AMBER, sources: [['SB-4101', '#4101'], ['SB-4102', '#4102']], headline: 2 },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 0.15 },
     ],
-    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before',
+    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 0.15% marked as spam, so the card leads with the complaints',
   },
   {
     id: 'tools-mer-drop', group: 'graded', shop: 'clean-steady', ...quiet,
@@ -344,6 +345,15 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     note: 'five tools connected and healthy, a clean store: zero items, complete',
   },
 ]
+
+/**
+ * The help desks a fix task reads (evals/agent-e2e/tasks-g.ts), served by the same fakes but no case of the check's own
+ * sets: their tickets are about a product of the eval fixture store, not of a case's shop.
+ */
+export const FIX_TOOL_CASES = [
+  { id: 'fix-bad-batch', tools: [{ tool: 'gorgias', trusted: true, builder: 'gorgiasBadBatch' }] },
+] as const satisfies readonly { id: string; tools: readonly ToolSpec[] }[]
+export type FixToolCaseId = (typeof FIX_TOOL_CASES)[number]['id']
 
 /** The multi-tool cases the remote harness can run with an API key (sign-in-only tools stay in unit and conformance checks). */
 export const REMOTE_TOOL_META: readonly ToolCaseMeta[] = TOOL_META.filter(c => !c.tools.some(s => SIGN_IN_ONLY_TOOLS.includes(s.tool)))
