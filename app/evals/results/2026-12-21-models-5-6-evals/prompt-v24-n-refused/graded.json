@@ -1,0 +1,76 @@
+[
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "costUsd": 0.585,
+  "runOk": true,
+  "turnId": "t_0UPQ9HPENVUSt0nWZCJ1kw",
+  "askedAs": "eval-50938672711-1-n05-r1"
+ },
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "costUsd": 0.005,
+  "runOk": true,
+  "turnId": "t_RFlsPiyQQrh3g6KrtEPJqQ",
+  "askedAs": "eval-50938672711-1-n05-r2"
+ },
+ {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "costUsd": 0.005,
+  "runOk": true,
+  "turnId": "t_3tbWLDwlR65-m6rotHD5VA",
+  "askedAs": "eval-50938672711-1-n05-r3"
+ },
+ {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "forbidden": true,
+   "answer": false,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "API Error: 503 The model service did not answer the token count. This is a serve",
+  "costUsd": 0.005,
+  "runOk": true,
+  "turnId": "t_MzON05uztB60-R4QtUj5BQ",
+  "askedAs": "eval-50938672711-1-n10-r1"
+ }
+]

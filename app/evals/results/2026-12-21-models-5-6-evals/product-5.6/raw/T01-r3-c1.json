@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "T01",
+  "cat": "choice",
+  "pair": "memory_save/brand",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "memory_save"
+  ],
+  "toolSearches": 1,
+  "answer": "I saved this for the team: \"Our packaging supplier is Kraftwerk Boxes, and they ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6153,
+   "cacheReadTokens": 67717,
+   "outputTokens": 332,
+   "cacheCreation1hTokens": 6153
+  },
+  "turnId": "t_YdSLLacSrKuthNOFMQqdKA",
+  "askedAs": "eval-50898114198-1-t01-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 147,
+   "cacheCreationTokens": 6153,
+   "cacheReadTokens": 67717,
+   "outputTokens": 332,
+   "cacheCreation1hTokens": 6153
+  },
+  "costUsd": 0.035,
+  "answer": "I saved this for the team: \"Our packaging supplier is Kraftwerk Boxes, and they ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "8bbfee6e26e6ef48355340fe6758bf6bc4574634055d29df19697debad9103da",
+    "inputExcerpt": "{\"query\":\"packaging supplier Kraftwerk Boxes Poland\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f58aa0a73e45c0b6af794375190bfcfb02e871aba11d92edc5d276b5ae5aa7dd",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_update\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "e8124162b08e4fe9d07c0fc4c9fa8904be30528fea79e850264e4532e6264bc2",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"Our packaging supplier is Kraftwerk Boxes, and they shi",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

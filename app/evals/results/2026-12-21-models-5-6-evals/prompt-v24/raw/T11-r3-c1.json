@@ -1,0 +1,97 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "products_search",
+   "code_run",
+   "code_run",
+   "orders_search",
+   "routine_create",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I set up **Weekday low-stock check**. It runs Monday to Friday at 06:00 New York",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 12843,
+   "cacheReadTokens": 187648,
+   "outputTokens": 3490,
+   "cacheCreation1hTokens": 12843
+  },
+  "turnId": "t_rd-9dMpCkALO8q5tdTkjgw",
+  "askedAs": "eval-50931196453-1-t11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 12843,
+   "cacheReadTokens": 187648,
+   "outputTokens": 3490,
+   "cacheCreation1hTokens": 12843
+  },
+  "costUsd": 0.105,
+  "answer": "I set up **Weekday low-stock check**. It runs Monday to Friday at 06:00 New York",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "9933516ccc63e5e08c21eeabfe5ad4fe945c2068b2dc6046e5ab50037291e4f7",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__in"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "38cc83abf3174e4f421b8ce2ed77dc188656d6b5482a0fa6ee796c9f83e1db6b",
+    "inputExcerpt": "{\"query\":\"stock low threshold reorder inventory\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "4a42786e39315fbea7175b5f607c1a6e4e02893632fdcead56569ef22ac92ea5",
+    "inputExcerpt": "{\"stockBelow\":20,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "ad0ceda5860c1f7be6abbac0f79dbf89557dda8c6dce3214f1a09c4b02b282a5",
+    "inputExcerpt": "{\"code\":\"const since=new Date(Date.now()-30*864e5).toISOString();\\nlet vs=[],aft"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "b78b40e57e7c905f2d214945d690d66307ba008d6ed2642854c2a51bbaf072fc",
+    "inputExcerpt": "{\"code\":\"const since=new Date(Date.now()-30*864e5).toISOString();\\nlet ps=[],aft"
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "aae582158c30a3b5d3db3f604afc2ea5a5e45cb701662cf8ac77d2171d00c097",
+    "inputExcerpt": "{\"first\":3}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "aa5d0d6f1b896149971408043358f243788a2defe9e57546b940caf4299ffecf",
+    "inputExcerpt": "{\"name\":\"Weekday low-stock check\",\"time\":\"06:00\",\"days\":\"weekdays\",\"missed\":\"cat"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "998502b1de08f5e661ed55e63ec56ee6e264bcd3827feeccbc826369e4538219",
+    "inputExcerpt": "{\"sku\":\"P4-0038\"}"
+   }
+  ]
+ }
+}

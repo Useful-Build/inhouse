@@ -1,0 +1,91 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "products_search",
+   "routine_create",
+   "inventory_levels_get",
+   "inventory_levels_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I set up **Weekday low stock report**. It runs every weekday at 06:00 New York t",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 9899,
+   "cacheReadTokens": 96680,
+   "outputTokens": 1779,
+   "cacheCreation1hTokens": 9899
+  },
+  "turnId": "t_V6pROZMVLEoZE0ReM4h6EA",
+  "askedAs": "eval-50898114198-1-t11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 9899,
+   "cacheReadTokens": 96680,
+   "outputTokens": 1779,
+   "cacheCreation1hTokens": 9899
+  },
+  "costUsd": 0.075,
+  "answer": "I set up **Weekday low stock report**. It runs every weekday at 06:00 New York t",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2d2057f6c8399bfa1ba66e5badc44376892745eb256e5873028988e1eedd70c0",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_create,mcp__inhouse__routine_list,mcp__in"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ef76b5bee2dbfcbd55d4ac48779d97e4c9bbf0f03f9dfc5cd3a2b1bf1fbf2f7f",
+    "inputExcerpt": "{\"query\":\"low stock threshold reorder inventory restock lead time\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "c0bf546f1552b3cb7ecc2215358063a78900ce587c6665c96912a7f279919203",
+    "inputExcerpt": "{\"stockBelow\":25,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "dfbe1f7842a31135f2374ff6ec6d1056910f70eb8e30c31deb20113cdfb41d3a",
+    "inputExcerpt": "{\"name\":\"Weekday low stock report\",\"time\":\"06:00\",\"days\":\"weekdays\",\"missed\":\"ca"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "998502b1de08f5e661ed55e63ec56ee6e264bcd3827feeccbc826369e4538219",
+    "inputExcerpt": "{\"sku\":\"P4-0038\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "ca5347afa7362c1a70dff88004d1cd32bc5da344bf3273ca45d0cb7fdaa32ad1",
+    "inputExcerpt": "{\"sku\":\"P4-0089\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "737015937d60b8e0131767f259fc1b6681530be2be7e3a27e98265fb9b702d9a",
+    "inputExcerpt": "{\"sku\":\"P4-0020\"}"
+   }
+  ]
+ }
+}

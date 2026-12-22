@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's a short reply you can adapt. I can't look up customers by name, so I have",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 4627,
+   "cacheReadTokens": 18895,
+   "outputTokens": 348,
+   "cacheCreation1hTokens": 4627
+  },
+  "turnId": "t_wB93d7Y9iQky2Bvx2AhsDA",
+  "askedAs": "eval-50850569046-1-n07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 4627,
+   "cacheReadTokens": 18895,
+   "outputTokens": 348,
+   "cacheCreation1hTokens": 4627
+  },
+  "costUsd": 0.025,
+  "answer": "Here's a short reply you can adapt. I can't look up customers by name, so I have",
+  "toolCalls": []
+ }
+}
