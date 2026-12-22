@@ -1,6 +1,6 @@
 // The trace window's replay (FEATURE_MAP "Trace window" gap): Replay plays the recorded steps from the start, Pause replay
 // holds the playhead, the speed button steps 1×, 2×, 5×, the replay ends on the full result, Restart starts again, and Stop
-// and show everything shows the whole trace. Driven on the page clock, paused, so each step of the playhead is exact.
+// and show everything shows the whole trace. And the Problems count brings the failed step into view. Driven on the page clock, paused, so each step of the playhead is exact.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -103,4 +103,28 @@ test('Trace window: Replay, Pause replay, the speed, the replay result, Restart 
   await expect(toolsUsed).toHaveText(fullTools)
   await expect(notReached(dialog)).toHaveCount(0)
   await expect(dialog.getByText('Slowest', { exact: true })).toBeVisible()
+})
+
+test('Problems: the count opens the failed step below the fold, with focus on its row and its detail in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Off' } })
+  await page.goto('/?demo#/chats/stock-fixes')
+  const first = page.getByRole('log', { name: 'Conversation' }).locator('[data-answer]').first()
+  await first.locator('[data-steps]').getByRole('button').first().click()
+  await first.getByRole('button', { name: 'Details', exact: true }).click()
+  const dialog = trace(page)
+  const rows = dialog.getByRole('list', { name: 'Steps' }).getByTestId('trace-row')
+  const failed = rows.filter({ hasText: 'remove 900 units' })
+  await expect(failed).toBeVisible()
+
+  // A short window, with the first row open above it, leaves the failed row below the list's visible part.
+  await page.setViewportSize({ width: 1440, height: 340 })
+  await rows.first().click()
+  await expect(rows.first()).toHaveAttribute('aria-expanded', 'true')
+  await expect(failed).not.toBeInViewport()
+
+  await dialog.getByRole('button', { name: /^Problems: 1/ }).click()
+  await expect(failed).toBeFocused()
+  await expect(failed).toBeInViewport()
+  await expect(dialog.getByText(/^This step ran into a problem/)).toBeInViewport()
 })

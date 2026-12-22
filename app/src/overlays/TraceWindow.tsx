@@ -209,14 +209,17 @@ function TraceSteps({ trace }: { trace: TraceData }) {
     if (!row) return
     row.focus({ preventScroll: true })
     const detail = document.getElementById(row.getAttribute('aria-controls') ?? '')
-    let stale = false
-    // The detail grows open, so the list can only scroll to it once it has; the row goes last, so a tall detail never hides it.
-    void Promise.allSettled((detail?.getAnimations?.() ?? []).map(a => a.finished)).then(() => {
-      if (stale) return
+    // The row goes last, so a tall detail never hides it.
+    const show = () => {
       detail?.scrollIntoView({ block: 'nearest' })
       row.scrollIntoView({ block: 'nearest' })
-    })
-    return () => { stale = true }
+    }
+    show()
+    // The detail grows open over several frames, so the list follows it until its height stops changing.
+    if (!detail || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(show)
+    watch.observe(detail)
+    return () => watch.disconnect()
   }, [reveal])
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
