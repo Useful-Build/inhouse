@@ -420,8 +420,8 @@ Tools: list and pages
   Expected: each list row shows only its logo, name and status, on desktop and phone, for connected and not-connected
             rows; the search still matches a tool's description, and a tool's own page keeps its full description
             under the title. Connected holds every tool that has worked (built-in, and by address once it has been
-            live, amber where a login or key was lost) and the Slack channel row, searched as "Talk to your agent and
-            get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            live, amber where a login or key was lost) and the Slack channel row, searched as "Gets notices from your
+            agent" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
             so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now.
             Not connected holds everything else, each stored state in exactly one section

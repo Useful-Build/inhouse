@@ -68,7 +68,7 @@ export interface ListInput {
 }
 
 /** The channel row's own words: the same app as a tool (Slack workspace), used for something else. Still searched. */
-export const CHANNEL_LINE = 'Talk to your agent and get notices'
+export const CHANNEL_LINE = 'Gets notices from your agent'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 

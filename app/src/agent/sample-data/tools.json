@@ -12,7 +12,7 @@
       "key": "slack",
       "name": "Slack",
       "site": "slack.com",
-      "desc": "Alerts and approvals reach your team in #ops, and anyone can ask your Inhouse agent there.",
+      "desc": "Alerts and approvals reach your team in #ops.",
       "need": 1,
       "since": "-14d 09:00",
       "channel": "#ops",

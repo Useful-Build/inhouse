@@ -24,7 +24,7 @@ import { mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstrea
 import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
 import { signInSlack, slackWorld } from '../connectors/slack/testing/kit'
 import { SYNC_JOB, type CallerScope, type HubResult } from '../index/contract'
-import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
+import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withWords, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
 import { listConnections, prepareConnection } from './gateway'
@@ -265,6 +265,32 @@ describe('Slack connected on the runtime model', () => {
     expect(reached(slack, 'slack_search_channels')[0]!.args).toMatchObject({ channel_types: 'public_channel', include_archived: false })
     expect(reached(slack, 'slack_search_public_and_private')[0]!.args).toMatchObject({ channel_types: 'public_channel,private_channel', response_format: 'concise' })
     expect(reached(slack, 'slack_read_channel')[0]!.args).toEqual({ channel_id: 'C0TEST0001', limit: 25, response_format: 'concise' })
+  })
+
+  it('a channel search sent as `query` or as one string reaches Slack as keywords', async () => {
+    const { w, slack } = await connect([])
+    for (const args of [{ query: 'ops' }, { keywords: 'ops' }, { keywords: ['ops'] }]) {
+      expect(must(await read(w, 'slack_search_channels', args))).not.toHaveProperty('isError')
+    }
+    expect(reached(slack, 'slack_search_channels').map(c => c.args.keywords)).toEqual([['ops'], ['ops'], ['ops']])
+    expect(codeOf(await read(w, 'slack_search_channels', { query: 'ops', keywords: ['ops'] }))).toBe('invalid_args')
+  })
+
+  test.prop([fc.array(fc.stringMatching(/^[a-z]{1,8}$/), { maxLength: 4 })])(
+    'the words are reshaped only where the schema declares a list and no `query`',
+    words => {
+      const sent = { query: words.join(' ') }
+      const list = { properties: { keywords: { type: 'array' } } }
+      expect(withWords(SLACK_MANIFEST, 'slack_search_channels', sent, list)).toEqual({ keywords: words })
+      for (const properties of [{ query: { type: 'string' } }, { keywords: { type: 'string' } }, { keywords: { type: 'array' }, query: {} }, {}]) {
+        expect(withWords(SLACK_MANIFEST, 'slack_search_channels', sent, { properties })).toBe(sent)
+      }
+    },
+  )
+
+  it('a quoted phrase stays one word', () => {
+    const schema = { properties: { keywords: { type: 'array' } } }
+    expect(withWords(SLACK_MANIFEST, 'slack_search_public', { keywords: '"fern mug" late' }, schema)).toEqual({ keywords: ['"fern mug"', 'late'] })
   })
 
   it('a DM\'s or a user\'s id never reaches Slack on a read', async () => {
