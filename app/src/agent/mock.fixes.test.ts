@@ -7,7 +7,8 @@
 //  6. a problem with no story of its own promises a change it never makes;
 //  7. the demo's fix records drift from the contract's shapes;
 //  8. the first card keeps a person waiting, or its heading isn't the product's name;
-//  9. steps run past one that failed, or one that never ran reads as done.
+//  9. steps run past one that failed, or one that never ran reads as done;
+//  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again.
 import { describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema } from '../../shared/contract/actions'
 import { coversOf } from '../screens/chat/ask-card'
@@ -15,6 +16,8 @@ import { stepCard } from '../screens/chat/fix-steps'
 import { cardTitle } from '../screens/chat/item-detail'
 import { STEP_SEND_MS } from './mock-group'
 import { TodayCanSchema, TodayFixedSchema, TodayFixSchema } from '../../shared/contract/today'
+import { finishedFixes } from '../state/today'
+import type { Ctx } from '../state/derive'
 import type { ActionCard } from './types'
 
 const store = new Map<string, string>()
@@ -89,6 +92,8 @@ describe('the demo fixes a problem from Today', () => {
 
   it('a step that stops the fix leaves the rest unrun, says so, and what is left comes back as a new card (failure 9)', () => told(async a => {
     a.setDemo({ scenario: 'Busy morning' })
+    // A teammate's own try stopped before this one.
+    expect(fixes(a).open.negative).toMatchObject({ state: 'stopped', taskId: null, result: { line: '2 of 3 done. 1 didn’t go out.' } })
     const { taskId } = await a.startFix('negative', 'sonnet')
     await advance(TURN)
     const [first] = await waiting(a, taskId)
@@ -106,6 +111,10 @@ describe('the demo fixes a problem from Today', () => {
     await approve(a, left!)
     await advance(2 * TURN)
     expect(fixes(a).closed[0]).toMatchObject({ cardId: 'negative', result: { verdict: 'done', line: 'All 6 changes done.' } })
+    // It replaced the teammate's stopped one, so the card is handled: that one never comes back to put it in To do.
+    expect(fixes(a).open).not.toHaveProperty('negative')
+    const ctx = { data: a.read() } as Ctx
+    expect(finishedFixes(ctx).map(f => f.cardId)).toContain('negative')
   }))
 
   it('a No to what is left keeps what was done and says the rest was declined; an answer that names other steps is refused', () => told(async a => {
