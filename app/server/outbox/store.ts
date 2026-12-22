@@ -19,16 +19,14 @@ import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
 import { spendOfCall, storedTitle } from './spend.ts'
-import { brandTimeZone, cardFactsFor } from './facts.ts'
-import type { OutboxFacts } from './facts.ts'
+import { brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
 import { batchAnswerStmts, changeNoteParams, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
 import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
   ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
-  unreleasedUse,
+  unreleasedUse, type Exists,
 } from './sql.ts'
-import type { Exists } from './sql.ts'
 import { insertAction } from './insert.ts'
 import { switchCapRoom } from './switch.ts'
 import { timing } from './timing.ts'
@@ -37,6 +35,7 @@ import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
 import { REFUSAL_TEXT } from './words.ts'
+import { isFixTask } from '../today/fixes.ts'
 
 export interface OutboxDeps {
   db: D1Database
@@ -375,6 +374,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const script = fromScript === true
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
+      const decideMode = await isFixTask(db, ctx.chatId) ? 'ask_only' : mode // In a fix a person sees every change first: no grant and no switch runs one.
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
@@ -391,7 +391,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       }
       // Nothing new from a deleted chat: its deletion withdrew what it had, and this covers a request that lands before its turns end.
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
-      let v = await decide(facts, ctx, r, mode, script)
+      let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await waitingDup(ctx.chatId, r.payloadHash)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
@@ -409,7 +409,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const always = entry.always?.(r.args, rf)
       const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
       // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
-      const askMode = r.toolMode === 'ask' && mode === 'tool' && !script && spend === null
+      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null
       const card = (nudge: boolean): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
@@ -499,7 +499,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           if (!(await gateOpen())) return refusedRequest('paused')
           const roomNow = await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${room.sql})`, ...room.params))
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
-          v = roomNow ? await decide(facts, ctx, r, mode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          v = roomNow ? await decide(facts, ctx, r, decideMode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
           if (v.verdict === 'refuse') return refusedRequest(v.reason)
           // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
           // back): a card rather than another try, so a request never loops.
@@ -520,7 +520,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const lost = await batchLost()
         if (lost) return lost
         // As a single `run` below: decide again; a run that still can't reserve is an exact `count` (collected).
-        v = await decide(facts, ctx, r, mode, script)
+        v = await decide(facts, ctx, r, decideMode, script)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       } else if (v.verdict === 'run') {
@@ -554,7 +554,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
         // `run` that still can't reserve is an exact approval with guardrail `count`, never `run` and never `ask` (N10);
         // a closed gate leaves an ordinary card for after the Resume.
-        v = await decide(facts, ctx, r, mode, script)
+        v = await decide(facts, ctx, r, decideMode, script)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       }

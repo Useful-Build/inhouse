@@ -115,6 +115,30 @@ export function withFixed(m: McpManifest | null, tool: string, args: Record<stri
   return out
 }
 
+/** One string as search words: split at spaces, a quoted phrase kept whole. */
+const wordsOf = (text: string): string[] => text.match(/"[^"]*"|\S+/g) ?? []
+
+/**
+ * A call's arguments with the tool's `words` argument in the shape its schema declares: `query` renamed to it, and one
+ * string made a list. Untouched unless that schema declares a list there and no `query`; a call sending both keeps both,
+ * so `argRefusal` still refuses it.
+ */
+export function withWords(m: McpManifest | null, tool: string, args: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
+  if (m === null || m.words === undefined || !Object.hasOwn(m.words, tool)) return args
+  const name = m.words[tool]!
+  const declared = isObject(schema.properties) ? schema.properties : {}
+  const arg = Object.hasOwn(declared, name) ? declared[name] : undefined
+  if (!isObject(arg) || arg.type !== 'array' || Object.hasOwn(declared, 'query')) return args
+  const out: Record<string, unknown> = { ...args }
+  if (Object.hasOwn(out, 'query') && !Object.hasOwn(out, name)) {
+    out[name] = out.query
+    delete out.query
+  }
+  const value = out[name]
+  if (typeof value === 'string') out[name] = wordsOf(value)
+  return out
+}
+
 /** The tool's rules now: the manifest's, with each enabled policy's rule replacing its own for the same argument. */
 function rulesOf(m: McpManifest, tool: string, policies: readonly string[]): Record<string, ArgRule> {
   const out: Record<string, ArgRule> = { ...(m.rules !== undefined && Object.hasOwn(m.rules, tool) ? m.rules[tool]! : {}) }

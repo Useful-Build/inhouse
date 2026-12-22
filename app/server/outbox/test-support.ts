@@ -86,7 +86,7 @@ export const unreleasedUses = async (db: D1Database, actionId: string) =>
   (await db.prepare('SELECT * FROM permission_uses WHERE action_id = ? AND released_at_ms IS NULL').bind(actionId).all<{ id: string; grant_id: string; action_rev: number; units: number }>()).results
 
 /** How the fake hub answers one call. `hang`: never, until the test releases it. */
-export type HubMode = 'ok' | 'no' | 'unknown' | 'throw' | 'bad' | 'hang' | 'not_data'
+export type HubMode = 'ok' | 'no' | 'unknown' | 'throw' | 'bad' | 'hang' | 'not_data' | 'no_scope'
 
 export interface Call { req: WriteRequest; violation: string | null }
 
@@ -113,6 +113,7 @@ export function fakeHub(db: D1Database, next: () => HubMode, onCall?: () => void
       switch (mode) {
         case 'ok': return { ok: true, value: { ref: 'vip' } }
         case 'no': return { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' }
+        case 'no_scope': return { ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing write_products' }, sent: 'no' }
         case 'unknown': return { ok: false, error: { code: 'upstream_unavailable', message: 'unclear' }, sent: 'unknown' }
         case 'throw': throw new Error('binding broke')
         case 'bad': return { ok: true, value: { nope: 1 } } as unknown as WriteResult

@@ -100,8 +100,11 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   await expect(card.getByRole('button', { name: /^Open the task/ })).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`)
+  // The card shows its answer on the click, before the server has it: the server is read only once it answered.
+  const answered = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/actions/${id}/answer`))
   await card.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent|failed|needs_check)$/)
+  expect((await answered).status()).toBe(200)
   await expect(card.getByRole('timer')).toHaveCount(0)
   await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   // The send is the fake store's to answer; what this proves is that it left waiting at once and wasn't held.

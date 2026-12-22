@@ -420,8 +420,8 @@ Tools: list and pages
   Expected: each list row shows only its logo, name and status, on desktop and phone, for connected and not-connected
             rows; the search still matches a tool's description, and a tool's own page keeps its full description
             under the title. Connected holds every tool that has worked (built-in, and by address once it has been
-            live, amber where a login or key was lost) and the Slack channel row, searched as "Talk to your agent and
-            get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            live, amber where a login or key was lost) and the Slack channel row, searched as "Gets notices from your
+            agent" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
             so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now.
             Not connected holds everything else, each stored state in exactly one section
@@ -475,11 +475,24 @@ Tools: list and pages
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
             (the connect dialog still shows the specific one)
 
+Tools: what Shopify's reads tell the agent
+  Path:     a chat or the store check -> the agent reads the store (no screen of its own)
+  Expected: `products_search` gives each variant's sellable stock (`available`, not on hand; null when stock isn't
+            tracked) and whether it keeps selling at zero (`oversell`), three variants a product; with only a
+            `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
+            with the product, variant, inventory item and location ids a change needs, the product's status and
+            `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
+            failed (null when nothing has shipped)
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+            `late-deliveries`)
+  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet; the recorded fixture
+            predates the new fields, so its orders show no shipment
+
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
   Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads
             (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`; a title and one line each, tagged On) and each of the six writes
+            `returns_search`; a title and one line each, tagged On) and each of the ten writes
             (`[data-ability="shopify.order.tag_add"]` and the other five operations on the ceiling: title, the limits
             line as on Actions and limits); an Admin has switch "{title}" and button "Edit limits: {title}" on a write,
             a Member a badge (On or Off) and nothing to press. The rows are `AbilityList`

@@ -138,6 +138,8 @@ function overdueChecks(nowMs: number, periods: RetentionPeriods, shortenedAt: Pa
     { store: 'chat_files', sql: "SELECT COUNT(*) AS n FROM library_marks WHERE source = 'chat' AND deleted_at_ms < ?", params: [fixed('trash')] },
     { store: 'memories', sql: "SELECT COUNT(*) AS n FROM memories WHERE status = 'forgotten' AND updated_at_ms < ?", params: [fixed('forgottenMemory')] },
     { store: 'routine_slots', sql: 'SELECT COUNT(*) AS n FROM routine_slots s WHERE claimed_at_ms < ? AND NOT EXISTS (SELECT 1 FROM today_items t WHERE t.slot_key = s.slot_key)', params: [own('routine_slots')] },
+    { store: 'today_items', sql: 'SELECT COUNT(*) AS n FROM today_items i WHERE created_at_ms < ? AND NOT EXISTS (SELECT 1 FROM today_fixes f WHERE f.item_id = i.id AND f.closed_at_ms IS NULL)', params: [own('today_items')] },
+    { store: 'today_fixes', sql: 'SELECT COUNT(*) AS n FROM today_fixes f WHERE closed_at_ms < ? AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = f.chat_id)', params: [own('today_fixes')] },
     { store: 'notices', sql: 'SELECT COUNT(*) AS n FROM notices WHERE at_ms < ?', params: [own('notices')] },
     { store: 'library_uploads', sql: "SELECT COUNT(*) AS n FROM library_uploads u WHERE (u.state = 'pending' AND u.created_at_ms < ?) OR EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = u.id AND m.source = 'upload' AND m.deleted_at_ms < ?)", params: [fixed('pendingUpload'), fixed('trash')] },
   ]

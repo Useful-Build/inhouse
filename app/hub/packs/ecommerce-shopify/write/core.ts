@@ -14,7 +14,7 @@ import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provi
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import { isKnownCurrency } from './ops/money'
-import { postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
+import { holdsScope, postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
 export type ShopifyWriteInput = {
@@ -124,8 +124,11 @@ export class ShopifyWriteCore {
   async #doGrant(ring: KeyRing, config: ShopifyConfig, upstream: Upstream): Promise<{ ok: true } | { ok: false; code: HubErrorCode; detail?: string }> {
     const grant = await requestGrant(upstream, config, this.#d.now)
     if (!grant.ok) return { ok: false, code: grant.code }
-    // Stage 1 M3 (card details): the card's read scopes are allowed beside the write scopes, never required.
-    const check = checkGrantedScopes(grant.scope, { read: [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES], required: SHOPIFY_WRITE_SCOPES })
+    // The card's read scopes and the optional scopes are allowed beside the required ones; anything else fails the grant.
+    const check = checkGrantedScopes(grant.scope, {
+      read: [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_READS],
+      required: SHOPIFY_WRITE_SCOPES,
+    })
     if (!check.ok) return { ok: false, code: 'scope_mismatch', detail: describeScopeMismatch(check) }
     const token = await seal(ring, SHOPIFY_WRITE_SIGNIN_ACCOUNT, 'token', grant.accessToken)
     this.#write({
@@ -142,7 +145,9 @@ export class ShopifyWriteCore {
   /**
    * The write token, granted when there's none, it's near expiry, or (#490) the stored grant's scopes don't cover `need`:
    * a token granted before an operation's scope was added would otherwise refuse that operation (`scope_mismatch`) until
-   * it expired. A new grant must hold every write scope (`#doGrant`), so a second miss is the grant's own refusal.
+   * it expired. A new grant always holds the required scopes (`#doGrant`), so when it still misses `need`, the store
+   * hasn't granted that optional one: refused by its name, and the next call asks again, so a permission added since counts
+   * at once.
    */
   async #acquire(
     ring: KeyRing,
@@ -161,6 +166,8 @@ export class ShopifyWriteCore {
       }
       const g = await this.#grant(ring, config, upstream)
       if (!g.ok) return g
+      const granted = this.#read()
+      if (need !== null && granted !== undefined && !granted.scopes.includes(need)) return { ok: false, code: 'scope_mismatch', detail: `missing ${need}` }
     }
     return { ok: false, code: 'upstream_unavailable' }
   }
@@ -302,7 +309,7 @@ export class ShopifyWriteCore {
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
    * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most two
    * queries (orders, variants), no retry. The customer is asked only when the grant holds `read_customers`; variants
-   * only when it holds `read_products` (else `variants: null`). Any query that fails or doesn't read fails the whole
+   * only when it holds `read_products` or `write_products` (else `variants: null`). Any query that fails or doesn't read fails the whole
    * answer: the card then shows its ids only.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
@@ -336,12 +343,12 @@ export class ShopifyWriteCore {
     }
     let orders: CardFacts['orders'] = null
     if (req.orderIds.length > 0) {
-      const r = await ask(ordersDoc(req.orderIds, acquired.scopes.includes('read_customers')), d => readOrders(req.orderIds, d))
+      const r = await ask(ordersDoc(req.orderIds, holdsScope(acquired.scopes, 'read_customers')), d => readOrders(req.orderIds, d))
       if (!r.ok) return r
       orders = r.value
     }
     let variants: CardFacts['variants'] = null
-    if (req.variantIds.length > 0 && acquired.scopes.includes('read_products')) {
+    if (req.variantIds.length > 0 && holdsScope(acquired.scopes, 'read_products')) {
       const r = await ask(variantsDoc(req.variantIds), d => readVariants(req.variantIds, d))
       if (!r.ok) return r
       variants = r.value

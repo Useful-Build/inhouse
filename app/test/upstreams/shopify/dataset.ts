@@ -40,14 +40,19 @@ export type OrderNode = {
   lineItems: { nodes: LineNode[] }
   refunds: RefundNode[]
   returns: { nodes: ReturnNode[] }
+  /** Optional as above: without it nothing has a shipment recorded. */
+  fulfillments?: { createdAt: string; status: string }[]
 }
-export type LevelNode = { location: { name: string }; quantities: { name: string; quantity: number }[] }
+export type LevelNode = { location: { id?: string; name: string }; quantities: { name: string; quantity: number }[] }
 export type VariantNode = {
   id: string
   sku: string | null
   title: string
   price: string
-  inventoryItem: { tracked: boolean; inventoryLevels: { nodes: LevelNode[] } }
+  /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
+  inventoryQuantity?: number
+  inventoryPolicy?: string
+  inventoryItem: { id?: string; tracked: boolean; inventoryLevels: { nodes: LevelNode[] } }
 }
 export type ProductNode = {
   id: string
@@ -155,7 +160,8 @@ const order = obj({
       ),
     }),
   ),
-}, ['totalPriceSet', 'test', 'closedAt'])
+  fulfillments: list(obj({ createdAt: instant, status: str })),
+}, ['totalPriceSet', 'test', 'closedAt', 'fulfillments'])
 const product = obj({
   id: gid,
   title: str,
@@ -168,11 +174,14 @@ const product = obj({
       sku: nullable(str),
       title: str,
       price: str,
+      inventoryQuantity: int,
+      inventoryPolicy: str,
       inventoryItem: obj({
+        id: gid,
         tracked: bool,
-        inventoryLevels: nodes(obj({ location: obj({ name: str }), quantities: list(obj({ name: str, quantity: int })) })),
-      }),
-    }),
+        inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
+      }, ['id']),
+    }, ['inventoryQuantity', 'inventoryPolicy']),
   ),
 })
 const hashes: Check = (v, p) => {

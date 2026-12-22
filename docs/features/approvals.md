@@ -256,6 +256,28 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
             (both targets: pages in order, an answer must name what it covers, stale totals refused)
 
+Approvals: stop overselling and pause selling, each with an undo
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.product.<setting>"]` on the Shopify page
+  Expected: "Stop overselling Linen shirt, M" ("It still sells what’s in stock, then stops at zero.") sets one variant to
+            stop at zero stock, and "Allow overselling on Linen shirt, M" is its undo; both are ask cards, "Always allow"
+            may cover them, and past five waiting they join one card. "Pause selling Linen shirt" ("Hides every variant of
+            it on every sales channel.") makes the product a draft. "Resume selling Linen shirt" takes a draft to the status it
+            names and says which: "Puts it on sale to everyone on its sales channels, with every variant." (active) or
+            "Makes it unlisted: only people with its link can see and buy it."; both reach customers, so each is an exact card every time. The card names the
+            product and variant as the store does, or says "Product names couldn’t be read." and keeps the id. Right before it goes
+            out the setting is read again, and nothing is sent when it's already set that way ("It didn’t go out. It was already
+            set that way in Shopify.") or isn't what the change starts from ("Its current setting in Shopify isn’t the one
+            this change starts from."). A batch where every item failed for the same reason says it on its card, and the
+            agent reads the same reason whether it waited or hears later. A store without the write_products
+            permission is told so by name, and its other changes keep working. In the demo, two settled cards show a
+            stopped variant and a paused product
+  Covered:  hub/outbox-entry/shopify-product.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, src/screens/chat/item-detail.test.ts,
+            server/outbox/demo-parity.test.ts
+  Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
+            seen; no E2E drives these four
+
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
   Path:     the demo -> the chats "Loyalty tags for repeat buyers", "Draft order for the photo shoot", "Damaged stock at
@@ -506,7 +528,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
             call it for that action or guess at the answer, and a routine never uses the data of a call approved after
             its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
-            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A turn holds at most 3
+            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
+            change that needs a permission the store hasn't given Inhouse fails with nothing sent, and the card (or the
+            batch's item) and the waiting agent name the permission and say an Admin adds it to Inhouse's write app in
+            Shopify; every change whose permission the store did give keeps working. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -529,5 +554,15 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             proposal to an On tool an exact card)
   Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's resume words are
             proven at the unit level (resumeFacts and the resume text), not through a routine's run end to end
+
+Approvals and chat: every change in a fix asks first (product)
+  Path:     a task started from a Today card (route 179; Today: "a problem being fixed") -> any write the agent makes in it
+  Selector: the same cards as any other task's
+  Expected: nothing in a fix's task goes out by itself: a built-in write an "Always allow" covers, a write of several
+            records, a script's proposals and a connected tool switched On each raise a card and send nothing before the
+            answer, with no "Always allow this tool" on it (it wouldn't stop the next one). It holds for the task's life,
+            after its fix closed too. Off, trust and role rules are unchanged: a write that's off is refused, and a
+            Member's connected write is still the admins' card. Any other task is unchanged
+  Covered:  server/outbox/fix-task.test.ts
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

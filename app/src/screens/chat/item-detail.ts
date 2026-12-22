@@ -15,7 +15,8 @@ export interface RowView { ref: string; main: string; sub?: string; amount?: str
 export const NOT_IN_STORE = 'Not in the store now'
 
 const isOrder = (r: ActionDetailRow) => r.ref.startsWith('Order ')
-const productText = (r: ActionDetailRow) => `${r.quantity ?? 1} × ${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
+/** A draft line counts its product ("2 × Linen shirt, M"); a product setting names it alone. */
+const productText = (r: ActionDetailRow) => `${r.quantity === undefined ? '' : `${r.quantity} × `}${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
 
 /** An item's row with its detail (when it has one). */
 export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowView {
@@ -56,15 +57,20 @@ export const detailWords = (detail?: ActionDetail | null): string[] =>
  * 7366245810432"): those are the words the agent reads back, so they carry no store text. A person knows the order by
  * the shop's name for it ("#1311"), which the card's one detail row holds when the store was read, so the title says
  * that instead. The id stays when it is all there is (the store wasn't read, or no longer has the order), and when the
- * name is that same number ("#4512" for order 4512), which the title already says.
+ * name is that same number ("#4512" for order 4512), which the title already says. A variant or a product reads by its
+ * name the same way ("Stop overselling Linen shirt, M").
  */
 export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend'>): string {
   // A spend with a price that still stands says it first. The server's own title never holds one: it would go out of date.
   if (card.spend?.price !== undefined) return spendTitle(card.spend, { credits: card.spend.price.credits }) ?? card.title
   const rows = card.detail?.rows ?? []
   const row = rows.length === 1 ? rows[0] : undefined
+  const [, kind, id] = /^(Order|Variant|Product) (\d+)$/.exec(row?.ref ?? '') ?? []
+  if (row?.product !== undefined && (kind === 'Variant' || kind === 'Product')) {
+    const product = row.product
+    return card.title.replace(new RegExp(`\\b${kind.toLowerCase()} ${id}\\b`), () => product)
+  }
   const name = row?.order
-  const id = row === undefined ? undefined : /^Order (\d+)$/.exec(row.ref)?.[1]
   if (name === undefined || id === undefined || name === `#${id}`) return card.title
   // A function, so a "$" in the shop's name is said as it is, never read as a replacement pattern.
   return card.title.replace(new RegExp(`\\border ${id}\\b`), () => `order ${name}`)

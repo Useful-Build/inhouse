@@ -37,6 +37,7 @@ const GUARDRAILS: { [K in Guardrail]: true } = { money: true, customer: true, de
 const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.order.tag_add': true, 'slack.channel.post': true, 'shopify.order.tag_remove': true, 'shopify.draft_order.create': true,
   'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true, 'mcp.tool.call': true,
+  'shopify.product.stop_overselling': true, 'shopify.product.allow_overselling': true, 'shopify.product.pause_selling': true, 'shopify.product.resume_selling': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }
 const CONNECTORS: { [K in OperationConnector]: true } = { shopify: true, slack: true, mcp: true }

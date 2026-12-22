@@ -125,11 +125,11 @@ export interface PromoteFacts {
 }
 
 /**
- * The turns of a person's chat that may become a job: their own message (route 29), and the turn that picks their task
+ * The turns of a person's chat that may become a job: their own message (route 29), a fix they started, and the turn that picks their task
  * up after they answered a question or an action's result came in. A routine's turns are the system member's, which
  * `promoteIfDue` keeps out.
  */
-const PROMOTING_SOURCES = new Set(['person', 'question', 'action'])
+const PROMOTING_SOURCES = new Set(['person', 'question', 'action', 'fix'])
 /**
  * The turns that only pick a task up again: when the job their asking turn was in ran out of its budget or its 8 hours,
  * such a turn (an action's late result, an answer to the job's question) is that job's tail, and making it a job would

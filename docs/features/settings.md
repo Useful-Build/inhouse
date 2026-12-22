@@ -276,7 +276,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             permissions made under the old values cover nothing; only `server/permissions/ceiling.ts` writes the table.
             One-door slice 4: a connected tool's write (`mcp.tool.call`) has no row here (route 151 answers 404 for it);
             what governs it is the tool an Admin confirmed as a write at its pinned hash, its exact per-call OK, the
-            leak rule and Pause. In the demo the page is the same: seven operations at the values the server suggests
+            leak rule and Pause. In the demo the page is the same: eleven operations at the values the server suggests
             (server/outbox/demo-parity.test.ts holds the rows equal to the server's), and an Admin's edits apply and
             survive a reload (`MockActions.setCeiling` keeps the revision check, the bounds and who changed it; lowering
             a limit or switching an action off ends that action's auto-approvals, as `lowered_rev` does, and the

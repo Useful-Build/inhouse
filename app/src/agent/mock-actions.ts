@@ -285,17 +285,17 @@ function operationOf(key: string): RawOperation {
 
 function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const op = operationOf(s.operation)
-  const mine = s.askedBy === undefined
-  // Only the asker answers their own ask: an admin sees a teammate's with no buttons, under Waiting on your team. An
-  // operation that is always exact (a stock reduction: it can't be undone) offers Approve and No, never Always allow.
+  const mine = s.askedBy === undefined, hides = s.exact === true && op.reversible !== false
+  // Only the asker answers their own ask: an admin sees a teammate's with no buttons, under Waiting on your team. An always
+  // exact operation (it can't be undone, or every shopper sees it: `hides`) offers Approve and No, never Always allow.
   const waitingCan = mine ? (s.exact ? { ...NONE, approve: true, deny: true } : ASK_CAN) : NONE
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
   if (s.state !== 'waiting' && (s.result === undefined || s.lapsed)) throw new Error(`Sample data: the card "${s.title}" has settled but ${s.lapsed ? 'asks again' : 'says no result'}.`)
   return {
     sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
     card: {
-      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: false,
-      ...(s.exact ? { guardrail: 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
+      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides,
+      ...(s.exact ? { guardrail: hides ? 'customer' as const : 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
       serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
       ...(s.result !== undefined ? { result: s.result } : {}), ...(s.lapsed ? { lapsed: raw.lapsed[s.lapsed] } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),
       ...(s.order ? { detail: orderDetail(s.order.number, s.order.customer, s.order.amount) } : s.details ? { detail: { rows: s.details } } : {}),

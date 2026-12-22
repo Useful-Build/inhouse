@@ -114,6 +114,7 @@ const core = () => ({
   returnStatus: W.enum,
   currentTotalPriceSet: W.money,
   totalRefundedSet: W.money,
+  fulfillments: rep(L.fulfillments, () => ({ createdAt: W.instant, status: 'SUCCESS' })),
 })
 const refundNode = (lines: number) => ({
   createdAt: W.instant,
@@ -218,8 +219,11 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           totalInventory: W.int,
           tracksInventory: true,
           variants: {
-            nodes: rep(L.productsSearch.variants, () => ({ id: W.id, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91' })),
-            pageInfo: more,
+            nodes: rep(L.productsSearch.variants, () => ({
+              id: `gid://shopify/ProductVariant/${'9'.repeat(20)}`, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91',
+              inventoryQuantity: W.int, inventoryPolicy: 'DENY', inventoryItem: { tracked: true },
+            })),
+            pageInfo: page,
           },
         })),
         pageInfo: page,
@@ -275,12 +279,14 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           id: W.id,
           sku: WORST_SKU,
           title: W.str(CAPS.variantTitle),
-          product: { title: W.str(CAPS.title) },
+          inventoryPolicy: 'CONTINUE',
+          product: { id: W.id, title: W.str(CAPS.title), status: W.enum },
           inventoryItem: {
+            id: W.id,
             tracked: true,
             inventoryLevels: {
               nodes: rep(L.inventoryLevelsGet.levels, () => ({
-                location: { name: W.str(CAPS.location) },
+                location: { id: W.id, name: W.str(CAPS.location) },
                 quantities: D.QUANTITY_NAMES.map(name => ({ name, quantity: W.int })),
               })),
               pageInfo: more,

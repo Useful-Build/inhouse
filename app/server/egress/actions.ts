@@ -46,6 +46,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
+import { failedForAgent } from '../outbox/words.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
@@ -250,7 +251,10 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
-    case 'failed': return ACTION_WORDS.failed
+    case 'failed': {
+      const because = failedForAgent(row.result_json)
+      return because === null ? ACTION_WORDS.failed : `${ACTION_WORDS.failed} ${because}`
+    }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
     case 'undone': return ACTION_WORDS.undone(name)
     case 'withdrawn': return ACTION_WORDS.withdrawn
@@ -263,7 +267,7 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state }, name, laterWait)
+  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
 }
 
 // ---------- the route ----------

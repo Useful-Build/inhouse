@@ -179,6 +179,12 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     },
   },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
+  today_fixes: {
+    kind: 'rows',
+    why: 'route 57: who is fixing what; the task only for whoever started it (one door)',
+    where: everyRow,
+    project: (row, c) => (row.started_by === c.memberId ? row : without(row, ['chat_id'])),
+  },
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   today_picks: { kind: 'whole', why: 'route 57\'s picks: brand data' },
