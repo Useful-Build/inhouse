@@ -186,7 +186,7 @@ describe('the mock: asking first and Always allow', () => {
   })
 
   describe("what a finding opens", () => {
-    it('its routine run, the morning check, not a drafted fix; a draft opens how it was made, and a post sent back to a finding opens the run that found it', async () => {
+    it('its routine run, the morning check, not a drafted fix; a draft opens how it was made, and a post sent back to a finding opens the run too', async () => {
       const a = fresh()
       const steps = async (id: string) => (await a.getTrace(`draft:${id}`))!
       for (const id of ['stock', 'oversell', 'po']) {
