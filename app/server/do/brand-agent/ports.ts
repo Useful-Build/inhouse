@@ -10,7 +10,7 @@ import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
-import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
+import type { AuditEntry, OutputFormat, OwnLimit, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
@@ -294,7 +294,8 @@ export type InternalSubmit = SubmitTurn & { outputFormat?: OutputFormat; onEnd?:
  * The payload of a turn's `onEnd` task, fixed in the step that stores the turn final. `outcome` names how it ended:
  * `done`, `failed`, `stopped`, `interrupted` or `cancelled`; `failure` is the failure code (or, for a cancelled turn,
  * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null. `apiStatus`: the API error
- * status a failed turn's query ended on, as the runner recorded it (`sdk_end`); absent when it recorded none.
+ * status a failed turn's query ended on, as the runner recorded it (`sdk_end`); absent when it recorded none. `ownLimit`:
+ * that status was our own gate's, at this limit; absent when the model service gave it.
  */
 export interface TurnEndPayload {
   turnId: string
@@ -304,6 +305,7 @@ export interface TurnEndPayload {
   failure: string | null
   structuredOutput: unknown
   apiStatus?: number
+  ownLimit?: OwnLimit
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------
@@ -528,9 +530,9 @@ export interface BrandAgentRpc {
    * The confirmed write tools of the live, unpaused connections, by connection, read now through the
    * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused); `partial` when the
    * list is short of a connection the hub couldn't read now. A personal connection's only for `actingMemberId`, its owner
-   * (routines/acting.ts); null lists none.
+   * (routines/acting.ts); null lists none. `only`: that one connection's, so a call never waits on another.
    */
-  writeTools(actingMemberId: string | null): Promise<HubWriteTools>
+  writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools>
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read now from the write store
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the

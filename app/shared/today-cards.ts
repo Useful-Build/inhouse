@@ -5,8 +5,17 @@ import type { Band, ProblemFact } from './contract/problem.ts'
 import type { DueStyle } from './contract/today-kinds.ts'
 import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 
-/** Why a check stopped when the model service refused it or didn't answer: the run report, Today's card and its line say it. */
-export const MODEL_UNAVAILABLE_TEXT = "The model service wasn't available."
+/**
+ * Why a check's model call ended it, by the code its run keeps: the model service refused it or didn't answer, or one of
+ * our own limits did (shared/protocol/timing.ts `OWN_LIMITS`). The run report, Today's card and its line say it.
+ */
+export const MODEL_STOP_TEXT = {
+  model_unavailable: "The model service wasn't available.",
+  input_too_long: 'The check read more than the model can take in one run.',
+  budget_wait: 'The check waited too long for its budget.',
+} as const
+export type ModelStop = keyof typeof MODEL_STOP_TEXT
+export const isModelStop = (code: string | null): code is ModelStop => code !== null && Object.hasOwn(MODEL_STOP_TEXT, code)
 
 /** The check's red: what makes a card urgent (shared/contract/today.ts `SEVERITIES`). */
 const RED = '#b23c22'

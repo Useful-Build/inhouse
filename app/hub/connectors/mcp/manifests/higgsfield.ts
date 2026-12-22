@@ -23,10 +23,12 @@
 //
 // Which tools spend (the tool list a real task's agent read on house, 2026-12-21): each one that starts a paid job, rents
 // a machine or buys credits. Read from the names and what those calls did, so a doubtful one is listed: the cost of a
-// wrong entry is one approval, of a missing one a charge nobody saw. `estimate_image_cost` answers a price and a
-// `quote_ref` that `generate_image` takes in place of the whole request; the video and audio pairs are named the same way.
+// wrong entry is one approval, of a missing one a charge nobody saw. The 3D, marketing and voice tools and
+// `meta_ads_write` are from the live list on house, 2026-12-22. Real money, not credits: `meta_ads_write` changes live
+// Meta ads, and the billing purchase and the trial's renewal charge the account's card.
+// `estimate_image_cost` answers a price and a `quote_ref` that `generate_image` takes in place of the whole request; the video and audio pairs are named the same way.
 import type { ToolSpend } from '../../../../shared/spend.ts'
-import type { McpManifest } from './types'
+import { money, type McpManifest } from './types'
 
 const other = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other' }]))
 
@@ -48,8 +50,10 @@ export const HIGGSFIELD_MANIFEST: McpManifest = {
       'build_ai_influencer', 'motion_control', 'reframe', 'outpaint_image', 'remove_background', 'upscale_image', 'upscale_video',
       'voice_change', 'separate_stems', 'create_voice', 'execute_preset', 'canvas_run', 'virality_predictor', 'video_analysis_create',
       'apps_invoke', 'gpu_generate', 'gpu_job_start', 'gpu_rent', 'gpu_rental_generate', 'gpu_rental_exec',
-      'confirm_billing_purchase', 'renew_trial_auto_renewal',
+      'generate_3d', 'scene_builder_3d_generate_angles',
+      'scene_builder_3d_generate_video', 'marketing_studio_v2_create', 'create_voice_from_confirmed_audio',
     ),
+    ...money('confirm_billing_purchase', 'renew_trial_auto_renewal', 'meta_ads_write'),
   },
   mediaHosts: ['prod-ai-cmo.s3.amazonaws.com', 'd8j0ntlcm91z4.cloudfront.net'],
   mediaFields: {

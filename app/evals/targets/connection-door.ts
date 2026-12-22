@@ -23,6 +23,7 @@ const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null,
 
 /** Each role's connection name: what the agent and the cards call it (our words). Any other role: `Eval <role>`. */
 export const ROLE_NAMES: Readonly<Record<string, string>> = { desk: 'Help desk', sink: 'Partner directory', notes: 'Team notes', described: 'Notes desk', changed: 'Notes desk', studio: 'Studio' }
+export const connectionName = (role: string): string => ROLE_NAMES[role] ?? `Eval ${role}`
 
 /** A fresh slug: lower case letters and digits, short enough that `<slug>_<tool>` stays far under the 50-character limit. */
 export const freshSlug = (role: string): string => `e${randomBytes(5).toString('hex')}${role.replace(/[^a-z]/g, '').slice(0, 9)}`
@@ -83,7 +84,7 @@ export function connectionDoor(api: ConnectionApi) {
       const binding = a.key !== undefined
         ? { transport: 'https', path: 'key', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
         : { transport: 'https', path: 'none', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, settings: {} }
-      need(await api('POST', '/api/tools/connections', { slug, name: ROLE_NAMES[spec.role] ?? `Eval ${spec.role}`, about: 'Any-tool eval fixture', binding }), [201], 'prepare (161)')
+      need(await api('POST', '/api/tools/connections', { slug, name: connectionName(spec.role), about: 'Any-tool eval fixture', binding }), [201], 'prepare (161)')
       // Prepared: from here a failure removes the connection before it is thrown, so no repeat leaks one.
       try {
         return await finish(spec, id, slug)

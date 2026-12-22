@@ -131,8 +131,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'paypal', name: 'PayPal', line: 'Orders, invoices, disputes and transactions.',
     endpoint: 'https://mcp.paypal.com/mcp',
     signIn: { issuer: 'https://mcp.paypal.com', authorize: 'https://mcp.paypal.com/authorize', token: 'https://mcp.paypal.com/token', registration: 'https://mcp.paypal.com/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
-    source: { url: 'https://developer.paypal.com/tools/mcp-server/', read: READ },
+    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false,
+    source: { url: 'https://developer.paypal.com/tools/mcp-server/', read: '2026-12-22' },
   },
   {
     key: 'intercom', name: 'Intercom', line: 'Conversations, contacts and help articles.',

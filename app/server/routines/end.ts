@@ -7,6 +7,7 @@ import { addNotice } from '../notices/store.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import type { ReadGatewayLike } from '../egress/hub.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
+import { OWN_LIMITS } from '../../shared/protocol/index.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { hashId, slotKeyOfEndTask } from './keys.ts'
@@ -31,10 +32,11 @@ function parsePayload(p: unknown): TurnEndPayload {
   const v = p as Partial<TurnEndPayload> | null
   if (!v || typeof v.turnId !== 'string' || typeof v.runId !== 'string' || typeof v.chatId !== 'string'
     || typeof v.outcome !== 'string' || !OUTCOMES.has(v.outcome) || !(v.failure === null || typeof v.failure === 'string')
-    || !(v.apiStatus === undefined || typeof v.apiStatus === 'number')) {
+    || !(v.apiStatus === undefined || typeof v.apiStatus === 'number')
+    || !(v.ownLimit === undefined || OWN_LIMITS.includes(v.ownLimit))) {
     throw new Error('routine-end: the payload is not a turn end')
   }
-  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }) }
+  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }) }
 }
 
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {

@@ -7,8 +7,12 @@
 // - The copy is refreshed beside every turn's start, when a socket opens (with that person's answer) and when a list of
 //   tools changes (a route's `tools` notice, or a connections sync that wrote). A refresh that fails or takes longer
 //   than `REFRESH_READ_TIMEOUT_MS` keeps the last good answer (logged).
-// - After a change a turn waits for that change's refresh, so a tool just connected or removed is in its prompt, for at
-//   most `CHANGE_WAIT_MS`, under the prompt's deadline: a slow hub then gives the last good answer, never the fallback.
+// - After a change a turn waits for that change's refresh, so an account just connected or removed is in its prompt, for
+//   at most `CHANGE_WAIT_MS`, under the prompt's deadline: a slow hub then gives the last good answer, never the fallback.
+// - A change makes every kept word on writes stale at once, and its refresh reads only the people whose answer matters
+//   soon (`REFRESH_MEMBERS_MAX`): a brand can keep thousands. Anyone it skipped, or couldn't read, stays stale, and their
+//   next turn asks the hub itself, for at most `CHANGE_WAIT_MS`. Past that a stale "has writes" still stands (the last
+//   good answer), a stale "no writes" never does: it's unknown, and the turn after asks again.
 // The copy is never the authority: the hub decides every call and the `actions` server lists from the hub.
 //
 // The same refresh keeps, per member, a hash of the tool lists the hub answers for them (its read list and its write
@@ -33,6 +37,8 @@ export const PROMPT_COPY_TABLE = `CREATE TABLE IF NOT EXISTS prompt_copy (kind T
 export const REFRESH_READ_TIMEOUT_MS = 10_000
 /** The longest a turn waits for a change's refresh: under the prompt's deadline, so the copy still answers in time. */
 export const CHANGE_WAIT_MS = PROMPT_READ_DEADLINE_MS - 500
+/** The most members one refresh reads, side by side (each is two hub reads, over every connection). The rest wait for the next. */
+export const REFRESH_MEMBERS_MAX = 8
 
 type Kind = 'accounts' | 'writes' | 'lists'
 type Values = { accounts: AccountSummary[]; writes: boolean; lists: string }
@@ -90,6 +96,16 @@ export type RefreshWhy = 'run_start' | 'socket' | 'changed'
 /** The accounts row is the brand's: no member. A run with no acting member is keyed `''` (a member id is never empty). */
 const BRAND = ''
 
+/** The answer, or `'late'` once `ms` passes first. */
+async function within<T>(ms: number, answer: Promise<T>): Promise<T | 'late'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([answer, new Promise<'late'>(resolve => { timer = setTimeout(() => resolve('late'), ms) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export class PromptCopy {
   readonly #sql: SqlStorage
   readonly #now: () => number
@@ -103,8 +119,8 @@ export class PromptCopy {
   readonly #gone = new Set<string>()
   /** The refresh the last change asked for, until it settles: a turn reads after it. */
   #changed: Promise<void> | null = null
-  /** A change came that no refresh has started on yet: the next one re-reads every kept member, whatever it was asked for. */
-  #changeDue = false
+  /** The tool changes heard so far: an answer asked for before the last one is never kept (`#put`, `#fill`). */
+  #changes = 0
 
   /** `lists`: the members' tool lists; without it the copy keeps no stamp, and every start reads its lists. */
   constructor(d: { sql: SqlStorage; now: () => number; hub: PromptHubReads; lists?: MemberListsRead }) {
@@ -125,42 +141,65 @@ export class PromptCopy {
           const kept = this.#get('accounts', BRAND)
           if (kept !== undefined) return { ok: true as const, value: kept }
           // Copied and released at once (shared/rpc-answer.ts): the answer is kept, and BrandAgent must not hold the call.
+          const asOf = this.#changes
           const r = plainAnswer(await gateway.listAccounts(scope))
-          if (r.ok) this.#fill('accounts', BRAND, promptAccounts(r.value))
+          if (r.ok) this.#fill('accounts', BRAND, promptAccounts(r.value), asOf)
           return r
         },
       },
       writes: async acting => {
-        await this.#afterChange()
         const key = acting ?? BRAND
         this.#members.add(key)
         const kept = this.#get('writes', key)
-        if (kept !== undefined) return kept
-        const read = await this.#hub.writes(acting)
-        if (read !== null) this.#fill('writes', key, read)
-        return read
+        if (kept !== undefined && !this.#stale(key)) return kept
+        const asOf = this.#changes
+        // Kept even when it comes too late for this turn: the next one has it.
+        const asked = this.#hub.writes(acting).then(read => {
+          if (read !== null) this.#fill('writes', key, read, asOf)
+          return read
+        })
+        if (kept === undefined) return asked
+        const read = await within(CHANGE_WAIT_MS, asked)
+        if (read === 'late') console.warn({ event: 'prompt_copy_read_late', kind: 'writes' })
+        else if (read !== null) return read
+        return kept ? true : null
       },
     }
   }
 
   /**
    * Reads the accounts from the hub again, with the writes of the members a turn read since the last refresh and
-   * `member`'s (after a change, every kept member's). One runs at a time; asked while one runs, one more runs after it.
-   * Never rejects: a read that fails keeps the last good answer.
+   * `member`'s (after a change, those kept most recently too), `REFRESH_MEMBERS_MAX` at most. One runs at a time; asked
+   * while one runs, one more runs after it. Never rejects: a read that fails keeps the last good answer.
    */
   refresh(why: RefreshWhy, member?: string | null): Promise<void> {
     if (member !== undefined) this.#members.add(member ?? BRAND)
-    if (why === 'changed') this.#changeDue = true
+    if (why === 'changed') this.#toolsChanged()
     if (this.#queued !== null) return this.#queued
-    if (this.#running === null) {
-      this.#running = this.#refreshNow(why).finally(() => { this.#running = null })
-      return this.#running
-    }
+    if (this.#running === null) return this.#run(why)
     this.#queued = this.#running.then(() => {
       this.#queued = null
-      return this.refresh(why)
+      return this.#run(why)
     })
     return this.#queued
+  }
+
+  #run(why: RefreshWhy): Promise<void> {
+    this.#running = this.#refreshNow(why).finally(() => { this.#running = null })
+    return this.#running
+  }
+
+  /**
+   * A change may touch anyone's tools: from here no kept word on writes counts as current (`#stale`), and no list's hash
+   * vouches for a turn (no stamp until it's read again, so the runner reads its lists). The members read most recently
+   * are the ones the refresh asks for again.
+   */
+  #toolsChanged(): void {
+    this.#changes++
+    const recent = this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes' AND at_ms > 0 ORDER BY at_ms DESC LIMIT ?", REFRESH_MEMBERS_MAX)
+    for (const r of recent.toArray()) this.#members.add(r.member_id)
+    this.#sql.exec("UPDATE prompt_copy SET at_ms = 0 WHERE kind = 'writes' AND at_ms > 0")
+    this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
   }
 
   /** The sockets' notice of changed lists: a change to the tools refreshes the copy, and the next turn reads after it. */
@@ -207,31 +246,22 @@ export class PromptCopy {
   async #afterChange(): Promise<boolean> {
     const changed = this.#changed
     if (changed === null) return true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const settled = await Promise.race([changed.then(() => true), new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), CHANGE_WAIT_MS) })])
-    clearTimeout(timer)
-    return settled
+    return await within(CHANGE_WAIT_MS, changed) !== 'late'
   }
 
   async #refreshNow(why: RefreshWhy): Promise<void> {
-    // A change may touch anyone's writes; otherwise only the members read since the last refresh (each is a hub read).
-    // The change may have come while another refresh was queued, and joined it: the flag, not `why`, says it's due.
-    const changed = this.#changeDue
-    this.#changeDue = false
-    const kept = changed ? this.#sql.exec<{ member_id: string }>("SELECT member_id FROM prompt_copy WHERE kind = 'writes'").toArray().map(r => r.member_id) : []
-    const members = new Set([...kept, ...this.#members])
-    this.#members.clear()
+    const asOf = this.#changes
+    const members = [...this.#members].slice(0, REFRESH_MEMBERS_MAX)
+    for (const m of members) this.#members.delete(m)
+    const more = this.#members.size > 0
     const gateway = this.#hub.gateway
-    // A change's old lists can't vouch for a turn: no stamp until this refresh reads them again (a read that fails leaves
-    // none, so the runner reads its lists, as with no stamp).
-    if (changed) this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
     await Promise.all([
-      gateway === null ? null : this.#refreshOne('accounts', why, async () => {
+      gateway === null ? null : this.#refreshOne('accounts', why, asOf, async () => {
         const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
         return r.ok ? { rows: [['accounts', BRAND, promptAccounts(r.value)]] } : { code: r.error.code }
       }),
       // One read of a member's write tools gives the prompt's word and, with their read tools, the lists' hash.
-      ...[...members].map(m => this.#refreshOne('writes', why, async () => {
+      ...members.map(m => this.#refreshOne('writes', why, asOf, async () => {
         const acting = m === BRAND ? null : m
         if (this.#lists === undefined) {
           const w = await this.#hub.writes(acting)
@@ -249,25 +279,31 @@ export class PromptCopy {
         return { rows }
       })),
     ])
+    // A change came meanwhile, so nothing read here was kept: its own refresh, queued behind this one, asks for them again.
+    if (asOf !== this.#changes) for (const m of members) if (!this.#gone.has(m)) this.#members.add(m)
+    // The members past this refresh's room: the next one reads them, as a turn's start would ask.
+    if (more) void this.refresh('run_start')
   }
 
-  async #refreshOne(kind: Kind, why: RefreshWhy, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined
+  async #refreshOne(kind: Kind, why: RefreshWhy, asOf: number, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
     try {
-      const timeout = new Promise<{ code: string }>(resolve => { timer = setTimeout(() => resolve({ code: 'timeout' }), REFRESH_READ_TIMEOUT_MS) })
-      const r = await Promise.race([read(), timeout])
-      if ('rows' in r) for (const [k, member, value] of r.rows) this.#put(k, member, value)
+      const r = await within(REFRESH_READ_TIMEOUT_MS, read())
+      if (r === 'late') console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'timeout' })
+      else if ('rows' in r) for (const [k, member, value] of r.rows) this.#put(k, member, value, asOf)
       else console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
     } catch (err) {
       console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'threw', error: safeError(err) })
-    } finally {
-      clearTimeout(timer)
     }
   }
 
   #get<K extends Kind>(kind: K, member: string): Values[K] | undefined {
     const row = this.#sql.exec<{ value_json: string }>('SELECT value_json FROM prompt_copy WHERE kind = ? AND member_id = ?', kind, member).toArray()[0]
     return row === undefined ? undefined : JSON.parse(row.value_json) as Values[K]
+  }
+
+  /** The member's kept word on writes is from before the last tool change (`#toolsChanged` cleared its time). */
+  #stale(member: string): boolean {
+    return this.#sql.exec("SELECT 1 FROM prompt_copy WHERE kind = 'writes' AND member_id = ? AND at_ms = 0", member).toArray().length > 0
   }
 
   /**
@@ -279,17 +315,19 @@ export class PromptCopy {
     this.#members.delete(member)
   }
 
-  /** A refresh's answer, newer than any kept. */
-  #put<K extends Kind>(kind: K, member: string, value: Values[K]): void {
-    if (this.#gone.has(member)) return
+  /** A refresh's answer, newer than any kept. `asOf`: the changes heard when it was asked for. */
+  #put<K extends Kind>(kind: K, member: string, value: Values[K], asOf: number): void {
+    if (this.#gone.has(member) || asOf !== this.#changes) return
     this.#sql.exec(
       'INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO UPDATE SET value_json = excluded.value_json, at_ms = excluded.at_ms',
       kind, member, JSON.stringify(value), this.#now())
   }
 
-  /** A turn's own read with nothing kept: kept only while still nothing is (a refresh that answered meanwhile is newer). */
-  #fill<K extends Kind>(kind: K, member: string, value: Values[K]): void {
-    if (this.#gone.has(member)) return
-    this.#sql.exec('INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO NOTHING', kind, member, JSON.stringify(value), this.#now())
+  /** A turn's own read with nothing current kept: kept only while still nothing is (a refresh that answered meanwhile is newer). */
+  #fill<K extends Kind>(kind: K, member: string, value: Values[K], asOf: number): void {
+    if (this.#gone.has(member) || asOf !== this.#changes) return
+    this.#sql.exec(
+      'INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES (?, ?, ?, ?) ON CONFLICT (kind, member_id) DO UPDATE SET value_json = excluded.value_json, at_ms = excluded.at_ms WHERE prompt_copy.at_ms = 0',
+      kind, member, JSON.stringify(value), this.#now())
   }
 }

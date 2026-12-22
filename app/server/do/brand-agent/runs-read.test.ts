@@ -16,6 +16,7 @@ import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle } from 
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import type { TraceStep } from '../../../shared/contract/trace.ts'
 import { ACTION_WORDS } from '../../egress/actions.ts'
+import { SERVER_TURN_SOURCES, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -361,6 +362,31 @@ describe('route 33: the trace', () => {
     expect(outcomes(steps)).toEqual([['WebFetch', null, null], ['Bash', 'error', 'Exit code 1']])
     expect(steps.filter(s => s.kind === 'fail')).toHaveLength(1)
     expect(problems(steps)).toBe(2)
+    // Its own step says it was refused, so no page words it as done.
+    expect(steps.filter(s => s.kind === 'tool').map(s => s.refused)).toEqual([true, undefined])
+  }))
+
+  it.each(SERVER_TURN_SOURCES)('a turn the server wrote (%s) is titled in words for a person, never its instructions', source => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-src'))
+    await settle()
+    h.sql.exec("UPDATE turns SET source = ?, text = 'Automatic note from Inhouse: do this next.' WHERE turn_id = ?", source, a.turnId)
+    for (const id of [a.turnId, a.runId]) {
+      const { title } = h.core.readTrace(id, { owner: MEMBER })!
+      expect(title).toBe(serverTurnTitle(source))
+      expect(title).toMatch(/^Your Inhouse agent /)
+    }
+  }))
+
+  it('a trace says it is still running until its turn and its run end', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-run'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.tool('Read'))
+    await settle()
+    const running = () => [a.turnId, a.runId].map(id => h.core.readTrace(id, { owner: MEMBER })!.running)
+    expect(running()).toEqual([true, true])
+    h.push(a.turnId, ...fullAnswer('done', 2).slice(1))
+    await settle()
+    expect(running()).toEqual([undefined, undefined])
   }))
 
   it('a deferred call\'s result, which comes in the resume turn, pairs onto the parked turn\'s step', () => inAgent(async h => {

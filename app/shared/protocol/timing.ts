@@ -86,10 +86,18 @@ export const SDK_ERROR_KINDS = [
 ] as const
 /** Retries and API errors kept per run: far more than a turn that ends well has; past it they are counted only. */
 export const SDK_END_MAX = 16
+/**
+ * The spend gate's own limits a query can end on, as the `error.details.error_code` of its answer: the task's input was
+ * over what one call may carry, or the call waited too long for the turn's budget. An upstream's code never gets this far
+ * (egress/http.ts drops it), so one of these always means our limit, not the model service.
+ */
+export const OWN_LIMITS = ['input_too_long', 'budget_wait'] as const
+export type OwnLimit = (typeof OWN_LIMITS)[number]
 const SdkError = z.strictObject({ at: TimingMs, status: Count.nullable(), error: z.enum(SDK_ERROR_KINDS) })
 /**
  * How the SDK ended the run's query (`SPEED_VERSION`), fixed codes and numbers only: its result's kind, `is_error`, the
- * API status it ended on and its turn count (absent when no result came); each API retry it made (`api_retry`) and each
+ * API status it ended on, `own_limit` when our own gate gave that status at one of its limits (only from a Worker that
+ * says so, which also reads it), and its turn count (absent when no result came); each API retry it made (`api_retry`) and each
  * assistant message that carried an API error, with when (ms since `POST /runs`) and the HTTP status (null: none came).
  * `retries_n` and `errors_n` count every one, past the kept `SDK_END_MAX`.
  */
@@ -97,6 +105,7 @@ export const SdkEnd = z.strictObject({
   result: z.enum(SDK_RESULT_KINDS).optional(),
   is_error: z.boolean().optional(),
   api_status: Count.nullable().optional(),
+  own_limit: z.enum(OWN_LIMITS).optional(),
   num_turns: Count.optional(),
   retries: z.array(SdkError).max(SDK_END_MAX),
   retries_n: Count,

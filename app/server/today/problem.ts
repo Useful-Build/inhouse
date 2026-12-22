@@ -1,13 +1,13 @@
 // A Today item as the client's `Problem`. The client's `Problem` needs a draft and more that a
 // Watch item doesn't have, so the server fills them with placeholders (Watch never shows the draft; later it is replaced with
 // real drafts). `problem.ts` in the contract doesn't change. One pure function, a literal-fixture test.
-import { askAdmins } from '../../shared/admins.ts'
+import { doOrAsk } from '../../shared/admins.ts'
 import type { Money } from '../../shared/contract/common.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
 import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
-import { MODEL_UNAVAILABLE_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { MODEL_STOP_TEXT, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
@@ -64,9 +64,9 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
 const AMBER = '#b97a14'
 
 /** The status card's fixed texts (no model words). */
-function words(c: Card, admins: string[]): { title: string; sub: string; next: string } {
-  const checkNext = askAdmins(admins, 'check the Shopify connection').slice(0, -1)
-  const checkToolsNext = askAdmins(admins, 'check the connections in Tools').slice(0, -1)
+function words(c: Card, admins: string[] | null): { title: string; sub: string; next: string } {
+  const checkNext = doOrAsk(admins, 'check the Shopify connection')
+  const checkToolsNext = doOrAsk(admins, 'check the connections in Tools')
   const clock = c.clock ?? ''
   switch (c.cause) {
     case 'incomplete': {
@@ -77,8 +77,8 @@ function words(c: Card, admins: string[]): { title: string; sub: string; next: s
         sub: 'Some of what it found may be missing.', next: c.areas.every(a => !a.includes(':')) ? checkNext : checkToolsNext,
       }
     }
-    case 'failed': return c.modelDown === true
-      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_UNAVAILABLE_TEXT} Nothing from that run was saved.`, next: 'Run the check again' }
+    case 'failed': return c.modelStop !== undefined
+      ? { title: `The ${clock} check didn't finish`, sub: `${MODEL_STOP_TEXT[c.modelStop]} Nothing from that run was saved.`, next: 'Run the check again' }
       : { title: `The ${clock} check didn't finish`, sub: 'Nothing from that run was saved.', next: checkNext }
     case 'not_run': return { title: c.clock === null ? "The store check hasn't run today" : `The ${clock} check hasn't run`, sub: "Today's list may be out of date.", next: checkNext }
     case 'not_connected': return { title: "Shopify isn't connected yet", sub: "The store check can't read your store.", next: checkNext }
@@ -91,7 +91,7 @@ function words(c: Card, admins: string[]): { title: string; sub: string; next: s
  * connected, or a run that couldn't read any of a tool, is fixed on the tool's page (`reconnect`); a card for the cap
  * alone, or for some areas of a tool it otherwise read (a rate limit), has nothing to reconnect.
  */
-export function cardProblem(c: Card, id: string, currency: string, admins: string[] = []): Problem {
+export function cardProblem(c: Card, id: string, currency: string, admins: string[] | null = []): Problem {
   const w = words(c, admins)
   return {
     id, sev: AMBER, area: 'Orders', title: w.title, sub: w.sub, logos: ['shopify'], cost: { minor: 0, currency }, costNote: '', next: w.next,

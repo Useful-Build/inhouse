@@ -81,7 +81,8 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'approved': return 'Approved'
     case 'sending': return 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
-    case 'sent': return card.batch?.failedCount ? 'Partly done' : 'Done'
+    // A connected tool that answered with an error did nothing the person can count on.
+    case 'sent': return card.toolError ? "Didn't work" : card.batch?.failedCount ? 'Partly done' : 'Done'
     case 'failed': return "Didn't go out"
     case NEEDS_CHECK: return 'Needs a check'
     case 'undone': return 'Taken back'
@@ -93,12 +94,12 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
 
 /**
  * How the kicker reads by state: a card that went out is good, one that went out in part (a batch with failed items) is
- * amber ("Partly done" isn't a success), one that didn't go out is bad, one that needs a check warns; the rest are quiet.
+ * amber ("Partly done" isn't a success), one that didn't go out or didn't work is bad, one that needs a check warns; the rest are quiet.
  */
 export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
-export function kickerTone(card: Pick<ActionCard, 'state' | 'batch'>): KickerTone {
+export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError'>): KickerTone {
   switch (card.state) {
-    case 'sent': return card.batch?.failedCount ? 'part' : 'good'
+    case 'sent': return card.toolError ? 'bad' : card.batch?.failedCount ? 'part' : 'good'
     case 'failed': return 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'

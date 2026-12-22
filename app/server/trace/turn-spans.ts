@@ -120,6 +120,7 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
     if (end !== undefined) {
       out['inhouse.t.sdk_end.result'] = end.result
       out['inhouse.t.sdk_end.api_status'] = end.api_status ?? undefined
+      out['inhouse.t.sdk_end.own_limit'] = end.own_limit
       out['inhouse.t.sdk_end.num_turns'] = end.num_turns
       out['inhouse.t.sdk_end.retries'] = end.retries_n
       out['inhouse.t.sdk_end.errors'] = end.errors_n

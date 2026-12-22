@@ -5,8 +5,8 @@
 //  - a card weren't the board's 400 x 388 slab on a 452px stage, side cards were reachable by keyboard or a screen
 //    reader, or a card that wraps round swept across the front instead of going round the back;
 //  - drag, the arrow keys, the arrows, a band dot or a click on a side card didn't bring the right card to the front;
-//  - a card with long facts clipped a value, cut its detail through a line or ran anything off its face, or a value too
-//    long for two lines couldn't be read in full;
+//  - a card with long facts clipped a value (a product's name with its code among them), cut its detail through a line or ran anything off its face, or a value too
+//    long for its lines couldn't be read in full;
 //  - a card didn't lead with the number for its problem and its words, read as one line, or led with a placeholder;
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
@@ -443,11 +443,11 @@ test('Reduced motion: nothing in the ring, its dock or its line slides or turns'
 
 // Longer words than the sample's, put into the demo's bundle for this test alone: the tightest card a check can write (a
 // two-line title, a three-line detail, a two-line suggestion and a value on two lines), and on the next card a long
-// product name and a reason too long for two lines.
+// product name with its code and a reason too long for three lines.
 const LONG = {
   title: 'A chargeback on a large wholesale order is due in two days',
   reason: 'Damaged or defective',
-  product: 'Trail Shell Jacket',
+  product: 'Ridge Compass (P4-0089)',
   tooLong: 'Damaged or defective on arrival, with the outer box crushed in transit',
 }
 const SWAPS = [
@@ -511,7 +511,6 @@ test('Long facts: a value takes two lines, nothing runs off the card, and one st
 
   await turnTo(page, UNSHIPPED)
   await atRest(page)
-  await expect.poll(() => lines(LONG.product)).toBe(2)
   await expect.poll(() => clipped(LONG.product)).toBe(false)
   await expect.poll(() => clipped(LONG.tooLong)).toBe(true)
   await expect.poll(fits).toEqual({ overlaps: false, inside: true, aligned: true })

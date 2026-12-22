@@ -5,7 +5,7 @@
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
-import { MODEL_UNAVAILABLE_TEXT, bandOf } from '../../shared/today-cards'
+import { MODEL_STOP_TEXT, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -154,14 +154,12 @@ export const nextText = (at: Instant, now: number, d: Display): string => {
 }
 
 /**
- * When the last full check ran, for every "Last full check" the page says. The check's own time comes first: a check
- * that fails still writes the figures, so their time only stands in when the server names no last check, and never
- * after a failed one, or with today's not run yet, on a server that does send check times (it sends the next).
+ * When the last full check ran, for every "Last full check" the page says. A check that fails still writes the figures,
+ * so beside a status card only the check's own time counts: with none, the page names no time.
  */
 export function lastFullCheck(ctx: Ctx): Instant | null {
-  const { lastAt, nextAt } = ctx.data.todayCheck
-  const cause = checkStatus(ctx)?.cause
-  if (lastAt === null && nextAt !== null && (cause === 'failed' || cause === 'notRun')) return null
+  const { lastAt } = ctx.data.todayCheck
+  if (checkStatus(ctx)) return lastAt
   return lastAt ?? ctx.data.todaySummary?.asOf ?? null
 }
 
@@ -181,8 +179,8 @@ export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
     // The figures under it are from the last full check: say when that was, once.
     const at = status.cause === 'failed' || status.cause === 'notRun' ? lastFullCheck(ctx) : null
     const last = at ? ` Last full check ${whenText(at, now, d)}.` : ''
-    const why = status.problem.sub.startsWith(MODEL_UNAVAILABLE_TEXT) ? ` ${MODEL_UNAVAILABLE_TEXT}` : ''
-    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why}${last}`, fix }
+    const why = Object.values(MODEL_STOP_TEXT).find(text => status.problem.sub.startsWith(text))
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why === undefined ? '' : ` ${why}`}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }

@@ -41,7 +41,7 @@ try {
     total = s ? s[1] : 0;
     qa.note(`the card holds ${total} questions`);
     await qa.check("It says Question 1 of N, N from 2 to 5", async () => s !== null && s[0] === 1 && total >= 2 && total <= 5);
-    await qa.check("No Back on the first question", async () => !(await asking.getByRole("button", { name: "Back" }).count()));
+    await qa.check("No Back on the first question", async () => !(await asking.getByRole("button", { name: "Back", exact: true }).count()));
     await qa.check("The first question has options", async () => (await rows.count()) >= 2);
     await qa.waitFor(stop, "The asking turn ends", { state: "hidden", timeout: 15000 });
     await qa.check("No empty answer bubble above the card", async () => (await emptyBubbles()) === 0);
@@ -66,7 +66,7 @@ try {
     await qa.click(rows.first(), "Pick the first option");
     await atStep(2);
     await qa.check("Question 2 asks something else", async () => (await optionOf(rows.first())) !== first);
-    await qa.click(asking.getByRole("button", { name: "Back" }), "Back");
+    await qa.click(asking.getByRole("button", { name: "Back", exact: true }), "Back");
     await atStep(1);
     await qa.check("With the same first option", async () => (await optionOf(rows.first())) === first);
     picked[0] = first;

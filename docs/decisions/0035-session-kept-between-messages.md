@@ -3,6 +3,9 @@
 - Status: accepted, 2026-12-10 (Wasim's Y5 "session kept alive for 5 minutes", and his standing yes of 2026-12-10 for
   the Lane 4 list and the ledger, D3). Idle limit raised from 5 to 15 minutes the same day, on that standing yes (P12's
   PR, with [0036](0036-session-started-ahead.md)).
+- Amended: 2026-12-22, item 1 and the consequences: a container holds 16 waiting sessions, those started ahead
+  included, not 8 (`KEEP_MAX`), and the person holding the most places gives up the one that has waited longest, not
+  simply the oldest (see [0036's amendment](0036-session-started-ahead.md#amendment-2026-12-22)).
 - Plan: [Speed, P11](../history/2026-12-10-speed/plan.md#p11-keep-the-session-alive-between-messages)
 
 ## Context

@@ -329,6 +329,7 @@ export const QUIET_DAY: AgentData = {
 const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
 const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
 const FAILED_CARD = scenarios['Check failed'].card
+const failedRoutines = withMorningLast({ at: FAILED_AT, result: "It didn't finish" })
 /**
  * This morning's check didn't finish: the server's status card (server/today/problem.ts
  * `cardProblem`, the same words), nothing else found today, and the last full check's figures.
@@ -342,7 +343,8 @@ export const CHECK_FAILED: AgentData = {
     draft: { title: FAILED_CARD.next, lines: [], cta: 'Approve' }, draftedAt: FAILED_AT,
   }],
   todaySummary: checkFailedSummary,
-  routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
+  routines: failedRoutines,
+  todayCheck: { ...NO_TODAY_CHECK, lastAt: checkFailedSummary.asOf, nextAt: failedRoutines.find(r => r.id === MORNING_CHECK)!.next },
 }
 /**
  * The loads the mock starts and nothing awaits (its chat engine, the scenes' chunk), kept where a test run can await

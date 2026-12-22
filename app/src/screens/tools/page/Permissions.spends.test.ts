@@ -59,3 +59,7 @@ test('a group of nothing but tools that spend offers no Always allow', async () 
   await show([PAID])
   expect((await allowIn('Permission for every')).getAttribute('aria-disabled')).toBe('true')
 })
+
+test('the words cover a tool that spends money as well as one that spends credits', () => {
+  expect([SPENDS_NOTE, SPENDS_GROUP_NOTE]).toEqual(['Spends money or credits, so each use needs approval.', 'Tools that spend money or credits keep asking'])
+})

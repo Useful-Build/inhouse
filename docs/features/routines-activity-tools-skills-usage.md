@@ -251,8 +251,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
             "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
             finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
-            and "Run the check again." when the model service ended it; a result that couldn't be used; no
-            store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
+            and "Run the check again." when the model service ended it, or our own limit in its place ("The check read
+            more than the model can take in one run.", "The check waited too long for its budget."); a result that couldn't be
+            used; no store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
             words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
             search finds it); a check that ended before reports were kept gets the same words at read time from its
             summary, failure and step ("This check ran before reports listed each card, so they aren't listed here."),
@@ -1086,7 +1087,8 @@ only)
             withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
             controls held; once it's removed, back to Tools: the row leaves Connected, a catalog entry shows
             again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
-            revoked at the tool, Disconnect's words). A remove that fails keeps the page as it was, with the agent's
+            revoked at the tool, Disconnect's words). That is the only notice: the list is read again before the page leaves,
+            and the tool being gone then is never called a page that doesn't exist. A remove that fails keeps the page as it was, with the agent's
             notice. The remove withdraws the tool's waiting and approved cards in the
             same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
             revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
@@ -1168,10 +1170,11 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. A tool our reviewed manifest says spends the connection's credits (`spends`: Higgsfield's generate, edit
-            and training tools) can't be Always allow: its row says "Spends credits, so each use needs approval."
+            `off`. A tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate, edit,
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create order) can't be Always allow: its row says "Spends money or credits, so each use needs approval."
             (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
-            allow sets the others ("Tools that spend credits keep asking"; held back when every tool in it spends), the
+            allow sets the others ("Tools that spend money or credits keep asking"; held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
@@ -1278,7 +1281,7 @@ only)
             grants revoked with their lines),
             src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
             src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
-            failure keeps the page),
+            failure keeps the page), src/App.remove-tool.test.ts (removing says only that it is removed),
             hub/connections/call.test.ts (a remove during a call stops it), hub/oauth/flow.test.ts (a revoke that fails)
   Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline; no routine or skill
             records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member
@@ -1334,7 +1337,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
   Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
-            allow and Generate image is Needs approval, never Always allow ("Spends credits, so each use needs approval.").
+            allow and Generate image is Needs approval, never Always allow ("Spends money or credits, so each use needs approval.").
             Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
             ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
@@ -1436,7 +1439,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
             Tools page loads, at each turn's start and every 5 minutes on BrandAgent's sweep, and for that one
             connection before route 169 (a confirm) or route 164 (trust) answers, so the next turn's prompt and tools
-            already carry the confirmed write tool or the new trust (route 171 writes its tombstone and drops the tool
+            already carry the confirmed write tool or the new trust, however many people the brand has (after a change
+            nobody's kept answer from before it stands: a person it wasn't read again for has it read by their next turn,
+            for at most 2.5 s; do/brand-agent/prompt-copy.ts) (route 171 writes its tombstone and drops the tool
             rows and the connection's own leak-check tokens in its own batch, and takes the connection out of "Members
             can use changes" with its own `setting.changed` line, so a later connection under the same name inherits
             neither; once the hub has prepared a new connection under a name, route 161 takes a leftover mark off first,
@@ -1456,7 +1461,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
-            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (the
+            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (once
+            per tool and turn, again after 5 minutes, and never on an error its words show is a rate limit, a timeout or a
+            sign-in; the
             fields, server/mcp/input-fields.ts: each one's name, type, rules and allowed values, and which are required,
             in 3,000 characters at most, `partial` when any is left out or cut short; a call the hub refuses as
             `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
@@ -1470,7 +1477,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
             `mcp.tool.call`; no switch and no ceiling row since one-door slice 4) is an exact card any admin answers,
             its guardrail `unreviewed`, never covered by "Always allow"; its card names the tool and the connection and
-            lists every argument; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
+            lists every argument; a call reads its own connection alone, so it never waits on another one that hangs; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
             flip, a confirm, a new sign-in or key, or a pause before its claim stops it (it fails, nothing sent); a server's
             update to the tool alone doesn't. M4-K1:
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted

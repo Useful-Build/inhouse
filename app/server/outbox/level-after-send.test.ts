@@ -124,7 +124,10 @@ describe("Activity's plain words for a connected tool's call", () => {
     expect(card.plain).toEqual({ title: 'Write in Notes desk', reads: false })
   })
   it('a sent call says it went, or that the tool answered with an error, never the ref with its id', async () => {
-    expect((await sentWith({ ref: 'notes_notes_write ran' })).plain?.result).toBe('Sent.')
-    expect((await sentWith({ ref: 'notes_notes_write answered with an error', isError: true })).plain?.result).toBe('Sent, and Notes desk answered with an error.')
+    const ran = await sentWith({ ref: 'notes_notes_write ran' })
+    expect([ran.result, ran.plain?.result, ran.toolError]).toEqual(['Sent.', 'Sent.', undefined])
+    const failed = await sentWith({ ref: 'notes_notes_write answered with an error', isError: true })
+    const words = "It didn't work. Notes desk answered with an error."
+    expect([failed.result, failed.plain?.result, failed.toolError, failed.state]).toEqual([words, words, true, 'sent'])
   })
 })

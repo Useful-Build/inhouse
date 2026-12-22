@@ -78,7 +78,12 @@ export function moveOf(tool: string | undefined): StepMove {
  */
 export const SCRIPT_STEP = SCRIPT_LABEL
 export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s.kind === 'tool' && plainStepWords(s.label) === SCRIPT_STEP
-export const isFailedStep = (s: Pick<TraceStep, 'kind' | 'outcome'>): boolean => s.kind === 'fail' || s.outcome === 'error'
+export const isFailedStep = (s: Pick<TraceStep, 'kind' | 'outcome' | 'refused'>): boolean => s.kind === 'fail' || s.outcome === 'error' || s.refused === true
+
+/** How a finished step's call ended, for the words that would claim a result (step-later.ts `endedWords`). */
+export type StepEnd = 'ran' | 'unknown'
+export const endOf = (s: Pick<TraceStep, 'ran' | 'outcome' | 'refused'>): StepEnd | undefined =>
+  s.ran === true ? 'ran' : s.outcome === undefined && s.refused !== true ? 'unknown' : undefined
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -107,9 +112,14 @@ export const GENERIC_STEP = GENERIC_LABEL
  * A step's words: an old stored label reads as its new plain words. The generic "Using one of your tools" is said again
  * from the call the step kept: a tool of ours by its own words; a connected tool we reviewed by its work and the
  * connection's name (`connectedStep`); any other connected tool by its name alone ("Using Kestrel Desk"). `tool`: the
- * step's tool key (`toolOfCall`).
+ * step's tool key (`toolOfCall`). `end`: how a finished call ended, when that changes what can be said of it.
  */
-export function stepWords(data: AgentData, label: string, tool: string | null, call?: string): string {
+export function stepWords(data: AgentData, label: string, tool: string | null, call?: string, end?: StepEnd): string {
+  const words = workWords(data, label, tool, call)
+  return end === undefined ? words : stepLater.get()?.endedWords(words, end) ?? words
+}
+
+function workWords(data: AgentData, label: string, tool: string | null, call?: string): string {
   const words = plainStepWords(label)
   if (words !== GENERIC_STEP) return words
   const known = call === undefined ? GENERIC_STEP : stepOf(call).label
@@ -234,7 +244,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number; failed?: boolean }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number; failed?: boolean; ran?: boolean }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -264,10 +274,10 @@ const MODEL_ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$/i
 /** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
 export const PLAIN_STEP_FAILED = 'This step ran into a problem'
 
-export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome'>): string => (
+export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome' | 'refused'>): string => (
   s.kind === 'model'
     ? stripModelAndTokens(s.detail)
-    : s.outcome === 'error'
+    : s.outcome === 'error' || s.refused === true
       ? PLAIN_STEP_FAILED
       : s.detail.replace('Input: ', 'Asked for: ').replace('Output: ', 'Got back: ')
 )
@@ -298,7 +308,7 @@ export function mapLiveStepsToTraceRows(
     const logo = toolLogo(data, tool)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
     // The tool's name gives way only to its logo: with the glyph, the words keep the name.
-    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.tool)
+    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.tool, status === 'done' && s.ran === true ? 'ran' : undefined)
     return {
       id: s.id ?? s.stepId ?? `live-${i}`,
       label: s.label,
@@ -370,7 +380,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool, s.kind === 'tool' ? s.detail : undefined),
+      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : s.kind === 'tool' ? stepWords(data, s.label, tool, s.detail, endOf(s)) : stepWords(data, s.label, tool),
       status,
       tool,
       logo,

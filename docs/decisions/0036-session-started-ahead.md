@@ -2,6 +2,8 @@
 
 - Status: accepted, 2026-12-10 (the orchestrator's decision "A plus D" on Wasim's standing yes of 2026-12-10 for the
   Lane 4 list and the ledger; ledger item R1)
+- Amended: 2026-12-22, items 1, 2, 4, 5, 7, the consequences and the rollback: the limits, and what else the code does now (see
+  [the amendment](#amendment-2026-12-22))
 - Plan: [Speed, P12](../history/2026-12-10-speed/plan.md#p12-start-ahead-on-open-and-typing)
 - Builds on: [0035](0035-session-kept-between-messages.md)
 
@@ -77,8 +79,28 @@ reaches the model and the store (`runner/test/store/spare-startup.test.ts`).
 - A chat opened from the list gets no spare (it has turns: the kept process of 0035 covers its next message).
 - The demo has no socket and no spare: nothing there changes.
 
+## Amendment, 2026-12-22
+
+Where this differs from the text above, this is what the code does. How to verify each is in
+[runbook-backend.md](../runbook-backend.md#sessions-started-ahead-session_prestart).
+
+- **How many.** At most 4 started ahead per container (`SPARE_MAX`, was 2) and 3 for one person (`SPARE_PER_PERSON`).
+  They count towards the 16 waiting sessions a container holds, kept ones included (`KEEP_MAX`, was 8).
+- **The signal.** One chat's signal counts once per 30 s. A person has 4 in a row, then one comes back every 30 s
+  (`PREPARE_BURST`, `PREPARE_EVERY_MS`), in place of one per 30 s per person. A tab says each chat's at most once per 30 s.
+- **Started chats too.** A started chat gets a resumed spare when its page opens or its first key is typed, and when a
+  person's turn in it is released. It resumes from the chat's checkpoint, holds no id, and waits as long as a kept
+  process (15 minutes), not 60 s.
+- **The prestart token.** A spare's tool servers connect at start-up under a token that lets them connect and list (a
+  resumed spare's also reads that chat's transcript), in place of no token and refused connects.
+- **Whose place goes.** A new session may end a waiting one, kept ones included: the person holding the most places
+  gives up the one that has waited longest. A new chat's spare is never ended for another spare, and otherwise goes only
+  when nothing else waits. This replaces "a spare never ends a kept process to get in" and "a full table or the session
+  pool ends a spare before any kept process".
+- **Memory.** While anything waits, under 3 GiB free (`KEEP_FREE_BYTES`) ends waiting sessions and starts none ahead.
+
 ## Rollback
 
 Set `SESSION_PRESTART` to false in `server/speed-switches.ts` and release the Worker. The object stops reading the
-signal at once; spares already up end on their 60 s. To undo D alone, set `KEEP_IDLE_MS` back to 5 minutes in
+signal at once; spares already up end on their 60 s, a started chat's within 15 minutes. To undo D alone, set `KEEP_IDLE_MS` back to 5 minutes in
 `app/runner/src/session/keep.ts`.

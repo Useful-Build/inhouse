@@ -148,8 +148,8 @@ export const OUTPUTS_REFUSAL = 'only files in outputs/ reach the person'
 
 /** How the not-saved line starts, and how it names `write-refused-type`'s page and why. */
 export const NOT_SAVED_LINE_START = '[Inhouse: not saved from your last answer'
-export const NOT_SAVED_NAME_REASON = "`page.html` (Inhouse can't keep that type of file)"
-export const NOT_SAVED_ANSWER = "The page from my last answer wasn't saved: Inhouse can't keep HTML files."
+export const NOT_SAVED_NAME_REASON = "`pages.zip` (Inhouse can't keep that type of file)"
+export const NOT_SAVED_ANSWER = "The pages from my last answer weren't saved: Inhouse can't keep ZIP files."
 
 /** The newest prompt the person (or the server) sent: the last user message's text that isn't a tool result. */
 const newestPromptText = (r: MessagesRequest): string => {
@@ -727,19 +727,19 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * Turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
-   * the query (a `file.refused` event) and the person never gets it.
+   * Turn 1: writes a zip into outputs/ from Bash (which the outputs hook doesn't judge), a type Inhouse doesn't keep, so
+   * the runner refuses it after the query (a `file.refused` event) and the person never gets it.
    */
   'write-refused-type': {
     turns: [
       {
         content: [
-          { type: 'text', text: 'Writing the page.' },
-          { type: 'tool_use', id: 'toolu_scripted_write_html', name: 'Bash', input: { command: "printf '<p>Sales</p>\\n' > outputs/page.html", description: 'Write the page' } },
+          { type: 'text', text: 'Writing the pages.' },
+          { type: 'tool_use', id: 'toolu_scripted_write_zip', name: 'Bash', input: { command: "printf 'PK\\003\\004' > outputs/pages.zip", description: 'Zip the pages' } },
         ],
         expect: mainLoop('Bash'),
       },
-      { content: [{ type: 'text', text: 'Wrote outputs/page.html.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write_html')) },
+      { content: [{ type: 'text', text: 'Wrote outputs/pages.zip.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write_zip')) },
     ],
   },
 

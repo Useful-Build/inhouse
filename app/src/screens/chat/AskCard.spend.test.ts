@@ -92,6 +92,24 @@ describe('a spend\'s card', () => {
     expect(rows()).toEqual(['Price'])
     expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
   })
+
+  test('one that moves real money keeps its inputs in view and says so, with no word of credits or a price', async () => {
+    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines: ['amount: 5000', 'currency: "usd"'] }))
+    expect(answers()).toEqual(['Approve', 'No'])
+    expect(caption()).toBe('This tool can move real money, so it always asks first.')
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(2)
+    expect(rows()).toEqual([])
+    expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
+    expect(host.textContent).not.toMatch(/credit|price/i)
+  })
+
+  test('a payment keeps its amount in view when the card leads with a sentence or carries several inputs', async () => {
+    const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'amount: 5000']
+    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', says: 'Send money in Stripe to acct_2.', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
+    expect(host.querySelector('[data-card-says]')).not.toBeNull()
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(6)
+    expect(host.querySelector('[data-arg]')!.textContent).toBe('Amount5000')
+  })
 })
 
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {

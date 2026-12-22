@@ -265,8 +265,10 @@ export interface ConnectGateway {
   /**
    * Every confirmed `write` tool of a live, unpaused connection, read now, for the `actions` server's list.
    * The product sets a write's connection, tool, `defHash`, `generation` and `policyRev` from this, never from a request.
+   * `options.only`: that one connection's (or none, when the index doesn't list it), so a write never waits on another
+   * connection. A hub from before the option ignores it and lists every connection's.
    */
-  listWriteTools(scope: CallerScope): Promise<ListWriteToolsResult>
+  listWriteTools(scope: CallerScope, options?: { only?: string }): Promise<ListWriteToolsResult>
   /**
    * Fetches the tool's own icon when one is due (connections/icon.ts), never in a list's or a call's way: the product asks
    * in the background. Single flight per connection; one not due answers `refreshed: false` at once. `actor`: who the
@@ -472,7 +474,7 @@ export type ConnectionTool = {
   rejectedWhy: ToolRefusal | null
   /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
   added: boolean
-  /** The review says it spends the account's balance, so it always asks and can't be set to Always allow. */
+  /** The review says it spends the account's balance or real money, so it always asks and can't be set to Always allow. */
   spends?: true
 }
 
@@ -531,7 +533,7 @@ export type WriteToolInfo = {
   trusted: boolean
   /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
   mode: 'write' | 'ask'
-  /** The tool spends the account's balance, so it is always `ask`. Absent: the review doesn't say so. */
+  /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
   spends?: ToolSpend
 }
 

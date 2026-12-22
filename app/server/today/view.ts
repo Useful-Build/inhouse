@@ -10,6 +10,8 @@ import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
+import { isModelStop } from '../../shared/today-cards.ts'
+import type { ModelStop } from '../../shared/today-cards.ts'
 import { KIND_TOOLS } from './coverage.ts'
 
 export interface SlotFacts {
@@ -65,8 +67,8 @@ export interface Card {
   /** `incomplete` only: the gaps the run couldn't read (stored form: Shopify's bare, `<tool>:<area>` else), and whether it found more than the cap. */
   areas: string[]
   tooMany: boolean
-  /** `failed` only: the model service refused the run or didn't answer it, so no connection needs a look. */
-  modelDown?: true
+  /** `failed` only: the run's model call ended it, and why, so no connection needs a look. */
+  modelStop?: ModelStop
 }
 
 export interface View {
@@ -96,7 +98,7 @@ function slotStatus(s: SlotFacts): 'failed' | 'not_connected' | 'off' | null {
   return null
 }
 
-const modelDownOf = (s: SlotFacts): Pick<Card, 'modelDown'> => (s.failure === 'model_unavailable' ? { modelDown: true } : {})
+const modelStopOf = (s: SlotFacts): Pick<Card, 'modelStop'> => (isModelStop(s.failure) ? { modelStop: s.failure } : {})
 
 export function todayView(input: { nowMs: number; tz: string; routine: RoutineFacts | null; slots: readonly SlotFacts[] }): View {
   const zone = intlZone(input.tz)
@@ -139,14 +141,14 @@ export function todayView(input: { nowMs: number; tz: string; routine: RoutineFa
   if (newest) {
     const status = slotStatus(newest)
     if (status === 'off') cards.push(slotCard('off', newest, { hashed: `${input.routine?.id ?? ''}|${today}` }))
-    else if (status !== null) cards.push(slotCard(status, newest, modelDownOf(newest)))
+    else if (status !== null) cards.push(slotCard(status, newest, modelStopOf(newest)))
     return { shown, firstOfDay, cards }
   }
   // No slot today and none late. A deleted routine has nothing to carry. The previous local date's latest failure stays
   // visible: before the deadline on a due day, all day on a day off, and never from two days back.
   if (r === null) return { shown, firstOfDay, cards }
   const previous = slots.find(s => s.local_date === prevDate(today))
-  if (previous && slotStatus(previous) === 'failed') cards.push(slotCard('failed', previous, modelDownOf(previous)))
+  if (previous && slotStatus(previous) === 'failed') cards.push(slotCard('failed', previous, modelStopOf(previous)))
   return { shown, firstOfDay, cards }
 }
 

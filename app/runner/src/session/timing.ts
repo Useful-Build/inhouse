@@ -2,7 +2,7 @@
 // read from what the run loop already sees. Every method is synchronous and only stores numbers, so timing never adds
 // a wait to the run. The root adds its own marks and decides whether the Worker gets the record at all (session-host.ts).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming, type SdkEnd, type StoreCalls } from '../../../shared/protocol/index.ts'
+import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, OWN_LIMITS, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming, type SdkEnd, type StoreCalls } from '../../../shared/protocol/index.ts'
 import { monotonicMs } from '../protocol/local.ts'
 
 /** The marks the session sets itself; `spare_wait`, `user`, `skills_write` and `spawn` are the root's. */
@@ -68,11 +68,14 @@ export class SessionTiming {
       this.mark('result')
       const r = m as { ttft_ms?: unknown; time_to_request_ms?: unknown; duration_api_ms?: unknown }
       this.#sdk = { ttft_ms: ms(r.ttft_ms), time_to_request_ms: ms(r.time_to_request_ms), duration_api_ms: ms(r.duration_api_ms) }
-      const e = m as { subtype?: unknown; is_error?: unknown; api_error_status?: unknown; num_turns?: unknown }
+      const e = m as { subtype?: unknown; is_error?: unknown; api_error_status?: unknown; api_error_code?: unknown; num_turns?: unknown }
       const end = this.#end()
       end.result = kindOf(SDK_RESULT_KINDS, e.subtype)
       if (typeof e.is_error === 'boolean') end.is_error = e.is_error
       if (e.api_error_status !== undefined) end.api_status = status(e.api_error_status)
+      // The CLI copies an API error's own code onto the result: any but our gate's limits is dropped.
+      const ownLimit = OWN_LIMITS.find((l) => l === e.api_error_code)
+      if (ownLimit !== undefined) end.own_limit = ownLimit
       if (ms(e.num_turns) !== undefined) end.num_turns = ms(e.num_turns)
       return
     }

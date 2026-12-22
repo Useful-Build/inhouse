@@ -112,14 +112,18 @@ Chat: status line while it works (U-01, U-13, U-18)
             orders in Shopify" once done. The store's reads take their words from their pack (`step` in `pack.ts`). A
             connection whose exact address we reviewed (`REVIEWED_VENDORS`) says its read from our own word lists, never
             the server's text ("Searching messages in Slack", `shared/step-later.ts`; a name with no listed word,
-            "Looking things up in …"; Higgsfield's price check says "Checking a price in Higgsfield"), and its change as "Getting a change ready in …". Any other connection by address
+            "Looking things up in …"; Higgsfield's price check says "Checking a price in Higgsfield"), and its change as "Getting a change ready in …"
+            (finished: "Made a change in …" once it went out, under Always allow or an OK given while the task waited
+            (`step.ran`), else "Got a change ready in …"). Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
             tool" unless it failed or is the only step (`workSteps`; the trace window keeps it). A call that failed or
             was refused is never said as done: the server marks its step (`step.failed`), and its row keeps the running
             words in red with the error icon, the same while the tab watches, in a reopened task and in a helper's list;
-            Activity's line keeps those words too, in red); every step label uses the plain
+            Activity's line keeps those words too, in red. A connected tool that ran and answered with an error counts as
+            failed. An older step with no kept result claims none: "Worked on a change in …", "Worked on saving a
+            memory"); every step label uses the plain
             words in `shared/step-words.ts` (the server picks them from the tool's name: a command is "Working it out",
             a script "Working through your data", a skill "Following your skill", memory "Checking what it remembers",
             and so on; a step that changes something says "Working on …", so its finished "Worked on …" is true even
@@ -362,7 +366,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
-            it on every mount, so "Loading the action." and "Loading the question." show only for a card neither read
+            it on every mount, so "Loading the action." and "Loading the question." (this one only after half a second) show only for a card neither read
             in this tab nor carried by its page (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
             holds its answers until its read lands; an approval drawn that way
             keeps its buttons in place but they send nothing until a read sent after the last change heard (an
@@ -762,9 +766,9 @@ Chat: the model service refuses or can't measure a step
             model to read. Start a new task to carry on." When the count is refused and the bytes don't fit the
             limit or the room left for the turn, the step ends with the model service's own reason; a refusal about our
             credit, billing, spend limit or key says "The model service isn't taking requests right now. Try again
-            later." and nothing about the account. At our AI Gateway's own spend limit the step, or its count, ends at once
-            with "The service's spending limit is reached, so your Inhouse agent can't answer right now. Write to Inhouse
-            support at ..." and isn't sent again. Any other rate limit is sent again by the engine. A count that's rate
+            later." and nothing about the account. A step, or its count, at a spend limit ends at once and isn't sent again;
+            at our AI Gateway's own limit it says "The service's spending limit is reached, so your Inhouse agent can't
+            answer right now. Write to Inhouse support at ...". Any other rate limit is sent again by the engine. A count that's rate
             limited, down or unreadable is sent again by the engine, and ends with "The model service didn't answer. Try
             again in a moment." only when that keeps failing. Nothing is held or charged for a step that didn't go out, or
             for one refused before the model ran: the model service's own error, or a 401, 402, 404, 413 or 429 from it or
@@ -1436,11 +1440,13 @@ Chat: the steps window ("What your Inhouse agent did")
   Expected: under the title, the question that was asked; for a routine's run, the routine's name and when it ran
             ("Store check, 6:34 PM", with the day before the time for an earlier day), never its instructions (route 33
             sends the name and time, not the turn's text). Plain view names a model call by the model's name ("Sonnet
-            5.6"); Technical keeps the id. A "Problems" (Technical "Errors") count above 0 is a button that opens the
-            failed step, moves focus to its row and scrolls to it, the next one on each press
-  Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33)
-  Gaps:     the turns the product writes itself in a task (a job's next step, a check-back) still show the start of
-            their own text on that line
+            5.6"); Technical keeps the id. A turn the product wrote itself says what it was ("Your Inhouse agent checked back
+            on this task by itself."), never its text (`serverTurnTitle`). Opened mid-run, the numbers and steps are read
+            again every 5 seconds until the run ends, so they finish right without a reload. A "Problems" (Technical
+            "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press
+  Covered:  src/overlays/TraceWindow.test.ts, server/api/routines.test.ts (route 33),
+            server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
+            src/screens/chat/traces.test.ts (reading a running trace again)
 
 Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
   Path:     a chat -> ask a question -> scroll up while it streams -> Jump to latest; Show more on a long message

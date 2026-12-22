@@ -95,15 +95,36 @@ describe('where a server\'s pictures and videos are', () => {
   })
 
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
-    expect(MANIFESTS.filter(m => m.spends !== undefined).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
-    const { generate_image, generate_video, generate_audio, ...rest } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
+    // Spend credits, that is: the tools that move real money are the next test's.
+    expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
+    const { generate_image, generate_video, generate_audio, ...others } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
+    const rest = Object.fromEntries(Object.entries(others).filter(([, s]) => !s.money))
     expect([generate_image, generate_video, generate_audio]).toEqual([
       { makes: 'image', quotedBy: 'estimate_image_cost' }, { makes: 'video', quotedBy: 'estimate_video_cost' }, { makes: 'audio', quotedBy: 'estimate_audio_cost' },
     ])
-    expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke', 'confirm_billing_purchase']))
+    expect(Object.keys(rest)).toEqual(expect.arrayContaining(['generate_image_batch', 'upscale_video', 'gpu_rent', 'apps_invoke',
+      'generate_3d', 'scene_builder_3d_generate_angles', 'scene_builder_3d_generate_video', 'marketing_studio_v2_create', 'create_voice_from_confirmed_audio']))
     for (const [name, s] of Object.entries(rest)) expect(s, name).toEqual({ makes: 'other' })
     // The reads that price or follow a job never ask.
     for (const name of ['estimate_image_cost', 'job_status', 'jobs_wait', 'constructor']) expect(spendOf(manifestFor('https://mcp.higgsfield.ai/mcp'), name), name).toBeNull()
+  })
+
+  it('the tools that move real money are these, and every tool named to spend is one its review classed, never as a read', () => {
+    const moves = Object.fromEntries(MANIFESTS.map(m => [m.endpoint, Object.entries(m.spends ?? {}).filter(([, s]) => s.money).map(([name]) => name)] as const).filter(([, names]) => names.length > 0))
+    expect(moves).toEqual({
+      'https://mcp.higgsfield.ai/mcp': ['confirm_billing_purchase', 'renew_trial_auto_renewal', 'meta_ads_write'],
+      'https://mcp.stripe.com/': ['send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'],
+      'https://mcp.paypal.com/mcp': ['pay_order', 'checkout_cart', 'create_refund', 'accept_dispute_claim'],
+      'https://api.loopreturns.com/mcp': ['process-return-tool'],
+      'https://api.shipbob.com/developer-api/mcp': ['orders-create-order'],
+    })
+    for (const m of MANIFESTS) {
+      for (const [name, s] of Object.entries(m.spends ?? {})) {
+        // Real money has no quote to price it.
+        if (s.money) expect(s, name).toEqual({ makes: 'other', money: true })
+        if (Object.keys(m.tools).length > 0) expect(['write', 'send', 'destructive'], `${m.endpoint} ${name}`).toContain(m.tools[name])
+      }
+    }
   })
 })
 

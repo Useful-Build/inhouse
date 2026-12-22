@@ -455,7 +455,8 @@ describe('the gate (failure 6)', () => {
   it('a gate wait past its bound is 503 for that call only', async () => {
     const h = await harness()
     h.rpc.admitAnswer = { busy: true }
-    expect((await call(h)).status).toBe(503)
+    const res = await call(h)
+    expect([res.status, await json(res)]).toMatchObject([503, { error: { details: { error_code: 'budget_wait' } } }])
     expect(h.upstreamCalls).toEqual([])
   })
 

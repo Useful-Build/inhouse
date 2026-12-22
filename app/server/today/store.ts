@@ -129,7 +129,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     return new Map(rows.filter(r => mayReadRunChat(r, '')).map(r => [r.run_id, r.chat_id]))
   }
 
-  async function shown(nowMs: number): Promise<Shown> {
+  async function shown(nowMs: number, viewerIsAdmin = false): Promise<Shown> {
     const tz = await brandZone(db)
     const zone = intlZone(tz)
     const today = zone(nowMs).date
@@ -152,7 +152,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE slot_key = ? ORDER BY rowid', view.shown.slot_key),
     )
     const items = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
-    const admins = view.cards.length === 0 ? [] : adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
+    const admins = viewerIsAdmin ? null : view.cards.length === 0 ? [] : adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
       "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
     )))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins)))
@@ -224,8 +224,8 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
 
   return {
     /** Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. */
-    async read(nowMs: number): Promise<TodayAnswer> {
-      const s = await shown(nowMs)
+    async read(nowMs: number, viewerIsAdmin = false): Promise<TodayAnswer> {
+      const s = await shown(nowMs, viewerIsAdmin)
       const rows = await asideRows(s.ids)
       const byId = new Map(rows.map(r => [r.item_id, r]))
       const open = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })

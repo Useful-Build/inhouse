@@ -10,6 +10,7 @@
 //     a retried send of the same message cancels it; a new message that lands while its turn is still opening doesn't
 //     win (the result shows, or a stopped note for a turn the person never saw).
 import { describe, expect, it, vi } from 'vitest'
+import { serverTurnTitle } from '../../shared/server-turn-text'
 import type { RunFrame } from './types'
 
 const store = new Map<string, string>()
@@ -84,6 +85,9 @@ describe('the demo check-back', () => {
       expect(later.flatMap(e => (e.type === 'step' ? [e.tool] : []))).toEqual(CHECK_BACK_STEPS_AFTER)
       expect(later.flatMap(e => (e.type === 'file' ? [e.name] : []))).toEqual(['brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
       expect(later.at(-1)).toMatchObject({ type: 'turn.finished', outcome: 'done' })
+
+      // Its steps window says what it was, as the product's does.
+      expect((await a.getTrace(back.turnId))?.title).toBe(serverTurnTitle('check_back'))
 
       // Stored (what a reload reads): the question, the first answer, then the result; nothing for the check-back turn
       // itself, and its files named with its turn.

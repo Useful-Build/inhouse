@@ -93,22 +93,25 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
 
   it('a failed end carries the API status its query ended on, as the runner recorded it; a run that ended well never does', () => inSeams(async h => {
     const seen = captureEnds(h)
-    const ended = async (key: string, isError: boolean, apiStatus: number | null | undefined) => {
+    const ended = async (key: string, isError: boolean, apiStatus: number | null | undefined, ownLimit?: 'input_too_long') => {
       const a = ok(await submit(h, chatOf(key), key)); await settle()
       h.push(a.turnId, ev.started(), ev.text('a'), ev.checkpoint(2), {
         type: 'finished', subtype: 'success', isError, numTurns: 1, costUsd: 0, usage: {},
-        timing: { marks: {}, sdk: {}, tools: [], sdk_end: { result: 'success', is_error: isError, ...(apiStatus === undefined ? {} : { api_status: apiStatus }), retries: [], retries_n: 0, errors: [], errors_n: 0 } },
+        timing: { marks: {}, sdk: {}, tools: [], sdk_end: { result: 'success', is_error: isError, ...(apiStatus === undefined ? {} : { api_status: apiStatus }), ...(ownLimit === undefined ? {} : { own_limit: ownLimit }), retries: [], retries_n: 0, errors: [], errors_n: 0 } },
       }, released())
       return { a, at: h.clock.now }
     }
     const refused = await ended('k-api-400', true, 400)
     const e = end('k-api-400', refused.a, refused.at, 'failed', 'sdk_error')
     expect(seen.get(refused.a.turnId)).toEqual([{ ...e, payload: { ...(e.payload as object), apiStatus: 400 } }])
+    const ours = await ended('k-api-own', true, 400, 'input_too_long')
+    const o = end('k-api-own', ours.a, ours.at, 'failed', 'sdk_error')
+    expect(seen.get(ours.a.turnId)).toEqual([{ ...o, payload: { ...(o.payload as object), apiStatus: 400, ownLimit: 'input_too_long' } }])
     for (const [key, status] of [['k-api-nul', null], ['k-api-non', undefined]] as const) {
       const none = await ended(key, true, status)
       expect(seen.get(none.a.turnId)).toEqual([end(key, none.a, none.at, 'failed', 'sdk_error')])
     }
-    const done = await ended('k-api-done', false, 400)
+    const done = await ended('k-api-done', false, 400, 'input_too_long')
     expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
   }))
 

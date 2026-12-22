@@ -21,7 +21,7 @@ Today: the page frame and header (Today and New Task redesign)
             from `check.lastAt` and `check.nextAt` (the check's own time, not the minute it ended; the routine's last and
             next when the server sends neither; every "Last full check" on Today is `check.lastAt` too, not the
             time the figures were read, which a check that then fails also writes; with no `lastAt` it's that time,
-            except after a failed check, or with today's not run yet, on a server that sends `nextAt`, where it's left out), or the amber line with its fix for a status card or a store that isn't
+            except beside a status card, where no time is named), or the amber line with its fix for a status card or a store that isn't
             connected; a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
@@ -120,7 +120,7 @@ Today: the ring of cards (Today and New Task redesign)
             MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
             show nowhere else on the card; the button's name lists every tool), title, sub (up to 3 lines, fewer, in whole lines, when the card is full), three facts (labels and
             values line up across the three; the label row is as tall as the longest label, up to 2 lines, and a value takes
-            up to 2 lines, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
+            up to 3 lines, the detail giving up a line for the third, or 2 when that would leave the detail none, one still cut off saying itself in full in a tooltip), the number that matters for its problem with its words small after it on the same
             baseline ("$1,235.94 at stake", "4 units short", "2.8% bounced"; `[data-card-lead]`, one line of text for a
             screen reader; words that don't fit beside the clock note go under the number whole, and a counted
             problem this check gave no number, or a money one with no amount, shows nothing there, never a placeholder: its title says it), its clock note (amber for NOW, "Found at 11:30 AM"
@@ -150,10 +150,11 @@ Today: the ring of cards (Today and New Task redesign)
             About row on Approvals still does
   Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
-            motion, long facts on the tightest card: two-line values, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
+            motion, long facts on the tightest card: two-line values, a product's name with its code whole, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts
             (`act-today-busy`, `act-today-partly`, `act-today-ask`, and `act-today-busy` at 1280 x 800 and 1920 x 1080 in
-            visual.spec.ts), src/screens/today/ring.property.test.ts (the
+            visual.spec.ts), src/screens/today/card-lines.test.ts (the lines the values and the detail share),
+            src/screens/today/ring.property.test.ts (the
             shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
             note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
@@ -166,7 +167,9 @@ Today: the ring of cards (Today and New Task redesign)
 Today: first-day checklist and Hide setup
   Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
   Selector: `[data-setup]`, `[data-setup-step]`, `[data-hide-setup]`, `[data-finish-setup]`, Tools `[data-show-setup]`
-  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is named.
+  Expected: setup, reconnect notices and status cards name active Admins by first name, or say "Ask an admin" if none is
+            named. A status card's next step does so for a Member only: an Admin reads the step itself ("Check the Shopify
+            connection"), in the product and the demo.
   Covered:  src/screens/today-connect.test.ts, src/state/today-day.test.ts and server/today/today.test.ts
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
@@ -204,10 +207,13 @@ Today: failed morning check (product)
             card. A check that ended because the model service refused it or didn't answer (by the API status the runner
             recorded; stored as `model_unavailable`) says so: "The model service wasn't available. Nothing from that run
             was saved." with "Run the check again", never "check the Shopify connection", and names no tool as what
-            failed; the amber line says it too. Any other failed check, and every one stored before this, reads as before.
+            failed; the amber line says it too. One our own limit ended says that instead, in the same places: "The check
+            read more than the model can take in one run." (`input_too_long`) or "The check waited too long for its
+            budget." (`budget_wait`). Any other failed check, and every one stored before this, reads as before.
   Covered:  server/today/view.test.ts, server/today/model-down.test.ts, src/state/today.test.ts
-  Gaps:     the status can't tell a refusal at the account's limit from a request that was wrong or too long (both 400),
-            so those say the model service wasn't available too. The demo's failed check shows the other cause
+  Gaps:     the status can't tell a refusal at the account's limit from a request the service found wrong (both 400),
+            so those say the model service wasn't available too (our own size limit is told
+            apart). The demo's failed check shows the other cause
 
 Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
   Path:     Today, the bell, Activity, `GET /api/today`

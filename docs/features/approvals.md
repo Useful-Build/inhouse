@@ -304,7 +304,7 @@ demo's Larkdesk ticket chat)
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
   Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
-            Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            Larkdesk"; "Fetch in Notion" for `notion-fetch`, the connection said once; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
             argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
             `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", then `[data-card-says]`: the call in one or two
             plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
@@ -444,9 +444,15 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             you're not sure."; a price whose 10 minutes run out while the card waits goes away in place ("Higgsfield's
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
-            doesn't name the caption says "This may spend credits."). A read that carries one (the agent's, a helper's or a
+            doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
+            Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
+            and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with its first six
+            inputs on the card, the amount before the others (never folded behind Show more), no Price row, no word of
+            credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
+            (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
+            Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a
             script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
-            action that asks, or to say an admin can set the tool to Needs approval. A card of any tool that shows only an
+            action that asks, or to say an admin can set the tool to Needs approval. A card of any other tool that shows only an
             id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're
             not sure."
   Covered:  e2e/spend-card.spec.ts (the demo: title, rows, answers, caption, Show more, No; axe and a screenshot in light
@@ -483,7 +489,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             came while the turn waited: a lookup a server doesn't mark read-only needs approval, and its answer still
             reaches the agent), framed as that tool's data and captured for the leak rule as that connection's (never in
             the audit line or the card). A tool that ran and answered with an error of its own is sent, not a check: its
-            ref reads "`<tool>` answered with an error" (the card and Activity show that, the card under "Sent."), and
+            ref reads "`<tool>` answered with an error", for the agent only: the card, its folded step and Activity say
+            "It didn't work. `<connection>` answered with an error.", the card's kicker reads "Didn't work" in red and the
+            step wears the error icon (`toolError` on the card), and one that worked reads "Sent.", never the hub's name for the tool; and
             the waiting turn reads "It went out, but it didn't succeed: `<ref>`. Don't tell the person it's done." with
             the error text framed and marked `error` with our note, as a read's is (never "Done."). An approval that
             comes after the wait ended resumes the chat in server words only: "went out (`<ref>`)", or for a tool's

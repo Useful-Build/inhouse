@@ -1,6 +1,7 @@
 // A store check its turn's model service ended: what its slot, its report and Today say. Ways it can fail, written down
 // first: (1) the reason isn't stored, so Today points at the Shopify connection; (2) a failure of ours, or one with no
-// status, is blamed on the model service; (3) the tool it read last is named as what failed.
+// status, is blamed on the model service; (3) the tool it read last is named as what failed;
+// (4) one of our own limits is blamed on the model service.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
@@ -16,11 +17,11 @@ const at = (iso: string) => Date.parse(iso)
 const HUB = hubWith([{ ...tool('shopify'), name: 'orders_search' }])
 
 /** A 6:00 AM check that read the orders and whose turn then failed so: its slot and the one card Today shows. */
-async function failedCheck(failure: string, apiStatus: number | undefined) {
+async function failedCheck(failure: string, apiStatus: number | undefined, ownLimit?: TurnEndPayload['ownLimit']) {
   const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
   await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 100, 'c', 'm_system', 'PreToolUse', 'mcp__apps__orders_search', 'allow', 1, 'x', 1)").bind(s.turnId).run()
   const nowMs = at('2026-06-01T10:03:00Z')
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'failed', failure, structuredOutput: null, ...(apiStatus === undefined ? {} : { apiStatus }) }
+  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'failed', failure, structuredOutput: null, ...(apiStatus === undefined ? {} : { apiStatus }), ...(ownLimit === undefined ? {} : { ownLimit }) }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
   const connect = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
   await routineEnd(task, { nowMs, env: { DB: db, HUB, HUB_CONNECT: connect } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
@@ -41,6 +42,19 @@ describe('a store check whose turn failed', () => {
         report_text: "The model service wasn't available. This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.",
       },
       cards: [["The 6:00 AM check didn't finish", "The model service wasn't available. Nothing from that run was saved.", 'Run the check again']],
+    })
+  })
+
+  it.each([
+    [400, 'input_too_long', 'The check read more than the model can take in one run.'],
+    [503, 'budget_wait', 'The check waited too long for its budget.'],
+  ] as const)('on a %i our own gate gave as %s: that limit is the reason, never the model service', async (apiStatus, ownLimit, reason) => {
+    expect(await failedCheck('sdk_error', apiStatus, ownLimit)).toEqual({
+      slot: {
+        failure: ownLimit, result_text: "didn't finish", failed_step: null, read_areas_json: '["orders"]',
+        report_text: `${reason} This check stopped before it finished, so nothing from it was saved.\n\nRun the check again.\n\nCards from earlier checks stay on Today.`,
+      },
+      cards: [["The 6:00 AM check didn't finish", `${reason} Nothing from that run was saved.`, 'Run the check again']],
     })
   })
 

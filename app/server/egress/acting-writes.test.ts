@@ -3,7 +3,8 @@
 //  1. the hub is asked for the write tools as anyone but the run's own person (routines/acting.ts): the routine principal,
 //     an id the request names, or a person for a routine whose instruction someone else wrote;
 //  2. an approved write goes out as its approver, or as no one, so the hub can't check a personal connection's owner;
-//  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing.
+//  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing;
+//  4. a write waits on a connection that isn't its own (one that hangs), or asks the hub again for a list its turn keeps.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -14,6 +15,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, copiedConnection, fresh, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { callAction, handleActions, withConsent } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
+import { HubTurnCache } from './hub.ts'
 import { taintStore } from './taint.ts'
 
 const db = env.DB
@@ -43,7 +45,7 @@ function setup(ownerId: string, connection: ConnectionWriteTools = NOTES, args: 
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   }), grantOf(turnId, ownerId), deps)
   const asked = () => rpc.calls.filter(c => c.method === 'writeTools').map(c => c.args[0])
-  return { rpc, list, asked, call: () => callAction(grantOf(turnId, ownerId), 'notes_notes_write', args, deps) }
+  return { rpc, deps, list, asked, call: () => callAction(grantOf(turnId, ownerId), 'notes_notes_write', args, deps) }
 }
 
 beforeEach(async () => {
@@ -61,6 +63,27 @@ describe('whose write tools the hub is asked for', () => {
     await routine.list()
     await routine.call()
     expect(routine.asked()).toEqual([null, null])
+  })
+})
+
+describe('what a write waits on', () => {
+  it("its own connection alone: it makes its card while another connection hangs", async () => {
+    const w = setup(ASKER)
+    // A read over every connection waits on the one that hangs: the whole write list, and the accounts (to find Slack's).
+    w.rpc.writeTools = async (_acting, only) => (only === 'mcp:notes' ? { connections: [NOTES] } : new Promise<never>(() => {}))
+    w.rpc.hubAccounts = () => new Promise<never>(() => {})
+    const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string
+    expect(await rowOf(db, id)).toMatchObject({ operation: 'mcp.tool.call', account_id: 'mcp:notes', state: 'waiting' })
+  })
+
+  it("nothing at the hub once the turn's whole list is kept; a name no connection could hold asks nothing", async () => {
+    const w = setup(ASKER)
+    w.deps.turnCache = new HubTurnCache()
+    await w.list()
+    await w.call()
+    expect(w.asked()).toEqual([ASKER])
+    expect(await callAction(grantOf('t_t4_none', ASKER), 'nounderscore', {}, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect(w.asked()).toEqual([ASKER])
   })
 })
 

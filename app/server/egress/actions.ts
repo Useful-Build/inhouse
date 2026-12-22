@@ -50,7 +50,7 @@ import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
-import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
+import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL, WENT_OUT_FAILED } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import { claimTool, d1Reports, waiterGaveUp, WAIT_AFTER_APPROVAL_MS, WAIT_MAX_MS, WAIT_POLL_MS } from '../do/brand-agent/asks.ts'
@@ -123,7 +123,7 @@ export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).i
 export const ACTION_WORDS = {
   sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
   /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
-  sentError: (ref: string | null) => `It went out, but it didn't succeed: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
+  sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
@@ -333,21 +333,25 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * policy revision moved since the facts), so a change mid-turn is never sent, only asked or listed late. Only that list
  * is kept: whether a connection exists, the acting member (in the key), the switched-off set and, in `callAction`,
  * the admission and the approval decision run on every call.
+ *
+ * `only`: one connection's writes, all a call by a tool's name needs. With the turn's whole list kept it's answered from
+ * that; without it (a hanging connection leaves every list short) the hub reads that one connection, so a write never
+ * waits on another. Its answer is kept as its own, never as the whole list.
  */
-export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<HubWriteTools> {
+export async function connectedWrites(d: ActionsRouteDeps, run: RunOf, only?: string): Promise<HubWriteTools> {
   const revs = await connectionRevs(d.db)
   if (revs === null) return { connections: [] }
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   const off = new Set(run.connectionsOff)
   const acting = await actingMemberFor(d.db, run)
   const cache = run.turnId !== undefined && run.runId !== undefined ? d.turnCache : undefined
-  const key = JSON.stringify([run.turnId, run.runId, run.ownerId, acting, revs, 'write_tools'])
+  const key = (what: string) => JSON.stringify([run.turnId, run.runId, run.ownerId, acting, revs, what])
   const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
-    const kept = cache?.connectRead(key, d.now())
+    const kept = cache?.connectRead(key('write_tools'), d.now()) ?? (only === undefined ? undefined : cache?.connectRead(key(only), d.now()))
     setAttrs(span, { 'inhouse.cache_hit': kept !== undefined })
     if (kept !== undefined) return kept.value as HubWriteTools
-    const read = await d.rpc.writeTools(acting)
-    if (read.partial !== true) cache?.keepConnect(key, read, d.now())
+    const read = await d.rpc.writeTools(acting, only)
+    if (read.partial !== true) cache?.keepConnect(key(only ?? 'write_tools'), read, d.now())
     return read
   })
   const connections = hubList.connections
@@ -386,12 +390,15 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
   return refused('format_chars', ACTION_WORDS.mcpChars[why])
 }
 
+/** A connected tool's name: its connection's slug, which has no `_`, then the tool's own (the hub's `hubNamesFor`). */
+const CONNECTED_TOOL = /^([a-z][a-z0-9]{1,23})_/
+
 /**
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no connected write the hub lists now (refused `unavailable` when that list was short). That is the hub's whole list, on purpose: a tool `listedWrites` listed
- * short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
+ * the name is no connected write the hub lists now (refused `unavailable` when its connection couldn't be read). That is the
+ * connection's whole list, on purpose: a tool `listedWrites` listed short or left out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is
  * admitted.
  *
  * A call whose arguments are exactly `SCHEMA_ASK` (listed-writes.ts) is no write: it is answered with the tool's own
@@ -402,9 +409,11 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
   | { refused: ReturnType<typeof refused> } | { described: ReturnType<typeof toolAnswer>; target: ConnectionWriteTools }
-  | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
+  | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; target: ConnectionWriteTools } | null
 > {
-  const { connections, partial } = await connectedWrites(d, run)
+  const slug = CONNECTED_TOOL.exec(name)?.[1]
+  if (slug === undefined) return null
+  const { connections, partial } = await connectedWrites(d, run, `mcp:${slug}`)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) {
@@ -421,7 +430,7 @@ export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: strin
   if (isSchemaAsk(args)) return { described: toolAnswer(schemaAnswerWords(c, t), { input_schema: t.inputSchema }), target: c }
   const why = mcpArgsRefusal(args)
   if (why !== null) return { refused: argsRefused(why) }
-  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' && !callSpends(t, args) ? args : withConsent(t.inputSchema, args) } }, connections, target: c }
+  return { proposed: { operation: 'mcp.tool.call', args: { connection: c.accountId, tool: t.name, arguments: t.mode === 'write' && !callSpends(t, args) ? args : withConsent(t.inputSchema, args) } }, target: c }
 }
 
 /**
@@ -579,10 +588,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const port = openOutbox({
     db: d.db, requestId, now: d.now,
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
-    // A connected tool's write resolves from the hub's list this call read.
+    // A connected tool's write resolves from its connection as this call read it, and from no built-in account, so the
+    // hub's accounts (which wait on every connection, to find Slack's) aren't read for it.
     facts: outboxFacts({
-      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc),
-      ...(connected ? { connections: async () => connected.connections, takeQuote: (turnId, key) => d.rpc.takeQuote(turnId, key) } : {}),
+      db: d.db, hubAccounts: connected ? async () => [] : hubAccounts, cardFacts: cardFactsReader(d.rpc),
+      ...(connected ? { connections: async () => [connected.target], takeQuote: (turnId, key) => d.rpc.takeQuote(turnId, key) } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
   })

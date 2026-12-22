@@ -759,6 +759,22 @@ describe('listWriteTools (N46)', () => {
     }
   })
 
+  it("one connection's tools alone never wait on another that hangs, and are a whole answer; one the index doesn't list has none", async () => {
+    const id1 = await prepareAndConfirm(MODERN_OPEN, { slug: 'healthy' })
+    const id2 = await prepareAndConfirm(LEGACY_OPEN, { slug: 'hung' })
+    const asked: string[] = []
+    w.around = async (accountId, method, fn) => {
+      if (method === 'connectionOp') asked.push(accountId)
+      return accountId === id2 && method === 'connectionOp' ? new Promise<never>(() => {}) : fn()
+    }
+    const res = await G.listWriteTools(w.deps(), server, { only: id1 })
+    expect(res).toMatchObject({ ok: true, value: [{ accountId: id1, name: 'notes_write' }] })
+    expect(res).not.toHaveProperty('partial')
+    expect(await G.listWriteTools(w.deps(), server, { only: 'mcp:madeup' })).toEqual({ ok: true, value: [] })
+    expect(asked).toEqual([id1])
+    expect(await G.listWriteTools(w.deps(), server, { only: 'shopify:store' })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
   it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
     const hash = 'a'.repeat(64)
     const liveRec: ConnectionRecord = {

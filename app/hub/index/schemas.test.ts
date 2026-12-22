@@ -315,6 +315,8 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations }).success).toBe(false)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'Fixture Rest' }).success).toBe(false)
     expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'ask' }).success).toBe(true)
+    const spends = (o: Record<string, unknown>) => WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'pay', hubName: 'helpdesk_pay', description: 'Pays', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'ask', spends: { makes: 'other', ...o } }).success
+    expect([spends({}), spends({ money: true }), spends({ money: false })]).toEqual([true, true, false])
     // The mode is On or Ask each time, never absent and never a read or off mode.
     expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(false)
     expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'read' }).success).toBe(false)

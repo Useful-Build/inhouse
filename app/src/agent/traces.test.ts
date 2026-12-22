@@ -5,6 +5,7 @@
 //  3. a trace's first step isn't the whole run, or a step falls outside it (traces.ts checks this when it loads);
 //  4. a step's label or detail, which the trace panel shows, says "chat" where the product says "task".
 import { describe, expect, it } from 'vitest'
+import chatScript from '@sample/chat-script.json'
 import { traceKey } from './mock-data'
 import { traces } from './traces'
 
@@ -49,6 +50,13 @@ describe('the recorded traces', () => {
     walk(files['./sample-data/traces.json'])
     expect(words.length).toBeGreaterThan(100)
     expect(words.filter(w => /\bchats?\b/i.test(w))).toEqual([])
+  })
+
+  it('shows the Black Friday answer with the same reads as its steps, the purchase orders from Xero', () => {
+    const scripted = chatScript.scripted.find(r => r.trace === 'black-friday')!
+    const read = traces[traceKey('black-friday')]!.steps.filter(s => s.kind === 'tool').map(s => s.label)
+    expect(read).toHaveLength(scripted.thinking!.length)
+    expect(read.filter(l => l.startsWith('Xero'))).toHaveLength(scripted.thinking!.filter(t => t.includes('__xero_')).length)
   })
 
   it('names a trace by its first word', () => {
