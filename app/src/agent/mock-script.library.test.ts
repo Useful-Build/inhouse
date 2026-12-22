@@ -5,7 +5,7 @@
 //  3. its steps show "Using one of your tools" (display words where the step label needs the tool's own name).
 import { describe, expect, it } from 'vitest'
 import { stepLabel } from '../../shared/step-label'
-import { chatScript } from './data'
+import chatScript from '@sample/chat-script.json'
 import { SAMPLE_PRICE_LIST, isLibraryAsk, libraryScript } from './mock-script'
 import type { Script } from './mock'
 

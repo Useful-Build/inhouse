@@ -1,5 +1,4 @@
 {
-  "note": "Today is built from live state (see README, Activity). These are the fixed lines: the morning check first, then the routines that ran today (no recorded steps, so no trace). In the morning line, {read} and {readNames} are filled in from the tools read, and {result} is what its routine says of its last run. `by` is { text, times }: each {key:time} in text is times[key], a sample time like \"-4d 10:12\".",
   "kinds": {
     "read": "read only",
     "change": "changed a tool or sent something",
