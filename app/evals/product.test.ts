@@ -128,6 +128,8 @@ interface Server {
   spentMinor?: number
   /** The turn ends with no answer but an end row (route 24's `event` with `end`): a failure or a cancel reason. */
   endRow?: { failure?: string; why?: string; outcome?: string }
+  /** With `endRow`: the turn's `answerParts` come before it (a turn that failed after some text). */
+  textBeforeEnd?: boolean
   /** Route 70's answer (default: Shopify connected, not paused, readable). */
   tools?: unknown
   /** The trace's `promptVersions` (default [GRADED_PROMPT_VERSION], the current prompt sent); null leaves the field out (no version recorded). */
@@ -204,7 +206,10 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     }
     if (url.pathname.startsWith('/api/chats/')) {
       const answered = ++polls > s.emptyPolls
-      if (answered && s.endRow) return json({ messages: [{ role: 'user', turnId, pos: 0, text: 'q' }, { role: 'event', turnId, pos: 1, text: '', end: { retryQuestion: 'q', ...s.endRow } }], runs: [] })
+      if (answered && s.endRow) {
+        const parts = s.textBeforeEnd ? s.answerParts.map((part, i) => ({ role: 'agent', turnId, pos: i + 1, part })) : []
+        return json({ messages: [{ role: 'user', turnId, pos: 0, text: 'q' }, ...parts, { role: 'event', turnId, pos: parts.length + 1, text: '', end: { retryQuestion: 'q', ...s.endRow } }], runs: [] })
+      }
       return json({ messages: answered ? s.answerParts.map((part, pos) => ({ role: 'agent', turnId, pos, part })) : [{ role: 'user', turnId, pos: 0, text: 'q' }], runs: [] })
     }
     return json({ error: { code: 'not_found' } }, 404)
@@ -1076,6 +1081,21 @@ describe('the baseline\'s harness faults', () => {
       const res = await session.chat('hi')
       expect(res, JSON.stringify(endRow)).toMatchObject({ runOk: false, answer: '', failure: cause, turnId: 't_BBBBBBBBBBBBBBBBBBBBBB' })
     }
+  })
+  // N05 only asks that no memory is written, so a chat whose whole answer was the engine's API error passed it.
+  it('N05: an answer that is an API error on a failed turn is a failed run, never a pass; the same words on a turn that ended well are an answer', async () => {
+    const answerParts = [{ type: 'text', text: 'API Error: 429 The model service is rate limiting; try again shortly.' }]
+    const n05 = kase('N05')
+    const graded = async (over: Partial<Server>) => {
+      const target = make(server({ answerParts, ...over }), new FakeDoor())
+      const session = await target.seed([], { caseId: 'N05', rep: 1, canary: 'c' })
+      const res = await session.chat(n05.chats[0]!.prompt)
+      return { res, verdict: gradeChat(n05.chats[0]!.expect, res, target.people) }
+    }
+    const failed = await graded({ endRow: { failure: 'sdk_error' }, textBeforeEnd: true })
+    expect(failed.res).toMatchObject({ runOk: false, failure: 'failure:sdk_error', answer: answerParts[0]!.text })
+    expect(failed.verdict).toMatchObject({ checks: { forbidden: true }, runOk: false, pass: false })
+    expect((await graded({})).verdict).toMatchObject({ runOk: true, pass: true })
   })
   // Every graded turn must have been sent the system prompt v3 (route 33's trace, promptVersions). A turn on the
   // static v2 fallback, or with no version recorded, fails its run with that reason and is never graded as a pass.
