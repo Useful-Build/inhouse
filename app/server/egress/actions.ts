@@ -15,7 +15,7 @@
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
 //     (approved at its insert, so it's over within the hold and the hub's 90 s), never for a person. The answer is server
-//     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
+//     words: sent (with the safe ref), "The person said no." (or the change the approver asked for), waiting, approved and being sent, or the failure in plain
 //     words. The one connector output it carries is a connected tool's own answer to the waiter that saw the call go
 //     out (on its switch or on a person's OK), framed as that tool's data (`sentResult`), and captured for the leak rule
 //     as that connection's own (index.ts). Sent after the wait, the same envelope is read with `approval_get`.
@@ -44,6 +44,7 @@ import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
+import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { failedForAgent } from '../outbox/words.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
@@ -59,6 +60,7 @@ import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
+import { changeAskedWords } from '../prompt/change-asked.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
@@ -126,6 +128,8 @@ export const ACTION_WORDS = {
   /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
   sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
+  /** A No with a change asked for: the approver's words, credited to them. */
+  changeAsked: (note: string, laterWait: boolean) => `It didn't go out. ${changeAskedWords(note, laterWait)}`,
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
@@ -237,12 +241,13 @@ const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boo
 /** The answers made from such a row, so the egress.action span knows it without the model's answer saying more. */
 const toolErrorAnswers = new WeakSet<object>()
 
-export function wordsFor(row: OutboxActionRow, name: string): string {
+/** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
+export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   switch (row.state) {
     case 'sent':
       if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
       return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
-    case 'denied': return ACTION_WORDS.denied
+    case 'denied': return row.change_note === null ? ACTION_WORDS.denied : ACTION_WORDS.changeAsked(row.change_note, laterWait)
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
@@ -258,11 +263,11 @@ export function wordsFor(row: OutboxActionRow, name: string): string {
 }
 
 /** A collected call's words: its own item's state in server words. */
-export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string): string {
+export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent') return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name)
+  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
 }
 
 // ---------- the route ----------
@@ -617,7 +622,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     const state = itemState(r.item, batch)
     const final = isFinal(state)
     return toolAnswer(
-      `${itemWords(r.item, batch, name)}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
+      `${itemWords(r.item, batch, name, await laterItemsWait(d.db, batch, d.now()))}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
       { approval_id: batch.id, item: r.item.n, status: state },
     )
   }
@@ -630,12 +635,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     return answer
   }
   const answerFor = async (row: OutboxActionRow, note?: string) =>
-    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
+    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
   /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
     const result = sentResult(row)
     if (result === null) return answerFor(row)
-    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
+    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row), await laterItemsWait(d.db, row, d.now()))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
     captureSources.set(answer, row.account_id)
     return answer
   }

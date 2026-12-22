@@ -200,6 +200,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(result !== undefined ? { result } : {}),
     ...(toolErrorOf(row) ? { toolError: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
+    // The approver's words to the agent, not a fact of the action: only for who may answer the card and who asked for it.
+    ...(row.change_note !== null && (own || asker) ? { changeNote: row.change_note } : {}),
     ...(row.grant_id !== null && (asker || viewer.role === 'admin') ? { permissionId: row.grant_id } : {}),
     can: {
       allowOnce: own && waiting && kind === 'ask',

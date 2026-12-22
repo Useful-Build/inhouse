@@ -114,6 +114,7 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     asked: card.askedAt.iso,
     this_chat: row.chat_id === scope.chatId,
     ...(card.lapsed !== undefined ? { lapsed: card.lapsed } : {}),
+    ...(card.changeNote !== undefined ? { change_note: card.changeNote } : {}),
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
   }
 }
@@ -204,7 +205,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         if (!row) return refusal('not_found', TEXT.notFound)
         const data = await view(deps.db, row, scope)
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
-        if (result === null) return answer(TEXT.status(row.id, stateOf(row, scope.nowMs)), data)
+        if (result === null) return answer(row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Captured as the connection's own only while it is still the one the call went to (not removed, at the
         // generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a
