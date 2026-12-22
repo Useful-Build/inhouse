@@ -90,7 +90,7 @@ function insertBatchRow(c: Call, b: {
 }
 
 /** The call's items, one per record (way 1), each the operation's own arguments, hashed and lined in the Worker. */
-async function splitItems(c: Call): Promise<NewItem[]> {
+export async function splitItems(c: Pick<Call, 'r' | 'entry' | 'rf' | 'detail'>): Promise<NewItem[]> {
   const split = c.entry.items
   if (!split) throw new Error(`outbox: ${c.entry.key} has no items, so a call of it can't be split`)
   const parts = split(c.r.args)
@@ -115,7 +115,7 @@ async function splitItems(c: Call): Promise<NewItem[]> {
 const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 
 /** Way 1's batch fits `batch_max`. */
-const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
+export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
 /** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
 const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({

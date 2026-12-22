@@ -15,6 +15,7 @@ import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
+import type { OperationEntry } from './operations/types.ts'
 
 /** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
 export interface FactsWanted { orderIds: string[]; variantIds: string[] }
@@ -189,3 +190,14 @@ export function detailOf(rows: readonly (ActionDetailRow | undefined)[]): Action
 
 /** A detail as stored (`detail_json`), or null. */
 export const detailJson = (d: ActionDetail | null): string | null => (d === null ? null : JSON.stringify(d))
+
+/**
+ * One call's (or one item's) detail rows from the store's answer. An operation whose card names what the store holds says so
+ * when the store couldn't be read for it.
+ */
+export function callDetail(entry: Pick<OperationEntry, 'detail' | 'facts' | 'unreadNote'>, view: CardFactsView | null, args: unknown): ActionDetail | null {
+  const rows = view !== null && entry.detail ? entry.detail(args, view) : null
+  if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
+  const wanted = entry.facts(args)
+  return wanted.orderIds.length + wanted.variantIds.length > 0 ? { rows: [], note: entry.unreadNote } : null
+}

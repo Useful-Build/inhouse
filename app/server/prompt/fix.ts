@@ -11,7 +11,8 @@ export function fixText(kind: ProblemKey): string {
   return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
     + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
     + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
-    + 'Otherwise say in a sentence or two what you found and what you would do, then draft the exact changes with your write tools. '
+    + 'Otherwise say in a sentence or two what you found and what you would do, then draft the exact changes with your write tools: '
+    + 'two or more changes go together in one propose_fix call, in the order they have to run, so the person answers the whole fix once; a single change goes through its own tool. '
     + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
     + 'If a part needs a person, prepare what you can and walk them through the rest. '
     + "Once the changes went out, read the same records again and report what's done and what isn't."

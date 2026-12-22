@@ -11,11 +11,15 @@
 // be an active admin: an admin demoted or removed during the hold sends it back to waiting for any admin's OK.
 // A switch row (switch.ts) is never sent back to waiting: whatever stops its claim withdraws it (`lapseStmts`), since
 // no one ever asked for a card.
+// A step of a whole fix (group/) also needs every step before it to have done what was approved, and its approval's age
+// counts from the end of the one before it. A lapse takes the group's other queued steps with it (group/stop.ts).
 import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
 import { handedOverLines, markCovers, membersApproveMark, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
+import { APPROVAL_AGE_FROM, EARLIER_STEPS_DONE } from './group/sql.ts'
+import { lapseStepsStmts } from './group/stop.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
@@ -36,10 +40,10 @@ export function claimStmt(p: { actionId: string; nowMs: number; pauseGen: number
   const guard = claimGuardSql('outbox_actions')
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
-     WHERE id = ? AND state = 'approved' AND approved_rev = rev AND send_at_ms <= ? AND approved_at_ms > ?
+     WHERE id = ? AND state = 'approved' AND approved_rev = rev AND send_at_ms <= ? AND ? < ${APPROVAL_AGE_FROM}
        AND EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND gt.paused = 0 AND gt.restore_hold = 0
          AND gt.epoch = outbox_actions.approved_epoch AND gt.do_gen = ?)
-       AND ${CHAT_KEPT} AND ${SHOP_KEPT}
+       AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${EARLIER_STEPS_DONE}
        AND ${guard.sql}`,
     p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, ...(guard.params as SqlValue[]),
   )
@@ -60,7 +64,10 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   if (row.send_at_ms === null || row.send_at_ms > nowMs) return { kind: 'wait', atMs: row.send_at_ms ?? nowMs }
   // M2-D: a deleted chat's action can never be sent: withdrawn, whatever else holds.
   if (await exists(db, 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', row.chat_id)) return { kind: 'withdraw', reason: 'chat_deleted' }
-  if (row.approved_at_ms === null || row.approved_at_ms <= nowMs - timing().approvalMaxAgeMs) return { kind: 'lapse', reason: 'stale_approval' }
+  // The dispatcher only ever tries the first step still queued (group/read.ts `rowToSend`), so one refused here is behind a step that stopped.
+  if (row.group_id !== null && !(await exists(db, `SELECT 1 FROM outbox_actions WHERE id = ? AND ${EARLIER_STEPS_DONE}`, row.id))) return { kind: 'withdraw', reason: 'step_stopped' }
+  const cutoff = nowMs - timing().approvalMaxAgeMs
+  if (row.approved_at_ms === null || (row.approved_at_ms <= cutoff && !(await exists(db, `SELECT 1 FROM outbox_actions WHERE id = ? AND ${APPROVAL_AGE_FROM} > ?`, row.id, cutoff)))) return { kind: 'lapse', reason: 'stale_approval' }
   const gate = await first<OutboxGateRow>(db, stmt('SELECT * FROM outbox_gate WHERE id = 1'))
   if (!gate) throw new Error('outbox: the gate row is missing')
   if (gate.restore_hold === 1) return { kind: 'lapse', reason: 'restore_hold' }
@@ -137,10 +144,11 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
  * under this change's stamp; the line before it takes the update's own conditions.
  */
 export function lapseStmts(p: {
-  row: Pick<OutboxActionRow, 'id' | 'rev' | 'approved_rev' | 'asked_by' | 'operation' | 'verdict'>; fromState: 'approved' | 'sending'; attempt?: number
+  row: Pick<OutboxActionRow, 'id' | 'rev' | 'approved_rev' | 'asked_by' | 'operation' | 'verdict' | 'group_id'>; fromState: 'approved' | 'sending'; attempt?: number
   to: 'waiting' | 'withdrawn'; reason: LapseReason; nowMs: number; stamp: string; requestId: string; actorId: string
 }): Stmt[] {
   const { row } = p
+  if (row.group_id !== null) return lapseStepsStmts({ ...p, groupId: row.group_id })
   // A switch row is withdrawn, never sent back to wait as a card (switch.ts `lapseTo`).
   const to = lapseTo(row, p.to)
   const mine = stamped(row.id, p.stamp)

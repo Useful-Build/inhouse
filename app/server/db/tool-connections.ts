@@ -347,13 +347,13 @@ const endsWith = (accountId: string, at: At, when: { sql: string; params: SqlVal
     ...withdrawn.stmts,
     ...revokeAccountGrantsStmts(accountId, null, at, when ?? { sql: 'SELECT 1', params: [] }),
     stmt(`DELETE FROM connector_accounts WHERE account_id = ?${when === null ? '' : ` AND EXISTS (${when.sql})`}`, accountId, ...(when?.params ?? [])),
-    stmt(`SELECT id, rev FROM outbox_actions WHERE account_id = ? AND stamp = ? AND state = 'withdrawn' ORDER BY id`, accountId, withdrawn.stamp),
+    stmt(`SELECT DISTINCT COALESCE(group_id, id) AS id FROM outbox_actions WHERE stamp = ? AND state = 'withdrawn' ORDER BY 1`, withdrawn.stamp),
   ]
 }
 
-/** The actions `endsWith` withdrew, read from the last statement of its batch. */
-const withdrawnOf = (results: readonly D1Result[]): { id: string; rev: number }[] =>
-  results.at(-1)!.results as { id: string; rev: number }[]
+/** The cards whose actions `endsWith` withdrew, read from the last statement of its batch. */
+const withdrawnOf = (results: readonly D1Result[]): { id: string }[] =>
+  results.at(-1)!.results as { id: string }[]
 
 /**
  * What the egress recorded of a removed connection's answers, deleted when `guard` holds: its own tokens
@@ -749,7 +749,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      * `connection.removed` line, guarded on it; with no row (the hub prepared it and the copy never got it), the line alone.
      * Returns the waiting and approved actions it withdrew, read in the same batch.
      */
-    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string; rev: number }[]> {
+    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<{ id: string }[]> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
         return withdrawnOf(await runBatch(db, [...ownTokensGone(accountId, '1', []), line(args, accountId, at, null), ...endsWith(accountId, at, null)]))

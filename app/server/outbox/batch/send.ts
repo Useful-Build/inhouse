@@ -23,6 +23,8 @@
 //     M2's withdrawals) are `withdrawn`. Either gives their units back once. Items in `sending` keep their call's result.
 //  4. The batch ends once no item is pending or sending: `needs_check` while any item is unclear; else `sent` if any
 //     went out (its ref counts them), `failed` (its use given back) if none did.
+// A batch that is one step of a whole fix (group/) never leaves a loose card behind: its pending items are withdrawn
+// whatever stopped it, and the steps behind it go only if every one of its items did what was approved.
 import type { WriteRequest } from '../../../hub/index/contract.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../db/ids.ts'
 import { first, runBatch, stmt } from '../../db/sql.ts'
@@ -36,11 +38,13 @@ import type { DispatchDeps } from '../dispatch.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
+import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
+import { notifyLapsed, stopRestStmts } from '../group/stop.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
 import type { Exists, LapseReason } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
-import { batchStoppedText, LAPSE_TEXT, NEEDS_CHECK_TEXT, WITHDRAWN_TEXT } from '../words.ts'
+import { batchStoppedText, LAPSE_TEXT, NEEDS_CHECK_TEXT, restNotRunText, WITHDRAWN_TEXT } from '../words.ts'
 import { endBatchStmts } from './answer.ts'
 import { batchPayloadHash, releaseItemsStmt } from './rows.ts'
 
@@ -96,8 +100,8 @@ export function batchClaimStmt(p: { actionId: string; nowMs: number; pauseGen: n
   // Before the claim, the approved revision is the row's own: the guard's `rev` is `approved_rev`.
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
-     WHERE id = ? AND kind = 'batch' AND state = 'approved' AND approved_rev = rev AND approved_upto IS NOT NULL AND send_at_ms <= ? AND approved_at_ms > ?
-       AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT}
+     WHERE id = ? AND kind = 'batch' AND state = 'approved' AND approved_rev = rev AND approved_upto IS NOT NULL AND send_at_ms <= ? AND ? < ${APPROVAL_AGE_FROM}
+       AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${EARLIER_STEPS_DONE}
        AND EXISTS (SELECT 1 FROM (${guardFrom(counts, 'WHERE b.id = ?')}) AS ba WHERE ${guard.sql})`,
     p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, p.actionId, ...(guard.params as SqlValue[]),
   )
@@ -212,6 +216,10 @@ function endLines(d: Pick<DispatchDeps, 'requestId'>, id: string, stamp: string,
   ]
 }
 
+/** After the end of a batch that is a step: the steps behind it go no further unless it did what was approved. */
+const stopRest = (d: Pick<DispatchDeps, 'requestId'>, batch: Pick<OutboxActionRow, 'group_id'>, nowMs: number): Stmt[] =>
+  batch.group_id === null ? [] : stopRestStmts(batch.group_id, { nowMs, requestId: d.requestId }, writeStamp(d.requestId))
+
 /** Step 4: the batch's end, once no item is pending or sending, with its line (`endLines`). Returns the row after. */
 async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, nowMs: number): Promise<OutboxActionRow | null> {
   const stamp = writeStamp(d.requestId)
@@ -228,10 +236,11 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
     end.end,
     ...endLines(d, id, stamp, nowMs),
     ...(end.release ? [end.release] : []),
+    ...stopRest(d, batch, nowMs),
   ])
   const after = await rowOf(d.db, id)
   if (after?.stamp === stamp && after.state === 'needs_check') {
-    await notifyAll(d.notify, [{ kind: 'needs_check', to: after.approver, actionId: id, key: `needs_check:${id}:${after.attempt}`, body: NEEDS_CHECK_TEXT }])
+    await notifyAll(d.notify, [{ kind: 'needs_check', to: after.approver, actionId: cardIdOf(after), key: `needs_check:${cardIdOf(after)}:${after.attempt}`, body: NEEDS_CHECK_TEXT }])
   }
   return after
 }
@@ -244,8 +253,9 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
  * The items move in two steps: first marked with this stop's stamp, then moved and numbered 1 to k in their order, the
  * numbers taken from a materialised ranking of the marked items.
  */
-export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, how: 'lapse' | 'withdraw', reason: LapseReason, nowMs: number): Promise<void> {
+export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', reason: LapseReason, nowMs: number): Promise<void> {
   const { db } = d
+  const how = batch.group_id === null ? why : 'withdraw'
   const stamp = writeStamp(d.requestId)
   const mine = stamped(batch.id, stamp)
   const useRev = batch.approved_rev ?? batch.rev
@@ -332,10 +342,10 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
   console.log({ event: 'outbox_batch_stopped', actionId: batch.id, reason, how, left })
   // A deleted chat's actions are its owner's own doing: no notice (as its deletion's batch, #444).
   if (reason !== 'chat_deleted' && left > 0) {
-    const why = (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
+    const because = batch.group_id !== null ? restNotRunText(reason) : (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
     await notifyAll(d.notify, [{
-      kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : batch.id, key: `stopped:${batch.id}:${batch.attempt}`,
-      body: batchStoppedText({ sent: counts?.sent ?? 0, total: batch.approved_upto, left, moved: moved !== null, why }),
+      kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : cardIdOf(batch), key: batch.group_id !== null ? `stopped:${batch.group_id}` : `stopped:${batch.id}:${batch.attempt}`,
+      body: batchStoppedText({ sent: counts?.sent ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
     }])
   }
 }
@@ -458,6 +468,7 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
         actionLine(line(true), both(mine, unreleasedUse(batch.id, batch.rev))),
         actionLine(line(false), butNot(mine, unreleasedUse(batch.id, batch.rev))),
         releaseUseWhere({ actionId: batch.id, actionRev: batch.rev, reason: 'failed', atMs: nowMs }, mine),
+        ...stopRest(d, batch, nowMs),
       ])
       return { kind: 'failed', code: 'not_configured' }
     }
@@ -480,12 +491,7 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
       await runBatch(db, lapseStmts({
         row: claimed, fromState: 'approved', to: why.kind === 'withdraw' ? 'withdrawn' : 'waiting', reason: why.reason, nowMs, stamp: lapse, requestId: d.requestId, actorId: SYSTEM_MEMBER_ID,
       }))
-      const after = await first<{ stamp: string | null; rev: number }>(db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', batch.id))
-      // A deleted chat's actions are its owner's own doing: no notice (as its deletion's batch, #444).
-      if (after?.stamp === lapse && why.reason !== 'chat_deleted') {
-        const body = (why.kind === 'withdraw' ? WITHDRAWN_TEXT[why.reason] : undefined) ?? LAPSE_TEXT[why.reason]
-        await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId: batch.id, key: `lapsed:${batch.id}:${after.rev}`, body }])
-      }
+      await notifyLapsed(d, claimed, lapse, why.reason)
       return { kind: 'not_claimed' }
     }
     batch = claimed
@@ -528,6 +534,8 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
   const after = await rowOf(db, batch.id)
   if (!after || after.state !== 'sending') return outcomeOfRow(after)
   const ended = await endBatch(d, after, clock())
+  // The next step of its fix, if there is one to send.
+  if (after.group_id !== null) d.again(clock())
   console.log({ event: 'outbox_batch_pass', actionId: batch.id, state: ended?.state })
   return outcomeOfRow(ended)
 }

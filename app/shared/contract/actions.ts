@@ -143,6 +143,49 @@ export const ActionSpendSchema = z.object({
 }).strict()
 export type ActionSpend = z.infer<typeof ActionSpendSchema>
 
+/**
+ * One step of a whole fix, as its card shows it. `waiting`: the card waits for its answer. `queued`: approved, behind the
+ * steps before it. `sending`: on its way out. `done`: it did what was approved, or the store was already that way.
+ * `failed`: it didn't, or not all of it did. `needs_check`: it isn't clear, and a person says. `not_run`: it never went out.
+ */
+export const ActionStepStateSchema = z.enum(['waiting', 'queued', 'sending', 'done', 'failed', 'needs_check', 'not_run'])
+export type ActionStepState = z.infer<typeof ActionStepStateSchema>
+
+export const ActionStepSchema = z.object({
+  /** Its place, from 1. The steps run in this order, one at a time. */
+  n: z.number().int().min(1),
+  /** The step's own action: what `resolve` and `items` take for this step, `resolve` with this `rev`. Never the card's answer. */
+  id: ActionIdSchema,
+  rev: z.number().int().min(1),
+  state: ActionStepStateSchema,
+  title: z.string(),
+  /** Every detail that goes out, in server words (a batch's first items; `batch` says how many there are). */
+  lines: z.array(z.string()),
+  /** The step in one line, for a list. */
+  summary: z.string(),
+  tool: WriteToolRefSchema,
+  records: z.number().int().min(0),
+  reachesCustomer: z.boolean(),
+  reversible: z.boolean(),
+  guardrail: GuardrailSchema.optional(),
+  batch: ActionBatchSchema.optional(),
+  detail: ActionDetailSchema.optional(),
+  /** What came of it, in server words, once it ran. */
+  result: z.string().optional(),
+  /** Why it didn't run, in server words, when it was stopped rather than declined. */
+  lapsed: z.string().optional(),
+  /** This viewer may say whether this unclear step went out. */
+  canResolve: z.boolean(),
+})
+export type ActionStep = z.infer<typeof ActionStepSchema>
+
+/** The steps of a whole fix on one card, in order, and how many ended each way. `notRun` counts those that never went out, whatever stopped them. */
+export const ActionStepsSchema = z.object({
+  items: z.array(ActionStepSchema).min(1).max(BATCH_FIRST_LINES),
+  counts: z.object({ done: z.number().int().min(0), failed: z.number().int().min(0), unclear: z.number().int().min(0), notRun: z.number().int().min(0) }),
+})
+export type ActionSteps = z.infer<typeof ActionStepsSchema>
+
 export const ActionCardSchema = z.object({
   id: ActionIdSchema,
   rev: z.number().int().min(1),
@@ -209,6 +252,12 @@ export const ActionCardSchema = z.object({
   routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional(), runAt: InstantSchema.optional() }).optional(),
   /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
+  /**
+   * Set only for a whole fix: its ordered steps, answered together. The card's own `state` is then the group's (`sending`
+   * until the last step ends, `sent` when every step is done, `failed` when some went out and not all of it is done), its
+   * `rev` moves with any step, and its answer names how many steps were shown (`steps` in the answer).
+   */
+  steps: ActionStepsSchema.optional(),
   /** A single action's detail rows (a batch's are its items'). */
   detail: ActionDetailSchema.optional(),
   /**
@@ -277,13 +326,16 @@ export type AnswerFrom = z.infer<typeof AnswerFromSchema>
 /**
  * `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all. `changeNote`: with `deny` only, what the
  * approver wants changed, already clean (shared/question-answers.ts `ownWords`, at most `QUESTION_ANSWER_MAX_CHARS`): the
- * card is declined, and the agent drafts it again with that change as a new card.
+ * card is declined, and the agent drafts it again with that change as a new card. `steps`: how many steps the card showed,
+ * required to answer a whole fix (one answer covers them all, against `ifRev`) and refused for any other card, so a client
+ * that doesn't show the steps can't approve them.
  */
 export const AnswerActionInputSchema = z.object({
   choice: ActionChoiceSchema,
   ifRev: RowIfRevSchema,
   upTo: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
   totals: ActionAnswerTotalsSchema.optional(),
+  steps: z.number().int().min(1).max(BATCH_FIRST_LINES).optional(),
   from: AnswerFromSchema.optional(),
   changeNote: z.string().refine(cleanOwnWords, { message: 'Empty, too long, or with hidden characters or spaces at either end' }).optional(),
 }).strict().refine(a => (a.upTo === undefined) === (a.totals === undefined), { message: 'upTo and totals come together', path: ['totals'] })

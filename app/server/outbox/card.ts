@@ -15,6 +15,8 @@ import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
+import { groupCard } from './group/card.ts'
+import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
@@ -262,14 +264,20 @@ export const runActionRows = (db: D1Database, viewer: Viewer, chatId: string): P
  * operation for "Always allow"'s words, and the run each routine's card came from.
  */
 export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], viewer: Viewer, nowMs: number): Promise<ActionCard[]> {
-  const lines = await batchSummaries(db, rows.filter(r => r.kind === 'batch'))
+  const steps = await stepsOf(db, rows.flatMap(r => (r.group_id === null ? [] : [r.group_id])))
+  const lines = await batchSummaries(db, [...rows, ...[...steps.values()].flat()].filter(r => r.kind === 'batch'))
   const ceilings = rows.some(r => kindOf(r) === 'ask' && r.kind !== 'batch')
     ? new Map((await all<{ operation: string; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, per_day_max, units_max FROM permission_ceiling')))
       .map(c => [c.operation, { perDayMax: c.per_day_max, unitsMax: c.units_max }]))
     : undefined
   // A routine's card sits in its run's chat: the run, found by that chat.
   const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
-  return rows.map(r => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id)))
+  const own = (r: OutboxActionRow) => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id))
+  // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.
+  return rows.map(r => {
+    const of = r.group_id === null ? undefined : steps.get(r.group_id)
+    return of === undefined ? own(r) : ActionCardSchema.parse(groupCard(own(r), of, of.map(own)))
+  })
 }
 
 /**

@@ -12,6 +12,7 @@
 // ever the switch's, and the verdict outlives every state change (a lapse clears `approved_by`).
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
+import { HALFWAY } from './group/sql.ts'
 import type { Exists } from './sql.ts'
 
 export { SWITCH_APPROVER }
@@ -28,6 +29,9 @@ export const SWITCH_ROW_SQL = `(outbox_actions.operation = '${MEMBERS_APPROVE_OP
 
 /** A row approved on the switch, still approved or sending: one that would otherwise lapse back to waiting. */
 export const SWITCH_APPROVED_SQL = `(${SWITCH_ROW_SQL} AND outbox_actions.approved_by = '${SWITCH_APPROVER}')`
+
+/** A row that a lapse withdraws rather than sends back to wait: a switch row, or a step of a fix already under way (group/sql.ts). */
+export const LAPSE_WITHDRAWS_SQL = `(${SWITCH_APPROVED_SQL} OR ${HALFWAY})`
 
 /** Whether a row read in TS is a switch write. */
 export const isSwitchRow = (row: { operation: string; verdict: string }): boolean => row.operation === MEMBERS_APPROVE_OPERATION && row.verdict === 'run'

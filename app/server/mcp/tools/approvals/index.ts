@@ -25,9 +25,11 @@ import { operationSwitchedOff, outboxFacts } from '../../../outbox/facts.ts'
 import type { CardFactsReader } from '../../../outbox/detail.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { operationForTool } from '../../../outbox/operations/index.ts'
+import { stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
 import { REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { stepsWords } from '../../../prompt/steps.ts'
 import { answer, fromConnection, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { TEXT } from './words.ts'
@@ -116,6 +118,13 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     ...(card.lapsed !== undefined ? { lapsed: card.lapsed } : {}),
     ...(card.changeNote !== undefined ? { change_note: card.changeNote } : {}),
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
+    ...(card.steps !== undefined
+      ? {
+        steps: card.steps.items.map(s => ({
+          step: s.n, status: s.state, title: s.title, lines: s.lines, ...(s.result !== undefined ? { result: s.result } : {}), ...(s.lapsed !== undefined ? { lapsed: s.lapsed } : {}),
+        })),
+      }
+      : {}),
   }
 }
 
@@ -204,6 +213,18 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         const row = await reader(deps, scope).get(a.approval_id)
         if (!row) return refusal('not_found', TEXT.notFound)
         const data = await view(deps.db, row, scope)
+        if (row.group_id !== null) {
+          // Each step's own answer from its connected tool, framed as that tool's. They may come from several connections,
+          // so the whole of it is outside data that is no one connection's own.
+          const steps = await stepsOfOne(deps.db, row.group_id)
+          const answers = steps.flatMap(s => {
+            const got = wiringOf(deps)?.sentResult?.(s) ?? null
+            return got === null ? [] : [{ step: s.group_step, ...got }]
+          })
+          const ran = row.state === 'sent' || row.state === 'failed' || row.state === 'needs_check'
+          const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs))
+          return answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) })
+        }
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
         if (result === null) return answer(row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })

@@ -19,6 +19,10 @@
 //  6. Its audit line, and a notice to the approver for `needs_check`.
 // A result that arrives after the timeout may still move the row from `needs_check` to `sent` or `failed`, but only
 // while no person has resolved it.
+// A whole fix's steps (group/) go out under one task, named by its first step: each run sends the one step whose turn it is
+// and asks for the next run once that step's result is stored. A step that didn't do what was approved withdraws the ones
+// behind it in the same batch as its result, so a stop between two runs leaves nothing to send by mistake: the sweep finds
+// an approved step whose task was lost, and the claim checks the ones before it again.
 import type { z } from 'zod'
 import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
 import type { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
@@ -29,6 +33,9 @@ import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/schedul
 import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
+import { rowToSend } from './group/read.ts'
+import { cardIdOf } from './group/sql.ts'
+import { notifyLapsed, stopRestStmts } from './group/stop.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
 import type { SendOutcome } from './hub-call.ts'
@@ -36,11 +43,10 @@ import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotice, OutboxNotifier } from './notify.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import { SEND_KIND } from './send-task.ts'
-import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
-import { LAPSE_TEXT, needsCheckText, orderNamesOf, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
+import { needsCheckText, orderNamesOf } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 
 /** Room left after the hub's limit for the result's own D1 write, so a send near the edge still lands before the sweep's stale mark. */
@@ -204,12 +210,13 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
       actionLine({ ...who, args: { action: 'action.needs_check', actionId: row.id, attempt: row.attempt, why: outcome.why } }, mine),
     )
   }
+  if (row.group_id !== null) stmts.push(...stopRestStmts(row.group_id, { nowMs, requestId: d.requestId }, writeStamp(d.requestId)))
   if (outcome.kind === 'sent' && outcome.links !== undefined) await recordToolLinks(d, row, outcome.links)
   await runBatch(d.db, stmts)
   const after = await first<{ stamp: string | null; rev: number }>(d.db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', row.id))
   const applied = after?.stamp === stamp
   if (applied && outcome.kind === 'needs_check') {
-    await notifyAll(d.notify, [{ kind: 'needs_check', to: row.approver, actionId: row.id, key: `needs_check:${row.id}:${row.attempt}`, body: needsCheckText(partialJson(outcome), orderNamesOf(row.kind === 'batch' ? null : storedDetail(row.detail_json))) }])
+    await notifyAll(d.notify, [{ kind: 'needs_check', to: row.approver, actionId: cardIdOf(row), key: `needs_check:${cardIdOf(row)}:${row.attempt}`, body: needsCheckText(partialJson(outcome), orderNamesOf(row.kind === 'batch' ? null : storedDetail(row.detail_json))) }])
   }
   return applied
 }
@@ -233,15 +240,14 @@ function markSend(span: Parameters<typeof markOutcome>[0], outcome: SendResult):
   markOutcome(span, toolError ? 'upstream_rejected' : outcome.kind, toolError || outcome.kind === 'failed' || outcome.kind === 'needs_check')
 }
 
-async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
+async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   const { db, nowMs } = d
+  const row = await rowToSend(db, taskFor)
   if (d.gate.paused) {
     // Stage 1 M3-B (N22): a batch already sending stops at once (its pending items move to a new card); nothing else
     // is claimed while paused.
-    const batch = await first<OutboxActionRow>(db, stmt("SELECT * FROM outbox_actions WHERE id = ? AND kind = 'batch' AND state = 'sending'", actionId))
-    return batch ? sendBatch(batch, d) : { kind: 'not_claimed' }
+    return row?.kind === 'batch' && row.state === 'sending' ? sendBatch(row, d) : { kind: 'not_claimed' }
   }
-  const row = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
   // Stage 1 M3-B (N22): only batch rows take the batch path; a single action keeps M2's, unchanged.
   // An earlier send for this account is still out in the background: this one waits for it (its task runs again when that
   // settles, and on a timer in case it never does), so the account's writes reach the tool in the order they were due.
@@ -252,6 +258,7 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
   }
   if (row?.kind === 'batch') return row.state === 'approved' && held(row) ? { kind: 'not_claimed' } : sendBatch(row, d)
   if (!row || row.state !== 'approved') return { kind: 'not_claimed' }
+  const actionId = row.id
   if (row.send_at_ms !== null && row.send_at_ms > nowMs) {
     d.again(row.send_at_ms)
     return { kind: 'not_claimed' }
@@ -272,6 +279,7 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
       actionLine(line(true), both(mine, unreleasedUse(row.id, row.rev))),
       actionLine(line(false), butNot(mine, unreleasedUse(row.id, row.rev))),
       releaseUseWhere({ actionId: row.id, actionRev: row.rev, reason: 'failed', atMs: nowMs }, mine),
+      ...(row.group_id !== null ? stopRestStmts(row.group_id, d, writeStamp(d.requestId)) : []),
     ])
     return { kind: 'failed', code: 'not_configured' }
   }
@@ -291,17 +299,10 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
       return { kind: 'not_claimed' }
     }
     const lapse = writeStamp(d.requestId)
-    const to = lapseTo(claimed, why.kind === 'withdraw' ? 'withdrawn' : 'waiting')
     await runBatch(db, lapseStmts({
-      row: claimed, fromState: 'approved', to, reason: why.reason, nowMs, stamp: lapse, requestId: d.requestId, actorId: SYSTEM,
+      row: claimed, fromState: 'approved', to: why.kind === 'withdraw' ? 'withdrawn' : 'waiting', reason: why.reason, nowMs, stamp: lapse, requestId: d.requestId, actorId: SYSTEM,
     }))
-    const after = await first<{ stamp: string | null; rev: number }>(db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', actionId))
-    // #444 (P9): a deleted chat's actions are its owner's own doing, and the deletion's own batch notifies no one; a
-    // claim that finds the deletion first withdraws the same way, silently.
-    if (after?.stamp === lapse && why.reason !== 'chat_deleted') {
-      const body = isSwitchRow(claimed) ? SWITCH_WITHDRAWN_TEXT[why.reason] : (to === 'withdrawn' ? WITHDRAWN_TEXT[why.reason] : undefined) ?? LAPSE_TEXT[why.reason]
-      await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId, key: `lapsed:${actionId}:${after.rev}`, body }])
-    }
+    await notifyLapsed(d, claimed, lapse, why.reason)
     return { kind: 'not_claimed' }
   }
 
@@ -317,10 +318,7 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
     await runBatch(db, lapseStmts({
       row: claimed, fromState: 'sending', attempt: claimed.attempt, to: 'waiting', reason: late, nowMs, stamp: back, requestId: d.requestId, actorId: SYSTEM,
     }))
-    const after = await first<{ stamp: string | null; rev: number }>(db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', actionId))
-    if (after?.stamp === back) {
-      await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId, key: `lapsed:${actionId}:${after.rev}`, body: isSwitchRow(claimed) ? SWITCH_WITHDRAWN_TEXT[late] : LAPSE_TEXT[late] }])
-    }
+    await notifyLapsed(d, claimed, back, late)
     return { kind: 'not_claimed' }
   }
   const { answer: answering, settled } = startCall(hub, req, d.timeoutMs ?? timing().hubTimeoutMs, { actionId, attempt: claimed.attempt })
@@ -343,6 +341,8 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
       d.onLate?.(lateResult)
     }
     console.log({ event: 'outbox_send', actionId, attempt: claimed.attempt, outcome: outcome.kind, ...(outcome.kind === 'needs_check' ? { why: outcome.why } : {}) })
+    // The next step of its fix, if there is one to send.
+    if (claimed.group_id !== null) d.again((d.clock ?? (() => nowMs))())
     return outcome
   }
   const finished = finish()
