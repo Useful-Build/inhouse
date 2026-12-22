@@ -92,7 +92,6 @@ A ready fleet PR's own run is the whole suite but `visual`, so it needs no dispa
     | Product flows on seeded data | PR sandbox: CI's Playwright E2E, no live-qa |
     | The release landed, with its own visible change | House (`release`) |
     | Real answers, vendor reads, approval card, question card, routine from chat | House (`chat`) |
-    | A problem fixed from Today, then undone (an Admin allows four actions first: `qa/README.md`) | House (`fix`) |
     | Files made in chat, in the side panel at 1440 and 1100 px | House (`files`) |
     | Deferred vendor notice, vendor connects, routine runs on real store data | House (`vendors`) |
     | How fast a send feels: a new task, a follow-up, a tool read, against budgets | House (`speed`, after every release) |
