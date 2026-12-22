@@ -49,7 +49,10 @@ test.describe('routes 57 and 58 without a run', () => {
       reads.push(r.json)
     }
     expect(reads[1]).toEqual(reads[0])
-    expect(reads[2]).toEqual(reads[0])
+    // From 12:40 UTC on a day with no check, Today holds a status card: a Member is told to ask Sam, Sam to do it.
+    const own = (words: string) => words.replace(/^Ask Sam to ([a-z])/, (_, first: string) => first.toUpperCase())
+    const items = reads[0].items.map((i: { next: string; draft: { title: string } }) => ({ ...i, next: own(i.next), draft: { ...i.draft, title: own(i.draft.title) } }))
+    expect(reads[2]).toEqual({ ...reads[0], items })
     const bad = await call(request, dana, 'GET', '/api/today?x=1')
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe('invalid')
