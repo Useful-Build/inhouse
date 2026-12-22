@@ -239,5 +239,5 @@ describe('a problem and its one fix', () => {
         expect(answer.fixed!.map(f => f.closedAt.ms).sort()).toEqual(closed.map(c => c.atMs).filter(ms => ms > now - DAY).sort())
       }))
     }
-  }, 120_000)
+  }, 60_000)
 })
