@@ -259,7 +259,9 @@ function Thread() {
   const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
   const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
   const historyFailed = firstRead && history?.state === 'error' && !movingOn
-  const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
+  // A task whose first turn is still to begin (a fix just started from Today) has nothing stored yet: its first message
+  // comes with the run being followed, so it is still loading, not empty.
+  const historyLoading = firstRead && !historyFailed && (history?.state !== 'ready' || (run !== undefined && !thinking))
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
@@ -480,8 +482,9 @@ function Thread() {
     )
   }
 
-  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read.
-  const isBlank = msgs.length === 0 && !thinking && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
+  // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read, nor
+  // while a run of it is followed: its first message is on its way.
+  const isBlank = msgs.length === 0 && run === undefined && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
   // On a computer New Task is the approved board's: the card fan under the composer. The phone keeps its stacked cards (decision 0031).
   const fan = isBlank && !phone
   const ideas = fan ? newTaskIdeas(ctx) : null

@@ -59,6 +59,15 @@ describe('a server-written turn is never the person\'s message', () => {
     expect(q.queued).toEqual([])
     expect(byId(q, `${C1}.u`)).toBeUndefined()
   })
+  test("a fix's line shows and it is starting before the runner takes it, unless something else is live", () => {
+    const v = run(queued(ROOT, 'The rule.', 'fix'))
+    expect(byId(v, `${ROOT}.u`)).toEqual({ id: `${ROOT}.u`, role: 'event', text: 'Your Inhouse agent started on this problem from Today.' })
+    expect(v.starting).toBe(ROOT)
+    expect(v.queued).toEqual([])
+    expect(run(queued(ROOT, 'The rule.', 'fix'), started(ROOT)).starting).toBeNull()
+    const behind = run(...root, queued(C1, 'The rule.', 'fix'))
+    expect([behind.starting, behind.live, byId(behind, `${C1}.u`)]).toEqual([null, ROOT, undefined])
+  })
   test("a failed action's resume offers no Try again with the server's text", () => {
     const v = run(queued(C1, 'The action was approved and sent.', 'action'), started(C1), failed(C1, 'timeout'))
     expect(errors(v).map(m => m.part.type === 'error' && m.part.retryQuestion)).toEqual([''])
