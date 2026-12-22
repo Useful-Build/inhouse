@@ -14,7 +14,7 @@ import { fixResult } from './fix-result.ts'
 import type { FixStep } from './fix-result.ts'
 
 let made = 0
-const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, inPart: false, atMs: 0, sentBackAtMs: null, ...over })
+const base = (state: string, over: Partial<FixStep> = {}): FixStep => ({ state, records: 1, same: `h${++made}`, toolError: false, already: false, partial: null, inPart: false, atMs: 0, sentBackAtMs: null, hold: null, ...over })
 const STATES = ['sent', 'failed', 'needs_check', 'denied', 'withdrawn', 'undone', 'expired', 'waiting', 'approved', 'sending', 'pending']
 const orders = fc.array(fc.constant('1'), { maxLength: 3 })
 const step: fc.Arbitrary<FixStep> = fc.oneof(
@@ -77,7 +77,7 @@ describe('each kind of change', () => {
     [[base('failed', { inPart: true })], 'nothing', '0 of 1 done. 1 was only partly done.'],
     [[base('needs_check', { inPart: true })], 'needs_check', '0 of 1 done. 1 needs a check.'],
   ] as [FixStep[], string, string][])('%#: %s', (steps, verdict, line) => {
-    expect(fixResult(steps)).toEqual({ verdict, line })
+    expect(fixResult(steps)).toEqual({ verdict, line, held: 0 })
   })
 
   it('a change that sent nothing and was made again exactly is the later try; one that went out, or may have, still counts', () => {
@@ -87,6 +87,25 @@ describe('each kind of change', () => {
     expect(again('needs_check')).toBe('1 of 2 done. 1 needs a check.')
     expect(again('sent', { toolError: true })).toBe('1 of 2 done. 1 came back with an error.')
     expect(fixResult([base('sent', { same: 'x' }), base('failed', { same: 'x' })])!.line).toBe('1 of 2 done. 1 didn’t go out.')
+  })
+
+  const hold = (order: string, state = 'sent', over: Partial<FixStep> = {}) => base(state, { hold: { order, release: false }, ...over })
+  const release = (order: string, state = 'sent') => base(state, { hold: { order, release: true } })
+  it.each([
+    [[hold('1'), hold('2'), hold('3')], 'done', '3 orders on hold, not shipped.'],
+    [[hold('1')], 'done', '1 order on hold, not shipped.'],
+    [[hold('1'), hold('2'), hold('3', 'failed')], 'partly', '2 of 3 orders on hold, not shipped. 1 didn’t go out.'],
+    [[hold('1', 'denied')], 'nothing', 'No order is confirmed on hold. 1 was declined.'],
+    [[hold('1', 'needs_check', { inPart: true })], 'needs_check', 'No order is confirmed on hold. 1 needs a check.'],
+    [[hold('1', 'sent', { inPart: true }), hold('2')], 'partly', '1 of 2 orders on hold, not shipped. 1 is only partly on hold.'],
+    [[hold('1'), base('sent')], 'done', '1 order on hold, not shipped. 1 other change done.'],
+    [[hold('1'), hold('2'), base('sent', { records: 5 })], 'done', '2 orders on hold, not shipped. 5 other changes done.'],
+    [[hold('1'), base('sent'), base('failed')], 'partly', '1 order on hold, not shipped. 1 of 2 other changes done. 1 didn’t go out.'],
+    // Released since: nothing is on hold, and both are changes made.
+    [[hold('1'), release('1')], 'done', 'All 2 changes done.'],
+    [[hold('1'), release('1', 'denied')], 'partly', '1 order on hold, not shipped. 0 of 1 other change done. 1 was declined.'],
+  ] as [FixStep[], string, string][])('holds %#: %s', (steps, verdict, line) => {
+    expect(fixResult(steps)).toMatchObject({ verdict, line })
   })
 
   it('a state it was never taught fails loud', () => {

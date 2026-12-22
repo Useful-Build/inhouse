@@ -126,6 +126,8 @@ export interface OperationBase<A> {
    * its card and Settings don't say it reaches them. Never changes who approves it or how.
    */
   customerNotTold?: true
+  /** It puts a hold on an order, or releases one; its args name the order as `orderId`. Today never says a held order is done. */
+  holdsOrder?: 'place' | 'release'
   /** Server words only. */
   card(a: A, f: ResolveFacts): { title: string; lines: string[] }
   /**

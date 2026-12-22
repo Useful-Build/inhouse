@@ -296,13 +296,14 @@ Approvals: hold an order and release our hold
             stays "Partly done" once seen, and the agent reads the same words in its waiting turn, later and with
             `approval_get`. A release that can't see or write to a part never says the hold is off or that there was none.
             One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
-            chip and Settings says "because it affects a customer". In the demo, a settled card shows an order held for a fraud warning
+            chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
+            approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
   Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
             server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
             server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,
             src/screens/settings/ceiling-words.test.ts
-  Gaps:     the activity log's line for a request still gives the shared reason, "it reaches a customer"; an order with
+  Gaps:     an order with
             more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,

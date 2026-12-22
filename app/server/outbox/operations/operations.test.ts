@@ -7,6 +7,7 @@ import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
 import { CONNECTED_TOOL_OPERATION, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../../../shared/packs/installed.ts'
+import type { CeilingOperationKey } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
 import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
@@ -441,6 +442,8 @@ describe('an order\'s hold and its release', () => {
   it('each is exact every time, one order, for one of three reasons', () => {
     // Said without "Reaches customers", and still an exact approval of its own every time.
     for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
+    // The activity log words the request from the operation's data, so the two say the same.
+    for (const e of Object.values(OPERATIONS)) if (e.connector !== 'mcp') expect([e.key, operationData(e.key as CeilingOperationKey).customerNotTold]).toEqual([e.key, e.customerNotTold])
     for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
     expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
     expect(hold.args.safeParse({ orderId }).success).toBe(false)

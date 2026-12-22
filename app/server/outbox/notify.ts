@@ -5,7 +5,8 @@
 // while that approval stands (a send that needs a check), else to every active admin (an approval sent back, an expired
 // card). A new admins card's bell to every active admin goes with the alerts channel's copy (notify-slack/alerts-notices.ts
 // `alertApprovalWaiting`).
-import { all, first, stmt } from '../db/sql.ts'
+import { boundBody, SYSTEM_BODY_MAX } from '../../shared/notify/bound.ts'
+import { all, first, runBatch, stmt } from '../db/sql.ts'
 import { sendSystemNotice } from '../notify-slack/send.ts'
 import { ADMINS_APPROVER } from './card.ts'
 
@@ -50,7 +51,17 @@ export function outboxNotifier(env: { DB: D1Database; HUB_DELIVERY?: unknown }):
       })
       if (!r.ok) throw new Error(`outbox notice refused: ${r.error}`)
     }
+    // A late answer can say what a send that needs a check did: the bell already there takes its words, never a second one.
+    if (n.kind === 'needs_check') await rewriteBells(env.DB, n.key, n.body)
   }
+}
+
+async function rewriteBells(db: D1Database, key: string, body: string): Promise<void> {
+  const bounded = boundBody(body, { escape: false, max: SYSTEM_BODY_MAX })
+  if (!bounded.ok) throw new Error(`outbox notice body refused: ${bounded.reason}`)
+  await runBatch(db, [stmt(
+    `UPDATE notices SET body = ? WHERE id IN (SELECT id FROM notify_sends WHERE source = 'approvals' AND kind = 'bell' AND system_key = ?)`,
+    bounded.text, key)])
 }
 
 /** Sends each notice; one that fails is logged by name and the rest still go. */
