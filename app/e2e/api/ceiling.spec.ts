@@ -65,7 +65,7 @@ test("Shopify's tool list: a member and an admin read its six reads and six writ
   expect(forMember.can.edit).toBe(false)
   for (const l of [forAdmin, forMember]) {
     expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
-    expect(l.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+    expect(l.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling'])
   }
   // An admin's switch is the state a member then reads; the member's own switch is refused.
   const start = await rowOf(request, OP, admin)

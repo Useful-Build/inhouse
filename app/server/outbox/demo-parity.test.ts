@@ -95,6 +95,8 @@ describe("the demo's actions say what the server says", () => {
       lines: [{ variantId: 'gid://shopify/ProductVariant/7041', quantity: 8 }, { variantId: 'gid://shopify/ProductVariant/7042', quantity: 4 }], note: 'Samples for Dana’s photo shoot', tags: ['Samples'],
     }, noFacts))
     expect(draft.details).toHaveLength(2)
+    expect(words(single('ac_demoStopOverselling000'))).toEqual(OPERATIONS['shopify.product.stop_overselling'].card({ variantId: 'gid://shopify/ProductVariant/7041' }, noFacts))
+    expect(words(single('ac_demoPauseSelling000000'))).toEqual(OPERATIONS['shopify.product.pause_selling'].card({ productId: 'gid://shopify/Product/5012', status: 'ACTIVE' }, noFacts))
     expect(words(single('ac_demoStockReduce0000000'))).toEqual(stockCard('Remove', { inventoryItemId: 'gid://shopify/InventoryItem/8012', locationId: 'gid://shopify/Location/601', quantity: 40, reason: 'damaged' }))
   })
 
@@ -111,7 +113,7 @@ describe("the demo's actions say what the server says", () => {
     const server = await ceilingStore({ db: env.DB }).list()
     // One-door slice 4: the connected-tool write has no row there, on the server or in the demo.
     const listed = [...CEILING_OPERATIONS]
-    expect(listed).toHaveLength(7)
+    expect(listed).toHaveLength(11)
     expect(listed).not.toContain('mcp.tool.call')
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)

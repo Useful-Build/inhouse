@@ -7,6 +7,7 @@ import { shopifyInventoryReduce } from './ecommerce-shopify/operations/shopify-i
 import { shopifyInventoryRestock } from './ecommerce-shopify/operations/shopify-inventory-restock.ts'
 import { shopifyOrderTagAdd } from './ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import { shopifyOrderTagRemove } from './ecommerce-shopify/operations/shopify-order-tag-remove.ts'
+import { shopifyAllowOverselling, shopifyPauseSelling, shopifyResumeSelling, shopifyStopOverselling } from './ecommerce-shopify/operations/shopify-product.ts'
 import { shopifyRefundCreate } from './ecommerce-shopify/operations/shopify-refund-create.ts'
 
 export const PACK_OPERATIONS: readonly OperationEntry[] = [
@@ -16,4 +17,8 @@ export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyInventoryRestock, // M3-S2
   shopifyInventoryReduce, // M3-S2
   shopifyRefundCreate, // M3-S2
+  shopifyStopOverselling,
+  shopifyAllowOverselling,
+  shopifyPauseSelling,
+  shopifyResumeSelling,
 ]

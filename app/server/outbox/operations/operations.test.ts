@@ -17,6 +17,7 @@ import { ScopeKeyArgSchema } from '../../../shared/contract/audit.ts'
 import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { tagKey } from '../../permissions/test-support.ts'
 import { alwaysCoversText } from '../card.ts'
+import { factsView, readCardFacts } from '../detail.ts'
 import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
@@ -254,9 +255,15 @@ describe('the table', () => {
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
     const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
+    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
+      // Every shopper sees a product leave or come back, so each one is an exact approval that no grant covers.
+      if (shopperSees.includes(e.key)) {
+        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
+        continue
+      }
       expect(e, e.key).toMatchObject({ defaults: { grant: { perDay: expect.any(Number) } }, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false } })
     }
     expect(OPERATIONS['shopify.order.tag_add'].defaults.grant?.perDay).toBe(50)
@@ -318,6 +325,8 @@ describe('the table keeps the class rules (M3-A)', () => {
     const sample: Record<string, unknown> = {
       'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8012', locationId: 'gid://shopify/Location/601', quantity: 40, reason: 'received' },
       'shopify.draft_order.create': { lines: [{ variantId: 'gid://shopify/ProductVariant/7041', quantity: 1 }] },
+      'shopify.product.stop_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+      'shopify.product.allow_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
       'slack.channel.post': { channel: '#ops', text: 'hi' },
       'shopify.order.tag_add': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
       'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
@@ -392,5 +401,32 @@ describe('batch rows and titles (M3-U)', () => {
     const draft = OPERATIONS['shopify.draft_order.create']
     expect(draft.itemRow!({ lines: [{ variantId: 'gid://shopify/ProductVariant/7001', quantity: 2 }], note: 'Showroom' })).toEqual({ ref: '', change: '2 × variant 7001; note: Showroom' })
     expect(draft.batchTitle!({ records: 10, units: 10 }, null)).toBe('Create 10 draft orders')
+  })
+})
+
+// The product settings. Ways it could break: a pause could go out under a grant, or its card hides that every variant
+// goes; the undo takes other arguments than the pause; a card loses the store's names.
+describe('product settings and their undos', () => {
+  const P = { productId: 'gid://shopify/Product/5001', status: 'UNLISTED' as const }
+  const V = { variantId: 'gid://shopify/ProductVariant/7001' }
+  it('a pause and its undo are exact every time and take the same arguments; overselling may be covered by a grant', () => {
+    const { 'shopify.product.pause_selling': pause, 'shopify.product.resume_selling': resume, 'shopify.product.stop_overselling': stop } = OPERATIONS
+    for (const e of [pause, resume]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces]).toEqual([true, null, true, false])
+    expect(pause.args.parse(P)).toEqual(resume.args.parse(P))
+    expect(pause.card(P, facts)).toEqual({ title: 'Pause selling product 5001', lines: ['Hides every variant of it on every sales channel.', 'Status: unlisted to draft'] })
+    expect(resume.card(P, facts).lines[1]).toBe('Status: draft to unlisted')
+    expect(pause.args.safeParse({ ...P, status: 'DRAFT' }).success).toBe(false)
+    expect(stop.defaults.grant).not.toBeNull()
+    expect(stop.batchTitle!({ records: 12, units: 12 }, null)).toBe('Stop overselling 12 variants')
+  })
+  it('the card names what the store calls it, a variant or a whole product', () => {
+    const req = { orderIds: [], variantIds: [V.variantId, P.productId] }
+    const read = readCardFacts({ ok: true, value: { orders: null, variants: [
+      { id: V.variantId, found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M' }, { id: P.productId, found: true, product: 'Linen shirt', variant: '', sku: null },
+    ] } }, req)
+    if (read.facts === null) throw new Error(read.why)
+    const view = factsView(read.facts)
+    expect(OPERATIONS['shopify.product.stop_overselling'].detail!(V, view)).toEqual({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M' }] })
+    expect(OPERATIONS['shopify.product.pause_selling'].detail!(P, view)).toEqual({ rows: [{ ref: 'Product 5001', product: 'Linen shirt' }] })
   })
 })

@@ -35,7 +35,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   // An admin: a switch on each write, which asks before it turns one off, and a way to its limits.
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
-  await expect(main.getByRole('switch')).toHaveCount(6)
+  await expect(main.getByRole('switch')).toHaveCount(10)
   await expect(tag.getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
   await tag.getByRole('switch', { name: 'Add tags to orders' }).click()
   await page.getByRole('dialog', { name: 'Turn off “Add tags to orders”?' }).or(page.getByRole('alertdialog', { name: 'Turn off “Add tags to orders”?' })).getByRole('button', { name: 'Turn off' }).click()

@@ -43,6 +43,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/api/tool-connections/kit.ts', 'const reason = invalidReason(error.message)', "a HubError's fixed text (hub/index/errors.ts), only matched against our own fixed details; the answer carries a listed reason, never the text"],
   ['server/outbox/hub-call.ts', 'const partial = partialOf(r.error.code, r.error.message)', "a WriteResult's HubError text (not a caught error), matched against the order-number groups only; only digits are kept, anything else is dropped"],
   ['server/outbox/hub-call.ts', 'const missingScope = missingScopeOf(r.error.code, r.error.message)', "as above, matched whole against one fixed sentence; only a Shopify write permission's name is kept"],
+  ['server/outbox/hub-call.ts', '...(changedSince(r.error.code, r.error.message) ? { changed: true as const } : {})', 'as above, compared with one fixed sentence; only a yes is kept'],
   ['server/db/members.ts', '/UNIQUE constraint failed/.test(err.cause.message)', 'a match on the storage error, never logged or stored'],
   ['server/db/sql.ts', 'throw err instanceof StoreUnavailableError ? err : new StoreUnavailableError(what, err)', 'kept as the cause only; the message is fixed text'],
   ['server/usage/ledger.ts', "new StoreUnavailableError('usage ledger', err)", 'as above'],

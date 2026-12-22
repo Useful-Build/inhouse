@@ -10,6 +10,7 @@ import { safeError } from '../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
+import { changedSince } from '../../shared/changed-since.ts'
 import { missingScopeOf } from '../../shared/missing-scope.ts'
 import { partialOf } from '../../shared/partial-send.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
@@ -50,16 +51,17 @@ const ResultSchema = z.union([
 export type SendOutcome =
   | { kind: 'not_claimed' }
   | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[] }
-  /** `missingScope`: the permission the store hasn't given, when the hub named one. */
-  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string }
+  /** `missingScope`: the permission the store hasn't given, when the hub named one. `changed`: the record moved since the person was asked. */
+  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; changed?: true }
   /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
 
 /** #487: what a `needs_check` stores in `result_json`: the groups of a partly-sent call, or nothing. */
 export const partialJson = (o: SendOutcome): string | null => (o.kind === 'needs_check' && o.partial ? JSON.stringify({ partial: o.partial }) : null)
 
-/** What a `failed` stores in `result_json`: the permission an Admin must add, or nothing. */
-export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null => (o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : null)
+/** What a `failed` stores in `result_json`: the permission an Admin must add, that the record changed, or nothing. */
+export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
+  o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.changed ? JSON.stringify({ changed: true }) : null
 
 /** A safe ref as the card shows it: no control characters, at most 200 characters. */
 const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)
@@ -82,6 +84,7 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   return {
     kind: 'failed', code: r.error.code,
     ...(r.error.retryAfterMs !== undefined ? { retryAfterMs: r.error.retryAfterMs } : {}), ...(missingScope !== null ? { missingScope } : {}),
+    ...(changedSince(r.error.code, r.error.message) ? { changed: true as const } : {}),
   }
 }
 

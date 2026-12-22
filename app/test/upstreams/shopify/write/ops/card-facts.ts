@@ -49,12 +49,14 @@ export const fakeCardVariants: FakeWriteOp<'shopify.card.variants'> = {
   key: 'shopify.card.variants',
   kind: 'query',
   name: 'CardVariants',
-  document: () => 'query CardVariants($ids: [ID!]!) { nodes(ids: $ids) { ... on ProductVariant { id title sku product { title } } } }',
+  document: () => 'query CardVariants($ids: [ID!]!) { nodes(ids: $ids) { ... on ProductVariant { id title sku product { title } } ... on Product { id title } } }',
   root: 'nodes',
   cost: v => 1 + ids(v).length,
   needs: 'read_products',
   run: (fake, v) => ({
     nodes: ids(v).map(id => {
+      const whole = fake.selling.products.get(id)
+      if (whole) return { id, title: whole.title }
       const p = fake.variants.has(id) ? fake.products.get(id) : undefined
       return p ? { id, title: p.variant, sku: p.sku, product: { title: p.product } } : null
     }),

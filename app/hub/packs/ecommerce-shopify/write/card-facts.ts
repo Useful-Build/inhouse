@@ -34,7 +34,7 @@ export const CARD_ORDERS_NO_CUSTOMER_QUERY = `query CardOrdersNoCustomer($ids: [
   nodes(ids: $ids) { ... on Order { ${ORDER_FIELDS} } }
 }`
 export const CARD_VARIANTS_QUERY = `query CardVariants($ids: [ID!]!) {
-  nodes(ids: $ids) { ... on ProductVariant { id title sku product { title } } }
+  nodes(ids: $ids) { ... on ProductVariant { id title sku product { title } } ... on Product { id title } }
 }`
 
 export const ordersDoc = (ids: readonly string[], withCustomer: boolean): MutationDoc =>
@@ -49,6 +49,8 @@ const zOrder = z.object({
   customer: z.object({ displayName: z.string().nullable() }).nullable().optional(),
 })
 const zVariant = z.object({ id: z.string(), title: z.string(), sku: z.string().nullable(), product: z.object({ title: z.string() }) })
+/** A product asked for as a whole (a pause names one): its title only. */
+const zProduct = z.object({ id: z.string(), title: z.string() })
 // A node of another type (an id that names something else) answers `{}` from the inline fragment: not found.
 const zNodes = <T extends z.ZodType>(node: T) => z.object({ nodes: z.array(z.union([node, z.object({}).strict(), z.null()])) })
 
@@ -67,13 +69,14 @@ export function readOrders(ids: readonly string[], data: Record<string, unknown>
   })
 }
 
-/** The variants' answer, one entry per id asked, in order; null when it doesn't read. */
+/** The answer for variants, or products as a whole (no variant title or SKU), one entry per id asked, in order; null when it doesn't read. */
 export function readVariants(ids: readonly string[], data: Record<string, unknown>): CardVariantFacts[] | null {
-  const parsed = zNodes(zVariant).safeParse(data)
+  const parsed = zNodes(z.union([zVariant, zProduct])).safeParse(data)
   if (!parsed.success || parsed.data.nodes.length !== ids.length) return null
   return ids.map((id, i): CardVariantFacts => {
     const n = parsed.data.nodes[i]
     if (!n || !('id' in n) || n.id !== id) return { id, found: false }
+    if (!('product' in n)) return { id, found: true, product: capped(n.title, CARD_FACTS_CAPS.product), variant: '', sku: null }
     return {
       id, found: true,
       product: capped(n.product.title, CARD_FACTS_CAPS.product),

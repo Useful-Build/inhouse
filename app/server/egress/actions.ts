@@ -45,7 +45,7 @@ import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { itemState } from '../outbox/card.ts'
-import { missingScopeIn } from '../outbox/words.ts'
+import { changedIn, missingScopeIn } from '../outbox/words.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
@@ -129,6 +129,8 @@ export const ACTION_WORDS = {
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
   failed: "It didn't go out. Nothing was changed.",
+  /** The record moved after the person was asked: what the agent knew is out of date. */
+  changed: "It didn't go out. Nothing was changed. The record in Shopify changed after this was asked for: read it again before you propose anything about it.",
   /** The store hasn't given Inhouse a permission the change needs: who adds it, and where. */
   missingScope: (scope: string) =>
     `It didn't go out. Nothing was changed. Shopify hasn't given Inhouse the ${scope} permission. Tell the person an Admin needs to add it to Inhouse's write app in Shopify and approve it for the store. Don't try again until they say it's done.`,
@@ -250,6 +252,7 @@ export function wordsFor(row: OutboxActionRow, name: string): string {
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
     case 'failed': {
+      if (changedIn(row.result_json)) return ACTION_WORDS.changed
       const scope = missingScopeIn(row.result_json)
       return scope === null ? ACTION_WORDS.failed : ACTION_WORDS.missingScope(scope)
     }

@@ -130,9 +130,9 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
-/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ...") and a stock change's location and item ids. */
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id. */
 const REF_REFUND_ID = /^refund \d+ on /
-const REF_STOCK_IDS = / at location \d+ \(item \d+\)$/
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$/
 
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
@@ -158,8 +158,13 @@ export function missingScopeIn(resultJson: string | null): string | null {
   return typeof scope === 'string' ? scope : null
 }
 
-/** A failed row's (or item's) words, with the step an Admin takes when the store hasn't given a permission it needs. */
+/** Whether a failed Shopify write was refused because the record changed after the person was asked (hub-call.ts `failedJson`). */
+export const changedIn = (resultJson: string | null): boolean =>
+  resultJson !== null && (JSON.parse(resultJson) as { changed?: unknown }).changed === true
+
+/** A failed row's (or item's) words, with what stopped it when it's something a person can act on. */
 export function failedText(resultJson: string | null): string {
+  if (changedIn(resultJson)) return `${FAILED_TEXT} It changed in Shopify after this was asked for.`
   const scope = missingScopeIn(resultJson)
   return scope === null ? FAILED_TEXT
     : `${FAILED_TEXT} Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`

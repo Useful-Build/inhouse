@@ -53,6 +53,7 @@ describe('invalidArgsText', () => {
 describe('failedText', () => {
   it('names the missing Shopify permission and who adds it, and stays short for any other failure', () => {
     expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
+    expect(failedText('{"changed":true}')).toBe('It didn’t go out. It changed in Shopify after this was asked for.')
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 })
@@ -83,6 +84,8 @@ describe('order words never carry Shopify\'s internal numbers', () => {
   it('a refund drops its own id and a stock change drops its location and item numbers', () => {
     expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9001: 10.00 USD' }), names)).toBe('Sent. refund on order #1311: 10.00 USD')
     expect(sentText(JSON.stringify({ ref: 'stock +20 at location 601 (item 8001)' }))).toBe('Sent. stock +20')
+    expect(sentText(JSON.stringify({ ref: 'overselling stopped (variant 7001)' }))).toBe('Sent. overselling stopped')
+    expect(sentText(JSON.stringify({ ref: 'selling paused, was active (product 5001)' }))).toBe('Sent. selling paused, was active')
     expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
   })
 
