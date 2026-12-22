@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest'
 import type { ActionCard } from '../../../shared/contract/actions'
 import { captionOf } from './ask-card'
 import { cardTitle } from './item-detail'
-import { amountFirst, moneyLabels, moneyRows, pricedNow, spendRows } from './spend-words'
+import { amountFirst, moneyLabels, pricedNow, spendRows } from './spend-words'
 import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
-import { argRows, onlyPointers } from './unreviewed'
+import { ARGS_SHOWN, argRows, onlyPointers } from './unreviewed'
 
 const NOW = 1_800_000_000_000
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -48,86 +48,43 @@ describe('a spend', () => {
   })
   it('a payment puts how much first, in any spelling; no other card changes its order', () => {
     const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
-    expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[5], lines[1], lines[3], lines[4], lines[0]])
+    expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
     expect(amountFirst(card(undefined, { lines }))).toEqual(lines)
   })
-  // A payment as the server lists it, then as its card shows it: names and values, no more than the card's rows.
+  // A payment as the server lists it, then as its card shows it (AskCard.tsx: up to ARGS_SHOWN rows).
   const shown = (args: Record<string, unknown>) => {
-    const lines = argumentLines(args)
-    const c = card(undefined, { movesMoney: true, lines })
-    const ordered = amountFirst(c)
-    expect([...ordered].sort()).toEqual([...lines].sort())
-    const rows = argRows(ordered)!
-    return moneyLabels(rows).slice(0, moneyRows(lines)).map((l, i) => `${l}: ${rows[i]!.value}`)
+    const rows = argRows(amountFirst(card(undefined, { movesMoney: true, lines: argumentLines(args) })))!
+    return moneyLabels(rows).slice(0, ARGS_SHOWN).map((l, i) => `${l}: ${rows[i]!.value}`)
   }
-  const filler = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`field_${i}`, 'x']))
-  it('a payment says its nested amount, currency and payee in plain names, the values as sent', () => {
-    expect(shown({ ...filler, transfer: { memo: 'June', recipient: { email: 'mei@kestrel.example' }, amount: { currency_code: 'USD', value: 2500 } } }).slice(0, 4))
-      .toEqual(['Transfer amount: 2500', 'Amount currency code: USD', 'Recipient email: mei@kestrel.example', 'Field 0: x'])
-    // The unit a name says stays in the name, and nothing is converted.
-    expect(shown({ refund: { amount_cents: 2500 } })).toEqual(['Refund amount cents: 2500'])
-  })
-  it('amounts that would read alike are told apart in words, never by their path', () => {
-    expect(shown({ fee: { amount: { value: 1 } }, transfer: { amount: { value: 25 } } })).toEqual(['Transfer amount: 25', 'Fee amount: 1'])
-    expect(shown({ items: [{ amount: 1 }, { amount: 2 }], amount: 3 })).toEqual(['Amount: 3', 'Items amount 1: 1', 'Items amount 2: 2'])
-  })
-  it('a payment to several people shows every amount and payee, past six inputs', () => {
-    const items = Array.from({ length: 4 }, (_, i) => ({ note: 'n', receiver: `p${i}@x.example`, amount: { currency: 'USD', value: i + 10 } }))
-    const rows = shown({ ...filler, items })
-    expect(rows).toHaveLength(12)
-    for (let i = 0; i < 4; i++) expect(rows).toEqual(expect.arrayContaining([`Items amount ${i + 1}: ${i + 10}`, `Receiver ${i + 1}: p${i}@x.example`]))
-  })
   const who = { name: 'Mei', email: 'mei@kestrel.example', phone: 'x', iban: 'GB1x', bic: 'KESTGB', bank_name: 'Kestrel' }
+  const WHO = ['Recipient name: Mei', 'Recipient email: mei@kestrel.example', 'Recipient phone: x', 'Recipient iban: GB1x', 'Recipient bic: KESTGB', 'Recipient bank name: Kestrel']
   it.each([
-    ['a negative one', { amount: -5000, recipient: who }, ['Amount: -5000']],
-    ['one with its currency in it', { amount: 'USD 25000.00', recipient: who }, ['Amount: USD 25000.00']],
-    ['a very large one', { amount: 1e21, recipient: who }, ['Amount: 1e+21']],
-    ['one only called a value', { value: 250000, currency: 'USD', recipient: who }, ['Value: 250000', 'Currency: USD']],
-    ['a plain list', { amounts: [9000, 8000], recipient: who }, ['Amounts 1: 9000', 'Amounts 2: 8000']],
-    ['a sum beside a fee', { sum: 250000, recipient: who, fee: { amount: 3 } }, ['Sum: 250000', 'Fee amount: 3']],
-    ['one in words nobody listed', { recipient: { ...who, payout: '$1,200' }, fee: { amount: 3 } }, ['Recipient payout: $1,200', 'Fee amount: 3']],
-    ['one under a name with a colon in it', { recipient: who, 'pay: now': 700 }, ['["pay: now"]: 700']],
-  ])('a payee with many details never hides an amount: %s', (_, args, want) => {
-    const rows = shown(args)
-    expect(rows).toEqual(expect.arrayContaining(want))
-    expect(rows[0]).toBe(want[0])
+    ['an amount in an odd format, last', { recipient: who, amount: "CHF 500'000.-" }, [...WHO, "Amount: CHF 500'000.-"]],
+    ['an amount by a name nobody listed', { recipient: who, quantity: 250000, currency: 'USDC' }, [...WHO, 'Quantity: 250000', 'Currency: USDC']],
+    ['who pays beside who is paid', { from: { customer: 'cus_1' }, to: { account: 'acct_2' }, amount: 5 }, ['Amount: 5', 'From customer: cus_1', 'To account: acct_2']],
+    ['a sum with a fee', { sum: 250000, recipient: who, fee: { amount: 3 } }, ['Fee amount: 3', 'Sum: 250000', ...WHO]],
+    ['a list', { items: [{ amount: 1 }, { amount: 2 }] }, ['Items 1 amount: 1', 'Items 2 amount: 2']],
+    ['names that read alike or say nothing', { a: { b: 1, _b: 2 }, ___: 3, 'pay: now': 4 }, ['a.b: 1', 'a._b: 2', '___: 3', '["pay: now"]: 4']],
+  ])('a payment shows every input by its whole name, the values as sent: %s', (_, args, want) => {
+    expect(shown(args)).toEqual(want)
   })
-  it('a lone fee or tax says which it is', () => {
-    expect(shown({ cart_id: 'c1', tax: { amount: 2 } })[0]).toBe('Tax amount: 2')
-    expect(shown({ fee: { breakdown: { amount: 2 } } })).toEqual(['Fee breakdown amount: 2'])
-  })
-  it('a number no name calls an amount is shown, and the card still says it shows no amount', () => {
-    const c = card(undefined, { movesMoney: true, lines: argumentLines({ sum: 250000, recipient: who }) })
-    expect(said(c).caption).toBe("This tool can move real money, and this card shows no amount. Ask about it if you're not sure.")
-    expect(said({ ...c, lines: ['amount: -5000'] }).caption).toBe('This tool can move real money, so it always asks first.')
-  })
-  it('whatever a payment carries, every number not named as something else is among its shown rows, up to 40 of them', () => {
-    const other = ['order_id', 'item_count', 'quantity', 'ship_date', 'type']
-    const name = fc.constantFrom('amount', 'sum', 'value', 'fee', 'tax', 'recipient', 'to', 'customer', 'currency', 'items', 'memo', 'x9', 'two words', 'a: b', ...other)
-    const figure = fc.oneof(fc.integer(), fc.double({ noNaN: true, noDefaultInfinity: true }), fc.constantFrom('USD 25000.00', '$1,200', '-3.50', '25 USD', 'US$5', '$25k'))
-    const leaf = fc.oneof(figure, fc.constantFrom('mei', 'usd', '', true, null))
+  it('whatever a payment carries, its card shows every input up to 40, past that at least its first six, each by a name of its own', () => {
+    const name = fc.oneof(fc.string(), fc.stringMatching(/^[a-z_]{1,4}$/), fc.constantFrom('amount', 'Amount', 'fee', 'to', 'x_y', 'xY', 'a: b')).filter(k => k !== '__proto__')
+    const leaf = fc.oneof(fc.string(), fc.integer(), fc.double({ noNaN: true, noDefaultInfinity: true }), fc.boolean(), fc.constant(null), fc.constantFrom("CHF 500'000.-", '\u2212500000'))
     const { node } = fc.letrec<{ node: unknown }>(tie => ({
-      node: fc.oneof({ depthSize: 'small' }, leaf, fc.array(tie('node'), { maxLength: 4 }), fc.dictionary(name, tie('node'), { maxKeys: 6 })),
+      node: fc.oneof({ depthSize: 'small' }, leaf, fc.array(tie('node'), { maxLength: 12 }), fc.dictionary(name, tie('node'), { maxKeys: 8 })),
     }))
-    const numbers = (v: unknown, path: string, last: string): string[] =>
-      typeof v === 'number' || (typeof v === 'string' && /\d/.test(v)) ? (other.includes(last) || last === 'currency' ? [] : [`${path}: ${JSON.stringify(v)}`])
-        : v === null || typeof v !== 'object' ? []
-          : Array.isArray(v) ? v.flatMap((x, i) => numbers(x, `${path}[${i}]`, last))
-            : Object.entries(v).flatMap(([k, x]) => numbers(x, /^[a-z]\w*$/.test(k) ? (path === '' ? k : `${path}.${k}`) : `${path}[${JSON.stringify(k)}]`, k))
-    fc.assert(fc.property(fc.dictionary(name, node, { minKeys: 1, maxKeys: 10 }), args => {
+    fc.assert(fc.property(fc.dictionary(name, node, { minKeys: 1, maxKeys: 12 }), args => {
       const lines = argumentLines(args)
       const ordered = amountFirst(card(undefined, { movesMoney: true, lines }))
       expect([...ordered].sort()).toEqual([...lines].sort())
-      const want = numbers(args, '', '')
-      const rows = ordered.slice(0, moneyRows(lines))
-      if (want.length <= 40) expect(want.filter(l => !rows.includes(l))).toEqual([])
+      const labels = moneyLabels(argRows(ordered)!)
+      const rows = shown(args)
+      expect(rows).toHaveLength(Math.min(40, lines.length))
+      expect(rows.slice(0, 6).map((r, i) => r.startsWith(labels[i]!))).not.toContain(false)
+      expect(labels).not.toContain('')
+      expect(new Set(labels).size).toBe(labels.length)
     }), { numRuns: 1000 })
-    const forty = argumentLines({ to: 'acct_2', currency: 'usd', payouts: Array.from({ length: 40 }, (_, i) => i) })
-    expect(amountFirst(card(undefined, { movesMoney: true, lines: forty })).slice(0, moneyRows(forty))).toHaveLength(42)
-  })
-  it('a flag, an address line or a type is no payee', () => {
-    const lines = argumentLines({ notify_customer: true, recipient_type: 'EMAIL', recipient: { address: { line1: 'x' } }, to: 'acct_2' })
-    expect(amountFirst(card(undefined, { movesMoney: true, lines }))[0]).toBe('to: "acct_2"')
   })
   it('a waiting card loses its price the moment its time is up; an approved one keeps it', () => {
     const c = card({ ...mug, price: PRICE })

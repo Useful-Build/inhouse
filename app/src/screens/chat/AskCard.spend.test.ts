@@ -107,17 +107,18 @@ describe('a spend\'s card', () => {
     const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'amount: 5000']
     await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', says: 'Send money in Stripe to acct_2.', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
     expect(host.querySelector('[data-card-says]')).not.toBeNull()
-    expect(host.querySelectorAll('[data-arg]')).toHaveLength(6)
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(9)
     expect(host.querySelector('[data-arg]')!.textContent).toBe('Amount5000')
+    expect(host.querySelector('[data-card-more]')).toBeNull()
   })
 
-  test('a nested payment shows its amount, currency and payee by plain names, and the rest stay one press away', async () => {
-    const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'fee.value: 3', 'transfer.to.account: "acct_2"', 'transfer.amount.currency: "usd"', 'transfer.amount.value: 5000']
-    await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
-    expect([...host.querySelectorAll('[data-arg]')].slice(0, 3).map(r => r.textContent)).toEqual(['Transfer amount5000', 'Amount currencyusd', 'To accountacct_2'])
-    vi.useRealTimers()
-    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
-    await vi.waitFor(() => expect(document.querySelectorAll('[role="dialog"] [data-arg]')).toHaveLength(lines.length), { timeout: 10_000 })
+  test('a payment names its nested inputs in full, and past 40 says how many more wait in the panel', async () => {
+    const lines = [...Array.from({ length: 41 }, (_, i) => `field_${i}: "x"`), 'transfer.to.account: "acct_2"', 'transfer.amount.value: 5000']
+    const c = card(undefined, { movesMoney: true, title: 'Send money in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines })
+    await show(c)
+    expect(host.querySelectorAll('[data-arg]')).toHaveLength(40)
+    expect(host.querySelector('[data-arg]')!.textContent).toBe('Transfer amount value5000')
+    expect(host.querySelector('[data-card-more]')!.textContent).toBe('and 3 moreShow 3 more')
   })
 })
 

@@ -12,8 +12,6 @@ export const ACTION_CARD_LOADING = 'min-h-80'
 
 /** The most rows an approval card shows of what it asks (any kind): the rest sits behind "Show N more", in the side panel. */
 export const CARD_ROWS = 2
-/** On a card that moves real money: enough that the amount and who gets it are read before Approve. */
-export const MONEY_ROWS = 6
 /** The side panel that holds a card's full detail (a batch's list, a write's arguments): one look for both. */
 export const CARD_SHEET = 'gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu'
 

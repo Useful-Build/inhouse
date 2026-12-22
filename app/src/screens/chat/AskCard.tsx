@@ -42,7 +42,7 @@ import type { BatchSheetProps } from './BatchSheet'
 import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { cardTitle, detailRows } from './item-detail'
-import { amountFirst, moneyLabels, moneyRows, pricedNow, spendSource } from './spend-words'
+import { amountFirst, moneyLabels, pricedNow, spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
@@ -645,9 +645,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
   // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
-  // So does one whose rows say what a spend makes. Never one that moves real money: its amount is what the person approves.
+  // So does one whose rows say what a spend makes. Never one that moves real money: it shows every input (as many as the
+  // panel opens with), since any of them may be how much or who gets it.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  const rowCap = said ? 0 : card.movesMoney ? moneyRows(card.lines) : CARD_ROWS
+  const rowCap = said ? 0 : card.movesMoney ? ARGS_SHOWN : CARD_ROWS
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain

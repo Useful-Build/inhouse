@@ -35,7 +35,7 @@ const PLAIN_STEP = /^[A-Za-z_][A-Za-z0-9_-]*/
  * The path at the start of a line (`name`, `a.b`, `a[0]`, `["a b"]`) and the index just after it, or null when the line doesn't
  * start with one. A quoted step is a JSON string, so a key holding `: ` or `]` can't end the path early.
  */
-export function readPath(line: string): { path: string; end: number } | null {
+function readPath(line: string): { path: string; end: number } | null {
   let i = 0
   let first = true
   for (;;) {

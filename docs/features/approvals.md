@@ -447,13 +447,10 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
             Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
-            and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with at least six
-            inputs on the card: an amount, its currency and who gets it first when the call names
-            them (a fee, tax, tip or discount leads only when there is no other), then every other input that could be an
-            amount (a number or money in text whose name doesn't say it's an id, a count, a date or the like; 40 at most),
-            then other currencies and payee details while there is room; the rest wait behind Show more, which says how
-            many. Nested ones read in plain words with what they're of ("Tax amount", "Recipient email"), a value as it
-            was sent, never converted or given a currency sign; the panel lists every input by its full name. No Price row, no word of
+            and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
+            input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
+            each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
+            plain words or would read like another, and its value as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a

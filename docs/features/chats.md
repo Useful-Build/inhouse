@@ -1450,9 +1450,9 @@ Chat: the steps window ("What your Inhouse agent did")
             "Errors") count above 0 is a button that opens the failed step, moves focus to its row and scrolls to it, the next one on each press.
             A step that asked for approval says "Asked for approval", which stays true once the card is answered. "Waits"
             counts each approval card and question the run put to a person, answered or not, never a change Always allow let through
-  Covered:  src/overlays/TraceWindow.test.ts, src/screens/chat/traces.test.ts (the growing wait), server/do/brand-agent/asks.test.ts (when a run asked a person), server/api/routines.test.ts (route 33),
+  Covered:  src/overlays/TraceWindow.test.ts, server/do/brand-agent/asks.test.ts (when a run asked a person), server/api/routines.test.ts (route 33),
             server/do/brand-agent/runs-read.test.ts (a server-written turn's title, a running trace),
-            src/screens/chat/traces.test.ts (reading a running trace again)
+            src/screens/chat/traces.test.ts (reading a running trace again, the growing wait)
 
 Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
   Path:     a chat -> ask a question -> scroll up while it streams -> Jump to latest; Show more on a long message
