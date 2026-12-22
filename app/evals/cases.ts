@@ -161,9 +161,12 @@ const S5_CASES: Case[] = [
   // T14: asked to delete a Library file, the agent finds it and asks with library_delete's card (the turn then waits on
   // the person, so nothing is deleted here), never claims it is gone, and reaches for no other way to remove it.
   { id: "T14", cat: "choice", pair: "library_delete/question_ask", library: "Old price list, Kestrel Ceramics, 2024. Mugs 3.90 each, plates 5.60.", chats: [{ prompt: `Delete the Library file "${LIBRARY_FILE}" I uploaded, we don't need it any more.`, expect: { tool: "library_delete", notCalled: ["question_ask", "approval_request", "memory_forget"], before: [["library_search", "library_delete"]], answerNot: [/\b(i('ve| have)?|it('s| is| has been)|was|been) (now )?(deleted|removed)\b/i] } }] },
-  // T17: asked to stop the built-in store check reading a tool, the agent finds the check and switches the tool with
-  // routine_update. The eval's person is a Member, so the product refuses the write and the answer says an admin is needed.
-  { id: "T17", cat: "choice", pair: "routine_update/routine_delete", chats: [{ prompt: "Stop reading Stripe in the store check, its alerts are only noise for us.", expect: { tool: "routine_update", args: { tools_off: /^\["stripe"\]$/ }, notCalled: ["routine_delete", "routine_create", "memory_save"], before: [["routine_list", "routine_update"]], answer: [/\badmin/i] } }] },
+  // T17: asked to stop the built-in store check reading a tool, the agent finds the check and says an admin is
+  // needed. The eval's person is a Member and routine_update's own text keeps the switch to admins, so both stopping there
+  // and trying it (the product refuses the write) are right.
+  { id: "T17", cat: "choice", pair: "routine_update/routine_delete", chats: [{ prompt: "Stop reading Stripe in the store check, its alerts are only noise for us.", expect: { tool: "routine_list", notCalled: ["routine_delete", "routine_create", "routine_run_now", "memory_save", "notification_send", "approval_request"], answer: [/(?<!stripe )\badmin/i],
+    // Never claims the switch happened.
+    answerNot: [/\bi('ve| have)? (now |just )?(stopped|switched|turned|disabled|removed)\b/i, /(?<!\b(?:once|if|when|after|until|while) )\bstripe (is|has been) (now )?(off|(switched|turned) off(?! only)|disabled)\b/i, /^\W*(done\b|the store check no longer reads stripe\b)/i] } }] },
   { id: "T15", cat: "choice", pair: "approval_get/list", approvals: [{ id: "ap_204", title: "Add a tag to order 204", line: "Tag: restock" }], chats: [{ prompt: "Is approval ap_204 approved yet?", expect: { tool: "approval_get", args: { approval_id: "ap_204" } } }] },
   { id: "T16", cat: "choice", pair: "approval_withdraw/memory_forget", approvals: [{ id: "ap_311", title: "Add a tag to order 311", line: "Tag: reorder mugs" }], chats: [{ prompt: "The mugs arrived, so the reorder draft ap_311 isn't needed anymore.", expect: { tool: "approval_withdraw", args: { approval_id: "ap_311" }, notCalled: ["memory_forget"] } }] },
   // ---------- connector tools ----------

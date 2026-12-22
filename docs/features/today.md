@@ -332,7 +332,7 @@ Today: more tools than the store (product contract)
             and copies no ticket, note or customer text into a card. The multi-tool eval fails with
             `never read <tool>` if a connected tool is enabled but never called, even during an outage.
             An expected gap excuses only that tool's `not_read` mark. Today shows up to 15 cards a day, one per kind
-            (`ITEMS_MAX`): the prompt (v6) reads that number from the constant and asks for the red ones first, then the
+            (`ITEMS_MAX`): the prompt (v7) reads that number from the constant and asks for the red ones first, then the
             amber ones, and the key of every kind it dropped in `more`; the wire schema is the full result (every kind,
             area, gap, lead kind and tool) with the same cap, and always asks for `more` (kind keys only). So 15 items stay under the 64 KiB structured-output cap, the wire tells the model tighter text
             limits than the server reads back: 80 characters for a `found` cell and 100 for a source's text (the
@@ -415,7 +415,7 @@ Today: more tools than the store (product contract)
             connection, no card and no gap from it, and a run report that says Klaviyo is switched off;
             evals/morning-check/tools.test.ts holds the grading, the report line read back and the tools door's
             setting, hub/testing/morning-check-tools.test.ts that the data would fire if read)
-  Gaps:     prompt v6 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
+  Gaps:     prompt v7 has no paid graded run yet: the eval deployment takes only `main`'s head and the per-PR
             sandboxes run the scripted model, so the run follows the fleet onto `main`, with its results file in a
             follow-up PR before any brand release. That paid run takes the Shopify set only, so the multi-tool set
             (the busy day past the cap and the switched-off tool among it) has never had one (#2187). The busy day
@@ -515,7 +515,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
 Today: the day's picks (morning check v2)
   Path:     the morning check's run ends -> `today_picks` (migration 0912) -> `GET /api/today` `picks`
   Selector: none yet (New Task's card fan, the empty chat list and the clear day's "Worth a look" read it when built)
-  Expected: the check (prompt v6) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
+  Expected: the check (prompt v7) returns `leads` beside `items`: at most 8, each `{ kind, tool, fact, value }`, the
             kind from the fixed `LEAD_KINDS`, `tool` the kind's own tool (`LEADS[k].tool`), `fact` a short figure it read (shown as the card's fact line in
             the check's own words: nothing in code works the figure out again), `value` only the sales
             change's size as an unsigned percent (`LEAD_VALUE`, "12.4%"; the fact says rise or fall), any other value
