@@ -88,9 +88,25 @@ describe('the sample data shows only what the product can do', () => {
     expect(JSON.stringify(answer)).not.toMatch(/e-?mail/i)
     const steps = (traces as unknown as { traces: Record<string, { steps: { label: string; kind: string }[] }> }).traces.kestrel.steps
     const names = new Set([...connected].map(k => k.replace(/-/g, ' ')))
-    const read = steps.filter(s => s.kind === 'tool').map(s => s.label.split(' · ')[0]).filter(n => !['PO sheet', 'Library'].includes(n))
+    const read = steps.filter(s => s.kind === 'tool').map(s => s.label.split(' · ')[0]).filter(n => n !== 'Library')
     expect(read.length).toBeGreaterThan(0)
     for (const n of read) expect(names.has(n.toLowerCase()), n).toBe(true)
+  })
+  test('every tool a card or its steps read is one the demo connects', () => {
+    const connected = new Set((tools as { connected: string[] }).connected)
+    expect([...ALL, ...strings(traces, 'traces')].filter(([, s]) => /\b(PO|purchase order) sheet\b/i.test(s)).map(([p, s]) => `${p}: ${s}`)).toEqual([])
+    const stock = (problems as { problems: { id: string; logos: string[]; sources: { logo?: string; name: string }[] }[] }).problems.filter(p => ['stock', 'po'].includes(p.id))
+    expect(stock).toHaveLength(2)
+    for (const p of stock) {
+      const books = p.sources.find(s => s.name === 'Xero')
+      expect(books?.logo, p.id).toBe('xero')
+      expect(p.logos, p.id).toContain('xero')
+      for (const k of p.logos) expect(connected.has(k), k).toBe(true)
+    }
+  })
+  test('no step says it still waits: an answered card leaves its finished steps as they were', () => {
+    const steps = Object.values((traces as unknown as { traces: Record<string, { steps: { label: string; detail?: string }[] }> }).traces).flatMap(t => t.steps)
+    expect(steps.filter(s => /\bwaits for\b/i.test(`${s.label} ${s.detail ?? ''}`))).toEqual([])
   })
   test('no word names a stage', () => {
     expect(ALL.filter(([, s]) => STAGE_NAME.test(s) || STAGE_WORD.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])

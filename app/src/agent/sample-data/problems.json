@@ -111,7 +111,8 @@
       "title": "Ridge 30L Pack runs out in 9 days",
       "sub": "190 left, selling 21 a day. Kestrel needs 14 days to deliver.",
       "logos": [
-        "shopify"
+        "shopify",
+        "xero"
       ],
       "cost": { "minor": 840000, "currency": "USD" },
       "costNote": "in sales at risk",
@@ -148,9 +149,9 @@
         },
         {
           "n": "2",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "Kestrel lead time, from 6 past orders"
+          "logo": "xero",
+          "name": "Xero",
+          "text": "Kestrel lead time, from 6 past purchase orders"
         },
         {
           "n": "3",
@@ -289,7 +290,10 @@
       "area": "Stock",
       "title": "PO-1187 from Kestrel is 6 days late",
       "sub": "420 Summit Fleece, promised for Nov 10.",
-      "logos": [],
+      "logos": [
+        "xero",
+        "shopify"
+      ],
       "cost": { "minor": 510000, "currency": "USD" },
       "costNote": "of stock on order",
       "rule": "a purchase order past the delivery date the supplier promised.",
@@ -318,9 +322,9 @@
       "sources": [
         {
           "n": "1",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "PO-1187, row 22"
+          "logo": "xero",
+          "name": "Xero",
+          "text": "PO-1187, due Nov 10"
         },
         {
           "n": "2",

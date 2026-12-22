@@ -126,7 +126,9 @@ Today: the ring of cards (Today and New Task redesign)
             problem this check gave no number, or a money one with no amount, shows nothing there, never a placeholder: its title says it), its clock note (amber for NOW, "Found at 11:30 AM"
             on a new card) and the suggestion; its back (front card only): every source ("Loop · Returns", "Read 41
             returns"), "The rule:", what the check saw (legacy prose as one sentence, else its found rows), "First found at the 7:30 AM check." (and
-            when it moved to Now), "Read only, nothing was changed.", Open check report (`#/routines/<id>/runs/<chat>`, when
+            when it moved to Now), "Read only, nothing was changed." (a back with more than fits
+            fades at the bottom edge until the end of the scroll, and takes a tab stop, "What I found", so the keys
+            scroll it; one that fits has neither), Open check report (`#/routines/<id>/runs/<chat>`, when
             the card has `runChatId`) and Steps (admins). `runChatId` is served on `GET /api/today` so Open check report links straight to the check's
             run report in both the demo and the product. A source row shows its record ID even when it is all digits (a legacy citation number stays hidden);
             a legacy prose finding reads as one sentence, not label and value rows; and a cross-tool card shows every one of its found rows on the back too.
@@ -148,7 +150,7 @@ Today: the ring of cards (Today and New Task redesign)
             the switch), the scene at scale .96. With reduced motion nothing
             turns, tilts, lifts or fades. A card opens no review window on a computer (its back replaces it); a draft's
             About row on Approvals still does
-  Covered:  e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
+  Covered:  src/screens/today/today-page.test.ts (a long back fades and takes the keys), e2e/today-ring.spec.ts (the board's numbers dark and light, every way to turn, the flip, each dock action
             with Undo, Ask Inhouse and its send staying on Today, the partly checked morning, the hand-over, reduced
             motion, long facts on the tightest card: two-line values, a product's name with its code whole, nothing off the card, the tooltip), e2e/page-actions.spec.ts,
             e2e/composer-flex.spec.ts, e2e/problem-panel.spec.ts, e2e/visual.spec.ts and e2e/a11y.spec.ts

@@ -156,6 +156,25 @@ describe('card backs', () => {
   })
 })
 
+describe('a long card back', () => {
+  test('fades and takes the keys only while it has more than fits', async () => {
+    // jsdom lays nothing out: the sizes are the test's, and the observer reports once, as a browser's does on observe.
+    let height = 200
+    vi.stubGlobal('ResizeObserver', class { tell: () => void; constructor(tell: () => void) { this.tell = tell } observe() { this.tell() } unobserve() {} disconnect() {} })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => height)
+    await open('Normal')
+    const scroller = () => q('article[data-front] [data-back-scroll]')!
+    expect(scroller().className).toContain('scroll-fade-b')
+    expect(scroller().hasAttribute('tabindex')).toBe(false)
+    close()
+    height = 400
+    await open('Normal')
+    expect(scroller().tabIndex).toBe(0)
+    expect(scroller().getAttribute('aria-label')).toBe('What I found')
+  })
+})
+
 describe("the list of the day's handled cards", () => {
   test('undoing keeps the list with Redo and a banner, until it is shown', async () => {
     await open('Busy morning')

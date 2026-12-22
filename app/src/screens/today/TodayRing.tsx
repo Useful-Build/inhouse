@@ -3,7 +3,7 @@
 // ring: a handled card wears a stamp in its band's place, and its dock brings it back. Built from the approved board: 400 x 388 cards, 40° apart on a 590px radius, under one 1800px perspective. A side card is
 // dimmed by a veil in the page's colour, never by opacity (that flattens the 3D scene). Only the front card is exposed to
 // a screen reader and the keyboard; a side card is one click to bring to the front.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Problem } from '../../agent'
 import { citedFound, factsOf, foundView, sourceRef } from '../../../shared/today-cards'
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
@@ -273,6 +273,27 @@ const firstFound = (at: Problem['draftedAt'], clock: string, d: Display): string
   return days === 0 ? `First found at the ${clock} check.` : days === 1 ? 'First found yesterday.' : `First found ${fmtNearDay(at, nowOf(), d)}.`
 }
 
+/**
+ * The back's middle. A long one fades at the bottom while there's more below (`scroll-fade-b`), and takes a tab stop so
+ * the keys can scroll it; one that fits has neither.
+ */
+function BackScroll({ children }: { children: ReactNode }) {
+  const [over, setOver] = useState(false)
+  const watch = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const sizes = new ResizeObserver(() => setOver(el.scrollHeight > el.clientHeight))
+    sizes.observe(el)
+    for (const child of el.children) sizes.observe(child)
+    return () => sizes.disconnect()
+  }, [])
+  return (
+    <div ref={watch} data-back-scroll tabIndex={over ? 0 : undefined} role={over ? 'group' : undefined} aria-label={over ? 'What I found' : undefined}
+      className="mt-2 min-h-0 flex-1 scroll-fade-b overflow-y-auto focus-visible:-outline-offset-2">
+      {children}
+    </div>
+  )
+}
+
 /** The front card's back: every source it read, the rule that found it, what the check saw, when, and the check's report. */
 function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean; flipped: boolean; onFlip: () => void }) {
   const d = display()
@@ -290,7 +311,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}
-      <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
+      <BackScroll>
         {p.sources.map((s, i) => {
           const label = s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`
           const ref = sourceRef(s, i, label, cited)
@@ -321,7 +342,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
             </dl>
           )
           : found.text !== '' && <p className="m-0 mt-1.5 text-sm leading-body text-foreground-2">{found.text}</p>}
-      </div>
+      </BackScroll>
       <p data-found-line className="m-0 mt-2.5 text-note leading-body text-muted-foreground">
         {firstFound(p.draftedAt, checkClock(ctx, p.draftedAt, d), d)}{fresh?.kind === 'up' && ` Moved to Now at the ${fresh.time} check.`} Read only, nothing was changed.
       </p>
