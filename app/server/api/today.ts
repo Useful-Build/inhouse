@@ -53,8 +53,8 @@ export async function putAside(c: ApiCtx): Promise<Response> {
 
 /**
  * Route 179 over a given catalogue (tests pass a priced copy). The claim comes before the turn, so two clicks can't both
- * send one. A send refused or lost after the claim leaves the caller's fix open and stopped: their next click sends it
- * (the turn's key is the fix's id, so it is never sent twice), and anyone else's takes it over.
+ * send one: they share its key. A send refused or lost after the claim leaves the caller's fix open, and stopped a moment
+ * later: their next click sends it, and anyone else's takes it over.
  */
 export function startFixWith(catalog: readonly CatalogModel[]): Handler {
   return async c => {
@@ -75,12 +75,14 @@ export function startFixWith(catalog: readonly CatalogModel[]): Handler {
     if ('taken' in claim) return apiError('conflict', { current: claim.taken })
     const { fix } = claim
     c.access.requireObject({ ownerId: fix.startedBy })
-    const sent = await agent.submitFix({
-      chatId: fix.chatId, by, ...resolved, requestId: c.requestId,
-      input: { clientTurnKey: fix.id, text: fixText(fix.kind), model: body.ok.model, priority: 'next', attachments: [] },
-    })
-    // `key_reused`: this fix's turn went out on an earlier click, with another model or before the text changed.
-    if ('refused' in sent && sent.refused.reason !== 'key_reused') return refused(sent)
+    if (fix.send) {
+      const sent = await agent.submitFix({
+        chatId: fix.chatId, by, ...resolved, requestId: c.requestId,
+        input: { clientTurnKey: fix.turnKey, text: fixText(fix.kind), model: body.ok.model, priority: 'next', attachments: [] },
+      })
+      // `key_reused`: this start's turn went out on an earlier click, with another model.
+      if ('refused' in sent && sent.refused.reason !== 'key_reused') return refused(sent)
+    }
     return apiJson(StartFixResultSchema.parse({ taskId: fix.chatId }))
   }
 }

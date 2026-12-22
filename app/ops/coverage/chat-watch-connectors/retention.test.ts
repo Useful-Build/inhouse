@@ -254,7 +254,7 @@ describe('steps (failure 5)', () => {
     expect(result.removed).toMatchObject({ notices: 1, notice_reads: 1, routine_slots: 1 })
   })
 
-  it('keeps an old Today item while a fix of it is open, and an open fix whatever its age', async () => {
+  it('keeps an old Today item while a fix of it is open, an open fix whatever its age, and a closed one while its task exists', async () => {
     const now = nextClock()
     const old = now - DEFAULT_DAYS.steps * DAY - 1
     const slot = `s_${token()}`
@@ -263,12 +263,18 @@ describe('steps (failure 5)', () => {
     for (const id of [free, held, ended]) await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'k', '2000-01-02', ?, 0, 'r', '{}', ?)").bind(id, slot, old).run()
     const fix = (id: string, item: string, closed: number | null) => db.prepare('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, item, item, `c_${id}`, seeded.members.dana, old, closed, closed === null ? null : 'set_aside').run()
-    const [openFix, oldFix] = [`fx_${token()}`, `fx_${token()}`]
+    const [openFix, oldFix, liveTask] = [`fx_${token()}`, `fx_${token()}`, `fx_${token()}`]
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', ?, ?)").bind(`c_${liveTask}`, seeded.members.dana, old, now).run()
     await fix(openFix, held, null)
     await fix(oldFix, ended, old)
+    await fix(liveTask, ended, old)
     await retain(['today_items', 'today_fixes', 'routine_slots'], now)
     expect([await has('today_items', 'id = ?', free), await has('today_items', 'id = ?', held), await has('today_items', 'id = ?', ended)]).toEqual([0, 1, 0])
-    expect([await has('today_fixes', 'id = ?', openFix), await has('today_fixes', 'id = ?', oldFix)]).toEqual([1, 0])
+    expect([await has('today_fixes', 'id = ?', openFix), await has('today_fixes', 'id = ?', oldFix), await has('today_fixes', 'id = ?', liveTask)]).toEqual([1, 0, 1])
+    // Its task gone, it goes too.
+    await db.prepare('DELETE FROM chats WHERE id = ?').bind(`c_${liveTask}`).run()
+    await retain(['today_fixes'], now)
+    expect(await has('today_fixes', 'id = ?', liveTask)).toBe(0)
     await db.batch([db.prepare('DELETE FROM today_fixes WHERE id = ?').bind(openFix), db.prepare('DELETE FROM today_items WHERE id = ?').bind(held)])
   })
 })

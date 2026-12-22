@@ -289,7 +289,7 @@ export const brandAgentSteps: RetentionJob = {
   },
 }
 
-// ---------- by-id deletes with a condition (routine slots, Today's items, forgotten memories) ----------
+// ---------- by-id deletes with a condition (routine slots, Today's items and fixes, forgotten memories) ----------
 
 function byIds(store: string, idColumn: string, condition: (ctx: JobContext) => { where: string; params: SqlValue[]; cutoffs: JobPlan['cutoffs'] }): RetentionJob {
   return {
@@ -321,6 +321,12 @@ export const routineSlots = byIds('routine_slots', 'slot_key', ctx => {
 export const todayItems = byIds('today_items', 'id', ctx => {
   const c = own(ctx, 'today_items')
   return { where: 'created_at_ms < ? AND NOT EXISTS (SELECT 1 FROM today_fixes f WHERE f.item_id = today_items.id AND f.closed_at_ms IS NULL)', params: [c], cutoffs: [logged('today_items', 'own', c)] }
+})
+
+/** A closed fix past the steps period, unless its task still exists: while the row is there every change in that task waits for a card. */
+export const todayFixes = byIds('today_fixes', 'id', ctx => {
+  const c = own(ctx, 'today_fixes')
+  return { where: 'closed_at_ms < ? AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = today_fixes.chat_id)', params: [c], cutoffs: [logged('today_fixes', 'own', c)] }
 })
 
 /** A forgotten fact 30 days after its last update; active and waiting facts never (config). */
@@ -406,6 +412,7 @@ export const RETENTION_JOBS: Readonly<Record<string, RetentionJob>> = {
   memories: forgottenMemories,
   routine_slots: routineSlots,
   today_items: todayItems,
+  today_fixes: todayFixes,
   notices: noticesSteps,
   library_uploads: library,
 }

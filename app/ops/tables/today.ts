@@ -8,7 +8,7 @@ export const todayTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'today_items', retention: 'retention_period', personKeys: [], export: true },
   // asked records only how the card was handled. The private task link stays in the browser.
   { kind: 'd1', name: 'today_aside', retention: 'retention_period', personKeys: ['by'], export: true },
-  // Migration 0920: who is fixing a problem and in which task. An open one never goes by age: retention ages a fix by when it closed.
+  // Migration 0920: who is fixing a problem and in which task. Retention ages a fix by when it closed, and never takes an open one or one whose task still exists.
   { kind: 'd1', name: 'today_fixes', retention: 'retention_period', personKeys: ['started_by'], export: true },
   // Today build 2, PR 3 (migration 0901): the store's figures by day and the summary Today serves. Store data, no person
   // keys; derived from Shopify reads, but backed up like any table (a restore would otherwise lose the read days).

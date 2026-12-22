@@ -11,6 +11,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect } from 'vitest'
 import { PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
 import { STARTING_MS } from './fixes.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
@@ -74,7 +75,7 @@ async function clean(): Promise<void> {
 interface Held { by: Who; chat: string; doing: 'working' | 'waiting' | 'stopped'; gone: boolean }
 
 describe('a problem and its one fix', () => {
-  test.prop([fc.array(step, { minLength: 4, maxLength: 14 })], { numRuns: 40, seed: 20261222 })('any order of starts, stops, days and checks', async steps => {
+  test.prop([fc.array(step, { minLength: 4, maxLength: 14 })], { numRuns: runs('default') })('any order of starts, stops, days and checks', async steps => {
     await clean()
     let now = START
     let q = 0
@@ -98,7 +99,11 @@ describe('a problem and its one fix', () => {
           const r = await start(s.who, await cardOf(s.kind, s.old))
           if ('refused' in r) throw new Error('refused')
           if (h === undefined) took(s.kind, s.who, 'fix' in r ? r.fix.chatId : '')
-          else if (h.by === s.who && !h.gone) expect(r).toMatchObject({ fix: { chatId: h.chat, startedBy: s.who } })
+          else if (h.by === s.who && !h.gone) {
+            // Their own: the same task always, and a new turn only when it had stopped.
+            expect(r).toMatchObject({ fix: { chatId: h.chat, startedBy: s.who, send: h.doing === 'stopped' } })
+            if (h.doing === 'stopped') took(s.kind, s.who, h.chat)
+          }
           else if (h.doing === 'stopped') {
             expect(r).toMatchObject({ fix: { startedBy: s.who } })
             if ('fix' in r) { expect(r.fix.chatId).not.toBe(h.chat); took(s.kind, s.who, r.fix.chatId) }
@@ -108,7 +113,7 @@ describe('a problem and its one fix', () => {
         case 'both': {
           if (held.has(s.kind)) break
           const all = await Promise.all([start(PEOPLE[0], first[s.kind]), start(PEOPLE[0], first[s.kind]), start(PEOPLE[1], first[s.kind])])
-          const [won, ...more] = [...new Map(all.flatMap(r => ('fix' in r ? [[r.fix.id, r.fix] as const] : []))).values()]
+          const [won, ...more] = [...new Map(all.flatMap(r => ('fix' in r ? [[r.fix.chatId, r.fix] as const] : []))).values()]
           expect(more).toEqual([])
           took(s.kind, won!.startedBy as Who, won!.chatId)
           break

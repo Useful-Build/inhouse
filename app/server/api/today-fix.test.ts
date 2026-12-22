@@ -4,7 +4,9 @@
 //  2. someone else on it gets the task's id, a turn, or reaches the object check;
 //  3. a refusal known beforehand (a paused brand, a model that's off, a bad body, an unknown card) claims the problem;
 //  4. the turn is kept as the person's words, or its chat asks the side model for a title over the server's;
-//  5. a task whose agent is at work reads as idle (someone could take it over), or an idle one as at work.
+//  5. a task whose agent is at work reads as idle (someone could take it over), or an idle one as at work;
+//  6. the starter's click on their own stopped fix answers 200 and the agent never gets the instruction again, or a double
+//     click there sends it twice, or a click while it works or waits sends it.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -16,6 +18,7 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import { CATALOG } from '../model/catalog.ts'
 import { fixText } from '../prompt/fix.ts'
 import type { HandlerContext } from '../routes.ts'
+import { STARTING_MS } from '../today/fixes.ts'
 import { addSlot } from '../today/test-kit.ts'
 import { startFixWith } from './today.ts'
 
@@ -40,10 +43,10 @@ beforeEach(async () => {
 })
 afterEach(async () => { await brandAgent(env).resume({ kind: 'person', memberId: alice }) })
 
-const click = async (who: string, o: { id?: string; body?: unknown } = {}) => {
+const click = async (who: string, o: { id?: string; body?: unknown; nowMs?: number } = {}) => {
   const id = o.id ?? item
   const { c, objects } = ctx(stores, personPrincipal(who, 'member'), { method: 'POST', path: `/api/today/${id}/fix`, params: { id }, body: o.body ?? { model: 'sonnet' } })
-  const res = await route({ ...c, nowMs: Date.now(), env, ctx: {} as ExecutionContext } as HandlerContext)
+  const res = await route({ ...c, nowMs: o.nowMs ?? Date.now(), env, ctx: {} as ExecutionContext } as HandlerContext)
   return { status: res.status, body: await res.json() as { taskId?: string; error?: { code: string; reason?: string; current?: unknown } }, objects }
 }
 const turnsOf = (chatId: string) => runInDurableObject(brandAgent(env), (_i, s) =>
@@ -87,6 +90,39 @@ describe('route 179: start a fix', () => {
       s.storage.sql.exec("DELETE FROM runs WHERE run_id LIKE 'r_fix%'")
       s.storage.sql.exec("DELETE FROM due_tasks WHERE id LIKE '%c_fix%'")
     })
+  })
+
+  /** Ends the task's turns as a crash or a cancel before the start leaves them; nothing here runs a container. */
+  const stop = (chatId: string, how: 'failed' | 'cancelled') => runInDurableObject(brandAgent(env), (_i, s) => {
+    const at = Date.now()
+    if (how === 'failed') s.storage.sql.exec("UPDATE turns SET state = 'ended', outcome = 'failed', failure = 'sdk_error', cancel_why = NULL, ended_at_ms = ? WHERE chat_id = ?", at, chatId)
+    else s.storage.sql.exec("UPDATE turns SET state = 'cancelled', outcome = NULL, failure = NULL, cancel_why = 'pool_full', ended_at_ms = ? WHERE chat_id = ?", at, chatId)
+    s.storage.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE chat_id = ?", at, chatId)
+    s.storage.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ?', chatId)
+  })
+
+  it.each(['failed', 'cancelled'] as const)("the starter's click on their own fix whose turn %s sends the instruction again in the same task, once for a double click (failure 6)", async how => {
+    const taskId = (await click(alice)).body.taskId!
+    await stop(taskId, how)
+    const later = Date.now() + STARTING_MS
+    const both = await Promise.all([click(alice, { nowMs: later }), click(alice, { nowMs: later + 1 })])
+    for (const r of both) expect(r).toMatchObject({ status: 200, body: { taskId } })
+    const turns = await turnsOf(taskId)
+    expect(turns.map(t => [t.source, t.text])).toEqual([['fix', fixText('late-orders')], ['fix', fixText('late-orders')]])
+    expect(await fixes()).toEqual([{ started_by: alice, chat_id: taskId }])
+  })
+
+  it('a click while it works or waits only opens the task (failure 6)', async () => {
+    const taskId = (await click(alice)).body.taskId!
+    await stop(taskId, 'failed')
+    const later = Date.now() + STARTING_MS
+    await runInDurableObject(brandAgent(env), (_i, s) => { s.storage.sql.exec("UPDATE runs SET state = 'live' WHERE chat_id = ?", taskId) })
+    expect(await click(alice, { nowMs: later })).toMatchObject({ status: 200, body: { taskId } })
+    await stop(taskId, 'failed')
+    await db.prepare("INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms) VALUES (?, ?, 't', ?, ?, 'owner', 'Which?', '[]', 'open', 1, 9e15)")
+      .bind(`q_${String(++u).padStart(22, '0')}`, taskId, `tu_${u}`, alice).run()
+    expect(await click(alice, { nowMs: later })).toMatchObject({ status: 200, body: { taskId } })
+    expect(await turnsOf(taskId)).toHaveLength(1)
   })
 
   it('a refusal claims nothing (failure 3)', async () => {

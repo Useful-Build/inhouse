@@ -68,7 +68,7 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   // P4 W2, W3 (the steps group).
   routine_slots: { kind: 'custom', ages: [steps('claimed_at_ms')], why: 'skips a slot a today_items row still references (today_items.slot_key, no ON DELETE: 0220)' },
   today_items: { kind: 'custom', ages: [steps('created_at_ms')], why: 'skips an item an open fix still names: Today lists it until the fix closes' },
-  today_fixes: { kind: 'd1', ageColumn: 'closed_at_ms', idColumn: 'id' },
+  today_fixes: { kind: 'custom', ages: [steps('closed_at_ms')], why: 'skips a fix whose task still exists: the row is what makes every change in that task wait for a card' },
   notify_sends: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   today_aside: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'item_id' },
   // Today build 2, PR 3 (0901): a day row ages from its read, a summary from when it was computed.

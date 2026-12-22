@@ -243,12 +243,13 @@ export type TodayScene = z.infer<typeof TodaySceneSchema>
 
 /**
  * The open fix of a card's problem (at most one per kind). `working`: the agent is at it; `waiting`: a card or a question
- * in its task needs a person; `stopped`: neither, so anyone may start it again. Read from the task each time, never stored.
+ * in its task needs a person; `stopped`: neither, so anyone may start it again (the starter in the same task). Read from the task each time, never stored.
  */
 export const TodayFixSchema = z.strictObject({
   state: z.enum(['working', 'waiting', 'stopped']),
   /** The member who started it. */
   by: MemberIdSchema,
+  /** When they started it, or last started it again. */
   startedAt: InstantSchema,
   /** The task it runs in, for the person who started it; null for everyone else (a task is private), and once it's deleted. */
   taskId: ChatIdSchema.nullable(),

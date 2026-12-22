@@ -156,12 +156,12 @@ const retryOf = (v: ChatView, t: TurnInfo): string => {
   return ''
 }
 /**
- * A person's turn ended this way may become a long job in the same step (N3, `promotable`): its end waits. So may the
- * turn that picks their task up after their answer or an action's result, outside a job.
+ * A person's turn ended this way may become a long job in the same step (N3, `promotable`): its end waits. So may a fix
+ * they started from Today, and the turn that picks their task up after their answer or an action's result, outside a job.
  */
 const CARRY_FAILURES: ReadonlySet<string> = new Set([FAIL.maxTurns, FAIL.turnBudget])
 const mayCarry = (v: ChatView, t: TurnInfo, ev: Extract<ChatEvent, { type: 'turn.finished' }>): boolean =>
-  (t.source === undefined || ((t.source === 'question' || t.source === 'action') && !ofJob(v, t)))
+  (t.source === undefined || t.source === 'fix' || ((t.source === 'question' || t.source === 'action') && !ofJob(v, t)))
   && ((ev.outcome === 'failed' && CARRY_FAILURES.has(ev.reason ?? '')) || ev.outcome === 'interrupted')
 const withoutTurn = (q: QueuedTurn[], turnId: string) => q.filter(x => x.turnId !== turnId)
 const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatView['turns'] => {

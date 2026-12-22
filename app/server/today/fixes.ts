@@ -11,7 +11,7 @@ import type { Stmt } from '../db/sql.ts'
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
 
-/** Why a fix closed: its card was set aside, or a stopped one was started again (by anyone). */
+/** Why a fix closed: its card was set aside, or someone else started a stopped one again. */
 export type FixOutcome = 'set_aside' | 'replaced'
 
 export interface OpenFix {
@@ -20,6 +20,7 @@ export interface OpenFix {
   item_id: string
   chat_id: string
   started_by: string
+  /** When it was started, or last started again by the same person. */
   started_at_ms: number
   /** 1: its task was deleted, or the person who started it isn't on the team any more. */
   gone: number
@@ -29,18 +30,21 @@ export interface OpenFix {
   moving: number
 }
 
-export const openFixes = (db: D1Database): Promise<OpenFix[]> => all<OpenFix>(db, stmt(
-  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms,
-     NOT EXISTS (SELECT 1 FROM chats c JOIN members m ON m.id = f.started_by WHERE c.id = f.chat_id AND c.deleted_at_ms IS NULL AND m.status = 'active') AS gone,
-     (EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND a.state IN ('waiting', 'needs_check'))
-       OR EXISTS (SELECT 1 FROM questions q WHERE q.chat_id = f.chat_id AND q.state = 'open')) AS asking,
-     EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id
-       AND (a.state IN ('approved', 'sending') OR (a.final_at_ms IS NOT NULL AND (a.report IS NULL OR a.report = 'later')))) AS moving
-   FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`,
+// The three facts D1 has about a fix `f`. The read and the write that restarts one both use them, so they can't differ.
+const GONE = `NOT EXISTS (SELECT 1 FROM chats c JOIN members m ON m.id = f.started_by WHERE c.id = f.chat_id AND c.deleted_at_ms IS NULL AND m.status = 'active')`
+/** Takes the time twice: past its expiry a card or a question can't be answered, swept yet or not. */
+const ASKING = `(EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND ((a.state = 'waiting' AND a.expires_at_ms > ?) OR a.state = 'needs_check'))
+  OR EXISTS (SELECT 1 FROM questions q WHERE q.chat_id = f.chat_id AND q.state = 'open' AND q.expires_at_ms > ?))`
+const MOVING = `EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id
+  AND (a.state IN ('approved', 'sending') OR (a.final_at_ms IS NOT NULL AND (a.report IS NULL OR a.report = 'later'))))`
+
+export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => all<OpenFix>(db, stmt(
+  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, ${GONE} AS gone, ${ASKING} AS asking, ${MOVING} AS moving
+   FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`, nowMs, nowMs,
 ))
 
 /**
- * A fix younger than this counts as at work: its task's first turn goes out just after the claim, and until it does
+ * A fix started less than this ago counts as at work: its task's turn goes out just after the claim, and until it does
  * nothing else tells it from a stopped one, which a second person could take over.
  */
 export const STARTING_MS = 15_000
@@ -52,18 +56,20 @@ export function fixState(f: Pick<OpenFix, 'gone' | 'asking' | 'moving' | 'starte
   return busy || f.moving === 1 || nowMs - f.started_at_ms < STARTING_MS ? 'working' : 'stopped'
 }
 
-/** The fixes as this viewer sees them, by fix id: the task's id only on their own. */
-export async function viewFixes(fixes: readonly OpenFix[], tasks: FixTasks | undefined, viewerId: string | null, nowMs: number): Promise<Map<string, TodayFix>> {
-  if (fixes.length === 0) return new Map()
+/** The tasks of these fixes that have the agent at work. Throws at once with a fix and nobody to ask: a store built without `tasks`. */
+export function busyOf(fixes: readonly OpenFix[], tasks: FixTasks | undefined): Promise<string[]> {
+  if (fixes.length === 0) return Promise.resolve([])
   if (tasks === undefined) throw new Error('today: an open fix, and no BrandAgent to say what its task is doing')
-  const busy = new Set(await tasks.busyChats(fixes.map(f => f.chat_id)))
-  return new Map(fixes.map(f => [f.id, {
-    state: fixState(f, busy.has(f.chat_id), nowMs),
-    by: f.started_by,
-    startedAt: { iso: new Date(f.started_at_ms).toISOString(), ms: f.started_at_ms },
-    taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
-  }]))
+  return tasks.busyChats(fixes.map(f => f.chat_id))
 }
+
+/** A fix as this viewer sees it: the task's id only on their own. */
+export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number): TodayFix => ({
+  state: fixState(f, busy.includes(f.chat_id), nowMs),
+  by: f.started_by,
+  startedAt: { iso: new Date(f.started_at_ms).toISOString(), ms: f.started_at_ms },
+  taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
+})
 
 /** The kind a stored item names, or null when this build has no rule for it (or there's no such item). */
 export async function kindOfItem(db: D1Database, itemId: string): Promise<ProblemKey | null> {
@@ -71,16 +77,29 @@ export async function kindOfItem(db: D1Database, itemId: string): Promise<Proble
   return row !== null && Object.hasOwn(PROBLEM_KINDS, row.key) ? row.key as ProblemKey : null
 }
 
+/** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way. */
+const stillStopped = (f: OpenFix, nowMs: number) => ({
+  sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR NOT (${ASKING} OR ${MOVING}))`,
+  params: [f.id, f.started_at_ms, nowMs, nowMs],
+})
+
+/** The starter's own stopped fix, started again in its task: one of two clicks moves the time, and it's at work from then. */
+export function restartStmt(f: OpenFix, nowMs: number): Stmt {
+  const stopped = stillStopped(f, nowMs)
+  return stmt(`UPDATE today_fixes AS f SET started_at_ms = ? WHERE ${stopped.sql}`, nowMs, ...stopped.params)
+}
+
 /**
  * The claim, for one batch: closes the stopped fix it replaces, takes the kind and makes the person's task. The insert
- * does nothing when someone else holds the kind by then, and the task is made only where the claim took.
+ * does nothing while the kind is held (by someone else's claim, or by a fix that was stopped and no longer is), and the
+ * task is made only where the claim took.
  */
 export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: OpenFix | undefined }, at: At): Stmt[] {
   const id = randomId('fx_')
   const chatId = randomId('c_')
+  const stopped = f.replaces === undefined ? undefined : stillStopped(f.replaces, at.nowMs)
   return [
-    ...(f.replaces === undefined ? [] : [stmt(
-      'UPDATE today_fixes SET closed_at_ms = ?, outcome = ? WHERE id = ? AND closed_at_ms IS NULL', at.nowMs, 'replaced' satisfies FixOutcome, f.replaces.id)]),
+    ...(stopped === undefined ? [] : [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ? WHERE ${stopped.sql}`, at.nowMs, 'replaced' satisfies FixOutcome, ...stopped.params)]),
     stmt(
       'INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
       id, f.kind, f.itemId, chatId, at.actorId, at.nowMs),
