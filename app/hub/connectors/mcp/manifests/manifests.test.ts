@@ -113,8 +113,9 @@ describe('where a server\'s pictures and videos are', () => {
     const moves = Object.fromEntries(MANIFESTS.map(m => [m.endpoint, Object.entries(m.spends ?? {}).filter(([, s]) => s.money).map(([name]) => name)] as const).filter(([, names]) => names.length > 0))
     expect(moves).toEqual({
       'https://mcp.higgsfield.ai/mcp': ['confirm_billing_purchase', 'renew_trial_auto_renewal', 'meta_ads_write'],
-      'https://mcp.stripe.com/': ['send_money', 'transfer_money', 'convert_currency'],
-      'https://mcp.paypal.com/mcp': ['pay_order', 'checkout_cart'],
+      'https://mcp.stripe.com/': ['send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'],
+      'https://mcp.paypal.com/mcp': ['pay_order', 'checkout_cart', 'create_refund', 'accept_dispute_claim'],
+      'https://api.loopreturns.com/mcp': ['process-return-tool'],
       'https://api.shipbob.com/developer-api/mcp': ['orders-create-order'],
     })
     for (const m of MANIFESTS) {

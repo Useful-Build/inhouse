@@ -48,8 +48,8 @@ export function spendRows(card: Spending): SpendRow[] {
 /** Under Approve: what pressing it spends. */
 export function spendCaption(card: Spending & Pick<ActionCard, 'lines'>): string | null {
   if (card.movesMoney) {
-    return card.lines.some(saysAmount) ? 'This moves real money. Every payment asks first.'
-      : "This moves real money, and this card doesn't say how much. Ask for the amount if you're not sure."
+    return card.lines.some(saysAmount) ? 'This can move real money, so it always asks first.'
+      : "This can move real money, and this card doesn't say how much. Ask for the amount if you're not sure."
   }
   if (!card.spend) return null
   const { price } = card.spend

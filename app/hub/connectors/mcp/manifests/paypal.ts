@@ -4,8 +4,9 @@
 // gift-card tools only the remote server has. `send` for what reaches a customer (an invoice, a reminder); `destructive`
 // for money given back or spent, and for what can't be undone (a refund, an accepted claim, a cancel, a cart checked
 // out); every other change a `write`. A tool the page doesn't name asks (connections/defaults.ts).
-// Two tools move real money, so each always asks (the same page, read again 2026-12-22): `pay_order` captures an
-// authorized order's payment, and `checkout_cart` pays for a cart with PayPal. The page names no charge for making an
+// Four tools move real money, so each always asks (the same page, read again 2026-12-22): `pay_order` captures an
+// authorized order's payment, `checkout_cart` pays for a cart with PayPal, and `create_refund` and
+// `accept_dispute_claim` give a buyer their money back, as our own Shopify refund always asks. The page names no charge for making an
 // order, a cart or a subscription.
 import { classes, money, type McpManifest } from './types'
 
@@ -25,5 +26,5 @@ export const PAYPAL_MANIFEST: McpManifest = {
     send: ['send_invoice', 'send_invoice_reminder'],
     destructive: ['accept_dispute_claim', 'cancel_sent_invoice', 'create_refund', 'cancel_subscription', 'checkout_cart'],
   }),
-  spends: money('pay_order', 'checkout_cart'),
+  spends: money('pay_order', 'checkout_cart', 'create_refund', 'accept_dispute_claim'),
 }

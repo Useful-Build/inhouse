@@ -38,10 +38,10 @@ describe('a spend', () => {
   })
   it('of real money: says so, never credits, and asks for no price', () => {
     const c = card(undefined, { movesMoney: true, title: 'Send money in Stripe', lines: ['amount: 5000'] })
-    expect(said(c)).toEqual({ title: 'Send money in Stripe', rows: [], caption: 'This moves real money. Every payment asks first.' })
+    expect(said(c)).toEqual({ title: 'Send money in Stripe', rows: [], caption: 'This can move real money, so it always asks first.' })
     // PayPal's pay order sends an order id and nothing else: the person is told the amount is missing.
     for (const lines of [['order_id: "5O190127TN"'], [], ['price_id: "price_12"', 'amount.currency: "usd"', 'total_count: 3', 'note: "amount 50"', 'amount: null']]) {
-      expect(said({ ...c, lines }).caption, lines.join()).toBe("This moves real money, and this card doesn't say how much. Ask for the amount if you're not sure.")
+      expect(said({ ...c, lines }).caption, lines.join()).toBe("This can move real money, and this card doesn't say how much. Ask for the amount if you're not sure.")
     }
   })
   it('a payment puts how much first, in any spelling; no other card changes its order', () => {

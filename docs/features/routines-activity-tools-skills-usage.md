@@ -1171,8 +1171,8 @@ only)
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
             `off`. A tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate, edit,
-            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money and convert currency;
-            PayPal's pay order and check out cart; ShipBob's create order) can't be Always allow: its row says "Spends money or credits, so each use needs approval."
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create order) can't be Always allow: its row says "Spends money or credits, so each use needs approval."
             (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
             allow sets the others ("Tools that spend money or credits keep asking"; held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its

@@ -131,7 +131,7 @@ export type McpManifest = {
   mediaDone?: Readonly<Record<string, string>>
 }
 
-/** Tools that move real money (a payment, a transfer, an order that is charged), for `spends`. */
+/** Tools that move real money (a payment, a refund, a transfer, an order that is charged), for `spends`. */
 export const money = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other', money: true }]))
 
 /**

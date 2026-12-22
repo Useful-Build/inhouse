@@ -18,20 +18,21 @@ export const RUNNING_REREAD_MS = 5000
 
 function read(id: string, key: string): void {
   reads.set(key, agent.getTrace(id).then(
-    t => { cache.set(key, t); if (t?.running) readAgain(id, key) },
+    t => { cache.set(key, t); if (t?.running) dueAgain(key) },
     (e: unknown) => {
       console.warn('Inhouse: could not read the steps.', e)
       // One read mid-run stays on screen, and the next read is still due.
-      if (cache.has(key)) readAgain(id, key)
+      if (cache.has(key)) dueAgain(key)
       else failed.add(key)
     },
-  ).finally(() => { version++; listeners.forEach(l => l()) }))
+  ).finally(tell))
 }
 
-/** Reads a running trace again soon; with no reader on screen by then, when the next one asks for it. */
-function readAgain(id: string, key: string): void {
-  setTimeout(() => { reads.delete(key); if (listeners.size > 0) read(id, key) }, RUNNING_REREAD_MS)
+/** Makes a running trace due again soon: whoever still shows it asks as they re-render, and nobody asks for one no longer on screen. */
+function dueAgain(key: string): void {
+  setTimeout(() => { reads.delete(key); tell() }, RUNNING_REREAD_MS)
 }
+const tell = (): void => { version++; listeners.forEach(l => l()) }
 
 /** The scenario changes what the demo's steps say (a tool can fail), so it's part of the key. */
 const keyOf = (id: string) => `${useUi.getState().scenario}|${id}`
@@ -63,8 +64,7 @@ export function retryTrace(id: string): void {
   const key = keyOf(id)
   if (!failed.delete(key)) return
   reads.delete(key)
-  version++
-  listeners.forEach(l => l())
+  tell()
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }

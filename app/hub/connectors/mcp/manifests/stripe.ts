@@ -14,7 +14,7 @@
 //
 // Which tools move real money (the same table, read again 2026-12-22): `send_money` pays a recipient, `transfer_money`
 // moves money between the account's own balances and `convert_currency` changes it to another currency, so each always
-// asks. `setup_recipient` only saves who can be paid. `atlas_company_formation` only drafts: the person reviews, pays,
+// asks. So does `stripe_api_write`, which can make a refund, a payout or a charge: we can't tell which from its name. `setup_recipient` only saves who can be paid. `atlas_company_formation` only drafts: the person reviews, pays,
 // signs and submits in the Dashboard (https://docs.stripe.com/atlas/agents).
 import { classes, money, type McpManifest } from './types'
 
@@ -32,6 +32,6 @@ export const STRIPE_MANIFEST: McpManifest = {
     send: ['send_money', 'send_stripe_feedback'],
     destructive: ['stripe_api_write'],
   }),
-  spends: money('send_money', 'transfer_money', 'convert_currency'),
+  spends: money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'),
   refusedExpands: { stripe_api_read: ['number', 'cvc', 'payload', 'verified_outputs', 'id_number'] },
 }
