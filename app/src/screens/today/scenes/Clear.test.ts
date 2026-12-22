@@ -46,4 +46,19 @@ describe('the clear day', () => {
     expect(host.textContent).toContain('I ran 1 check across 1 tool.')
     expect(host.querySelector('[data-receipt-tool="stripe"]')).toBeNull()
   })
+
+  test('the figures: a label short enough for its tile, and every tile starts at the top, so one small line moves no other tile', async () => {
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    const usd = (minor: number) => ({ minor, currency: 'USD' })
+    const paid = NOW - 24 * 3_600_000
+    await act(async () => root!.render(createElement(Clear, {
+      groups: [], title: 'The 6:00 AM check', took: null, notices: [], off: [], onFix: () => {}, next: null, nextWhen: null, leads: [], onAsk: () => {}, now: NOW, d: D,
+      summary: { tool: 'shopify', asOf: { iso: new Date(NOW).toISOString(), ms: NOW }, sales: { total: usd(120_00), previous: null },
+        waiting: { count: 1, oldestPaidAt: { iso: new Date(paid).toISOString(), ms: paid } }, refunds: { total: usd(0), shareOfSales: null } },
+    })))
+    const tiles = [...host.querySelectorAll('[data-figure]')]
+    expect(tiles.map(t => t.textContent)).toEqual(['Sales$120', 'To ship1 orderOldest paid yesterday', 'Refunds$0'])
+    // A stretched button centres its content; a column that starts at the top doesn't.
+    for (const t of tiles) expect([...t.classList]).toEqual(expect.arrayContaining(['flex', 'flex-col', 'justify-start']))
+  })
 })

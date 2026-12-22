@@ -483,8 +483,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             passed") that opens to its checks, the first one open (a kind the run found reads "Handled"; a check that missed
             only whole tools other than the store, paused, signed out or not answering, is still clear); with no recent run
             (`receipt` null) no count and no ALL CLEAR: "NEXT CHECK", "No recent check to show." and when the next
-            check runs; the store's figures from the last full check (Sales, Waiting to ship, Refunds; one it
-            couldn't read is left out), each with its tool's logo, over a line that says the Sales figure's own change ("Sales
+            check runs; the store's figures from the last full check (Sales, To ship, Refunds; one it
+            couldn't read is left out), each with its tool's logo and starting at the top of its tile, over a line that says the Sales figure's own change ("Sales
             are up 12% on last week, worked out from your Shopify orders."), and "Worth a look" (the day's leads, never a
             starter question or a topic, and not the sales change while Sales shows it), each with its line ("I flag it at 7
             days.") and a small gauge when its fact has the number to measure, each putting its question in the composer, never sending it;

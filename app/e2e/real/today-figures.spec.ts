@@ -75,7 +75,7 @@ test.describe('Today shows the figures the server stored', () => {
     await expect(figures.locator('[data-figure="sales"]')).toContainText('Sales')
     await expect(value('sales')).toHaveText('$1,234.56')
     await expect(figures.locator('[data-figure="sales"]')).toContainText('Up 23% on last week')
-    await expect(figures.locator('[data-figure="waiting"]')).toContainText('Waiting to ship')
+    await expect(figures.locator('[data-figure="waiting"]')).toContainText('To ship')
     await expect(value('waiting')).toHaveText('7 orders')
     await expect(figures.locator('[data-figure="refunds"]')).toContainText('Refunds')
     await expect(value('refunds')).toHaveText('$25')
