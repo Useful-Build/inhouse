@@ -492,7 +492,7 @@ Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
   Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads
             (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`; a title and one line each, tagged On) and each of the six writes
+            `returns_search`; a title and one line each, tagged On) and each of the ten writes
             (`[data-ability="shopify.order.tag_add"]` and the other five operations on the ceiling: title, the limits
             line as on Actions and limits); an Admin has switch "{title}" and button "Edit limits: {title}" on a write,
             a Member a badge (On or Off) and nothing to press. The rows are `AbilityList`

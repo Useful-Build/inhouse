@@ -409,6 +409,10 @@ const validArgs = {
   'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'restock' },
   'shopify.inventory.reduce': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'damaged' },
   'shopify.refund.create': { orderId: 'gid://shopify/Order/42', lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }], amount: { minor: 1, currency: 'USD' }, restock: false, notifyCustomer: false },
+  'shopify.product.stop_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+  'shopify.product.allow_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+  'shopify.product.pause_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
+  'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
 } as const

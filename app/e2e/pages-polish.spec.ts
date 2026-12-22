@@ -6,6 +6,8 @@ import { pagesPolish } from './pages-polish-checks.js'
 
 pagesPolish(test, 'desktop')
 
+const PRODUCT_WRITES = [['stop_overselling', 'Stop overselling'], ['allow_overselling', 'Allow overselling'], ['pause_selling', 'Pause selling'], ['resume_selling', 'Resume selling']] as const
+
 for (const width of [1440, 1024]) {
   test(`Models (desktop ${width}): one "Thinking effort" caption, over the first picker`, async ({ page, fx }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -26,7 +28,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await page.goto('/?demo#/tools/shopify')
   const main = page.getByRole('main')
   const rows = main.locator('[data-ability]')
-  await expect(rows).toHaveCount(12)
+  await expect(rows).toHaveCount(16)
   for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText('On')
@@ -35,7 +37,8 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   // An admin: a switch on each write, which asks before it turns one off, and a way to its limits.
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
-  await expect(main.getByRole('switch')).toHaveCount(6)
+  await expect(main.getByRole('switch')).toHaveCount(10)
+  for (const [key, title] of PRODUCT_WRITES) await expect(main.locator(`[data-ability="shopify.product.${key}"]`).getByRole('switch', { name: title, exact: true })).toBeChecked()
   await expect(tag.getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
   await tag.getByRole('switch', { name: 'Add tags to orders' }).click()
   await page.getByRole('dialog', { name: 'Turn off “Add tags to orders”?' }).or(page.getByRole('alertdialog', { name: 'Turn off “Add tags to orders”?' })).getByRole('button', { name: 'Turn off' }).click()
@@ -51,8 +54,12 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
-  await expect(rows).toHaveCount(12)
+  await expect(rows).toHaveCount(16)
   await expect(main.getByRole('switch')).toHaveCount(0)
   await expect(main.getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
   await expect(main.locator('[data-ability="shopify.order.tag_add"]')).toContainText('On')
+  for (const [key, title] of PRODUCT_WRITES) {
+    await expect(main.locator(`[data-ability="shopify.product.${key}"]`)).toContainText(title)
+    await expect(main.locator(`[data-ability="shopify.product.${key}"]`)).toContainText('On')
+  }
 })

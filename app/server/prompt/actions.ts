@@ -108,7 +108,7 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
 /**
  * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
  * tool that answered with an error of its own went out and isn't done, as the waiting turn is told (egress/actions.ts
- * `ACTION_WORDS.sentError`). A failed send says why in the words Activity uses for its closed code, never the tool's.
+ * `ACTION_WORDS.sentError`). A failed send with no stored reason says why in the words Activity uses for its closed code, never the tool's.
  */
 function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null): string {
   switch (state) {
@@ -143,8 +143,9 @@ export const UNREADABLE_WORDS = "This run can't read the action with approval_ge
  * own answer (or that this run can't), then what to do with it.
  */
 export const ACTION_TEXTS: ActionTexts = {
-  result: ({ title, state, result, toolError, answerId, failCode, readable }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError, failCode)}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, readable }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${outcome(state, result, toolError, failReason === null ? failCode : null)}. ` +
+    (failReason !== null ? `${failReason} ` : '') +
     (answerId !== null ? answerWhere(answerId, toolError) : '') +
     (readable ? '' : UNREADABLE_WORDS) +
     // Gone out: the steps that waited on it can go ahead now. Anything else, or a tool's error: only what doesn't depend on it.

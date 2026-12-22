@@ -30,7 +30,13 @@ const draft = { ...tag, key: 'shopify.draft_order.create' as const, tool: 'shopi
 const restock = { ...tag, key: 'shopify.inventory.restock' as const, tool: 'shopify_inventory_restock' }
 const reduce = { ...tag, key: 'shopify.inventory.reduce' as const, tool: 'shopify_inventory_reduce' }
 const refund = { ...tag, key: 'shopify.refund.create' as const, tool: 'shopify_refund_create' }
-const m3s2 = { 'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce, 'shopify.refund.create': refund }
+const m3s2 = {
+  'shopify.inventory.restock': restock, 'shopify.inventory.reduce': reduce, 'shopify.refund.create': refund,
+  'shopify.product.stop_overselling': { ...tag, key: 'shopify.product.stop_overselling' as const, tool: 'shopify_product_stop_overselling' },
+  'shopify.product.allow_overselling': { ...tag, key: 'shopify.product.allow_overselling' as const, tool: 'shopify_product_allow_overselling' },
+  'shopify.product.pause_selling': { ...tag, key: 'shopify.product.pause_selling' as const, tool: 'shopify_product_pause_selling' },
+  'shopify.product.resume_selling': { ...tag, key: 'shopify.product.resume_selling' as const, tool: 'shopify_product_resume_selling' },
+}
 // Stage 1 M4-W2: a connection's write, a made-up entry of its own class (unreviewed, admins only, exact only).
 const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
   key: 'mcp.tool.call', tool: 'mcp.tool.call', description: 'Made up.', promptWords: 'made up', args: z.strictObject({ text: z.string() }), connector: 'mcp',
@@ -47,7 +53,7 @@ describe('OperationTable', () => {
     const swapped: OperationTable = { 'shopify.order.tag_add': post, 'slack.channel.post': tag, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2, ...m4 }
     // @ts-expect-error: a missing operation
     const missing: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
-    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call'])
+    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'mcp.tool.call'])
     expect([swapped, missing]).toHaveLength(2)
   })
 })

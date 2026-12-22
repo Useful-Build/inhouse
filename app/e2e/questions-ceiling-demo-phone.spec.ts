@@ -51,8 +51,8 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`Actions and limits fits a phone: seven rows, each with Edit (${theme})`, async ({ page }) => {
     await start(page, '#/settings/team-ceiling', theme)
-    await expect(page.locator('main [data-ceiling]')).toHaveCount(7)
-    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(7)
+    await expect(page.locator('main [data-ceiling]')).toHaveCount(11)
+    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(11)
     await fits(page, 'main [data-ceiling]')
     await checked(page, `demo-ceiling-phone-${theme}`)
   })

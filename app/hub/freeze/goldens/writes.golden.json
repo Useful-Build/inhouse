@@ -7,6 +7,10 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -17,6 +21,10 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -94,6 +102,10 @@
           "shopify.inventory.restock",
           "shopify.inventory.reduce",
           "shopify.refund.create",
+          "shopify.product.stop_overselling",
+          "shopify.product.allow_overselling",
+          "shopify.product.pause_selling",
+          "shopify.product.resume_selling",
           "mcp.tool.call"
         ]
       },
@@ -179,7 +191,7 @@
         "type": "array",
         "items": {
           "type": "string",
-          "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[1-9][0-9]{0,19}$"
+          "pattern": "^gid:\\/\\/shopify\\/Product(?:Variant)?\\/[1-9][0-9]{0,19}$"
         }
       }
     },
@@ -198,7 +210,11 @@
     "shopify_draft_order_create",
     "shopify_inventory_restock",
     "shopify_inventory_reduce",
-    "shopify_refund_create"
+    "shopify_refund_create",
+    "shopify_product_stop_overselling",
+    "shopify_product_allow_overselling",
+    "shopify_product_pause_selling",
+    "shopify_product_resume_selling"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -241,6 +257,30 @@
       "ok": true,
       "value": {
         "ref": "shopify operation=shopify.refund.create account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.stop_overselling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.stop_overselling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.allow_overselling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.allow_overselling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.pause_selling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.pause_selling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.resume_selling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.resume_selling account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

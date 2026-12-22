@@ -793,6 +793,10 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.inventory.restock': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.inventory.reduce': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.refund.create': { perDayMax: 50_000, unitsMax: 50_000, bulkThreshold: 5, batchMax: 500 },
+  'shopify.product.stop_overselling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.allow_overselling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.pause_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.resume_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -940,6 +944,11 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
       if (paid.reduce((n, t) => n + cents(t.amount), 0) !== amount.minor) return `the amount (${paid.map(t => String(t.amount)).join(' + ')} for ${amount.minor})`
       return v.idempotencyKey !== key ? 'the idempotency key' : null
     }
+    case 'shopify.product.stop_overselling':
+    case 'shopify.product.allow_overselling':
+    case 'shopify.product.pause_selling':
+    case 'shopify.product.resume_selling':
+      return 'a product setting no step asks for'
     case 'slack.channel.post':
       return 'a Shopify write for a post'
     case 'mcp.tool.call':

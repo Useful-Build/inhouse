@@ -1,5 +1,6 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
+import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
 import type { OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
@@ -130,9 +131,9 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
-/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ...") and a stock change's location and item ids. */
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id. */
 const REF_REFUND_ID = /^refund \d+ on /
-const REF_STOCK_IDS = / at location \d+ \(item \d+\)$/
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$/
 
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
@@ -153,16 +154,43 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
 export const FAILED_TEXT = 'It didn’t go out.'
 
 /** The permission a failed Shopify write needs and the store hasn't given (hub-call.ts `failedJson`), or null. */
-export function missingScopeIn(resultJson: string | null): string | null {
+function missingScopeIn(resultJson: string | null): string | null {
   const scope = resultJson ? (JSON.parse(resultJson) as { missingScope?: unknown }).missingScope : undefined
   return typeof scope === 'string' ? scope : null
 }
 
-/** A failed row's (or item's) words, with the step an Admin takes when the store hasn't given a permission it needs. */
-export function failedText(resultJson: string | null): string {
+/** Why a failed setting's write wasn't sent (hub-call.ts `failedJson`): it was already that way, or it isn't what the write starts from. */
+function settingRefusalIn(resultJson: string | null): SettingRefusal | null {
+  const r = resultJson ? JSON.parse(resultJson) as { already?: unknown; changed?: unknown } : {}
+  return r.already === true ? 'already' : r.changed === true ? 'changed' : null
+}
+
+/**
+ * What stopped a failed row (or item), when it stored something a person can act on, and what the agent does about it. The
+ * one place for these words: the card says `why`; the waiting turn (egress/actions.ts) and the resume turn
+ * (do/brand-agent/asks.ts) say both. Null: only the closed code is known.
+ */
+function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
+  const setting = settingRefusalIn(resultJson)
+  if (setting === 'already') return { why: 'It was already set that way in Shopify.', agent: 'There’s nothing left to do for it.' }
+  if (setting === 'changed') return { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' }
   const scope = missingScopeIn(resultJson)
-  return scope === null ? FAILED_TEXT
-    : `${FAILED_TEXT} Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
+  return scope === null ? null : {
+    why: `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`,
+    agent: 'Tell the person that, and don’t try again until they say it’s done.',
+  }
+}
+
+/** A failed row's (or item's) words on its card. */
+export function failedText(resultJson: string | null): string {
+  const because = failedBecause(resultJson)
+  return because === null ? FAILED_TEXT : `${FAILED_TEXT} ${because.why}`
+}
+
+/** The same reason as the agent reads it, with its next step, or null when only the closed code is known. */
+export function failedForAgent(resultJson: string | null): string | null {
+  const because = failedBecause(resultJson)
+  return because === null ? null : `${because.why} ${because.agent}`
 }
 export const SENT_TEXT = 'Sent.'
 

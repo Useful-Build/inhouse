@@ -256,6 +256,28 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
             (both targets: pages in order, an answer must name what it covers, stale totals refused)
 
+Approvals: stop overselling and pause selling, each with an undo
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.product.<setting>"]` on the Shopify page
+  Expected: "Stop overselling Linen shirt, M" ("It still sells what’s in stock, then stops at zero.") sets one variant to
+            stop at zero stock, and "Allow overselling on Linen shirt, M" is its undo; both are ask cards, "Always allow"
+            may cover them, and past five waiting they join one card. "Pause selling Linen shirt" ("Hides every variant of
+            it on every sales channel.") makes the product a draft. "Resume selling Linen shirt" takes a draft to the status it
+            names and says which: "Puts it on sale to everyone on its sales channels, with every variant." (active) or
+            "Makes it unlisted: only people with its link can see and buy it."; both reach customers, so each is an exact card every time. The card names the
+            product and variant as the store does, or says "Product names couldn’t be read." and keeps the id. Right before it goes
+            out the setting is read again, and nothing is sent when it's already set that way ("It didn’t go out. It was already
+            set that way in Shopify.") or isn't what the change starts from ("Its current setting in Shopify isn’t the one
+            this change starts from."). A batch where every item failed for the same reason says it on its card, and the
+            agent reads the same reason whether it waited or hears later. A store without the write_products
+            permission is told so by name, and its other changes keep working. In the demo, two settled cards show a
+            stopped variant and a paused product
+  Covered:  hub/outbox-entry/shopify-product.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, src/screens/chat/item-detail.test.ts,
+            server/outbox/demo-parity.test.ts
+  Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
+            seen; no E2E drives these four
+
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
   Path:     the demo -> the chats "Loyalty tags for repeat buyers", "Draft order for the photo shoot", "Damaged stock at

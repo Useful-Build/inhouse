@@ -12,6 +12,8 @@ import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { missingScopeOf } from '../../shared/missing-scope.ts'
 import { partialOf } from '../../shared/partial-send.ts'
+import { settingRefusalOf } from '../../shared/setting-refusal.ts'
+import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import type { PartialGroups } from '../../shared/partial-send.ts'
 
@@ -50,16 +52,17 @@ const ResultSchema = z.union([
 export type SendOutcome =
   | { kind: 'not_claimed' }
   | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[] }
-  /** `missingScope`: the permission the store hasn't given, when the hub named one. */
-  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string }
+  /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's write wasn't sent. */
+  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal }
   /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
 
 /** #487: what a `needs_check` stores in `result_json`: the groups of a partly-sent call, or nothing. */
 export const partialJson = (o: SendOutcome): string | null => (o.kind === 'needs_check' && o.partial ? JSON.stringify({ partial: o.partial }) : null)
 
-/** What a `failed` stores in `result_json`: the permission an Admin must add, or nothing. */
-export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null => (o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : null)
+/** What a `failed` stores in `result_json`: the permission an Admin must add, why a setting was left as it is, or nothing. */
+export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
+  o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.setting !== undefined ? JSON.stringify({ [o.setting]: true }) : null
 
 /** A safe ref as the card shows it: no control characters, at most 200 characters. */
 const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)
@@ -79,9 +82,11 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
     return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}) }
   }
   const missingScope = missingScopeOf(r.error.code, r.error.message)
+  const setting = settingRefusalOf(r.error.code, r.error.message)
   return {
     kind: 'failed', code: r.error.code,
     ...(r.error.retryAfterMs !== undefined ? { retryAfterMs: r.error.retryAfterMs } : {}), ...(missingScope !== null ? { missingScope } : {}),
+    ...(setting !== null ? { setting } : {}),
   }
 }
 

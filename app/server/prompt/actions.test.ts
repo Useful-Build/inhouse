@@ -105,7 +105,7 @@ describe('enabledOperations: the same list as the `actions` server', () => {
 })
 
 describe('the resume turn (ACTION_TEXTS)', () => {
-  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null, failCode: null, readable: true }
+  const card = { title: 'Add a tag to order 1042', lines: ['Tag: vip'], toolError: false, answerId: null, failCode: null, failReason: null, readable: true }
   test.prop([
     fc.constantFrom(...ActionStateSchema.options), fc.option(fc.stringMatching(/^[A-Za-z0-9#/:._-]{1,40}$/), { nil: null }),
     fc.boolean(), fc.option(fc.constant('ac_0123456789012345678901'), { nil: null }),
@@ -190,10 +190,10 @@ describe('no member name reaches the system prompt (v6)', () => {
 // v6: the approver and batch words, from the operation table. The table's facts are written out here (the plan's
 // section 0 and N21), never read through the helpers under test.
 describe('the acting line names exact-only and admin-only operations, and the batch words (v6)', () => {
-  const EXACT = ['shopify.inventory.reduce', 'shopify.refund.create']
+  const EXACT = ['shopify.inventory.reduce', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.refund.create']
   const ADMIN = ['shopify.refund.create']
   const MANY = ['shopify.order.tag_add', 'shopify.order.tag_remove']
-  const COLLECTS = ['shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove']
+  const COLLECTS = ['shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling']
   const sentence = (line: string, head: string): string => {
     const at = line.indexOf(head)
     return at < 0 ? '' : line.slice(at, line.indexOf('.', line.indexOf(')', at + head.length)) + 1)
