@@ -53,13 +53,14 @@ export const stepsTitle = (n: number, labels: readonly string[]): string => `${n
 /** What came of the whole fix, once anything did: "3 of 5 steps are done. 1 failed. 1 didn’t run." A step known to be partly done is said as that, seen or not. */
 export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone'>[]): string | undefined {
   const count = (state: ActionStepState) => items.filter(s => s.state === state && !s.partDone).length
-  const [n, done, failed, unclear, notRun, partly] = [items.length, count('done'), count('failed'), count('needs_check'), count('not_run'), items.filter(s => s.partDone).length]
-  if (done + failed + unclear + partly === 0) return undefined
+  const [n, partly] = [items.length, items.filter(s => s.partDone).length]
+  const c = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
+  if (c.done + c.failed + c.unclear + partly === 0) return undefined
   return [
-    done === n ? `All ${n} steps are done.` : `${done} of ${n} steps ${done === 1 ? 'is' : 'are'} done.`,
+    c.done === n ? `All ${n} steps are done.` : `${c.done} of ${n} steps ${c.done === 1 ? 'is' : 'are'} done.`,
     ...(partly > 0 ? [`${partly} ${partly === 1 ? 'was' : 'were'} only partly done.`] : []),
-    ...(failed > 0 ? [`${failed} failed.`] : []), ...(unclear > 0 ? [`${unclear} ${unclear === 1 ? 'needs' : 'need'} a check.`] : []),
-    ...(notRun > 0 ? [`${notRun} didn’t run.`] : []),
+    ...(c.failed > 0 ? [`${c.failed} failed.`] : []), ...(c.unclear > 0 ? [`${c.unclear} ${c.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
   ].join(' ')
 }
 
