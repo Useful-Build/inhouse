@@ -36,6 +36,7 @@ const { agent, demo } = await import('../agent')
 const { chatEntries, useUi } = await import('../state/store')
 const { reduce, emptyView } = await import('../screens/chat/run')
 const { Sidebar } = await import('./Sidebar')
+const { readAsks } = await import('./asks-count')
 const { setPageChunks } = await import('./page-chunks')
 const PINNED_HINT_KEY = 'inhouse.ui.pins'
 
@@ -63,6 +64,9 @@ describe('rows', () => {
     const [live, ...others] = listed()
     expect(others.length, 'the sample data lists several recent chats').toBeGreaterThan(2)
     expect(drawn).toEqual(expect.arrayContaining([live!.title, ...others.map(c => c.title)]))
+    // The rows with something waiting draw again once the demo's cards are in, which load on demand: counting starts after.
+    await act(() => readAsks())
+    expect([...host.querySelectorAll('[data-chat-row]')].filter(r => r.textContent!.includes('Needs you')).length, 'the waiting rows say so').toBeGreaterThan(0)
     drawn.length = 0
     // The chat starts answering: its row gains its dot, so it alone draws again.
     act(() => useUi.setState(s => ({ runs: { ...s.runs, [live!.id]: { runId: 'r_live', turnId: null, token: 1, sent: [], sends: 0, asked: 't_live' } } })))
