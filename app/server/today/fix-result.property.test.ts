@@ -36,7 +36,7 @@ const sentNothing = (s: FixStep) => s.partial === null && !s.already && !(s.inPa
   && (['failed', 'withdrawn', 'undone', 'expired'].includes(s.state) || (s.state === 'denied' && s.sentBackAtMs === null))
 
 describe('any mix of changes', () => {
-  test.prop([fc.array(fc.tuple(step, fc.option(fc.constantFrom('x', 'y'))), { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once but those of a version replaced or made again', made => {
+  test.prop([fc.array(fc.tuple(step, fc.option(fc.constantFrom('x', 'y'))), { maxLength: 8 })], { numRuns: runs('default') })('done only when every change succeeded, and every record counted once but those of a version replaced', made => {
     const steps = timed(made.map(([s, again]) => (again === null ? s : { ...s, same: again })))
     const last = Math.max(...steps.map(s => s.atMs))
     const counted = steps.filter((s, i) => sizeOf(s) > 0 && (s.sentBackAtMs === null || last <= s.sentBackAtMs)
@@ -144,11 +144,11 @@ describe('each kind of change', () => {
     [[base('denied', { sentBackAtMs: 5 })], 'nothing', '0 of 1 done. 1 was sent back for a change.'],
     [[base('denied', { sentBackAtMs: 5, records: 2 }), base('sent', { atMs: 4 })], 'partly', '1 of 3 done. 2 were sent back for a change.'],
     [[base('denied'), base('sent', { atMs: 6 })], 'partly', '1 of 2 done. 1 was declined.'],
-    // Failed, made again exactly, sent back: the new version stands for both.
-    [[base('failed', { same: 'z' }), base('denied', { same: 'z', atMs: 1, sentBackAtMs: 5 }), base('sent', { atMs: 6 })], 'done', '1 change done.'],
     [[base('sent', { inPart: true }), base('sent')], 'partly', '1 of 2 done. 1 was only partly done.'],
     [[base('failed', { inPart: true })], 'nothing', '0 of 1 done. 1 was only partly done.'],
     [[base('needs_check', { inPart: true })], 'needs_check', '0 of 1 done. 1 needs a check.'],
+    // Failed, made again exactly, sent back: the new version stands for both.
+    [[base('failed', { same: 'z' }), base('denied', { same: 'z', atMs: 1, sentBackAtMs: 5 }), base('sent', { atMs: 6 })], 'done', '1 change done.'],
   ] as [FixStep[], string, string][])('%#: %s', (steps, verdict, line) => {
     expect(fixResult(steps)).toEqual({ verdict, line, held: 0 })
   })
