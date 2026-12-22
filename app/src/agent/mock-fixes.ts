@@ -67,8 +67,8 @@ export class MockFixes {
   private readonly h: MockFixesHost
   constructor(h: MockFixesHost) { this.h = h }
 
-  /** Starts the card's fix, or finds it running: one press or many, one task. A stopped one starts again in its own task. */
-  start(card: { id: string; next: string; title: string }, model: string): string {
+  /** Starts the card's fix, or finds it running: one press or many, one task. A stopped one starts again in its own task. The card shows it by the time this answers. */
+  async start(card: { id: string; next: string; title: string }, model: string): Promise<string> {
     const have = this.open.get(card.id)
     if (have && !have.told) return have.taskId
     const story = Object.hasOwn(STORIES, card.id) ? STORIES[card.id]! : null
@@ -78,7 +78,7 @@ export class MockFixes {
     this.open.set(card.id, fix)
     if (!have) this.h.makeTask(fix.taskId, story?.title ?? `Fix: ${card.title}`)
     this.play(fix, 'fix')
-    void this.moved()
+    await this.moved()
     return fix.taskId
   }
 

@@ -51,13 +51,16 @@ export function Handled({ handled, back, next, d, onShow }: {
             const { id, title, logos } = h.item
             const off = gone.has(id)
             const { state } = h
-            const redo = state === 'fixed' || state === 'closed' ? null : () => setCardAside(id, state, { asked: h.chatId === null ? undefined : { chatId: h.chatId, by: h.by }, onList: true })
+            const redo = state === 'closed' ? null : () => setCardAside(id, state, { asked: h.chatId === null ? undefined : { chatId: h.chatId, by: h.by }, onList: true })
             return (
               <li key={id} data-handled={id} data-reason={off ? 'back' : h.state} className={cn('flex min-h-12 items-center gap-2.5 border-b border-border py-1.5 last:border-b-0', off && 'opacity-75')}>
                 <span className={cn('w-26 flex-none text-note font-semibold', off ? 'text-brand-text' : STATE_LOOK[h.state].text)}>{off ? 'Back on Today' : STATE_WORD[h.state]}</span>
                 <ToolLogos tools={logos} />
                 {logos.length > 0 && <span className="sr-only">{listWords(logos.map(k => toolName(ctx, k)))}</span>}
-                <span className="ellipsis min-w-0 flex-1 text-base">{title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="ellipsis block text-base">{title}</span>
+                  {h.result && <span className="ellipsis block text-note text-muted-foreground">{h.result.line}</span>}
+                </span>
                 <span className="flex-none text-note text-muted-foreground tabular-nums">{fmtTime(h.at, d)}</span>
                 {/* A finished fix has nothing to undo here: its task, for whoever started it. */}
                 {redo !== null

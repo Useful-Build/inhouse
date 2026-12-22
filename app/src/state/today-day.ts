@@ -184,10 +184,10 @@ export function clearButSkipped(ctx: Ctx): boolean {
 
 /**
  * How a card was handled, as Handled today shows it: set aside, asked about (saved as done, with its task kept here), or
- * its fix finished: `fixed` only where the server counted every change done, else `closed`.
+ * its fix finished (`closed`: what that came to is the server's line alone, since orders put on hold count as done too).
  */
-export type HandledState = HandledReason | 'asked' | 'fixed' | 'closed'
-export const STATE_WORD: Record<HandledState, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem', asked: 'Asked Inhouse', fixed: 'Changes done', closed: 'Closed' }
+export type HandledState = HandledReason | 'asked' | 'closed'
+export const STATE_WORD: Record<HandledState, string> = { done: 'Done', snoozed: 'Back tomorrow', dismissed: 'Not a problem', asked: 'Asked Inhouse', closed: 'Closed' }
 export interface HandledCard extends HandledRow {
   state: HandledState
   /** The task an Ask Inhouse or this person's fix started. */
@@ -236,8 +236,7 @@ export function dayCards(ctx: Ctx, now: number, d: Display, back: Readonly<Recor
     const card = ctx.data.problems.find(p => p.id === f.cardId)
     // Yesterday's stays only while the check still lists its card, so the card never comes back as something to do.
     if (!card && daysBefore(f.closedAt, now, d) !== 0) continue
-    const { verdict } = f.result
-    handled.push({ item: finishedCard(f, card), reason: 'done', state: verdict === 'done' ? 'fixed' : 'closed', at: f.closedAt, by: f.by, chatId: f.taskId, result: f.result })
+    handled.push({ item: finishedCard(f, card), reason: 'done', state: 'closed', at: f.closedAt, by: f.by, chatId: f.taskId, result: f.result })
   }
   const all = [...listed, ...returned]
   return {

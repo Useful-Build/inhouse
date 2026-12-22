@@ -46,10 +46,9 @@ export function FixNote({ p, front }: { p: Problem; front: boolean }) {
 
 /** A finished fix's note: what its changes came to, in the server's words. */
 export function FinishedNote({ result }: { result: TodayFixed['result'] }) {
-  const done = result.verdict === 'done'
   return (
     <div data-fix-note="finished" className={NOTE}>
-      <Icon name={done ? 'check_circle' : 'info'} size={14} className={cn('mt-0.5 flex-none', done ? 'text-success-text' : 'text-muted-foreground')} /><span className="min-w-0">{result.line}</span>
+      <Icon name="info" size={14} className="mt-0.5 flex-none text-muted-foreground" /><span className="min-w-0">{result.line}</span>
     </div>
   )
 }

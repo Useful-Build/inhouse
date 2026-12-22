@@ -78,7 +78,7 @@ for (const theme of ['light', 'dark'] as const) {
     await today(page).click()
     await page.getByRole('tab', { name: /^Handled today/ }).click()
     await expect(frontCard(page)).toHaveAttribute('aria-label', OVERSELL)
-    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('CHANGES DONE')
+    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('CLOSED')
     await expect(note(page)).toContainText('All 6 changes done.')
     await expect(dock(page).getByRole('button', { name: 'Bring back to To do' })).toHaveCount(0)
     await axe(page)

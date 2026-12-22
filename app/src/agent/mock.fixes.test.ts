@@ -44,7 +44,7 @@ const TURN = 6_000
 describe('the demo fixes a problem from Today', () => {
   it('press, card, change something, approve, counted result', () => told(async a => {
     const { taskId } = await a.startFix('oversell', 'sonnet')
-    await advance(100)
+    // On the card already, before the task opens.
     expect(fixes(a).open.oversell).toMatchObject({ state: 'working', taskId })
     // Pressed again while it works: the same task (failure 1).
     expect(await a.startFix('oversell', 'sonnet')).toEqual({ taskId })

@@ -647,7 +647,7 @@ Today: fixing a problem from its card
   Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today
   Selector: `[data-fix-note]` on the card (`role="status"` on the front one, `role="alert"` for a refusal), `[data-ring-main]`
             in the dock (toolbar "Card actions"), `[data-ring-hint]`; Handled today: `[data-band-chip]`, `[data-dock-note]`,
-            `[data-handled][data-reason="fixed"|"closed"]` in the list
+            `[data-handled][data-reason="closed"]` in the list
   Expected: a card named in `can` has a main button with the server's label beside Tomorrow, Not a problem, Done and Ask
             Inhouse; the line under the dock then says "Nothing changes until you approve it." for one the agent can do.
             For `guide` the note says the next step and "I'll prepare it and walk you through it." When a step is missing the
@@ -661,7 +661,7 @@ Today: fixing a problem from its card
             Admin when only an Admin can answer; a stopped one offers Try again to anyone. The server's counted line follows
             when there is one. Only the starter gets Open task. While a fix works or waits, Done alone takes the card off
             Today, and its Undo brings it back with no fix.
-            A finished fix moves its card to Handled today: stamped CHANGES DONE only for the verdict `done`, else CLOSED,
+            A finished fix moves its card to Handled today: stamped CLOSED whatever its verdict (orders put on hold are `done` too),
             with the server's line in place of the old problem's detail and number, and Open task for its starter. It can't
             be brought back, and Today never says "fixed" by itself. The page follows without a reload (the notice of a
             start, a close or an approval, and a read every 10 s while a fix works).

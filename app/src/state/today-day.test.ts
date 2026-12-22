@@ -175,11 +175,10 @@ describe('To do and Handled today', () => {
     test("moves to Handled today, with the server's line in place of the old problem's words", () => {
       const cards = dayCards(day({ closed: [closed()] }, [problem('p_a', { sub: '5 orders can\'t ship', facts: [{ label: 'Short', value: '5', note: '' }] }), b]), NOW, D, {}, {})
       expect(ids(cards)).toEqual([['p_b'], ['p_a']])
-      expect(cards.handled[0]).toMatchObject({ state: 'fixed', chatId: 'c_1', result: { line: 'All 6 changes done.' }, item: { sub: '', facts: [], cost: { minor: 0 }, headline: null, next: 'All 6 changes done.' } })
-      expect(STATE_WORD.fixed).toBe('Changes done')
+      expect(cards.handled[0]).toMatchObject({ state: 'closed', chatId: 'c_1', result: { line: 'All 6 changes done.' }, item: { sub: '', facts: [], cost: { minor: 0 }, headline: null, next: 'All 6 changes done.' } })
     })
-    test('is only Closed for any other verdict, and still shows once the check dropped its card', () => {
-      for (const verdict of ['cleared', 'partly', 'nothing', 'needs_check', 'unfinished'] as const) {
+    test('is Closed whatever the verdict (orders put on hold are `done` too), and still shows once the check dropped its card', () => {
+      for (const verdict of ['done', 'cleared', 'partly', 'nothing', 'needs_check', 'unfinished'] as const) {
         expect(dayCards(day({ closed: [closed({ result: { verdict, line: 'x' } })] }, [b]), NOW, D, {}, {}).handled.map(h => [h.item.title, h.state])).toEqual([['Oversold', 'closed']])
       }
     })
