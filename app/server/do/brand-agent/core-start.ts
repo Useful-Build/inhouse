@@ -468,7 +468,7 @@ export class AgentCoreStart extends AgentCoreState {
         // Nobody writes next in a routine's task or a store check's: kept, it would only take a waiting person's place.
         keepSession: SPEED_SWITCHES.SESSION_KEEP && t.owner_id !== SYSTEM_MEMBER_ID, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({
-          text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
+          text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null, named: t.source === 'fix',
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id), untitled: untitledFrom(this.sql, t.chat_id, t.turn_id),
         }),
       })

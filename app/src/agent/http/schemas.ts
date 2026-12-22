@@ -20,7 +20,7 @@ import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSche
 import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
 import { RoutineDefSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
-import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
+import { KIND_KEYS, SetAsideBodySchema, TodayAnswerSchema, TodayAsideSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
@@ -78,6 +78,7 @@ export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
   aside: z.record(z.string(), TodayAsideReadSchema),
   check: z.object(TodayAnswerSchema.shape.check.shape),
+  fixes: z.record(z.string(), z.object(TodayFixSchema.shape)).optional(),
   summary: TodaySummaryReadSchema.nullable(),
   ...TodaySceneRead,
 })

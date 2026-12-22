@@ -39,6 +39,7 @@ import type { LibraryStore } from '../files/store.ts'
 
 import { todayStore } from '../today/store.ts'
 import type { TodayHub, TodayStore } from '../today/store.ts'
+import { brandAgent } from '../do/brand-agent/client.ts'
 
 import { routineStore } from '../routines/store.ts'
 import { dataHealth } from '../ops/signals/data.ts'
@@ -154,6 +155,8 @@ export interface StoresEnv {
   /** The hub's read and connect sides, for a running store check's sources on Today. Absent: the store's sources alone. */
   HUB?: unknown
   HUB_CONNECT?: unknown
+  /** The BrandAgent, for what an open fix's task is doing (Today). */
+  BRAND_AGENT?: Env['BRAND_AGENT']
 }
 
 /**
@@ -193,7 +196,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     activity: activityReader({ db }),
     notices: noticeReader({ db }),
 
-    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'] } } : {}) }),
+    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'] } } : {}), ...(env.BRAND_AGENT ? { tasks: brandAgent({ BRAND_AGENT: env.BRAND_AGENT }) } : {}) }),
 
     routines: routineStore({ db }),
 

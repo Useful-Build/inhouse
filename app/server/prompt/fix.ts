@@ -1,0 +1,18 @@
+// The first message of a fix started from a Today card: the server writes it, never the person, so it says it is an
+// automatic note from Inhouse. It carries the kind's own rule and no words of the check's: the check names at most ten
+// records, and they may have changed since.
+// Orchestrator text: a change needs eval results.
+import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
+import { JOB_NOTE_PREFIX } from './job.ts'
+
+export function fixText(kind: ProblemKey): string {
+  const { name, rule, tools } = PROBLEM_KINDS[kind]
+  return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
+    + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
+    + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
+    + 'Otherwise say in a sentence or two what you found and what you would do, then draft the exact changes with your write tools. '
+    + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
+    + 'If a part needs a person, prepare what you can and walk them through the rest. '
+    + "Once the changes went out, read the same records again and report what's done and what isn't."
+}

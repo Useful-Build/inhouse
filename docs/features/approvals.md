@@ -533,4 +533,14 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
   Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's resume words are
             proven at the unit level (resumeFacts and the resume text), not through a routine's run end to end
 
+Approvals and chat: every change in a fix asks first (product)
+  Path:     a task started from a Today card (route 179; Today: "a problem being fixed") -> any write the agent makes in it
+  Selector: the same cards as any other task's
+  Expected: nothing in a fix's task goes out by itself: a built-in write an "Always allow" covers, a write of several
+            records, a script's proposals and a connected tool switched On each raise a card and send nothing before the
+            answer, with no "Always allow this tool" on it (it wouldn't stop the next one). It holds for the task's life,
+            after its fix closed too. Off, trust and role rules are unchanged: a write that's off is refused, and a
+            Member's connected write is still the admins' card. Any other task is unchanged
+  Covered:  server/outbox/fix-task.test.ts
+
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

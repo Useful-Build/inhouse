@@ -142,12 +142,12 @@ export function buildStart(i: StartInput): StartWithoutToken {
 /**
  * The start's `titleFrom` for a turn: its message, cut to `TITLE_FROM_MAX_CHARS`, when the turn is the first of a
  * person's chat (no other turn in it) and is the person's own question (not a resume, a job's step, structured output
- * or a routine's run). On the chat's second turn, the first turn's `titleFrom` again when its title never came
- * (`untitled`: the side model answered too slowly and was cut, or failed), so a slow answer once isn't the chat's
+ * or a routine's run), and the server didn't name the chat itself (`named`: a fix). On the chat's second turn, the first
+ * turn's `titleFrom` again when its title never came (`untitled`: the side model answered too slowly and was cut, or failed), so a slow answer once isn't the chat's
  * name for good; asked this once only. Undefined otherwise, so a later message never names the chat again.
  */
-export function titleFromOf(t: { text: string; ownerId: string; resume: boolean; job: boolean; structured: boolean; otherTurns: number; untitled?: string | null }): string | undefined {
-  if (t.resume || t.job || t.structured || t.ownerId === SYSTEM_MEMBER_ID) return undefined
+export function titleFromOf(t: { text: string; ownerId: string; resume: boolean; job: boolean; structured: boolean; named?: boolean; otherTurns: number; untitled?: string | null }): string | undefined {
+  if (t.resume || t.job || t.structured || t.named === true || t.ownerId === SYSTEM_MEMBER_ID) return undefined
   if (t.otherTurns === 1 && t.untitled != null) return t.untitled
   if (t.otherTurns > 0) return undefined
   const text = t.text.trim().slice(0, TITLE_FROM_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '')

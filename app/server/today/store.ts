@@ -1,22 +1,25 @@
-// The `today` store slot: Today's read (route 57) and the set-aside write (route 58). Every method
+// The `today` store slot: Today's read (route 57), the set-aside write (route 58) and a fix's claim (route 179). Every method
 // takes data and returns data (the store contract in server/routes.ts). Reads parse each stored item again
 // (`StoredTodayItemSchema`: a kind, area or severity a newer build stored still reads, for a rollback) and fail loud on
 // a row that doesn't parse.
 import { adminNames } from '../../shared/admins.ts'
 import type { Problem } from '../../shared/contract/problem.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { StoredTodayItemSchema, TodaySummaryReadSchema } from '../../shared/contract/today.ts'
 import type { Instant } from '../../shared/contract/common.ts'
-import type { TodayAnswer, TodayAside, TodayAsideReason, TodayHandled, TodaySummary } from '../../shared/contract/today.ts'
+import type { StoredTodayItem, TodayAnswer, TodayAside, TodayAsideReason, TodayFix, TodayHandled, TodaySummary } from '../../shared/contract/today.ts'
 import { recordActivity } from '../activity/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
 import type { At, Outcome } from '../db/members.ts'
-import { all, first, storage, stmt } from '../db/sql.ts'
+import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
 import { cardId } from './ids.ts'
+import { STARTING_MS, busyOf, claimStmts, closeForAside, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
+import type { FixTasks, OpenFix } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
@@ -58,11 +61,16 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
   return true
 }
 
+/** A fix the caller holds, for route 179. */
+export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean }
+
 interface Shown {
-  /** The cards to list, in order: the shown run's items, then the status cards. */
+  /** The cards to list, in order: the shown run's items, the open fixes' own cards it no longer has, then the status cards. */
   problems: Problem[]
   /** Which of them are the shown run's items (not status cards): what the handled list may hold. */
   itemIds: Set<string>
+  /** The open fixes, by the id of the card each is on: the shown run's item of its kind, else the one it was started from. */
+  fixed: Map<string, OpenFix>
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
@@ -88,7 +96,8 @@ export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
 interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null }
 
-export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: AuditHook; hub?: TodayHub }) {
+/** `tasks`: the BrandAgent, for what a fix's task is doing; needed as soon as a fix is open. */
+export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; hook?: AuditHook; hub?: TodayHub; tasks?: FixTasks }) {
   const prep = (s: Stmt): D1PreparedStatement => db.prepare(s.sql).bind(...s.params)
 
   /**
@@ -129,7 +138,19 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     return new Map(rows.filter(r => mayReadRunChat(r, '')).map(r => [r.run_id, r.chat_id]))
   }
 
-  async function shown(nowMs: number, viewerIsAdmin = false): Promise<Shown> {
+  /**
+   * The stored items of open fixes the shown run has no card for. Retention keeps an item while an open fix names it, so
+   * one that's gone is broken data: logged, and that fix isn't shown, so the rest of Today still opens.
+   */
+  async function fixItems(fixes: readonly OpenFix[]): Promise<{ item: StoredTodayItem; row: ItemRow }[]> {
+    if (fixes.length === 0) return []
+    const rows = await all<ItemRow>(db, stmt('SELECT item_json, created_at_ms, first_slot_key FROM today_items WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid', JSON.stringify(fixes.map(f => f.item_id))))
+    const found = rows.map(r => ({ item: StoredTodayItemSchema.parse(JSON.parse(r.item_json)), row: r }))
+    for (const f of fixes) if (!found.some(i => i.item.id === f.item_id)) console.error({ event: 'today_fix_item_gone', fixId: f.id, itemId: f.item_id })
+    return found
+  }
+
+  async function shown(nowMs: number, viewerIsAdmin = false, fixes: readonly OpenFix[] = []): Promise<Shown> {
     const tz = await brandZone(db)
     const zone = intlZone(tz)
     const today = zone(nowMs).date
@@ -156,8 +177,12 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
     )))
     const cards = await Promise.all(view.cards.map(async c => cardProblem(c, await cardId(c.localDate, c.cause, c.hashed), currency, admins)))
-    const chats = await runChats(items.map(i => i.item.routineRun))
-    const problems = [...items.map(i => {
+    const ofKind = new Map(items.map(i => [i.item.key, i.item.id]))
+    const kept = await fixItems(fixes.filter(f => !ofKind.has(f.kind)))
+    const listed = new Set([...items, ...kept].map(i => i.item.id))
+    const fixed = new Map(fixes.map(f => [ofKind.get(f.kind) ?? f.item_id, f] as const).filter(([id]) => listed.has(id)))
+    const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
+    const problems = [...[...items, ...kept].map(i => {
       const chat = chats.get(i.item.routineRun)
       return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs), ...(chat === undefined ? {} : { runChatId: chat }) }
     }), ...cards]
@@ -198,7 +223,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
-    return { problems, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    return { problems, fixed, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -224,15 +249,17 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
 
   return {
     /** Route 57: the cards to show (set aside ones left out) and the records of every card of the shown run. */
-    async read(nowMs: number, viewerIsAdmin = false): Promise<TodayAnswer> {
-      const s = await shown(nowMs, viewerIsAdmin)
+    async read(nowMs: number, viewerIsAdmin = false, viewerId: string | null = null): Promise<TodayAnswer> {
+      const fixes = await openFixes(db, nowMs)
+      const s = await shown(nowMs, viewerIsAdmin, fixes)
       const rows = await asideRows(s.ids)
       const byId = new Map(rows.map(r => [r.item_id, r]))
-      const open = s.problems.filter(p => { const r = byId.get(p.id); return r === undefined || !hides(r, nowMs, s.zone) })
+      // A card with an open fix is always listed as today's: one set aside before its fix was started, or yesterday's, too.
+      const open = s.problems.filter(p => { const r = byId.get(p.id); return s.fixed.has(p.id) || r === undefined || !hides(r, nowMs, s.zone) })
       // Beside today's failed or missing check, the shown run's open items are yesterday's: `previous`, not today's cards.
       // Beside a store that isn't connected or a check that's off, they're neither: only the status card is listed.
-      const previous = s.standing === 'previous' ? open.filter(p => s.itemIds.has(p.id)) : []
-      const items = s.standing === 'today' ? open : open.filter(p => !s.itemIds.has(p.id))
+      const previous = s.standing === 'previous' ? open.filter(p => s.itemIds.has(p.id) && !s.fixed.has(p.id)) : []
+      const items = s.standing === 'today' ? open : open.filter(p => !s.itemIds.has(p.id) || s.fixed.has(p.id))
       const listed = new Set(open.map(p => p.id))
       // The shown run's items a person set aside on the brand's local today (the "All handled" list); a status card isn't one.
       const today = s.zone(nowMs).date
@@ -240,8 +267,15 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
         const r = byId.get(p.id)
         return r !== undefined && !listed.has(p.id) && s.itemIds.has(p.id) && s.zone(r.at_ms).date === today ? [{ item: p, aside: record(r) }] : []
       })
+      // With no answer from the BrandAgent (it's being replaced, or overloaded) Today still opens, and every fix reads as at
+      // work, so it isn't offered to anyone else.
+      const busy = await busyOf(fixes, tasks).catch((err: unknown) => {
+        console.error({ event: 'today_fix_state_unread', error: safeError(err) })
+        return fixes.map(f => f.chat_id)
+      })
       return {
         items,
+        fixes: Object.fromEntries([...s.fixed].map(([id, f]) => [id, viewFix(f, busy, viewerId, nowMs)])),
         aside: Object.fromEntries(rows.map(r => [r.item_id, record(r)])),
         newAt: Object.fromEntries(Object.entries(s.newAt).filter(([id]) => listed.has(id))),
         check: s.check,
@@ -257,7 +291,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
 
     /**
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
-     * line, in one batch. `not_found` when the id isn't a card of the shown run or an item Today holds.
+     * line, in one batch. A set-aside closes the open fix of the item's kind with it. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
     async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
@@ -277,6 +311,7 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       )
       const batch: D1PreparedStatement[] = [prep(change), prep(hook(line))]
       if (w.reason !== null) {
+        batch.push(prep(closeForAside(w.id, stamp, at.nowMs)))
         batch.push(recordActivity(
           db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
@@ -288,6 +323,31 @@ export function todayStore({ db, hook = s => s, hub }: { db: D1Database; hook?: 
       if (result.meta.changes > 0 && now) return { ok: record(now) }
       // Nothing matched: the row isn't at `ifRev` (a stale write, or a first write over an existing row).
       return now ? { conflict: record(now) } : { refused: 'not_found' }
+    },
+
+    /**
+     * Route 179's claim: the item's kind and a task for it, taken together. A stopped fix is started again: the starter's
+     * own in the same task, anyone else's closes as replaced and the caller gets a task of their own. The caller's own fix
+     * that isn't stopped answers as it is; someone else's is `taken`. `send`: whether its turn has to go out (again), under
+     * `turnKey`, which is new each time the fix is started and the same for two clicks of one start. `not_found` when no
+     * item with a rule has that id, or the card was set aside in the same moment.
+     */
+    async startFix(itemId: string, at: At): Promise<{ fix: StartedFix } | { taken: TodayFix } | { refused: 'not_found' }> {
+      const kind = await kindOfItem(db, itemId)
+      if (kind === null) return { refused: 'not_found' }
+      const current = async () => (await openFixes(db, at.nowMs)).find(f => f.kind === kind)
+      const own = (f: OpenFix) => f.started_by === at.actorId && f.gone === 0
+      const before = await current()
+      const seen = before === undefined ? undefined : viewFix(before, await busyOf([before], tasks), at.actorId, at.nowMs)
+      if (before !== undefined && seen !== undefined && seen.state !== 'stopped' && !own(before)) return { taken: seen }
+      if (seen === undefined || seen.state === 'stopped') {
+        await runBatch(db, before !== undefined && own(before) ? [restartStmt(before, at.nowMs)] : claimStmts({ kind, itemId, replaces: before }, at))
+      }
+      const after = await current()
+      if (after === undefined) return { refused: 'not_found' }
+      if (!own(after)) return { taken: viewFix(after, await busyOf([after], tasks), at.actorId, at.nowMs) }
+      const send = after.asking === 0 && at.nowMs - after.started_at_ms < STARTING_MS
+      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: `${after.id}.${after.started_at_ms}`, send } }
     },
   }
 }

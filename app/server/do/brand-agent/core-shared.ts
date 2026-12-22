@@ -242,8 +242,8 @@ export interface Extra {
   onEnd?: OnEnd
   resume?: Resume & { parkedTurnId: string }
   job?: JobSubmit
-  /** An action's result told to the agent (asks.ts, key `act_<id>`), or a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`). */
-  source?: 'action' | 'check_back'
+  /** An action's result told to the agent (asks.ts, key `act_<id>`), a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`), or a fix's first turn (key: the fix's id). */
+  source?: 'action' | 'check_back' | 'fix'
   /** An action's result: the job the turn that asked the action was in (the action's own `job_id`), or null. */
   askedJobId?: string | null
   /**
