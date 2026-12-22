@@ -18,7 +18,7 @@ import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
 import { askableAdmins, cansOf } from './can.ts'
-import { cardId } from './ids.ts'
+import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
 import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
 import type { FixTasks, OpenFix } from './fixes.ts'
@@ -36,7 +36,7 @@ import { pendingRetry } from '../routines/retry.ts'
 import { CREATOR_PERSONAL, mayReadRunChat } from '../routines/run-access.ts'
 import type { RunAccess } from '../routines/run-access.ts'
 
-export const MORNING_CHECK_ROUTINE = 'routine-morning-check'
+export { MORNING_CHECK_ROUTINE }
 
 interface AsideRow {
   asked: number | null

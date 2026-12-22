@@ -53,6 +53,8 @@ const WAITING_FOR_ADMIN = 'an admin'
 /** The brand's own grant, held by no one member: what an admin's alerts mark gives. */
 const BRAND = 'brand'
 const POST = 'slack.channel.post'
+/** The sample routine that is the demo's store check. */
+const CHECK_ROUTINE = 'Morning check'
 
 export interface MockActionsHost {
   /** Now on the demo clock, epoch ms. */
@@ -263,10 +265,12 @@ function grantOf(operation: string): { perDay: number; unitsMax: number } {
 const effectivePerDay = (operation: string, ceiling: { perDay: number }): number => Math.min(grantOf(operation).perDay, ceiling.perDay)
 function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; unitsMax: number }): Permission {
   const op = operationOf(g.operation)
+  // The brand's routine grant is the morning summary's: one post a day.
+  const perDay = g.holder === BRAND && g.routine ? 1 : grantOf(g.operation).perDay
   return {
     id: g.id, rev: g.rev, holder: g.holder === BRAND ? { kind: 'brand' } : { kind: 'member', memberId: g.holder }, operation: g.operation, title: op.title, tool: raw.tools[op.tool],
-    scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
-    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation, ceiling) },
+    scope: scopeOf(g), perDay,
+    limits: { perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: Math.min(perDay, ceiling.perDay) },
     grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
     // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove.
     can: { remove: admin || g.holder !== BRAND },
@@ -648,13 +652,21 @@ export class MockActions {
   markAlerts(channel: string | null) {
     // A member can't mark (the server's matrix refuses it), so a member's call never takes an admin's permission away.
     if (this.h.role() === 'member') return
-    const old = this.grants.find(g => g.operation === POST && g.holder === BRAND)
+    const old = this.grants.find(g => g.operation === POST && g.holder === BRAND && !g.routine)
     if (old) this.endGrant(old)
     if (channel !== null && this.h.role() === 'admin') this.grant(POST, BRAND, `#${channel}`)
   }
+  /** The morning summary's channel moved (null: off): its own permission, one post a day after the store check, moves with it. */
+  markSummary(channel: string | null) {
+    if (this.h.role() === 'member') return
+    const old = this.grants.find(g => g.holder === BRAND && g.routine)
+    if (old) this.endGrant(old)
+    if (channel !== null) this.grant(POST, BRAND, `#${channel}`, routineOf(CHECK_ROUTINE))
+  }
+  summaryAllowed(channel: string): boolean { return this.grants.some(g => g.holder === BRAND && g.routine !== undefined && scopeOf(g) === `#${channel}`) }
   /** The alerts channel's standing permission as the channel list names it (`NotifyChannel.permission`), or none. */
   alertsPermission(channel: string): { id: string; scope: string; perDay: number } | undefined {
-    const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && scopeOf(x) === `#${channel}`)
+    const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && !x.routine && scopeOf(x) === `#${channel}`)
     return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST, this.ceilingOf(POST)) } : undefined
   }
 

@@ -395,6 +395,21 @@ describe('the alerts channel\'s standing permission (B10)', () => {
     expect((await a.permissions()).filter(p => p.holder.kind === 'brand')).toHaveLength(0)
   })
 
+  it('the morning summary\'s channel has a permission of its own, once a day, apart from the alerts channel\'s', async () => {
+    const a = fresh()
+    const brand = async () => (await a.permissions()).filter(p => p.holder.kind === 'brand').map(p => p.limits.effectivePerDay).sort((x, y) => x - y)
+    const l0 = await a.listNotifyChannels()
+    const l1 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: 'C0DEMO0001', summaryChannelId: 'C0DEMO0001', ifRev: l0.rev })
+    expect(l1.channels[0]).toMatchObject({ summary: { on: true }, permission: { perDay: 50 } })
+    expect(await brand()).toEqual([1, 50])
+    const l2 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: null, ifRev: l1.rev })
+    expect(l2.channels[0]!.summary).toEqual({ on: true })
+    expect(await brand()).toEqual([1])
+    const l3 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: null, summaryChannelId: null, ifRev: l2.rev })
+    expect(l3.channels[0]!.summary).toBeUndefined()
+    expect(await brand()).toEqual([])
+  })
+
   it('a member can\'t mark, and never takes an admin\'s permission away; a Reset takes the admin\'s away', async () => {
     const a = fresh()
     const l0 = await a.listNotifyChannels()

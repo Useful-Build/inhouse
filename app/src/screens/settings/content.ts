@@ -185,6 +185,7 @@ export interface NotifyView {
   add: (channelId: string) => void
   remove: (channelId: string) => void
   setAlerts: (channelId: string | null) => void
+  setSummary: (channelId: string | null) => void
   retry: () => void
 }
 
@@ -203,6 +204,15 @@ function alertsChannelDesc(c: NotifyChannel, posting: NotifyPosting): string {
   if (c.permission) return `Alerts channel. Auto-approval is on: your Inhouse agent can post here without asking, up to ${c.permission.perDay} messages a day. Approvals, questions and issues also post here.`
   if (!posting.on) return "Alerts channel. Approvals, questions and issues post here. Auto-approval isn't active until Slack posting is turned on."
   return 'Alerts channel. Approvals, questions and issues post here. Your Inhouse agent asks before posting other messages.'
+}
+
+/** What picking the morning summary's channel does, said before anyone picks one. */
+const SUMMARY_DISCLOSURE = "After the day's first store check, how many problems need the team and a line for each, with a link to Today. It posts once a day without asking, under the name of whoever connected Slack."
+
+function summaryDesc(picked: NotifyChannel | undefined, posting: NotifyPosting | null): string {
+  if (!posting?.on) return `${SUMMARY_DISCLOSURE} It can't post until Slack posting is turned on.`
+  if (picked && !picked.summary?.on) return `It isn't posting now: Slack was connected again, or its auto-approval ended. Choose None, then #${picked.name} again.`
+  return SUMMARY_DISCLOSURE
 }
 
 /**
@@ -229,7 +239,7 @@ function slackPage(nv: NotifyView, viewer: Me['role'] | null, openSettings: (tab
     ] }
   }
   const channelRows = listed.map((c): Row => ({
-    ...R(`#${c.name}`, !c.alerts ? 'Your Inhouse agent can post messages here.' : posting ? alertsChannelDesc(c, posting) : 'Alerts channel. Approvals, questions and issues post here too.', 'value'),
+    ...R(`#${c.name}`, `${!c.alerts ? 'Your Inhouse agent can post messages here.' : posting ? alertsChannelDesc(c, posting) : 'Alerts channel. Approvals, questions and issues post here too.'}${c.summary?.on ? ' The morning summary posts here once a day.' : ''}`, 'value'),
     ...(nv.canEdit ? { remove: { label: `Remove #${c.name}`, title: `Remove #${c.name}?`, text: 'Your Inhouse agent will stop posting here. Existing messages stay in Slack.', action: 'Remove', go: () => nv.remove(c.channelId), can: 'editBrandSettings' as const } } : {}),
   }))
   // Where the alerts channel's auto-approval is removed. Only an admin sees the brand's
@@ -267,6 +277,17 @@ function slackPage(nv: NotifyView, viewer: Me['role'] | null, openSettings: (tab
             title: `Set ${v} as your alerts channel?`, text: alertsDisclosure(posting), action: 'Set alerts channel', gives: true,
           }),
         } : {}),
+      })
+      const picked = listed.find(c => c.summary)
+      const now = picked ? `#${picked.name}` : 'None'
+      editRows.push({
+        // With posting off a pick would give nothing, now or later, so only turning it off is offered.
+        ...SEL('Morning summary', summaryDesc(picked, posting), 'nc:summary', now, posting?.on ? ['None', ...listed.map(c => `#${c.name}`)] : [...new Set(['None', now])]),
+        can: 'editBrandSettings', keywords: 'slack morning summary today problems daily post',
+        save: v => nv.setSummary(v === 'None' ? null : listed.find(c => `#${c.name}` === v)?.channelId ?? null),
+        confirm: (v: string) => (v === 'None' || v === now ? null : {
+          title: `Post the morning summary in ${v}?`, text: `${SUMMARY_DISCLOSURE} Anyone in ${v} can read it.`, action: 'Post it there', gives: true,
+        }),
       })
     }
   }

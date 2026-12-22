@@ -139,10 +139,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   private notifyLoad: Promise<DemoNotify> | null = null
   /** This demo's own channel list (one per `MockAgent`, never shared), made on first use. */
   private loadNotify = () => (this.notifyLoad ??= import('./mock-notify').then(m => (this.notifyInstance = m.createDemoNotify())))
-  /** The list with the alerts channel's standing permission on it, when an admin's mark gave one. */
+  /** The list with the alerts channel's standing permission on it, when an admin's mark gave one, and whether the morning summary may still post. */
   private withAlertsPermission = async (list: NotifyChannelList): Promise<NotifyChannelList> => {
     const a = await this.demoActions()
-    return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return permission ? { ...c, permission } : c }) }
+    return { ...list, channels: list.channels.map(c => { const permission = c.alerts ? a.alertsPermission(c.name) : undefined; return { ...c, ...(permission ? { permission } : {}), ...(c.summary ? { summary: { on: a.summaryAllowed(c.name) } } : {}) } }) }
   }
   listNotifyChannels = (): Promise<NotifyChannelList> => this.loadNotify().then(async m => this.withAlertsPermission(await m.list()))
   /** Routes 74 and 75: an Admin picks and saves the list; a Member reads it only (the server's matrix refuses them). */
@@ -151,11 +151,15 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     ? this.loadNotify().then(m => m.available())
     : this.rejected('forbidden', NOTIFY_REFUSED, false)
   saveNotifyChannels = (input: PutNotifyChannels): Promise<NotifyChannelList> => !this.mayEditNotify() ? this.rejected('forbidden', NOTIFY_REFUSED, false) : this.loadNotify().then(async m => {
-    const before = (await m.list()).channels.find(c => c.alerts)?.channelId ?? null
+    const was = (await m.list()).channels
+    const before = was.find(c => c.alerts)?.channelId ?? null
+    const summaryBefore = was.find(c => c.summary)?.channelId ?? null
     const list = await m.save(input)
     // Moving the alerts mark gives the brand's standing permission to the channel it lands on (an admin's mark only), and takes it from the one it left.
     const marked = list.channels.find(c => c.alerts)
     if ((marked?.channelId ?? null) !== before) { (await this.demoActions()).markAlerts(marked?.name ?? null); this.persistActions() }
+    const summary = list.channels.find(c => c.summary)
+    if ((summary?.channelId ?? null) !== summaryBefore) { (await this.demoActions()).markSummary(summary?.name ?? null); this.persistActions() }
     // The demo's Slack cards and permissions follow the list.
     this.slackListed = m.names()
     // A post to a channel that left the list is a finding now, and one in its hold goes back with the outbox's words.

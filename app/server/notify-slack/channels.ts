@@ -13,24 +13,27 @@ import type { At } from '../db/members.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { revokeChannelGrantsStmts } from '../permissions/grants.ts'
-import { alertsGrantOf, alertsGrantStmts, alertsPosting, unmarkGrantStmts } from './alerts-grant.ts'
+import { ALERTS_GRANT, alertsGrantOf, alertsPosting, markGrantStmts, summaryGrant, summaryGrantOf, unmarkGrantStmts } from './alerts-grant.ts'
 
 const REV = 'COALESCE((SELECT rev FROM notify_channel_list WHERE id = 1), 0)'
 
 /**
  * `slackAccountId`: the brand's Slack account as the hub names it now (`mcp:<slug>`), which a new alerts mark's grant
- * is made on; null (Slack not connected, or the hub not read) makes no grant.
+ * is made on, as the morning summary's is; null (Slack not connected, or the hub not read) makes no grant.
  */
-export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; ifRev: number; slackAccountId: string | null }
+export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; /** Undefined: left where it is. */ summaryChannelId?: string | null | undefined; ifRev: number; slackAccountId: string | null }
 
 export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
   async function list(): Promise<NotifyChannelList> {
     const rev = (await first<{ rev: number }>(db, stmt(`SELECT ${REV} AS rev`)))!.rev
-    const rows = await all<{ channel_id: string; name: string; alerts: number }>(db, stmt(
-      'SELECT channel_id, name, alerts FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY lower(name), channel_id',
+    const rows = await all<{ channel_id: string; name: string; alerts: number; summary: number }>(db, stmt(
+      'SELECT channel_id, name, alerts, summary FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY lower(name), channel_id',
     ))
     const channels = await Promise.all(rows.map(async r => {
-      const c = { channelId: r.channel_id, name: r.name, alerts: r.alerts === 1 }
+      const c = {
+        channelId: r.channel_id, name: r.name, alerts: r.alerts === 1,
+        ...(r.summary === 1 ? { summary: { on: await summaryGrantOf(db, r.channel_id) !== null } } : {}),
+      }
       // Only the alerts channel can hold the brand's grant (the mark is what gives it).
       const permission = c.alerts ? await alertsGrantOf(db, c) : null
       return permission ? { ...c, permission } : c
@@ -53,7 +56,7 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
       const guard = `AND ${REV} = ?`
       const stmts: Stmt[] = []
       for (const c of removed) {
-        stmts.push(stmt(`UPDATE notify_channels SET removed_by = ?, removed_at_ms = ?, alerts = 0, req_id = ? WHERE channel_id = ? AND removed_at_ms IS NULL ${guard}`,
+        stmts.push(stmt(`UPDATE notify_channels SET removed_by = ?, removed_at_ms = ?, alerts = 0, summary = 0, req_id = ? WHERE channel_id = ? AND removed_at_ms IS NULL ${guard}`,
           at.actorId, at.nowMs, stamp, c.channelId, input.ifRev))
         // The grants to post there end with the listing, only where this removal applied.
         stmts.push(...revokeChannelGrantsStmts(c.channelId, at, {
@@ -83,15 +86,34 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
           c.channelId, c.name, alertsOf(c.channelId), at.actorId, at.nowMs, stamp, input.ifRev,
         ))
       }
+      const prevSummary = current.channels.find(c => c.summary)?.channelId ?? null
+      const summary = input.summaryChannelId !== undefined ? input.summaryChannelId : prevSummary !== null && after.has(prevSummary) ? prevSummary : null
+      // The summary's mark moves on its own, after the rows above and off the old channel first: it has its own
+      // one-channel index, and swapping both marks between two channels has no order of rows that suits both.
+      if (prevSummary !== summary) {
+        const grant = await summaryGrant()
+        if (prevSummary !== null) {
+          stmts.push(stmt(`UPDATE notify_channels SET summary = 0, req_id = ? WHERE channel_id = ? AND summary = 1 ${guard}`, stamp, prevSummary, input.ifRev))
+          stmts.push(...unmarkGrantStmts(prevSummary, grant, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND summary = 0', params: [prevSummary, stamp] }))
+        }
+        if (summary !== null) {
+          stmts.push(stmt(`UPDATE notify_channels SET summary = 1, req_id = ? WHERE channel_id = ? AND removed_at_ms IS NULL ${guard}`, stamp, summary, input.ifRev))
+          if (input.slackAccountId !== null) {
+            stmts.push(...markGrantStmts(summary, grant, {
+              sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND summary = 1 AND removed_at_ms IS NULL', params: [summary, stamp],
+            }, at, input.slackAccountId))
+          }
+        }
+      }
       const prevAlerts = current.channels.find(c => c.alerts)?.channelId ?? null
       // The brand's grant follows the mark, only where this write changed the rows (they carry its stamp).
       if (prevAlerts !== input.alertsChannelId) {
         if (prevAlerts !== null) {
-          stmts.push(...unmarkGrantStmts(prevAlerts, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))
+          stmts.push(...unmarkGrantStmts(prevAlerts, ALERTS_GRANT, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))
         }
         const slack = input.slackAccountId
         if (input.alertsChannelId !== null && slack !== null) {
-          stmts.push(...alertsGrantStmts(input.alertsChannelId, {
+          stmts.push(...markGrantStmts(input.alertsChannelId, ALERTS_GRANT, {
             sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND alerts = 1 AND removed_at_ms IS NULL', params: [input.alertsChannelId, stamp],
           }, at, slack))
         }
@@ -101,6 +123,7 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
         added: added.map(c => c.channelId),
         removed: removed.map(c => c.channelId),
         ...(prevAlerts !== input.alertsChannelId ? { alerts: input.alertsChannelId } : {}),
+        ...(prevSummary !== summary ? { summary } : {}),
       }
       // Written only when a row carries this write's stamp (a save that changed nothing writes no line).
       stmts.push(hook(auditInsert({ atMs: at.nowMs, actorId: at.actorId, args, target: null, requestId: at.requestId }, { table: 'notify_channels', where: '1 = 1', params: [], stamp })))

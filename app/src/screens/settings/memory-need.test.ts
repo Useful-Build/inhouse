@@ -12,7 +12,7 @@ type Env = Parameters<typeof settingsPage>[1]
 function rows() {
   const data = agent.read()
   const noop = () => {}
-  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop }
+  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop }
   const env: Env = {
     agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
     openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
