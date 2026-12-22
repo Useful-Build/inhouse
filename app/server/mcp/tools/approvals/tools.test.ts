@@ -8,7 +8,9 @@
 //  6. a result or an audit line carries the model's arguments or the hub's output (results are fixed texts plus ids and
 //     the card's server words; audit lines hold ids only);
 //  7. a registry description promises a send or a wait (the descriptions are pinned here as literals), or
-//     approval_request takes a free-text field the card never shows.
+//     approval_request takes a free-text field the card never shows;
+//  8. a whole fix on one card reads as its first step, is found or taken back by step, or a connected step's own answer is
+//     said by the server or given to someone else.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -17,6 +19,8 @@ import { POLICY_REV } from '../../../permissions/policy.ts'
 import { ceiling, insertGrant, person } from '../../../permissions/test-support.ts'
 import { itemsOf, wideArgs } from '../../../outbox/batch/test-support.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, outbox, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
+import { cardWith, drain, FIX, fixWorld, note, port, rowsOf, statesOf, stepHub, tag } from '../../../outbox/group/test-support.ts'
+import { sentResult } from '../../../egress/action-words.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import type { ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
@@ -352,5 +356,44 @@ describe('approval_request for an admins card (Stage 1 M3-X, N25)', () => {
     } finally {
       table['shopify.order.tag_add'] = real
     }
+  })
+})
+
+describe('a whole fix on one card (failure 8)', () => {
+  const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
+  const mine = () => scope(ADMIN, { chatId: FIX })
+  const approved = async () => {
+    await fixWorld(db)
+    const card = await cardWith(db, () => T0, [tag([1]), note('Order 1 is on its way'), tag([2])], { asker: AN_ADMIN })
+    expect(await port(db, () => T0).answer(AN_ADMIN, card.id, { choice: 'approve', ifRev: card.rev, steps: 3 })).toHaveProperty('action')
+    return card
+  }
+
+  it('listed once and read whole by any step; each step says how it ended, and a connected one gives its answer as data', async () => {
+    const card = await approved()
+    await drain(db, card.id, stepHub(db, (_r, step) => (step === 2 ? 'toolError' : 'ok')).gateway, () => T0)
+    const list = data(await call('approval_list', {}, mine())) as { items?: unknown[] }
+    expect(JSON.stringify(list).split('"approval_id"')).toHaveLength(2)
+    // As the egress wires it (egress/actions.ts `approvalsWiring`).
+    const handlers = approvalHandlers(() => ({ ...wiring, sentResult }))
+    for (const r of await rowsOf(db, card.id)) {
+      const got = await call('approval_get', { approval_id: r.id }, mine(), handlers)
+      expect(data(got)).toMatchObject({
+        approval_id: card.id, status: 'failed', steps: [{ step: 1, status: 'done' }, { step: 2, status: 'failed' }, { step: 3, status: 'not_run' }],
+        answers: [{ step: 2 }],
+      })
+      expect(text(got)).toContain("Don't tell the person the whole fix is done.")
+      expect(text(got)).not.toContain('No such note.')
+      expect(JSON.stringify(data(got))).toContain('No such note.')
+    }
+    expect(await call('approval_get', { approval_id: card.id }, scope(OTHER))).toMatchObject({ isError: true })
+  })
+
+  it('withdrawn whole, by its card only', async () => {
+    await fixWorld(db)
+    const card = await cardWith(db, () => T0, [tag([1]), tag([2])])
+    const s = scope(ASKER, { chatId: FIX })
+    expect(await call('approval_withdraw', { approval_id: card.id }, s)).not.toHaveProperty('isError', true)
+    expect(await statesOf(db, card.id)).toEqual(['withdrawn', 'withdrawn'])
   })
 })

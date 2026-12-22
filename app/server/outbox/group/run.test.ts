@@ -334,6 +334,11 @@ describe('something changes under it (failure 4)', () => {
     expect(await statesOf(db, other.id)).toEqual(['sending', 'withdrawn', 'withdrawn'])
   })
 
+  it('the store that removes a connection names each card it ended once, to tell its task', async () => {
+    const card = await approved([tag([1]), note('one'), note('two')], AN_ADMIN)
+    expect(await openStores(env).toolConnections.removed('mcp:notes', true, 0, { nowMs: now, requestId: fresh('req'), actorId: ADMIN })).toEqual([{ id: card.id }])
+  })
+
   it.each([['waiting', 0], ['approved', 0], ['halfway', 1]] as const)('one step’s connection removed while the card is %s: all that’s left of it goes', async (when, sent) => {
     const steps = [tag([1]), note('Order 1 is on its way'), tag([2])]
     const card = when === 'waiting' ? await cardWith(db, clock, steps) : await approved(steps, AN_ADMIN)

@@ -27,7 +27,7 @@ import { z } from 'zod'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from '../routines/acting.ts'
-import { all, first, stmt } from '../db/sql.ts'
+import { first, stmt } from '../db/sql.ts'
 import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
@@ -67,7 +67,6 @@ import { timing } from '../outbox/timing.ts'
 import type { HubTurnCache } from './hub.ts'
 import { ACTION_WORDS, cardWords, isFinal, itemWords, LEAK_REFUSAL, mcpLeakText, sentResult, sentToolError } from './action-words.ts'
 import { FIX_STEPS_TOOL, fixStepsTool, readSteps } from './fix-steps.ts'
-import { isFixTask } from '../today/fixes.ts'
 export { ACTION_WORDS, isFinal, itemWords, mcpLeakText, sentResult, wordsFor } from './action-words.ts'
 
 export const ACTIONS_PATH = '/actions/'
@@ -183,11 +182,14 @@ const refused = (code: string, text: string) => ({ content: [{ type: 'text', tex
 
 /**
  * The compiled operations the brand has on in the ceiling. `mcp.tool.call` has no ceiling row and is never listed under
- * its own name (`connectedWrites`).
+ * its own name (`connectedWrites`). With them, whether this is a fix's task (today/fixes.ts `isFixTask`), in the one read: the
+ * list is read before every turn of a kept process.
  */
-async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]> {
-  const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
-  return rows.map(r => r.operation).filter((k): k is CeilingOperationKey => isCeilingOperation(k))
+async function enabledOperations(db: D1Database, chatId: string): Promise<{ enabled: CeilingOperationKey[]; fix: boolean }> {
+  const row = (await first<{ operations: string; fix: 0 | 1 }>(db, stmt(
+    `SELECT (SELECT json_group_array(operation) FROM (SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation)) AS operations,
+       EXISTS (SELECT 1 FROM today_fixes WHERE chat_id = ?) AS fix`, chatId)))!
+  return { enabled: (JSON.parse(row.operations) as string[]).filter((k): k is CeilingOperationKey => isCeilingOperation(k)), fix: row.fix === 1 }
 }
 
 /**
@@ -239,8 +241,8 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf, only?: st
  */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
-  const [enabled, writes, off, fix] = await Promise.all([
-    enabledOperations(d.db), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff), isFixTask(d.db, run.chatId),
+  const [{ enabled, fix }, writes, off] = await Promise.all([
+    enabledOperations(d.db, run.chatId), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff),
   ])
   const compiled = enabled.filter(k => !off.has(OPERATIONS[k].connector)).map(k => {
     const e = OPERATIONS[k]

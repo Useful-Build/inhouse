@@ -26,12 +26,13 @@ function stepWords(s: Step): string {
 export function stepsWords(steps: readonly Step[], cardId: string | null): string {
   const answered = cardId !== null && steps.some(s => s.operation === MEMBERS_APPROVE_OPERATION && s.state === 'sent' && typeof stored(s).result === 'string')
   const has = (f: (s: Step) => boolean) => steps.some(f)
+  const allDone = steps.every(s => s.done === 1)
   return [
     ...steps.map(stepWords),
     ...(answered ? [`What each connected tool answered is in approval_get (approval_id: ${cardId}): read it before you tell the person what came back.`] : []),
-    ...(steps.every(s => s.done === 1) ? ['Every step is done.'] : ["Don't tell the person the whole fix is done."]),
+    ...(allDone ? ['Every step is done.'] : ["Don't tell the person the whole fix is done."]),
     ...(has(s => s.state === 'withdrawn') ? ["The steps that didn't run were never tried. If they're still right as things stand now, ask for them again together on one new card; leave out any that needed a step that failed."] : []),
     ...(has(s => s.state === 'needs_check') ? ['Never ask again for a step that may have gone out: a person was asked to check it.'] : []),
-    ...(has(s => s.state === 'sent' || s.state === 'failed') ? ["Don't ask again for a step that went out or failed, unless its own reason above says how."] : []),
+    ...(!allDone && has(s => s.state === 'sent' || s.state === 'failed') ? ["Don't ask again for a step that went out or failed, unless its own reason above says how."] : []),
   ].join(' ')
 }

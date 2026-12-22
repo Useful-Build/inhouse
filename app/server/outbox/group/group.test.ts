@@ -13,7 +13,8 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { openStores } from '../../db/stores.ts'
-import { lastLineId, linesSince } from '../../db/test-support.ts'
+import { answerAction } from '../../api/actions.ts'
+import { ctx, lastLineId, linesSince, personPrincipal } from '../../db/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../../permissions/members-approve.ts'
 import { ceiling } from '../../permissions/test-support.ts'
 import type { Proposed } from '../../permissions/types.ts'
@@ -346,5 +347,20 @@ describe('the card the API returns', () => {
     })
     for (const k of ['alwaysCovers', 'levelTool', 'guardrail', 'batch', 'result']) expect(view).not.toHaveProperty(k)
     expect(view!.lines).toEqual(view!.steps!.items.map(s => `${s.n}. ${s.summary}`))
+  })
+
+  it('answered through the route a single card has: with the steps it showed, never without, and a stale one gets the card as it is', async () => {
+    const card = await cardWith(db, clock, two())
+    const pokes: unknown[] = []
+    const agent = { get: () => ({ poke: async (t: unknown) => { pokes.push(t) }, actionChanged: async () => {} }), idFromName: () => 'id', getByName: () => ({ poke: async (t: unknown) => { pokes.push(t) }, actionChanged: async () => {} }) }
+    const post = async (body: Record<string, unknown>) => {
+      const { c } = ctx(openStores(env), personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${card.id}/answer`, params: { id: card.id }, body, nowMs: now })
+      const res = await answerAction({ ...c, env: { ...env, BRAND_AGENT: agent as unknown as Env['BRAND_AGENT'] } })
+      return { status: res.status, body: await res.json() }
+    }
+    expect((await post({ choice: 'approve', ifRev: card.rev })).status).toBe(400)
+    expect(await post({ choice: 'approve', ifRev: card.rev + 1, steps: 2 })).toMatchObject({ status: 409, body: { error: { code: 'conflict', current: { id: card.id, rev: card.rev, state: 'waiting', steps: { items: [{ n: 1 }, { n: 2 }] } } } } })
+    expect(await post({ choice: 'approve', ifRev: card.rev, steps: 2 })).toMatchObject({ status: 200, body: { id: card.id, state: 'approved', steps: { items: [{ state: 'queued' }, { state: 'queued' }] } } })
+    expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${card.id}`, dueAtMs: T0 }])
   })
 })

@@ -560,9 +560,36 @@ Approvals and chat: every change in a fix asks first (product)
   Selector: the same cards as any other task's
   Expected: nothing in a fix's task goes out by itself: a built-in write an "Always allow" covers, a write of several
             records, a script's proposals and a connected tool switched On each raise a card and send nothing before the
-            answer, with no "Always allow this tool" on it (it wouldn't stop the next one). It holds for the task's life,
+            answer, with no "Always allow" of any kind on it (it wouldn't stop the next one), and an older client's
+            "Always allow" is refused. It holds for the task's life,
             after its fix closed too. Off, trust and role rules are unchanged: a write that's off is refused, and a
             Member's connected write is still the admins' card. Any other task is unchanged
   Covered:  server/outbox/fix-task.test.ts
+
+Approvals and chat: a whole fix on one card (product, server only)
+  Path:     a fix's task -> the agent asks for 2 to 10 changes at once (`propose_fix`) -> one card -> Approve or No
+  Selector: none yet (no screen shows the steps; `GET /api/actions` and `GET /api/actions/:id` return them as `steps`)
+  Expected: the steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
+            uses an earlier step's result, spends, already waits or may already have gone out; so is a list that goes past
+            the five single cards of a kind a task may have waiting. The card holds each step (number, title, lines, a
+            one-line summary, state, result) and how many are done, failed, unclear and never ran. One answer covers all of
+            it: `POST /api/actions/:id/answer` with `steps`, the number shown, so a client that doesn't know steps can't
+            approve them, and a step changed or withdrawn since is a 409 with the card as it is. If an Admin has to approve
+            one step, the card is the Admins'; a rule changed while it waits moves all of it. "Always allow" is never on it.
+            "Change something" declines all of it and gives the agent the note once
+            After a yes the steps go out in order, each only once the one before it did what was approved. A setting that
+            was already right counts as done and the rest go on. A step that fails, is unclear or gets its tool's own error
+            ends the fix: the steps behind it never run, are said as that and can be asked for again on a new card; an
+            unclear one never is until a person says it didn't go. An Admin or the approver settles an unclear step by the
+            step's own id, which starts nothing again
+            A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
+            the whole card back to wait if nothing went out yet; once something did, the steps left are withdrawn. A deleted
+            task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
+            10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
+            once, after the last step, with every step's outcome
+  Covered:  server/outbox/group/group.test.ts, run.test.ts and group.property.test.ts (a crash at every point),
+            server/egress/fix-steps.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+            server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts
+  Gaps:     no screen yet, so nobody can answer one from the app; nothing end to end
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).
