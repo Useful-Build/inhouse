@@ -15,5 +15,12 @@ export function fixText(kind: ProblemKey): string {
     + 'two or more changes go together in one propose_fix call, in the order they have to run, so the person answers the whole fix once; a single change goes through its own tool. '
     + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
     + 'If a part needs a person, prepare what you can and walk them through the rest. '
+    + 'If the fix is a message to customers and no tool here can send one, write each message for the person to copy and send, and never say you sent it. '
     + "Once the changes went out, read the same records again and report what's done and what isn't."
 }
+
+/** After the last change of a fix has its result, at the end of that result's note: the server's counts, then the re-read. */
+export const fixCountedText = (counted: string): string =>
+  `This task fixes a problem from Today, and no other change of it is waiting. Counted from the changes themselves: ${counted} `
+  + "If you have no more changes to propose, read the same records again now and report here what's done and what isn't, from what you read and that count. "
+  + "Say it's fixed or done only if every change went through and the records show it."

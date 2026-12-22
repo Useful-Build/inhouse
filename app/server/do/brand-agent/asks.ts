@@ -35,6 +35,7 @@ import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { failedForAgent } from '../../outbox/words.ts'
+import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
@@ -528,18 +529,21 @@ export class Asks {
     return 'gone'
   }
 
-  /** The resume turn's words: the action's outcome, or once any step of a whole fix ran, every step's. */
+  /** The resume turn's words: the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
   private async resumeText(row: OutboxActionRow, owner: string): Promise<string> {
     const { db, deps: { texts } } = this.p
     if (!texts) throw new Error('asks: a resume claimed with no action texts')
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
-    if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, this.p.now()) })
+    const now = this.p.now()
+    if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now) }) + await fixResumeNote(db, row, now)
     const steps = await stepsOfOne(db, row.group_id)
     const cards = steps.map(s => JSON.parse(s.card_json) as StoredCard)
     const title = stepsTitle(steps.length, cards.map(c => c.label))
-    if (row.state === 'sent' || row.state === 'failed') return texts.steps({ title, steps, cardId: facts.readable ? row.id : null })
-    return texts.result({ title, lines: cards.map(c => c.title), state: row.state, ...facts, laterWait: false })
+    const words = row.state === 'sent' || row.state === 'failed' ? texts.steps({ title, steps, cardId: facts.readable ? row.id : null })
+      : texts.result({ title, lines: cards.map(c => c.title), state: row.state, ...facts, laterWait: false })
+    // A step that went out may have changed a record, whatever its card came to.
+    return words + await fixResumeNote(db, { chat_id: row.chat_id, state: steps.some(s => s.state === 'sent') ? 'sent' : row.state }, now)
   }
 
   /**
