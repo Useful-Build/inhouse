@@ -98,10 +98,10 @@ describe('the sample data shows only what the product can do', () => {
     const stock = (problems as { problems: { id: string; logos: string[]; sources: { logo?: string; name: string }[] }[] }).problems.filter(p => ['stock', 'po'].includes(p.id))
     expect(stock).toHaveLength(2)
     for (const p of stock) {
-      const books = p.sources.find(s => s.name === 'Xero')
-      expect(books?.logo, p.id).toBe('xero')
-      expect(p.logos, p.id).toContain('xero')
-      for (const k of p.logos) expect(connected.has(k), k).toBe(true)
+      // A source without its own logo would show all of the card's, so each names one the card carries.
+      for (const s of p.sources) expect(p.logos, `${p.id}: ${s.name}`).toContain(s.logo)
+      // The morning check, which found these cards, reads only these three.
+      for (const k of p.logos) expect(connected.has(k) && ['shopify', 'shipbob', 'gorgias'].includes(k), k).toBe(true)
     }
   })
   test('no step says it still waits: an answered card leaves its finished steps as they were', () => {
