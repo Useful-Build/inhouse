@@ -25,6 +25,10 @@ export interface OpenFix {
   started_by: string
   /** When it was started, or last started again by the same person. */
   started_at_ms: number
+  /** When its agent answered: its first end since the start was a good one (`settleFix`), and it has proposed no change since. Else null. */
+  answered_at_ms: number | null
+  /** 1: answered, and a check that began after the answer found the problem again. Its card has its button from then on. */
+  again: number
   /** 1: its task was deleted, or the person who started it isn't on the team any more. */
   gone: number
   /**
@@ -52,8 +56,12 @@ const ASKING_STARTER = `(EXISTS (SELECT 1 FROM outbox_actions a JOIN members m O
 const MOVING = `EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id
   AND (a.state IN ('approved', 'sending') OR (a.final_at_ms IS NOT NULL AND (a.report IS NULL OR a.report = 'later'))))`
 
+const NOTHING_PROPOSED = 'NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id)'
+/** `foundSince` the answer, of any day's card: the fix holds its kind no more, whatever is asked in its task, until it proposes a change. */
+const AGAIN = `(f.answered_at_ms IS NOT NULL AND ${NOTHING_PROPOSED} AND EXISTS (SELECT 1 FROM today_items i WHERE i.key = f.kind AND i.found_claimed_at_ms > f.answered_at_ms))`
+
 export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => all<OpenFix>(db, stmt(
-  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, ${GONE} AS gone, CASE WHEN ${ASKING_STARTER} THEN 'starter' WHEN ${ASKING} THEN 'admin' END AS waits_for, ${MOVING} AS moving
+  `SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, CASE WHEN ${NOTHING_PROPOSED} THEN f.answered_at_ms END AS answered_at_ms, ${AGAIN} AS again, ${GONE} AS gone, CASE WHEN ${ASKING_STARTER} THEN 'starter' WHEN ${ASKING} THEN 'admin' END AS waits_for, ${MOVING} AS moving
    FROM today_fixes f WHERE f.closed_at_ms IS NULL ORDER BY f.started_at_ms, f.id`, nowMs, nowMs, nowMs, nowMs,
 ))
 
@@ -63,12 +71,27 @@ export const openFixes = (db: D1Database, nowMs: number): Promise<OpenFix[]> => 
  */
 export const STARTING_MS = 15_000
 
-/** What a fix is doing now. Something a person has to answer comes first: the agent may work on beside it. */
-export function fixState(f: Pick<OpenFix, 'gone' | 'waits_for' | 'moving' | 'started_at_ms'>, busy: boolean, nowMs: number): TodayFix['state'] {
-  if (f.gone === 1) return 'stopped'
-  if (f.waits_for !== null) return 'waiting'
-  return busy || f.moving === 1 || nowMs - f.started_at_ms < STARTING_MS ? 'working' : 'stopped'
+/**
+ * What a fix is doing now. Something a person has to answer comes first: the agent may work on beside it. An answer stands
+ * even once its task is gone, and at once: its turn is over, so the fix isn't starting any more. Once its problem was found
+ * again it's only an answer, whatever the person goes on to ask there.
+ */
+export function fixState(f: Pick<OpenFix, 'gone' | 'waits_for' | 'moving' | 'started_at_ms' | 'answered_at_ms' | 'again'>, busy: boolean, nowMs: number): TodayFix['state'] {
+  if (f.again === 1) return 'answered'
+  if (f.gone === 0) {
+    if (f.waits_for !== null) return 'waiting'
+    if (busy || f.moving === 1) return 'working'
+  }
+  if (f.answered_at_ms !== null) return 'answered'
+  return f.gone === 0 && nowMs - f.started_at_ms < STARTING_MS ? 'working' : 'stopped'
 }
+
+/**
+ * The one rule for "found again": a check that was claimed after `sinceMs` (a fix's close, or its agent's answer) found
+ * the kind. The claim is before the check's first read, so everything it saw is from after. By its end instead, a check
+ * that read the store before the fix and was saved after would bring a fixed problem back.
+ */
+export const foundSince = (item: { found_claimed_at_ms: number | null }, sinceMs: number): boolean => item.found_claimed_at_ms !== null && item.found_claimed_at_ms > sinceMs
 
 /** The tasks of these fixes that have the agent at work. Throws at once with a fix and nobody to ask: a store built without `tasks`. */
 export function busyOf(fixes: readonly OpenFix[], tasks: FixTasks | undefined): Promise<string[]> {
@@ -79,9 +102,12 @@ export function busyOf(fixes: readonly OpenFix[], tasks: FixTasks | undefined): 
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
+/** An open fix with what it's doing now (`fixState`). */
+export interface FixNow extends OpenFix { state: TodayFix['state'] }
+
 /** A fix as this viewer sees it: the task's id only on their own. */
-export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | null, nowMs: number, result?: TodayFix['result'] | null): TodayFix => {
-  const state = fixState(f, busy.includes(f.chat_id), nowMs)
+export const viewFix = (f: FixNow, viewerId: string | null, result?: TodayFix['result'] | null): TodayFix => {
+  const { state } = f
   return {
     state,
     ...(state === 'waiting' && f.waits_for !== null ? { waitingFor: f.waits_for } : {}),
@@ -95,15 +121,22 @@ export const viewFix = (f: OpenFix, busy: readonly string[], viewerId: string | 
 /** How long Today shows a closed fix's result: past the next morning's check for one that closed in the evening. */
 export const FIXED_SHOWN_MS = 86_400_000
 
-/** The fixes closed by their counted result in the last day, as this viewer sees them. A kind this build has no words for is left out. */
-export async function closedFixes(db: D1Database, viewerId: string | null, nowMs: number): Promise<TodayFixed[]> {
-  const rows = await all<{ kind: string; item_id: string; chat_id: string; started_by: string; closed_at_ms: number; outcome: FixVerdict; line: string; gone: number }>(db, stmt(
-    `SELECT f.kind, f.item_id, f.chat_id, f.started_by, f.closed_at_ms, f.outcome, f.line, ${GONE} AS gone
+/**
+ * The fixes closed by their counted result in the last day, as this viewer sees them. A kind this build has no words for
+ * is left out. `cardOf`: the card listed for a kind now, unless a fix is open on it; a closed fix covers it until its
+ * problem is found again, whichever day's card the fix was started from.
+ */
+export async function closedFixes(db: D1Database, viewerId: string | null, nowMs: number, cardOf: (kind: string) => { id: string; found_claimed_at_ms: number | null } | undefined): Promise<TodayFixed[]> {
+  const rows = await all<{ kind: string; chat_id: string; started_by: string; closed_at_ms: number; outcome: FixVerdict; line: string; gone: number }>(db, stmt(
+    `SELECT f.kind, f.chat_id, f.started_by, f.closed_at_ms, f.outcome, f.line, ${GONE} AS gone
      FROM today_fixes f WHERE f.closed_at_ms > ? AND f.line IS NOT NULL ORDER BY f.closed_at_ms DESC, f.id`, nowMs - FIXED_SHOWN_MS))
-  return rows.filter(f => Object.hasOwn(PROBLEM_KINDS, f.kind)).map(f => ({
-    kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, cardId: f.item_id, result: { verdict: f.outcome, line: f.line }, by: f.started_by,
-    closedAt: instant(f.closed_at_ms), taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
-  }))
+  return rows.filter(f => Object.hasOwn(PROBLEM_KINDS, f.kind)).map(f => {
+    const card = cardOf(f.kind)
+    return {
+      kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, cardId: card === undefined || foundSince(card, f.closed_at_ms) ? null : card.id,
+      result: { verdict: f.outcome, line: f.line }, by: f.started_by, closedAt: instant(f.closed_at_ms), taskId: f.started_by === viewerId && f.gone === 0 ? f.chat_id : null,
+    }
+  })
 }
 
 /** The kind a stored item names, or null when this build has no rule for it (or there's no such item). */
@@ -112,20 +145,20 @@ export async function kindOfItem(db: D1Database, itemId: string): Promise<Proble
   return row !== null && Object.hasOwn(PROBLEM_KINDS, row.key) ? row.key as ProblemKey : null
 }
 
-/** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way. */
+/** A stopped fix as it was read, where D1 still says so: not started again since, and nothing asking or on its way (or it only answered, and its problem was found again). */
 export const stillStopped = (f: Pick<OpenFix, 'id' | 'started_at_ms'>, nowMs: number) => ({
-  sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR NOT (${ASKING} OR ${MOVING}))`,
+  sql: `f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (${GONE} OR ${AGAIN} OR NOT (${ASKING} OR ${MOVING}))`,
   params: [f.id, f.started_at_ms, nowMs, nowMs],
 })
 
-/** The starter's own stopped fix, started again in its task: one of two clicks moves the time, and it's at work from then. */
+/** The starter's own stopped fix, started again in its task: one of two clicks moves the time, it's at work from then, and how the last start ended is forgotten. */
 export function restartStmt(f: OpenFix, nowMs: number): Stmt {
   const stopped = stillStopped(f, nowMs)
-  return stmt(`UPDATE today_fixes AS f SET started_at_ms = ? WHERE ${stopped.sql}`, nowMs, ...stopped.params)
+  return stmt(`UPDATE today_fixes AS f SET started_at_ms = ?, answered_at_ms = NULL, stopped_at_ms = NULL WHERE ${stopped.sql}`, nowMs, ...stopped.params)
 }
 
 /**
- * The claim, for one batch: closes the stopped fix it replaces, takes the kind and makes the person's task. The insert
+ * The claim, for one batch: closes the stopped or answered fix it replaces, takes the kind and makes the person's task. The insert
  * does nothing while the kind is held (by someone else's claim, or by a fix that was stopped and no longer is), and the
  * task is made only where the claim took.
  */

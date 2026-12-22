@@ -3,7 +3,8 @@
 //  2. it links to a teammate's private task, or offers their fix's answer to someone who can't give it;
 //  3. a missing step offers a button to someone who can't take it, or a stopped fix offers a start its step still blocks;
 //  4. a running fix can be started again, or a stopped one can't, by its starter or by a teammate;
-//  5. it says who a fix waits on when an older server didn't.
+//  5. it says who a fix waits on when an older server didn't;
+//  6. an agent that answered with nothing to change reads as a failure to try again, or as a problem fixed.
 import { describe, expect, test } from 'vitest'
 import type { TodayCan, TodayFix } from '../../../shared/contract/today'
 import { lookOf, stepLabel } from './fix-look'
@@ -56,9 +57,13 @@ describe('a card with a fix', () => {
     expect(look({ fix: theirs({ state: 'stopped' }) })).toMatchObject({ main: { kind: 'start', label: 'Try again' }, open: null, putOff: true })
     expect(look({ fix: theirs({ state: 'stopped' }), can: needs('admin') })).toMatchObject({ text: 'Priya started this. It stopped without proposing a change. Connect Gorgias first.', main: null })
   })
+  test('answered: calm, with the task for its starter and the person\'s own answers, never "stopped" or a start (failure 6)', () => {
+    expect(look({ fix: fix({ state: 'answered' }), can: AGENT })).toEqual({ mark: 'check_circle', text: 'Your Inhouse agent answered in its task. Nothing was changed.', main: null, open: TASK, putOff: true })
+    expect(look({ fix: theirs({ state: 'answered' }), can: needs('you'), admin: true })).toEqual({ mark: 'check_circle', text: 'Priya started this. Your Inhouse agent answered in their task. Nothing was changed.', main: null, open: null, putOff: true })
+  })
   test('the count is the server\'s own line, and no state ever says "fixed" by itself (failure 1)', () => {
     const line = '2 of 3 done. 1 was declined.'
     expect(look({ fix: fix({ state: 'stopped', result: { verdict: 'partly', line } }) })?.text).toBe(line)
-    for (const state of ['working', 'waiting', 'stopped'] as const) for (const f of [fix({ state }), theirs({ state })]) expect(look({ fix: f, can: AGENT })?.text).not.toMatch(/fixed|solved|resolved/i)
+    for (const state of ['working', 'waiting', 'answered', 'stopped'] as const) for (const f of [fix({ state }), theirs({ state })]) expect(look({ fix: f, can: AGENT })?.text).not.toMatch(/fixed|solved|resolved/i)
   })
 })

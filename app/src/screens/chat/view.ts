@@ -68,7 +68,7 @@ export interface ChatView {
   /** The turn being answered now. */
   live: string | null
   /**
-   * The person's turn that starts next: queued while nothing is live and nothing waits ahead of it (the run's first turn,
+   * The person's turn that starts next, or the fix they just started from Today: queued while nothing is live and nothing waits ahead of it (the run's first turn,
    * or the head of the queue once the live turn ends). It isn't waiting behind anything, so it is never a queued chip, and
    * its question is in the thread already. Replay-safe: a reload or a second tab agrees.
    */
@@ -227,7 +227,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         ...(source !== undefined ? { source } : {}),
       }
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
-      if (source !== undefined) return { ...v, turns: { ...v.turns, [ev.turnId]: info } }
+      if (source !== undefined) {
+        const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
+        // A fix the person just pressed for opens its task: its line shows at once, and it is starting until the runner takes it.
+        const starts = source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null
+        return starts ? { ...next, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
+      }
       const q: QueuedTurn = { turnId: ev.turnId, messageId: ev.messageId, text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, priority: ev.priority }
       return nextStarting({ ...v, turns: { ...v.turns, [ev.turnId]: info }, queued: [...v.queued, q] })
     }

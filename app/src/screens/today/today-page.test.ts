@@ -151,7 +151,7 @@ describe('fixing a card from Today', () => {
     expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse'])
   })
   test('a missing step is a button for an admin and only words for a member', async () => {
-    const words = 'Turn on “create_ticket” for Gorgias in Tools.'
+    const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).'
     await open('Busy morning'); await ready()
     await press('Done')
     expect([front(), note()?.textContent]).toEqual([UNSHIPPED, expect.stringContaining(words)])
@@ -159,7 +159,7 @@ describe('fixing a card from Today', () => {
     close(); demo!.reset()
     await open('Busy morning', 'member'); await ready()
     await press('Done')
-    expect(note()?.textContent).toMatch(/^.*Ask .* to turn on “create_ticket” for Gorgias in Tools\.$/)
+    expect(note()?.textContent).toMatch(/^.*Ask .* to let your Inhouse agent write to customers in Gorgias \(turn on “Create ticket” in Tools\)\.$/)
     expect(dockButtons().at(-1)).toBe('Ask Inhouse')
   })
 })

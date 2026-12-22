@@ -9,7 +9,7 @@ import { SKIP } from '../../shared/today-cards'
 import type { Ctx } from './derive'
 import { vendorTools } from './derive'
 import {
-  BAND_ORDER, bandOfCard, checkStatus, finishedFixes, handledToday, listWords, morningCheck, nextText, STORE, todayCards, whenText,
+  BAND_ORDER, bandOfCard, checkStatus, handledToday, listWords, morningCheck, nextText, STORE, todayCards, whenText,
   type HandledReason, type HandledRow,
 } from './today'
 
@@ -206,12 +206,15 @@ export interface DayCards {
 }
 
 const NO_MONEY = { minor: 0, currency: 'USD' }
-/** A finished fix as a card: what the problem said about itself (its detail, facts, number and clock) is over. Its card may have left the check's list. */
+/**
+ * A finished fix as a card: what the problem said about itself (its detail, facts, number and clock) is over. Its card may
+ * have left the check's list, or be to do again, so it goes by an id of its own.
+ */
 const finishedCard = (f: TodayFixed, card: Problem | undefined): Problem => {
   const { due: _due, ...rest } = card ?? {
-    id: f.cardId, sev: '', area: '', title: f.name, logos: [], next: '', doneText: '', found: [], sources: [], draftedAt: f.closedAt, draft: { title: '', lines: [], cta: '' },
+    sev: '', area: '', title: f.name, logos: [], next: '', doneText: '', found: [], sources: [], draftedAt: f.closedAt, draft: { title: '', lines: [], cta: '' },
   }
-  return { ...rest, next: f.result.line, sub: '', facts: [], cost: NO_MONEY, costNote: '', headline: null }
+  return { ...rest, id: `fixed_${f.kind}_${f.closedAt.ms}`, next: f.result.line, sub: '', facts: [], cost: NO_MONEY, costNote: '', headline: null }
 }
 
 /**
@@ -232,9 +235,9 @@ export function dayCards(ctx: Ctx, now: number, d: Display, back: Readonly<Recor
     const mine = ask !== null && row.reason === 'done' && row.asked !== false && row.by === ask.by && row.by === ctx.data.meta.currentUser.id
     handled.push({ ...row, state: row.asked || mine ? 'asked' : row.reason, chatId: mine ? ask.chatId : null })
   }
-  for (const f of finishedFixes(ctx)) {
+  for (const f of ctx.data.todayFixes.closed) {
     const card = ctx.data.problems.find(p => p.id === f.cardId)
-    // Yesterday's stays only while the check still lists its card, so the card never comes back as something to do.
+    // Yesterday's stays only while it still covers a listed card, which would otherwise be on Today nowhere.
     if (!card && daysBefore(f.closedAt, now, d) !== 0) continue
     handled.push({ item: finishedCard(f, card), reason: 'done', state: 'closed', at: f.closedAt, by: f.by, chatId: f.taskId, result: f.result })
   }

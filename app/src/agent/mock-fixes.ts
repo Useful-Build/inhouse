@@ -155,7 +155,8 @@ export class MockFixes {
         this.closed = [{ kind: fix.story!.kind, name: fix.title, cardId: fix.cardId, result, by: this.h.meId, closedAt: this.h.now(), taskId: fix.taskId }, ...this.closed.filter(c => c.cardId !== fix.cardId)]
         continue
       }
-      const state = fix.told ? 'stopped' : waits && !this.h.running(fix.taskId) ? 'waiting' : 'working'
+      // Its turns always end well here, so one that proposed nothing answered.
+      const state = fix.told ? (result ? 'stopped' : 'answered') : waits && !this.h.running(fix.taskId) ? 'waiting' : 'working'
       shown[fix.cardId] = { state, ...(state === 'waiting' ? { waitingFor: 'starter' as const } : {}), by: this.h.meId, startedAt: fix.startedAt, taskId: fix.taskId, ...(result ? { result } : {}) }
     }
     this.h.show({ open: shown, closed: this.closed })
@@ -164,6 +165,12 @@ export class MockFixes {
   private sayEnd(fix: Fix, verdict: NonNullable<TodayFix['result']>['verdict']) {
     const text = verdict === 'done' ? fix.story!.done : verdict === 'partly' ? fix.story!.partly : fix.story!.nothing
     this.h.turn(fix.taskId, 'action', ACTION_CARRIED_ON_TEXT, { thinking: [], delayMs: 0, trace: 'generic', parts: [{ type: 'text', text }] }, fix.model)
+  }
+
+  /** The store check ran again: a problem whose fix only answered is still there, so its card has its button back. */
+  checked() {
+    for (const f of [...this.open.values()]) if (f.told && f.cards.length === 0) this.open.delete(f.cardId)
+    void this.moved()
   }
 
   /** The card was set aside: its fix is over, and its task stays. */

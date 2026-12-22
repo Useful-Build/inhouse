@@ -13,9 +13,14 @@
 //  9. "who it waits on" names someone who can't answer it, or is said of a fix that isn't waiting;
 //  10. a card only its fix kept on Today is lost once it's set aside: not handled, no way back; or it stays past its day,
 //     comes back with its closed fix, or shows beside the card of its kind the newest check found;
+//  11. a problem a check found again after its fix closed or answered stays off To do, or loses its button; or one the
+//     check was reading before then, or one started from yesterday's card, comes back;
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { TodayItem } from '../../shared/contract/today.ts'
+import { settleFix } from './fix-close.ts'
 import { STARTING_MS, fixState } from './fixes.ts'
+import { itemUpsert } from './result.ts'
 import { todayStore } from './store.ts'
 import { addSlot } from './test-kit.ts'
 
@@ -57,13 +62,19 @@ const open = () => db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE close
 
 describe('the state (failures 1, 2 and 4)', () => {
   it('reads each fact alone: what waits for a person first, then work, else stopped', () => {
-    const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0 }
+    const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0, answered_at_ms: null, again: 0 }
     expect(fixState(f, false, STARTING_MS)).toBe('stopped')
     expect(fixState(f, false, STARTING_MS - 1)).toBe('working')
     expect(fixState(f, true, STARTING_MS)).toBe('working')
     expect(fixState({ ...f, moving: 1 }, false, STARTING_MS)).toBe('working')
     expect(fixState({ ...f, waits_for: 'admin' as const }, true, STARTING_MS)).toBe('waiting')
     expect(fixState({ ...f, gone: 1, waits_for: 'starter' as const, moving: 1 }, true, 0)).toBe('stopped')
+    // Answered: at once, over by nothing but a person or the agent at it again, and still so once its task is gone.
+    const answered = { ...f, answered_at_ms: 1 }
+    expect([fixState(answered, false, 1), fixState({ ...answered, gone: 1 }, false, 1), fixState(answered, true, 1), fixState({ ...answered, waits_for: 'starter' as const }, false, 1)])
+      .toEqual(['answered', 'answered', 'working', 'waiting'])
+    // Found again since: only an answer, whatever goes on in its task.
+    expect(fixState({ ...answered, again: 1, waits_for: 'starter' as const }, true, 1)).toBe('answered')
   })
 
   it.each([
@@ -203,6 +214,94 @@ describe('a card only its fix kept on Today (failure 10)', () => {
     expect(ids(await today.read(THIRD + 1, false, ANA))).toEqual({ items: [], handled: [ITEM], previous: [] })
     await today.setAside({ id: ITEM, reason: null, ifRev: 1 }, at(BO, THIRD + 2))
     expect(ids(await today.read(THIRD + 3, false, ANA))).toEqual({ items: [ITEM], handled: [], previous: [] })
+  })
+})
+
+describe('found again (failure 11)', () => {
+  const DAY_MS = 86_400_000
+  const NEXT = NOW + DAY_MS
+  const TODAYS = `p_${'d'.repeat(22)}`
+  /** A check of the first day, or of the next one with a card of its own, that began at `claimed`, was saved a minute later and found the kind. */
+  const check = async (claimed: number, id = ITEM) => {
+    const slot = await addSlot({ claimed, kind: 'manual', state: 'ended', ended: claimed + 60_000, text: 'found', localDate: id === ITEM ? '2026-06-01' : '2026-06-02' })
+    const item = JSON.parse((await db.prepare('SELECT item_json FROM today_items WHERE id = ?').bind(ITEM).first<string>('item_json'))!) as TodayItem
+    await itemUpsert(db, { slot_key: slot.key, local_date: id === ITEM ? '2026-06-01' : '2026-06-02', claimed_at_ms: claimed }, slot.runId, { ...item, id }, claimed + 60_000).run()
+  }
+  /** The fix's end: its change went out and it closed, or its agent answered with nothing proposed. */
+  const end = async (chatId: string, how: 'closed' | 'answered', atMs: number) => {
+    if (how === 'closed') await card(chatId, 'sent', { report: 'tool', final: atMs })
+    expect(await settleFix(db, chatId, { finished: true, endedAtMs: atMs }, { busyChats: async () => [] }, atMs)).toBe(true)
+  }
+  /** What Today has of the kind: its card, the state of the fix on it, and the card its closed fix covers. */
+  const seen = async (nowMs: number) => {
+    const t = await today.read(nowMs, false, ANA)
+    return { cards: t.items.filter(i => !i.id.startsWith('p_check_')).map(i => [i.id, t.fixes![i.id]?.state]), closed: t.fixed!.map(f => f.cardId) }
+  }
+
+  it.each([['closed', undefined, [ITEM], [null]], ['answered', 'answered', [], []]] as const)('a fix that %s holds its card until a check that began after it finds the problem again', async (how, state, covers, after) => {
+    const { chatId } = await start(ANA)
+    await end(chatId, how, LATER)
+    expect(await seen(LATER)).toEqual({ cards: [[ITEM, state]], closed: covers })
+    // Already reading then, saved since: what it saw is from before.
+    await check(LATER - 1)
+    expect(await seen(LATER + 60_000)).toEqual({ cards: [[ITEM, state]], closed: covers })
+    await check(LATER + 1)
+    expect(await seen(LATER + 120_000)).toEqual({ cards: [[ITEM, undefined]], closed: after })
+    // And its button starts a new fix, for whoever had the last one too.
+    const again = await start(ANA, LATER + 120_000)
+    expect(again.chatId).not.toBe(chatId)
+    expect(await start(ANA, LATER + 120_001)).toMatchObject({ chatId: again.chatId })
+    expect(await seen(LATER + 120_002)).toEqual({ cards: [[ITEM, 'working']], closed: after })
+  })
+
+  it.each([['closed', undefined, [TODAYS], [null]], ['answered', 'answered', [], []]] as const)("yesterday's fix that %s today leaves today's card of its kind handled, until it is found again", async (how, state, covers, after) => {
+    const { chatId } = await start(ANA)
+    await check(NEXT, TODAYS)
+    await end(chatId, how, NEXT + 120_000)
+    expect(await seen(NEXT + 120_000)).toEqual({ cards: [[TODAYS, state]], closed: covers })
+    await check(NEXT + 180_000, TODAYS)
+    expect(await seen(NEXT + 300_000)).toEqual({ cards: [[TODAYS, undefined]], closed: after })
+  })
+
+  it("answered yesterday: tomorrow's card has its button, and a day whose check couldn't read the area has no card", async () => {
+    await end((await start(ANA)).chatId, 'answered', LATER)
+    await addSlot({ claimed: NEXT - 60_000, kind: 'manual', state: 'ended', failure: 'incomplete', ended: NEXT - 30_000, localDate: '2026-06-02' })
+    expect((await seen(NEXT)).cards).toEqual([])
+    await check(NEXT, TODAYS)
+    expect((await seen(NEXT + 60_000)).cards).toEqual([[TODAYS, undefined]])
+    expect((await today.startFix(TODAYS, at(BO, NEXT + 60_000)))).toMatchObject({ fix: { startedBy: BO, send: true } })
+  })
+
+  it.each([
+    ['the agent is at it', async () => { busyChats = async ids => ids }],
+    ['it asks something', question],
+    ['it has answered', (chat: string) => settleFix(db, chat, { finished: true, endedAtMs: LATER + 90_000 }, { busyChats: async () => [] }, LATER + 90_000)],
+    ['it has failed', (chat: string) => settleFix(db, chat, { finished: false, endedAtMs: LATER + 90_000 }, { busyChats: async () => [] }, LATER + 90_000)],
+  ])('found again after the answer, then the person asks more in the old task and %s: the card keeps its button, and it starts a new fix', async (_what, asks) => {
+    const { chatId } = await start(ANA)
+    await end(chatId, 'answered', LATER)
+    await check(LATER + 1)
+    await asks(chatId)
+    expect((await seen(LATER + 120_000)).cards).toEqual([[ITEM, undefined]])
+    const next = await today.startFix(ITEM, at(BO, LATER + 120_000))
+    expect(next).toMatchObject({ fix: { startedBy: BO, send: true } })
+    expect(await open()).toBe(1)
+  })
+
+  it('answered, and the person goes on in the task: the change it then proposes is on the card again', async () => {
+    const { chatId } = await start(ANA)
+    await end(chatId, 'answered', LATER)
+    await check(LATER + 1)
+    await card(chatId, 'waiting')
+    expect((await seen(LATER + 120_000)).cards).toEqual([[ITEM, 'waiting']])
+    expect(await today.startFix(ITEM, at(BO, LATER + 120_000))).toMatchObject({ taken: { by: ANA, state: 'waiting' } })
+  })
+
+  it("beside a check that failed, a card its fix closed today isn't among yesterday's still open", async () => {
+    const { chatId } = await start(ANA)
+    await addSlot({ claimed: NEXT, kind: 'manual', state: 'ended', failure: 'sdk_error', ended: NEXT + 1, localDate: '2026-06-02' })
+    await end(chatId, 'closed', NEXT + 2)
+    expect((await today.read(NEXT + 3, false, ANA)).previous).toEqual([])
   })
 })
 

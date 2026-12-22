@@ -4,7 +4,8 @@
 //  3. it says a guess when the hub can't answer, or Today doesn't open;
 //  4. it promises a reply is sent where no helpdesk is connected;
 //  5. a permission refusal is believed for ever, or after a later try went out;
-//  6. someone else's own connection counts.
+//  6. someone else's own connection counts;
+//  7. it names a tool by the name its server calls it, not the title the Tools page shows.
 // The vendors' tool names are held to their reviewed lists in hub/connectors/mcp/manifests/manifests.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -98,6 +99,20 @@ describe('canDo (failures 1 and 2)', () => {
     expect(text('support-backlog', { connections: [conn('gorgias', { paused: true, state: 'sign_in_again' })] })).toBe('Resume Gorgias in Tools.')
   })
 
+  it('says what a switched-off tool is for, and names it as the Tools page does: its server’s title, else its name made readable (failure 7)', () => {
+    const text = (kind: ProblemKey, tool: CheckTool, title?: string | null) => {
+      const c = canDo(kind, { ...READY, connections: [conn(tool, { tools: toolsOf(tool, 'off').map(t => ({ ...t, ...(title === undefined ? {} : { title }) })) })] })
+      return c?.mode === 'needs_setup' ? c.step.text : brief(c)
+    }
+    expect(text('late-orders', 'gorgias')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
+    expect(text('late-orders', 'gorgias', null)).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
+    expect(text('late-orders', 'gorgias', 'Open a **new** ticket')).toBe('Let your Inhouse agent write to customers in Gorgias (turn on “Open a new ticket” in Tools).')
+    expect(text('support-backlog', 'gorgias')).toBe('Let your Inhouse agent answer customers in Gorgias (turn on “Create message” in Tools).')
+    expect(text('fraud-warning', 'stripe')).toBe('Let your Inhouse agent refund payments in Stripe (turn on “Stripe api write” in Tools).')
+    expect(text('flow-stopped', 'klaviyo')).toBe('Let your Inhouse agent turn flows back on in Klaviyo (turn on “Update flow” in Tools).')
+    expect(text('fulfillment-exceptions', 'shipbob', 'Update a shipment’s address')).toBe('Let your Inhouse agent fix shipments in ShipBob (turn on “Update a shipment’s address” in Tools).')
+  })
+
   it('without a helpdesk the replies are the person’s to send; one that is only paused is a step (failure 4)', () => {
     expect(brief(canDo('late-orders', { ...READY, connections: [] }))).toBe('guide')
     expect(brief(canDo('late-orders', { ...READY, connections: [conn('gorgias', { paused: true })] }))).toBe('resume gorgias')
@@ -176,6 +191,17 @@ describe('GET /api/today `can`', () => {
     expect(await can(listing())).toEqual(['guide', 'allow shopify'])
     await db.prepare("UPDATE connector_accounts SET last_state = 'disconnected', disconnected_at_ms = 2").run()
     expect(await can(listing(listed()))).toEqual(['reconnect shopify', 'reconnect shopify'])
+  })
+
+  it('carries the title the hub gives, and reads the name where an older hub gives none or one it can’t read (failure 7)', async () => {
+    const step = async (title: Record<string, unknown>) => {
+      const tools = listed().tools.map(t => ({ ...t, mode: 'off', ...title }))
+      const c = (await todayStore({ db, hub: listing(listed({ tools })) }).read(NOW, true, MEMBER)).can![await itemId('late-orders', DAY)]!
+      return 'step' in c ? c.step.text : brief(c)
+    }
+    expect(await step({ title: 'Open a ticket' })).toContain('(turn on “Open a ticket” in Tools)')
+    expect(await step({})).toContain('(turn on “Create ticket” in Tools)')
+    expect(await step({ title: 7 })).toContain('(turn on “Create ticket” in Tools)')
   })
 
   it('someone else’s own connection never counts; the viewer’s does (failure 6)', async () => {

@@ -4,12 +4,15 @@
 //  2. a lead whose area has a card on the scenario's Today shows anyway;
 //  3. a set doesn't parse as the route's picks;
 //  5. a card leads with a number whose words the server never uses, or a counted problem leads with its money;
-//  4. the busy morning's cards or picks name a tool its Tools page doesn't connect.
+//  4. the busy morning's cards or picks name a tool its Tools page doesn't connect;
+//  6. a date written in a scene doesn't fit the demo's one clock: read after today, or a due date its own words disagree with.
 import { describe, expect, it } from 'vitest'
 import { PicksSchema } from '../../shared/contract/picks'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
 import { DATA, dataFor, scenesReady } from './mock-data'
 import { customToolsOf, readableOf } from './sample-scenes'
+import { DEMO_START } from './demo-clock'
+import scenesRaw from '@sample/today-scenes.json'
 
 const picks = async (scenario: 'Normal' | 'Quiet day' | 'Shopify only' | 'Busy morning') => {
   await scenesReady
@@ -31,6 +34,27 @@ describe("the demo's cards lead as the server's do", () => {
       const { headline: h } = cards.find(p => p.id === id)!
       expect([h?.figure, h?.words].filter(Boolean).join(' '), id).toBe(lead)
     }
+  })
+})
+
+describe("the dates written in Today's scenes (failure 6)", () => {
+  const daysFromToday = (date: string) => Math.round((new Date(`${date}, 2026`).getTime() - new Date(DEMO_START).setHours(0, 0, 0, 0)) / 86_400_000)
+
+  it('only a due date is after today', () => {
+    const dates = [...new Set(JSON.stringify(scenesRaw).match(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b/g))]
+    expect(dates.length).toBeGreaterThan(5)
+    // The busy morning's dispute, and the one the quiet day says isn't due this week.
+    expect(dates.filter(d => daysFromToday(d) > 0)).toEqual(['Dec 1', 'Nov 18'])
+  })
+
+  it("the busy morning's cards say how far off their own dates are", async () => {
+    await scenesReady
+    const card = (id: string) => dataFor('Busy morning').problems.find(p => p.id === id)!
+    expect([card('dispute').title, card('dispute').sub]).toEqual(['A chargeback is due in 2 days', expect.stringContaining('closes Nov 18.')])
+    expect(daysFromToday('Nov 18')).toBe(2)
+    expect(card('unshipped').sub).toContain('from Oct 17 (about 29 days)')
+    // Paid during that day and read in the morning, so a day less than the calendar says.
+    expect(daysFromToday('Oct 17')).toBe(-30)
   })
 })
 

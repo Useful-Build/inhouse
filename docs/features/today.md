@@ -607,7 +607,10 @@ Today: a problem being fixed (product contract)
             last start), `taskId` (the starter's only; null for everyone else, Admins included) and, only while `waiting`,
             `waitingFor`: `starter` when the person who started it can answer anything it waits on, else `admin`. `state` is read from the task each time, never
             stored: `waiting` when an unexpired card or question of it, or an unclear send, needs a person, `working` while a run is live, a check-back
-            is due, an action is going out or the fix was started under 15 seconds ago, else `stopped`. The
+            is due, an action is going out or the fix was started under 15 seconds ago, `answered` when its
+            agent's first end since the start was a good one with nothing proposed, else `stopped`. That first end is stored once,
+            with its time, and only starting the fix again clears it: a question the person asks in the task later, answered,
+            failed or left with a question nobody answers, never changes what the card says once the agent is done, or takes its button away. The
             starter's click on their own stopped fix sends a new turn in the same task; anyone else's closes it as replaced
             and gets their own task, unless something in the old task began to wait or go out meanwhile (then it's a 409).
             When the BrandAgent can't answer, Today still opens and its fixes read as `working` (`waiting` where a card or
@@ -632,10 +635,21 @@ Today: a problem being fixed (product contract)
             it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the
             2:00 PM check." once, only for kinds whose rule reads what is so now (`clearMeansFixed`). After the last
             change's result the resume note gives the agent the counts and tells it to read the records again.
+            Found again: a check that began after a fix closed, or after its agent answered, found the kind's problem. The time a
+            check began is what counts, never when it saved: one already reading as the fix finished may hold what it saw before
+            it (`today_items.found_claimed_at_ms`; a check that couldn't read the area doesn't move it). Until then the
+            kind's card, whichever day's card the fix was started from, stays handled: `fixed[].cardId` names it, and is
+            null once it's found again, when the card is back in `items` with its button and the closed fix stays in `fixed`.
+            An `answered` fix shows on its card, and a change proposed later in its task is still counted on it. Once a later
+            check finds the problem again the card has its button and no fix, even while the agent works on a question in the
+            old task; pressing it closes the answered one as replaced
+            and makes a new task. A later check that read the area and found nothing closes it as `cleared`.
             `can` says what the button on each problem card can do for this viewer, by card id: `agent`, `needs_setup` (the
             first step in the way, who takes it and its words: "Ask Sam to reconnect Gorgias.") or `guide` (only a person
             can; the agent prepares it). Each kind's action and the ability it needs are fixed
-            (`shared/contract/today-actions.ts`). It is worked out from stored facts (`server/today/can.ts`), never by
+            (`shared/contract/today-actions.ts`). A tool's change that is switched off is said as what it lets the agent do, then
+            the switch by the title the tool's page shows ("Let your Inhouse agent write to customers in Gorgias (turn on
+            “Create ticket” in Tools).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
             calling a tool or the store. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
@@ -647,9 +661,9 @@ Today: a problem being fixed (product contract)
             E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
             change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
             harness against the real database in server/today/fix-door.test.ts and server/outbox/group/eval-fix.test.ts
-  Gaps:     an open Today isn't told when an agent stops mid-task without proposing anything (the page reads again every 10 s
-            while a fix works); starting a fix writes no Activity line; a fix
-            whose agent found nothing to change stays stopped until the next check, since only the agent's words say so;
+  Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
+            while a fix works); starting a fix writes no Activity line;
+            once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
             a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
@@ -671,27 +685,35 @@ Today: fixing a problem from its card
             model off, restarting, too many at once); a teammate who was first shows on the card, with a toast that names them.
             The note says where it stands: "Your Inhouse agent is working on it." or "Dana Kim is on it."; "It's waiting for
             your answer." ("their answer", "an admin's answer") with Review the fix for its starter, or Open Approvals for an
-            Admin when only an Admin can answer; a stopped one offers Try again to anyone. The server's counted line follows
+            Admin when only an Admin can answer; a stopped one offers Try again to anyone. One
+            whose agent only answered says "Your Inhouse agent answered in its task. Nothing was changed." with no main button:
+            Open task for its starter, and Done, Tomorrow and Not a problem for everyone. The server's counted line follows
             when there is one. Only the starter gets Open task. While a fix works or waits, Done alone takes the card off
             Today, and its Undo brings it back with no fix.
             A finished fix moves its card to Handled today: stamped CLOSED whatever its verdict (orders put on hold are `done` too),
             with the server's line and who started it under the title, in place of the old problem's detail and number, and
             Open task for its starter. It can't
-            be brought back, and Today never says "fixed" by itself. The page follows without a reload (the notice of a
+            be brought back, and it stays there when a later check finds the problem again and its card is back To do. Today
+            never says "fixed" by itself. The task opens on its own first line with "Starting" until the agent begins, or on
+            the loading state before that, never on New Task's screen. The page follows without a reload (the notice of a
             start, a close or an approval, and a read every 10 s while a fix works).
             The demo: Normal's oversold jacket plays the whole story (press, one card with two steps, Change something, a
-            new version with a third, one yes, "All 7 changes done."); its low stock card reads and stops with nothing proposed;
+            new version with a third, one yes, "All 7 changes done."); its low stock card is only answered, and has its button
+            back once the store check is run again;
             Busy morning shows a guide, a missing step, a teammate at work and a stopped fix, whose Try again runs a
             fix that stops at its second step and then offers what is left. In memory only, as the demo's
             tasks are: a reload starts the card afresh
   Covered:  e2e/today-fix.spec.ts (the demo's story and states; axe and screenshots in light and dark), e2e/real/today-fix.spec.ts
             (a stopped fix taken over on the test build, and the teammate's open Today following; a fix that stopped halfway counted
-            as on its card on both people's Today, still To do), src/screens/today/fix-look.test.ts,
+            as on its card on both people's Today, still To do; one only answered), src/screens/today/fix-look.test.ts,
+            src/screens/chat/fix-opens.test.ts (every change of the page as the task opens), src/agent/mock-scenes.test.ts (the
+            scenes' dates against the demo's clock),
             src/screens/today/start-fix.test.ts, src/screens/today/today-page.test.ts, src/state/today-day.test.ts,
             src/agent/http/today.test.ts, src/agent/mock.fixes.test.ts, server/outbox/demo-parity.test.ts (the demo's cards
             and counted lines are the server's), e2e/ship/found-to-fixed.spec.ts (the reel: S1 and S2); live QA:
             qa/preview/found-to-fixed.js and, on the real product, qa/house/fix-from-today.js
-  Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for
+  Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for; no
+            check in the demo finds a finished problem again
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

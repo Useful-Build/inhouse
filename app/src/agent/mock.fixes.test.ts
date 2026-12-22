@@ -8,7 +8,8 @@
 //  7. the demo's fix records drift from the contract's shapes;
 //  8. the first card keeps a person waiting, or its heading isn't the product's name;
 //  9. steps run past one that failed, or one that never ran reads as done;
-//  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again.
+//  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again;
+//  11. a problem the agent only answered about reads as stopped, or keeps its button away after the store check ran again.
 import { describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema } from '../../shared/contract/actions'
 import { coversOf } from '../screens/chat/ask-card'
@@ -16,8 +17,7 @@ import { stepCard } from '../screens/chat/fix-steps'
 import { cardTitle } from '../screens/chat/item-detail'
 import { STEP_SEND_MS } from './mock-group'
 import { TodayCanSchema, TodayFixedSchema, TodayFixSchema } from '../../shared/contract/today'
-import { finishedFixes } from '../state/today'
-import type { Ctx } from '../state/derive'
+import { MORNING_CHECK } from './mock-data'
 import type { ActionCard } from './types'
 
 const store = new Map<string, string>()
@@ -113,8 +113,7 @@ describe('the demo fixes a problem from Today', () => {
     expect(fixes(a).closed[0]).toMatchObject({ cardId: 'negative', result: { verdict: 'done', line: 'All 6 changes done.' } })
     // It replaced the teammate's stopped one, so the card is handled: that one never comes back to put it in To do.
     expect(fixes(a).open).not.toHaveProperty('negative')
-    const ctx = { data: a.read() } as Ctx
-    expect(finishedFixes(ctx).map(f => f.cardId)).toContain('negative')
+    expect(fixes(a).closed.map(f => f.cardId)).toContain('negative')
   }))
 
   it('a No to what is left keeps what was done and says the rest was declined; an answer that names other steps is refused', () => told(async a => {
@@ -147,13 +146,17 @@ describe('the demo fixes a problem from Today', () => {
     expect(await waiting(a, taskId)).toHaveLength(1)
   }))
 
-  it('a problem with no story reads, says its next step and stops, promising no change (failure 6)', () => told(async a => {
+  it('a problem with no story reads, says its next step and has answered, promising no change; a check that runs again brings its button back (failures 6 and 11)', () => told(async a => {
     const { taskId } = await a.startFix('stock', 'sonnet')
     await advance(TURN)
-    expect(fixes(a).open.stock).toMatchObject({ state: 'stopped' })
+    expect(TodayFixSchema.parse(fixes(a).open.stock)).toMatchObject({ state: 'answered', taskId })
     expect(fixes(a).open.stock).not.toHaveProperty('result')
     expect(await cards(a, taskId)).toEqual([])
     expect((await texts(a, taskId)).at(-1)).toContain('Nothing has changed.')
+    await a.runRoutine(MORNING_CHECK)
+    await advance(100)
+    expect(fixes(a).open).not.toHaveProperty('stock')
+    expect((await a.startFix('stock', 'sonnet')).taskId).not.toBe(taskId)
   }))
 
   it('setting the card aside ends its fix and an Undo brings the card back with none; Reset demo clears it all', () => told(async a => {

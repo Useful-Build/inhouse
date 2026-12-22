@@ -254,10 +254,12 @@ export const FixResultSchema = z.strictObject({ verdict: z.enum(FIX_VERDICTS), l
 
 /**
  * The open fix of a card's problem (at most one per kind). `working`: the agent is at it; `waiting`: a card or a question
- * in its task needs a person; `stopped`: neither, so anyone may start it again (the starter in the same task). Read from the task each time, never stored.
+ * in its task needs a person; `answered`: its last turn ended well and nothing was ever proposed, which is no failure: the
+ * person reads it in the task and says what the problem is now, and the kind is free again from the next check that finds
+ * it; `stopped`: none of these, so anyone may start it again (the starter in the same task). Read from the task each time.
  */
 export const TodayFixSchema = z.strictObject({
-  state: z.enum(['working', 'waiting', 'stopped']),
+  state: z.enum(['working', 'waiting', 'answered', 'stopped']),
   /**
    * Only while `waiting`: who can answer what it waits on. `starter` wherever they can answer any of it, `admin` when only
    * an Admin can. Absent from an older server.
@@ -279,8 +281,11 @@ export const TodayFixedSchema = z.strictObject({
   /** The problem's kind and its fixed name. */
   kind: z.string(),
   name: z.string(),
-  /** The card it was started from, which may still be in `items` until the next check. */
-  cardId: z.string(),
+  /**
+   * The card of `items` it takes out of To do: its kind's now, whichever day's it was started from. Null once a check that
+   * began after it closed found the problem again (that card is to do again, with its button), and with no such card listed.
+   */
+  cardId: z.string().nullable(),
   result: FixResultSchema,
   by: MemberIdSchema,
   closedAt: InstantSchema,

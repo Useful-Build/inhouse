@@ -420,6 +420,7 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
   tools: z.array(z.strictObject({
     name: ServerToolNameSchema,
     hubName: z.string().regex(HUB_TOOL_NAME),
+    title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),

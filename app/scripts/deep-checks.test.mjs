@@ -158,7 +158,7 @@ describe('the deep-only tests check (CH-28)', () => {
       'shared/typed-links-text.test.ts': 1,
       'src/diagram-frame/style-addresses.test.ts': 1,
       'src/screens/chat/answer-links.render.test.ts': 1,
-      'src/screens/tools/tool-text.property.test.ts': 1,
+      'shared/tool-text.property.test.ts': 1,
     })
     expect(tests.map(t => t.title)).toContain('rows of blanks in a diagram are read once (the comment-line pattern doesn\'t read on from every row)')
   })

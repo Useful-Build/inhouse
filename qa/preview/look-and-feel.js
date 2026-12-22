@@ -1,3 +1,4 @@
+// qa-interval: 1000
 // Preview (demo build, no sign-in): the look-and-feel sweep, every main screen at 1440 and 1100 px.
 // Each screen is a step, so the report has a still of each to judge by eye (clipped labels,
 // misaligned columns, odd spacing, initials where a logo should be); the checks catch what text
@@ -28,7 +29,9 @@ async function fitWidth(width, height) {
   }
 }
 
-for (const [width, height] of [[1440, 900], [1100, 800]]) {
+// One width per run (@1440, @1100), and a slow capture: a resize that lands on a capture leaves every later one timing out.
+await qa.hold(2500);
+for (const [width, height] of [[Number("__ARG__"), "__ARG__" === "1100" ? 800 : 900]]) {
   await fitWidth(width, height);
   for (const [hash, title] of SCREENS) {
     await qa.step(`${title ?? "Today"} at ${width}`, async () => {
@@ -37,6 +40,7 @@ for (const [width, height] of [[1440, 900], [1100, 800]]) {
       await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);
       await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await main.innerText()));
       await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      await qa.hold(2500);
     });
   }
   await qa.step(`A chat at ${width}`, async () => {
@@ -48,5 +52,6 @@ for (const [width, height] of [[1440, 900], [1100, 800]]) {
     await qa.check("No raw markdown, symbols or tags", async () => !RAW.test(await log.innerText()));
     await qa.check("Nothing runs off the side", async () => await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await qa.check("See all sits with the recent chats", async () => await pg.getByRole("button", { name: "See all" }).isVisible());
+    await qa.hold(2500);
   });
 }

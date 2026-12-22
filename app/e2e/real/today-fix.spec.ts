@@ -2,6 +2,7 @@
 // page are the real ones). It would fail if:
 //  - pressing a stopped fix's button didn't claim it and open the presser's own task;
 //  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
+//  - a fix whose agent answered with nothing to change read as stopped, or could be started from its card;
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
 //  - a whole fix's card couldn't be approved from the page with its count, didn't follow its steps to where they stopped, or
 //    its unclear step couldn't be settled there;
@@ -9,6 +10,7 @@
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
 // without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
+import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { checkedStore } from '../support/clients/checked-store.js'
@@ -27,6 +29,8 @@ const TITLE = 'A variant is oversold'
 const TAG_ADD = 'shopify.order.tag_add'
 const TAG_REMOVE = 'shopify.order.tag_remove'
 const STOP = 'shopify.product.stop_overselling'
+/** The front card's note, its words alone: its icon is drawn from a word too. */
+const noteWords = (page: Page) => frontCard(page).locator('[data-fix-note] > span').last()
 
 test.describe('a fix from Today', () => {
   const clean = () => {
@@ -176,6 +180,33 @@ test.describe('a fix from Today', () => {
       await setCeiling(request, TAG_ADD, false)
       await removals(false)
     }
+  })
+
+  test('a fix whose agent answered with nothing to change: no failure for its starter or a teammate, and the task is its starter\'s', async ({ page, context, browser, request }) => {
+    await setCeiling(request, STOP, true)
+    writeSql('UPDATE today_fixes SET answered_at_ms = ? WHERE item_id = ?', Date.now(), ITEM)
+    await signInAs(context, 'dana')
+    await checkedStore(page)
+    await open(page, 'dana', '#/today')
+    await turnTo(page, TITLE)
+    await expect(noteWords(page)).toHaveText(/^\S.* started this\. Your Inhouse agent answered in their task\. Nothing was changed\.$/)
+    await expect(dock(page).getByRole('button', { name: /^(Try again|Stop overselling|Open task)$/ })).toHaveCount(0)
+    await expect(dock(page).getByRole('button', { name: 'Not a problem' })).toBeVisible()
+    const theirs = await browser.newContext()
+    try {
+      await signInAs(theirs, 'leo')
+      const leo = await theirs.newPage()
+      await checkedStore(leo)
+      await open(leo, 'leo', '#/today')
+      await turnTo(leo, TITLE)
+      await expect(noteWords(leo)).toHaveText('Your Inhouse agent answered in its task. Nothing was changed.')
+      await expect(dock(leo).getByRole('button', { name: 'Open task' })).toBeVisible()
+      await expect(dock(leo).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+      await leo.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await theirs.close()
+    }
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   test("a teammate's stopped fix is started again by someone else, who gets their own task; the teammate sees who has it, live", async ({ page, context, browser, request }) => {

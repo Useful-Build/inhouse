@@ -12,6 +12,9 @@ import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-
 export { checkWithout } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
+import { doOrAsk } from '../lib/admins'
+import { KIND_ACTIONS } from '../../shared/contract/today-actions'
+import { turnOnTool } from '../../shared/turn-on-tool'
 
 const scenes = keepTimesTogether(scenesRaw).scenes
 
@@ -63,13 +66,18 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   }
   /**
    * What the busy morning's buttons can do, and two fixes the team started: one the agent is at, one that stopped part
-   * way. The words are the server's (can.ts, fix-result.ts).
+   * way. The words are the server's (can.ts, fix-result.ts); a switched-off tool's are made as the server makes them.
    */
   const fixes = scenes['Busy morning'].fixes
   const FIXES = "the Busy morning scenario's fixes"
   for (const id of [...Object.keys(fixes.can), ...Object.keys(fixes.open)]) busy(id, FIXES)
+  const turnOn = (id: string): string => {
+    const need = Object.entries(KIND_ACTIONS).find(([k]) => k === scenes['Busy morning'].findings.find(f => f.id === id)?.kind)?.[1].need
+    if (need?.by !== 'tool') throw new Error(`Sample data: ${FIXES} have a tool to turn on for "${id}", whose problem needs none.`)
+    return `${doOrAsk(null, turnOnTool(need, { name: need.names[0]!, title: null }))}.`
+  }
   busyMorning.todayFixes = {
-    closed: [], can: fixes.can as AgentData['todayFixes']['can'],
+    closed: [], can: Object.fromEntries(Object.entries(fixes.can).map(([id, c]) => [id, 'step' in c ? { ...c, step: { ...c.step, text: turnOn(id) } } : c])) as AgentData['todayFixes']['can'],
     open: Object.fromEntries(Object.entries(fixes.open).map(([id, f]) => [id, { ...f, by: memberIdOf(f.by), startedAt: sampleAt(FIXES, f.startedAt), taskId: null }])) as AgentData['todayFixes']['open'],
   }
   /** This morning's check couldn't read one tool: the busy morning's other cards, and the server's `incomplete` card naming it. */

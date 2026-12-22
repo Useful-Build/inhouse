@@ -37,6 +37,13 @@ function fixLook(fix: TodayFix, can: TodayCan | undefined, who: { mine: boolean;
       main: setup === undefined ? { kind: 'start', label: 'Try again' } : stepMain(can),
     }
   }
+  // No failure: the agent said what it found, in the task. The person says what the problem is now.
+  if (fix.state === 'answered') {
+    return {
+      mark: 'check_circle', open: taskId, putOff: true, main: null,
+      text: mine ? 'Your Inhouse agent answered in its task. Nothing was changed.' : `${name} started this. Your Inhouse agent answered in their task. Nothing was changed.`,
+    }
+  }
   if (fix.state === 'working') {
     return { mark: mine ? 'dots' : 'person', text: words(mine ? 'Your Inhouse agent is working on it.' : `${name} is on it.`, fix.result?.line), main: null, open: taskId, putOff: false }
   }

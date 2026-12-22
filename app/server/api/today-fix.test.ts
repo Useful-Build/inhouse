@@ -107,9 +107,9 @@ describe('route 179: start a fix', () => {
     const due = await runInDurableObject(brandAgent(env), async (i, s) => {
       const turnId = s.storage.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE chat_id = ?', taskId).one().turn_id
       expect(await i.stop(turnId, { kind: 'person', memberId: alice })).toEqual({ ok: true })
-      return s.storage.sql.exec<{ id: string; payload_json: string }>("SELECT id, payload_json FROM due_tasks WHERE id = ?", `fix-settle:${taskId}`).toArray().map(r => ({ ...r }))
+      return s.storage.sql.exec<{ id: string; payload_json: string }>("SELECT id, payload_json FROM due_tasks WHERE id = ?", `fix-settle:${taskId}`).toArray().map(r => ({ id: r.id, payload: JSON.parse(r.payload_json) as unknown }))
     })
-    expect(due).toEqual([{ id: `fix-settle:${taskId}`, payload_json: '{"finished":false}' }])
+    expect(due).toEqual([{ id: `fix-settle:${taskId}`, payload: { finished: false, endedAtMs: expect.any(Number) } }])
   })
 
   it.each(['failed', 'cancelled'] as const)("the starter's click on their own fix whose turn %s sends the instruction again in the same task, once for a double click (failure 6)", async how => {
