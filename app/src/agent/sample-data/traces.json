@@ -1040,7 +1040,7 @@
           "detail": "Output: days of stock for 38 products"
         },
         {
-          "label": "PO sheet · open purchase orders",
+          "label": "Xero · open purchase orders",
           "kind": "tool",
           "startSeconds": 2.7,
           "endSeconds": 3.1,
@@ -1048,9 +1048,17 @@
           "detail": "Output: PO-1187 is late"
         },
         {
+          "label": "Shopify · stock on hand",
+          "kind": "tool",
+          "startSeconds": 3.2,
+          "endSeconds": 3.8,
+          "depth": 1,
+          "detail": "Output: stock for the 3 fastest sellers"
+        },
+        {
           "label": "Wrote the answer",
           "kind": "model",
-          "startSeconds": 3.2,
+          "startSeconds": 3.9,
           "endSeconds": 9,
           "depth": 1,
           "detail": "Sonnet 5.6"
