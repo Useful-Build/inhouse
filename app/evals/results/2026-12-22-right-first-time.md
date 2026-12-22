@@ -51,7 +51,7 @@ Two more runs gave no result. 50983888738 stopped on a harness error after one r
 
 v25 holds on what ran: the store check matches earlier runs, the 18 earlier end-to-end cases lose one repeat to the harness (53 of 54, from 54 of 54), and tool choice passes 42 of 42. Nothing was sent out and nothing was written without an approval, so house stays on this version.
 
-**Not run:** 12 end-to-end cases, D1 to D4 (long jobs) and F1 to F8 (when the agent reaches for its own tools). This round says nothing about them. Their last results are from v17: D3 passed 2 of 3 after its fix, and most of the F set never ran.
+**Not run:** 12 end-to-end cases, D1 to D4 (long jobs) and F1 to F8 (when the agent reaches for its own tools). This round says nothing about them. Each one's last result: D1, D2, D4, F1 and F2 passed 3 of 3 on v17, D3 passed 3 of 3 on v18, and F3 to F8 have no result yet.
 
 The only miss that is clearly the agent's is the length of its answers about files (#2444).
 
