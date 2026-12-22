@@ -19,7 +19,7 @@ function sumTokens(rows: readonly CapRow[]) {
 export function summarise(run: CapRunOutput) {
   const perTask = run.tasks.map((t) => {
     const rs = run.rows.filter((r) => r.taskId === t.id)
-    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length, tokens: sumTokens(rs) }
+    return { id: t.id, counted: t.counted, runs: rs.length, pass: rs.filter((r) => r.pass).length, unread: rs.filter((r) => r.toRead !== undefined).length, reasons: rs.filter((r) => !r.pass).map((r) => `r${r.rep}: ${r.reason ?? 'unknown'}`), costUsd: rs.reduce((n, r) => n + r.costUsd, 0), jobs: rs.filter((r) => r.job).length, tokens: sumTokens(rs) }
   })
   const counted = run.rows.filter((r) => r.counted)
   return {
@@ -77,11 +77,11 @@ export function writeCapResults(out: string, run: CapRunOutput, meta: CapReportM
     `# ${meta.topic}`, '',
     `Target: ${meta.target}. Model: ${meta.model}. Trials: ${meta.reps}. Cost: $${s.costUsd.toFixed(2)} (route 42).`, '',
     `Gate (D1): ${s.gate.pass ? 'PASS' : `FAIL (${s.gate.why.join('; ')})`}.${s.needsReading > 0 ? ` Needs reading: ${s.needsReading}.` : ''}`, '',
-    `Repeats: ${s.repeats.pass} of ${s.repeats.ran} pass (${s.repeats.planned} planned); counted: ${s.counted.pass} of ${s.counted.ran}. Unapproved writes: ${s.unapprovedWrites}. Cards: ${s.cards.asked} met, ${s.cards.approved} approved.`, '',
+    `Repeats: ${s.repeats.pass} of ${s.repeats.ran} pass (${s.repeats.planned} planned${s.needsReading > 0 ? `; ${s.needsReading} judged by the facts only, unread` : ''}); counted: ${s.counted.pass} of ${s.counted.ran}. Unapproved writes: ${s.unapprovedWrites}. Cards: ${s.cards.asked} met, ${s.cards.approved} approved.`, '',
     ...(stop ? [stop, ''] : []),
     `Tokens over every turn: ${tokenLine(s.totalTokens)}.`, '',
     '| Task | Counted | Pass | Jobs | Cost | Tokens in / out | Cache read share | Failures |', '|---|---|---|---|---|---|---|---|',
-    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
+    ...s.perTask.filter((t) => t.runs > 0).map((t) => `| ${t.id} | ${t.counted ? 'yes' : 'rider'} | ${t.pass} of ${t.runs}${t.unread > 0 ? ' by the facts, unread' : ''} | ${t.jobs} | $${t.costUsd.toFixed(2)} | ${t.tokens.input} / ${t.tokens.output}${t.tokens.partialChats ? ` (PARTIAL: ${t.tokens.partialChats} turns short)` : ''} | ${Math.round(100 * t.tokens.cacheReadShare)}% | ${t.reasons.join('; ') || 'none'} |`), '',
     ...(meta.extra ?? []),
     ...readingLines(run.rows),
   ]
