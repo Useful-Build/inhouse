@@ -97,7 +97,7 @@ describe('which start asks for a title (titleFrom)', () => {
     expect(await chatRow('c_t9')).toEqual({ title: 'Best sellers by channel', custom_title: null })
   }))
 
-  it('never a resume, a job step, structured output, a chat the server named (a fix), a routine (the system member) or a later turn; a long message is cut whole', () => {
+  it('never a resume, a job step, structured output, a routine (the system member) or a later turn; a long message is cut whole', () => {
     const base = { text: 'What sold best?', ownerId: MEMBER, resume: false, job: false, structured: false, otherTurns: 0 }
     expect(titleFromOf(base)).toBe('What sold best?')
     for (const over of [{ resume: true }, { job: true }, { structured: true }, { named: true }, { ownerId: SYSTEM_MEMBER_ID }, { otherTurns: 1 }, { text: ' \n ' }]) {
