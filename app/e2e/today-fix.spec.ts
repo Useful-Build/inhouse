@@ -52,7 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page).toHaveURL(/#\/chats\/c_fix/)
     const task = page.url()
 
-    await expect(page.getByRole('heading', { name: `Fix: ${OVERSELL}` }).first()).toBeVisible()
+    await expect(page.getByRole('banner').getByText(`Fix: ${OVERSELL}`, { exact: true })).toBeVisible()
     const first = cardOf(page, '2 changes in Shopify')
     await expect(first.locator('[data-card-kicker]')).toHaveText('One approval covers all 2 steps')
     await expect(first.locator('[data-card-actions] button')).toHaveText(['Approve all 2 steps', 'Change something', 'No'])
@@ -147,7 +147,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(log(page)).toContainText("That's done.", { timeout: 15_000 })
     await today(page).click()
     await page.getByRole('tab', { name: /^Handled today/ }).click()
-    await turnTo(page, NEGATIVE)
+    await expect(frontCard(page)).toHaveAttribute('aria-label', NEGATIVE)
+    await expect(frontCard(page).locator('[data-band-chip]')).toHaveText('CLOSED')
     await expect(note(page)).toContainText('All 6 changes done.')
   })
 }
