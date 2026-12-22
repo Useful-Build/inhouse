@@ -311,7 +311,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // four times a day from 7:30 AM, so its schedule, its Activity line and its three findings moved to that check's time.
     // 916: the morning check's trace lost its three steps in tools the check has no kinds for (Amazon, Xero, Meta Ads: 6).
     // 917: the Black Friday trace gained its third read, the stock on hand.
-    expect(Object.keys(out).length).toBe(917)
+    // 926: added the trace of a change that goes out under Always allow (9).
+    expect(Object.keys(out).length).toBe(926)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

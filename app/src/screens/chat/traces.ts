@@ -7,12 +7,31 @@ import type { Trace } from '../../agent/types'
 import { useUi } from '../../state/store'
 
 const cache = new Map<string, Trace | null>()
-/** Each id's read, asked once (again only after `retryTrace`); it settles once its answer is cached or its failure noted. */
+/** Each id's read, asked once (again only after `retryTrace`, or while the run it tells is still going); it settles once its answer is cached or its failure noted. */
 const reads = new Map<string, Promise<void>>()
 /** Reads that failed (U-04): read as `null` (no steps to show) until `retryTrace` asks again, never cached for good. */
 const failed = new Set<string>()
 const listeners = new Set<() => void>()
 let version = 0
+/** How long after a trace read mid-run it is read again, until one says the run is over. */
+export const RUNNING_REREAD_MS = 5000
+
+function read(id: string, key: string): void {
+  reads.set(key, agent.getTrace(id).then(
+    t => { cache.set(key, t); if (t?.running) readAgain(id, key) },
+    (e: unknown) => {
+      console.warn('Inhouse: could not read the steps.', e)
+      // One read mid-run stays on screen, and the next read is still due.
+      if (cache.has(key)) readAgain(id, key)
+      else failed.add(key)
+    },
+  ).finally(() => { version++; listeners.forEach(l => l()) }))
+}
+
+/** Reads a running trace again soon; with no reader on screen by then, when the next one asks for it. */
+function readAgain(id: string, key: string): void {
+  setTimeout(() => { reads.delete(key); if (listeners.size > 0) read(id, key) }, RUNNING_REREAD_MS)
+}
 
 /** The scenario changes what the demo's steps say (a tool can fail), so it's part of the key. */
 const keyOf = (id: string) => `${useUi.getState().scenario}|${id}`
@@ -25,13 +44,9 @@ export function traceOf(id: string, ask = true): Trace | null | undefined {
   // A message the client made itself (a send the server refused) has no turn, so no id: there are no steps to ask for.
   if (id === '') return null
   const key = keyOf(id)
+  if (ask && !reads.has(key)) read(id, key)
   if (cache.has(key)) return cache.get(key)
-  if (failed.has(key)) return null
-  if (ask && !reads.has(key)) {
-    reads.set(key, agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
-      .finally(() => { version++; listeners.forEach(l => l()) }))
-  }
-  return undefined
+  return failed.has(key) ? null : undefined
 }
 
 /** Reads `id`'s trace if it isn't here yet; rejects when the read failed (asked again on the next call). */

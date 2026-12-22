@@ -5,6 +5,8 @@
 // our word for it. Nothing from the server's text is ever shown: a name with no word listed here says only that it looked
 // something up.
 
+import { MCP_LABELS } from './step-words.ts'
+
 /**
  * The vendors whose servers we reviewed: the hub's manifests (the built-in Slack and the catalog's). A connection wears
  * one as its logo only when its exact address earned it (shared/known-logo.ts).
@@ -103,7 +105,24 @@ export function connectedRead(vendor: string, tool: string): string {
  */
 export function connectedStep(vendor: string, change: boolean, tool: string, name: string): string | null {
   if (!REVIEWED_VENDORS.has(vendor)) return null
-  return change ? `Getting a change ready in ${name}` : `${connectedRead(vendor, tool)} in ${name}`
+  return change ? `${GETTING_READY}${name}` : `${connectedRead(vendor, tool)} in ${name}`
+}
+
+const GETTING_READY = 'Getting a change ready in '
+/** A change to memory, said without a result: true whether the call worked or was refused. */
+const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
+  [MCP_LABELS.memory_save!]: 'Working on saving a memory',
+  [MCP_LABELS.memory_update!]: 'Working on updating a memory',
+  [MCP_LABELS.memory_forget!]: 'Working on forgetting a memory',
+}
+
+/**
+ * A finished change's words, by how its call ended: `ran`, it went out, so it was made; `unknown`, nothing says how it
+ * ended (an older trace, a call cut off), so its words claim no result. Any other step keeps its words.
+ */
+export function endedWords(words: string, end: 'ran' | 'unknown'): string {
+  if (words.startsWith(GETTING_READY)) return `${end === 'ran' ? 'Making' : 'Working on'} a change in ${words.slice(GETTING_READY.length)}`
+  return end === 'unknown' && Object.hasOwn(MEMORY_UNKNOWN, words) ? MEMORY_UNKNOWN[words]! : words
 }
 
 /**
@@ -141,6 +160,6 @@ const CHANGE_PREFIX = 'Asking to change '
 export function plainStepWords(label: string): string {
   if (Object.hasOwn(OLD_STEP_LABELS, label)) return OLD_STEP_LABELS[label]!
   if (OLD_READ.test(label)) return label.replace(OLD_READ, 'Looking at your ')
-  if (label.startsWith(CHANGE_PREFIX)) return `Getting a change ready in ${label.slice(CHANGE_PREFIX.length)}`
+  if (label.startsWith(CHANGE_PREFIX)) return `${GETTING_READY}${label.slice(CHANGE_PREFIX.length)}`
   return label
 }

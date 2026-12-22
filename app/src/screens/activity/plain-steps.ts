@@ -1,7 +1,7 @@
 // "How your Inhouse agent worked it out": a run's steps as plain sentences for the Activity sheet. A brand operator reads what
 // the agent did, never how: no timings, costs, token counts or model names (DESIGN.md, "Who it's for").
 import type { AgentData, Trace, TraceStep } from '../../agent/types'
-import { isFailedStep, splitStep, stepTool, stepWords, plainStepWords, workSteps } from '../chat/step-data'
+import { endOf, isFailedStep, splitStep, stepTool, stepWords, plainStepWords, workSteps } from '../chat/step-data'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const lower1 = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -48,7 +48,7 @@ function plainStep(data: AgentData, s: TraceStep): PlainStep | null {
   if (s.kind === 'answer' && s.label.trim().toLowerCase() === 'answer') return null
   // "Waiting for ShipBob (rate limit)": the reason in brackets is mechanics.
   const said = s.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
-  const words = s.kind === 'tool' ? stepWords(data, said, stepTool(data, s), s.detail) : plainStepWords(said)
+  const words = s.kind === 'tool' ? stepWords(data, said, stepTool(data, s), s.detail, endOf(s)) : plainStepWords(said)
   const failed = isFailedStep(s)
   const label = failed ? words : toPast(words)
   if (label === '') return null

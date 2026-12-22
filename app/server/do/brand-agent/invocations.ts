@@ -23,6 +23,9 @@ import { CODE_RUN_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts
 // The predicate and the tool names live in shared/, so the runner holds exactly these calls until their record is stored.
 export { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL, CODE_RUN_TOOL, NOTIFICATION_SEND_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts'
 
+/** How the server's words for a write that went out and whose tool answered with an error begin (egress/actions.ts); map-events.ts reads it. */
+export const WENT_OUT_FAILED = "It went out, but it didn't succeed"
+
 /** Invocations are kept a day: no turn lives that long (a job's turns are each shorter than its 8-hour cap). */
 export const INVOCATION_KEEP_MS = 24 * 60 * 60_000
 
