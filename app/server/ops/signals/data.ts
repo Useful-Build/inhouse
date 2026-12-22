@@ -17,6 +17,7 @@
 // `backup_failed` and `retention_failed` stay log lines too.
 import { listAll } from '../../../ops/delete/r2.ts'
 import { deletionLogEntrySchema } from '../../../ops/delete/log.ts'
+import { pastD1 } from '../../../ops/retention/retention.ts'
 import { DEFAULT_DAYS, hasRetentionWork, periodsFor, retentionGroups, retentionRules } from '../../../ops/retention/rules.ts'
 import type { PeriodName, RetentionPeriods } from '../../../ops/retention/rules.ts'
 import { tables } from '../../../ops/tables/index.ts'
@@ -143,9 +144,11 @@ function overdueChecks(nowMs: number, periods: RetentionPeriods, shortenedAt: Pa
     { store: 'notices', sql: 'SELECT COUNT(*) AS n FROM notices WHERE at_ms < ?', params: [own('notices')] },
     { store: 'library_uploads', sql: "SELECT COUNT(*) AS n FROM library_uploads u WHERE (u.state = 'pending' AND u.created_at_ms < ?) OR EXISTS (SELECT 1 FROM library_marks m WHERE m.file_id = u.id AND m.source = 'upload' AND m.deleted_at_ms < ?)", params: [fixed('pendingUpload'), fixed('trash')] },
   ]
-  // The plain d1 rules (Activity, Today, the egress record): their own age column.
+  // The plain d1 rules (Activity, Today, the egress record): what the nightly run would take at that cutoff.
   for (const [store, rule] of Object.entries(retentionRules)) {
-    if (rule.kind === 'd1') checks.push({ store, sql: `SELECT COUNT(*) AS n FROM "${store}" WHERE "${rule.ageColumn}" < ?`, params: [own(store)] })
+    if (rule.kind !== 'd1') continue
+    const past = pastD1(store, rule, own(store))
+    checks.push({ store, sql: `SELECT COUNT(*) AS n FROM "${store}" WHERE ${past.sql}`, params: past.params })
   }
   return checks.filter(c => hasRetentionWork(c.store, periods))
 }

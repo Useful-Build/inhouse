@@ -104,7 +104,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   const resolved: Resolved[] = []
   for (const [i, p] of proposed.entries()) {
     if (usesEarlierStep(p.args)) return refusedStep('needs_earlier_step', i + 1)
-    const r = await resolve(rf, p)
+    const r = await resolve(rf, p, true)
     if ('refuse' in r) return refusedStep(r.refuse.reason, i + 1, r.refuse.detail)
     resolved.push(r)
   }

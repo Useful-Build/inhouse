@@ -13,7 +13,8 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, copiedConnection, fresh, rowOf, sendNow, world } from '../outbox/test-support.ts'
-import { callAction, handleActions, withConsent } from './actions.ts'
+import { withConsent } from '../outbox/operations/mcp-tool-call.ts'
+import { callAction, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { HubTurnCache } from './hub.ts'
 import { taintStore } from './taint.ts'
@@ -127,6 +128,21 @@ describe('the approval card is the vendor\'s "the person agreed"', () => {
       await setup(ADMIN, on, args).call()
       const row = await db.prepare("SELECT args_json FROM outbox_actions WHERE operation = 'mcp.tool.call' ORDER BY created_at_ms DESC, rowid DESC LIMIT 1").first<{ args_json: string }>()
       expect(JSON.parse(row!.args_json).arguments, JSON.stringify(args)).toEqual(args)
+    }
+  })
+
+  it("in a fix's task that same tool makes a card, so its call carries `confirm` like any other card's, asked again too", async () => {
+    const schema = { type: 'object', properties: { name: { type: 'string' }, confirm: { type: 'boolean' } } }
+    const on: ConnectionWriteTools = { ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, mode: 'write', inputSchema: schema }] }
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_consent', 'late-orders', 'p_1', ?, ?, 1)").bind(CHAT, ADMIN).run()
+    try {
+      const waiting = (await setup(ADMIN, on, { name: 'Spring' }).call()).structuredContent as Record<string, unknown>
+      expect(waiting.status).toBe('waiting')
+      const { card, sent } = await approveAndSend(setup(ADMIN, on, { name: 'Spring' }))
+      expect(card.lines).toContain('confirm: true')
+      expect(sent.map(r => (r.args as { arguments: unknown }).arguments)).toEqual([{ name: 'Spring', confirm: true }])
+    } finally {
+      await db.prepare("DELETE FROM today_fixes WHERE id = 'fx_consent'").run()
     }
   })
 

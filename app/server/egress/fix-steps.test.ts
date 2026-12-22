@@ -212,6 +212,19 @@ describe('each step as its own call would be (failure 3)', () => {
     expect(await stored()).toBe(0)
   })
 
+  it('a connected tool’s step that only previews without `confirm` carries it, on Needs approval or switched On', async () => {
+    const schema = { type: 'object', properties: { text: { type: 'string' }, confirm: { type: 'boolean' } } }
+    for (const mode of ['ask', 'write'] as const) {
+      await fixWorld(db)
+      const w = setup({ ownerId: ADMIN })
+      w.rpc.writeToolsAnswer = [{ ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, mode, inputSchema: schema }] }]
+      const card = (await w.call([tagStep(1), noteStep('hi')])).structuredContent as unknown as { approval_id: string }
+      const step = (await rowsOf(db, card.approval_id))[1]!
+      expect(JSON.parse(step.args_json).arguments, mode).toEqual({ text: 'hi', confirm: true })
+      expect((JSON.parse(step.card_json) as { lines: string[] }).lines, mode).toContain('confirm: true')
+    }
+  })
+
   it('a connected tool’s step is the admins’ for a member, and so is the whole card', async () => {
     const r = await setup().call([tagStep(1), noteStep('hi')])
     expect(text(r)).toContain("Waiting for an admin's OK.")

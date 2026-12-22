@@ -117,15 +117,20 @@ const jobContext = (deps: RetentionDeps, atMs: number, cutoffMs: number | null, 
   cutoffs: cutoffs === undefined ? undefined : Object.fromEntries(cutoffs.map(c => [c.age ?? 'own', c.cutoffMs])) as Partial<Record<AgeTag, number>>,
 })
 
-/** Past the cutoff, and with `together` so is every row it goes with. */
-function pastD1(t: Target & { rule: { kind: 'd1' } }): { sql: string; params: number[] } {
-  const [table, age] = [ident(t.entry.name), ident(t.rule.ageColumn)]
-  if (t.rule.together === undefined) return { sql: `${age} < ?`, params: [t.cutoffMs] }
-  const by = ident(t.rule.together)
-  return {
-    sql: `${age} < ? AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.${by} = ${table}.${by} AND (o.${age} IS NULL OR o.${age} >= ?))`,
-    params: [t.cutoffMs, t.cutoffMs],
+/**
+ * Which rows of a D1 store its rule lets go at `cutoffMs`: the one predicate, for the nightly run, its replay after a
+ * restore and the overdue signal, so a row one of them keeps is never deleted, or called late, by another.
+ */
+export function pastD1(store: string, rule: Extract<RetentionRule, { kind: 'd1' }>, cutoffMs: number | null): { sql: string; params: (number | null)[] } {
+  const [table, age] = [ident(store), ident(rule.ageColumn)]
+  const past = { sql: `${age} < ?`, params: [cutoffMs] }
+  if (rule.together !== undefined) {
+    const by = ident(rule.together)
+    past.sql += ` AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.${by} = ${table}.${by} AND (o.${age} IS NULL OR o.${age} >= ?))`
+    past.params.push(cutoffMs)
   }
+  if (rule.goesWith !== undefined) past.sql += ` AND NOT EXISTS (SELECT 1 FROM ${ident(rule.goesWith.store)} p WHERE p.id = ${table}.${ident(rule.goesWith.column)})`
+  return past
 }
 
 async function pastObjects(bucket: JobDeps['bucket'], t: Target): Promise<string[]> {
@@ -145,7 +150,7 @@ export async function planRetention(deps: RetentionDeps, input: { periods: Reten
       if (pk.length !== 1 || pk[0] !== t.rule.idColumn) throw new Error(`retention: ${t.entry.name}'s idColumn ${t.rule.idColumn} is not its primary key (${pk.join(', ') || 'none'})`)
     }
     if (t.rule.kind === 'd1') {
-      const past = pastD1(t as Target & { rule: { kind: 'd1' } })
+      const past = pastD1(t.entry.name, t.rule, t.cutoffMs)
       counts[t.entry.name] = (await all<{ n: number }>(deps.db, stmt(`SELECT COUNT(*) AS n FROM ${ident(t.entry.name)} WHERE ${past.sql}`, ...past.params)))[0].n
     }
     else counts[t.entry.name] = (await pastObjects(deps.bucket, t)).length
@@ -196,7 +201,7 @@ export async function runRetention(deps: RetentionDeps, plan: RetentionPlan, opt
     let count = 0
     if (t.rule.kind === 'd1') {
       const [table, id] = [ident(t.entry.name), ident(t.rule.idColumn)]
-      const past = pastD1(t as Target & { rule: { kind: 'd1' } })
+      const past = pastD1(t.entry.name, t.rule, t.cutoffMs)
       for (let rounds = 0; ; rounds++) {
         if (opts.maxRounds !== undefined && rounds >= opts.maxRounds) {
           more = true

@@ -716,7 +716,7 @@ describe('a connection with 144 large write tools beside other connections', () 
       for (const name of ['generate_image', 'generate_video']) {
         const args = { prompt: 'A red kettle on a white table', model: 'value_0_1' }
         expect(await connectedCall(w.deps, run, `media_${name}`, args)).toMatchObject({
-          proposed: { operation: 'mcp.tool.call', args: { connection: 'mcp:media', tool: name, arguments: { ...args, confirm: true } } },
+          proposed: { operation: 'mcp.tool.call', args: { connection: 'mcp:media', tool: name, arguments: args } },
         })
       }
       // Only those exact arguments ask: with anything beside them it is a call, and the tool's own rules judge it.

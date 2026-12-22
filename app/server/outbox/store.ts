@@ -374,7 +374,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
-      const r = await resolve(rf, proposed)
+      const r = await resolve(rf, proposed, fix)
       if ('refuse' in r) return refusedRequest(r.refuse.reason, r.refuse.detail)
       // A replay of the same invocation is answered from its row (or, Stage 1 M3-B, its item, wherever it sits now),
       // whatever the rules say now.
