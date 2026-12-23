@@ -122,6 +122,8 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   // The tokens a connection returned itself count for 7 days, as the leak check's digests do.
   connection_tokens: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
   // Slack stops sending a delivery again within hours, so a row has nothing left to stop after a week.
+  slack_threads: { kind: 'custom', ages: [], withParent: 'chats', why: 'the row is what keeps the person\'s own things out of a task others read, so it lives as long as its task (ON DELETE CASCADE)' },
+  slack_posts: { kind: 'custom', ages: [], withParent: 'slack_threads', why: 'goes with its thread (ON DELETE CASCADE)' },
   slack_inbox: { kind: 'd1', ageColumn: 'received_at_ms', idColumn: 'key' },
   // A link a connection returned is a tool link for 7 days from its last sighting, the window the answer check reads.
   chat_tool_links: { kind: 'd1', ageColumn: 'seen_at_ms', idColumn: 'n' },
@@ -164,6 +166,8 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   questions: 'steps',
   connection_tokens: 'egressTaint',
   chat_tool_links: 'egressTaint',
+  slack_threads: 'chats',
+  slack_posts: 'chats',
   slack_inbox: 'egressTaint',
 }
 

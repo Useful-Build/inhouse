@@ -4,7 +4,7 @@
 //     the chat in D1 and lists its prefixes (an object already gone is fine);
 //  2. in one D1 batch, children before the chat (D1 enforces foreign keys per statement): the chat's files' Library
 //     marks (`source = 'chat'`), `chat_files`, `tool_calls`, `chat_messages` (their search index follows by trigger),
-//     then the `chats` row;
+//     its Slack thread (`slack_posts`, `slack_threads`), then the `chats` row;
 //  3. its BrandAgent rows: `personData` for a person (person.ts), the in-object functions for retention
 //     (brand-agent-storage.ts).
 // Re-runs are idempotent: every step deletes what is still there.
@@ -14,7 +14,7 @@ import type { SqlValue, Stmt } from '../../../server/db/sql.ts'
 import { deleteKeys, listAll } from '../../delete/r2.ts'
 
 /** The D1 stores the cascade removes rows from, in delete order (children first). */
-export const CASCADE_D1 = ['library_marks', 'chat_files', 'tool_calls', 'chat_messages', 'chats'] as const
+export const CASCADE_D1 = ['library_marks', 'chat_files', 'tool_calls', 'chat_messages', 'slack_posts', 'slack_threads', 'chats'] as const
 /** The R2 prefixes it removes objects under, one folder per chat. */
 export const CASCADE_R2 = ['files/', 'sessions/'] as const
 export type CascadeStore = (typeof CASCADE_D1)[number] | (typeof CASCADE_R2)[number]

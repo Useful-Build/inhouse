@@ -71,6 +71,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'slack_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
   { name: 'slack_links', orderBy: ['member_id'], mode: 'snapshot', after: ['members'] },
   { name: 'slack_link_starts', orderBy: ['nonce'], mode: 'snapshot', after: ['members'] },
+  { name: 'slack_threads', orderBy: ['chat_id'], mode: 'snapshot', after: ['chats'] },
+  { name: 'slack_posts', orderBy: ['key'], mode: 'snapshot', after: ['slack_threads'] },
   { name: 'slack_inbox', orderBy: ['key'], mode: 'paged', createdColumn: 'received_at_ms' },
   { name: 'team_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
   { name: 'brand_skills', orderBy: ['id'], mode: 'snapshot', after: ['members'] },

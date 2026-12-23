@@ -312,7 +312,7 @@ export class AgentCoreStart extends AgentCoreState {
         : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, run), 'prompt'),
       facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
-      skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)),
+      skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId, chatId)),
       held: eager(() => this.d.ports.files.holdsAny(chatId)),
     }
     // The start hold. Side by side, it is asked for as soon as the files and model checks pass (the same answers judged
@@ -490,7 +490,7 @@ export class AgentCoreStart extends AgentCoreState {
     const { owner_id: ownerId, chat_id: chatId } = t
     const holds = held ?? eager(() => this.d.ports.files.holdsAny(chatId))
     // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
-    const read = await (skills ?? this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)))()
+    const read = await (skills ?? this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId, chatId)))()
     if (!read.ok) {
       console.error({ event: 'turn_brand_skills_failed', error: safeError(read.error) })
       return

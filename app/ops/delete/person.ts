@@ -49,7 +49,7 @@ export type DeletionRefusal = 'bad_id' | 'not_found' | 'not_person' | 'last_admi
 
 /** C1's custom rules, by the runner part that serves each store. A custom rule for any other store throws. */
 const CUSTOM_PARTS: Readonly<Record<string, CustomPart>> = {
-  chats: 'chat', chat_messages: 'chat', tool_calls: 'chat', chat_files: 'chat', 'files/': 'chat', 'sessions/': 'chat',
+  chats: 'chat', chat_messages: 'chat', tool_calls: 'chat', chat_files: 'chat', slack_posts: 'chat', slack_threads: 'chat', 'files/': 'chat', 'sessions/': 'chat',
   BrandAgent: 'agent',
   notices: 'notices',
   questions: 'questions',

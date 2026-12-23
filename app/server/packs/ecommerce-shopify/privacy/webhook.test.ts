@@ -33,7 +33,7 @@ import { DUE_MS, privacyRequestStore, requestIdFor } from './store.ts'
 const db = env.DB
 const READ = 'test-only-webhook-read-app-secret'
 const WRITE = 'test-only-webhook-write-app-secret'
-const hookEnv = { DB: db, SHOPIFY_WEBHOOK_SECRETS: JSON.stringify([READ, WRITE]), SLACK_SIGNING_SECRET: undefined, HUB_DELIVERY: env.HUB_DELIVERY }
+const hookEnv = { DB: db, SHOPIFY_WEBHOOK_SECRETS: JSON.stringify([READ, WRITE]), FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY, BRAND_AGENT: env.BRAND_AGENT, SLACK_SIGNING_SECRET: undefined, HUB_DELIVERY: env.HUB_DELIVERY }
 /** These handlers leave nothing for after the answer. */
 const later = { waitUntil: () => { throw new Error('nothing runs after the answer') } }
 const enc = new TextEncoder()

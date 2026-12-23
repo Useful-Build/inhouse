@@ -111,6 +111,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   slack_channels: { action: 'keep', why: 'the brand\'s channel list; attribution stays pseudonymous', kept: ['added_by'] },
   slack_links: { action: 'delete_rows', column: 'member_id' },
   slack_link_starts: { action: 'delete_rows', column: 'member_id' },
+  slack_threads: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
+  slack_posts: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
   slack_inbox: { action: 'keep', why: 'no member id: a message\'s words go once it is dealt with, and retention removes the row after 7 days' },
   SignIn: { action: 'keep', why: 'the brand owns the sealed credential and its connections; connectedBy and preparedBy resolve through the pseudonymised member row and pending items expire', kept: ['connectedBy', 'pending.memberId', 'preparedBy'] },
   // The write-scoped Shopify app's one sealed token record; it names no member.
