@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, STOCK_INCOMING, STOCK_LEVELS_PAGE } from '../documents'
-import { cap, capNullable, currencyExponent, enumValue, fail, MapError, money, runQuery, within, zHasNext, zId, zInt, type Cut, type Money } from '../shape'
+import { cap, capNullable, currencyExponent, enumValue, fail, money, PrecisionError, runQuery, within, zHasNext, zId, zInt, type Cut, type Money } from '../shape'
 import { VARIANT_GID } from './stock-sales-page'
 
 const L = LIMITS.stock
@@ -36,7 +36,7 @@ function costOf(c: { amount: string; currencyCode: string } | null, currency: st
     const m = money(c.amount, c.currencyCode)
     return m.minor > 0 ? m : null
   } catch (e) {
-    if (e instanceof MapError) return null
+    if (e instanceof PrecisionError) return null
     throw e
   }
 }

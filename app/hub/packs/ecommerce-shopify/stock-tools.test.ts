@@ -94,6 +94,10 @@ describe('stock_sales_page', () => {
 
   it('an order that is not there, or answers as another, is a failed read, never no units', async () => {
     expect(await call('stock_sales_page', { ...range, order: '77' }, clientOf([]))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    const page = { hasNextPage: false, endCursor: null }
+    const answering = (n: number) => dataClient({ orders: { nodes: [{ id: `gid://shopify/Order/${n}`, processedAt: iso(FROM), cancelledAt: null, test: false, lineItems: { nodes: [], pageInfo: page } }], pageInfo: page } })
+    expect(await call('stock_sales_page', { ...range, order: '77' }, answering(77))).toMatchObject({ ok: true })
+    expect(await call('stock_sales_page', { ...range, order: '77' }, answering(78))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 })
 
@@ -121,9 +125,20 @@ describe('stock_levels_page', () => {
     expect((await read<Levels>('stock_levels_page', { ids: [vid(1)] }, client)).items.map(i => i.incoming)).toEqual([2 * (L.levels + 1)])
   })
 
+  const node = (n: number, amount = '4.50') => ({
+    id: vid(n), sku: null, title: 'x', inventoryQuantity: 5, product: { title: 'x', vendor: '', status: 'ACTIVE' },
+    inventoryItem: { tracked: true, unitCost: { amount, currencyCode: 'USD' }, inventoryLevels: { nodes: [], pageInfo: { hasNextPage: false } } },
+  })
+  const answer = (ids: number[], nodes: unknown[]) => call('stock_levels_page', { ids: ids.map(vid) }, dataClient({ shop: { name: 'S', currencyCode: 'USD' }, nodes }))
+  const failed = { ok: false, error: { code: 'upstream_unavailable' } }
+
   it('an answer that lost, moved or renamed a variant is a failed read', async () => {
-    const shop = { name: 'S', currencyCode: 'USD' }
-    for (const nodes of [[], [null, null]]) expect(await call('stock_levels_page', { ids: [vid(1)] }, dataClient({ shop, nodes }))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(await answer([1, 2], [node(1), node(2)])).toMatchObject({ ok: true })
+    for (const nodes of [[], [node(1)], [node(1), node(2), null], [node(2), node(1)], [node(1), node(3)]]) expect(await answer([1, 2], nodes)).toMatchObject(failed)
+  })
+
+  it('a cost that is not a number is a failed read, never a missing cost', async () => {
+    for (const amount of ['', 'abc', '4,50', '99999999999999999999']) expect(await answer([1], [node(1, amount)]), amount).toMatchObject(failed)
   })
 })
 
