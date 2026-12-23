@@ -8,7 +8,7 @@ export const said = (page: Page) => page.locator('[data-said]')
 /** The demo's drafted fixes. */
 export const draftRows = (page: Page) => page.locator('[data-request^="draft:"]')
 /** The cards take an answer: for a moment after they move, a press does nothing. */
-export const ready = (page: Page) => expect(page.locator('[data-requests][inert]')).toHaveCount(0)
+export const ready = (page: Page) => expect(page.locator('[data-request][inert]')).toHaveCount(0)
 
 /** The request `card` is drawn in, in view and ready for an answer. */
 export async function openRequest(page: Page, card: Locator) {

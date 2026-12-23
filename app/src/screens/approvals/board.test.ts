@@ -7,6 +7,8 @@
 //  - a double press, or a held key, answers the next request too;
 //  - a key answers while someone types, in a dialog, with a modifier, what the card doesn't offer, or a card the keyboard isn't on;
 //  - answering leaves the keyboard on nothing, or a card that arrives moves it somewhere else;
+//  - after a click the keyboard is on a card with nothing showing it, and a stray letter answers it;
+//  - someone writing on one card leaves the others open to a press as they move;
 //  - a card is cut short, so a person has to press twice to answer it;
 //  - a card that was approved and then didn't go out is never seen again;
 //  - answering another request undoes what was left out, typed or refused on this one;
@@ -210,6 +212,30 @@ describe('from one request to the next', () => {
     expect(fake.answerAction).toHaveBeenCalledTimes(2)
   })
 
+  test('after a click the keyboard is on no card, so a stray letter answers nothing', async () => {
+    await start(refund(1), refund(2))
+    const yes = answer('approve', 'order 1')!
+    await act(async () => { yes.focus(); yes.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) }); await flush()
+    await settle()
+    expect([rows(), on()]).toEqual([['Refund order 2'], undefined])
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+  })
+
+  test('while someone writes on one card, a request that arrives holds every other one', async () => {
+    await start(refund(1), refund(2))
+    await click(answer('change', 'order 2')); await flush()
+    const field = row('order 2')!.querySelector('textarea')!
+    await act(async () => { field.focus() })
+    cards = [...cards, tag(3)]
+    await arrive()
+    expect(['order 3', 'order 1', 'order 2'].map(t => row(t)!.hasAttribute('inert'))).toEqual([true, true, false])
+    expect(document.activeElement).toBe(field)
+    await settle()
+    expect(host.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
   test('a request that arrives holds the answers for a moment too, and leaves the keyboard where it was', async () => {
     await start(refund(1), refund(2))
     await key('ArrowDown'); await key('ArrowDown')
@@ -301,7 +327,7 @@ describe('a request looked away from', () => {
     expect(waiting()).toBe('3')
     await click(option('Not now'))
     expect(waiting()).toBe('2')
-    expect(row('Question q1')!.querySelector('[data-question]')!.textContent).not.toContain('Connect Klaviyo?Connect')
+    expect([...row('Question q1')!.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Not now')
     // Read, it's done with: looking at something else takes it off the list.
     await click(row('Refund'))
     expect(host.querySelector('[data-request="q1"]')).toBeNull()
@@ -419,7 +445,7 @@ describe('a request drawn anew while it is open', () => {
     await key('a')
     const sent = fake.answerAction.mock.calls.length
     expect(sent).toBe(list.length)
-    expect(host.querySelector('[inert] [data-request]')).not.toBeNull()
+    expect(host.querySelector('[data-request][inert]')).not.toBeNull()
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(sent)
     await settle()
@@ -442,7 +468,7 @@ describe('a request drawn anew while it is open', () => {
   test('someone writing what to change goes on writing', async () => {
     const field = await redrawnWhileTyping({ ...refund(1), rev: 9, lines: ['Something new'] })
     expect(host.textContent).toContain('Something new')
-    expect(host.querySelector('[inert] [data-request]')).toBeNull()
+    expect(host.querySelector('[data-request][inert]')).toBeNull()
     expect(document.activeElement).toBe(field)
   })
 

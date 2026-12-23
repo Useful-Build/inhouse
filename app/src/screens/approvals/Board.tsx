@@ -54,11 +54,11 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const rows = loading ? [] : rowsOf({ questions, settled, actions, drafts: drafts.rows, whose, at, answered, tried })
   const ids = rows.map(r => r.id)
 
-  // The cards moved, or one was drawn anew: what a press lands on isn't what was read. Someone writing what to change goes on
-  // writing, since that form stands where the answers were.
+  // The cards moved, or one was drawn anew: what a press lands on isn't what was read, so none takes one for a moment. But the
+  // card someone is writing a change on: they go on writing, and that form stands where its answers were.
   const shown = rows.map(r => `${r.id}@${versionOf(r)}`).join(' ')
   const [drawn, setDrawn] = useState<{ shown: string; ids: readonly string[] }>({ shown: '', ids: [] })
-  const [moved, setMoved] = useState<{ n: number; hold: boolean; to: string | null }>({ n: 0, hold: false, to: null })
+  const [moved, setMoved] = useState<{ n: number; to: string | null; writing: string | null }>({ n: 0, to: null, writing: null })
   if (!loading && shown !== drawn.shown) {
     setDrawn({ shown, ids })
     // A draft's own toast says it (it holds the Undo), so no line does.
@@ -67,24 +67,26 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
     if (drawn.ids.length > 0) {
       const gone = at !== null && !ids.includes(at)
       const writing = document.activeElement?.matches('[data-approvals] textarea') === true
-      setMoved(m => ({ n: m.n + 1, hold: gone || !writing, to: gone ? nextUp(drawn.ids, rows, at) : at }))
+      setMoved(m => ({ n: m.n + 1, to: gone ? nextUp(drawn.ids, rows, at) : at, writing: writing && !gone ? at : null }))
       if (gone) setAt(null)
     }
   }
 
-  // While they're held the keyboard waits on the page, then goes to the request it was on, or the next one if that left.
+  // While they're held the keyboard waits on the page, then goes back to where it was, or to the next request if an answer
+  // given with it took that one away. After a click it stays on the page: a card nobody sees chosen must not take a key.
   const [settledAt, setSettledAt] = useState(0)
-  const held = moved.hold && settledAt !== moved.n
+  const held = settledAt !== moved.n
+  const byKey = useRef(false)
   const back = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (moved.n === 0) return
     const on = document.activeElement
     if (moved.to !== null && (on === null || on === document.body || on === pane.current || on.closest('[hidden], [inert]'))) {
       back.current = on instanceof HTMLElement && on.closest('[inert]') && !on.closest('[hidden]') ? on
-        : [...board.current!.querySelectorAll<HTMLElement>('[data-request]')].find(r => r.dataset.request === moved.to) ?? null
+        : byKey.current ? [...board.current!.querySelectorAll<HTMLElement>('[data-request]')].find(r => r.dataset.request === moved.to) ?? null : null
       pane.current?.focus({ preventScroll: true })
-      // The form went with the redraw: the next letter typed must not press an answer.
-      setMoved(m => (m.hold ? m : { ...m, hold: true }))
+      // The form went with the redraw: its card is held like the rest.
+      setMoved(m => (m.writing === null ? m : { ...m, writing: null }))
     }
     const t = setTimeout(() => setSettledAt(moved.n), SETTLE_MS)
     return () => clearTimeout(t)
@@ -163,7 +165,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
       <section ref={pane} tabIndex={-1} aria-label="Requests" className={cn('mt-2 flex min-w-0 flex-1 flex-col outline-none', !phone && 'min-h-0 scroll-fade scroll-py-10 overflow-y-auto scrollbar-soft')}>
         {asks.state === 'error' && <div className={COLUMN}><LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} /></div>}
         {/* Out of reach, not dimmed, for the moment a double press takes. One flat list, the cards out of sight too: a card that leaves or changes section is still the same card, with what it knows. */}
-        <div inert={held || undefined} data-requests className={cn(COLUMN, 'grid grid-cols-1 gap-4 pb-10 lg:grid-cols-2')}>
+        <div className={cn(COLUMN, 'grid grid-cols-1 gap-4 pb-10 lg:grid-cols-2')}>
           {[...rows.flatMap((r, i) => {
             const section = SECTIONS.find(s => s.key === r.section)!
             return [
@@ -171,7 +173,9 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
                 ? <h2 key={`${id}-${section.key}`} data-section-title={section.key} className="col-span-full m-0 mt-5 -mb-1 text-sm font-medium text-muted-foreground first:mt-2">{section.title}</h2>
                 : null,
               <div key={r.id} role="group" aria-label={r.title} tabIndex={-1} data-request={r.id} data-section={r.section} data-at={r.id === at || undefined}
-                onFocusCapture={() => setAt(r.id)} onClickCapture={() => setAt(r.id)}
+                inert={(held && moved.writing !== r.id) || undefined}
+                // A press from the keyboard, or by one of the page's keys, has no click count.
+                onFocusCapture={() => setAt(r.id)} onClickCapture={e => { byKey.current = e.detail === 0; setAt(r.id) }}
                 className="min-w-0 rounded-3xl outline-none *:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 {cardOf(r, hints && r.id === at)}
               </div>,
