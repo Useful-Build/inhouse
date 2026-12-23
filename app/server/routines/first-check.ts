@@ -13,7 +13,7 @@ import { capReached } from '../usage/store.ts'
 import { submitSettings } from './brand.ts'
 import { hashId } from './keys.ts'
 import { BACKSTOP_MS } from './limits.ts'
-import { renderSlot, toolsOffNow } from './render.ts'
+import { renderSlot, slotPins } from './render.ts'
 import type { CheckedStore } from './render.ts'
 import { slotInsert } from './rows.ts'
 import type { RoutineRow } from './rows.ts'
@@ -35,7 +35,7 @@ export const releaseFirstCheck = (db: D1Database, slotKey: string): D1PreparedSt
  * signed in, disconnected or paused), undefined when the hub couldn't say.
  */
 export async function storeNow(db: D1Database, connect: Pick<ConnectGateway, 'listAccounts'>, nowMs: number, requestId: string): Promise<CheckedStore | null | undefined> {
-  const facts = await hubAccountFacts({ connect, db, nowMs, requestId, log: e => console.error(e) })
+  const facts = await hubAccountFacts({ connect, db, nowMs, requestId, log: entry => console.error(entry) })
   const store = facts.find(f => f.accountId === ACCOUNT_IDS.shopify)
   if (store === undefined) return undefined
   if (store.paused) return null
@@ -93,7 +93,7 @@ export async function decideFirstCheck(
     // Worth running whenever it can, so its deadline is the backstop's: after an outage the same turn is sent again.
     slot_key: key, kind: 'manual', local_date: intlZone(tz)(now).date, local_time: null, tz, due_at_ms: now, deadline_ms: now + BACKSTOP_MS,
     state: 'claimed', reason: null, requested_by: null, claimed_at_ms: now,
-  }, await toolsOffNow(db, r.kind))
+  }, await slotPins(db, r.kind))
   const res = await slotInsert(db, slot, {
     sql: `EXISTS (SELECT 1 FROM routines WHERE id = ? AND rev = ? AND enabled = 1 AND deleted_at_ms IS NULL)
       AND NOT EXISTS (SELECT 1 FROM routine_slots WHERE routine_id = ? AND state IN ('claimed', 'started')) AND NOT ${CHECKED}`,

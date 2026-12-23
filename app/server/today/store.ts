@@ -26,7 +26,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
 import { checkTools, isKindTool, shortListed, toolOwners } from './coverage.ts'
-import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
+import { byNewest, durationOf, nextCheckMs, offToolsOf, progressOf, receiptOf, shownStanding, skippedToolsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, ProgressPlan, RoutineFacts, SlotFacts } from './view.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -40,6 +40,7 @@ export { MORNING_CHECK_ROUTINE }
 
 interface AsideRow {
   asked: number | null
+  why: string | null
   item_id: string
   reason: 'snoozed' | 'dismissed' | 'declined' | 'done' | null
   by: string
@@ -53,7 +54,7 @@ const endedAt = (s: SlotFacts): number => {
   if (s.ended_at_ms === null) throw new Error(`today: the shown run ${s.slot_key} has no end time`)
   return s.ended_at_ms
 }
-const record = (r: AsideRow): TodayAside => ({ reason: r.reason, ...(r.asked === null || r.reason !== 'done' ? {} : { asked: r.asked === 1 }), at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
+const record = (r: AsideRow): TodayAside => ({ reason: r.reason, ...(r.asked === null || r.reason !== 'done' ? {} : { asked: r.asked === 1 }), ...(r.why === null ? {} : { why: r.why }), at: instant(r.at_ms), by: r.by, loggedAt: instant(r.at_ms), rev: r.rev })
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
@@ -83,7 +84,7 @@ interface Shown {
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
-  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'offTools' | 'durationMs' | 'stoppedMeta'>
+  scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'offTools' | 'leftOut' | 'durationMs' | 'stoppedMeta'>
   /** The shown run's items a later check of today found red after an earlier one found them amber. */
   escalated: Set<string>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
@@ -176,7 +177,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     }
     const slots = await all<SlotFacts>(db, stmt(
       `SELECT slot_key, local_date, local_time, state, reason, failure, result_text, claimed_at_ms, started_at_ms, ended_at_ms, turn_id,
-          failed_step, read_areas_json, skipped_tools_json, submit_json FROM routine_slots
+          failed_step, read_areas_json, skipped_tools_json, left_out_json, submit_json FROM routine_slots
         WHERE routine_id = ? AND local_date IN (?, ?)`, MORNING_CHECK_ROUTINE, today, dayBefore(today),
     ))
     const view = todayView({ nowMs, tz, routine, slots })
@@ -233,13 +234,15 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const failedCard = view.cards.find(c => c.cause === 'failed')
     const stoppedSlot = failedCard === undefined ? undefined : slots.find(sl => sl.slot_key === failedCard.hashed)
     const stopped = stoppedSlot === undefined ? null : storedStoppedMeta(stoppedSlot)
+    const leftOut = storedLeftOut(view.shown?.left_out_json)
     const scene = {
       // A running or stopped check names what it left out itself: `offTools` below is the last finished run's.
       progress: progress && { ...progress, offTools: runningOff },
-      receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key)), skipped),
+      receipt: receiptOf(view.shown, new Set(items.map(i => i.item.key)), skipped, leftOut),
       skippedTool: skipped[0]?.tool ?? null,
       skippedTools: skipped,
       offTools: offToolsOf(view.shown),
+      leftOut,
       durationMs: durationOf(view.shown),
       stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
@@ -255,7 +258,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     // D1 binds at most 100 parameters per statement: look the rows up in chunks.
     for (let i = 0; i < ids.length; i += 90) {
       const chunk = ids.slice(i, i + 90)
-      rows.push(...await all<AsideRow>(db, stmt(`SELECT item_id, reason, asked, by, at_ms, rev FROM today_aside WHERE item_id IN (${chunk.map(() => '?').join(',')})`, ...chunk)))
+      rows.push(...await all<AsideRow>(db, stmt(`SELECT item_id, reason, asked, why, by, at_ms, rev FROM today_aside WHERE item_id IN (${chunk.map(() => '?').join(',')})`, ...chunk)))
     }
     return rows
   }
@@ -326,18 +329,19 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
      * line, in one batch. A set-aside closes the open fix of the item's kind with it. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
-    async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
+    async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; why?: string | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
       const known = current.ids.includes(w.id) || (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM today_items WHERE id = ?', w.id))) !== null
       if (!known) return { refused: 'not_found' }
       const stamp = writeStamp(at.requestId)
       const asked = w.asked ? 1 : 0
+      const why = w.why ?? null
       const change = w.ifRev === 0
         ? stmt(
-          'INSERT INTO today_aside (item_id, reason, asked, by, at_ms, rev, req_id) SELECT ?, ?, ?, ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM today_aside WHERE item_id = ?)',
-          w.id, w.reason, asked, at.actorId, at.nowMs, stamp, w.id,
+          'INSERT INTO today_aside (item_id, reason, asked, why, by, at_ms, rev, req_id) SELECT ?, ?, ?, ?, ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM today_aside WHERE item_id = ?)',
+          w.id, w.reason, asked, why, at.actorId, at.nowMs, stamp, w.id,
         )
-        : stmt('UPDATE today_aside SET reason = ?, asked = ?, by = ?, at_ms = ?, rev = rev + 1, req_id = ? WHERE item_id = ? AND rev = ?', w.reason, asked, at.actorId, at.nowMs, stamp, w.id, w.ifRev)
+        : stmt('UPDATE today_aside SET reason = ?, asked = ?, why = ?, by = ?, at_ms = ?, rev = rev + 1, req_id = ? WHERE item_id = ? AND rev = ?', w.reason, asked, why, at.actorId, at.nowMs, stamp, w.id, w.ifRev)
       const line = auditInsert(
         { atMs: at.nowMs, actorId: at.actorId, args: { action: 'today.set_aside', itemId: w.id, reason: w.reason }, target: null, requestId: at.requestId },
         { table: 'today_aside', where: 'item_id = ?', params: [w.id], stamp },
@@ -352,7 +356,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
         ))
       }
       const [result] = await storage('D1', () => db.batch(batch))
-      const now = await first<AsideRow>(db, stmt('SELECT item_id, reason, asked, by, at_ms, rev FROM today_aside WHERE item_id = ?', w.id))
+      const now = await first<AsideRow>(db, stmt('SELECT item_id, reason, asked, why, by, at_ms, rev FROM today_aside WHERE item_id = ?', w.id))
       if (result.meta.changes > 0 && now) return { ok: record(now) }
       // Nothing matched: the row isn't at `ifRev` (a stale write, or a first write over an existing row).
       return now ? { conflict: record(now) } : { refused: 'not_found' }

@@ -8,6 +8,8 @@ import { endTaskId, slotChatId, slotClientKey } from './keys.ts'
 import { outputFormatOf, routinePrompt } from './prompts.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import type { NewSlot, RoutineRow } from './rows.ts'
+import { rulesBlock } from '../today/rules.ts'
+import type { PinnedRule } from '../today/rules.ts'
 
 /** `submit_json`: every field the submit sends besides the text, the chat and the key. */
 export interface StoredSubmit extends SubmitSettings {
@@ -30,6 +32,8 @@ export interface StoredSubmit extends SubmitSettings {
    * sent: it says which store a valid check was of (first-check.ts). Absent when the hub couldn't say, and on older slots.
    */
   store?: CheckedStore | null
+  /** The store check's: the team's open rules when the slot was made, in the order its text numbers them; absent for none. */
+  rules?: PinnedRule[]
 }
 
 /** A connected store: its connection's date in the hub (the generation) and its handle, null when the hub names none. */
@@ -55,22 +59,29 @@ function withReadTools(text: string, tools: readonly ReadTool[] | undefined): st
 export const toolsOffNow = async (db: D1Database, kind: string): Promise<readonly string[]> =>
   (Object.hasOwn(RESULT_HANDLERS, kind) ? await RESULT_HANDLERS[kind].toolsOff?.(db) : undefined) ?? []
 
+/** What a routine's kind pins on a slot when it is made: the tools it leaves out and the rules it follows. */
+export interface SlotPins { toolsOff: readonly string[]; rules: readonly PinnedRule[] }
+export const slotPins = async (db: D1Database, kind: string): Promise<SlotPins> => ({
+  toolsOff: await toolsOffNow(db, kind),
+  rules: (Object.hasOwn(RESULT_HANDLERS, kind) ? await RESULT_HANDLERS[kind].rules?.(db) : undefined) ?? [],
+})
+
 export const END_KIND = 'routine-end'
 
 export async function renderSlot(
   r: RoutineRow, settings: SubmitSettings,
   s: Pick<NewSlot, 'slot_key' | 'kind' | 'local_date' | 'local_time' | 'tz' | 'due_at_ms' | 'deadline_ms' | 'state' | 'reason' | 'requested_by' | 'claimed_at_ms'>,
-  toolsOff: readonly string[],
+  { toolsOff, rules }: SlotPins,
 ): Promise<NewSlot> {
   const outputFormat = outputFormatOf(r.kind)
-  const stored: StoredSubmit = { ...settings, priority: 'next', ...(outputFormat ? { outputFormat } : {}), ...(toolsOff.length > 0 ? { toolsOff: [...toolsOff] } : {}) }
+  const stored: StoredSubmit = { ...settings, priority: 'next', ...(outputFormat ? { outputFormat } : {}), ...(toolsOff.length > 0 ? { toolsOff: [...toolsOff] } : {}), ...(rules.length > 0 ? { rules: [...rules] } : {}) }
   return {
     ...s,
     routine_id: r.id,
     chat_id: await slotChatId(s.slot_key),
     client_key: await slotClientKey(s.slot_key),
     // The SDK gets our system prompt as a plain string, so nothing else tells the turn the date: the slot's due instant does.
-    prompt_text: `${routinePrompt(r)}\n\nNow: ${new Date(s.due_at_ms).toISOString()}`,
+    prompt_text: `${routinePrompt(r)}${rules.length > 0 ? `\n\n${rulesBlock(rules)}` : ''}\n\nNow: ${new Date(s.due_at_ms).toISOString()}`,
     submit_json: JSON.stringify(stored),
     routine_rev: r.rev,
     creator_id: r.creator_id,

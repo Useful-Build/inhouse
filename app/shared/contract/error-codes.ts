@@ -34,6 +34,8 @@ export const REASON = {
 export const TOTALS_CHANGED = 'totals_changed' satisfies ErrorReason
 /** An approval past the permission's ceiling for one action (its own export, as TOTALS_CHANGED's). */
 export const OVER_LIMIT = 'over_limit' satisfies ErrorReason
+/** The store check follows as many rules as it can (its own export, as TOTALS_CHANGED's). */
+export const RULES_FULL = 'check_rules_full' satisfies ErrorReason
 /**
  * The notice channel list's refusals. Kept apart from REASON because a bundler keeps a used object literal
  * whole: keys added to REASON would ride in Today's first load (some 0.1 KB gzipped), while this export is read only by

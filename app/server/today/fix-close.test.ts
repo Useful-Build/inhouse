@@ -4,7 +4,7 @@
 //  2. a fix closes while part of it isn't done, its agent is still at work or its last turn failed; or a finished one never closes;
 //  3. one that closed keeps saying done after its task changed more;
 //  4. someone else sees the task;
-//  5. a check that couldn't read the area, began before the fix finished, or still found the problem confirms or closes
+//  5. a check that couldn't read the area, left all it found there out for a team's rule, began before the fix finished, or still found the problem confirms or closes
 //     it; or a kind that stops matching by itself reads as confirmed; or one fix is confirmed twice;
 //  6. the resume note sends the agent to read again in an ordinary task, or while another change still waits;
 //  7. a turn that ends in a fix's task never reaches any of this;
@@ -271,11 +271,12 @@ describe('what a later check says of it (failure 5)', () => {
   const HUB = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} }] }) }
   const CONNECT = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
   /** A check that began at `claimed`, ran a minute and found these kinds, through the real end and the real object. */
-  async function check(claimed: number, o: { finds?: ProblemKey[]; gaps?: string[] } = {}): Promise<void> {
+  async function check(claimed: number, o: { finds?: ProblemKey[]; gaps?: string[]; leftOut?: ProblemKey } = {}): Promise<void> {
     const s = await addSlot({ claimed, kind: 'manual' })
+    if (o.leftOut) await db.prepare('UPDATE routine_slots SET submit_json = ? WHERE slot_key = ?').bind(JSON.stringify({ rules: [{ id: `cr_${'a'.repeat(22)}`, kind: o.leftOut, words: 'preorders', skus: [] }] }), s.key).run()
     await db.prepare("UPDATE tool_calls SET hook = 'PreToolUse' WHERE turn_id = ?").bind(s.turnId).run()
     const items = (o.finds ?? []).map(key => ({ key, sev: PROBLEM_KINDS[key].sevs[0], area: PROBLEM_KINDS[key].area, title: key, sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }))
-    const structuredOutput = { coverage: o.gaps ? 'incomplete' : 'complete', gaps: o.gaps ?? [], items, leads: [] }
+    const structuredOutput = { coverage: o.gaps ? 'incomplete' : 'complete', gaps: o.gaps ?? [], items, leads: [], ignored: o.leftOut ? [{ rule: 1, kind: o.leftOut, count: 2, sev: PROBLEM_KINDS[o.leftOut].sevs[0] }] : [] }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: claimed, attempts: 0, payload: { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput } }
     await routineEnd(task, { nowMs: claimed + 60_000, env: { DB: db, HUB, HUB_CONNECT: CONNECT, BRAND_AGENT: env.BRAND_AGENT } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
   }
@@ -311,6 +312,7 @@ describe('what a later check says of it (failure 5)', () => {
     ['it could not read the orders', AT_2PM, { gaps: ['orders'] }],
     ['it began before the fix closed', LATER - 1, {}],
     ['it still found it', AT_2PM, { finds: ['late-orders' as const] }],
+    ["a team's rule left it out", AT_2PM, { leftOut: 'late-orders' as const }],
   ])('says nothing when %s', async (_why, claimed, o) => {
     const chat = await closed('late-orders')
     await check(claimed, o)
@@ -325,6 +327,15 @@ describe('what a later check says of it (failure 5)', () => {
     const spike = await closed('refund-spike')
     await check(AT_2PM + 60_000)
     expect((await row(spike))!.line).toBe(DONE)
+  })
+
+  it("a stopped fix stays open when a team's rule left its problem out", async () => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'sent')
+    await action(chat, 'denied')
+    await check(AT_2PM, { leftOut: 'late-orders' })
+    expect(await row(chat)).toMatchObject({ outcome: null, closed_at_ms: null })
   })
 
   it('an answered fix the check no longer finds closes as cleared', async () => {
