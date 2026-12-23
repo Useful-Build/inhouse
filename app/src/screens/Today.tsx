@@ -20,7 +20,6 @@ import {
   approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
-import { KIND_KEYS } from '../../shared/contract/today-kinds'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
 import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
@@ -157,12 +156,6 @@ const setAbout = (about: AttachedCard | null) => useUi.getState().patch({ todayA
 /** A card's chip words and the facts its send quotes. */
 const attached = (p: Problem, d: ReturnType<typeof display>) => ({ id: p.id, title: p.title, quote: findingFacts(p, hasAmount(p.cost) ? fmtMoney(p.cost, d, { cents: 'always' }) : null) })
 
-/** What a rule from this card would be about; null for a card none can be made from, which Not a problem sets aside at once. */
-const ruleAbout = (p: Problem) => {
-  const kind = KIND_KEYS.find(k => k === p.leaveOut?.kind)
-  return p.leaveOut && kind ? { kind, skus: p.leaveOut.skus } : null
-}
-
 function DeskToday() {
   const v = useTodayView()
   const { ctx, d, now, kind, cards } = v
@@ -252,8 +245,8 @@ function DeskToday() {
   const act = (how: DockAction, answer?: WhyAnswer) => {
     const p = live[todoRing.front]
     if (!p) return
-    // Not a problem asks why first, and turns the card back when it's pressed again.
-    if (how === 'dismissed' && answer === undefined && ruleAbout(p) !== null) {
+    // Not a problem asks why first, and turns the card back when it's pressed again. A card no rule can be made from goes at once.
+    if (how === 'dismissed' && answer === undefined && p.leaveOut) {
       setWhy(p.id)
       if (asking || !todoRing.flipped) todoRing.flip()
       return
@@ -356,7 +349,7 @@ function DeskToday() {
   }
 
   const front = live[todoRing.front]
-  const whyAbout = front && why === front.id ? ruleAbout(front) : null
+  const whyAbout = front && why === front.id ? front.leaveOut : null
   const { open, can } = ctx.data.todayFixes
   // The front card's button starts the agent on a change: the line under it says who decides.
   const offers = front !== undefined && !Object.hasOwn(open, front.id) && can[front.id]?.mode === 'agent'

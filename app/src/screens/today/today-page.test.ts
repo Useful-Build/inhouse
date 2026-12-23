@@ -184,6 +184,22 @@ describe('Not a problem', () => {
     expect(front()).toBe(DISPUTE)
   })
 
+  test('a card of a kind only a newer server names can still be set aside, with no rule to offer', async () => {
+    await scenesReady
+    const real = agent.read.bind(agent)
+    let last: { from: unknown; to: ReturnType<typeof real> } | null = null
+    vi.spyOn(agent, 'read').mockImplementation(() => {
+      const from = real()
+      if (last?.from !== from) last = { from, to: { ...from, problems: from.problems.map(p => (p.title === DISPUTE ? { ...p, leaveOut: { kind: 'later-kind', skus: [] } } : p)) } }
+      return last.to
+    })
+    await open('Busy morning')
+    const side = await why()
+    expect(side.querySelectorAll('[data-reason], [data-own-reason]')).toHaveLength(0)
+    await press('Just this once', side)
+    expect(counts()).toEqual(['To do5', 'Handled today1'])
+  })
+
   test('pressing it again, or the way back, turns the card back with nothing set aside', async () => {
     await open('Busy morning')
     const side = await why()

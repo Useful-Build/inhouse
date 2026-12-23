@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
-import type { ProblemKey } from '../../../shared/contract/today-kinds'
+import type { Problem } from '../../../shared/contract/problem'
+import { KIND_KEYS } from '../../../shared/contract/today-kinds'
 import { RULES_FULL } from '../../../shared/contract/error-codes'
 import { CHECK_RULES_MAX, JUST_THIS_ONCE, KIND_REASONS, RULE_SKUS_MAX, RULE_WORDS_MAX, plainLine, ruleSentence, type KindReason } from '../../../shared/contract/today-reasons'
 import { logFailure } from '../../state/store-helpers'
@@ -19,14 +20,15 @@ const refusal = (e: unknown): { text: string; full: boolean } =>
     : { text: "The rule couldn't be saved. Try again.", full: false }
 
 export function WhySide({ about, open, onBack, onAnswer }: {
-  /** The card's `leaveOut`, its kind known here (Today.tsx asks before it turns the card). */
-  about: { kind: ProblemKey; skus: string[] }
+  about: NonNullable<Problem['leaveOut']>
   /** The card faces the person with this side. */
   open: boolean
   onBack: () => void
   onAnswer: (answer: WhyAnswer) => void
 }) {
-  const { reasons } = KIND_REASONS[about.kind]
+  // A kind only a newer server names has no words here for a rule: it can still be set aside.
+  const kind = KIND_KEYS.find(k => k === about.kind)
+  const reasons = kind ? KIND_REASONS[kind].reasons : []
   const [said, setSaid] = useState<KindReason | null>(null)
   const [own, setOwn] = useState('')
   const [saving, setSaving] = useState(false)
@@ -40,7 +42,7 @@ export function WhySide({ about, open, onBack, onAnswer }: {
     if (words) say(reasons.find(r => r.words === words) ?? { label: words, words })
   }
 
-  if (said === null) {
+  if (said === null || !kind) {
     return (
       <Side back="Back to the card" onBack={onBack}>
         <h2 ref={heading} tabIndex={-1} className="m-0 mt-3 text-xl font-semibold tracking-stat outline-none">Why isn't this a problem?</h2>
@@ -49,13 +51,13 @@ export function WhySide({ about, open, onBack, onAnswer }: {
             <button key={r.words} type="button" data-reason={r.words} onClick={() => say(r)}
               className="flex h-10 w-full items-center rounded-ring-note bg-muted pr-3 pl-3.5 text-left text-base font-medium text-foreground transition-colors hover:bg-fill">{r.label}</button>
           ))}
-          <div className="flex h-10 items-center gap-2 rounded-ring-note border border-input bg-card pr-1 pl-3.5 focus-within:border-border-strong">
+          {kind && <div className="flex h-10 items-center gap-2 rounded-ring-note border border-input bg-card pr-1 pl-3.5 focus-within:border-border-strong">
             {/* The stage around the card can't be selected, which in Safari would also stop typing here. */}
             <input value={own} onChange={e => setOwn(e.target.value)} onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) sayOwn() }}
               aria-label="Your own words" placeholder="Something else" maxLength={RULE_WORDS_MAX} data-own-reason
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-foreground outline-none select-text" />
             <button type="button" aria-label="Next" onClick={sayOwn} className="grid size-8 place-items-center rounded-full text-foreground-3 transition-colors hover:bg-fill"><Icon name="arrow_forward" size={16} /></button>
-          </div>
+          </div>}
         </div>
         <div className="flex-1" />
         <Button variant="outline" size="lg" className="w-fit" onClick={() => onAnswer({})}>{JUST_THIS_ONCE}</Button>
@@ -63,7 +65,7 @@ export function WhySide({ about, open, onBack, onAnswer }: {
     )
   }
 
-  const rule = { kind: about.kind, words: said.words, skus: KIND_REASONS[about.kind].bySku ? about.skus.slice(0, RULE_SKUS_MAX) : [] }
+  const rule = { kind, words: said.words, skus: KIND_REASONS[kind].bySku ? about.skus.slice(0, RULE_SKUS_MAX) : [] }
   const save = async () => {
     if (saving) return
     setSaving(true)

@@ -753,8 +753,8 @@ Today: Not a problem, and the check's rules
             (`open` or `removed`)
   Expected: Not a problem turns the card to "Why isn't this a problem?": the kind's three reasons, a field for a few words
             (80 characters) and Just this once, which sets the card aside and makes no rule. Pressing it again, or Back to the
-            card, turns the card back with nothing set aside. A card of no known kind (the check's own status card, an older server's)
-            is set aside at once, with no question. A reason or the person's words shows the rule as one sentence ("Ignore preorders in late
+            card, turns the card back with nothing set aside. A card no rule can be made from (the check's own status card, an older server's)
+            is set aside at once, with no question; one of a kind only a newer server names offers Just this once alone. A reason or the person's words shows the rule as one sentence ("Ignore preorders in late
             orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
             aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
