@@ -25,7 +25,7 @@ const TURN_ID = /^[A-Za-z0-9_.:|-]{1,128}$/
 const SHOPS = new Set(META.map(c => hostOf(c.id)))
 
 export interface MorningDoor extends Reader {
-  /** Sets the test shop override to one of the set's shops and reads it back. */
+  /** Sets the test shop override to one of the set's shops, reads it back and drops the last shop's stored stock. */
   setShop(host: string): Promise<void>
   /**
    * Stops the door setting any shop: every later setShop throws DoorRefusal before any SQL (the stop handlers call it
@@ -71,6 +71,10 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
       )
       const now = await held()
       if (now.length !== 1 || now[0] !== value) throw new DoorRefusal(`the test shop override reads back ${JSON.stringify(now)}, not ${value}`)
+      // The check reads a day's sales once and keeps them, and the product drops them with the store they came from
+      // (server/today/check.ts storeGone). Here only the shop changes, so without this each case is judged on the first one's sales.
+      await run('DELETE FROM stock_sales_days')
+      await run('DELETE FROM stock_levels')
     },
     async clearShop() {
       const before = await held()
