@@ -83,6 +83,9 @@
 // overhead with no new code on Today), measured 347.2 KB in CI, plus 1 KB. The fleet's final PR re-measures it.
 // Raised to 349.3 on 2026-12-20 (Bug fixes 3): a live note before a code mode call drawn in the steps row and the demo's
 // chart turn saying one; measured 348.3 KB in CI, plus 1 KB.
+// Raised to 350.5 on 2026-12-23 (Wasim's standing OK for the Worth it fleet): the purchase order's words and its table on
+// the chat's approval card, on top of the fleet's 349.1 with main in it; measured 349.5 KB in CI, plus 1 KB. The fleet's final PR
+// re-measures it.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -91,7 +94,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 349.3)
+const budgetKb = Number(process.env.BUDGET_KB ?? 350.5)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)
