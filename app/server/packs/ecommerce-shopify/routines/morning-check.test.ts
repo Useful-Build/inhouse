@@ -17,11 +17,13 @@ import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
 const PROMPT = MORNING_CHECK_PROMPT_V9
+/** Every kind but low stock, which the server works out itself (server/stock/card.ts). */
+const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
   ['late-orders', 'Orders', AMBER], ['unpaid-orders', 'Money', AMBER], ['open-returns', 'Orders', AMBER], ['returns-not-restocked', 'Stock', AMBER],
-  ['refund-spike', 'Money', RED], ['low-stock', 'Stock', AMBER], ['out-of-stock', 'Stock', RED], ['oversold', 'Stock', RED],
+  ['refund-spike', 'Money', RED], ['out-of-stock', 'Stock', RED], ['oversold', 'Stock', RED],
 ]
 
 describe('the morning check prompt v2', () => {
@@ -31,10 +33,10 @@ describe('the morning check prompt v2', () => {
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
   })
-  it('names each of the eight kinds with its key and area', () => {
+  it('names each kind of the store with its key and area', () => {
     for (const [key, area] of KINDS) expect(PROMPT).toContain(`- ${key} (${area}):`)
     const bullets = PROMPT.match(/^- [a-z-]+ \([A-Z][a-z]+\):/gm)!
-    expect(bullets.slice(0, 8)).toEqual(KINDS.map(([key, area]) => `- ${key} (${area}):`))
+    expect(bullets.slice(0, KINDS.length)).toEqual(KINDS.map(([key, area]) => `- ${key} (${area}):`))
   })
   it('pins each kind\'s severity, and late-orders\' red rule', () => {
     for (const [key, , severity] of KINDS) {
@@ -47,7 +49,7 @@ describe('the morning check prompt v2', () => {
   it('states the thresholds the oracle grades', () => {
     for (const t of ['more than 3 days ago', 'more than 7 days old', 'for more than 2 days', 'no progress for more than 3 days',
       'not restocked within 2 days', 'at least 3 refunds in the last 24 hours AND at least twice the daily average of the 14 days before',
-      'at or under 7 days of its average daily sales', 'exactly 0 available', 'negative available stock']) expect(PROMPT).toContain(t)
+      'exactly 0 available', 'negative available stock']) expect(PROMPT).toContain(t)
     expect(PROMPT).toContain('amber #b97a14, red #b23c22')
   })
   it('keeps the coverage rule and the no-items rule', () => {
@@ -110,8 +112,8 @@ describe('the morning check prompt v3', () => {
 
   it("names every kind once, in the kinds table's order, with its area and its first severity", () => {
     const keys = PROMPT.match(/^- ([a-z-]+) \([A-Z][a-z]+\):/gm)!.map(b => b.slice(2, b.indexOf(' (')))
-    expect(keys).toEqual([...KIND_KEYS])
-    for (const key of KIND_KEYS) {
+    expect(keys).toEqual(ASKED_KEYS)
+    for (const key of ASKED_KEYS) {
       const def = PROBLEM_KINDS[key]
       const line = bulletOf(key)
       expect(line, key).toContain(`- ${key} (${def.area}):`)
@@ -182,6 +184,13 @@ describe('the morning check prompt v3', () => {
   })
 })
 
+describe('the morning check prompt v9', () => {
+  it('leaves low stock to the server, by name nowhere and in words once', () => {
+    expect(PROMPT).not.toMatch(/(?<![a-z-])low-stock(?![a-z-])/)
+    expect(PROMPT).toContain("Stock that is running low isn't one either: Inhouse works that card out itself from the store's sales, stock and delivery times, so never report it.")
+  })
+})
+
 describe('the morning check prompt v4', () => {
   it('holds as many items as the server stores, told once in the prompt and once in the wire schema, both from the constant', () => {
     expect(PROMPT).toContain(`Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one`)
@@ -225,7 +234,7 @@ describe('the morning check prompt v7', () => {
     const counted = paragraph('`number` is the figure the card shows largest')
     const priced = paragraph('For the other kinds the card shows `cost` largest')
     const named = (text: string, key: string) => new RegExp(`(?<![a-z-])${key}(?![a-z-])`).test(text)
-    for (const k of KIND_KEYS) {
+    for (const k of ASKED_KEYS) {
       const money = PROBLEM_KINDS[k].headline.of === 'money'
       expect([named(counted, k), named(priced, k)], k).toEqual([!money, money])
     }

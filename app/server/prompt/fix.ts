@@ -12,10 +12,26 @@ const ON_HOLD = "An order you put on hold is on hold and not shipped: never call
 /** The card said the stop went out, so the task never offers it a second time. */
 const STOP_SENT = "Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again: propose only what is left, such as a stock count and a hold or a tag on the orders already taken. "
 
+/** The kinds a new delivery fixes: their plan is worked out in code, and what goes out is a purchase order per supplier. */
+const REORDERS: ReadonlySet<ProblemKey> = new Set<ProblemKey>(['low-stock', 'out-of-stock'])
+
+const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are. '
+  + "If no product's time to order has come any more, say so plainly and stop there: change nothing.\n\n"
+  + 'Otherwise say in a sentence or two what has to be ordered and by when. '
+  + 'If facts are missing, ask for all of them in one `question_ask` and say a spreadsheet works too, keep the answers with `supply_save`, then read the plan again. '
+  + 'If the person does not know a fact, leave that product out and say which fact is missing: never guess one. '
+  + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come. '
+  + 'An order is money, so each is a card of its own that a person answers alone: never put one in `propose_fix`. '
+  + 'An order contacts nobody. Once one is made, write the message to that supplier for the person to copy and send with the file, and never say you sent it or wrote to the supplier. '
+  + 'If they ask for a change, bring back that order as a new card with exactly that changed and the rest as it was. '
+  + "When every order has its answer, report which were made, which weren't and which products still wait for a fact. The stock is not fixed until a delivery arrives, so never call it fixed or done."
+
 /** `stopped`: Inhouse's record says what stops this problem was already done for all the card lists. */
 export function fixText(kind: ProblemKey, { stopped }: { stopped: boolean }): string {
   const { name, rule, tools } = PROBLEM_KINDS[kind]
-  return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
+  const opening = `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
+  if (REORDERS.has(kind)) return opening + REORDER_WORK
+  return opening
     + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
     + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
     + 'Otherwise say in a sentence or two what you found and what you would do, then draft the whole fix with your write tools: what stops the problem, and what it already touched, such as orders still to ship. '

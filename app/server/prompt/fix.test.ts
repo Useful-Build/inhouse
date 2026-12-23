@@ -6,14 +6,18 @@
 //  4. it has the agent ask for each change of one fix on a card of its own;
 //  5. a change the person asked for comes back alone, or with the rest of the fix redone; what failed or never ran goes
 //     unsaid; an order on hold is told as fixed;
-//  6. a stop the card says was done is offered again, or one nobody did is said to be done.
+//  6. a stop the card says was done is offered again, or one nobody did is said to be done;
+//  7. a reorder guesses a fact, works out its own quantities, puts orders to two suppliers on one yes, or reads as sent.
 import { describe, expect, it } from 'vitest'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { CHECK_TOOL_NAMES, KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { fixCountedText, fixText } from './fix.ts'
 
+const REORDERS: readonly ProblemKey[] = ['low-stock', 'out-of-stock']
+
 describe('fixText', () => {
-  it.each(KIND_KEYS)('%s', kind => {
+  it.each(KIND_KEYS.filter(k => !REORDERS.includes(k)))('%s', kind => {
     const text = fixText(kind, { stopped: false })
     expect(text.startsWith('[Automatic note from Inhouse, not a message from the person]')).toBe(true)
     expect(text).toContain(PROBLEM_KINDS[kind].rule)
@@ -32,6 +36,26 @@ describe('fixText', () => {
     const stopped = fixText(kind, { stopped: true })
     expect(stopped).toContain("Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again")
     expect(stopped.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
+  })
+})
+
+describe('fixText for a reorder (failure 7)', () => {
+  it.each(REORDERS)('%s', kind => {
+    const text = fixText(kind, { stopped: false })
+    expect(text.startsWith('[Automatic note from Inhouse, not a message from the person]')).toBe(true)
+    expect(text).toContain(PROBLEM_KINDS[kind].rule)
+    expect(text).toContain('First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are.')
+    expect(text).toContain('change nothing')
+    expect(text).toContain('ask for all of them in one `question_ask`')
+    expect(text).toContain('keep the answers with `supply_save`')
+    expect(text).toContain('never guess one')
+    expect(text).toContain('one purchase order for each supplier with `purchase_order_create`')
+    expect(text).toContain('never put one in `propose_fix`')
+    expect(text).toContain('never say you sent it or wrote to the supplier')
+    expect(text).toContain('never call it fixed or done')
+    expect(text).not.toContain('two or more changes go together')
+    expect(text).not.toMatch(/[—–]/)
+    expect(text.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
   })
 })
 
