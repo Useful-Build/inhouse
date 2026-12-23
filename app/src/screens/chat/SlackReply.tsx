@@ -1,0 +1,21 @@
+// A task from Slack is asked there, never here: its answers go to the thread, so what someone typed here would be answered
+// where others read it. A question the composer asks is still answered here.
+import type { ReactNode } from 'react'
+import { useUi } from '../../state/store'
+import { Button, Icon } from '../../ui'
+import { composerQuestion, useWaitingQuestions } from './waiting-questions'
+
+/** `slack`: where the task is, or null while Inhouse doesn't work there. `children`: the composer, which asks its question. */
+export function SlackReply({ chatId, slack, children }: { chatId: string; slack: string | null; children: ReactNode }) {
+  const questions = useWaitingQuestions()
+  const newChat = useUi(s => s.newChat)
+  if (composerQuestion(questions, chatId) !== null) return children
+  return (
+    <div data-slack-reply className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-foreground-3">
+      <Icon name="info" size={16} className="flex-none" />
+      <span className="min-w-0 flex-1">{slack === null ? "This task is from Slack, and Inhouse isn't on there now. Start a new task to go on." : 'This task is in Slack. Reply in its thread there.'}</span>
+      {slack === null ? <Button variant="soft" size="sm" onClick={() => newChat()}>New task</Button>
+        : <Button variant="soft" size="sm" onClick={() => window.open(slack, '_blank', 'noopener')}>Open Slack</Button>}
+    </div>
+  )
+}

@@ -38,12 +38,25 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
       (`hub/connectors/mcp/slack/route.ts`), so the connected token stays at those, and the existing connection works
       without a reconnect. Slack allows MCP only for internal apps (not distributed) and Marketplace apps, never an
       unlisted distributed one.
+- [ ] **The app for Inhouse in Slack** (Tools > Slack), only if the brand wants to ask Inhouse in Slack. It's a second app
+      beside the one above, in the brand's workspace, made from a manifest: api.slack.com/apps, Create New App, From a
+      manifest.
+      1. Bot scopes: `app_mentions:read`, `channels:history`, `channels:join`, `channels:read`, `chat:write`,
+         `files:read`, `files:write`, `im:history`, `users:read`. Nothing for private channels, group messages or email.
+      2. Redirect URL: the brand host plus `/api/slack/link/callback`. Bot events `app_mention`, `message.channels` and
+         `message.im`, sent to the brand host plus `/api/webhooks/slack/events`; interactivity on, sent to
+         `/api/webhooks/slack/actions`. Messages tab on and not read-only. No socket mode and no token rotation.
+      3. Install it to the workspace. By secret card, the signing secret goes on the brand Worker (`SLACK_SIGNING_SECRET`),
+         the client secret and bot token on its hub (`SLACK_CLIENT_SECRET`, `SLACK_BOT_TOKEN`). The client ID and
+         workspace ID are the hub's plain vars (`SLACK_CLIENT_ID`, `SLACK_TEAM_ID`).
+      4. Add the two exemptions in section 2, then press Retry on the app's Event Subscriptions page: it reads Verified.
+      5. An Admin turns it on in Tools > Slack and picks its channels, and each person links their own account there.
 - [ ] **Payload logging off on the brand's Anthropic key.** Create the key in the brand's own workspace, turn payload
       logging off, and check the setting reads off before the key goes on the Worker.
 
 ## 2. Cloudflare Access: one sign-in application
 
-One host, one sign-in application (plus the path-specific Bypass app for Shopify webhooks), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
+One host, one sign-in application (plus the path-specific Bypass apps for Shopify's and Slack's requests), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
 people and our own people all sign in there. Ours are ordinary Admins, so their emails are in this application's
 policy and each has an Admin invite. There is no second sign-in application and no second host.
 
@@ -53,6 +66,10 @@ policy and each has an Admin invite. There is no second sign-in application and 
       `/api/webhooks/shopify/*` with a Bypass policy that includes Everyone. Shopify can then reach the Worker's
       HMAC verification without signing in.
       [Cloudflare Access bypass for public endpoints](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/common-policies/#bypass-a-public-endpoint)
+- [ ] **Slack exemptions**, only with the app for Inhouse in Slack. The same, one application for each exact path:
+      `/api/webhooks/slack/events` and `/api/webhooks/slack/actions`, never a wildcard. The Worker checks Slack's signature
+      and the request's age itself. Add them only once a release with Inhouse in Slack is live there, and remove them
+      before going back to one without it.
 - [ ] Check it: a person in the policy with an invite signs in; one with no invite is refused (`not_invited`); one not
       in the policy never reaches the app.
 

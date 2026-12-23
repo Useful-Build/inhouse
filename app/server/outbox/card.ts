@@ -22,6 +22,7 @@ import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
 import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
+import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
 import type { RunOfChat } from '../routines/run-access.ts'
@@ -277,7 +278,11 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
   const fixes = await fixChatsOf(db, rows.filter(r => kindOf(r) === 'ask').map(r => r.chat_id))
   // A routine's card sits in its run's chat: the run, found by that chat.
   const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
-  const own = (r: OutboxActionRow) => cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id))
+  const inChannel = await readByOthers(db, rows.filter(r => r.state === 'waiting').map(r => r.chat_id))
+  const own = (r: OutboxActionRow): ActionCard => ({
+    ...cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id)),
+    ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}),
+  })
   // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.
   return rows.map(r => {
     const of = r.group_id === null ? undefined : steps.get(r.group_id)

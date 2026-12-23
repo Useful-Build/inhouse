@@ -133,6 +133,11 @@ describe('ComposerQuestion', () => {
     expect(asking.at(-1)).toBe(said(q))
   })
 
+  test.each([[true, true], [undefined, false]] as const)('a task in a Slack channel (%s) says who can read what comes of the answer: %s', async (inChannel, said) => {
+    await show([question({ inChannel })])
+    expect(panel()!.textContent!.includes('Everyone there can read what comes of your answer.')).toBe(said)
+  })
+
   test("another chat's question and a connect card are not asked here", async () => {
     await show([question({ chatId: 'c_OtherChatAAAAAAAAAAAAA' }), question({ options: ['Connect', 'Not now'], connect: { kind: 'catalog', catalogKey: 'klaviyo' } })])
     expect(panel()).toBeNull()

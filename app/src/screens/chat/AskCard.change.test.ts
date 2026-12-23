@@ -87,6 +87,14 @@ describe('asking for a change', () => {
     expect(document.activeElement).toBe(host.querySelector('h3'))
     expect(fake.toasts).toEqual(['Sent back. Your Inhouse agent will draft it again.'])
   })
+  test('for a Slack channel’s task the form says who can read what comes of it', async () => {
+    await show(card({ inChannel: true }))
+    await click('Change something')
+    expect(host.querySelector('[data-change-form]')?.textContent).toContain('Everyone there can read what comes of your answer.')
+    await show(card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC' }))
+    await click('Change something')
+    expect(host.querySelector('[data-change-form]')?.textContent).not.toContain('Slack')
+  })
   test('Cancel and Escape send nothing, keep the words, and put the keyboard back on the button', async () => {
     await show(card())
     await click('Change something')

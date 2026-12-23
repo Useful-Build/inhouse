@@ -15,7 +15,7 @@ export const REASON = {
   // The refusals the chat client tells apart.
   paused: 'paused', draining: 'draining', modelOff: 'model_off', turnEnded: 'turn_ended', providerChanged: 'provider_changed',
   queueFull: 'queue_full', keyReused: 'key_reused', sessionDamaged: 'session_damaged', waitingAnswer: 'waiting_answer',
-  tooMany: 'too_many', badName: 'bad_name',
+  tooMany: 'too_many', badName: 'bad_name', inSlack: 'in_slack',
   // Route 39 (an attachment's upload).
   tooLarge: 'too_large', typeNotAllowed: 'type_not_allowed',
   // Route 54's refusals.

@@ -8,12 +8,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
+import { IN_CHANNEL } from './in-channel'
 
 /** The characters left are said once this few are. */
 const LEFT_SHOWN = 100
 const BUTTON = 'inline-flex h-9 items-center justify-center rounded-lg text-base whitespace-nowrap disabled:opacity-50'
 
-export function ChangeForm({ text, onText, busy, onSend, onCancel, className }: {
+export function ChangeForm({ text, onText, busy, onSend, onCancel, inChannel = false, className }: {
   /** What's typed. The card holds it, so it's still there after a Cancel, a refused send, and in the card's panels. */
   text: string
   onText: (text: string) => void
@@ -21,6 +22,8 @@ export function ChangeForm({ text, onText, busy, onSend, onCancel, className }: 
   busy: boolean
   onSend: (note: string) => void
   onCancel: () => void
+  /** The task's thread is in a Slack channel (`ActionCard.inChannel`). */
+  inChannel?: boolean | undefined
   className?: string
 }) {
   const id = useId()
@@ -42,7 +45,7 @@ export function ChangeForm({ text, onText, busy, onSend, onCancel, className }: 
         <button type="button" onClick={onCancel} className={cn(BUTTON, 'px-3.5 font-medium text-foreground-2 transition-colors hover:bg-answer-tint')}>Cancel</button>
         {left <= LEFT_SHOWN && <span role="status" className="ml-auto text-approval-meta text-muted-foreground tabular-nums">{`${fmtCount(left, display())} left`}</span>}
       </div>
-      <p id={`${id}-c`} className="m-0 mt-2.5 text-approval-meta leading-normal text-muted-foreground">You'll get a new card to approve. Nothing goes out until then.</p>
+      <p id={`${id}-c`} className="m-0 mt-2.5 text-approval-meta leading-normal text-muted-foreground">You'll get a new card to approve. Nothing goes out until then.{inChannel && ` ${IN_CHANNEL}`}</p>
     </form>
   )
 }

@@ -8,6 +8,9 @@ import { writeStamp } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { placeFrom, placeStmt } from './place.ts'
+import type { PlaceRow } from './place.ts'
+import { readByOthers } from './shared.ts'
 
 /** The workspace it's on in, the bot's own user there, and this brand's address for links back. */
 export interface Workspace { teamId: string; botUserId: string; origin: string }
@@ -160,9 +163,14 @@ export function slackStore({ db }: { db: D1Database }) {
     async threadOf(chatId: string): Promise<SlackThread | null> {
       return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
     },
-    /** Marks a task as this thread's, before anything runs in it. */
-    async track(t: Omit<SlackThread, 'ownerId' | 'deleted' | 'opening'>, nowMs: number): Promise<void> {
-      await runBatch(db, [stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs)])
+    readByOthers: (chatIds: readonly string[]) => readByOthers(db, chatIds),
+    placeOf: async (chatId: string): Promise<string | null | undefined> => placeFrom(await first<PlaceRow>(db, placeStmt(chatId))),
+    /** The thread's task, made as one in the same write: there's no moment in which it's an ordinary task of the app's. */
+    async track(t: Omit<SlackThread, 'deleted' | 'opening'>, title: string, nowMs: number): Promise<void> {
+      await runBatch(db, [
+        stmt('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', t.chatId, t.ownerId, title, nowMs, nowMs),
+        stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs),
+      ])
     },
 
     /**

@@ -4,6 +4,7 @@
 //  - the Tools list lost the Slack row while it's off, or showed two;
 //  - a Member got the switch, Remove or the picker;
 //  - `/tools/slack` opened Today, or how linking ended was said twice, not at all, or stayed in the address;
+//  - a task from Slack had a composer, with Slack on or off, or no way on;
 //  - the page scrolled sideways at 390 px.
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
@@ -37,6 +38,23 @@ test('an Admin adds a channel, removes one, links again and turns it off, and To
   await expect(row(page, '#marketing')).toHaveCount(0)
   await page.locator('main').getByRole('button', { name: 'Tools', exact: true }).click()
   await expect(page.locator('[data-channel-row]')).toHaveText(/Slack.*Off/)
+})
+
+test('a task from Slack is asked there, and goes on in a new one while Slack is off', async ({ page, fx }) => {
+  await start(page, fx)
+  await page.goto('/?demo#/chats/order-note')
+  const note = page.locator('[data-slack-reply]')
+  await expect(note).toContainText('This task is in Slack. Reply in its thread there.')
+  await expect(note.getByRole('button', { name: 'Open Slack' })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await page.goto('/?demo#/tools/slack')
+  await page.getByRole('switch', { name: 'Inhouse in Slack' }).click()
+  await page.goto('/?demo#/chats/order-note')
+  await expect(note).toContainText("Inhouse isn't on there now")
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await note.getByRole('button', { name: 'New task' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
 })
 
 test('a Member reads the switch and the channels, and changes only their own link', async ({ page, fx }) => {

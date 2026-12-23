@@ -74,6 +74,8 @@ export const QuestionSchema = z.object({
   answers: z.array(z.string().max(QUESTION_ANSWER_MAX_CHARS)).min(2).max(QUESTION_MAX_STEPS).optional(),
   /** Null for a viewer who may not open the chat. */
   chatId: ChatIdSchema.nullable(),
+  /** Its task's thread is in a Slack channel, where everyone reads what comes of the answer. */
+  inChannel: z.literal(true).optional(),
   askedAt: InstantSchema,
   expiresAt: InstantSchema,
   /** Once answered: the option chosen, or the person's own words (`inOwnWords`, shared/question-answers.ts). */

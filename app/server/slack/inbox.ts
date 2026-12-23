@@ -7,7 +7,6 @@ import type { MemberRole } from '../../shared/contract/members.ts'
 import type { SendTurnInput, SendTurnResult } from '../../shared/contract/runs.ts'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../shared/question-answers.ts'
 import { inputName } from '../api/attachments.ts'
-import { ensureChat } from '../db/chats.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -92,9 +91,11 @@ export async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise
 
 /** One thread, one task: its id comes from the thread, so a repeat or a race makes no second one. */
 async function startThread(d: InboxDeps, ask: Ask, ownerId: string, text: string): Promise<SlackThread> {
-  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false, opening: false }
-  await ensureChat(d.db, { id: t.chatId, ownerId, title: text.replace(/\s+/g, ' ').slice(0, 80) || 'A file from Slack' }, d.now())
-  await d.store.track(t, d.now())
+  const chatId = await hashId('slack_', `${ask.channelId}:${ask.threadTs}`)
+  await d.store.track({ chatId, ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm }, text.replace(/\s+/g, ' ').slice(0, 80) || 'A file from Slack', d.now())
+  const t = await d.store.threadOf(chatId)
+  // Someone else's ask in the same thread came first; the next try finds whose it is.
+  if (t?.ownerId !== ownerId) throw new TryAgain('thread')
   return t
 }
 

@@ -17,6 +17,7 @@ import { createDueTasksTable } from '../do/brand-agent/scheduler.ts'
 import { ADMIN, ASKER, OTHER, outbox, requestCtx, rowOf, sendNow, tagArgs, world } from '../outbox/test-support.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import { cardsOf } from '../outbox/card.ts'
 import { inboxDeps } from './inbox.ts'
 import { showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
@@ -38,7 +39,7 @@ beforeEach(async () => {
     db.prepare('UPDATE chats SET deleted_at_ms = NULL, owner_id = ? WHERE id = ?').bind(ASKER, CHAT),
     db.prepare("UPDATE members SET name = CASE id WHEN ? THEN 'Ada' ELSE 'Ben' END WHERE id IN (?, ?, ?)").bind(ASKER, ASKER, ADMIN, OTHER),
   ])
-  await stores.slack.track({ chatId: CHAT, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 1)
+  await stores.slack.track({ chatId: CHAT, ownerId: ASKER, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 't', 1)
 })
 const link = (userId: string, memberId: string) => stores.slack.link({ teamId: 'T0TEST0001', userId, name: 'x' }, { actorId: memberId, requestId: crypto.randomUUID(), nowMs: Date.now() })
 
@@ -104,11 +105,19 @@ describe('the card (failure 1)', () => {
     expect(JSON.stringify(cardsIn())).toBe(before)
   })
 
+  it('in the app, a waiting card says its task is in a channel, and one of a direct message doesn’t', async () => {
+    const a = await waits()
+    const inApp = async () => (await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'member' }, Date.now()))[0]!.inChannel
+    expect(await inApp()).toBe(true)
+    await db.prepare('UPDATE slack_threads SET shared = 0').run()
+    expect(await inApp()).toBeUndefined()
+  })
+
   it('a change nobody was asked about has no card', async () => {
     const a = await waits()
     await resetSlack()
     await stores.slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: 0 }, { actorId: ADMIN, requestId: 'r', nowMs: 1 })
-    await stores.slack.track({ chatId: CHAT, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 1)
+    await stores.slack.track({ chatId: CHAT, ownerId: ASKER, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 't', 1)
     await db.prepare("UPDATE outbox_actions SET state = 'approved' WHERE id = ?").bind(a.id).run()
     w.slack.messages.length = 0
     await show(a.id)
