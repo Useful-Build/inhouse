@@ -385,6 +385,66 @@ Checks the store and the other connected tools each morning for what needs a per
           ]
         },
         "description": "the key of every kind that also holds but has no item because 15 items came first; empty when every kind that holds is an item; at most 23 items"
+      },
+      "ignored": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "rule": {
+              "type": "integer",
+              "description": "the rule's number, as the team's rules in this message list it"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "late-orders",
+                "unpaid-orders",
+                "open-returns",
+                "returns-not-restocked",
+                "refund-spike",
+                "low-stock",
+                "out-of-stock",
+                "oversold",
+                "dispute-deadline",
+                "payout-failed",
+                "payment-decline-spike",
+                "fraud-warning",
+                "flow-stopped",
+                "deliverability-drop",
+                "support-backlog",
+                "defect-ticket-cluster",
+                "fulfillment-exceptions",
+                "warehouse-lag",
+                "sku-return-spike",
+                "mer-drop",
+                "defect-batch-cluster",
+                "fulfillment-wismo-risk",
+                "klaviyo-flow-break"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "description": "how many records the rule left out, at least 1"
+            },
+            "sev": {
+              "type": "string",
+              "enum": [
+                "#b97a14",
+                "#b23c22"
+              ],
+              "description": "the severity the item of only those records would have had"
+            }
+          },
+          "required": [
+            "rule",
+            "kind",
+            "count",
+            "sev"
+          ],
+          "additionalProperties": false
+        },
+        "description": "one entry for each of the team's rules that left a record out; empty when none did or the message lists no rules; at most 40 items"
       }
     },
     "required": [
@@ -392,7 +452,8 @@ Checks the store and the other connected tools each morning for what needs a per
       "gaps",
       "items",
       "leads",
-      "more"
+      "more",
+      "ignored"
     ],
     "additionalProperties": false
   }

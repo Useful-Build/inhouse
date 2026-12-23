@@ -33,6 +33,8 @@ export type CheckReportFacts =
     /** The connected tools an Admin switched off for the check, by name: it never tried to read them. */
     off?: readonly string[]
     leads?: readonly CheckReportLead[]
+    /** What the team's rules left out, in words (today-reasons.ts `leftOutLine`). */
+    leftOut?: string | null
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
   }
@@ -91,6 +93,8 @@ export function checkReport(f: CheckReportFacts): string {
     : more.length > 0 ? `${and(`found ${things((n ?? 0) + more.length)}`)}.${n !== null && n > 0 ? ` ${shownWords(n, kept)}.` : ''}`
     : n === null ? `${checked ?? 'This check finished'}.`
     : n > 0 ? `${and(`found ${things(n)}${kept ? ' for Today' : ''}`)}.`
+    // What the rules left out is named below, an urgent one too: never "nothing needs you" beside it.
+    : f.leftOut ? `${and('found nothing outside your rules')}${gaps ? ' in what I read' : ''}.`
     : `${checked === null ? '' : `${checked}. `}${gaps ? 'Nothing I read needs you today.' : 'Nothing needs you today.'}`
   const blocks = [first]
   if (f.cards === null) { if (n !== null && n > 0) blocks.push("This check ran before reports listed each card, so they aren't listed here.") }
@@ -104,6 +108,7 @@ export function checkReport(f: CheckReportFacts): string {
     ].join('\n'))
     blocks.push('Cards an earlier check found there stay on Today.')
   }
+  if (f.leftOut) blocks.push(`${f.leftOut}.`)
   const off = f.off ?? []
   if (off.length > 0) blocks.push(`${list(off)} ${off.length === 1 ? 'is' : 'are'} switched off for this check.`)
   if (leads.length > 0) blocks.push(['Worth a look:', ...leads.map(l => `- ${l.question} ${plainWords(l.fact)}`)].join('\n'))

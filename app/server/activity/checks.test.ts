@@ -70,7 +70,7 @@ describe('the tables (failure 2)', () => {
   })
   it('the activity template ids are the literal list', () => {
     expect(Object.keys(ACTIVITY_TEMPLATES).sort()).toEqual([
-      'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'routine_changed', 'routine_deleted', 'routine_failed',
+      'check_rule_added', 'check_rule_removed', 'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'routine_changed', 'routine_deleted', 'routine_failed',
       'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_restored', 'supply_saved', 'today_done', 'today_set_aside',
     ])
   })

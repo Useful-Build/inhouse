@@ -10,7 +10,7 @@ export type ActivityKind = 'read' | 'change' | 'needs' | 'problem'
 export interface ActivityTemplate {
   kind: ActivityKind
   /** The producer's source: a template belongs to one. */
-  source: 'routine-slot' | 'routine' | 'today-aside' | 'library' | 'supply'
+  source: 'routine-slot' | 'routine' | 'today-aside' | 'check-rule' | 'library' | 'supply'
   /** The line's headline. */
   text: string
   /** Why it happened. */
@@ -84,6 +84,17 @@ export const ACTIVITY_TEMPLATES = {
   today_done: {
     kind: 'change', source: 'today-aside',
     text: '{actor} marked an item on Today done', why: '{actor} handled it', result: 'It leaves Today\'s list for good', who: '{actor}',
+    fields: {},
+  },
+  // A rule for the store check made or removed, the person as `actorId`. The rule's own words never go in a line.
+  check_rule_added: {
+    kind: 'change', source: 'check-rule',
+    text: '{actor} added a rule to the store check', why: '{actor} said why a card isn\'t a problem', result: 'The next check follows it', who: '{actor}',
+    fields: {},
+  },
+  check_rule_removed: {
+    kind: 'change', source: 'check-rule',
+    text: '{actor} removed a rule from the store check', why: '{actor} chose to', result: 'The next check no longer follows it', who: '{actor}',
     fields: {},
   },
   // The uploader as `actorId`.

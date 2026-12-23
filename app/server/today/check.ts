@@ -30,8 +30,11 @@ import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { checkedFixes, clearKinds } from './fix-close.ts'
 import { clockWords, stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
+import { cardLeftOut, heldToRules } from './rules.ts'
+import { openRules } from './rules-store.ts'
+import { leftOutLine } from '../../shared/contract/today-reasons.ts'
 import { checkedWords, fixedWords, foundWords, incompleteSummary } from './words.ts'
-import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
+import { gapOf, unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
 import type { ModelStop } from '../../shared/today-cards.ts'
 import { CHECK_OFF_SETTING, checkToolsOff } from '../../shared/contract/settings-table.ts'
 import type { CheckOffTool } from '../../shared/contract/settings-table.ts'
@@ -184,9 +187,12 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
   if ('invalid' in checked) return failed("didn't give a valid result", 'invalid_result', true)
   const { counts } = checked.ok
-  // Low stock is worked out in code from this check's own stock reads (stock/card.ts), never by the model: one it reports is dropped.
-  const result = { ...checked.ok.result, items: checked.ok.result.items.filter(i => i.key !== LOW_STOCK), more: checked.ok.result.more.filter(k => k !== LOW_STOCK) }
-  const stock = shopify ? await checkLowStock(ctx.db, slot.claimed_at_ms) : null
+  // Low stock is worked out in code from this check's own stock reads (stock/card.ts), never by the model: one it reports is
+  // dropped, and so is what it says a rule left out of it.
+  const { items: reported, more: moreKinds, ignored } = checked.ok.result
+  const result = { ...checked.ok.result, items: reported.filter(i => i.key !== LOW_STOCK), more: moreKinds.filter(k => k !== LOW_STOCK), ignored: ignored.filter(e => e.kind !== LOW_STOCK) }
+  const rules = slot.rules ?? []
+  const stock = shopify ? await checkLowStock(ctx.db, slot.claimed_at_ms, rules) : null
   const lowStock = stock === null || stock === 'unread' ? null : stock.card
   // 3a. Dedupe rule 7's reads first: which of the result's ids the date already holds, whether this is a later check,
   // and whether a newer-claimed valid run of the day has already ended (this run is overtaken).
@@ -198,6 +204,16 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // A gap the turn names in a switched-off tool is no gap: it wasn't there to read. A run incomplete only for such gaps is complete.
   let gaps: string[] = result.gaps.filter(g => { const u = unitOf(g); return u === null || !off.has(unitParts(u).tool) })
   let coverage = result.coverage === 'incomplete' && result.gaps.length > 0 && gaps.length === 0 ? 'complete' : result.coverage
+  // What the team's rules left out, held to the rules its slot was made with. Of a kind whose tools the turn never called
+  // there is nothing to say: that tool is unread. A kind something was left out of with no rule for it can't be told from
+  // a clear one, so it counts as not read: the run is incomplete and the kind's earlier card stays.
+  const { leftOut, refused } = heldToRules(keepRead(result.ignored.map(e => ({ ...e, key: e.kind })), [], account(conns, []).read, shopify).items, rules)
+  if (stock !== null && stock !== 'unread') leftOut.push(...stock.leftOut)
+  if (refused.length > 0) {
+    console.warn({ event: 'store_check_rule_refused', kinds: refused, rules: rules.length })
+    coverage = 'incomplete'
+    gaps = [...new Set([...gaps, ...refused.flatMap(k => PROBLEM_KINDS[k].reads.map(gapOf))])]
+  }
   // A gap no problem kind reads (Slack's messages, read only for a lead) costs only the leads read from it: alone it
   // never makes the run incomplete, and the report still names it.
   const leadUnits = new Set(gaps.filter(leadOnly).map(unitOf))
@@ -242,8 +258,13 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // 2b'. A card, lead or extra kind (`more`) of a kind whose tool the turn never called is dropped and counted (Shopify's
   // own keep the backstop above while the store is connected).
   const kept = keepRead(result.items, leads, read, shopify)
+  const cards = kept.items.filter(i => {
+    const out = cardLeftOut(rules, i)
+    if (out !== null) leftOut.push(...out)
+    return out === null
+  })
   const keptMore = keepRead(result.more.map(key => ({ key })), [], read, shopify)
-  const { cards: listed, over } = lowStock === null ? { cards: kept.items, over: null } : besideLowStock(kept.items, ITEMS_MAX)
+  const { cards: listed, over } = lowStock === null ? { cards, over: null } : besideLowStock(cards, ITEMS_MAX)
   const more = [...keptMore.items.map(m => m.key), ...(over === null ? [] : [over.key])]
   // Every unit the run couldn't read: the gaps it named, every unit of a tool it couldn't read at all, and a paused store's stock.
   const unread = [...gaps, ...skippedGaps(skipped), ...(shopifyPaused ? ['stock'] : [])]
@@ -266,7 +287,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   if (carry !== null) statements.push(carry)
   // 3b'. The fixes of the kinds it read and didn't find: a finished one is confirmed, a stopped one closes.
   if (!overtaken) {
-    const clear = clearKinds({ read, unread: unreadUnits, found: new Set([...result.items.map(i => i.key), ...result.more, ...(lowStock === null ? [] : [LOW_STOCK])]) })
+    const clear = clearKinds({ read, unread: unreadUnits, found: new Set([...result.items.map(i => i.key), ...result.more, ...(lowStock === null ? [] : [LOW_STOCK]), ...leftOut.map(l => l.kind)]) })
     const clock = clockWords(slot.local_time ?? intlZone(await brandZone(ctx.db))(ctx.nowMs).time)
     for (const s of await checkedFixes(ctx.db, { clear, claimedAtMs: slot.claimed_at_ms, clock, nowMs: ctx.nowMs, tasks: ctx.tasks })) statements.push(ctx.db.prepare(s.sql).bind(...s.params))
   }
@@ -300,13 +321,13 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   }
   // An overtaken run records no account of its read on its slot: Today never shows it. Nor does it read the figures: the
   // newer check's own figures task does, and one scheduled now would take its place (one task id) and drop its re-pick.
-  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null) }), ...(storeOff.noFigures || overtaken ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
+  const base = { statements, normalised: counts, ...(overtaken ? {} : { meta: metaOf(skipped, null), ...(leftOut.length > 0 ? { leftOut } : {}) }), ...(storeOff.noFigures || overtaken ? { noFigures: true as const } : {}), ...(figuresRepick ? { figuresRepick } : {}) }
   // The tools it checked (what its receipt lists), in words only when there is more than the store. Without the store,
   // a run that read nothing and named no gap still checked the tools it could have read.
   const named = checkedTools(read, gaps, shopify)
   const tail = checkedWords(named.length > 0 ? named : skipped.map(s => s.tool)) + fixedWords({ ...counts, unread: kept.unread + keptMore.unread })
   // The run's report, from the cards it stored (an overtaken run's stay off Today, and its report says so).
-  const report = resultReport({ cards: items, more, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, overtaken })
+  const report = resultReport({ cards: items, more, checked: named, gaps, skipped, off: offNamed(everyConnection), leads, leftOut: leftOutLine(leftOut)?.text ?? null, overtaken })
   // What it found: a card for each item, and the kinds past the cap. Finding more than Today shows is no failure.
   const found = items.length + more.length
   // 4. Incomplete: the items are saved and W2 tells the admins; the summary names the gaps from the fixed list.
@@ -334,4 +355,5 @@ export const morningCheckHandler: ResultHandler = {
   run: morningCheck,
   report: checkRunReport,
   toolsOff: checkToolsOffNow,
+  rules: openRules,
 }

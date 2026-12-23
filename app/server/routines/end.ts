@@ -13,6 +13,7 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { hashId, slotKeyOfEndTask } from './keys.ts'
 import { toolsOffOf } from './tools-off.ts'
+import { rulesOf } from '../today/rules.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import type { EndSlot, ResultOutput } from './results.ts'
 import { slotLine } from './rows.ts'
@@ -59,7 +60,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId, ...(ctx.env.BRAND_AGENT ? { tasks: brandAgent(ctx.env) } : {}) })
+    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json), rules: rulesOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId, ...(ctx.env.BRAND_AGENT ? { tasks: brandAgent(ctx.env) } : {}) })
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none. A
   // handler that can say more exactly why the turn failed has the last word.
@@ -82,11 +83,11 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       `UPDATE routine_slots SET state = 'ended', run_id = COALESCE(run_id, ?), turn_id = COALESCE(turn_id, ?), outcome = ?,
           failure = ?, result_text = ?, ended_at_ms = COALESCE(ended_at_ms, ?),
           duration_ms = COALESCE(duration_ms, MAX(0, ? - COALESCE(started_at_ms, claimed_at_ms))), summary_text = ?, quiet = ?,
-          failed_step = ?, read_areas_json = ?, skipped_tools_json = ?, report_text = ?
+          failed_step = ?, read_areas_json = ?, skipped_tools_json = ?, report_text = ?, left_out_json = ?
         WHERE slot_key = ? AND state <> 'ended'`,
     ).bind(
       end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0,
-      out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, out.report ?? null, slotKey,
+      out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, out.report ?? null, out.leftOut === undefined ? null : JSON.stringify(out.leftOut), slotKey,
     ),
     // 2. The result handler's own statements.
     ...out.statements,

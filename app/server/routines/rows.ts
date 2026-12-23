@@ -75,6 +75,8 @@ export interface SlotRow {
   failed_step: string | null
   read_areas_json: string | null
   skipped_tools_json: string | null
+  /** What the Store check's rules left out (today/check.ts); NULL when it had none, or on another kind's run. */
+  left_out_json: string | null
   /** A team routine's run in fixed words ("Sent 1 notice"): only for a viewer who may read the run's chat. */
   summary_text: string | null
   /** 1: a team routine's run that ended with nothing sent, drafted, asked or saved (it rings no bell). */
