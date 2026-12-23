@@ -63,7 +63,7 @@ export function Activity() {
 
   return (
     <Page>
-      <PageHeader title="Activity" className="mb-3.5" />
+      <PageHeader title="Activity" className="mb-3.5" actions={<Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>} />
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
         <Segmented label="Filter activity" value={filter} options={TABS} onChange={v => { patch({ actFilter: v }); setOpen(null) }} />

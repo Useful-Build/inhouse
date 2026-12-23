@@ -78,6 +78,7 @@ export const STATES: UiState[] = [
   page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
   page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
+  page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),

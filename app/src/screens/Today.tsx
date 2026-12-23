@@ -48,6 +48,8 @@ import { TodaySwitch } from './today/TodaySwitch'
 import { tabId, VIEW_PANEL, type TodayView } from './today/view'
 import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
 import { runFix } from './today/fix'
+import { LastWeekLine } from './today/LastWeekLine'
+import { useLastWeek } from './today/last-week'
 import { sceneHead } from './today/scene-head'
 
 export function Today() {
@@ -87,7 +89,8 @@ function useTodayView() {
   const line = checkLine(ctx, now, d)
   const approvals = approvalsLine(waiting.count, waiting.forYou)
   const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
-  return { ctx, d, now, me, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }
+  const week = useLastWeek(ready && kind !== 'setup', me, now, d)
+  return { ctx, d, now, me, week, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }
 }
 
 // ---------- on a computer ----------
@@ -336,7 +339,7 @@ function DeskToday() {
   return (
     // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
     <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
-      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} notices={notices} onFix={runFix} />
+      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} week={v.week} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden pb-1', panelScrolls ? 'overflow-y-hidden' : 'overflow-y-auto')}>
         <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
@@ -424,6 +427,7 @@ function PhoneToday() {
           {v.head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{v.head.sub}</p>}
           {kind === 'setup' && v.setupHidden && <FinishSetup left={stepsLeft(v.steps)} onShow={() => toggleSetup(false)} />}
           <StatusRow kind={kind} approvals={v.approvals} line={v.line} ready={v.waiting.ready} />
+          {v.week && <div className="mt-3 flex justify-center"><LastWeekLine week={v.week} /></div>}
         </div>
       </div>
       <div data-today-part className={cn(box, 'order-4 pb-14')}>
