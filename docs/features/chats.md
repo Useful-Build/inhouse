@@ -564,7 +564,8 @@ Chat: side panel (desktop)
             the frame, and takes the library's keys: ArrowLeft (wider) and ArrowRight (narrower) by a twentieth of the
             window, End (the panel at its narrowest, 360px) and Home (the chat at its least); its `aria-valuenow` is the
             chat column's share in percent; the chat always keeps 380px; the panel keeps its pixel width when the window
-            resizes; the width (640px at first) is kept in this browser and the panel opens at it again (only a resize of
+            resizes; it opens at 65% of the room beside the sidebar (772px at
+            1440), wider than the chat, and once a person sizes it that width is kept in this browser instead (only a resize of
             the panel itself keeps it: a drag on the sidebar's handle never saves the panel's fitted width). When that
             width leaves the chat less than 380px beside the sidebar (a mid-size window, say 1100px, or a window
             narrowed with the panel open), the panel narrows instead (never under 360px, `splitWidths`), and only then
@@ -662,7 +663,7 @@ Chat: side panel (desktop)
             the CSV as a table, the picture enlarges; the workbook opens by itself, its two sheets and not the hidden
             one, formats kept; the PDF's two pages and their text; the Markdown page, its listed link in a new tab and
             an unlisted one as text; a locked and a broken PDF; the JSON laid out and coloured; the text file; the split
-            edge to edge, 640px at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
+            edge to edge, 65% of the room at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
             on reopening; Full screen up to the sidebar, Escape in the frame kept by the page, Escape outside and Exit
             full screen, Close at full screen; at 1100px the sidebar keeps 252px and the chat 380px, on opening and after a resize; a
             hover and a click inside the demo page; the CDN page: its chart library comes from the CDN with no referrer

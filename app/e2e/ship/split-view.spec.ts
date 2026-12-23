@@ -142,19 +142,19 @@ test('S5: A page and a sheet the agent saved open in the side panel beside the c
   // Beside the chat, which stays open and usable on its left.
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   const width = async () => Math.round((await pagePanel.boundingBox())!.width)
-  expect(await width()).toBe(640)
+  expect(await width()).toBe(772)
   await shot(page, 'S5-page-beside-the-chat')
 
-  // Its edge drags: 200px left, the panel widens by 200px and the chat gives the room.
+  // Its edge drags: 120px right, the panel narrows by 120px and the chat takes the room.
   const handle = page.getByRole('separator', { name: 'Resize panel' })
   const h = (await handle.boundingBox())!
   const x = h.x + h.width / 2, y = h.y + h.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(x - 200, y, { steps: 12 })
+  await page.mouse.move(x + 120, y, { steps: 12 })
   await page.mouse.up()
-  await expect.poll(width).toBe(840)
-  await shot(page, 'S5-panel-wider')
+  await expect.poll(width).toBe(652)
+  await shot(page, 'S5-panel-narrower')
 
   // The sheet takes the panel's place, at the width it was left at, as the app's own table.
   await log(page).getByRole('button', { name: 'Open weekly-numbers.csv' }).click()
@@ -162,7 +162,7 @@ test('S5: A page and a sheet the agent saved open in the side panel beside the c
   await expect(sheet.getByRole('columnheader')).toHaveText(['Day', 'Orders', 'Revenue', 'Refund requests', 'Note'])
   await expect(sheet.getByRole('row').nth(3).getByRole('cell')).toHaveText(['Mon', '166', '$8,010', '5', 'Trail Shell Jacket, size M: 3 returns'])
   await expect(sheet).toContainText('7 rows')
-  expect(Math.round((await sheet.boundingBox())!.width)).toBe(840)
+  expect(Math.round((await sheet.boundingBox())!.width)).toBe(652)
   await expect(log(page).getByRole('button', { name: 'Open weekly-numbers.csv' })).toHaveAttribute('aria-current', 'true')
   await sheet.hover()
   await shot(page, 'S5-sheet-in-the-panel')

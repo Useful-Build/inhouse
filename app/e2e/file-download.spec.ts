@@ -397,18 +397,19 @@ test('Side panel: a split beside the chat, edge to edge; its edge drags (over th
   await expect(handle).toHaveAttribute('aria-controls', 'page-pane')
   await expect(handle).toHaveAttribute('aria-valuenow', /^\d+(\.\d+)?$/)
   const width = async () => Math.round((await panel.boundingBox())!.width)
-  // It opens at 640px the first time.
-  expect(await width()).toBe(640)
+  // The first time it opens at 65% of the room beside the 252px sidebar, so the file is wider than the chat.
+  expect(await width()).toBe(772)
+  expect(Math.round(at.width)).toBeGreaterThan(Math.round(col.width))
 
-  // Dragged 120px left it widens by 120px; then 200px right, across the page in the frame, it narrows by 200px.
+  // Dragged 30px left it widens; then 110px right, across the page in the frame, it narrows.
   const h = (await handle.boundingBox())!
   const x = h.x + h.width / 2, y = h.y + h.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(x - 120, y, { steps: 5 })
+  await page.mouse.move(x - 30, y, { steps: 5 })
   await page.mouse.move(x + 80, y, { steps: 8 })
   await page.mouse.up()
-  await expect.poll(width).toBe(560)
+  await expect.poll(width).toBe(692)
   // The chat keeps its least width: a drag far left stops with 380px left for it.
   const h2 = (await handle.boundingBox())!
   await page.mouse.move(h2.x + h2.width / 2, y)
@@ -508,7 +509,7 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(field).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
-  // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
+  // On the next visit, with room for the split, it opens at its share of the room (no width was ever chosen), not one from the narrow
   // window, as far as the room allows: the sidebar keeps the 292px it was kept at above (252 and one step of 40), so the
   // panel gives way first and takes the rest beside the chat's 380px, less the handle's hairline. (Within one visit the
   // split remembers the pane's own last size.)
@@ -518,7 +519,7 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await field.fill("Make a dashboard of this week's numbers")
   await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(Math.min(640, 1280 - 292 - 380 - 1))
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(1280 - 292 - 380 - 1)
   expect(Math.round((await page.locator('#sidebar-pane').boundingBox())!.width)).toBe(292)
 })
 
@@ -530,7 +531,7 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   const width = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.width)
   // The sidebar at its own 252px (not squeezed to the 62px rail with its labels cut), the chat at its least 380px, and the
-  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 640px default.
+  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 65% share.
   const fits = async () => {
     await expect.poll(() => width('#sidebar-pane')).toBe(252)
     expect(await width('[data-page-column]')).toBeGreaterThanOrEqual(380)
@@ -541,7 +542,7 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
   const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
   // Drags on the sidebar's handle (24px narrower and back, then 40px wider and back) keep the sidebar's width and leave the
-  // panel's kept 640px alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
+  // panel's own width alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
   // chat's least carries on into the panel, narrowing it, which isn't a width the person chose for the panel either.
   const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
   let x = edge.x + edge.width / 2
@@ -555,17 +556,16 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
     if (dx === 40) await expect.poll(panelWidth).toBeLessThan(468)
   }
   await expect.poll(() => width('#sidebar-pane')).toBe(252)
-  // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
+  // Wider, the panel takes its 65% share again (it gave room only for the smaller window), within the handle's hairline.
   await page.setViewportSize({ width: 1440, height: 800 })
-  await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)
-  expect(await panelWidth()).toBeLessThanOrEqual(642)
+  await expect.poll(panelWidth).toBeGreaterThanOrEqual(770)
+  expect(await panelWidth()).toBeLessThanOrEqual(774)
   expect(await width('#sidebar-pane')).toBe(252)
-  // Then widened by hand past what 1100px holds beside the sidebar (two steps of a twentieth of the window, 784px: more
-  // would pass the 808px the chat's least leaves, and the split takes that from the sidebar), and back to 1100px: the
-  // narrowing window takes its room from the panel again, not the sidebar.
+  // Then sized by hand (a step of a twentieth of the window, 700px: still more than 1100px holds beside the sidebar), and
+  // back to 1100px: the narrowing window takes its room from the panel again, not the sidebar.
   await page.getByRole('separator', { name: 'Resize panel' }).focus()
-  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
-  await expect.poll(panelWidth).toBeGreaterThan(640)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => Math.abs(await panelWidth() - 700)).toBeLessThanOrEqual(2)
   expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
   await fits()
