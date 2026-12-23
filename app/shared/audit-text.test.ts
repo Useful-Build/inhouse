@@ -33,6 +33,8 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'library.restored': { action: 'library.restored', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'today.set_aside': { action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'snoozed' },
+  'today.rule_added': { action: 'today.rule_added', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders' },
+  'today.rule_removed': { action: 'today.rule_removed', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'low-stock' },
   'restore.confirmed': { action: 'restore.confirmed', restoreId: '20261122T191611123Z-0a1b2c3d', backupId: '20261121T020000000Z-ffee0011', approvedBy: 'm_a' },
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
@@ -161,6 +163,10 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'dismissed' }, names)).toEqual({ what: 'dismissed an item on Today', detail: '' })
     expect(auditText({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'declined' }, names)).toEqual({ what: 'declined an item on Today', detail: '' })
     expect(auditText({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: null }, names)).toEqual({ what: 'put back an item on Today', detail: '' })
+  })
+  it("says a rule was made or removed and for which kind, never its words", () => {
+    expect(auditText(sample['today.rule_added'], names)).toEqual({ what: 'added a rule to the store check', detail: 'Unshipped orders' })
+    expect(auditText(sample['today.rule_removed'], names)).toEqual({ what: 'removed a rule from the store check', detail: 'Low stock' })
   })
   it('never shows an id', () => {
     for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {

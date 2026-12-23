@@ -82,7 +82,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   routine_slots: { action: 'keep', why: 'routine history and Today\'s foreign key: the ids are pseudonymous; prompt_text and result_text are accepted keeps', kept: ['creator_id', 'requested_by'] },
   routine_alerts: { action: 'keep', why: 'no person data: two invariant codes and a count' },
   today_items: { action: 'keep', why: 'store data with no person key; item_json is an accepted keep' },
-  today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous', kept: ['by'] },
+  today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous; why is an accepted keep', kept: ['by'] },
+  check_rules: { action: 'keep', why: 'a rule the store check goes on following, as a routine runs on: made_by and removed_by are pseudonymous; words is an accepted keep', kept: ['made_by', 'removed_by'] },
   today_fixes: { action: 'keep', why: 'the team\'s Today state: started_by is pseudonymous; the task itself goes with the person\'s chats', kept: ['started_by'] },
   // Today build 2, PR 3 (0901): sums and counts of the store, no person data.
   today_figure_days: { action: 'keep', why: 'store figures by day: sums and counts, no person data' },

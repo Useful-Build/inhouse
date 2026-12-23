@@ -41,6 +41,8 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'library.restored': { action: 'library.restored', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA', 'f_BBBBBBBBBBBBBBBBBBBBBB'] },
   'today.set_aside': { action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'snoozed' },
+  'today.rule_added': { action: 'today.rule_added', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders' },
+  'today.rule_removed': { action: 'today.rule_removed', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'low-stock' },
   'restore.confirmed': { action: 'restore.confirmed', restoreId: '20261122T191611123Z-0a1b2c3d', backupId: '20261121T020000000Z-ffee0011', approvedBy: m },
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
@@ -269,6 +271,14 @@ describe('P4 lines (wave-4 PR0)', () => {
     for (const reason of ['snoozed', 'dismissed', 'declined', 'done', null]) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(true)
     for (const reason of ['finished', 'Snoozed', undefined, '']) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(false)
     expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: null, title: 'Refund spike' })).toBe(false)
+  })
+
+  it("today.rule_added and today.rule_removed: a rule's id and its kind, never its words", () => {
+    for (const action of ['today.rule_added', 'today.rule_removed']) {
+      expect(ok({ action, ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders', words: 'preorders' }), action).toBe(false)
+      expect(ok({ action, ruleId: 'cr_short', kind: 'late-orders' }), action).toBe(false)
+      expect(ok({ action, ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'preorders' }), action).toBe(false)
+    }
   })
 
   it("the Library's type list is P3's chat file type list (failure 8)", () => {

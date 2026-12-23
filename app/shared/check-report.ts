@@ -33,6 +33,8 @@ export type CheckReportFacts =
     /** The connected tools an Admin switched off for the check, by name: it never tried to read them. */
     off?: readonly string[]
     leads?: readonly CheckReportLead[]
+    /** What the team's rules left out, in words (today-reasons.ts `leftOutLine`). */
+    leftOut?: string | null
     /** A newer check of the day ended first, so Today shows that one. */
     overtaken?: boolean
   }
@@ -104,6 +106,7 @@ export function checkReport(f: CheckReportFacts): string {
     ].join('\n'))
     blocks.push('Cards an earlier check found there stay on Today.')
   }
+  if (f.leftOut) blocks.push(`${f.leftOut}.`)
   const off = f.off ?? []
   if (off.length > 0) blocks.push(`${list(off)} ${off.length === 1 ? 'is' : 'are'} switched off for this check.`)
   if (leads.length > 0) blocks.push(['Worth a look:', ...leads.map(l => `- ${l.question} ${plainWords(l.fact)}`)].join('\n'))

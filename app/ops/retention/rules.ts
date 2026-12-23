@@ -74,6 +74,8 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   today_fixes: { kind: 'custom', ages: [steps('closed_at_ms')], why: 'skips a fix whose task still exists: the row is what makes every change in that task wait for a card' },
   notify_sends: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   today_aside: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'item_id' },
+  // 0942: a rule ages from when it was removed; an open one (NULL) never does.
+  check_rules: { kind: 'd1', ageColumn: 'removed_at_ms', idColumn: 'id' },
   // Today build 2, PR 3 (0901): a day row ages from its read, a summary from when it was computed.
   today_figure_days: { kind: 'd1', ageColumn: 'read_at_ms', idColumn: 'local_date' },
   today_summaries: { kind: 'd1', ageColumn: 'as_of_ms', idColumn: 'local_date' },
@@ -140,6 +142,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   routine_slots: 'steps',
   today_items: 'steps',
   today_aside: 'steps',
+  check_rules: 'steps',
   today_fixes: 'steps',
   today_figure_days: 'steps',
   today_summaries: 'steps',
