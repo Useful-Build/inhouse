@@ -3,7 +3,7 @@
 // are never fatal: a bad one is dropped and counted, and a result with no list of them has none. Gaps come out in their
 // stored form (shared/contract/today-kinds.ts `gapOf`), each once.
 import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS } from '../../shared/contract/today.ts'
-import type { MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
+import type { MorningCheckIgnored, MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
 import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
@@ -55,7 +55,7 @@ export function kindOf(key: string): ProblemKey | null {
 export type { StoredGap }
 
 export type Checked =
-  | { ok: { result: Omit<MorningCheckResult, 'gaps' | 'more'> & { gaps: StoredGap[]; more: ProblemKey[] }; counts: Normalised } }
+  | { ok: { result: Omit<MorningCheckResult, 'gaps' | 'more' | 'ignored'> & { gaps: StoredGap[]; more: ProblemKey[]; ignored: MorningCheckIgnored[] }; counts: Normalised } }
   | { invalid: true }
 
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
@@ -121,6 +121,24 @@ function normaliseMore(raw: unknown, taken: ReadonlySet<unknown>, counts: Normal
     else kept.push(kind)
   }
   return kept
+}
+
+/**
+ * What the run says its rules left out, each kind and severity put right as an item's is. An entry that left out nothing
+ * goes. Any other broken one fails the result: what a rule hid is never dropped without a word.
+ */
+function normaliseIgnored(raw: unknown, counts: Normalised): unknown {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return raw
+  return raw.filter(e => !isObject(e) || e.count !== 0).map(e => {
+    const kind = isObject(e) && typeof e.kind === 'string' ? kindOf(e.kind) : null
+    if (kind === null) return e
+    if (kind !== e.kind) counts.rekeyed++
+    const { sevs } = PROBLEM_KINDS[kind]
+    if ((sevs as readonly unknown[]).includes(e.sev)) return { ...e, kind }
+    counts.corrected++
+    return { ...e, kind, sev: sevs[0] }
+  })
 }
 
 /**
@@ -206,8 +224,8 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
   }
   const taken = new Set<unknown>([...(Array.isArray(items) ? items.map(it => (isObject(it) ? it.key : undefined)) : []), ...cutKinds])
   const more = [...cutKinds, ...normaliseMore(raw.more, taken, counts)]
-  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts), more })
+  const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts), more, ignored: normaliseIgnored(raw.ignored, counts) })
   if (!parsed.success) return { invalid: true }
   // A Shopify unit named either way is one gap, stored by its bare area.
-  return { ok: { result: { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))], more }, counts } }
+  return { ok: { result: { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))], more, ignored: parsed.data.ignored ?? [] }, counts } }
 }
