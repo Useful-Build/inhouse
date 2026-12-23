@@ -55,6 +55,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
   // A check that listed nothing has no receipt to show (never "I ran 0 checks").
   const rows = groups && groups.length > 0 ? groups : null
   const checks = rows?.reduce((n, g) => n + g.read, 0) ?? 0
+  const leftOut = rows?.some(g => g.rows.some(r => r.leftOut)) ?? false
   // The first tool starts open.
   const [open, setOpen] = useState<Readonly<Record<string, boolean>>>({})
   return (
@@ -74,11 +75,11 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <Tag tone="success">ALL CLEAR</Tag>
+              {leftOut ? <Tag tone="neutral">CHECKED</Tag> : <Tag tone="success">ALL CLEAR</Tag>}
               <span className="flex-1 text-sm font-medium text-foreground-3">{title}</span>
               {took && <span data-took className="text-note text-muted-foreground tabular-nums">{took}</span>}
             </div>
-            <SceneTitle className="mt-3.5">{rows ? `I ran ${checks} ${checks === 1 ? 'check' : 'checks'} across ${rows.length} ${rows.length === 1 ? 'tool' : 'tools'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
+            <SceneTitle className="mt-3.5">{rows ? `I ran ${checks} ${checks === 1 ? 'check' : 'checks'} across ${rows.length} ${rows.length === 1 ? 'tool' : 'tools'}. ${leftOut ? 'Nothing outside your rules needs you.' : 'None need you.'}` : leftOut ? 'Nothing outside your rules needs you.' : 'Nothing in your store needs you.'}</SceneTitle>
             <Lead className="mt-1.5">Read only, nothing was changed.{rows && ' Open a tool to see each check.'}</Lead>
           </>
         )}

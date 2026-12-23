@@ -173,7 +173,7 @@ export interface SceneMeter {
 export type MeterInput =
   | { scene: 'checking'; read: number; sources: number }
   /** `checks` null: no run in the window Today shows, so nothing was checked; `next` says when the next one runs. */
-  | { scene: 'clear'; checks: number | null; next: string | null }
+  | { scene: 'clear'; checks: number | null; next: string | null; leftOut?: boolean }
   | { scene: 'first'; done: number; steps: number }
   /** `tools`: how many the stopped check was to read, when it recorded how far it got. */
   | { scene: 'failed'; lastFull: string | null; read?: number; tools?: number }
@@ -188,7 +188,7 @@ export function sceneMeter(i: MeterInput): SceneMeter | null {
     case 'checking': return meter({ big: `${i.read} of ${i.sources}`, small: 'tools read', share: frac(i.read, i.sources), tone: 'brand', inside: { kind: 'text', text: `${Math.round(frac(i.read, i.sources) * 100)}%` } })
     case 'clear': return i.checks === null
       ? meter({ big: i.next ?? 'Not checked', small: i.next ? 'next check' : 'no recent check', share: 0, tone: 'brand', inside: { kind: 'text', text: '' } })
-      : meter({ big: 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, nothing found`, share: 1, tone: 'success', inside: { kind: 'check' } })
+      : meter({ big: i.leftOut ? 'Checked' : 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, ${i.leftOut ? 'some left out' : 'nothing found'}`, share: 1, tone: 'success', inside: { kind: 'check' } })
     case 'first': return meter({ big: `${i.done} of ${i.steps}`, small: 'steps done', share: frac(i.done, i.steps), tone: 'brand', inside: { kind: 'text', text: `${i.done}/${i.steps}` } })
     // A third of the ring: the last full check is a day or more old, so the ring is neither empty nor near full.
     case 'failed': return i.tools ? meter({ big: `${i.read ?? 0} of ${i.tools}`, small: 'tools read', share: frac(i.read ?? 0, i.tools), tone: 'warning', inside: { kind: 'alert' } }) : meter({ big: i.lastFull ?? 'Not today', small: i.lastFull ? 'last full check' : 'the check stopped', share: 1 / 3, tone: 'warning', inside: { kind: 'alert' } })

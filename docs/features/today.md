@@ -761,7 +761,8 @@ Today: Not a problem, and the check's rules
             with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved)
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
-            receipt says "Left out by your rule" on that kind's row, never that it passed.
+            receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
+            all caught up or nothing found: the headline is "Nothing outside your rules needs you today."
             The window lists every open rule with who made it, when, and what it left out at the last check. Remove strikes it out and says which
             check stops using it; Undo puts it back. Members and Admins alike
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo

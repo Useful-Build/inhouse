@@ -219,6 +219,9 @@ describe('what a rule left out', () => {
     const l = await line()
     expect([l?.textContent, l?.dataset.leftOut]).toEqual(['Left out by your rule: 1 urgent late order', 'urgent'])
     expect(q('[data-receipt="late-orders"]')?.textContent).toMatch(/Left out by your rule$/)
+    expect(host.textContent).toContain('Nothing outside your rules needs you today.')
+    expect(host.textContent).toContain('Checked')
+    expect(host.textContent).not.toMatch(/all clear|all caught up|nothing found|none need you|nothing needs you/i)
   })
 })
 

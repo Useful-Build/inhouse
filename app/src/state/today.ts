@@ -352,6 +352,11 @@ export function todayKind(ctx: Ctx, i: { loading: boolean; error: boolean; setup
 
 export interface TodayHead { greeting: string; headline: string; sub: string | null }
 
+/** The team's rules left something out of the shown check: Today names it, so nothing here may say there was nothing. */
+export const leftSome = (ctx: Ctx): boolean => (ctx.data.todayScene.leftOut ?? []).length > 0
+/** A clear day's headline. */
+export const caughtUp = (ctx: Ctx): string => (leftSome(ctx) ? 'Nothing outside your rules needs you today.' : "You're all caught up.")
+
 /**
  * The greeting and its second line. A failed check never says "all caught up"; a quiet day says when it was checked.
  * `setupHidden`: the person hid the checklist, so day one asks for a question instead. `waiting`: the Approvals line's count.
@@ -374,11 +379,12 @@ export function todayHead(ctx: Ctx, input: { kind: TodayKind; cards: number; now
   }
   if (input.kind === 'check-failed') return { greeting, headline: `${storeNameOf(ctx)} isn't connected.`, sub: null }
   const last = morningCheck(ctx)?.last
-  if (!last) return { greeting, headline: "You're all caught up.", sub: null }
-  // "Nothing needs you" only from today's check, once Approvals' lists are read and nothing waits there.
+  const headline = caughtUp(ctx)
+  if (!last) return { greeting, headline, sub: null }
+  // "Nothing needs you" only from today's check that left nothing out, once Approvals' lists are read and nothing waits there.
   const today = daysBefore(last.at, input.now, input.d) === 0
-  const nothing = today && input.waitingReady && input.waiting === 0 ? ' Nothing needs you.' : ''
-  return { greeting, headline: "You're all caught up.", sub: today ? `Checked at ${fmtTime(last.at, input.d)}.${nothing}` : `Checked ${whenText(last.at, input.now, input.d)}.` }
+  const nothing = today && !leftSome(ctx) && input.waitingReady && input.waiting === 0 ? ' Nothing needs you.' : ''
+  return { greeting, headline, sub: today ? `Checked at ${fmtTime(last.at, input.d)}.${nothing}` : `Checked ${whenText(last.at, input.now, input.d)}.` }
 }
 
 /** Today's sample questions: the tools read now, the brand's local date, and a topic with a card today left out. */
