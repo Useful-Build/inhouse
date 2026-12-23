@@ -40,6 +40,7 @@ const overselling = {
   unitsLabel: 'variants',
   facts: (a: OversellingArgs) => named(a.variantId).facts,
   detail: (a: OversellingArgs, f: CardFactsView) => named(a.variantId).detail(f),
+  recordArg: 'variantId',
   effects: NO_EFFECTS,
   coalesces: true,
   defaults: { grant: { perDay: 50, unitsMax: 1 }, ceiling: { perDayMax: 200, unitsMax: 1 } },

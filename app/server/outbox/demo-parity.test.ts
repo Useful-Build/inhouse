@@ -92,6 +92,11 @@ describe("the demo's actions say what the server says", () => {
     }
   })
 
+  test('two demo cards are like requests where the server would say so, in its words', () => {
+    const words = OPERATIONS['shopify.order.tag_add'].always!({ orderIds: ['gid://shopify/Order/1'], tags: ['Wholesale'] }, {} as ResolveFacts).what
+    expect(single('ac_demoWholesaleTag000000').always!.split(', up to ')[0]).toBe(words)
+  })
+
   test("the draft order and the stock reduction are their operations' card words, with each line's product and SKU from the store", () => {
     const words = (s: RawSingle) => ({ title: s.title, lines: s.lines })
     const draft = single('ac_demoDraftOrder00000000')

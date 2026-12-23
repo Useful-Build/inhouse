@@ -296,6 +296,12 @@ export const ActionCardSchema = z.object({
    * schema is strict, so a tab still on an older build would refuse every card in the list; here it drops the field.
    */
   movesMoney: z.literal(true).optional(),
+  /**
+   * Waiting cards with the same `key` ask for the same change on another record, so one answer may go to each of them
+   * (Approvals' groups). Only on a card this viewer can answer that needn't be answered alone (shared/alone.ts), never on
+   * one in doubt. `what`: the change in server words ("tagging orders “Wholesale”").
+   */
+  like: z.object({ key: z.string().min(1), what: z.string().min(1) }).optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */

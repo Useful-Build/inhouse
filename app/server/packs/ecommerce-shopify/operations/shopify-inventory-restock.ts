@@ -22,6 +22,7 @@ export const shopifyInventoryRestock: OperationEntry<RestockArgs> & { key: 'shop
   itemLine: (a, f) => stockItemLine('+', a, f),
   itemRow: a => stockItemRow('+', a),
   rowHeads: STOCK_ROW_HEADS,
+  recordArg: 'inventoryItemId',
   batchTitle: c => `Restock ${countOf(c.records, 'item', 'items')}`,
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false },
   memberMay: true,
