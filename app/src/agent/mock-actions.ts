@@ -202,7 +202,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
   if (s.state !== 'waiting' && (s.result === undefined || s.lapsed)) throw new Error(`Sample data: the card "${s.title}" has settled but ${s.lapsed ? 'asks again' : 'says no result'}.`)
   return {
-    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}), ...(s.always ? { like: { key: JSON.stringify([s.operation, s.lines]), what: s.always.split(', up to ')[0]! } } : {}),
+    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}), ...(s.like ? { like: { ...s.like, key: JSON.stringify([s.operation, s.like.what]) } } : {}),
     card: {
       id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides && !op.customerNotTold,
       ...(s.exact ? { guardrail: hides ? 'customer' as const : 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),

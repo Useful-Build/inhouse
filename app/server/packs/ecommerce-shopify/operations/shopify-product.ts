@@ -40,7 +40,6 @@ const overselling = {
   unitsLabel: 'variants',
   facts: (a: OversellingArgs) => named(a.variantId).facts,
   detail: (a: OversellingArgs, f: CardFactsView) => named(a.variantId).detail(f),
-  recordArg: 'variantId',
   effects: NO_EFFECTS,
   coalesces: true,
   defaults: { grant: { perDay: 50, unitsMax: 1 }, ceiling: { perDayMax: 200, unitsMax: 1 } },
@@ -58,6 +57,7 @@ export const shopifyStopOverselling: OperationEntry<OversellingArgs> & { key: 's
   itemRow: a => ({ ref: `Variant ${num(a.variantId)}`, change: 'stop overselling' }),
   batchTitle: c => `Stop overselling ${countOf(c.records, 'variant', 'variants')}`,
   card: a => ({ title: `Stop overselling variant ${num(a.variantId)}`, lines: ['It still sells what’s in stock, then stops at zero.'] }),
+  like: { record: 'variantId', what: () => 'stopping overselling' },
   always: () => ({ what: 'stopping overselling' }),
 }
 
@@ -73,6 +73,7 @@ export const shopifyAllowOverselling: OperationEntry<OversellingArgs> & { key: '
   itemRow: a => ({ ref: `Variant ${num(a.variantId)}`, change: 'allow overselling' }),
   batchTitle: c => `Allow overselling on ${countOf(c.records, 'variant', 'variants')}`,
   card: a => ({ title: `Allow overselling on variant ${num(a.variantId)}`, lines: ['It keeps selling after its stock runs out.'] }),
+  like: { record: 'variantId', what: () => 'allowing overselling' },
   always: () => ({ what: 'allowing overselling' }),
 }
 

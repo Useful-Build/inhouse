@@ -252,7 +252,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })
-  const like = likeOf(card, row, entry, stored.always)
+  const like = likeOf(card, row, entry)
   return like === undefined ? card : { ...card, like }
 }
 
