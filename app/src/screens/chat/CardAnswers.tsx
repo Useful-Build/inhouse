@@ -92,10 +92,11 @@ export function CardAnswers({ card, captions, hints = false, answers, place, bus
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
               onClick={e => onPress(a, e)}
-              aria-label={labelOf?.(a) ?? (hints ? a.label : undefined)} aria-keyshortcuts={hints ? ANSWER_KEY[a.key] : undefined} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
+              aria-label={labelOf?.(a)} aria-keyshortcuts={hints ? ANSWER_KEY[a.key] : undefined} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
               {!a.primary && <span aria-hidden="true" data-card-answer-tint />}
               {a.label}
-              {hints && ANSWER_KEY[a.key] && <Kbd className={cn('h-4.5 min-w-4.5 border-transparent bg-fill text-foreground-3', a.primary && 'bg-primary-foreground/15 text-primary-foreground')}>{ANSWER_KEY[a.key]}</Kbd>}
+              {/* Out of the answer's name, which stays its words: aria-keyshortcuts says the key. */}
+              {hints && ANSWER_KEY[a.key] && <span aria-hidden="true" className="inline-flex"><Kbd className={cn('h-4.5 min-w-4.5 border-transparent bg-fill text-foreground-3', a.primary && 'bg-primary-foreground/15 text-primary-foreground')}>{ANSWER_KEY[a.key]}</Kbd></span>}
               {a.primary && <span aria-hidden="true" data-card-answer-arrow><span data-card-answer-stem /><span data-card-answer-head /></span>}
             </button>
           )
