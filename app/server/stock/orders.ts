@@ -11,7 +11,6 @@ import type { OutboxActionRow } from '../outbox/types.ts'
 import { safeError } from '../safe-error.ts'
 import { brandZone } from '../today/result.ts'
 import { XLSX_TYPE, orderFile, orderFileName } from './order-file.ts'
-import { openOrders } from './on-order.ts'
 import { checkDay } from './plan.ts'
 
 /** What a send answers (outbox/hub-call.ts `ResultSchema`): made, or for sure not. */
@@ -46,16 +45,14 @@ export async function makeOrder(d: { db: D1Database; bucket: Pick<KeyedBucket, '
       if (at === undefined) throw new Error('purchase order: a product with no stock read')
       return { ...l, before: at.available, on: checkDay(tz, at.read_at_ms) }
     })
-    const open = new Map(await Promise.all([...new Set(lines.map(l => l.on))].map(async on => [on, await openOrders(db, tz, on)] as const)))
-    const olderIn = (l: typeof lines[number]) => Object.fromEntries(open.get(l.on)!.flatMap(o => o.lines.filter(x => x.variantId === l.variantId).map(x => [o.number, x.cameIn])))
     await d.bucket.put(key, bytes, { sha256, httpMetadata: { contentType: XLSX_TYPE } })
     await db.batch([
       db.prepare('INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(number, row.id, order.supplier, order.currency, order.expectedOn, row.asked_by, nowMs),
       db.prepare(
-        `INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on, older_in_json)
-          SELECT ?, value ->> '$.variantId', value ->> '$.sku', value ->> '$.title', value ->> '$.quantity', value ->> '$.unitCost', value ->> '$.before', value ->> '$.on', value ->> '$.olderIn' FROM json_each(?)`,
-      ).bind(number, JSON.stringify(lines.map(l => ({ ...l, olderIn: olderIn(l) })))),
+        `INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on)
+          SELECT ?, value ->> '$.variantId', value ->> '$.sku', value ->> '$.title', value ->> '$.quantity', value ->> '$.unitCost', value ->> '$.before', value ->> '$.on' FROM json_each(?)`,
+      ).bind(number, JSON.stringify(lines)),
       db.prepare("UPDATE chat_files SET replaced_at_ms = ? WHERE chat_id = ? AND path = ? AND state = 'saved' AND replaced_at_ms IS NULL").bind(nowMs, row.chat_id, path),
       db.prepare(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)

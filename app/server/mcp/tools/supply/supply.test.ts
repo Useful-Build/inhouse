@@ -159,6 +159,16 @@ describe('purchase_order_close', () => {
     for (const n of [7, 8]) await call('purchase_order_close', { order: `PO-${n}`, why: 'cancelled' })
     expect((await db.prepare('SELECT fields_json FROM activity_lines ORDER BY rowid').all()).results).toEqual([{ fields_json: '{"number":7}' }, { fields_json: '{"number":8}' }])
   })
+  it('says which open orders have no count, and that a person says when they came in', async () => {
+    await db.batch([7, 8].flatMap(n => [
+      db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (?, ?, 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)").bind(n, `ac_${n}`),
+      db.prepare("INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on) VALUES (?, ?, 'RIDGE-30', 'Ridge 30L Pack', 100, 3850, 190, '2026-11-16')").bind(n, variant(1)),
+    ]))
+    const r = await call('supply_get', { skus: ['RIDGE-30'] }) as { message: string; open_orders: { lines: object[] }[] }
+    expect(r).toMatchObject({ products: [{ on_its_way: 200 }] })
+    expect(r.open_orders.map(o => o.lines)).toEqual(Array(2).fill([{ variant_id: variant(1), quantity: 100 }]))
+    expect(r.message).toContain('the person says when it came in, and you close it')
+  })
   it('stops counting the order the person names, once, with one Activity line', async () => {
     await db.batch([
       db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (7, 'ac_7', 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)"),

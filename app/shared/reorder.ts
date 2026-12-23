@@ -120,7 +120,7 @@ export const orderName = (number: number): string => `PO-${number}`
 function subOf({ lines, total }: Reorder, say: CardWords): string {
   const { supplier, deliveryDays, daysLeft, sold, onWay, overdue } = lines[0]!
   const more = total > 1 ? ` ${count(total - 1)} other ${total === 2 ? 'item needs' : 'items need'} an order too.` : ''
-  const out = overdue === undefined ? '' : `${orderName(overdue.order)} was expected ${say.day(overdue.expectedOn)} and hasn't come in. `
+  const out = overdue === undefined ? '' : `${orderName(overdue.order)} was due ${say.day(overdue.expectedOn)}. Tell me if it came in. `
   if (deliveryDays === null) {
     const sells = sold < SOLD_DAYS ? `It sold ${sold} in ${SOLD_DAYS} days` : `It sells ${pace(sold)} a day`
     return `${out}${sells} and ${onWay === 0 ? 'nothing is on its way' : `${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way`}.${more}`

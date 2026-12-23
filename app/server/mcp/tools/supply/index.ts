@@ -80,8 +80,9 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
       const text = `${products.length} of ${found.length} products that sold in the last 14 days, the one to order first on top, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
+        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
-        order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, came_in: l.cameIn })),
+        order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
       return answer(text, { as_of: read.today, total: found.length, products, ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
     },
@@ -109,8 +110,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     async call(a, scope, deps) {
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', "Not closed: only a person can say what became of an order, so a routine can't close one.")
       const number = Number(a.order.slice('PO-'.length))
-      const read = await newestStockRead(deps.db, await brandZone(deps.db))
-      if (!(await closeOrder(deps.db, number, a.why, read?.orders ?? [], scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
+      if (!(await closeOrder(deps.db, number, a.why, scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
       await deps.db.batch([recordActivity(deps.db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: scope.memberId, atMs: scope.nowMs }, { source: 'supply', key: a.order })])
       return answer(`${a.order} is closed. Its units no longer count as on their way, and the next store check works out what to order without them.`, { order: a.order, why: a.why })
     },
