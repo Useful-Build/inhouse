@@ -120,7 +120,8 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Create a skill that ')
 
   await page.goto('/?demo#/skills')
-  await page.getByRole('main').getByRole('radio', { name: 'By your team' }).click()
+  await page.getByRole('main').getByRole('combobox', { name: 'Show skills: All skills' }).click()
+  await page.getByRole('option', { name: 'By your team', exact: true }).click()
   const main = page.getByRole('main')
   await expect(main.getByText('Made by Sam Mercer', { exact: false }).first()).toBeVisible()
   await main.getByRole('button', { name: 'Stuck order nudge', exact: true }).click()
