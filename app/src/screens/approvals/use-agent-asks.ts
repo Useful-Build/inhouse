@@ -45,7 +45,10 @@ export function useAgentAsks(): AgentAsksRead {
   const change = useCallback((f: (l: { actions: ActionCard[]; questions: Question[] }) => { actions?: ActionCard[]; questions?: Question[] }) => {
     setLists(l => (l.status === 'ready' ? { ...l, ...f(l) } : l))
   }, [])
+  // A live notice that came while the lists were still being read: they may be older than what it told of.
+  const missed = useRef(false)
   const read = useCallback(() => {
+    missed.current = false
     Promise.all([agent.questions(), agent.actions({ states: OPEN_STATES })]).then(
       ([questions, actions]) => { setLists({ status: 'ready', actions: oncePerRecord(actions), questions }) },
       (e: unknown) => setLists({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }),
@@ -75,14 +78,19 @@ export function useAgentAsks(): AgentAsksRead {
       for (const a of known.current) if (OPEN_STATES.includes(a.state) && !fresh.some(f => f.id === a.id)) agent.action(a.id).then(update, warn)
     }, warn)
   }, [change, update])
-  useEffect(() => agent.onApprovalsChanged(() => {
+  const refresh = useCallback(() => {
     readNew()
     openQuestions().then(fresh => {
       close(asked.current.filter(q => !fresh.some(f => f.id === q.id)).map(q => q.id))
       change(l => ({ questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] }))
     },
       (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
-  }), [readNew, change, close])
+  }, [readNew, change, close])
+  const isReady = lists.status === 'ready'
+  useEffect(() => {
+    if (isReady && missed.current) { missed.current = false; refresh() }
+    return agent.onApprovalsChanged(() => { if (isReady) refresh(); else missed.current = true })
+  }, [isReady, refresh])
   useEffect(() => agent.onQuestionUpdated(u => { if (u.state !== 'open') close([u.questionId]) }), [close])
 
   // A batch that stops waiting may have left items that joined meanwhile on a new card: once per batch, never on its later reads.

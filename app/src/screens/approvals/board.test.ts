@@ -19,12 +19,12 @@ import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
-const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), reads: 0, count: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), held: undefined as Promise<void> | undefined, reads: 0, count: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
 vi.mock('../../agent', () => ({
   demo: null,
   agent: {
     subscribe: () => () => undefined,
-    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => fake.questions, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => { const read = fake.questions; await fake.held; return read }, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => fake.me,
   },
@@ -65,7 +65,7 @@ let cards: ActionCard[]
 beforeEach(() => {
   vi.useFakeTimers()
   for (const f of [fake.actions, fake.action, fake.answerAction]) f.mockReset()
-  fake.reads = 0; fake.toasts = []; fake.questions = []; fake.answerQuestion.mockReset(); fake.approvals.clear()
+  fake.held = undefined; fake.reads = 0; fake.toasts = []; fake.questions = []; fake.answerQuestion.mockReset(); fake.approvals.clear()
   fake.actions.mockImplementation(async () => cards)
   fake.answerAction.mockImplementation(async (id: string, _rev: number, choice: string) => settled(cards.find(c => c.id === id)!, choice === 'deny' ? 'denied' : 'approved'))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -74,6 +74,8 @@ afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.us
 
 const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve() })
 const start = async (...c: ActionCard[]) => { cards = c; await act(async () => root.render(createElement(Page))); await flush() }
+/** A read that waits until it's let go. */
+const held = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r }); return { promise, resolve } }
 /** The moment a request that opened by itself takes no answer. */
 const settle = async () => { await act(async () => { vi.advanceTimersByTime(500) }); await flush() }
 const rows = () => [...host.querySelectorAll('[data-request]')].map(r => r.querySelector('.truncate')!.textContent)
@@ -291,6 +293,33 @@ describe('a request looked away from', () => {
     expect(rows()).toEqual(['Refund order 1'])
   })
 
+  test('a question opened after it was settled elsewhere offers nothing, once the page has heard', async () => {
+    fake.questions = [question('q1'), question('q2')]
+    await start()
+    const hold = held()
+    fake.questions = []; fake.held = hold.promise
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    await click(row('Question q2'))
+    expect(option('Yes')).not.toBeNull()
+    hold.resolve(); await flush()
+    expect(waiting()).toBe('0')
+    expect(option('Yes')).toBeNull()
+    expect(host.querySelector('[data-open-request]')!.textContent).toContain("isn't waiting for this answer any more")
+  })
+
+  test('what a notice told of while the page was first read is listed and counted', async () => {
+    const hold = held()
+    fake.held = hold.promise
+    fake.actions.mockImplementationOnce(async () => { await hold.promise; return [] })
+    await start(refund(1))
+    fake.questions = [question('q1')]; fake.held = undefined
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    expect(rows()).toEqual([])
+    hold.resolve(); await flush()
+    expect(rows()).toEqual(['Question q1?', 'Refund order 1'])
+    expect(waiting()).toBe('2')
+  })
+
   test('a card this person can only take back waits on the team, and is not counted', async () => {
     await start(refund(1), { ...refund(2), can: { ...NONE, withdraw: true }, approverKind: 'admins', waitingFor: 'an admin' })
     expect(host.querySelector('[data-section=team]')!.textContent).toContain('Refund order 2')
@@ -354,6 +383,32 @@ describe('a request drawn anew while it is open', () => {
     await settle()
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(sent + 1)
+  })
+
+  /** Opens the change form, types in it, then redraws the card as `next`. */
+  const redrawnWhileTyping = async (next: ActionCard) => {
+    await start(refund(1))
+    await key('c'); await flush()
+    const field = host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!
+    field.focus()
+    cards = [next]
+    fake.action.mockImplementation(async () => next)
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    return field
+  }
+
+  test('someone writing what to change goes on writing', async () => {
+    const field = await redrawnWhileTyping({ ...refund(1), rev: 9, lines: ['Something new'] })
+    expect(host.textContent).toContain('Something new')
+    expect(host.querySelector('[inert] [data-open-request]')).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
+  test('a form that goes with the redraw leaves the next letter answering nothing', async () => {
+    const field = await redrawnWhileTyping({ ...refund(1), rev: 9, can: { ...NONE, approve: true } })
+    expect(field.isConnected).toBe(false)
+    await key('a')
+    expect(fake.answerAction).not.toHaveBeenCalled()
   })
 })
 

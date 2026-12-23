@@ -53,14 +53,14 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
 
   // The open request, and the list as last drawn: when the open one leaves it, the next one opens.
   const [order, setOrder] = useState<readonly string[]>([])
-  const [moved, setMoved] = useState(0)
+  const [moved, setMoved] = useState({ n: 0, hold: true })
   const ids = rows.map(r => r.id)
   if (ids.length !== order.length || ids.some((x, i) => x !== order[i])) {
     setOrder(ids)
     const left = order.filter(x => x.startsWith('draft:') && !ids.includes(x)).map((x): Said => ({ kind: 'draft', id: x }))
     // A draft's own toast says it (it holds the Undo), so no line does.
     if (left.length > 0) { setSaid(s => [...left, ...s]); setLast(null) }
-    if (open !== null && !ids.includes(open)) { setOpen(nextOpen(order, rows, open)); setMoved(m => m + 1) }
+    if (open !== null && !ids.includes(open)) { setOpen(nextOpen(order, rows, open)); setMoved(m => ({ n: m.n + 1, hold: true })) }
   }
   // Once everything is read, so the first request is the list's first.
   const loading = asks.state === 'loading' || reading
@@ -70,24 +70,29 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
   // Opened once, a request stays drawn out of sight: what was typed, left out or refused on it is still there on the way back.
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set())
   if (row !== null && !visited.has(row.id)) setVisited(new Set([...visited, row.id]))
-  // Drawn anew while it's open (a refusal, a change elsewhere): nothing answers it before it can be read either.
+  // Drawn anew while it's open (a refusal, a change elsewhere): nothing answers it before it can be read either. Someone
+  // writing what to change goes on writing: that form stands where the answers were.
   const version = row === null ? '' : versionOf(row)
   const [drawn, setDrawn] = useState({ id: open, version })
   if (drawn.id !== open || drawn.version !== version) {
     setDrawn({ id: open, version })
-    if (drawn.id === open) setMoved(m => m + 1)
+    if (drawn.id === open) setMoved(m => ({ n: m.n + 1, hold: !document.activeElement?.matches('[data-open-request] textarea') }))
   }
 
   // Moved on by an answer: the request takes no answer yet, and the keyboard stays on this side of the page.
   const [settledAt, setSettledAt] = useState(0)
-  const held = settledAt !== moved
+  const held = moved.hold && settledAt !== moved.n
   useEffect(() => {
-    if (moved === 0) return
+    if (moved.n === 0) return
     const at = document.activeElement
-    if (at === null || at === document.body || at.closest('[hidden], [inert]')) pane.current?.focus({ preventScroll: true })
-    const t = setTimeout(() => setSettledAt(moved), SETTLE_MS)
+    if (at === null || at === document.body || at.closest('[hidden], [inert]')) {
+      pane.current?.focus({ preventScroll: true })
+      // The form went with the redraw: the next letter typed must not press an answer.
+      setMoved(m => (m.hold ? m : { ...m, hold: true }))
+    }
+    const t = setTimeout(() => setSettledAt(moved.n), SETTLE_MS)
     return () => clearTimeout(t)
-  }, [moved])
+  }, [moved.n])
   const hints = useBoardKeys(board, held)
 
   // Opened on purpose: the keyboard goes to what it says.
@@ -169,7 +174,7 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
             <div key={r.id} hidden={r.id !== row?.id} {...(r.id === row?.id ? { 'data-open-request': '' } : {})}>
               {r.kind === 'question' && (
                 // A connect card goes on after its answer (it says what was connected), so it stays.
-                <QuestionCard question={r.question} onSettled={() => settleQuestion(r.question.id)} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
+                <QuestionCard question={r.question} settled={r.settled} onSettled={() => settleQuestion(r.question.id)} onOpenChat={openChat} quiet={r.question.connect === undefined} onAnswered={r.question.connect !== undefined ? undefined : q => {
                   tell({ kind: 'text', id: q.id, text: `${q.question} You answered: ${answerWords(q) ?? ''}` })
                   dropQuestion(q.id)
                 }} />

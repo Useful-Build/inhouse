@@ -24,7 +24,8 @@ Approvals: the list, the open request and the empty state
             first request is open on arrival; a click opens another and answers nothing. After an answer one line over the
             next request says what came of it ("Refund order 4838. It's going out now.", then where it got to), and the
             next request opens by itself; for half a second it takes no answer, so a double press never answers two. The
-            same pause holds when the open request is drawn anew (a refusal, a change elsewhere). The list holds what is
+            same pause holds when the open request is drawn anew (a refusal, a change elsewhere), but
+            never cuts off someone writing what to change. The list holds what is
             still asked: a card or question settled anywhere leaves it, except the one being read (until another is
             opened), one an answer here was refused for, and one answered here that came back, needs a check or didn't go
             as approved. A request once opened keeps what was typed, left out, picked or refused on it while the page is
