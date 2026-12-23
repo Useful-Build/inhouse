@@ -11,7 +11,7 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Today:** what the store check found, and the day's sales, orders and refunds. Each card has Ask Inhouse; Not a problem can make a rule the check follows.
 - **Approvals:** your questions, and every change you propose, wait here for a person.
 - **Library:** files the team uploads and you make.
-- **Routines:** jobs on a schedule, up to 6 times a day or monthly, each with a switch. The store check's rules are listed there.
+- **Routines:** jobs on a schedule, up to 6 times a day or monthly. One you make starts on; a switch stops it. The store check's rules are here.
 - **Tools** (in Plugins): what's connected.
 - **Skills** (in Plugins): built-in ones and the team's own. A new one is Only you until its maker shares it with the Whole team.
 - **Activity** (in Approvals): what happened and when.
