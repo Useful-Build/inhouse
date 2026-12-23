@@ -24,6 +24,7 @@ import { InputGroupAddon } from '@/components/ui/input-group'
 import { questionOutcome } from '../approvals/question-words'
 import { composerQuestion, settledHere, skip, useWaitingQuestions } from './waiting-questions'
 import { carryOn, dropCarry, noteAsking } from './carry-on'
+import { IN_CHANNEL } from './in-channel'
 
 /** What the composer's field hands the question: its keys, and its words on Send. */
 export interface QuestionControl {
@@ -224,6 +225,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => { done(); skip(q.id) }} className="-my-1 -mr-1 flex-none text-sm font-normal text-muted-foreground">Skip</Button>
       </div>
       <p id={titleId} className="m-0 mt-1.5 text-md font-strong tracking-card whitespace-pre-line wrap-anywhere text-foreground">{question}</p>
+      {q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
       <div className="mt-2 -ml-2.5 flex flex-col gap-0.5" onKeyDown={onRowKey} onFocus={() => setInRows(true)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInRows(false) }} onMouseLeave={() => { if (!inRows) setHi(-1) }}>
         {options.map((o, i) => (

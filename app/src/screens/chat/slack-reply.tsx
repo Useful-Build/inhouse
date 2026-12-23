@@ -1,9 +1,17 @@
 // A task from Slack is asked there, never here: its answers go to the thread, so what someone typed here would be answered
 // where others read it. A question the composer asks is still answered here.
 import type { ReactNode } from 'react'
+import { agent } from '../../agent'
 import { useUi } from '../../state/store'
+import { openChatKey } from '../../state/store-types'
 import { Button, Icon } from '../../ui'
 import { composerQuestion, useWaitingQuestions } from './waiting-questions'
+
+/** The open task is from Slack, so nothing here may send in it: no Edit, Regenerate, Reply or Try again. */
+export const useFromSlack = (): boolean => useUi(s => {
+  const id = openChatKey(s, agent.read())
+  return id !== null && s.history[id]?.slack !== undefined
+})
 
 /** The chat's composer, or for a task from Slack (`slack`: where it is, null while Inhouse doesn't work there) the way on. */
 export function AskedHere({ chatId, slack, children }: { chatId: string | null; slack: string | null | undefined; children: ReactNode }) {

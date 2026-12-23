@@ -17,6 +17,7 @@ import { createDueTasksTable } from '../do/brand-agent/scheduler.ts'
 import { ADMIN, ASKER, OTHER, outbox, requestCtx, rowOf, sendNow, tagArgs, world } from '../outbox/test-support.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import { cardsOf } from '../outbox/card.ts'
 import { inboxDeps } from './inbox.ts'
 import { showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
@@ -102,6 +103,14 @@ describe('the card (failure 1)', () => {
     await db.prepare('DELETE FROM slack_channels').run()
     await show(a.id)
     expect(JSON.stringify(cardsIn())).toBe(before)
+  })
+
+  it('in the app, a waiting card says its task is in a channel, and one of a direct message doesn’t', async () => {
+    const a = await waits()
+    const inApp = async () => (await cardsOf(db, [(await rowOf(db, a.id))!], { memberId: ASKER, role: 'member' }, Date.now()))[0]!.inChannel
+    expect(await inApp()).toBe(true)
+    await db.prepare('UPDATE slack_threads SET shared = 0').run()
+    expect(await inApp()).toBeUndefined()
   })
 
   it('a change nobody was asked about has no card', async () => {
