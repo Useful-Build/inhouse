@@ -154,16 +154,15 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
               <div className="mt-3 flex flex-col gap-1.5">
                 {leads.map(c => {
                   const plain = saidPlainly(c)
-                  const { line, gauge } = leadLine(plain)
                   return (
                     <AskRow key={c.id} question={plain.question} onAsk={onAsk}>
                       {plain.tool && <LogoTile k={plain.tool} size="sm" />}
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">{plain.fact.replace(/\.$/, '')}</span>
-                        <span data-lead-line className="mt-0.5 block text-note text-muted-foreground">{line}</span>
+                        <span data-lead-line className="mt-0.5 block text-note text-muted-foreground">{leadLine(plain)}</span>
                         <span className="sr-only">. Ask: {plain.question}</span>
                       </span>
-                      {gauge ? <Gauge {...gauge} /> : <Icon name="arrow_forward" size={16} className="text-muted-foreground" />}
+                      <Icon name="arrow_forward" size={16} className="text-muted-foreground" />
                     </AskRow>
                   )
                 })}
@@ -185,16 +184,6 @@ function SkippedRow({ notice, onFix }: { notice: ToolNotice; onFix: (fix: NonNul
       <span role="status" className="min-w-0 flex-1">{notice.text}</span>
       {fix && <button type="button" onClick={() => onFix(fix)} className="h-7 flex-none rounded-full bg-window-surface px-2.75 text-note font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-fill">{fix.label}</button>}
     </div>
-  )
-}
-
-/** How close a figure is to the line that would make it a card. */
-function Gauge({ share, text }: { share: number; text: string }) {
-  return (
-    <span data-gauge aria-hidden="true" className="w-18 flex-none">
-      <span className="block h-1 overflow-hidden rounded-full bg-fill-hover"><span className="block h-full rounded-full bg-warning" style={{ width: `${Math.round(share * 100)}%` }} /></span>
-      <span className="mt-1 block text-right text-2xs text-muted-foreground tabular-nums">{text}</span>
-    </span>
   )
 }
 

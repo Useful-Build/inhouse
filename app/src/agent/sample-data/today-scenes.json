@@ -58,7 +58,7 @@
         ],
         "low-stock": [
           "clear",
-          "None under 7 days"
+          "None due yet"
         ],
         "out-of-stock": [
           "clear",

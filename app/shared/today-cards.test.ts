@@ -126,9 +126,9 @@ describe('headlineOf (failure 6)', () => {
     if (kind.of === 'count') expect(h.words).toBe(kind.words[shown === 1 ? 0 : 1])
   })
   it('holds the range before rounding, and shows a percent as finely as its tool can say it', () => {
-    // Not over 2% of bounces, so it can only be complaints; 1.995 is neither.
+    // From before the check named its measure: not over 2% of bounces, so it can only be complaints.
     expect(headlineOf('deliverability-drop', 1.96)).toEqual({ figure: '1.96%', words: 'marked as spam' })
-    expect(headlineOf('deliverability-drop', 1.995)).toBeNull()
+    expect(headlineOf('deliverability-drop', 1.995)).toEqual({ figure: '2%', words: 'marked as spam' })
     expect(headlineOf('deliverability-drop', 0.15)).toEqual({ figure: '0.15%', words: 'marked as spam' })
     expect(headlineOf('deliverability-drop', -55.4)).toEqual({ figure: '-55%', words: 'open rate' })
     expect([0.09, -49.9, -101].map(n => headlineOf('deliverability-drop', n))).toEqual([null, null, null])
@@ -136,6 +136,15 @@ describe('headlineOf (failure 6)', () => {
     expect(headlineOf('mer-drop', -19.96)).toBeNull()
     expect(headlineOf('mer-drop', Number.NaN)).toBeNull()
     expect([-26.8, -26.9, -27].map(n => headlineOf('mer-drop', n)?.figure)).toEqual(['-27%', '-27%', '-27%'])
+  })
+  it('takes the words of the measure the check named, whatever its size, and none for a number that measure can\'t give', () => {
+    const drop = (n: number, measure: string | null) => headlineOf('deliverability-drop', n, measure)
+    expect(drop(2.4, 'complaints')).toEqual({ figure: '2.4%', words: 'marked as spam' })
+    expect(drop(2.4, 'bounces')).toEqual({ figure: '2.4%', words: 'bounced' })
+    expect(drop(-55, 'opens')).toEqual({ figure: '-55%', words: 'open rate' })
+    expect([drop(1.5, 'bounces'), drop(2.4, 'opens'), drop(2.4, null)]).toEqual([null, null, null])
+    // A kind with one measure takes no notice of it.
+    expect(headlineOf('mer-drop', -24, null)).toEqual({ figure: '-24%', words: 'revenue per ad dollar' })
   })
   it('reads as the approved cards do', () => {
     const said = (key: (typeof KIND_KEYS)[number], n: number) => { const h = headlineOf(key, n)!; return `${h.figure} ${h.words}` }

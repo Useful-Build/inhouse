@@ -118,6 +118,10 @@ describe("the card's words (failure 5)", () => {
     expect(back.rows.map(x => [x.label, x.value])).toEqual([['Sells a day', '3'], ['In stock', '12'], ['On its way', '0'], ['Days of stock left', '4'], ['Delivery days', 'Not known']])
     expect(back.stop).toBe("Without it I can't work out an order date, a quantity or a cost. I flag any item with 7 days of stock or less instead.")
   })
+  it('an order past its day: asks whether it came in, and never says nothing is on its way', () => {
+    const gone = line('Canvas Day Pack', { sold: 42, available: 12, incoming: 0 }, { deliveryDays: null })
+    expect(reorderCard(cardOf([{ ...gone, overdue: { order: 2, expectedOn: '2026-11-15' } }]), WORDS).sub).toBe('PO-2 was due Nov 15. Tell me if it came in. It sells 3 a day.')
+  })
   it.each([
     [{ minOrder: null }, ['Minimum order', 'Not known', true], 'Add minimum order', 'Tell me the minimum order, and I can say how many to order.', "Without that I can't work out how many to order or the cost."],
     [{ minOrder: null, packSize: null }, ['Minimum order and pack size', 'Not known', true], 'Add minimum order', 'Tell me the minimum order and pack size, and I can say how many to order.', "Without that I can't work out how many to order or the cost."],

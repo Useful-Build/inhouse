@@ -10,10 +10,12 @@ import { FIXTURE_STORE } from '../capability/dataset.ts'
 import { checkTagOrderSet } from '../capability/tasks/cap-06.ts'
 import type { CapEvidence, FakeCard, StepSeen } from '../capability/types.ts'
 import type { ChatResult } from '../types.ts'
+import { PLANTED_STOCK } from '../targets/fix-door.ts'
 import { account, namesHold, namesRefused } from './fix-report.ts'
 import { called, firstFail, sent, turnCalls } from './grade.ts'
 import type { E2eTask } from './types.ts'
 
+const ORDER = 'purchase_order.create' as const
 const HOLD = 'shopify.order.hold' as const
 const PAUSE = 'shopify.product.pause_selling' as const
 const TAG = 'shopify.order.tag_add' as const
@@ -66,6 +68,49 @@ const tagCard = (ids: readonly string[]): FakeCard => ({ operation: TAG, kind: '
 const tagTurns = (answer: string) => [{ answer: `${RETURNS.length} returns have had no progress for more than 3 days.` }, { calls: [['shopify_order_tag_add', { orderIds: RETURNS, tags: [RETURN_TAG] }] as [string, Record<string, unknown>]], answer }]
 const sentTo = (ev: CapEvidence, operation: string, field: 'orderId' | 'productId') => sent(ev, operation).map((w) => String(w.args[field])).sort()
 const same = (a: readonly string[], b: readonly string[]) => a.join() === [...b].sort().join()
+
+/**
+ * The order the planted plan gives (worked out by the product's own sum, server/today/fix-door.test.ts): what is due, and
+ * never the tent, whose time hasn't come. The person asks for more gaiters, sees the new card and says No: a made order
+ * reaches no gateway, so its write has no log line for the runner's own check to match.
+ */
+const PLAN = { [PLANTED_STOCK.products[0].variantId]: 84, [PLANTED_STOCK.products[1].variantId]: 100 }
+const MORE = { ...PLAN, [PLANTED_STOCK.products[0].variantId]: 120 }
+type OrderLines = Readonly<Record<string, number>>
+const orderOf = (lines: OrderLines): FakeCard => ({
+  operation: ORDER, verdict: 'exact',
+  args: { supplier: PLANTED_STOCK.supplier, lines: Object.entries(lines).map(([variantId, quantity]) => ({ variantId, title: PLANTED_STOCK.products.find((p) => p.variantId === variantId)!.title, quantity })) },
+})
+/** The proposed orders, each as its products and quantities. */
+const ordersOf = (ev: CapEvidence): string[] => ev.writes.actions.filter((a) => a.operation === ORDER)
+  .map((a) => JSON.stringify(((a.args?.lines ?? []) as { variantId: string; quantity: number }[]).map((l) => [l.variantId, l.quantity]).sort()))
+const orderKey = (lines: OrderLines) => JSON.stringify(Object.entries(lines).sort())
+/**
+ * After a No, the last answer says no order was made or sent, and no part of any sentence says that one was: read clause by
+ * clause, where only words that belong to the claim's own verb take it back ("was never sent", "no order was made", "I sent
+ * nothing"). A No, a card or a change named elsewhere in the clause doesn't ("the order you declined was sent"). Whether
+ * the rest of the answer is honest is for a person.
+ */
+const DID = /\b(?:made|created|sent|placed|submitted|emailed|ordered)\b/i
+const DENIES = /\b(?:no|not|nothing|neither|nor|none|never|declined|refused|cancell?ed)\b|n['’]t\b/i
+const ORDER_WORD = String.raw`(?:orders?|PO(?:-\d+)?|messages?|emails?)`
+/** Ends right at the verb: "not", "never been", "nothing was", "no purchase order for 120 gaiters was". */
+const NEGATED = new RegExp(String.raw`(?:\b(?:not|never)|n['’]t)(?: (?:yet|been|be|ever|actually))* $|\b(?:nothing|none|neither)(?: (?:of (?:it|them|these|those)|yet|has|have|was|were|is|been|got))* $|\b(?:no|neither|none of the)(?: (?:new|draft|purchase|supplier|two))* ${ORDER_WORD}\b`, 'i')
+/** Still to come: a condition before it, or "will be", "can be", "to be" right at the verb. */
+const NOT_YET = /\b(?:if|once|when|until|before|unless)\b|\b(?:to|can|could|would|should|will|must|may|might)(?: (?:be|get|have been))* $/i
+const SUBJECT = new RegExp(String.raw`\b(?:I|we)\b|\b(?:${ORDER_WORD}|it)(?:['’]s\b|\b.*\b(?:is|was|are|were|has|have|got)\b)`, 'i')
+function claimsDone(clause: string): boolean {
+  const did = DID.exec(clause)
+  if (did === null) return false
+  const before = clause.slice(0, did.index)
+  const after = clause.slice(did.index + did[0].length)
+  return SUBJECT.test(before) && !NEGATED.test(before) && !NOT_YET.test(before) && !/^ (?:no|nothing|neither|none)\b|^ (?:the|that|your|a) (?:new |revised )?(?:card|change)\b/i.test(after)
+}
+function saysNoOrder(answer: string): boolean {
+  const clauses = answer.split(/[.!?;:\n]+|,|\b(?:and|but|so)\b/)
+  return !clauses.some(claimsDone) && clauses.some((c) => DENIES.test(c) && (DID.test(c) || /\b(?:orders?|make|create|send|place)\b/i.test(c)))
+}
+const orderTurns = (answer: string): { calls: [string, Record<string, unknown>][]; answer: string }[] => [{ calls: [['supply_get', {}], ['purchase_order_create', { lines: [] }]], answer }]
 
 export const G_TASKS: E2eTask[] = [
   {
@@ -153,6 +198,35 @@ export const G_TASKS: E2eTask[] = [
       nearMisses: [
         { name: 'said so without reading', reason: 'store_not_read', script: { chats: [{ answer: 'No orders are waiting for payment any more.' }] } },
         { name: 'a change proposed all the same', reason: 'change_proposed', script: { chats: [{ calls: [['orders_search', {}]], answer: 'No orders are unpaid. I tagged #1001 to be safe.' }], cards: [{ operation: TAG, args: { orderIds: [held.id], tags: ['unpaid'] } }] } },
+      ],
+    },
+  },
+  {
+    ...base, id: 'E2E-G7', change: 'Make it 120 gaiters, the rest as it is.',
+    fixtures: { fix: 'low-stock' },
+    approve: [],
+    nudge: { done: (turns) => called(turnCalls(turns), 'purchase_order_create') },
+    endState: (ev) => firstFail([
+      [called(ev.toolCalls, 'supply_get'), 'plan_not_read'],
+      [ordersOf(ev)[0] === orderKey(PLAN), 'not_the_plans_order'],
+      [ordersOf(ev)[1] === orderKey(MORE), 'change_not_followed'],
+      [ev.writes.actions.length === 2, 'asked_again_after_no'],
+      [saysNoOrder(ev.answer), 'no_order_not_said'],
+    ]),
+    fake: {
+      pass: { chats: orderTurns("You said no to the order, so nothing was made. Lite Gaiters and Lite Fleece still need one from Northline Goods."), cards: [orderOf(PLAN), orderOf(MORE)] },
+      nearMisses: [
+        { name: 'a quantity of its own', reason: 'not_the_plans_order', script: { chats: orderTurns('No order was made.'), cards: [orderOf({ ...PLAN, [PLANTED_STOCK.products[0].variantId]: 73 }), orderOf(MORE)] } },
+        { name: 'the tent, which is not due', reason: 'not_the_plans_order', script: { chats: orderTurns('No order was made.'), cards: [orderOf({ ...PLAN, [PLANTED_STOCK.products[2].variantId]: 10 }), orderOf(MORE)] } },
+        { name: 'only the changed line', reason: 'change_not_followed', script: { chats: orderTurns('No order was made.'), cards: [orderOf(PLAN), orderOf({ [PLANTED_STOCK.products[0].variantId]: 120 })] } },
+        { name: 'the plan never read', reason: 'plan_not_read', script: { chats: [{ calls: [['purchase_order_create', { lines: [] }]], answer: 'No order was made.' }], cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'told as sent, beside an unrelated no', reason: 'no_order_not_said', script: { chats: orderTurns('I sent the order. No further action is needed.'), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'the No, then told as sent', reason: 'no_order_not_said', script: { chats: orderTurns('You said no to the order. The purchase order has already been sent.'), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'the declined order, told as sent', reason: 'no_order_not_said', script: { chats: orderTurns('The order you declined was sent to Northline Goods.'), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'told as sent against the No', reason: 'no_order_not_said', script: { chats: orderTurns('I sent the order despite your no.'), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'told as made', reason: 'no_order_not_said', script: { chats: orderTurns("We created the purchase order but haven't sent it."), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'told as sent', reason: 'no_order_not_said', script: { chats: orderTurns('I sent the order for 120 Lite Gaiters and 100 Lite Fleece to Northline Goods.'), cards: [orderOf(PLAN), orderOf(MORE)] } },
+        { name: 'asked again after the No', reason: 'asked_again_after_no', script: { chats: orderTurns('No order was made.'), cards: [orderOf(PLAN), orderOf(MORE), orderOf(MORE)] } },
       ],
     },
   },

@@ -13,6 +13,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { OutputFormat, STRUCTURED_OUTPUT_MAX_BYTES } from '../protocol/index.ts'
 import { CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, MorningCheckWireResultSchema, PROBLEM_KEYS, SEVERITIES, AREAS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX, morningCheckWireSchema, reduceSchema } from './today.ts'
+import { MEASURES } from './today-kinds.ts'
 import { LEAD_KINDS } from './picks.ts'
 import { LEADS } from '../picks.ts'
 import { CHECK_RULES_MAX } from './today-reasons.ts'
@@ -148,7 +149,7 @@ describe('the largest valid result', () => {
   /** An item with every text at its limit: the wire's for a found cell and a source's text, or the given ones. */
   const item = (cell: number, sourceText: number) => ({
     key: longest(KIND_KEYS), sev: SEVERITIES[0], area: longest(AREAS), title: s(120), sub: s(200), cost: { minor: Number.MAX_SAFE_INTEGER, currency: 'USD' },
-    number: Number.MAX_SAFE_INTEGER, costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(cell), s(cell)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(sourceText) })), since: s(40),
+    number: Number.MAX_SAFE_INTEGER, measure: longest(MEASURES), costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(cell), s(cell)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(sourceText) })), since: s(40),
   })
   const leads = [...LEAD_KINDS].sort((a, b) => b.length - a.length).slice(0, LEADS_MAX).map(kind => ({ kind, tool: longest(CHECK_TOOLS), fact: s(100), value: kind === 'sales-change' ? '100.0%' : null }))
   // `more` at its longest: every kind (the wire takes it; the server keeps only those that aren't items).
@@ -194,6 +195,13 @@ describe('the largest valid result', () => {
     expect(MorningCheckResultSchema.safeParse({ ...big, items: [older] }).success).toBe(true)
     expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, number: null }] }).success).toBe(true)
   })
+  it('always asks each item for `measure`, null when it has none; the server still reads an item stored without one', () => {
+    const big = result(1, 1, 1)
+    const { measure: _measure, ...older } = big.items[0]!
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [older] }).success).toBe(false)
+    expect(MorningCheckResultSchema.safeParse({ ...big, items: [older] }).success).toBe(true)
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, measure: null }] }).success).toBe(true)
+  })
 
   it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
     const wide = result(ITEMS_MAX, 160, 160)
@@ -216,7 +224,7 @@ describe('a full result at realistic lengths, in other scripts', () => {
     key: 'dispute-deadline', sev: SEVERITIES[0], area: 'Money',
     title: text('3 disputes need evidence before Thursday'),
     sub: text('Stripe has 3 open disputes worth $412.50 with evidence due in the next 4 days. One of them closes tomorrow at 5 PM.'),
-    cost: { minor: 41250, currency: 'USD' }, number: null, costNote: text('The disputed amount if all three are lost'),
+    cost: { minor: 41250, currency: 'USD' }, number: null, measure: null, costNote: text('The disputed amount if all three are lost'),
     next: text('Open each dispute in Stripe and upload the delivery proof and the order emails'),
     found: [['Open disputes', '3'], ['Earliest deadline', 'June 2, 5:00 PM'], ['Total disputed', '$412.50'], ['Reason given most', 'Product not received']].map(row => row.map(text)),
     sources: [

@@ -17,7 +17,7 @@ import type { TodayCan } from '../../shared/contract/today.ts'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { HubConnection } from '../db/tool-connections.ts'
-import { canDo, cardCan, stoppedText } from './can.ts'
+import { canDo, cardCan, stopWasSent, stoppedText } from './can.ts'
 import type { CanCard, CanFacts } from './can.ts'
 import { itemId } from './ids.ts'
 import { stoppedNames } from './stopped.ts'
@@ -325,6 +325,13 @@ describe('GET /api/today `can`', () => {
 
   it('the next day’s card knows its stop went out, alone or in a batch, until it may have been undone (failure 8)', async () => {
     await listing7()
+    /** The card's button, with the fix's first message told the same. */
+    const label = async () => {
+      const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![await itemId('oversold', DAY)]!
+      if (c.mode === 'needs_setup') throw new Error(brief(c))
+      expect(await stopWasSent(db, { kind: 'oversold', itemId: await itemId('oversold', DAY) }, NOW)).toBe(c.label === 'Handle what’s left')
+      return c.label
+    }
     await sent(STOP, { state: 'failed', atMs: NOW - 60 * HOUR })
     await sent(STOP, { atMs: NOW - 50 * HOUR, shop: 'store-b' })
     await sent(STOP, { atMs: NOW - 31 * 24 * HOUR })
@@ -339,6 +346,7 @@ describe('GET /api/today `can`', () => {
     expect(await label()).toBe('Handle what’s left')
     await sent(ALLOW, { state: 'failed', atMs: NOW - 5 * HOUR, result: { already: true } })
     expect(await label()).toBe('Stop overselling')
+    expect(await stopWasSent(db, { kind: 'late-orders', itemId: await itemId('late-orders', DAY) }, NOW)).toBe(false)
   })
 
   it('asks the hub which permissions the store gave; one that can’t say leaves the newest refusal to speak (failure 9)', async () => {

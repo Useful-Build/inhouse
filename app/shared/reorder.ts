@@ -123,7 +123,9 @@ function subOf({ lines, total }: Reorder, say: CardWords): string {
   const out = overdue === undefined ? '' : `${orderName(overdue.order)} was due ${say.day(overdue.expectedOn)}. Tell me if it came in. `
   if (deliveryDays === null) {
     const sells = sold < SOLD_DAYS ? `It sold ${sold} in ${SOLD_DAYS} days` : `It sells ${pace(sold)} a day`
-    return `${out}${sells} and ${onWay === 0 ? 'nothing is on its way' : `${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way`}.${more}`
+    // An order past its day may have come in or not, so with one there's no saying that nothing is on its way.
+    const coming = onWay > 0 ? ` and ${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way` : overdue === undefined ? ' and nothing is on its way' : ''
+    return `${out}${sells}${coming}.${more}`
   }
   const takes = supplier === null ? `Delivery takes ${days(deliveryDays)}` : `${cut(supplier, 60)} takes ${days(deliveryDays)} to deliver`
   const gap = deliveryDays - daysLeft

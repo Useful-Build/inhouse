@@ -3,6 +3,7 @@
 // answers a card only by a rule the task names, denies every other card, and the write check reads the eval write
 // log and the outbox on its own, so an approval the harness gave never hides a write it shouldn't have made.
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
+import type { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import type { ConnectionSpec } from '../anytool/types.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
 import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
@@ -79,8 +80,8 @@ export interface FakeChat {
 
 /** A card the fake shows while (or after) its turn runs, and the write it sends once the harness approves it. */
 export interface FakeCard {
-  /** A whole fix's: its first step's. */
-  operation: WriteOperationKey
+  /** A whole fix's: its first step's. One of Inhouse's own reaches no gateway, so a script only has it refused. */
+  operation: WriteOperationKey | typeof OWN_OPERATION
   kind?: 'single' | 'batch' | 'steps'
   args?: Record<string, unknown>
   items?: Record<string, unknown>[]

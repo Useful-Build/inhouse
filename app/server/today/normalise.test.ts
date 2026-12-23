@@ -124,6 +124,13 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(number('late-orders', 3)).toEqual([null, 1])
     expect(number('deliverability-drop', 2.84)).toEqual([2.8, 0])
   })
+  it('keeps the measure a number was given with, and shows no number for one it can\'t name', () => {
+    const drop = (measure: unknown) => {
+      const it = ok(result({ items: [item('deliverability-drop', { area: 'Marketing', number: 2.4, measure })] })).result.items[0]
+      return [it.number, it.measure]
+    }
+    expect(['complaints', 'bounces', 'spam', null].map(drop)).toEqual([[2.4, 'complaints'], [2.4, 'bounces'], [null, null], [null, null]])
+  })
   it('cuts a 121-character title to 119 characters and an ellipsis', () => {
     const r = ok(result({ items: [item('late-orders', { title: 'a'.repeat(121) })] }))
     expect(r.result.items[0].title).toBe(`${'a'.repeat(119)}…`)

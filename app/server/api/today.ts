@@ -78,7 +78,7 @@ export function startFixWith(catalog: readonly CatalogModel[]): Handler {
     if (fix.send) {
       const sent = await agent.submitFix({
         chatId: fix.chatId, by, ...resolved, requestId: c.requestId,
-        input: { clientTurnKey: fix.turnKey, text: fixText(fix.kind), model: body.ok.model, priority: 'next', attachments: [] },
+        input: { clientTurnKey: fix.turnKey, text: fixText(fix.kind, fix), model: body.ok.model, priority: 'next', attachments: [] },
       })
       // `key_reused`: this start's turn went out on an earlier click, with another model.
       if ('refused' in sent && sent.refused.reason !== 'key_reused') return refused(sent)

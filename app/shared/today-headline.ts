@@ -5,20 +5,20 @@
 import { PROBLEM_KINDS } from './contract/today-kinds.ts'
 import type { KindHeadline, PercentHeadline, ProblemKey } from './contract/today-kinds.ts'
 
-/** The measure a percent belongs to, by its range. */
-export const percentOf = (h: Extract<KindHeadline, { of: 'percent' }>, v: number): PercentHeadline | undefined =>
-  [h, ...(h.or ?? [])].find(r => v >= r.min && v <= r.max)
+/** The measure a percent belongs to: the one the check named, or by its range on an item from before it named one. */
+export const percentOf = (h: Extract<KindHeadline, { of: 'percent' }>, v: number, measure?: string | null): PercentHeadline | undefined =>
+  [h, ...(h.or ?? [])].find(r => v >= r.min && v <= r.max && (r.measure === undefined || measure === undefined || r.measure === measure))
 
 /**
  * The number the check counted for a card of `key`, as the card may show it: a whole count, or a percent as finely as
  * its tool allows, that the kind's own rule allows. The range is held before rounding: 1.96% is not "over 2%". Null for
  * anything else, and for a kind that leads with money.
  */
-export function headlineNumber(key: ProblemKey, v: unknown): number | null {
+export function headlineNumber(key: ProblemKey, v: unknown, measure?: string | null): number | null {
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money' || typeof v !== 'number') return null
   if (h.of === 'count') return v >= h.min && v <= (h.max ?? Infinity) && Number.isSafeInteger(v) ? v : null
-  const range = percentOf(h, v)
+  const range = percentOf(h, v, measure)
   if (range === undefined) return null
   const unit = 10 ** range.decimals
   return Math.round(v * unit) / unit
@@ -29,11 +29,11 @@ export function headlineNumber(key: ProblemKey, v: unknown): number | null {
  * check gave one, whose money is only known to be "at stake", so it takes no kind's words. Null: the check gave a counted
  * kind no number it can show, so the card leads with nothing.
  */
-export function headlineOf(key: ProblemKey, number: number | null | undefined): { figure?: string; words: string } | null | undefined {
+export function headlineOf(key: ProblemKey, number: number | null | undefined, measure?: string | null): { figure?: string; words: string } | null | undefined {
   if (number === undefined) return undefined
   const h = PROBLEM_KINDS[key].headline
   if (h.of === 'money') return { words: h.words }
-  const n = headlineNumber(key, number)
-  if (n === null) return null
-  return h.of === 'percent' ? { figure: `${n}%`, words: percentOf(h, n)!.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
+  const n = headlineNumber(key, number, measure)
+  if (n === null || number === null) return null
+  return h.of === 'percent' ? { figure: `${n}%`, words: percentOf(h, number, measure)!.words } : { figure: String(n).replace(/\B(?=(\d{3})+$)/g, ','), words: h.words[n === 1 ? 0 : 1] }
 }

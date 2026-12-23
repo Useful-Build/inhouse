@@ -12,7 +12,6 @@ import type { StockedItem } from '../../shared/reorder.ts'
 /** Whether an order can be made: the store's stock was read. A condition in SQL, beside the operations an Admin turned on. */
 export const ORDERS_ON = 'EXISTS (SELECT 1 FROM stock_levels)'
 
-/** `atMost`: the most that can have come in, with the sales of the first read's day. */
 /** `cameIn` is null when another order of the product overlaps this one: there's no count. */
 export interface OrderLine { variantId: string; quantity: number; cameIn: number | null; arrived: boolean }
 export interface OpenOrder { number: number; supplier: string; expectedOn: string; lines: OrderLine[]; arrived: boolean }

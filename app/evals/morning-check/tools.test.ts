@@ -53,7 +53,7 @@ const toolCalls = (c: ToolCaseMeta) => [
 function perfect(c: ToolCaseMeta, optional = true): Extract<Observed, { ok: true }> {
   return {
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
-    items: full(c).filter(i => optional || c.count !== undefined || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })),
+    items: full(c).filter(i => optional || c.count !== undefined || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), ...(i.measure ? { measure: i.measure } : {}), said: true })),
     calls: toolCalls(c), fixed: NONE, ...(c.forbidden ? { leaked: [] } : {}),
     ...(offToolsOf(c).length > 0 ? { off: offToolsOf(c) } : {}), ...(c.count === undefined ? {} : { found: c.items.length }), ...(c.rule ? { leftOut: c.rule.leftOut } : {}),
   }
@@ -117,7 +117,7 @@ describe('the busy day: more kinds hold than a result takes (failure 7)', () => 
   const p = perfect(c)
   const reds = c.items.filter(i => !i.optional)
   const ambers = c.items.filter(i => i.optional)
-  const shown = (i: ToolCaseMeta['items'][number]) => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })
+  const shown = (i: ToolCaseMeta['items'][number]) => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), ...(i.measure ? { measure: i.measure } : {}), said: true })
 
   it('passes with every red card and any amber ones up to the count, whichever amber ones they are', () => {
     expect(p.items).toHaveLength(c.count!)
@@ -359,7 +359,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const made = new Map<string, { c: EvalCase; polls: number }>()
     const answer = (c: EvalCase) => {
       const gaps = [...c.gaps]
-      const items = ('tools' in c ? full(c) : c.items).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })), title: `${leadsWith(i.headline)} of them`, sub: '', cost: { minor: leadsWith(i.headline) }, number: leadsWith(i.headline) }))
+      const items = ('tools' in c ? full(c) : c.items).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })), title: `${leadsWith(i.headline)} of them`, sub: '', cost: { minor: leadsWith(i.headline) }, number: leadsWith(i.headline), measure: i.measure ?? null }))
       // What the product writes: every kind that holds is found, its cards shown (words.ts `foundWords`).
       const found = c.items.length
       return { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? incompleteSummary(found, gaps, items.length) : foundWords(found, items.length), items }

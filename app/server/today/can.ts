@@ -8,7 +8,7 @@ import { HOLD_ORDERS, KIND_ACTIONS, LEFT_LABEL } from '../../shared/contract/tod
 import type { KindAction, KindNeed } from '../../shared/contract/today-actions.ts'
 import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
-import { SOURCES_MAX } from '../../shared/contract/today.ts'
+import { SOURCES_MAX, StoredTodayItemSchema } from '../../shared/contract/today.ts'
 import type { StoredTodayItem, TodayCan } from '../../shared/contract/today.ts'
 import { operationData } from '../../shared/packs/installed.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -143,6 +143,12 @@ export function stoppedText(card: CanCard, rows: readonly StopRow[]): string | n
   return `${stop.was} on ${names.length > NAMED_MAX ? 'everything listed here' : nameList.format(names)}. What’s left is to ${stop.left}.`
 }
 
+/** The change that stops a kind's problem and the one that undoes it, where it has them. */
+const stopOf = (kind: ProblemKey): { stop: string; undo: string }[] => {
+  const { need, stop } = KIND_ACTIONS[kind]
+  return need.by === 'operation' && stop !== undefined ? [{ stop: need.operation, undo: stop.undo }] : []
+}
+
 /** What a card's button can do: its kind's, unless what that would stop was stopped already. */
 export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[]): TodayCan | null {
   const stopped = stoppedText(card, rows)
@@ -243,7 +249,17 @@ export async function cansOf(
     ...listed,
     admins,
   }
-  const stops = kinds.flatMap(k => { const { need, stop } = KIND_ACTIONS[k]; return need.by === 'operation' && stop !== undefined ? [{ stop: need.operation, undo: stop.undo }] : [] })
+  const stops = kinds.flatMap(stopOf)
   const rows = stops.length === 0 || row === null || row.shop === null ? [] : await stopRows(db, stops, row.shop, nowMs)
   return Object.fromEntries([...cards].flatMap(([id, card]) => { const can = cardCan(card, facts, rows); return can ? [[id, can]] : [] }))
+}
+
+/** Whether all a stored card lists was stopped already, as the card itself says it: a fix's first message says so too. */
+export async function stopWasSent(db: D1Database, { kind, itemId }: { kind: ProblemKey; itemId: string }, nowMs: number): Promise<boolean> {
+  const stops = stopOf(kind)
+  if (stops.length === 0) return false
+  const row = await first<{ item_json: string; shop: string | null }>(db, stmt(
+    'SELECT item_json, (SELECT shop FROM connector_accounts WHERE account_id = ?) AS shop FROM today_items WHERE id = ?', ACCOUNT_IDS.shopify, itemId))
+  if (row === null || row.shop === null) return false
+  return stoppedText({ ...StoredTodayItemSchema.parse(JSON.parse(row.item_json)), kind }, await stopRows(db, stops, row.shop, nowMs)) !== null
 }

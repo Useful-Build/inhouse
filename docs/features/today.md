@@ -422,8 +422,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
-            percent. An email delivery card leads with the measure that caught it: "2.8% bounced", else "0.15% marked as spam",
-            else "-55% open rate"; complaints of 2% or more give no number, since it would read as bounces. A counted kind the
+            percent. An email delivery card leads with the measure that caught it: "2.8% bounced", else "2.4% marked as spam",
+            else "-55% open rate"; the check names the measure, so its words never come from the number's size. A counted kind the
             check gave no number (a flow stopped under a day) has a null
             `headline` and shows no big number, never its `cost`; a card stored before the check gave numbers, or of a kind
             now unknown, has none at all, and shows its `cost` "at stake" (counted in the header) or nothing); `costNote` stays for the card back; with no facts of its own an item's first 3 `found`
@@ -622,8 +622,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             check runs; the store's figures from the last full check (Sales, To ship, Refunds; one it
             couldn't read is left out), each with its tool's logo and starting at the top of its tile, over a line that says the Sales figure's own change ("Sales
             are up 12% on last week, worked out from your Shopify orders."), and "Worth a look" (the day's leads, never a
-            starter question or a topic, and not the sales change while Sales shows it), each with its line ("I flag it at 7
-            days.") and a small gauge when its fact has the number to measure, each putting its question in the composer, never sending it;
+            starter question or a topic, and not the sales change while Sales shows it), each with its line ("Out within
+            14 days."), each putting its question in the composer, never sending it;
             a lead's fact and question read plainly as New Task's (the sales change rounds its percent and says rise or drop). All handled: "Today: To do and Handled
             today"; never an Approvals draft or a status card. Day one: "GET
             READY" with `setupSteps` (Connect Shopify for whoever may connect tools, Invite people for an admin) and Hide
@@ -800,7 +800,7 @@ Today: a problem being fixed (product contract)
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
-            E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
+            E2E-G1 to G7: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
             change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
             harness against the real database in server/today/fix-door.test.ts and server/outbox/group/eval-fix.test.ts
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s

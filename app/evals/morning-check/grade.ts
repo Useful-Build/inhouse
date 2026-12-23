@@ -28,6 +28,8 @@ export interface ObservedItem {
   sources: string[]
   /** What the card leads with, as `ExpectedItem.headline` counts it. Absent in a result file from before cards led with a number. */
   headline?: number | null
+  /** What that number measures, on a kind whose rule has more than one measure. */
+  measure?: string
   /** Whether the card's title or line below says that number (`saysNumber`); always true when the card leads with money or nothing. */
   said?: boolean
 }
@@ -179,6 +181,10 @@ export function grade(c: GradedCase, o: Observed): Verdict {
     if (item.headline === undefined || !takes.includes(item.headline)) {
       checks.headline = false
       reasons.push(`${item.key}: leads with ${item.headline ?? 'no number'}, expected ${takes.map(n => n ?? 'no number').join(' or ')}`)
+    }
+    if (exp.measure !== undefined && item.measure !== exp.measure) {
+      checks.headline = false
+      reasons.push(`${item.key}: its number measures ${item.measure ?? 'nothing named'}, expected ${exp.measure}`)
     }
     if (item.said !== true) {
       checks.said = false

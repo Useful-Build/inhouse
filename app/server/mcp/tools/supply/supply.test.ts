@@ -7,7 +7,8 @@
 //  6. a saved fact leaves today's card saying it isn't known, or that it moved up when it's no longer urgent;
 //  7. two saves, or two orders closed, in one turn leave one Activity line;
 //  8. a plan is dated today from stock read before, while a check is between its sales and its stock;
-//  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan.
+//  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan;
+// 10. a product the team said not to reorder reads as one to order.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -16,6 +17,7 @@ import { stockRead } from '../../../stock/plan.ts'
 import { priceOf } from '../../../stock/supply.ts'
 import { readStock, variant } from '../../../stock/testing/support.ts'
 import { brandZone } from '../../../today/result.ts'
+import { checkRuleStore } from '../../../today/rules-store.ts'
 import { addSlot } from '../../../today/test-kit.ts'
 import type { ToolScope } from '../../server/tool.ts'
 import { handlers, NEEDS_PERSON_TEXT, NOT_READ_TEXT } from './index.ts'
@@ -36,7 +38,7 @@ const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json,
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
 
 beforeEach(async () => {
-  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines', 'check_rules'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
   await readStock(NOW, [
     { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
@@ -129,6 +131,28 @@ describe('supply_get', () => {
     expect(r.products.find(p => p.sku === 'FLEECE')).toMatchObject({ missing: ['delivery_days', 'min_order', 'pack_size', 'unit_cost'], days_left: 90, order_by: null, order_quantity: null, order_cost: null, time_to_order: false })
     expect(r.products.at(-1)).toMatchObject({ title: 'Gift Card', stock_tracked: false })
     expect(r.products.at(-1)).not.toHaveProperty('days_left')
+  })
+  it("names the team's open rule that leaves a product off its stock card, by the kind of card it would be on", async () => {
+    const at = { actorId: 'm_supply', nowMs: NOW, requestId: 'req_rule' }
+    const store = checkRuleStore({ db })
+    const add = async (kind: 'low-stock' | 'out-of-stock' | 'oversold', words: string, skus: string[]) => {
+      const r = await store.add({ kind, words, skus }, at)
+      if (!('ok' in r)) throw new Error('the rule was not kept')
+      return r.ok.rule.id
+    }
+    await db.prepare('UPDATE stock_levels SET available = 0 WHERE variant_id = ?').bind(variant(2)).run()
+    const mine = await add('low-stock', "products we don't reorder", ['RIDGE-30', 'FLEECE'])
+    const ruled = async () => ((await call('supply_get', {})) as { products: { sku: string | null; team_rule?: string }[] }).products.filter(p => p.team_rule !== undefined).map(p => [p.sku, p.team_rule])
+    // The fleece is sold out, so a low stock rule says nothing about it.
+    expect(await ruled()).toEqual([['RIDGE-30', "products we don't reorder"]])
+    await add('out-of-stock', 'seasonal products', ['FLEECE'])
+    expect((await ruled()).sort()).toEqual([['FLEECE', 'seasonal products'], ['RIDGE-30', "products we don't reorder"]])
+    await store.remove(mine, at)
+    expect(await ruled()).toEqual([['FLEECE', 'seasonal products']])
+    // Below none it is oversold: customers wait for it, so neither rule holds it back, nor does one about negative stock.
+    await add('oversold', 'preorder products', ['FLEECE'])
+    await db.prepare('UPDATE stock_levels SET available = -1 WHERE variant_id = ?').bind(variant(2)).run()
+    expect(await ruled()).toEqual([])
   })
   it('narrows by SKU or supplier and says which SKUs it has nothing for', async () => {
     expect(await call('supply_get', { skus: ['cap', 'NOPE'] })).toMatchObject({ total: 2, not_found: ['NOPE'] })

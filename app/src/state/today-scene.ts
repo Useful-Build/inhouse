@@ -24,17 +24,8 @@ export const worthALook = (picks: { sets: readonly (readonly PickCard[])[] } | n
   // Today's set first: it holds one question per tool, so the check's other leads wait in the sets after it.
   (picks?.sets ?? []).flat().filter(c => c.id.startsWith('lead:') && !(salesShown && c.id === 'lead:sales-change')).slice(0, max)
 
-/** Days of stock at which the check makes a card of a product (the low stock kind's line). */
-const LOW_STOCK_DAYS = 7
-/**
- * A lead's line under it, and how close it is to that line when its fact says so in numbers: a product's days of stock.
- * The other leads' facts carry no one number to measure, so they get their line only.
- */
-export function leadLine(c: Pick<PickCard, 'id' | 'fact' | 'question' | 'thresholdNote'>): { line: string; gauge: { share: number; text: string } | null } {
-  const days = c.id === 'lead:sell-out-soon' ? Number(/\b(\d+) days of stock\b/.exec(c.fact)?.[1] ?? 0) : 0
-  if (days > LOW_STOCK_DAYS) return { line: `I flag it at ${LOW_STOCK_DAYS} days.`, gauge: { share: LOW_STOCK_DAYS / days, text: `${days} days, at ${LOW_STOCK_DAYS}` } }
-  return { line: c.thresholdNote ? `${c.thresholdNote}.` : c.question, gauge: null }
-}
+/** A lead's line under it: how it stands against what would make it a card. */
+export const leadLine = (c: Pick<PickCard, 'question' | 'thresholdNote'>): string => (c.thresholdNote ? `${c.thresholdNote}.` : c.question)
 
 /** A receipt row, and whether the team's rules left out all the check found of its kind: the server says `notRead` of it, but it was read. */
 export type ReceiptRow = TodayReceiptRow & { leftOut: boolean }
