@@ -3,7 +3,8 @@
 //  - the empty New Task screen draws under the task's title while its first turn waits for a runner (the history is read
 //    and empty, and nothing of the run has shown yet);
 //  - the task opens on nothing at all: neither its first line nor a loading state;
-//  - a task that really is empty never shows the New Task screen again.
+//  - a task that really is empty never shows the New Task screen again;
+//  - a fix started in Slack, opened before its first message is in, offers prompts that are refused there.
 // Every change of the page is looked at, so a screen that shows for one frame is caught; the clock is the test's own.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -80,4 +81,12 @@ test('a stored task with a run that has shown nothing yet is loading; with no ru
   expect([loading(), shows(NEW_TASK)]).toEqual([true, false])
   await act(async () => useUi.setState({ runs: {} }))
   expect([loading(), shows(NEW_TASK)]).toEqual([false, true])
+})
+
+test('a fix from Slack with nothing in it yet offers nothing to ask', async () => {
+  const { taskId } = await agent.startFix('oversell', 'sonnet')
+  useUi.setState({ page: 'chats', fresh: false, chatId: taskId, history: { [taskId]: { messages: [], files: [], next: null, state: 'ready', slack: 'https://slack.com/app_redirect?channel=C0DEMO0005' } } })
+  await draw()
+  await act(async () => useUi.setState({ runs: {}, views: {} }))
+  expect([shows(NEW_TASK), host.querySelector('textarea')]).toEqual([false, null])
 })

@@ -485,8 +485,8 @@ function Thread() {
   }
 
   // The new-task screen: a new chat, or a chat whose stored history came back empty. Never while a stored chat is read, nor
-  // while a run of it is followed: its first message is on its way.
-  const isBlank = msgs.length === 0 && run === undefined && queue.length === 0 && (source === 'fresh' || history?.state === 'ready')
+  // while a run of it is followed (its first message is on its way), nor for a task from Slack, which nothing here can ask.
+  const isBlank = msgs.length === 0 && run === undefined && queue.length === 0 && (source === 'fresh' || history?.state === 'ready') && !fromSlack
   // On a computer New Task is the approved board's: the card fan under the composer. The phone keeps its stacked cards (decision 0031).
   const fan = isBlank && !phone
   const ideas = fan ? newTaskIdeas(ctx) : null
