@@ -552,8 +552,8 @@ export class HttpAgentReads extends HttpAgentBase {
       // the page never stays loading.
       const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
       if (today === null) return
-      const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
-      const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, durationMs, stoppedMeta, picks }
+      const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
+      const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks }
       this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary, todayScene, todayCheck: { ...check, newAt, escalatedIds }, todayFixes: { open, closed, can } })
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {

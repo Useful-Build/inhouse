@@ -155,6 +155,10 @@ export const nextText = (at: Instant, now: number, d: Display): string => {
   return days === 0 ? `at ${fmtTime(at, d)}` : days === -1 ? `tomorrow at ${fmtTime(at, d)}` : `${fmtNearDay(at, now, d)} at ${fmtTime(at, d)}`
 }
 
+/** The next check as a sentence starts with it: "The 11:30 AM check" today, else "The next check, tomorrow at 6:00 AM,". */
+export const nextCheckName = (next: Instant | null, now: number, d: Display): string =>
+  next === null || next.ms <= now ? 'The next check' : daysBefore(next, now, d) === 0 ? `The ${fmtTime(next, d)} check` : `The next check, ${nextText(next, now, d)},`
+
 /**
  * When the last full check ran, for every "Last full check" the page says. A check that fails still writes the figures,
  * so beside a status card only the check's own time counts: with none, the page names no time.

@@ -7,10 +7,13 @@
 //  - opening the composer marks a card asked, or sending its question doesn't;
 //  - the header names a sum no card has, or puts words in its place;
 //  - a card restored without its words stays attached when Today can't load, leaving its question unsendable;
-//  - a member gets an admin's button.
+//  - a member gets an admin's button;
+//  - Not a problem makes a rule nobody confirmed, loses the card when its rule can't be saved, or its Undo leaves the rule;
+//  - what a rule left out isn't on the page, whatever Today shows.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { SEVERITIES } from '../../../shared/contract/today-kinds'
 import type { Scenario } from '../../agent/types'
 
 const store = new Map<string, string>()
@@ -39,7 +42,7 @@ afterEach(() => { close(); vi.restoreAllMocks() })
 beforeEach(() => {
   store.clear()
   demo!.reset()
-  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {} })
+  useTodayVisit.setState({ acts: [], back: {}, stay: false, asked: {}, rules: {} })
 })
 
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve)) })
@@ -50,6 +53,7 @@ async function open(scenario?: Scenario, viewAs: 'admin' | 'member' = 'admin') {
   await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Today))))
   // The scenes load on demand.
   await act(async () => { await import('./scenes/Body') })
+  await act(async () => { await import('./NotAProblem') })
   await flush()
 }
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => host.querySelector<T>(sel)
@@ -64,6 +68,7 @@ const front = () => q('article[data-front]')?.getAttribute('aria-label')
 const counts = () => all('[role=tab]').map(t => t.textContent)
 const key = (init: KeyboardEventInit, on: EventTarget = document.body) => act(async () => { on.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, metaKey: false, key: 'z', ...init })) })
 
+const dockButtons = () => all('[role=toolbar] button').map(b => [...b.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('')).filter(Boolean)
 const DISPUTE = 'A chargeback is due in 2 days'
 const UNSHIPPED = 'Paid orders still not shipped'
 
@@ -92,7 +97,7 @@ describe('To do and Handled today', () => {
 
   test('Undo and its keys walk back one card at a time; keys pressed in a field are the field’s', async () => {
     await open('Busy morning')
-    for (const how of ['Done', 'Not a problem', 'Done']) await press(how)
+    for (const how of ['Done', 'Not a problem', 'Just this once', 'Done']) await press(how)
     expect(q('[data-undo-count]')?.textContent).toMatch(/^· 3 to undo, or press (⌘Z|Ctrl\+Z)$/)
     await key({}, q('textarea')!)
     expect(counts()[0]).toBe('To do3')
@@ -117,10 +122,109 @@ describe('To do and Handled today', () => {
   })
 })
 
+describe('Not a problem', () => {
+  /** What the front card asks, once its side has loaded. */
+  const why = async () => { await press('Not a problem'); await act(async () => { await import('./NotAProblem') }); await flush(); return q('[data-ring-why]')! }
+  const rules = async () => (await agent.checkRules.list()).map(r => `${r.kind}: ${r.words}`)
+  const hint = () => q('[data-ring-hint]')?.textContent
+
+  test('a reason offers its rule in plain words, and only Save the rule makes it; Undo takes both back', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    expect(document.activeElement?.textContent).toBe("Why isn't this a problem?")
+    expect([...side.querySelectorAll('[data-reason]')].map(b => b.textContent)).toEqual(["They're preorders", 'The customer asked us to wait', 'They ship straight from the supplier'])
+    expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse'])
+    await press('The customer asked us to wait', side)
+    expect(side.querySelector('[data-rule-sentence]')?.textContent).toBe('Ignore orders a customer asked us to hold in late orders.')
+    expect(await rules()).toEqual(before)
+    await press('Save the rule', side)
+    expect(await rules()).toEqual(['late-orders: orders a customer asked us to hold', ...before])
+    expect(front()).not.toBe(UNSHIPPED)
+    expect(hint()).toMatch(/^Rule saved\. The .+ follows it\./)
+    await press('Undo')
+    expect(front()).toBe(UNSHIPPED)
+    expect(await rules()).toEqual(before)
+  })
+
+  test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    const field = side.querySelector<HTMLInputElement>('[data-own-reason]')!
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '  a friend\tof ours ') ; field.dispatchEvent(new Event('input', { bubbles: true })) })
+    await press('Next', side)
+    expect(side.querySelector('[data-rule-sentence]')?.textContent).toBe('Ignore late orders like this: “a friend of ours”.')
+    await press('Just this once', side)
+    expect(await rules()).toEqual(before)
+    expect(hint()).toContain(`Not a problem: ${UNSHIPPED}.`)
+  })
+
+  test('a rule already there is not made twice, and Undo leaves it', async () => {
+    await open('Busy morning')
+    await press('Done')
+    const before = await rules()
+    const side = await why()
+    await press("They're preorders", side)
+    await press('Save the rule', side)
+    await press('Undo')
+    expect(await rules()).toEqual(before)
+  })
+
+  test("a rule that couldn't be saved keeps the card and says so", async () => {
+    await open('Busy morning')
+    const side = await why()
+    await press(/./, side.querySelector('[data-reason]')!.parentElement!)
+    vi.spyOn(agent.checkRules, 'add').mockRejectedValueOnce(new Error('down'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await press('Save the rule', side)
+    expect(side.querySelector('[role=alert]')?.textContent).toBe("The rule couldn't be saved. Try again.")
+    expect(front()).toBe(DISPUTE)
+  })
+
+  test('pressing it again, or the way back, turns the card back with nothing set aside', async () => {
+    await open('Busy morning')
+    const side = await why()
+    expect(button('Not a problem').getAttribute('aria-pressed')).toBe('true')
+    await press('Back to the card', side)
+    expect(button('Not a problem').getAttribute('aria-pressed')).toBe('false')
+    await press('Not a problem')
+    await press('Not a problem')
+    expect(button('Not a problem').getAttribute('aria-pressed')).toBe('false')
+    expect(counts()).toEqual(['To do6', 'Handled today0'])
+  })
+})
+
+describe('what a rule left out', () => {
+  const line = async () => { await act(async () => { await import('./LeftOut') }); await flush(); return q('[data-left-out]') }
+  test('is under the cards, and one press opens the rules', async () => {
+    await open('Normal')
+    expect((await line())?.textContent).toBe('Left out by your rule: 2 late orders')
+    await act(async () => (await line())!.click())
+    expect(useUi.getState().pop).toBe('rules')
+  })
+  test('an urgent one says so on a clear day too, whose receipt never calls it none', async () => {
+    await scenesReady
+    const real = agent.read.bind(agent)
+    const quiet = { rule: 'cr_demoPreorders000000000', kind: 'late-orders', count: 1, sev: SEVERITIES[1] } as const
+    let last: { from: unknown; to: ReturnType<typeof real> } | null = null
+    vi.spyOn(agent, 'read').mockImplementation(() => {
+      const from = real()
+      if (last?.from !== from) last = { from, to: { ...from, todayScene: { ...from.todayScene, leftOut: [quiet], receipt: from.todayScene.receipt?.map(r => (r.key === 'late-orders' ? { ...r, state: 'notRead' as const, note: null } : r)) ?? null } } }
+      return last.to
+    })
+    await open('Quiet day')
+    const l = await line()
+    expect([l?.textContent, l?.dataset.leftOut]).toEqual(['Left out by your rule: 1 urgent late order', 'urgent'])
+    expect(q('[data-receipt="late-orders"]')?.textContent).toMatch(/Left out by your rule$/)
+  })
+})
+
 // A card's fix: what its button does, over the real store. Ways it could break: the button is missing or starts nothing; the
 // card doesn't change; a teammate's shows a way into their task; a plain card (left out of `can`) is changed.
 describe('fixing a card from Today', () => {
-  const dockButtons = () => all('[role=toolbar] button').map(b => [...b.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('')).filter(Boolean)
   const note = () => q('article[data-front] [data-fix-note]')
   /** Until the fix's own parts have loaded. */
   const ready = async () => { await act(async () => { await import('./FixCard') }); await flush() }

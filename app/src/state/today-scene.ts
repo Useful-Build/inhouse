@@ -36,21 +36,27 @@ export function leadLine(c: Pick<PickCard, 'id' | 'fact' | 'question' | 'thresho
   return { line: c.thresholdNote ? `${c.thresholdNote}.` : c.question, gauge: null }
 }
 
+/** A receipt row, and whether the team's rules left out all the check found of its kind: the server says `notRead` of it, but it was read. */
+export type ReceiptRow = TodayReceiptRow & { leftOut: boolean }
+export const receiptRows = (receipt: readonly TodayReceiptRow[], leftOut: readonly { kind: string }[]): ReceiptRow[] =>
+  receipt.map(r => ({ ...r, leftOut: r.state === 'notRead' && leftOut.some(l => l.kind === r.key) }))
+
 /** One tool's part of the clear day's receipt. */
-export interface ReceiptGroup { tool: string; rows: TodayReceiptRow[]; read: number; summary: string }
+export interface ReceiptGroup { tool: string; rows: ReceiptRow[]; read: number; summary: string }
 /** The receipt by tool, in the order the check's kinds list them. A tool none of whose checks were read is left to the skipped row. */
-export function receiptGroups(receipt: readonly TodayReceiptRow[]): ReceiptGroup[] {
-  const by = new Map<string, TodayReceiptRow[]>()
+export function receiptGroups(receipt: readonly ReceiptRow[]): ReceiptGroup[] {
+  const by = new Map<string, ReceiptRow[]>()
   for (const r of receipt) {
     const tool = PROBLEM_KINDS[r.key].tools[0]!
     by.set(tool, [...(by.get(tool) ?? []), r])
   }
   return [...by].flatMap(([tool, rows]) => {
-    const count = (state: TodayReceiptRow['state']) => rows.filter(r => r.state === state).length
+    const count = (state: TodayReceiptRow['state']) => rows.filter(r => r.state === state && !r.leftOut).length
     const [clear, found, missed] = [count('clear'), count('found'), count('notRead')]
-    if (clear + found === 0) return []
-    const parts = [clear > 0 ? `${clear} ${clear === 1 ? 'check' : 'checks'} passed` : '', found > 0 ? `${found} handled` : '', missed > 0 ? `${missed} not read` : '']
-    return [{ tool, rows, read: clear + found, summary: parts.filter(Boolean).join(', ') }]
+    const out = rows.filter(r => r.leftOut).length
+    if (clear + found + out === 0) return []
+    const parts = [clear > 0 ? `${clear} ${clear === 1 ? 'check' : 'checks'} passed` : '', found > 0 ? `${found} handled` : '', out > 0 ? `${out} left out by your rules` : '', missed > 0 ? `${missed} not read` : '']
+    return [{ tool, rows, read: clear + found + out, summary: parts.filter(Boolean).join(', ') }]
   })
 }
 

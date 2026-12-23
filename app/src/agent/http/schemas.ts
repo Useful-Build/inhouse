@@ -37,6 +37,9 @@ import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } 
 import { AnswerQuestionInputSchema, QuestionSchema, QuestionsListSchema } from '../../../shared/contract/questions'
 import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
+import { AddCheckRuleSchema, CheckRuleSchema, LeftOutSchema } from '../../../shared/contract/check-rules'
+import { SEVERITIES } from '../../../shared/contract/today-kinds'
+import type { LeftOutCount } from '../../../shared/contract/today-reasons'
 import {
   ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionAboutDraftSchema, ConnectionCheckResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
   ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema, UpdateConnectionInputSchema,
@@ -70,6 +73,9 @@ const TodaySceneRead = {
   // A reason a newer server adds reads as the plain one: the tool wasn't read.
   skippedTools: z.array(z.object({ ...TodaySkippedToolSchema.shape, reason: TodaySkippedToolSchema.shape.reason.catch(TodaySkippedToolSchema.shape.reason.enum.not_read) })).optional(),
   offTools: OffToolsRead,
+  // A severity this build doesn't know reads as the urgent one: what a rule left out is never said to matter less than it does.
+  leftOut: z.array(z.object({ ...LeftOutSchema.shape, kind: z.string(), sev: LeftOutSchema.shape.sev.catch(SEVERITIES[1]) }))
+    .transform(all => all.filter((l): l is LeftOutCount => isKindKey(l.kind))).optional(),
   stoppedMeta: z.object({ ...SCENE.stoppedMeta.unwrap().unwrap().shape, offTools: OffToolsRead }).nullable().optional(),
   picks: PicksReadSchema.nullable().default(null),
 }
@@ -88,6 +94,8 @@ const TodayCanRead: z.ZodType<TodayCan> = z.discriminatedUnion('mode', [
 const known = <T,>(entry: z.ZodType<T>) => (v: unknown): T[] => { const r = entry.safeParse(v); return r.success ? [r.data] : [] }
 const knownById = <T,>(entry: z.ZodType<T>) => z.record(z.string(), z.unknown())
   .transform(all => Object.fromEntries(Object.entries(all).flatMap(([id, v]) => known(entry)(v).map(x => [id, x] as const))))
+
+const CheckRuleRead = z.object(CheckRuleSchema.shape)
 
 export const TodayAnswerReadSchema: z.ZodType<TodayAnswer> = z.object({
   ...TodayAnswerSchema.shape,
@@ -136,6 +144,8 @@ export const ANSWERS = {
   routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
   // Today (routes 57, 58 and 179; `todayFix` is a conflict's record).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
+  // The store check's rules (routes 191 to 193): one this build can't read is left out. A removal answers 204: no body.
+  checkRules: z.object({ rules: z.array(z.unknown()).transform(all => all.flatMap(known(CheckRuleRead))) }), checkRuleAdded: z.object({ rule: CheckRuleRead, added: z.boolean() }), checkRuleRemoved: z.undefined(),
   // The Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
@@ -167,7 +177,7 @@ export const BODIES = {
   memoryApprove: MemoryApproveInputSchema,
   notificationsRead: NotificationsReadInputSchema,
   libraryWrite: LibraryWriteSchema,
-  todayAside: SetAsideBodySchema, startFix: StartFixBodySchema,
+  todayAside: SetAsideBodySchema, startFix: StartFixBodySchema, addCheckRule: AddCheckRuleSchema,
   routineEnabled: RoutineEnabledInputSchema, routineRun: RoutineRunInputSchema, routineRev: RoutineRevInputSchema,
   skillDelete: BrandSkillDeleteInputSchema, skillSharing: BrandSkillSharingInputSchema,
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,

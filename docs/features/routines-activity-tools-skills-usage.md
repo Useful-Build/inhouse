@@ -88,7 +88,8 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             `data-check-read=<tool>` row each (`data-read` on or off) with the switch "Read <Tool> in this check";
             Today's clear-day receipt:
             `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for this check"); the store
-            check's Routines row logos
+            check's Routines row logos; under "Reads", `[data-check-rules]` ("Rules"), which opens the check's rules
+            ("Today: Not a problem, and the check's rules" in today.md)
   Expected: an Admin can leave connected tools out of the built-in store check without pausing them for tasks: the
             brand setting `t:check_off` holds the tools' names joined by a newline (`stripe`, `klaviyo`, `gorgias`,
             `shipbob`, `loopreturns`, `triplewhale`; unset, empty or a reset means the check reads everything), only

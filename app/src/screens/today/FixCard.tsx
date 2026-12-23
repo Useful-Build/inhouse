@@ -56,7 +56,7 @@ export function FinishedFacts({ result, by }: { result: TodayFixed['result']; by
 }
 
 /** The dock of a card with a button or a fix: the quiet answers, then the main one. */
-export function FixDock({ p, asked, onAct, onAsk }: { p: Problem; asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+export function FixDock({ p, asked, why, onAct, onAsk }: { p: Problem; asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   const { ctx, look, nameOf } = useFix(p)
   const going = useFixStarts(s => s.going[p.id] === true)
   const { openChat, openTool, openSettings, go } = useUi.getState()
@@ -83,10 +83,10 @@ export function FixDock({ p, asked, onAct, onAsk }: { p: Problem; asked: boolean
     <>
       {look?.putOff === false
         ? <DockButton onClick={() => onAct('done')}><Icon name="check" size={16} />Done</DockButton>
-        : <PutOff onAct={onAct} />}
+        : <PutOff why={why} onAct={onAct} />}
       {!own && <DockButton ask onClick={onAsk} className={cn(asked && 'bg-brand-tint text-brand-text')}>{asked ? 'In the composer' : 'Ask Inhouse'}</DockButton>}
       {look && look.open !== null && <DockButton onClick={() => openChat(look.open!)}>Open task</DockButton>}
-      {main && (
+      {main && !why && (
         <>
           <DockDivider />
           <DockMain onClick={() => press(main)} busy={going}>{going ? 'Starting' : label}</DockMain>

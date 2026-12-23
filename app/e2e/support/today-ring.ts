@@ -17,9 +17,10 @@ export async function turnTo(page: Page, title: string) {
   await expect(frontCard(page)).toHaveAttribute('aria-label', title)
 }
 
-/** Sets a card aside from the dock: brought to the front, then Tomorrow, Not a problem or Done. Waits for it to leave the ring. */
+/** Sets a card aside from the dock: brought to the front, then Tomorrow, Not a problem or Done. Waits for it to leave the ring. Not a problem asks why first: this answers "Just this once", which makes no rule. */
 export async function setAsideOnToday(page: Page, title: string, action: 'Tomorrow' | 'Not a problem' | 'Done') {
   await turnTo(page, title)
   await dock(page).getByRole('button', { name: action, exact: true }).click()
+  if (action === 'Not a problem') await frontCard(page).getByRole('button', { name: 'Just this once', exact: true }).click()
   await expect(page.locator('main article[aria-label]').filter({ hasText: title })).toHaveCount(0)
 }

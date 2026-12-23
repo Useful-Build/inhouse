@@ -25,6 +25,7 @@ import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { MORNING_CHECK } from '../state/today'
 import { tell } from './settings/write'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
@@ -183,6 +184,13 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
                 )}
 
                 {r.builtIn && !locked && <CheckReads r={r} />}
+                {r.id === MORNING_CHECK && !locked && (
+                  <button type="button" data-check-rules aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
+                    <span className="flex-none text-sm font-semibold">Rules</span>
+                    <span className="min-w-0 flex-1 text-right text-sm text-muted-foreground">What your team told it to leave out</span>
+                    <Icon name="chevron_right" size={18} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" />
+                  </button>
+                )}
 
                 <div className="mt-7.5 mb-1 flex items-baseline gap-3">
                   <h3 className="flex-1 text-sm font-semibold">Last runs</h3>

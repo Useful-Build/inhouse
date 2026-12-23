@@ -4,7 +4,7 @@ import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import type { Ctx } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { checkStatus, lastFullCheck, morningCheck, STORE, whenText } from '../../state/today'
-import { checkingTools, sceneMeter, stoppedAt, type SceneMeter } from '../../state/today-scene'
+import { checkingTools, receiptRows, sceneMeter, stoppedAt, type SceneMeter } from '../../state/today-scene'
 import type { SceneProps } from './TodayScenes'
 
 export const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -33,9 +33,9 @@ export function useSceneMeter({ scene, steps, now, d }: Pick<SceneProps, 'scene'
       return sceneMeter({ scene, read: tools.filter(t => t.state === 'done').length, sources: tools.length })
     }
     case 'clear': {
-      const { receipt } = ctx.data.todayScene
+      const { receipt, leftOut = [] } = ctx.data.todayScene
       const next = morningCheck(ctx)?.next
-      const read = receipt?.filter(r => r.state !== 'notRead').length ?? 0
+      const read = receiptRows(receipt ?? [], leftOut).filter(r => r.state !== 'notRead' || r.leftOut).length
       return sceneMeter({ scene, checks: receipt === null ? null : read || PROBLEM_KEYS.length, next: next && next.ms > now ? nextCheckLabel(ctx, now, d) : null })
     }
     case 'first': return sceneMeter({ scene, done: steps.filter(s => s.state === 'done').length, steps: steps.length })
