@@ -61,7 +61,7 @@ function resolve(input: SupplyInput, known: readonly Known[]): { of: { v: Known;
   return missing.length === 0 ? { of } : { why: `Inhouse hasn't read these products: ${missing.join(', ')}. It knows a product once it has sold and a store check has read it. Leave them out, or check the SKU.` }
 }
 
-export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; nowMs: number }): Promise<{ saved: number } | { why: string }> {
+export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; toolUseId?: string; nowMs: number }): Promise<{ saved: number } | { why: string }> {
   const r = resolve(input, await knownVariants(db))
   if ('why' in r) return r
   const rows: { v: string; f: SupplyFact; j: string }[] = []
@@ -83,7 +83,8 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
         SELECT json_extract(value, '$.v'), json_extract(value, '$.f'), json_extract(value, '$.j'), ?, ? FROM json_each(?) WHERE true
         ON CONFLICT (variant_id, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms WHERE excluded.value_json <> product_supply.value_json`,
     ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
-    recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.requestId }),
+    // By the call: one turn's saves share its request id, and each has its line.
+    recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
   await refreshCard(db)
   return { saved: r.of.length }

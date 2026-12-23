@@ -109,8 +109,9 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     async call(a, scope, deps) {
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', "Not closed: only a person can say what became of an order, so a routine can't close one.")
       const number = Number(a.order.slice('PO-'.length))
-      if (!(await closeOrder(deps.db, number, a.why, scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
-      await deps.db.batch([recordActivity(deps.db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: scope.memberId, atMs: scope.nowMs }, { source: 'supply', key: scope.requestId })])
+      const read = await newestStockRead(deps.db, await brandZone(deps.db))
+      if (!(await closeOrder(deps.db, number, a.why, read?.orders ?? [], scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
+      await deps.db.batch([recordActivity(deps.db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: scope.memberId, atMs: scope.nowMs }, { source: 'supply', key: a.order })])
       return answer(`${a.order} is closed. Its units no longer count as on their way, and the next store check works out what to order without them.`, { order: a.order, why: a.why })
     },
   }),

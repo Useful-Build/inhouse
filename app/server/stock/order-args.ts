@@ -5,17 +5,20 @@ import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { PurchaseOrderArgsSchema, PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import type { PurchaseOrderArgs } from '../outbox/operations/purchase-order-create.ts'
 import { brandZone } from '../today/result.ts'
-import { newestStockRead } from './plan.ts'
+import { checkDay, newestStockRead } from './plan.ts'
 
 const plain = (s: string) => s.trim().toLowerCase()
 const listed = (names: readonly string[]) => names.slice(0, 10).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '')
 
 /** The whole order for the products and quantities the agent gave, or what is missing to make it. Nothing is guessed. */
-export async function orderArgs(db: D1Database, raw: Record<string, unknown>): Promise<{ args: PurchaseOrderArgs } | { why: string }> {
+export async function orderArgs(db: D1Database, raw: Record<string, unknown>, nowMs: number): Promise<{ args: PurchaseOrderArgs } | { why: string }> {
   const input = PurchaseOrderInputSchema.safeParse(raw)
   if (!input.success) return { why: invalidArgsText(input.error.issues) ?? 'Those details aren’t valid, so nothing was asked.' }
-  const read = await newestStockRead(db, await brandZone(db))
+  const tz = await brandZone(db)
+  const read = await newestStockRead(db, tz)
   if (read === null) return { why: "Inhouse hasn't read this store's stock in full yet, so nothing was asked. Try again after the next store check." }
+  // Days count from the order, not from the stock read, which may be an earlier day's.
+  const today = checkDay(tz, nowMs)
   const byId = new Map(read.variants.map(v => [v.variantId, v]))
   const lines = input.data.lines.map(l => ({ ...l, v: byId.get(l.variant_id) }))
   const strange = lines.filter(l => l.v === undefined).map(l => l.variant_id)
@@ -32,8 +35,8 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>): P
   if (currencies.length > 1) return { why: `Nothing was asked: these unit costs are in ${currencies.join(' and ')}. Ask the person for them in one currency and save them with supply_save.` }
   const noDays = known.filter(l => l.v.supply.deliveryDays === null)
   if (input.data.expected_on === undefined && noDays.length > 0) return lacking("there's no delivery time", noDays)
-  const expectedOn = input.data.expected_on ?? plusDays(read.today, Math.max(...known.map(l => l.v.supply.deliveryDays!)))
-  if (expectedOn < read.today || expectedOn > plusDays(read.today, 365)) return { why: `Nothing was asked: ${expectedOn} isn't within the next year. Today is ${read.today}.` }
+  const expectedOn = input.data.expected_on ?? plusDays(today, Math.max(...known.map(l => l.v.supply.deliveryDays!)))
+  if (expectedOn < today || expectedOn > plusDays(today, 365)) return { why: `Nothing was asked: ${expectedOn} isn't within the next year. Today is ${today}.` }
   const args = PurchaseOrderArgsSchema.safeParse({
     supplier: suppliers[0], currency: currencies[0], expectedOn,
     lines: known.map(({ quantity, v }) => ({ variantId: v.variantId, sku: v.sku, title: v.title, quantity, unitCost: v.supply.unitCost!.minor })),
