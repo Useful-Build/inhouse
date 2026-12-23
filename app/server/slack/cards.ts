@@ -12,11 +12,13 @@ import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers.ts'
 import { first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import type { TaskHandler } from '../do/brand-agent/scheduler.ts'
+import { storedDetail } from '../outbox/batch/rows.ts'
 import { cardsOf } from '../outbox/card.ts'
 import type { StoredCard } from '../outbox/card.ts'
 import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
+import { orderNamesOf, partDoneText } from '../outbox/words.ts'
 import { safeError } from '../safe-error.ts'
 import { slackBotOf } from './bot.ts'
 import { linkButton, plain, section, taskUrl } from './messages.ts'
@@ -52,10 +54,10 @@ export function onlyInApp(rows: readonly Pick<OutboxActionRow, 'operation' | 'ca
 
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
 function whatItDoes(card: ActionCard): string[] {
-  const namesIn = (d: ActionCard['detail'] | null) => (d?.rows ?? []).flatMap(r => r.order ?? r.product ?? [])
+  const namesIn = (d: ActionCard['detail'] | null) => (d?.rows ?? []).flatMap(r => (r.notFound ? 'not found in the store' : r.order ?? r.product ?? []))
   const listOf = (c: Pick<ActionCard, 'lines' | 'batch' | 'detail'>) => {
     const { batch } = c
-    if (batch === undefined) return [...c.lines, ...(c.detail?.rows ?? []).flatMap(r => namesIn({ rows: [r] }).map(name => `${r.ref}: ${name}`))]
+    if (batch === undefined) return [...c.lines, ...(c.detail?.rows ?? []).flatMap(r => namesIn({ rows: [r] }).map(name => `${r.ref}: ${name}`)), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     const more = batch.itemCount - batch.firstLines.length
     const lines = batch.firstLines.map((l, i) => [l, ...namesIn(batch.firstDetails?.[i] ?? null)].join(' · '))
     return more > 0 ? [...lines, `And ${count(more)} more.`] : lines
@@ -68,20 +70,28 @@ const factsOf = (card: ActionCard) => [
   ...(card.records > 1 ? [`${count(card.records)} records`] : []), ...(card.reversible ? [] : ['Can’t be taken back']),
 ].join(' · ')
 
+/**
+ * What came of an approval, from its own rows: a list's items counted against what the yes covered, or in words the part of a
+ * single change that was done. Null for a change with no parts.
+ */
+export type Came = { done: number; failed: number; of: number } | { part: string } | null
+const cameText = (c: Extract<Came, { of: number }>) => {
+  const left = c.of - c.done - c.failed
+  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
+}
+
 /** Who answered it and what came of it. Null while it waits. */
-export function outcomeText(card: ActionCard, who: string): string | null {
+export function outcomeText(card: ActionCard, who: string, came: Came): string | null {
   const said = `Approved by ${who}.`
-  const batch = card.batch?.itemCount ?? 0, failed = card.batch?.failedCount ?? 0
   switch (card.state) {
     case 'waiting': return null
     case 'approved': case 'sending': return `${said} It’s going out now.`
     case 'sent':
       if (card.steps) return `${said} ${card.result ?? ''}`.trim()
       if (card.toolError) return `${said} It didn’t work.`
-      if (card.partDone) return `${said} Only part of it was done.`
-      if (batch > 0) return `${said} ${count(batch - failed)} of ${count(batch)} done.${failed > 0 ? ` ${count(failed)} didn’t go through.` : ''}`
+      if (came !== null) return `${said} ${'part' in came ? came.part : cameText(came)}`
       return `${said} ${card.records > 1 ? `${count(card.records)} of ${count(card.records)} done.` : 'Done.'}`
-    case 'failed': return `${said} ${card.steps ? card.result ?? '' : batch > 0 ? `0 of ${count(batch)} done.` : card.result ?? 'It didn’t go through.'}`.trim()
+    case 'failed': return `${said} ${card.steps ? card.result ?? '' : came !== null ? 'part' in came ? came.part : cameText(came) : card.result ?? 'It didn’t go through.'}`.trim()
     case 'needs_check': return `${said} It isn’t clear whether all of it was done. Check it in Inhouse.`
     case 'denied': return card.changeNote === undefined ? `${who} said no. Nothing changed.` : `${who} asked for a change. Nothing changed yet.`
     case 'undone': case 'withdrawn': return card.lapsed ?? 'This was taken back. Nothing changed.'
@@ -90,16 +100,18 @@ export function outcomeText(card: ActionCard, who: string): string | null {
 }
 
 /** `answerable`: someone who reads this thread may answer it. */
-export function cardMessage(o: { card: ActionCard; appOnly: string | null; who: string; origin: string; chatId: string; answerable: boolean }): SlackMessage {
+export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string | null; who: string; origin: string; chatId: string; answerable: boolean }): SlackMessage {
   const { card, appOnly } = o
-  const outcome = outcomeText(card, o.who)
+  const outcome = outcomeText(card, o.who, o.came)
   const admins = card.approverKind === 'admins'
-  const page = outcome === null && admins ? `${o.origin}/#/approvals` : taskUrl(o.origin, o.chatId)
+  // An Admin can’t open someone else’s task, and whoever asked sees their own cards in Approvals too.
+  const page = admins ? `${o.origin}/#/approvals` : taskUrl(o.origin, o.chatId)
   const title = (appOnly ?? card.title) + (outcome === null ? '?' : '')
   const head = { type: 'header', text: { type: 'plain_text', text: title.length > 150 ? `${title.slice(0, 149)}…` : title } }
   if (outcome !== null) {
-    const failed = card.batch?.failedCount
-    const look = failed ? `See the ${count(failed)} in Inhouse` : ['failed', 'needs_check'].includes(card.state) || card.partDone || card.toolError ? 'Open in Inhouse' : null
+    const counted = o.came !== null && 'of' in o.came && ['sent', 'failed'].includes(card.state) ? o.came : null
+    const look = counted !== null && counted.failed > 0 && counted.done + counted.failed === counted.of ? `See the ${count(counted.failed)} in Inhouse`
+      : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError ? 'Open in Inhouse' : null
     return { text: plain(`${title}. ${outcome}`), blocks: [head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
   }
   if (appOnly !== null) {
@@ -113,12 +125,13 @@ export function cardMessage(o: { card: ActionCard; appOnly: string | null; who: 
     ...(card.batch && !card.steps ? { upTo: card.batch.itemCount, records: card.batch.totals.records, units: card.batch.totals.units } : {}),
     ...(card.steps ? { steps: card.steps.items.length } : {}),
   }
+  const more = [card, ...(card.steps?.items ?? [])].some(c => c.batch !== undefined && c.batch.itemCount > c.batch.firstLines.length)
   const button = (label: string, action_id: ClickId, style?: 'primary') => ({ type: 'button', text: { type: 'plain_text', text: label }, action_id, value: JSON.stringify(shown), ...(style ? { style } : {}) })
   return {
     text: plain(title),
     blocks: [
       head, ...(body.length === 0 ? [] : [section(body.join('\n'))]), { type: 'context', elements: [{ type: 'plain_text', text: factsOf(card) }] }, ...(admins ? [section('An Admin has to approve this.')] : []),
-      ...(o.answerable ? [{ type: 'actions', elements: [button(card.steps ? `Approve all ${card.steps.items.length} steps` : 'Approve', 'card_yes', 'primary'), button('No', 'card_no'), button('Change something', 'card_change')] }]
+      ...(o.answerable ? [{ type: 'actions', elements: [button(card.steps ? `Approve all ${card.steps.items.length} steps` : 'Approve', 'card_yes', 'primary'), button('No', 'card_no'), button('Change something', 'card_change'), ...(more ? linkButton('See them all in Inhouse', page).elements : [])] }]
         : [linkButton('Open in Inhouse', page)]),
     ],
   }
@@ -146,6 +159,17 @@ export async function shownCard(db: D1Database, row: OutboxActionRow, nowMs: num
   return { card, appOnly: onlyInApp(steps, card) }
 }
 
+async function cameOf(db: D1Database, row: OutboxActionRow): Promise<Came> {
+  if (row.group_id !== null) return null
+  if (row.kind !== 'batch') {
+    const part = partDoneText(row.state, row.result_json, orderNamesOf(storedDetail(row.detail_json)))
+    return part === null ? null : { part }
+  }
+  if (row.approved_upto === null) return null
+  const n = (await first<{ done: number; failed: number }>(db, stmt("SELECT COALESCE(SUM(state = 'sent'), 0) AS done, COALESCE(SUM(state = 'failed'), 0) AS failed FROM outbox_items WHERE action_id = ?", row.id)))!
+  return { ...n, of: row.approved_upto }
+}
+
 /** Whoever answered it, by the name Inhouse has for them. A No is written down only in the audit log, whose newest lines are read first. */
 async function whoAnswered(db: D1Database, row: OutboxActionRow): Promise<string> {
   const id = row.approved_by ?? row.change_note_by ?? (row.state !== 'denied' ? null
@@ -161,13 +185,14 @@ export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const row = await cardRow(d.db, actionId)
   const thread = row === null ? null : await d.store.threadOf(row.chat_id)
   const { on } = await d.store.setup()
-  if (row === null || thread === null || thread.deleted || on === null) return
+  if (row === null || thread === null || on === null) return
   const key = postKey(row.id)
   const post = (await d.store.postsLike(thread.chatId, key))[0]
-  // A change nobody was asked about (it's always allowed) has no card.
-  if (post === undefined && row.state !== 'waiting') return
+  // A change nobody was asked about (it's always allowed) has no card, and a task in the trash gets no new one. One that's
+  // there already is brought to its end, so no button of it is left.
+  if (post === undefined && (row.state !== 'waiting' || thread.deleted)) return
   const { card, appOnly } = await shownCard(d.db, row, d.now())
-  const message = cardMessage({ card, appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
+  const message = cardMessage({ card, came: await cameOf(d.db, row), appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
   if (post?.ts == null) await once(d, { key, chatId: thread.chatId, turnId: row.turn_id }, async () => must(await d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, ...message })).ts)
   else must(await d.bot('edit', { channelId: thread.channelId, ts: post.ts, ...message }))
 }
@@ -190,7 +215,8 @@ const sending = new Set<string>()
  */
 export const slackCard: TaskHandler = async (task, ctx) => {
   const actionId = task.id.slice(SLACK_CARD_KIND.length + 1)
-  const { tries } = task.payload as { tries: number }
+  // None when a press asked for it (clicks.ts).
+  const tries = (task.payload as { tries: number } | null)?.tries ?? 0
   if (tries >= TRIES_MAX) {
     console.error({ event: 'slack_card_dropped', actionId })
     return { done: true }

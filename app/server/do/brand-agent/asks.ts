@@ -448,7 +448,12 @@ export class Asks {
       // `notifications`: the outbox's bell notices (a lapsed card, a send that needs a check) are written with a card's change.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, row.chat_id)
       this.p.core.approvalChanged(row)
-      if (inSlack(sql, row.chat_id)) this.p.scheduler.schedule({ id: slackCardTask(row.id), kind: SLACK_CARD_KIND, dueAtMs: now, payload: { tries: 0 } })
+      // What an answer or a stop left over waits on a new card, which nothing else says is there.
+      if (row.kind === 'batch') for (const r of await all<{ id: string }>(db, stmt('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ?', row.id))) this.changed(r.id)
+    }
+    // A list that gains an item keeps its revision, and its card in Slack has to show the item before a yes can cover it.
+    if ((!seen || seen.rev < row.rev || (row.kind === 'batch' && row.state === 'waiting')) && inSlack(sql, row.chat_id)) {
+      this.p.scheduler.schedule({ id: slackCardTask(row.id), kind: SLACK_CARD_KIND, dueAtMs: now, payload: { tries: 0 } })
     }
     // The bell's notices that said this card waited turn read once it doesn't: every pass, so a retry finishes one that failed.
     if (await settleActionNotices(db, row, now)) this.p.core.changed(['notifications'], null)

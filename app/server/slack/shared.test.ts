@@ -3,7 +3,7 @@
 //  2. what Inhouse remembers about them, to read, save, change or forget;
 //  3. their other tasks: history, approvals (mcp/tools/approvals/tools.test.ts);
 //  4. their "Only you" skills, nor may one be saved from it;
-//  5. a routine that runs as them, or a change that goes out on what they always allow (outbox/outbox.test.ts).
+//  5. a routine that runs as them, or a change that goes out on what they always allow.
 // A DM is theirs alone and has all of it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
@@ -12,6 +12,9 @@ import { handleMcp } from '../mcp/server/index.ts'
 import type { McpScope } from '../mcp/server/index.ts'
 import { INHOUSE_TOOL_NAMES, WHERE_OTHERS_READ } from '../mcp/server/tool.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
+import { ASKER, SHOP_GEN, outbox, requestCtx, tagArgs, tagKey, world } from '../outbox/test-support.ts'
+import { POLICY_REV } from '../permissions/policy.ts'
+import { insertGrant } from '../permissions/test-support.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { othersRead, taskSkillFiles } from './shared.ts'
 import { resetSlack } from './test-support.ts'
@@ -78,4 +81,21 @@ it("brings the team's skills, never one that is theirs alone", async () => {
   await db.prepare("UPDATE brand_skills SET visibility = 'team' WHERE name = 'team-wide'").run()
   expect((await taskSkillFiles(db, ANA, CHANNEL)).map(s => s.name)).toEqual(['team-wide'])
   expect((await taskSkillFiles(db, ANA, DM)).map(s => s.name)).toEqual(['mine-only', 'team-wide'])
+})
+
+it('asks before a change its owner always allows', async () => {
+  const nowMs = 1_800_000_000_000
+  await world(db)
+  await insertGrant(db, {
+    id: `pg_${'A'.repeat(22)}`, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
+    perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+  })
+  const { chatId } = requestCtx({ nowMs })
+  await db.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'x', 1, 1)").bind(chatId, ASKER).run()
+  const thread = (shared: number) => db.prepare("INSERT OR REPLACE INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, 'C0OUTBOX01', '1.1', '1.1', ?, 1)").bind(chatId, shared).run()
+  const change = (order: number) => outbox(db, () => nowMs).request(requestCtx({ nowMs }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' })
+  await thread(1)
+  expect(await change(1)).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', grant_id: null } })
+  await thread(0)
+  expect((await change(2)).outcome).toBe('approved')
 })

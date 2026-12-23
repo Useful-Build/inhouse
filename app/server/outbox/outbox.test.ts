@@ -130,18 +130,6 @@ describe('request (failure 1)', () => {
     expect(asked).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', via: 'approval_request' } })
   })
 
-  it('what the asker always allows still asks in a task others read in Slack', async () => {
-    await grant()
-    const { chatId } = requestCtx({ nowMs: now })
-    await db.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'x', 1, 1)").bind(chatId, ASKER).run()
-    const thread = (shared: number) => db.prepare("INSERT OR REPLACE INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, 'C0OUTBOX01', '1.1', '1.1', ?, 1)").bind(chatId, shared).run()
-    await thread(1)
-    expect(await ask(1)).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', grant_id: null } })
-    await thread(0)
-    expect((await ask(2)).outcome).toBe('approved')
-    await db.prepare('DELETE FROM slack_threads').run()
-  })
-
   it("a grant whose day is spent gives an exact approval (guardrail `count`), never `run` and never `ask`", async () => {
     await grant({ perDay: 1 })
     expect((await ask(1)).outcome).toBe('approved')

@@ -61,7 +61,7 @@ export const slackActions: WebhookHandler = async c => {
   const payload = jsonOf(new URLSearchParams(signed.body).get('payload') ?? '')
   if (payload === null) return apiError('invalid')
   const press = pressOf(payload)
-  if (press !== null && 'emptyNote' in press) return apiJson({ response_action: 'errors', errors: { [CHANGE_FIELD]: 'Write what should be different.' } })
+  if (press !== null && 'badNote' in press) return apiJson({ response_action: 'errors', errors: { [CHANGE_FIELD]: press.badNote } })
   if (press !== null) c.ctx.waitUntil(takePress(c, press))
   const fix = fixPressOf(payload)
   if (fix !== null) c.ctx.waitUntil(takeFixPress(c, fix).then(key => (key === null ? undefined : dealWith(inboxDeps(c.env, c.requestId), key))))
