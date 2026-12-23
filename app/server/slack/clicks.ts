@@ -25,7 +25,8 @@ import { must } from './outcome.ts'
 const id = z.string().min(1).max(100)
 const PressSchema = z.object({
   type: z.literal('block_actions'), team: z.object({ id }), user: z.object({ id }), channel: z.object({ id }), trigger_id: z.string().max(200),
-  container: z.object({ message_ts: id, thread_ts: id.optional() }),
+  // Slack's reference names the thread on the message, and its samples on the container too.
+  container: z.object({ message_ts: id, thread_ts: id.optional() }), message: z.object({ thread_ts: id.optional() }).optional(),
   actions: z.array(z.object({ action_id: z.enum(['card_yes', 'card_no', 'card_change']), value: z.string().max(2000) })).length(1),
 })
 const FormSchema = z.object({
@@ -52,10 +53,10 @@ interface Press { teamId: string; userId: string; channelId: string; messageTs: 
 export function pressOf(body: unknown): Press | { badNote: string } | null {
   const press = PressSchema.safeParse(body)
   if (press.success) {
-    const { team, user, channel, trigger_id, container, actions: [a] } = press.data
+    const { team, user, channel, trigger_id, container, message, actions: [a] } = press.data
     const what = a!.action_id === 'card_yes' ? { yes: true as const } : a!.action_id === 'card_no' ? { no: true as const } : { form: trigger_id }
     const shown = kept(ShownSchema, a!.value)
-    return shown === null ? null : { teamId: team.id, userId: user.id, channelId: channel.id, messageTs: container.message_ts, threadTs: container.thread_ts ?? container.message_ts, shown, what }
+    return shown === null ? null : { teamId: team.id, userId: user.id, channelId: channel.id, messageTs: container.message_ts, threadTs: container.thread_ts ?? message?.thread_ts ?? container.message_ts, shown, what }
   }
   const form = FormSchema.safeParse(body)
   if (!form.success) return null
@@ -90,16 +91,18 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
   if (row.approver_kind === 'admins' ? person.role !== 'admin' : row.approver !== person.memberId) return notTheirs()
   // Read again here: the button is only what was drawn, and this is what must never be answered in Slack.
   if (appOnly !== null) return privately(d, at, words.answerInAppOnlyText(on.origin, thread.chatId))
+  const redraw = () => brandAgent(c.env).poke({ kind: SLACK_CARD_KIND, id: slackCardTask(p.shown.id) })
+  const changed = () => redraw().then(() => privately(d, at, words.changedText()))
   // Answered already, by them or someone else: the card says so once it's drawn again, but not what became of a change they wrote.
   const over = async (r: Pick<OutboxActionRow, 'state' | 'expires_at_ms'> | null): Promise<boolean> => {
     if (r?.state === 'waiting' && r.expires_at_ms > c.nowMs) return false
-    await brandAgent(c.env).poke({ kind: SLACK_CARD_KIND, id: slackCardTask(p.shown.id) })
+    await redraw()
     if (r?.state === 'waiting') await privately(d, at, words.expiredText())
     else if ('note' in p.what) await privately(d, at, words.noteTooLateText())
     return true
   }
   if (await over(row)) return
-  if (row.rev !== p.shown.rev) return privately(d, at, words.changedText())
+  if (row.rev !== p.shown.rev) return changed()
   if ('form' in p.what) {
     must(await d.bot('form', { triggerId: p.what.form, view: changeForm(JSON.stringify({ shown: p.shown, channelId: p.channelId, messageTs: p.messageTs, threadTs: p.threadTs } satisfies z.infer<typeof KeptSchema>)) }))
     return
@@ -114,5 +117,5 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
   if (code !== 'conflict') return notTheirs()
   if (reason === 'paused') return privately(d, at, words.pausedAnswerText())
   if (reason === 'over_limit') return privately(d, at, words.overLimitText())
-  if (!(await over(await cardRow(c.env.DB, shown.id)))) return privately(d, at, words.changedText())
+  if (!(await over(await cardRow(c.env.DB, shown.id)))) return changed()
 }

@@ -9,7 +9,7 @@ import { ActionIdSchema } from '../../shared/contract/actions.ts'
 import type { ActionCard } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers.ts'
-import { first, stmt } from '../db/sql.ts'
+import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import type { TaskHandler } from '../do/brand-agent/scheduler.ts'
 import { storedDetail } from '../outbox/batch/rows.ts'
@@ -24,6 +24,7 @@ import { slackBotOf } from './bot.ts'
 import { linkButton, plain, section, taskUrl } from './messages.ts'
 import type { SlackMessage } from './messages.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
+import { mayWrite } from './room.ts'
 import { once, POST_AGAIN_MS } from './say.ts'
 import type { SayDeps } from './say.ts'
 import type { SlackThread } from './store.ts'
@@ -59,7 +60,7 @@ function whatItDoes(card: ActionCard): string[] {
     const { batch } = c
     if (batch === undefined) return [...c.lines, ...(c.detail?.rows ?? []).flatMap(r => namesIn({ rows: [r] }).map(name => `${r.ref}: ${name}`)), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     const more = batch.itemCount - batch.firstLines.length
-    const lines = batch.firstLines.map((l, i) => [l, ...namesIn(batch.firstDetails?.[i] ?? null)].join(' · '))
+    const lines = batch.firstLines.map((l, i) => [l, ...namesIn(batch.firstDetails?.[i] ?? null), ...[batch.firstDetails?.[i]?.note ?? []].flat()].join(' · '))
     return more > 0 ? [...lines, `And ${count(more)} more.`] : lines
   }
   return card.steps ? card.steps.items.flatMap(s => [`${s.n}. ${s.title}`, ...listOf(s).map(l => `    ${l}`)]) : listOf(card)
@@ -74,10 +75,10 @@ const factsOf = (card: ActionCard) => [
  * What came of an approval, from its own rows: a list's items counted against what the yes covered, or in words the part of a
  * single change that was done. Null for a change with no parts.
  */
-export type Came = { done: number; failed: number; of: number } | { part: string } | null
+export type Came = { done: number; inPart: number; failed: number; of: number } | { part: string } | null
 const cameText = (c: Extract<Came, { of: number }>) => {
-  const left = c.of - c.done - c.failed
-  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
+  const left = c.of - c.done - c.inPart - c.failed
+  return [`${count(c.done)} of ${count(c.of)} done.`, ...(c.inPart > 0 ? [`${count(c.inPart)} only in part.`] : []), ...(c.failed > 0 ? [`${count(c.failed)} didn’t go through.`] : []), ...(left > 0 ? [`${count(left)} didn’t run.`] : [])].join(' ')
 }
 
 /** Who answered it and what came of it. Null while it waits. */
@@ -166,8 +167,10 @@ async function cameOf(db: D1Database, row: OutboxActionRow): Promise<Came> {
     return part === null ? null : { part }
   }
   if (row.approved_upto === null) return null
-  const n = (await first<{ done: number; failed: number }>(db, stmt("SELECT COALESCE(SUM(state = 'sent'), 0) AS done, COALESCE(SUM(state = 'failed'), 0) AS failed FROM outbox_items WHERE action_id = ?", row.id)))!
-  return { ...n, of: row.approved_upto }
+  const n = { done: 0, inPart: 0, failed: 0, of: row.approved_upto }
+  const ended = await all<{ state: 'sent' | 'failed'; result_json: string | null }>(db, stmt("SELECT state, result_json FROM outbox_items WHERE action_id = ? AND state IN ('sent', 'failed')", row.id))
+  for (const i of ended) n[partDoneText(i.state, i.result_json, new Map()) !== null ? 'inPart' : i.state === 'sent' ? 'done' : 'failed']++
+  return n
 }
 
 /** Whoever answered it, by the name Inhouse has for them. A No is written down only in the audit log, whose newest lines are read first. */
@@ -184,13 +187,14 @@ const postKey = (actionId: string) => `action:${actionId}`
 export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const row = await cardRow(d.db, actionId)
   const thread = row === null ? null : await d.store.threadOf(row.chat_id)
-  const { on } = await d.store.setup()
+  const { on, channels } = await d.store.setup()
   if (row === null || thread === null || on === null) return
   const key = postKey(row.id)
   const post = (await d.store.postsLike(thread.chatId, key))[0]
   // A change nobody was asked about (it's always allowed) has no card, and a task in the trash gets no new one. One that's
   // there already is brought to its end, so no button of it is left.
-  if (post === undefined && (row.state !== 'waiting' || thread.deleted)) return
+  if (post?.ts == null && (row.state !== 'waiting' || thread.deleted)) return
+  if (!await mayWrite(d, channels, thread)) return
   const { card, appOnly } = await shownCard(d.db, row, d.now())
   const message = cardMessage({ card, came: await cameOf(d.db, row), appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
   if (post?.ts == null) await once(d, { key, chatId: thread.chatId, turnId: row.turn_id }, async () => must(await d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, ...message })).ts)

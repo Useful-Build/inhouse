@@ -22,6 +22,7 @@ import * as words from './messages.ts'
 import { answerMessages } from './render.ts'
 import type { TextPart } from './render.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
+import { mayWrite } from './room.ts'
 import { once, POST_AGAIN_MS, say as postOnce, takeBackWorking } from './say.ts'
 import type { SayDeps } from './say.ts'
 import { inSlack } from './shared.ts'
@@ -84,8 +85,8 @@ export const slackAnswer: TaskHandler = async (task, ctx) => {
 /** Slack won't take the answer. The thread says where it is, and no longer that it's being worked on. */
 async function sayLost(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
-  const { on } = await d.store.setup()
-  if (thread === null || thread.deleted || on === null) return
+  const { on, channels } = await d.store.setup()
+  if (thread === null || thread.deleted || on === null || !await mayWrite(d, channels, thread)) return
   await postOnce(d, thread, { key: `turn:${t.turn_id}:lost`, turnId: t.turn_id }, words.lostText(on.origin, t.chat_id))
   await takeBackWorking(d, thread, isOver(t, turnsOf(ctx, t)))
 }
@@ -97,11 +98,11 @@ const isOver = (t: Turn, turns: readonly string[]) => (p: Post): boolean => (p.t
 
 async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
-  const { on } = await d.store.setup()
+  const { on, channels } = await d.store.setup()
   if (thread === null || on === null) return
   const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
   const turns = turnsOf(ctx, t)
-  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
+  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why)) && await mayWrite(d, channels, thread)) {
     await sayAnswer(d, thread, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, waits: ctx.chats.status(t.chat_id).waiting })
   }
   await takeBackWorking(d, thread, isOver(t, turns))
