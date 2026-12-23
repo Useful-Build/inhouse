@@ -33,7 +33,8 @@ export function useBoardKeys(board: RefObject<HTMLElement | null>, held: boolean
     }
     if (e.repeat || held) return
     const answer = ANSWERS.find(([k]) => isKey(e, k))
-    const button = answer && at?.closest('[data-request]')?.querySelector<HTMLButtonElement>(answer[1])
+    // Only on the page's current card, the one that shows its keys: a press that never became a click focuses a card but doesn't make it that.
+    const button = answer && at?.closest('[data-request][data-at]')?.querySelector<HTMLButtonElement>(answer[1])
     if (!button || button.disabled) return
     // C opens a field that takes the keyboard: the letter itself must not land in it.
     e.preventDefault()

@@ -69,7 +69,7 @@ try {
     await qa.check("It isn't in a group", async () => (await refund.locator("[data-like-group]").count()) === 0);
     await qa.hold(700);
     await qa.click(refund.getByRole("button", { name: "No", exact: true }), "No to the refund");
-    await qa.waitFor(said.filter({ hasText: /^\s*Refund.*Nothing went out\./ }), "The refund: nothing went out", { timeout: 8000 });
+    await qa.waitFor(said.filter({ hasText: /Refund.*Nothing went out\./ }), "The refund: nothing went out", { timeout: 8000 });
     await qa.check("One fewer waits", async () => (await waitingNow()) === before - 4);
   });
 

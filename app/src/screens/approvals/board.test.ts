@@ -527,8 +527,13 @@ describe('the keys', () => {
     expect(document.activeElement).toBe(more)
     expect(labels()).toBe(0)
     matches.mockRestore()
-    await act(async () => { more.click() }); await flush()
-    expect(row('Refund order 2')!.hasAttribute('data-at')).toBe(true)
+    // Let go elsewhere, it was no click: the keys still show on the first card, so none answers this one.
+    await key('n')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+    await act(async () => { row('Refund order 2')!.querySelector('h3')!.click() })
+    expect(labels()).toBe(3)
+    await key('n')
+    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(2).id, 2, 'deny'])
   })
 
   test('nothing on a held key, with a modifier, while typing, in a dialog, or for an answer the card lacks', async () => {
