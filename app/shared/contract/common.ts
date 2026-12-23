@@ -36,6 +36,8 @@ export const ErrorReasonSchema = z.enum([
   // Chat refusals.
   'paused', 'draining', 'model_off', 'turn_ended', 'provider_changed', 'queue_full', 'key_reused', 'session_damaged',
   'waiting_answer', 'pool_full', 'budget_busy', 'too_many', 'bad_name',
+  // A task in a Slack thread is asked there, where others may read it.
+  'in_slack',
   // A monthly cap above its ceiling (route 10, 400 `invalid`).
   'over_ceiling',
   // Route 39's refusals (the server sends them as `invalid`; the client tells them apart).

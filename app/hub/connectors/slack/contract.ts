@@ -1,8 +1,8 @@
 // The delivery types inside the hub. The DeliveryGateway contract itself lives in index/contract.ts (no imports, so the
 // product Worker can `import type` it); this file adds the SignIn method's request.
-import type { NoticeLinkKind } from '../../index/contract'
+import type { NoticeLinkKind } from '../../index/contract.js'
 
-export type { DeliveryGateway, PostNoticeRequest, SlackChannel } from '../../index/contract'
+export type { DeliveryGateway, PostNoticeRequest, SlackChannel } from '../../index/contract.js'
 
 /** Why `postNotice` refused a channel: the `connect_refused` error's detail. */
 export type ChannelRefusal = 'shared_channel' | 'archived' | 'not_public' | 'not_member' | 'not_found'

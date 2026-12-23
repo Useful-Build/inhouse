@@ -69,7 +69,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     // When the page's read leaves: the cards it carries are as they were then (card-fold.ts `seedCards`).
     const leftAt = Date.now()
     if (mode === 'ahead') keep.readingAhead(chatId)
-    set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: again ? 'ready' : 'loading' } } }))
+    set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, slack: have?.slack, state: again ? 'ready' : 'loading' } } }))
     const show = (page: ChatPage, code: Awaited<ReturnType<Deps['loadChat']>>) => {
       if (born !== epoch) return
       // Deleted since (another tab, another device): gone, as a 404 is. A chat this tab started is the tab's own, as below:
@@ -86,13 +86,13 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       code.seedCards(page.messages, page.cards, leftAt)
       set(s => {
         const cur = own(s.history, chatId)
-        if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }
+        if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), slack: page.slack, files: eachFileOnce([...page.files, ...cur.files]) } } }
         const more = mode === 'older'
         // A read again replaced the thread while this page was out: it is older than a page no longer shown, so it would
         // land in front of the new one with the turns between missing. The next ask reads on from the new cursor.
         if (more && cur && cur.next !== cursor) return { history: { ...s.history, [chatId]: { ...cur, state: 'ready' } } }
         const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
-        return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
+        return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, slack: page.slack, state: 'ready' } } }
       })
       landed = true
     }

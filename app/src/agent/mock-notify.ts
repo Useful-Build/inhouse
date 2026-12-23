@@ -8,7 +8,7 @@ import type { AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChan
 import { AgentError } from './types'
 
 /** The demo's Slack channels (invented). */
-const DEMO_SLACK_CHANNELS = [
+export const DEMO_SLACK_CHANNELS = [
   { id: 'C0DEMO0001', name: 'ops-alerts', shared: false, member: true },
   { id: 'C0DEMO0002', name: 'warehouse', shared: false, member: true },
   { id: 'C0DEMO0003', name: 'supplier-kestrel', shared: true, member: true },

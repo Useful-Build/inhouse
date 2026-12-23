@@ -48,6 +48,8 @@ import { SEND_KIND } from './send-task.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
+import type { SlackMessage } from '../slack/messages.ts'
+import { summaryAsBot } from '../slack/summary.ts'
 import { SUMMARY_CHAT } from '../today/ids.ts'
 import { needsCheckText, ORDER_NEEDS_CHECK_TEXT, orderNamesOf } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
@@ -143,7 +145,7 @@ const SYSTEM = 'm_system'
  * the claim just checked; every Shopify write names the store it was approved for (`expect.shop`). `idempotencyKey`
  * (Stage 1 M3, N21): `<actionId>:1` for a single action, the same on every attempt.
  */
-export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequest {
+export function writeRequest(row: OutboxActionRow, requestId: string, bot: SlackMessage | null = null): WriteRequest {
   if (row.operation === OWN_OPERATION) throw new Error(`outbox: Inhouse's own action never goes to the hub (${row.id})`)
   const args = JSON.parse(row.args_json) as Record<string, unknown>
   const scope = JSON.parse(row.scope_json) as Record<string, string>
@@ -151,8 +153,8 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
     actionId: row.id, attempt: row.attempt, requestId, accountId: row.account_id,
     expect: expectOf(row.operation, row.account_gen, scope, row.id, row.approved_by),
     operation: row.operation,
-    // Today's link comes from the row being the summary's own, so no agent's post can carry one.
-    args: { ...requestArgs(row.operation, scope, args) as Record<string, unknown>, ...(row.chat_id === SUMMARY_CHAT ? { link: { kind: 'today' } } : {}) },
+    // Today's link and the bot's buttons come from the row being the summary's own, so no agent's post can carry one.
+    args: { ...requestArgs(row.operation, scope, args) as Record<string, unknown>, ...(row.chat_id === SUMMARY_CHAT ? { link: { kind: 'today' }, ...(bot === null ? {} : { bot }) } : {}) },
     idempotencyKey: `${row.id}:1`,
     ...actingOf(row),
   }
@@ -162,10 +164,10 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
  * What carries out this row once it's claimed: the hub's write, or this object for Inhouse's own operation. Null when this
  * build has neither. Throws on a row the hub can't be asked for (`writeRequest`).
  */
-function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxActionRow): (() => Promise<unknown>) | null {
+function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxActionRow, bot: SlackMessage | null): (() => Promise<unknown>) | null {
   const { hub, own } = d
   if (row.operation === OWN_OPERATION) return own === undefined ? null : () => own(row)
-  const req = writeRequest(row, d.requestId)
+  const req = writeRequest(row, d.requestId, bot)
   return hub === null ? null : () => hub.runAction(req)
 }
 
@@ -284,7 +286,8 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   const who = { atMs: nowMs, actorId: SYSTEM, requestId: d.requestId }
   // The request's shape is checked before the claim (M2-G, #454 review): a row writeRequest can't build (a Shopify
   // action with no shop in its scope, which resolve never makes) fails loud while still `approved`, never in `sending`.
-  if (callOf(d, row) === null) {
+  const bot = row.chat_id === SUMMARY_CHAT ? await summaryAsBot(db, row) : null
+  if (callOf(d, row, bot) === null) {
     // No write binding in this build: a definite failure, nothing sent.
     const stamp = writeStamp(d.requestId)
     const mine = stamped(row.id, stamp)
@@ -322,7 +325,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
     return { kind: 'not_claimed' }
   }
 
-  const run = callOf(d, claimed)
+  const run = callOf(d, claimed, bot)
   if (run === null) throw new Error(`outbox: ${claimed.id} was claimed with nothing to send it`)
   // The permit (step 3): the object's pause state unchanged since the claim, and the call still able to finish before
   // the sweep may call this row stale (so a sweep and a person's resolve can never race the send, whatever runs the

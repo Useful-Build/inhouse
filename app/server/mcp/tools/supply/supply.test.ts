@@ -8,16 +8,17 @@
 //  7. two saves, or two orders closed, in one turn leave one Activity line;
 //  8. a plan is dated today from stock read before, while a check is between its sales and its stock;
 //  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan;
-// 10. a product the team said not to reorder reads as one to order.
+// 10. a product the team said not to reorder reads as one to order;
+// 11. a product on the card can't be reached in a plan longer than one answer.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { lowStockCard } from '../../../stock/card.ts'
+import { heldToStockRules, lowStockCard } from '../../../stock/card.ts'
 import { stockRead } from '../../../stock/plan.ts'
 import { priceOf } from '../../../stock/supply.ts'
 import { readStock, variant } from '../../../stock/testing/support.ts'
 import { brandZone } from '../../../today/result.ts'
-import { checkRuleStore } from '../../../today/rules-store.ts'
+import { checkRuleStore, openRules } from '../../../today/rules-store.ts'
 import { addSlot } from '../../../today/test-kit.ts'
 import type { ToolScope } from '../../server/tool.ts'
 import { handlers, NEEDS_PERSON_TEXT, NOT_READ_TEXT } from './index.ts'
@@ -142,6 +143,28 @@ describe('supply_get', () => {
     expect(card.reorder!.lines.map(l => l.title)).toEqual(['Gift Box'])
     const r = await call('supply_get', { limit: 1 }) as { total: number; products: Record<string, unknown>[] }
     expect(r).toMatchObject({ total: 101, products: [{ title: 'Gift Box', time_to_order: true, order_by: null }] })
+  })
+  it('reaches every product of the plan page by page, so the one on the card is found behind a full page the rules leave out (failure 11)', async () => {
+    await readStock(NOW, [
+      ...Array.from({ length: 100 }, (_, i) => ({ id: i + 1, sku: `LEFT-${i + 1}`, title: `Left out ${i + 1}`, sold: 14, available: 1, vendor: 'Kestrel Supply' })),
+      { id: 101, sku: null, title: 'Gift Box', sold: 14, available: 2, vendor: 'Kestrel Supply' },
+    ])
+    await call('supply_save', { items: Array.from({ length: 100 }, (_, i) => ({ sku: `LEFT-${i + 1}`, delivery_days: 10 })) })
+    const store = checkRuleStore({ db })
+    for (let r = 0; r < 10; r++) {
+      const added = await store.add({ kind: 'low-stock', words: `line ${r + 1}`, skus: Array.from({ length: 10 }, (_, i) => `LEFT-${r * 10 + i + 1}`) }, { actorId: 'm_supply', nowMs: NOW, requestId: `req_${r}` })
+      if (!('ok' in added)) throw new Error('the rule was not kept')
+    }
+    const read = (await stockRead(db, await brandZone(db), '2026-11-16', 0))!
+    const card = lowStockCard(heldToStockRules(read, await openRules(db)).read)!
+    expect(card.reorder!.lines.map(l => l.title)).toEqual(['Gift Box'])
+    type Page = { total: number; next_skip?: number; products: { title: string; team_rule?: string; time_to_order: boolean }[] }
+    const first = await call('supply_get', { limit: 100 }) as Page
+    expect(first).toMatchObject({ total: 101, next_skip: 100 })
+    expect(first.products.every(p => p.team_rule !== undefined)).toBe(true)
+    const last = await call('supply_get', { limit: 100, skip: first.next_skip }) as Page
+    expect(last.products).toMatchObject([{ title: 'Gift Box', time_to_order: true }])
+    expect(last.next_skip).toBeUndefined()
   })
   it("names the team's open rule that leaves a product off its stock card, by the kind of card it would be on", async () => {
     const at = { actorId: 'm_supply', nowMs: NOW, requestId: 'req_rule' }

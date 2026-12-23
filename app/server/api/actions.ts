@@ -10,6 +10,7 @@ import {
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { readBody, readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
+import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Viewer } from '../outbox/card.ts'
@@ -31,7 +32,7 @@ const at = (c: Ctx) => ({ requestId: c.requestId, nowMs: c.nowMs })
  * An approval asks BrandAgent for its send task at the hold's end. A failed ask is logged, not answered as an error: the
  * approval stands, and the sweep schedules an approved row whose task was lost.
  */
-async function scheduleSend(c: Ctx, change: OutboxChange): Promise<void> {
+async function scheduleSend(c: Pick<Ctx, 'env' | 'requestId'>, change: OutboxChange): Promise<void> {
   if (!('action' in change) || change.action.state !== 'approved' || change.action.send_at_ms === null) return
   try {
     await brandAgent(c.env).poke({ kind: SEND_KIND, id: sendTaskId(change.action.id), dueAtMs: change.action.send_at_ms })
@@ -53,7 +54,7 @@ export async function tellActionChanged(c: Pick<Ctx, 'env' | 'requestId'>, actio
   }
 }
 
-async function tellAgent(c: Ctx, change: OutboxChange): Promise<void> {
+async function tellAgent(c: Pick<Ctx, 'env' | 'requestId'>, change: OutboxChange): Promise<void> {
   if (!('action' in change)) return
   await tellActionChanged(c, change.action.id)
 }
@@ -112,10 +113,16 @@ export async function answerAction(c: Ctx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, AnswerActionInputSchema)
   if ('error' in body) return body.error
-  const change = await storesOf(c).outbox.answer(viewerOf(c), id.data, body.ok, at(c))
+  return answerOf(c, id.data, await answerCard(c, storesOf(c).outbox, viewerOf(c), id.data, body.ok))
+}
+
+type Answering = Pick<Ctx, 'env' | 'requestId' | 'nowMs'>
+/** A person's answer to a card, wherever they gave it: the outbox decides, and what it approved goes out. */
+export async function answerCard(c: Answering, outbox: Stores['outbox'], viewer: Viewer, id: string, input: z.infer<typeof AnswerActionInputSchema>): Promise<OutboxChange> {
+  const change = await outbox.answer(viewer, id, input, { requestId: c.requestId, nowMs: c.nowMs })
   await scheduleSend(c, change)
   await tellAgent(c, change)
-  return answerOf(c, id.data, change)
+  return change
 }
 
 /**

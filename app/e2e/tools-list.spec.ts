@@ -35,7 +35,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await expect(slack).not.toContainText('Gets notices from your agent')
   // The count is the tools only (the composer's), not the channel row.
   await expect(headings(page).first()).toHaveText('Connected · 9')
-  await expect(slack).toContainText('Connected Nov 2')
+  await expect(slack.getByText('On', { exact: true })).toBeVisible()
   // Unfinished first (by name), then what's offered (by name): the built-in catalog and every open catalog connector.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
   expect(keys).toEqual([

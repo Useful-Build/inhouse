@@ -13,6 +13,7 @@ import { CAN_KEYS, RESOURCE_KEYS } from '../../shared/contract/keys'
 import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
+import type { DemoSlack } from './mock-slack'
 import type { MockJobs } from './mock-jobs'
 import type { MockFixes } from './mock-fixes'
 import { CHECK_OFF_SETTING, checkToolsOff, MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
@@ -411,7 +412,7 @@ export class MockAgentCore {
     }
     this.demo = ctx
     // What `read`, `listFiles` and `listNotifications` return follows the scenario.
-    if (changed) this.listeners.forEach(l => l())
+    if (changed) { this.listeners.forEach(l => l()); this.toolsListeners.forEach(l => l()) }
   }
 
   reset() {
@@ -446,6 +447,9 @@ export class MockAgentCore {
     this.failed = {}
     this.endedJobs = {}
     this.commit(initialState(), false, defaultServer())
+    // After the state is fresh: it starts linked under the person's own name.
+    this.slackInstance?.reset()
+    this.toolsListeners.forEach(l => l())
     if (this.jobsInstance) {
       this.jobsInstance.reset()
       this.jobRev++
@@ -537,7 +541,7 @@ export class MockAgentCore {
 
   // ----- what a member may not do: the matrix's admin rows, refused as the server refuses them -----
 
-  private isMember = () => this.me()?.role === 'member'
+  protected isMember = () => this.me()?.role === 'member'
   /**
    * The demo's "View as" Member: the server's access matrix lets only an admin make these writes (rows 4 to 6,
    * 10, 12, 36, 37, 45 and 75), so the mock refuses a member the same way
@@ -554,6 +558,8 @@ export class MockAgentCore {
   protected actionListeners = new Set<(u: { actionId: string; rev: number }) => void>()
   /** What reads again on the approvals notice (`onChanged`), the demo's one live list: an open chat gets the agent's follow-up. */
   protected approvalsListeners = new Set<() => void>()
+  /** What reads again when the tools change (`onChanged`): another scenario or Reset demo shows other tools behind an open page. */
+  protected toolsListeners = new Set<() => void>()
   /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts. */
   protected slackListed: readonly string[] = ['ops-alerts']
   /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */
@@ -647,6 +653,7 @@ export class MockAgentCore {
   protected sentBack: readonly SentBack[] = []
   protected handedOver: readonly HandedOver[] = []
   protected notifyInstance: DemoNotify | null = null
+  protected slackInstance: DemoSlack | null = null
 
   /** A chat changed one of the brand's own skills (mock-script's "Change the ... skill"): dated now. */
   private changeSkill(name: string): void {

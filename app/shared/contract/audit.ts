@@ -41,6 +41,8 @@ export const AuditActionSchema = z.enum([
   'tools.pause', 'tools.disconnect',
   // A notice to one recipient (the agent's or the server's own), and a change to the listed Slack channels.
   'notify.send', 'notify.channels',
+  // An Admin turns Inhouse in Slack on or off or picks its channels; a person links or unlinks their own Slack account.
+  'slack.settings', 'slack.linked', 'slack.unlinked',
   // An admin confirmed a restore once its audit re-append and deletion-log replay were done (ops/backup/reconcile).
   'restore.confirmed',
   // The restore's audit re-append put back a pseudonymised member row for an actor added after the backup.
@@ -324,6 +326,10 @@ const otherLines = [
     alerts: SlackChannelIdSchema.nullable().optional(),
     summary: SlackChannelIdSchema.nullable().optional(),
   }),
+  // Inhouse in Slack: its state after the change, and channel ids; then the Slack account's id, never its name.
+  line('slack.settings', { on: z.boolean(), added: z.array(SlackChannelIdSchema).max(100), removed: z.array(SlackChannelIdSchema).max(100) }),
+  line('slack.linked', { slackUserId: z.string().regex(/^[UW][A-Z0-9]{2,20}$/) }),
+  line('slack.unlinked', {}),
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),

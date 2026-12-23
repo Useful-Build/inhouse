@@ -183,6 +183,14 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/notify/channels': { design: d('baseline', PEOPLE), path: '/api/notify/channels', passes: 200 },
   'GET /api/notify/channels/available': { design: d('baseline', ['admin']), path: '/api/notify/channels/available', passes: 503 },
   'PUT /api/notify/channels': { design: d('baseline', ['admin']), path: '/api/notify/channels', json: {}, passes: 400 },
+  // Routes 182 to 187: Inhouse in Slack. The save's empty body is 400 and nobody's sign-in state sends the browser back to the
+  // page, both before any hub call; linking while it's off is 409.
+  'GET /api/slack': { design: d('baseline', PEOPLE), path: '/api/slack', passes: 200 },
+  'PUT /api/slack': { design: d('baseline', ['admin']), path: '/api/slack', json: {}, passes: 400 },
+  'GET /api/slack/channels': { design: d('baseline', ['admin']), path: '/api/slack/channels', passes: 200 },
+  'POST /api/slack/link': { design: d('personal', PEOPLE), path: '/api/slack/link', json: {}, passes: 409 },
+  'GET /api/slack/link/callback': { design: d('personal', PEOPLE), path: '/api/slack/link/callback', passes: 303 },
+  'DELETE /api/slack/link': { design: d('personal', PEOPLE), path: '/api/slack/link', passes: 200 },
   'POST /api/chats/:id/session/reset': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/session/reset`, json: {}, passes: 404 },
   // Rows 77 to 79: lists return 200, and a write to an unknown id returns 404.
   'GET /api/memory/waiting': { design: d('baseline', ['admin']), path: '/api/memory/waiting', passes: 200 },
@@ -202,6 +210,9 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/webhooks/shopify/customers-data-request': { design: d('webhook', []), path: '/api/webhooks/shopify/customers-data-request', json: {}, passes: 401 },
   'POST /api/webhooks/shopify/customers-redact': { design: d('webhook', []), path: '/api/webhooks/shopify/customers-redact', json: {}, passes: 401 },
   'POST /api/webhooks/shopify/shop-redact': { design: d('webhook', []), path: '/api/webhooks/shopify/shop-redact', json: {}, passes: 401 },
+  // Rows 180 and 181: Slack's requests, outside sign-in the same way (slack.spec.ts sends signed ones).
+  'POST /api/webhooks/slack/events': { design: d('webhook', []), path: '/api/webhooks/slack/events', json: {}, passes: 401 },
+  'POST /api/webhooks/slack/actions': { design: d('webhook', []), path: '/api/webhooks/slack/actions', json: {}, passes: 401 },
   // Row 94 (P8a F2): the runbook's close, release only. A well-formed id nobody has: 404, nothing written.
   'POST /api/ops/privacy-requests/:id/close': { design: d('open', [], ['release']), path: `/api/ops/privacy-requests/pr_${'0'.repeat(22)}/close`, json: {}, passes: 404 },
   // Row 95 (P8a D): Export everything. A caller the matrix lets in gets the whole export as a 200 download (it changes

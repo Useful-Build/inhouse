@@ -1,5 +1,5 @@
-// The three Slack Web API calls the delivery path makes: `conversations.info`,
-// `conversations.list` and `chat.postMessage`, on `https://slack.com/api/<method>` only. The patterns through the
+// The Slack Web API calls the hub makes, on `https://slack.com/api/<method>` only. The brand's connection (delivery and the
+// outbox) makes three: `conversations.info`, `conversations.list` and `chat.postMessage`. The rest are the bot's (bot.ts). The patterns through the
 // `send`: `redirect: 'manual'`, a 10 s deadline, a 64 KiB body cap, the host checked before the request leaves. The
 // `Authorization` value is the brand's Slack connection's (connectors/slack/connection.ts), opened per request into a local. Nothing from a Slack body reaches a
 // result except the parsed channel fields and the message `ts`; Slack's error strings map to our closed codes.
@@ -11,9 +11,9 @@
 // - https://docs.slack.dev/reference/objects/conversation-object (`is_shared`, `is_ext_shared`, `is_org_shared`,
 //   `is_pending_ext_shared`, `is_private`, `is_archived`, `is_member`, `is_channel`)
 // - https://docs.slack.dev/apis/web-api/rate-limits (HTTP 429 with `Retry-After`)
-import type { HubErrorCode } from '../../index/contract'
-import { jsonObject, retryAfterMs, send, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type Upstream } from '../../oauth/http'
-import type { SlackChannel } from './contract'
+import type { HubErrorCode } from '../../index/contract.js'
+import { jsonObject, retryAfterMs, send, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type Upstream } from '../../oauth/http.js'
+import type { SlackChannel } from './contract.js'
 
 export const SLACK_API = 'https://slack.com/api/'
 export const SLACK_API_HOSTS = ['slack.com'] as const
@@ -29,7 +29,12 @@ export const POSTABLE_CHANNEL = /^C[A-Z0-9]{8,}$/
 /** Any channel id the hub reads back. */
 const CHANNEL_ID = /^[CG][A-Z0-9]{2,20}$/
 
-export type WebMethod = 'conversations.info' | 'conversations.list' | 'chat.postMessage'
+export type WebMethod =
+  | 'conversations.info' | 'conversations.list' | 'chat.postMessage'
+  | 'auth.test' | 'conversations.join' | 'conversations.replies' | 'users.info' | 'chat.postEphemeral' | 'chat.update' | 'chat.delete' | 'views.open'
+  | 'files.info' | 'files.getUploadURLExternal' | 'files.completeUploadExternal' | 'openid.connect.token'
+/** The methods whose answers hold a list or a whole message: they need room past the usual 64 KiB. */
+const BIG_ANSWERS: ReadonlySet<WebMethod> = new Set(['conversations.list', 'conversations.replies', 'chat.postMessage', 'chat.update', 'views.open'])
 
 export type WebOutcome =
   | { kind: 'ok'; body: Record<string, unknown> }
@@ -39,17 +44,23 @@ export type WebOutcome =
 /** Slack's token errors: the connection needs a reconnect, never a retry. */
 const AUTH_ERRORS = new Set(['not_authed', 'invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'missing_scope'])
 
-/** One form-encoded POST to `slack.com/api/<method>` with exactly `params`; `authorization` is the whole header value. */
-export async function callWeb(upstream: Upstream, authorization: string, method: WebMethod, params: Record<string, string>): Promise<WebOutcome> {
+/** Slack's own trouble, which passes; part of the call may have gone through, so it's no plain refusal. */
+const PASSING_ERRORS = new Set(['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'])
+
+/**
+ * One form-encoded POST to `slack.com/api/<method>` with exactly `params`; `authorization` is the whole header value (null
+ * for the sign-in exchange, which carries the app's own credentials as parameters).
+ */
+export async function callWeb(upstream: Upstream, authorization: string | null, method: WebMethod, params: Record<string, string>): Promise<WebOutcome> {
   const sent = await send(
     upstream,
     `${SLACK_API}${method}`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', Authorization: authorization },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', ...(authorization === null ? {} : { Authorization: authorization }) },
       body: new URLSearchParams(params).toString(),
     },
-    { allowedHosts: SLACK_API_HOSTS, timeoutMs: TOKEN_TIMEOUT_MS, maxBytes: method === 'conversations.list' ? LIST_MAX_BYTES : TOKEN_MAX_BYTES },
+    { allowedHosts: SLACK_API_HOSTS, timeoutMs: TOKEN_TIMEOUT_MS, maxBytes: BIG_ANSWERS.has(method) ? LIST_MAX_BYTES : TOKEN_MAX_BYTES },
   )
   if (sent.kind === 'blocked') return { kind: 'error', code: 'internal' }
   if (sent.kind !== 'response') return { kind: 'error', code: 'upstream_unavailable' }
@@ -67,6 +78,7 @@ export async function callWeb(upstream: Upstream, authorization: string, method:
   if (error === 'not_in_channel') return { kind: 'error', code: 'connect_refused', detail: 'not_member' }
   if (error === 'is_archived') return { kind: 'error', code: 'connect_refused', detail: 'archived' }
   if (error === 'channel_not_found') return { kind: 'error', code: 'connect_refused', detail: 'not_found' }
+  if (PASSING_ERRORS.has(error)) return { kind: 'error', code: 'upstream_unavailable' }
   return { kind: 'error', code: 'upstream_rejected' }
 }
 

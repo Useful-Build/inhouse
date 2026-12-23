@@ -86,7 +86,7 @@ export function fixLine(f: ResultsFix, d: Display): { state: string; line: strin
   switch (f.state) {
     case 'held': return { state: 'Held.', line: `${fixed} Not found again by ${fmtDay(f.dueAt, d)}.` }
     case 'back': return { state: 'Came back.', line: `${fixed} A later check found it again.` }
-    case 'soon': return { state: 'Too early to say.', line: `${fixed} Its 7 days end ${fmtDay(f.dueAt, d)}.` }
+    case 'soon': return { state: 'Too early to say.', line: `${fixed} The first check after ${fmtDay(f.dueAt, d)} will tell.` }
     case 'unknown': return { state: "Can't tell.", line: `${fixed} No check could read this 7 days later.` }
   }
 }

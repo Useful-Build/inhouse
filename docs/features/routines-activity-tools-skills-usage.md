@@ -422,7 +422,7 @@ Tools: list and pages
   Expected: each list row shows only its logo, name and status, on desktop and phone, for connected and not-connected
             rows; the search still matches a tool's description, and a tool's own page keeps its full description
             under the title. Connected holds every tool that has worked (built-in, and by address once it has been
-            live, amber where a login or key was lost) and the Slack channel row, searched as "Gets notices from your
+            live, amber where a login or key was lost) and the Slack row ("Tools: Slack" below), searched as "Gets notices from your
             agent" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
             so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now.
@@ -1620,16 +1620,38 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             server/api/tools-accounts.test.ts, server/prompt/connected.test.ts, e2e/api/connect.spec.ts,
             e2e/api/tools.spec.ts, e2e/api/notify-slack.spec.ts
   Gaps:     a brand's Slack app needs the write scopes and the connection signed in once (an ops step per brand; house
-            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` vars are no longer read
-            (the brand's app is given on the connection), but stay in the hub's config and its checks until a config
-            change retires them.
+            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` are the app of
+            Inhouse in Slack ("Tools: Slack" below), not this connection's, whose app is given on the connection.
 
-Tools: Slack channel
-  Path:     Plugins -> Tools -> Slack
-  Selector: Slack row
-  Expected: its own page with channel details and no tool abilities; before Act it says "included from Act"; Back
-            returns to Tools
-  Covered:  e2e/slack-channel.spec.ts
+Tools: Slack (Inhouse in Slack, and your own link to it)
+  Path:     Plugins -> Tools -> Slack (`#/tools/slack`); the address `/tools/slack` (the private link in Slack), and
+            `/tools/slack?slack_link=<outcome>` (Slack's sign-in coming back)
+  Selector: the Slack row (`[data-channel-row]`); the page's rows (`[data-slack-row]`): "Link Slack" or "Unlink", the
+            switch "Inhouse in Slack", "Remove #<channel>", the dropdown "Add a channel", "Try again"
+  Expected: the page opens for everyone, with or without a Slack connection, and says "On", "Off", "Not working" or
+            "Not set up" beside its title. Tools has one Slack row: once Inhouse in Slack is set up it says On, Off or Not
+            working, else "Connected <day>" while the separate Slack connection sends notices, else no row (the
+            connection's own row, "Slack workspace", stays a tool). Your Slack account: Link Slack goes to Slack's sign-in
+            page; back, one sentence says how it ended (linked, cancelled, expired, a guest, another workspace, taken, or
+            not finished; an unknown outcome reads as not finished) and the address is `/#/tools/slack` again; then
+            "Linked as <name>" with Unlink. While Inhouse in Slack is off nobody can link, and the row says who turns it on.
+            Inhouse in Slack: an Admin has the switch, Remove on each channel and the dropdown of public channels (a shared
+            one is listed, not pickable, "Shared with another company"; the first 2,000; none past 30 channels); a Member
+            reads the same rows with no control. A save sends the whole choice at the revision read: one that lost to
+            another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
+            up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
+            the switch works. A change in another tab or by another Admin shows by itself. "Notices from your agent" keeps
+            the connection's channel, what it sends and the way to its own page. The demo does it all on invented channels:
+            it starts on with #ops picked and the person linked, and linking finishes on the page; a scenario with no Slack
+            reads "Not set up"; it starts again with a reload
+  Covered:  e2e/slack-teammate.spec.ts, e2e/slack-channel.spec.ts, e2e/tools-list.spec.ts, e2e/visual.spec.ts and
+            e2e/a11y.spec.ts (act-channel-slack, act-slack-link, pop-slack-channels),
+            src/screens/tools/slack/SlackPage.test.ts (each state for an Admin and a Member),
+            src/screens/tools/slack/store.test.ts, src/agent/http/slack.test.ts, src/screens/tools/list.test.ts (one row),
+            src/screens/tools/connect-return.test.ts, src/shell/tool-route.test.ts, src/agent/contract/agent.contract.test.ts
+            (read, save, a stale save, a shared channel, link and unlink, on the demo and the test build)
+  Gaps:     no spec signs in at Slack itself (the outcomes come from server/slack/routes.test.ts on the fake Slack); the page
+            can't tell an app Slack refused from Slack being out of reach (the contract says only that it isn't working)
 
 Plugins: Tools and Skills behind one switch
   Path:     sidebar -> Plugins (opens `#/tools`)

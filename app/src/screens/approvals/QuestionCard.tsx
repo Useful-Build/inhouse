@@ -17,6 +17,7 @@ import { ConnectBody } from './ConnectBody'
 import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
 import { ACTION_CARD } from '../chat/ask-look'
+import { IN_CHANNEL } from '../chat/in-channel'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
@@ -125,6 +126,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, sett
         )}
       </div>
       <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
+      {open && q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
       {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {open && connect === null && libraryDelete === null && (

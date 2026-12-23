@@ -41,8 +41,9 @@ const parts: ApiParts = {
 // percent-decodes the path and collapses repeated slashes, so /OAUTH/CLIENT.JSON/x and /oauth/client.json%2Fx are open and routable too. The check
 // therefore reads the decoded, lowercased, slash-collapsed path. On an open path, under one and on any other spelling of one,
 // only a 404 answers here, so the app's page is never served past Access. The exact paths never get this far: the client
-// ID page is answered above, and the script is a static file (a build without it is a 404 too).
-const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js']
+// ID page is answered above, Slack's two and everything under them are the API's, and the script is a static file (a
+// build without it is a 404 too).
+const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js', '/api/webhooks/slack/events', '/api/webhooks/slack/actions']
 
 // A path that doesn't decode can't be told apart from a hidden spelling of an open path, so it gets the 404 too.
 function onOpenPath(pathname: string): boolean {
@@ -70,8 +71,8 @@ export default {
 } satisfies ExportedHandler<Env>
 
 async function serveApi(request: Request, env: Env, ctx: ExecutionContext, requestId: string): Promise<Response> {
-  // Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).
-  const hook = await serveWebhook(webhookRoutes, accessMatrix, request, env, requestId)
+  // Shopify's privacy webhooks and Slack's requests, the one exception to sign-in, authenticated by the sender's signature (webhooks/serve.ts).
+  const hook = await serveWebhook(webhookRoutes, accessMatrix, request, env, requestId, ctx)
   if (hook) return hook
   try {
     return await api(parts, request, env, ctx, requestId)

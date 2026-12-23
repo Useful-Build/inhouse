@@ -17,6 +17,7 @@ import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
 import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
+import type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
 import type { InviteInput, MemberRole } from '../../shared/contract/members'
 import type { CreateChatInput, SendPriority } from '../../shared/contract/requests'
 import type { ActiveRun, SendTurnResult } from '../../shared/contract/runs'
@@ -54,6 +55,7 @@ export interface LiveHandlers {
 }
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
+export type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
@@ -161,6 +163,26 @@ export interface ConnectionsClient {
   remove(id: string): Promise<{ revoked: boolean }>
   /** Loads the connections client chunk ahead of the first call so opening a tool page or Connect doesn't wait on it. */
   warm?(): Promise<void>
+}
+
+/**
+ * Inhouse in Slack, for Tools > Slack (routes 182 to 187). Plain calls: a refusal rejects with an `AgentError` and sends
+ * no notice; the page says it.
+ */
+export interface SlackClient {
+  /** Route 182: whether it's on, its channels, and this person's own link. */
+  read(): Promise<SlackTeammate>
+  /** Route 184: one page of the workspace's public channels. Admins only. */
+  channels(cursor?: string): Promise<TeammateChannelChoices>
+  /**
+   * Route 183: an Admin's whole choice, at the `rev` they saw. Rejects with `conflict`: with a reason for a channel Slack
+   * won't let it work in, or with the settings as they are now in `current` for a stale `ifRev`.
+   */
+  save(input: PutSlackTeammate): Promise<SlackTeammate>
+  /** Route 185: Slack's sign-in page, to send the browser to; null once linked with no page to open (the demo). */
+  link(): Promise<string | null>
+  /** Route 187: takes this person's own link away. */
+  unlink(): Promise<SlackTeammate>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
@@ -545,6 +567,9 @@ export interface AgentClient {
   readonly checkRules: CheckRulesClient
   /** The Admins' connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
+
+  // ---------- Inhouse in Slack ----------
+  readonly slack: SlackClient
 }
 
 /** The longest chat title a person can set. Longer titles are cut. */

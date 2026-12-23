@@ -169,6 +169,13 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin'] },
+  // Routes 182 to 187: Inhouse in Slack; everyone reads and links their own account, an Admin sets it.
+  { method: 'GET', pattern: '/api/slack', class: 'baseline', allow: ['member', 'admin'] },
+  { method: 'PUT', pattern: '/api/slack', class: 'baseline', allow: ['admin'] },
+  { method: 'GET', pattern: '/api/slack/channels', class: 'baseline', allow: ['admin'] },
+  { method: 'POST', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'GET', pattern: '/api/slack/link/callback', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'DELETE', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
   // The test build's test-fakes hook, release only like route 67.
   { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
   // Rows 77 to 79. Team memory approval: admins only. Skills: everyone reads (names only, no instructions).
@@ -186,6 +193,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
+  { method: 'POST', pattern: '/api/webhooks/slack/events', class: 'webhook', allow: [] },
+  { method: 'POST', pattern: '/api/webhooks/slack/actions', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
   // Export everything (row 95): Admins only.
   { method: 'GET', pattern: '/api/data-access/export', class: 'baseline', allow: ['admin'] },

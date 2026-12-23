@@ -23,6 +23,8 @@ export const SlackChannelPostArgsSchema = z.strictObject({
   title: z.string().min(1).max(TITLE_MAX).optional(),
   /** The morning summary's link to Today: set by the product's dispatcher, never by an action's own arguments. */
   link: z.strictObject({ kind: z.literal('today') }).optional(),
+  /** The morning summary as Inhouse's own bot says it, with its buttons. The dispatcher's too; the bot checks it (bot.ts). */
+  bot: z.strictObject({ text: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }).optional(),
 })
 
 export type SlackOutboxStub = SlackPostStub & {
@@ -30,6 +32,9 @@ export type SlackOutboxStub = SlackPostStub & {
   slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
   slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>>
 }
+
+/** Says it as the brand's own bot. */
+export type AsBot = (post: { channelId: string; text: string; blocks: Record<string, unknown>[] }) => Promise<HubResult<{ ts: string }>>
 
 const writeErr = (code: HubErrorCode, sent: 'no' | 'unknown', detail?: string, retryAfterMs?: number): WriteResult => ({
   ok: false,
@@ -71,6 +76,7 @@ function checkSlackAccount(status: HubResult<AccountStatus | null>, expectedConn
 export async function postSlackOutboxAction(
   signIn: SlackOutboxStub,
   req: { accountId: string; expect: { connectedAtMs: number }; args: unknown },
+  asBot: AsBot,
 ): Promise<WriteResult> {
   if (typeof req.accountId !== 'string' || !CONNECTION_ACCOUNT_ID.test(req.accountId)) return writeErr('invalid_args', 'no', 'accountId')
   const accountId = req.accountId
@@ -99,7 +105,8 @@ export async function postSlackOutboxAction(
   const rightBeforePost = checkSlackAccount(await settledAnswer(signIn.slackStatus(accountId)), req.expect.connectedAtMs)
   if (rightBeforePost) return rightBeforePost
 
-  const posted = await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
+  const { bot } = parsed.data
+  const posted = bot ? await asBot({ channelId, ...bot }) : await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
   if (!posted.ok) {
     const sent = DEFINITE_SLACK_NO_SEND.has(posted.error.code) ? 'no' : 'unknown'
     return { ok: false, error: posted.error, sent }

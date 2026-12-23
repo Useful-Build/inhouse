@@ -150,7 +150,8 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
 function reader(deps: ToolDeps, scope: ToolScope) {
   const port = openOutbox({ db: deps.db, requestId: scope.requestId, now: () => scope.nowMs, schedule: neverSchedules })
   const viewer: Viewer = { memberId: scope.memberId, role: 'member' }
-  const mine = (row: OutboxActionRow | null) => (row && row.asked_by === scope.memberId ? row : null)
+  const theirs = (row: OutboxActionRow) => row.asked_by === scope.memberId && (!scope.othersRead || row.chat_id === scope.chatId)
+  const mine = (row: OutboxActionRow | null) => (row && theirs(row) ? row : null)
   return {
     port,
     get: async (id: string) => mine(await port.get(viewer, id)),
@@ -158,7 +159,7 @@ function reader(deps: ToolDeps, scope: ToolScope) {
     // `expired`, so it's read with the stored `waiting` rows and kept under `expired`, never under `waiting`.
     list: async (status: ActionState | undefined) =>
       (await port.list(viewer, status ? { states: status === 'expired' ? ['expired', 'waiting'] : [status] } : {}))
-        .filter(r => r.asked_by === scope.memberId && (status === undefined || stateOf(r, scope.nowMs) === status))
+        .filter(r => theirs(r) && (status === undefined || stateOf(r, scope.nowMs) === status))
         .slice(0, LIST_MAX),
   }
 }
