@@ -360,6 +360,8 @@ function DeskToday() {
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
   // Lists and scenes keep their readable size and scroll inside the panel below the switch; the ring fits by scale.
   const panelScrolls = shown === 'list' || shown === 'scene'
+  const ruleSaved = undos[0] !== undefined && rules[undos[0].item.id] !== undefined
+  const undoLine = undos[0] && <UndoLine last={undos[0]} count={undos.length} follows={ruleSaved ? nextCheckName(times.next, now, d) : null} onUndo={undo} />
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
   return (
     // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
@@ -382,7 +384,7 @@ function DeskToday() {
                     onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
                   onHow={() => { setWhy(null); todoRing.flip() }}
                   dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
-                  hint={<>{undos[0] ? <UndoLine last={undos[0]} count={undos.length} follows={rules[undos[0].item.id] ? nextCheckName(times.next, now, d) : null} onUndo={undo} /> : <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
+                  hint={<>{undoLine ?? <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
               ) : (
                 <div className={cn('origin-top today-lift', composing && 'scale-96')}>
                   {shown === 'list'
@@ -391,8 +393,10 @@ function DeskToday() {
                 </div>
               )}
             </div>
-            {/* The ring says it on its own line; a list or a scene has none. */}
-            {panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
+            {/* The ring says it on its own line; a list or a scene has none. The list's rows have their own Undo, but only this line says the last card's rule was saved, and takes it back. */}
+            {shown === 'list' && ruleSaved
+              ? <div data-list-hint role="status" className="flex h-8 flex-none items-center justify-center gap-2.5 px-11 text-sm text-muted-foreground">{undoLine}{v.left}</div>
+              : panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
           </div>
         </div>
       </div>

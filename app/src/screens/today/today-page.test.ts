@@ -148,6 +148,22 @@ describe('Not a problem', () => {
     expect(await rules()).toEqual(before)
   })
 
+  test('a rule saved with the last card is said under the day’s list too, and its Undo there takes both back', async () => {
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const side = await why()
+    await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+    await press('Save the rule', side)
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('list')
+    expect(await rules()).toHaveLength(before.length + 1)
+    const said = q('[data-list-hint]')!
+    expect(said.textContent).toMatch(/^Rule saved\. The .+ follows it\.See the rulesUndo/)
+    await press('Undo', said)
+    expect(await rules()).toEqual(before)
+    expect(q('[data-list-hint]')).toBeNull()
+  })
+
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
     await open('Busy morning')
     await press('Done')

@@ -913,7 +913,8 @@ Today: Not a problem, and the check's rules
             orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
             aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
-            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved)
+            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
+            After the last card the same line stands under the day's list
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
             receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
