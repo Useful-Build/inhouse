@@ -3,7 +3,7 @@
 // the same AgentClient interface.
 import { problems } from './data'
 import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
@@ -14,9 +14,10 @@ import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_F
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
+import type { DemoSlack } from './mock-slack'
 import { hasDraft, skillMaker } from '../state/derive'
 import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
-import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
+import { ADMIN_ONLY, readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
 import { demoFile } from './demo-files'
@@ -167,6 +168,26 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     this.listeners.forEach(l => l())
     return this.withAlertsPermission(list)
   })
+
+  // ---------- Inhouse in Slack ----------
+  // Its settings live in ./mock-slack, loaded on first use, so none of it weighs on Today's first load.
+  private slackLoad: Promise<DemoSlack> | null = null
+  private loadSlack = () => (this.slackLoad ??= import('./mock-slack').then(m => (this.slackInstance = m.createDemoSlack({
+    // A brand with no Slack (day one, say) has no Slack app yet either.
+    hasSlack: () => this.read().tools.channels.some(c => c.key === 'slack'),
+    now: () => this.stamp().at,
+    name: () => this.meName(),
+  }))))
+  /** Refused with no notice, as the product's calls are: the page says it. */
+  private forAdmins = <T>(run: (s: DemoSlack) => Promise<T>): Promise<T> =>
+    this.isMember() ? this.rejected('forbidden', ADMIN_ONLY, false) : this.loadSlack().then(run)
+  readonly slack: SlackClient = {
+    read: () => this.loadSlack().then(s => s.read()),
+    channels: () => this.forAdmins(s => s.channels()),
+    save: input => this.forAdmins(s => s.save(input)),
+    link: () => this.loadSlack().then(s => s.link()),
+    unlink: () => this.loadSlack().then(s => s.unlink()),
+  }
   disconnect = (): void => undefined
   // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The exceptions
   // are the approvals notice (a settled card or an answered question adds the agent's follow-up to its chat, and an open
@@ -181,9 +202,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
   onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {
-    if (!lists.includes('approvals')) return () => undefined
-    this.approvalsListeners.add(l)
-    return () => { this.approvalsListeners.delete(l) }
+    const hears = [...(lists.includes('approvals') ? [this.approvalsListeners] : []), ...(lists.includes('tools') ? [this.toolsListeners] : [])]
+    hears.forEach(set => set.add(l))
+    return () => { hears.forEach(set => set.delete(l)) }
   }
 
   // ----- skills -----

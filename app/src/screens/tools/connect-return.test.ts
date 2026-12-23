@@ -2,7 +2,7 @@
 // ignored. Ways it can fail: a code echoed into the toast, a path that isn't the Tools one taken for a return, `connected`
 // with anything but 1 taken as success.
 import { describe, expect, test } from 'vitest'
-import { parseConnectReturn } from './connect-return'
+import { parseConnectReturn, parseSlackArrival } from './connect-return'
 import { returnLine } from './connect/return-words'
 
 /** The toast a refused return shows where it lands outside the dialog. */
@@ -64,5 +64,13 @@ describe('parseConnectReturn', () => {
     expect(parseConnectReturn('/tools/slack', '?connected=2')).toBeNull()
     expect(parseConnectReturn('/tools/Slack%20x', '?connected=1')).toBeNull()
     expect(parseConnectReturn('/tools/a/b', '?connected=1')).toBeNull()
+  })
+})
+
+describe('parseSlackArrival', () => {
+  test("the private link in Slack and Slack's sign-in back are its page's, with how linking ended when it did; no other path is", () => {
+    expect(parseSlackArrival('/tools/slack', '')).toEqual({ outcome: null })
+    expect(parseSlackArrival('/tools/slack/', '?slack_link=taken')).toEqual({ outcome: 'taken' })
+    for (const path of ['/', '/tools', '/tools/slack/x', '/tools/stripe']) expect(parseSlackArrival(path, '?slack_link=linked'), path).toBeNull()
   })
 })

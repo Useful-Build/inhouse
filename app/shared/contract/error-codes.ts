@@ -3,6 +3,7 @@
 // (Also keeps `scripts/check-icons.mjs` from reading a snake_case code in src/ as an icon name.)
 import type { AgentErrorCode, ErrorReason } from './common.ts'
 import type { FileRefusalReason } from './attachments.ts'
+import type { SLACK_LINK_PARAM as LINK_PARAM, SlackTeammate } from './slack.ts'
 
 export const NOT_FOUND = 'not_found' satisfies AgentErrorCode
 export const CONFLICT = 'conflict' satisfies AgentErrorCode
@@ -55,6 +56,9 @@ export const CONNECT_REASON_PARAM = 'connect_reason'
 /** Beside a refused return, the login server's own `error` code and cut description (shared/vendor-error.ts), for Copy details only. */
 export const CONNECT_VENDOR_ERROR_PARAM = 'connect_vendor_error'
 export const CONNECT_VENDOR_DETAIL_PARAM = 'connect_vendor_detail'
+/** The query parameter Slack's sign-in puts how linking ended in, and the state of a brand with no Slack app yet: kept here as CONNECT_ERROR_PARAM is. */
+export const SLACK_LINK_PARAM = 'slack_link' satisfies typeof LINK_PARAM
+export const SLACK_NOT_SET_UP = 'not_set_up' satisfies SlackTeammate['state']
 /**
  * The refusal the connect screens tell apart (route 160 to 169): a route landed before the package that fills it. Apart
  * from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
