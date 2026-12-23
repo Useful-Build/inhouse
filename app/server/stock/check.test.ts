@@ -4,7 +4,8 @@
 //     is sold out, oversold, untracked, gone or not due, or leads with the wrong one;
 //  3. its colour or band: red only when stock runs out before a delivery ordered today could land;
 //  4. reads that didn't finish clear the earlier card, stay unsaid, or ring an Admin; a paused store does the same;
-//  5. a check past its cap loses a red card for it, or a brand with no store keeps the last store's stock.
+//  5. a check past its cap loses a red card for it, or a brand with no store keeps the last store's stock;
+//  6. a team's rule takes the whole card for one product, leaves one out without its count, or is undone by a saved fact.
 import { fc, it as prop } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -19,6 +20,8 @@ import { toProblem } from '../today/problem.ts'
 import { SHOPIFY, addSlot, hubWith } from '../today/test-kit.ts'
 import { besideLowStock } from './card.ts'
 import { stockRead } from './plan.ts'
+import { saveSupply } from './supply.ts'
+import type { PinnedRule } from '../today/rules.ts'
 import { readStock, variant } from './testing/support.ts'
 import type { StockOf } from './testing/support.ts'
 
@@ -35,17 +38,18 @@ const itemOf = (key: string, sev?: string) => {
   const kind = PROBLEM_KINDS[key as keyof typeof PROBLEM_KINDS]
   return { key, sev: sev ?? kind.sevs[0], area: kind.area, title: `${key} card`, sub: 's', number: null, cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }
 }
-interface Ran { items: TodayItem[]; summary: string | null; failure?: string | undefined; noAlert?: true | undefined; slot: string }
+interface Ran { items: TodayItem[]; summary: string | null; failure?: string | undefined; noAlert?: true | undefined; leftOut?: unknown; slot: string }
 /** Ends one check of the day with the model's `items`, applying its statements as the end does. */
-async function check(claimed: number, o: { items?: unknown[]; more?: string[]; hub?: unknown; connections?: unknown; time?: string } = {}): Promise<Ran> {
+async function check(claimed: number, o: { rules?: PinnedRule[]; ignored?: unknown[]; items?: unknown[]; more?: string[]; hub?: unknown; connections?: unknown; time?: string } = {}): Promise<Ran> {
   const { key, turnId, runId } = await addSlot({ claimed, localDate: DAY, time: o.time ?? '07:30' })
-  const slot = (await db.prepare('SELECT * FROM routine_slots WHERE slot_key = ?').bind(key).first<EndSlot>())!
-  const out = await morningCheck(slot, { outcome: 'done', failure: null, structuredOutput: { coverage: 'complete', gaps: [], items: o.items ?? [], leads: [], more: o.more ?? [] } } as unknown as Parameters<typeof morningCheck>[1], {
+  if (o.rules) await db.prepare('UPDATE routine_slots SET submit_json = ? WHERE slot_key = ?').bind(JSON.stringify({ rules: o.rules }), key).run()
+  const slot = { ...(await db.prepare('SELECT * FROM routine_slots WHERE slot_key = ?').bind(key).first<EndSlot>())!, rules: o.rules ?? [] }
+  const out = await morningCheck(slot, { outcome: 'done', failure: null, structuredOutput: { coverage: 'complete', gaps: [], items: o.items ?? [], leads: [], more: o.more ?? [], ...(o.ignored ? { ignored: o.ignored } : {}) } } as unknown as Parameters<typeof morningCheck>[1], {
     db, hub: o.hub ?? SHOPIFY, connections: o.connections ?? { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }, nowMs: claimed + 60_000, runId, turnId, tasks: { busyChats: async () => [] },
   } as unknown as ResultContext)
   await db.batch([...out.statements, db.prepare("UPDATE routine_slots SET state = 'ended', failure = ?, result_text = ?, ended_at_ms = ? WHERE slot_key = ?").bind(out.failure ?? null, out.summary, claimed + 60_000, key)])
   const rows = (await db.prepare('SELECT item_json FROM today_items WHERE slot_key = ? ORDER BY rowid').bind(key).all<{ item_json: string }>()).results
-  return { items: rows.map(r => JSON.parse(r.item_json) as TodayItem), summary: out.summary, failure: out.failure, noAlert: out.noAlert, slot: key }
+  return { items: rows.map(r => JSON.parse(r.item_json) as TodayItem), summary: out.summary, failure: out.failure, noAlert: out.noAlert, leftOut: out.leftOut, slot: key }
 }
 
 beforeEach(async () => {
@@ -96,6 +100,41 @@ describe('the card (failures 2 and 3)', () => {
     const cards = ['red', 'amber', 'amber', 'red'].map((c, i) => ({ key: `k${i}`, sev: c === 'red' ? '#b23c22' : '#b97a14' }))
     const keys = (max: number, of = cards) => { const r = besideLowStock(of, max); return [r.cards.map(c => c.key).join(' '), r.over?.key ?? null] }
     expect([keys(5), keys(4), keys(2, [cards[0]!, cards[3]!])]).toEqual([['k0 k1 k2 k3', null], ['k0 k1 k3', 'k2'], ['k0', 'k3']])
+  })
+})
+
+describe("the team's rules (failure 6)", () => {
+  const RED = '#b23c22', AMBER = '#b97a14'
+  const rule = (n: number, skus: string[], kind = 'low-stock'): PinnedRule => ({ id: `cr_${String(n).padStart(22, '0')}`, kind: kind as PinnedRule['kind'], words: "products we won't reorder", skus })
+  /** Two late, one due in time, one due with no SKU, one not due. */
+  const stock = (at = CLAIMED) => readStock(at, [
+    { id: 1, sku: 'HX-01', title: 'Hex Mug', sold: 294, available: 100 }, { id: 2, sku: 'HX-02', title: 'Hex Cup', sold: 294, available: 120 }, { id: 3, sku: 'RIDGE', title: 'Ridge 30L Pack', sold: 294, available: 300 },
+    { id: 4, sku: null, title: 'HX-01', sold: 14, available: 5 }, { id: 5, sku: 'CAP', title: 'Trail Cap', sold: 14, available: 900 },
+  ])
+  const lines = (r: Ran) => r.items.flatMap(i => i.reorder?.lines.map(l => l.title) ?? [])
+  beforeEach(async () => { await stock(); for (const id of [1, 2, 3, 5]) await facts(id, FULL) })
+
+  it('take out only the products to order that they name, a count and a severity each, and the rest makes the card', async () => {
+    expect(await check(CLAIMED)).toMatchObject({ items: [{ title: 'Hex Mug runs out Nov 20', sev: RED }], leftOut: undefined })
+    await stock(CLAIMED + 1000)
+    // The second rule names one the first took, one due in time and one that isn't due.
+    const ran = await check(CLAIMED + 1000, { time: '08:30', rules: [rule(1, ['HX-01', 'HX-02']), rule(2, ['HX-02', 'RIDGE', 'CAP']), rule(3, ['RIDGE'], 'oversold')] })
+    expect([lines(ran), ran.items[0]!.sev]).toEqual([['HX-01'], AMBER])
+    expect(ran.leftOut).toEqual([{ rule: rule(1, []).id, kind: 'low-stock', count: 2, sev: RED }, { rule: rule(2, []).id, kind: 'low-stock', count: 1, sev: AMBER }])
+  })
+  it('no card is left when they name every one, and a word of the model about it is dropped', async () => {
+    await db.prepare('DELETE FROM stock_levels WHERE variant_id = ?').bind(variant(4)).run()
+    await db.prepare("UPDATE stock_sales_days SET units_json = json_remove(units_json, '$.\"' || ? || '\"')").bind(variant(4)).run()
+    const ran = await check(CLAIMED, { rules: [rule(1, ['HX-01', 'HX-02', 'RIDGE'])], ignored: [{ rule: 7, kind: 'low-stock', count: 9, sev: AMBER }] })
+    expect(ran).toMatchObject({ items: [], failure: undefined, leftOut: [{ rule: rule(1, []).id, kind: 'low-stock', count: 3, sev: RED }] })
+  })
+  it('hold when a saved fact works the card out again, and a rule made from it names no product without a SKU', async () => {
+    const ran = await check(CLAIMED, { rules: [rule(1, ['HX-01'])] })
+    expect(lines(ran)).toEqual(['Hex Cup', 'Ridge 30L Pack', 'HX-01'])
+    expect(toProblem(StoredTodayItemSchema.parse(ran.items[0]), 'USD', CLAIMED, CLAIMED).leaveOut).toEqual({ kind: 'low-stock', skus: ['HX-02', 'RIDGE'] })
+    await saveSupply(db, { items: [{ sku: 'HX-02', min_order: 600 }] }, { memberId: 'm_system', nowMs: CLAIMED, requestId: 'req_rules_refresh' })
+    const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<string>('item_json'))!) as TodayItem
+    expect(now.reorder!.lines.map(l => [l.title, l.minOrder])).toEqual([['Hex Cup', 600], ['Ridge 30L Pack', 200], ['HX-01', null]])
   })
 })
 

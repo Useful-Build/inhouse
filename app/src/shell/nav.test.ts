@@ -8,6 +8,6 @@ describe('nav order', () => {
     expect(AGENT.map(n => n.label)).toEqual(['Routines', 'Tools', 'Skills', 'Activity'])
   })
   test('the palette still lists every page once', () => {
-    expect(PAGES.map(n => n.label).sort()).toEqual(['Activity', 'Approvals', 'Library', 'Routines', 'Skills', 'Today', 'Tools', 'Usage'])
+    expect(PAGES.map(n => n.label).sort()).toEqual(['Activity', 'Approvals', 'Library', 'Results', 'Routines', 'Skills', 'Today', 'Tools', 'Usage'])
   })
 })

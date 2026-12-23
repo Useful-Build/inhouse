@@ -11,6 +11,8 @@ import { QuestionIdSchema } from './questions.ts'
 import { WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
+import { CheckRuleIdSchema } from './check-rules.ts'
+import { KIND_KEYS } from './today-kinds.ts'
 
 /** An audit row formatted for display, also used by the demo. */
 export const AuditEntrySchema = z.object({ at: InstantSchema, who: z.string(), what: z.string(), detail: z.string() })
@@ -67,6 +69,8 @@ export const AuditActionSchema = z.enum([
   'connection.tool_changed', 'connection.tools_updated', 'connection.removed',
   // A member's card the mark "members can approve" no longer covers went to the admins.
   'action.handed_over',
+  // A rule for the store check, made or removed: what the check leaves off Today.
+  'today.rule_added', 'today.rule_removed',
 ])
 export type AuditAction = z.infer<typeof AuditActionSchema>
 
@@ -275,6 +279,9 @@ const otherLines = [
   line('library.deleted', { fileIds: FileIdsSchema }),
   line('library.restored', { fileIds: FileIdsSchema }),
   /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
+  /** The kind it leaves records out of, never the rule's words: a person wrote them. */
+  line('today.rule_added', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
+  line('today.rule_removed', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
   line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined', 'done']).nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
   /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */

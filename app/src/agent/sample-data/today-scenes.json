@@ -135,7 +135,9 @@
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 07:33"
+        "at": "0d 07:33",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
       },
       "runs": [
         {
@@ -649,12 +651,19 @@
       ]
     },
     "Partly checked": {
-      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, and the notice naming the tool.",
+      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, one of them with its overselling already stopped, and the notice naming the tool.",
       "card": {
         "sev": "#b97a14",
         "title": "The 7:30 AM check couldn't read everything: Stripe",
         "sub": "Some of what it found may be missing.",
         "next": "Ask an admin to check the Stripe connection"
+      },
+      "can": {
+        "negative": {
+          "mode": "agent",
+          "label": "Handle what’s left",
+          "text": "Overselling was already stopped on TRJ-M and TRJ-L. What’s left is to count the stock, and hold or tag the orders."
+        }
       },
       "skippedTool": "stripe",
       "skipped": {
@@ -823,7 +832,9 @@
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 07:31"
+        "at": "0d 07:31",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
       },
       "runs": [
         {
@@ -892,7 +903,7 @@
       "note": "Today's cards couldn't be read."
     },
     "First check due": {
-      "note": "The store is connected and its first check hasn't run: day one's second step, and New Task's starter questions.",
+      "note": "The store is connected and its first check is about to start: day one's second step, and New Task's starter questions.",
       "tools": [
         "shopify",
         "klaviyo"

@@ -157,7 +157,7 @@ for (const theme of ['dark', 'light'] as const) {
 
   test(`${theme}: Day one: the steps with Connect on the first, the example morning and the questions that need no tools`, async ({ fx, page }) => {
     await open(page, fx, 'First day', theme)
-    await expect(status(page)).toHaveText('Two steps, then your first check runs on its own.')
+    await expect(status(page)).toHaveText('The first check runs as soon as Shopify is connected.')
     const setup = page.locator('[data-setup]')
     await expect(setup).toContainText('GET READY')
     await expect(setup.locator('[data-setup-step]')).toHaveCount(3)
@@ -260,7 +260,7 @@ test('First check due: the store step is done and the team is the step to do', a
   const setup = page.locator('[data-setup]')
   await expect(setup.locator('[data-setup-step=store]')).toHaveAttribute('data-state', 'done')
   await expect(setup.locator('[data-setup-step=store]')).toContainText('Done')
-  await expect(setup.locator('[data-setup-step=check]')).toContainText('Due at 11:30')
+  await expect(setup.locator('[data-setup-step=check]')).toContainText('Starting soon')
   await expect(setup.getByRole('button', { name: 'Connect Shopify' })).toHaveCount(0)
 })
 

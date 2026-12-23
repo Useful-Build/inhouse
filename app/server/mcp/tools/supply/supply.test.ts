@@ -4,8 +4,10 @@
 //  3. a routine saves a fact, or a save isn't in Activity under the person who said it;
 //  4. a whole supplier misses a product or takes another supplier's, or a fact said again changes who said it;
 //  5. the plan shows a number that depends on a missing fact, or doesn't name the fact;
-//  6. a saved fact leaves today's card saying it isn't known;
-//  7. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan.
+//  6. a saved fact leaves today's card saying it isn't known, or that it moved up when it's no longer urgent;
+//  7. two saves, or two orders closed, in one turn leave one Activity line;
+//  8. a plan is dated today from stock read before, while a check is between its sales and its stock;
+//  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -21,7 +23,8 @@ import { handlers, NEEDS_PERSON_TEXT, NOT_READ_TEXT } from './index.ts'
 const db = env.DB
 const NOW = Date.parse('2026-11-16T12:30:00Z')
 let calls = 0
-const scope = (memberId: string): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: NOW, requestId: `req_supply_${++calls}` })
+/** One turn's calls: they share its request id, and each has a tool use id of its own. */
+const scope = (memberId: string): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: NOW, requestId: 'req_supply', toolUseId: `toolu_supply_${++calls}` })
 /** A call as the server makes one: its arguments checked first. */
 async function call(name: 'supply_get' | 'supply_save' | 'purchase_order_close', args: unknown, memberId = 'm_supply') {
   const h = handlers[name]!
@@ -33,7 +36,7 @@ const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json,
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
 
 beforeEach(async () => {
-  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
   await readStock(NOW, [
     { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
@@ -49,6 +52,11 @@ describe('supply_save', () => {
       [1, 'delivery_days', 14, 'm_supply'], [1, 'min_order', 200, 'm_supply'], [1, 'pack_size', 12, 'm_supply'], [1, 'unit_cost', { minor: 3950, currency: 'USD' }, 'm_supply'], [4, 'supplier', 'Fieldhouse Goods', 'm_supply'],
     ])
     expect((await db.prepare('SELECT template, fields_json, actor_id FROM activity_lines').all()).results).toEqual([{ template: 'supply_saved', fields_json: '{"items":2}', actor_id: 'm_supply' }])
+  })
+  it('two saves in one turn are two Activity lines', async () => {
+    await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', delivery_days: 14 } })
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', pack_size: 12 }] })
+    expect((await db.prepare('SELECT fields_json FROM activity_lines ORDER BY rowid').all()).results).toEqual([{ fields_json: '{"items":2}' }, { fields_json: '{"items":1}' }])
   })
   it.each([
     [{ delivery_days: 0 }], [{ delivery_days: 2.5 }], [{ delivery_days: '14' }], [{ min_order: -1 }], [{ pack_size: 0 }], [{ supplier: '  ' }], [{ supplier: 'A\nB' }], [{}], [{ delivery_days: 14, note: 'x' }],
@@ -80,6 +88,21 @@ describe('supply_save', () => {
     expect(await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 9 }] }, SYSTEM_MEMBER_ID)).toEqual({ error: 'forbidden', message: NEEDS_PERSON_TEXT })
     expect(await call('supply_get', {}, SYSTEM_MEMBER_ID)).toMatchObject({ total: 5 })
     expect(await rows()).toEqual([])
+  })
+  it("a card that's no longer urgent after a save doesn't go on saying it moved up", async () => {
+    // 9 days of stock: late with 14 days of delivery, only due with 9.
+    await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, vendor: 'Kestrel Supply', cost: 3850 }])
+    const { key } = await addSlot({ claimed: NOW, localDate: '2026-11-16' })
+    const shown = async () => JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }] })
+    const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!
+    await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES ('ti_1', 'low-stock', '2026-11-16', ?1, ?2, 'r', ?3, 1, ?1, 1)")
+      .bind(key, NOW, JSON.stringify({ ...card, id: 'ti_1', foundAt: { iso: 'x', ms: 7 }, routineRun: 'r', escalated: true })).run()
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', pack_size: 12 }] })
+    expect(await shown()).toMatchObject({ sev: '#b23c22', escalated: true })
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 9 }] })
+    expect(await shown()).toMatchObject({ sev: '#b97a14' })
+    expect(await shown()).not.toHaveProperty('escalated')
   })
   it("works today's card out again with what was saved, and keeps when it was found", async () => {
     await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 100, vendor: 'Kestrel Supply', cost: 3850 }])
@@ -115,9 +138,27 @@ describe('supply_get', () => {
     await db.prepare("DELETE FROM stock_sales_days WHERE local_date = '2026-11-08'").run()
     expect(await call('supply_get', {})).toEqual({ error: 'not_read', message: NOT_READ_TEXT })
   })
+  it('answers from the last whole read, as of its own day, until a new check has its stock too', async () => {
+    const at = NOW + 86_400_000
+    const before = await call('supply_get', {})
+    expect(before).toMatchObject({ as_of: '2026-11-16', total: 5 })
+    const level = (n: number) => db.prepare('UPDATE stock_levels SET available = 50, read_at_ms = ? WHERE variant_id = ?').bind(at, variant(n)).run()
+    await db.prepare("INSERT INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES ('2026-11-16', ?, json_object(?, 200, ?, 5), ?)").bind(await brandZone(db), variant(1), variant(2), at).run()
+    expect(await call('supply_get', {})).toEqual(before)
+    // Part of the new stock belongs to neither read.
+    await level(1)
+    expect(await call('supply_get', {})).toMatchObject({ error: 'not_read' })
+    await level(2)
+    expect(await call('supply_get', { skus: ['RIDGE-30'] })).toMatchObject({ as_of: '2026-11-17', products: [{ sold_14_days: 200, available: 50 }] })
+  })
 })
 
 describe('purchase_order_close', () => {
+  it('two orders closed in one turn are two Activity lines', async () => {
+    await db.batch([7, 8].map(n => db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (?, ?, 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)").bind(n, `ac_${n}`)))
+    for (const n of [7, 8]) await call('purchase_order_close', { order: `PO-${n}`, why: 'cancelled' })
+    expect((await db.prepare('SELECT fields_json FROM activity_lines ORDER BY rowid').all()).results).toEqual([{ fields_json: '{"number":7}' }, { fields_json: '{"number":8}' }])
+  })
   it('stops counting the order the person names, once, with one Activity line', async () => {
     await db.batch([
       db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (7, 'ac_7', 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)"),

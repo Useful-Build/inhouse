@@ -60,6 +60,19 @@ const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id 
 beforeEach(async () => { await db.prepare('DELETE FROM connector_accounts').run() })
 
 describe('the adapter on the real store', () => {
+  it('the last store read is the newest allowed one, whatever other tools were called since', async () => {
+    await db.prepare('DELETE FROM tool_calls').run()
+    const read = () => toolsAccounts(stores.connectors, stores.permissions).lastStoreRead()
+    expect(await read()).toBeNull()
+    const calls: [string, string, string][] = [
+      ['PreToolUse', 'mcp__apps__orders_search', 'allow'], ['PreToolUse', 'mcp__apps__products_search', 'deny'], ['PostToolUse', 'mcp__apps__orders_search', 'allow'], ['PreToolUse', 'mcp__apps__payments_list_disputes', 'allow'],
+    ]
+    for (const [n, [hook, tool, decision]] of calls.entries()) {
+      await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES ('t_last', ?, 'c', 'm_system', ?, ?, ?, 1, 'x', ?)").bind(n, hook, tool, decision, 100 + n).run()
+    }
+    expect(await read()).toBe(100)
+  })
+
   it('list maps the row to the page fields', async () => {
     const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId

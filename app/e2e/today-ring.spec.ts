@@ -117,7 +117,7 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   expect(await refundsAt()).toContain('rotateY(120deg)')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
-  await expect(hint(page)).toHaveText('6 of 6. Drag to spin, or use the arrow keys.')
+  await expect(hint(page)).toHaveText('6 of 6. Nothing changes until you approve it.')
   expect(await refundsAt()).toContain('rotateY(240deg)')
 
   await page.getByRole('button', { name: 'Turn on' }).click()

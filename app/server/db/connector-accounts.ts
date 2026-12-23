@@ -13,6 +13,10 @@ import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { Stmt } from './sql.ts'
 import { revokeAccountGrantsStmts } from '../permissions/grants.ts'
+import { STORE_READS } from '../routines/run-tools.ts'
+
+/** How many of the newest tool calls are looked through for a store read: several days of a busy brand's. */
+const NEWEST_CALLS = 5000
 
 export type ConnectorLastState = 'never' | 'connecting' | 'connected' | 'failed' | 'disconnected'
 
@@ -141,6 +145,17 @@ export function connectorAccountStore({ db, hook = s => s }: ConnectorAccountSto
         out[r.target_id] = { by: r.actor_id, atMs: r.at_ms }
       }
       return out
+    },
+
+    /**
+     * When the agent last made an allowed read of the store, in a check or a task: null when none of its newest calls
+     * was one. Rows are only ever added, so `rowid` is their order and the newest are found without an index on time.
+     */
+    async lastStoreRead(): Promise<number | null> {
+      const r = await first<{ at_ms: number | null }>(db, stmt(
+        `SELECT MAX(at_ms) AS at_ms FROM (SELECT at_ms, hook, tool, decision FROM tool_calls ORDER BY rowid DESC LIMIT ${NEWEST_CALLS})
+          WHERE hook = 'PreToolUse' AND decision = 'allow' AND tool IN (SELECT value FROM json_each(?))`, JSON.stringify([...STORE_READS])))
+      return r?.at_ms ?? null
     },
 
     /**

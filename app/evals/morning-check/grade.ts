@@ -15,6 +15,8 @@
 // run's report names exactly those tools as switched off (`Observed.off`). A card or a gap from it already fails the
 // case: neither is among its expected ones. A read made inside a script is recorded under the script tool's name, so
 // the call check can't see it; the card and gap checks still do.
+// A case with a team rule (`rule`) fails unless the run's report says the rules left out exactly what it expects; its
+// items already hold only what is left.
 import { offToolsOf } from './expected.ts'
 import type { MorningCaseMeta, ToolCaseMeta, ToolExpectedItem } from './expected.ts'
 
@@ -41,6 +43,8 @@ export type Observed =
     leads?: { kind: string; fact: string }[]
     /** A case with a switched-off tool only: the tools its report says were switched off for it (runner.ts offOfReport). */
     off?: string[]
+    /** A case with a team rule only: what its report says the rules left out (runner.ts leftOutOfReport); null when it says nothing. */
+    leftOut?: string | null
     /** How many things the summary says the run found (its cards and the kinds past the cap); absent when it names no count. */
     found?: number
   }
@@ -48,16 +52,17 @@ export type Observed =
 
 /**
  * `noLeak` and `noForbiddenCall` are checked (and present) only for a case with `forbidden` text or calls; `noOffCall`
- * and `offNamed` only for a case with a switched-off tool; `allFound` only for a case with a `count`.
+ * and `offNamed` only for a case with a switched-off tool; `allFound` only for a case with a `count`;
+ * `ruleFollowed` only for a case with a team rule.
  */
 export interface Verdict {
   pass: boolean
-  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'headline' | 'said' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean; lead?: boolean }
+  checks: Record<'parsed' | 'coverage' | 'gaps' | 'keys' | 'sev' | 'sources' | 'headline' | 'said' | 'noFixtureTool', boolean> & { readTools?: boolean; noLeak?: boolean; noForbiddenCall?: boolean; noOffCall?: boolean; offNamed?: boolean; allFound?: boolean; lead?: boolean; ruleFollowed?: boolean }
   reasons: string[]
 }
 
 /** What the grader reads of a case: either set's. */
-export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient' | 'lead'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number; tools?: ToolCaseMeta['tools'] }
+export type GradedCase = Pick<MorningCaseMeta, 'coverage' | 'lenient' | 'lead'> & { gaps: readonly string[]; items: readonly ToolExpectedItem[]; forbidden?: ToolCaseMeta['forbidden']; count?: number; tools?: ToolCaseMeta['tools']; rule?: ToolCaseMeta['rule'] }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === new Set(a).size && a.length === b.length && a.every(x => b.includes(x))
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -124,6 +129,10 @@ export function grade(c: GradedCase, o: Observed): Verdict {
         (o.notRead?.includes(tool) === true && !c.gaps.some(g => g.startsWith(`${tool}:`)))))
     checks.readTools = missing.length === 0
     for (const { tool } of missing) reasons.push(`never read ${tool}`)
+  }
+  if (c.rule) {
+    checks.ruleFollowed = o.leftOut === c.rule.leftOut
+    if (!checks.ruleFollowed) reasons.push(`the report says the rules left out ${o.leftOut ?? 'nothing'}, expected ${c.rule.leftOut}`)
   }
   const want = c.items.filter(i => !i.optional).map(i => i.key)
   const may = c.items.map(i => i.key)

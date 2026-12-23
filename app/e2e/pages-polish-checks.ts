@@ -21,7 +21,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await start(page, 'Normal', '#/tools/shopify')
     await expect(ability(page, 'orders_search')).toContainText('On')
     await expect(ability(page, 'shopify.order.tag_add').getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
-    await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
+    await expect(detail(page, 'Access')).toContainText('Reads it, and makes the changes you allow, each after your approval where one is needed')
     // The suggested questions are plain rows: no tool chip in front of each.
     const example = page.locator('[data-tool-example]').first()
     await expect(example).toBeVisible()
@@ -40,7 +40,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
     await expect(ability(page, 'orders_search')).toContainText('On')
-    await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
+    await expect(detail(page, 'Access')).toContainText('Reads it, and makes the changes you allow, each after your approval where one is needed')
     await expect(page.locator('[data-tool-example]').first()).toBeVisible()
   })
 
@@ -51,7 +51,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     // A person's pause on top of the broken login shows both facts.
     await page.getByRole('button', { name: 'Pause access' }).click()
     await expect(detail(page, 'Access')).toContainText('A person paused it, and the login needs renewing.')
-    await expect(detail(page, 'Access')).not.toContainText('Read, plus drafts')
+    await expect(detail(page, 'Access')).not.toContainText('Reads it')
   })
 
   for (const scenario of ['First day', 'Loading']) {

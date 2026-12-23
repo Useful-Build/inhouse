@@ -65,7 +65,7 @@ export async function insertSlot(over: Partial<SlotRow> & Pick<SlotRow, 'routine
     client_key: `rs_${rand(22)}`, prompt_text: 'x', submit_json: '{}', routine_rev: 1, creator_id: 'm_system', requested_by: null,
     submit_failures: 0, next_attempt_ms: 0, run_id: null, turn_id: null, outcome: 'done', failure: null, result_text: null,
     started_at_ms: over.claimed_at_ms, ended_at_ms: over.claimed_at_ms + MIN,
-    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, summary_text: null, quiet: 0, report_text: null,
+    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, left_out_json: null, summary_text: null, quiet: 0, report_text: null,
     ...over,
   }
   const cols = Object.keys(s) as (keyof SlotRow)[]
@@ -155,14 +155,23 @@ export interface Harness {
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
 }
 
+/**
+ * The hub of a brand with no store: its Shopify account as listed before anyone set it up, and a store read refused for it.
+ * It lists no connections either: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
+ */
+export const listAccounts = async () => ({
+  ok: true as const, value: [{ accountId: 'shopify:store', connector: 'shopify', configured: false, status: { state: 'empty', paused: false, connectedAt: null } }],
+})
+export const callTool = async () => ({ ok: false as const, error: { code: 'not_configured' } })
+const NO_STORE = { HUB: { callTool }, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }), listAccounts } }
+
 export function harness(): Harness {
   const runs = new FakeRuns()
   const scheduler = new FakeScheduler()
   const status = new Map<string, ChatStatus>()
   const changed: string[][] = []
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
-    // The hub lists no connections: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
-    nowMs: now, env: { DB: d1, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
+    nowMs: now, env: { DB: d1, ...NO_STORE } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
     agent: { changed: lists => { changed.push([...lists]) } },
   })

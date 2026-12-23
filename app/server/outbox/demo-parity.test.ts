@@ -121,9 +121,9 @@ describe("the demo's actions say what the server says", () => {
     type Raw = { supplier?: string; operation?: string; title: string; lines?: string[]; count?: number; firstOrder?: number; tag?: string; order?: { number: number } }
     type Round = { changes: Raw[] }
     const { stories, lines } = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/fixes.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
-      lines: Record<'one' | 'all' | 'declined' | 'open' | 'stopped', string>; stories: Record<string, { rounds: Round[]; left?: Round }>
+      lines: Record<'one' | 'all' | 'declined' | 'open' | 'stopped', string>; stories: Record<string, { rounds: Round[]; left?: Round; stopped?: Round }>
     }
-    const changes = Object.values(stories).flatMap(s => [...s.rounds, ...(s.left ? [s.left] : [])].flatMap(r => r.changes))
+    const changes = Object.values(stories).flatMap(s => [...s.rounds, ...(s.left ? [s.left] : []), ...(s.stopped ? [s.stopped] : [])].flatMap(r => r.changes))
     const noFacts = { accounts: {} } as unknown as ResolveFacts
     const seen = new Set<string>()
     for (const c of changes) {

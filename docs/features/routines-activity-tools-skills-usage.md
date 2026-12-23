@@ -248,7 +248,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
             tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
-            "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
+            "Nothing needs you today.", or "I checked Shopify and found nothing outside your rules." when the team's rules
+            left something out, which it then names; a run that saved nothing says why in fixed words ("This check stopped before it
             finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
             and "Run the check again." when the model service ended it, or our own limit in its place ("The check read
             more than the model can take in one run.", "The check waited too long for its budget."); a result that couldn't be
@@ -448,7 +449,9 @@ Tools: list and pages
             held keeps it ready until the answer lands, and a failed re-read leaves the rows as they are)); pausing or
             disconnecting changes the count, the tool page (its reads, Access) and the composer alike; connected tools
             with no recorded `lastRead`
-            (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
+            (`ms <= 0`) read `Connected` on Today and Tools lists and have no Last read row; Shopify's is the agent's newest
+            allowed read of the store in a check or a task, from its kept tool calls (route C's `lastRead.shopify`, left out
+            once its login failed before that call), with its day unless it was today; Pause access has Undo and
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
             neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,

@@ -179,6 +179,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     },
   },
   today_aside: { kind: 'whole', why: 'route 57: brand data' },
+  check_rules: { kind: 'whole', why: 'route 191: brand data' },
   today_fixes: {
     kind: 'rows',
     why: 'route 57: who is fixing what; the task only for whoever started it (one door)',

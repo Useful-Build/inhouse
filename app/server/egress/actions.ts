@@ -52,7 +52,7 @@ import type { Asker, CeilingOperationKey, Origin, Proposed, RoutineRef, WriteOpe
 import { isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import { ORDERS_ON } from '../stock/on-order.ts'
-import { orderArgs } from '../stock/orders.ts'
+import { orderArgs } from '../stock/order-args.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -357,7 +357,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   const params = message.params
   if (params !== undefined && !isObject(params)) return rpcError(id, INVALID_PARAMS, 'params must be an object')
   // Only a connected tool's write takes the larger body; anything else keeps the 64 KiB it always had.
-  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && operationForTool(params.name) === null
+  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && compiledFor(params.name) === null
   if (!connectedWrite && bytes.byteLength > ACTIONS_COMPILED_MAX_BODY_BYTES) return rpcError(id, INVALID_REQUEST, 'Body too large', 413)
 
   switch (message.method) {
@@ -380,7 +380,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       // The write in a span: the turn, the compiled operation (a connected tool's write is `mcp.tool.call`; never the
       // model's own text), and what came of it (the refusal code or the action's state, and its id).
       const answer = await withSpan('egress.action', {
-        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': name === FIX_STEPS_TOOL ? FIX_STEPS_TOOL : operationForTool(name) ?? 'mcp.tool.call',
+        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': name === FIX_STEPS_TOOL ? FIX_STEPS_TOOL : compiledFor(name) ?? 'mcp.tool.call',
       }, async span => {
         const a = await callAction(grant, name, args, d)
         const data: Record<string, unknown> = a.structuredContent ?? {}
@@ -484,11 +484,14 @@ async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: Acti
   return r.outcome === 'refused' ? refused(r.reason, r.text) : answerCard(d, grant, admitted, who.origin, r.action, false)
 }
 
+/** The compiled operation a called tool name means, the one only its own tool asks for among them; null for a connected tool's write. */
+const compiledFor = (name: string) => (name === OPERATIONS[OWN_OPERATION].tool ? OWN_OPERATION : operationForTool(name))
+
 /** One write tool call (steps 1 to 6 above). */
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
   if (name === FIX_STEPS_TOOL) return callSteps(grant, args, d)
-  const ownOrder = name === OPERATIONS[OWN_OPERATION].tool
-  const operation = ownOrder ? OWN_OPERATION : operationForTool(name)
+  const operation = compiledFor(name)
+  const ownOrder = operation === OWN_OPERATION
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) {
@@ -511,7 +514,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const admitted = await admit(d, grant, name, args, connected ? [{ target: connected.target, args }] : [])
   if ('refused' in admitted) return admitted.refused
   // The agent names the products and how many; what each is, who it's from and what it costs are filled in here.
-  const order = ownOrder ? await orderArgs(d.db, args) : null
+  const order = ownOrder ? await orderArgs(d.db, args, d.now()) : null
   if (order !== null && 'why' in order) return refused('invalid_args', order.why)
   const proposed = connected ? connected.proposed : { operation: operation!, args: order === null ? args : order.args }
   const who = await askerFor(d.db, admitted)

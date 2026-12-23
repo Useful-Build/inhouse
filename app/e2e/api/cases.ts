@@ -150,6 +150,10 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/results': { design: d('baseline', PEOPLE), path: '/api/results?period=2026-12', passes: 200 },
   // Row 179: a fix of a card's problem. No model: 400 before anything is claimed.
   'POST /api/today/:id/fix': { design: d('personal', PEOPLE), path: `/api/today/${NO_TODAY}/fix`, json: {}, passes: 400 },
+  // Rows 191 to 193: the store check's rules. No words: 400, so the sweep makes none; an id nobody has: 404.
+  'GET /api/today/rules': { design: d('baseline', PEOPLE), path: '/api/today/rules', passes: 200 },
+  'POST /api/today/rules': { design: d('baseline', PEOPLE), path: '/api/today/rules', json: {}, passes: 400 },
+  'DELETE /api/today/rules/:id': { design: d('baseline', PEOPLE), path: `/api/today/rules/cr_${'0'.repeat(22)}`, passes: 404 },
   // Rows 62 to 66 (P4 W5): the Library. An upload with no X-File-Name, a write with no items: 400; an id nobody has: 404.
   'GET /api/library': { design: d('baseline', PEOPLE), path: '/api/library', passes: 200 },
   'POST /api/library/uploads': { design: d('baseline', PEOPLE), path: '/api/library/uploads', json: {}, passes: 400 },

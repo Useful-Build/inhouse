@@ -1,6 +1,6 @@
 // Results against the records, on the real D1 and the real store. Ways it can fail, written first:
 //  1. a problem counted twice because it stayed for days, or once when a check found it gone in between;
-//  2. a check that couldn't read an area read as having found nothing there;
+//  2. a check that couldn't read an area, or that a team's rule had leave something out, read as having found nothing there;
 //  3. a change counted that no person approved (a standing permission's, a switch's, one still waiting), or an item that
 //     joined its card after the yes;
 //  4. approved and what became of it not adding up, a step a halfway stop left lost or read as done, or money counted for a
@@ -38,12 +38,16 @@ const KINDS = Object.keys(GAP) as Kind[]
 const START = Date.parse('2026-06-22T12:00:00Z')
 const localDate = (ms: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(ms)
 
-type Saw = { how: 'found'; records: string[] } | { how: 'clear' } | { how: 'unread' }
+/** `left`: a team's rule left more of the kind out. `leftOut`: it left out all there was. */
+type Saw = { how: 'found'; records: string[]; left: boolean } | { how: 'clear' } | { how: 'unread' } | { how: 'leftOut' }
+/** Whether a check can say the kind is gone or still there. */
+const looked = (s: Saw) => s.how === 'clear' || (s.how === 'found' && !s.left)
 const records = fc.uniqueArray(fc.constantFrom('#1', '#2', '#3', '#4'), { minLength: 1, maxLength: 3 })
 const saw: fc.Arbitrary<Saw> = fc.oneof(
-  { weight: 4, arbitrary: records.map(r => ({ how: 'found' as const, records: r })) },
+  { weight: 4, arbitrary: fc.record({ how: fc.constant('found' as const), records, left: fc.integer({ min: 0, max: 5 }).map(i => i === 0) }) },
   { weight: 4, arbitrary: fc.constant({ how: 'clear' as const }) },
   { weight: 1, arbitrary: fc.constant({ how: 'unread' as const }) },
+  { weight: 1, arbitrary: fc.constant({ how: 'leftOut' as const }) },
 )
 /** One step of a whole fix: how it ended (`lapsed`: a halfway stop took its approval back), and its refund's amount. */
 interface Stepped { state: 'sent' | 'failed' | 'needs_check' | 'approved' | 'lapsed'; refund: number | null }
@@ -141,6 +145,9 @@ describe('Results', () => {
           claimed: now, kind: 'manual', localDate: date, state: 'ended', ended: now + 1000,
           failure: s.failed ? 'run_failed' : gaps.length > 0 ? 'incomplete' : null, text: gaps.length > 0 ? `found 1 thing; couldn't read ${gaps.join(', ')}` : 'found 1 thing',
         })
+        const left = KINDS.filter(k => { const one = s.saw[k]; return one.how === 'leftOut' || (one.how === 'found' && one.left) })
+          .map(kind => ({ rule: `cr_${'a'.repeat(22)}`, kind, count: 1, sev: PROBLEM_KINDS[kind].sevs[0] }))
+        if (left.length > 0) await db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?').bind(JSON.stringify(left), slot.key).run()
         if (s.failed) continue
         for (const key of KINDS) {
           const one = s.saw[key]
@@ -216,7 +223,7 @@ describe('Results', () => {
       for (const f of closed) {
         const shown = r.fixes.find(x => x.id === f.id)!
         const later = seen.filter(c => c.at > f.at)
-        const looks = later.filter(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && c.saw[f.kind].how !== 'unread')
+        const looks = later.filter(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && looked(c.saw[f.kind]))
         // With no check in the last of the 7 days, the first one after says whether it held, so what that one found counts.
         const until = looks.some(c => c.at <= f.at + 7 * DAY) || looks.length === 0 ? f.at + 7 * DAY : looks[0]!.at
         // The day's card keeps only its newest find, so an earlier one that day is gone from the records.

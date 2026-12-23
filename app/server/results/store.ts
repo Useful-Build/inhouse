@@ -16,7 +16,7 @@ import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
 import { partOf, stepFlags } from '../today/fix-result.ts'
 import type { FixStep } from '../today/fix-result.ts'
 import { brandZone } from '../today/result.ts'
-import { receiptOf, storedSkippedTools } from '../today/view.ts'
+import { receiptOf, storedLeftOut, storedSkippedTools } from '../today/view.ts'
 import { instantOf, intlZone } from '../routines/slots.ts'
 import { HOLD_MS, countChanges, groupBy, heldState, problems, worst } from './results.ts'
 import type { Check, Counts, Find } from './results.ts'
@@ -42,7 +42,7 @@ export function periodDays(period: string): { from: string; to: string } | null 
   return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== from || at.getUTCDay() !== 1 ? null : { from, to: plus(from, 7) }
 }
 
-interface SlotRow { slot_key: string; chat_id: string; turn_id: string | null; local_date: string; claimed_at_ms: number; ended_at_ms: number; result_text: string | null; skipped_tools_json: string | null }
+interface SlotRow { slot_key: string; chat_id: string; turn_id: string | null; local_date: string; claimed_at_ms: number; ended_at_ms: number; result_text: string | null; skipped_tools_json: string | null; left_out_json: string | null }
 interface FindRow { id: string; kind: string; date: string; sev: string; first_ms: number; last_ms: number; first_slot: string; last_slot: string | null; records: string; title: string }
 interface ChangeRow {
   card: string; step: number | null; label: string; title: string; operation: string; asked_by: string; approver: string; approved_by: string; approved_at_ms: number
@@ -52,11 +52,14 @@ interface FixRow { id: string; kind: string; chat_id: string; started_by: string
 
 const VALID = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
 
-/** The kinds a check read in full. One that found more than it had cards for leaves the kinds it didn't card unsaid. */
+/**
+ * The kinds a check read in full. One the team's rules left anything out of isn't: the check can't say it was clear. A
+ * check that found more than it had cards for leaves the kinds it didn't card unsaid.
+ */
 function readsOf(s: SlotRow): Set<string> {
   if (/; showing \d+/.test(s.result_text ?? '')) return new Set()
   const skipped = storedSkippedTools(s.skipped_tools_json, s.ended_at_ms) ?? []
-  const receipt = receiptOf({ ...s, local_time: null, state: 'ended', reason: null, failure: null }, new Set(), skipped) ?? []
+  const receipt = receiptOf({ ...s, local_time: null, state: 'ended', reason: null, failure: null }, new Set(), skipped, storedLeftOut(s.left_out_json)) ?? []
   return new Set(receipt.filter(r => r.state === 'clear').map(r => r.key))
 }
 
@@ -111,7 +114,7 @@ export function resultsStore({ db }: { db: D1Database }) {
       const [fromMs, toMs] = [instantOf(zone, days.from, '00:00'), instantOf(zone, days.to, '00:00')]
       const [slots, found, changed, fixes, oldest] = await Promise.all([
         all<SlotRow>(db, stmt(
-          `SELECT slot_key, chat_id, turn_id, local_date, claimed_at_ms, ended_at_ms, result_text, skipped_tools_json FROM routine_slots
+          `SELECT slot_key, chat_id, turn_id, local_date, claimed_at_ms, ended_at_ms, result_text, skipped_tools_json, left_out_json FROM routine_slots
             WHERE routine_id = ? AND ${VALID} AND claimed_at_ms >= ? ORDER BY claimed_at_ms`, MORNING_CHECK_ROUTINE, fromMs - BEFORE_MS)),
         all<FindRow>(db, stmt(
           `SELECT i.id, i.key AS kind, json_extract(i.item_json, '$.title') AS title, i.local_date AS date, json_extract(i.item_json, '$.sev') AS sev, COALESCE(s.claimed_at_ms, i.created_at_ms) AS first_ms,

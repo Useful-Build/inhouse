@@ -1,5 +1,5 @@
 {
-  "note": "The demo's fixes from Today (mock-fixes.ts): what the agent does in the task a card's button starts. All invented. `rounds` are its turns in order: the second is what it drafts after a change is asked for, `again` what it says when that is sent back too, and `left` what it offers once a step stopped the rest (`stopAt`: the step whose last record doesn't go out). The cards' words are the operations' own, and `lines` the server's counted lines (server/outbox/demo-parity.test.ts holds both).",
+  "note": "The demo's fixes from Today (mock-fixes.ts): what the agent does in the task a card's button starts. All invented. `rounds` are its turns in order: the second is what it drafts after a change is asked for, `again` what it says when that is sent back too, `stopped` what it offers when the card says the stop was done before, and `left` what it offers once a step stopped the rest (`stopAt`: the step whose last record doesn't go out). The cards' words are the operations' own, and `lines` the server's counted lines (server/outbox/demo-parity.test.ts holds both).",
   "lines": {
     "one": "1 change done.",
     "all": "All {n} changes done.",
@@ -111,6 +111,29 @@
             "title": "Add a tag to order 4911",
             "lines": ["Tag: Backorder"],
             "order": {"number": 4911, "customer": "Owen Hale", "amount": "164.00"}
+          },
+          {
+            "operation": "shopify.order.hold",
+            "exact": true,
+            "title": "Hold order 4911",
+            "lines": ["What hasn’t shipped yet stays until the hold is released.", "The customer isn’t told.", "Reason: oversold stock"],
+            "order": {"number": 4911, "customer": "Owen Hale", "amount": "164.00"}
+          }
+        ]
+      },
+      "stopped": {
+        "steps": ["mcp__apps__inventory_levels_get", "mcp__apps__orders_search"],
+        "text": "Both sizes already stop at zero, so I left that alone. Trail Rain Jacket is still 4 short and needs a count, and 4 open orders can't ship. This tags those 4 orders and holds the newest one. Nothing has changed yet.",
+        "changes": [
+          {
+            "title": "Tag 4 orders as “Backorder”",
+            "kind": "tags",
+            "count": 4,
+            "firstOrder": 4908,
+            "tag": "Backorder",
+            "customers": [["Iris Novak", "164.00"], ["Hugo Lind", "164.00"], ["Maya Lin", "328.00"], ["Owen Hale", "164.00"]],
+            "unitsLabel": "orders",
+            "guardrail": "bulk"
           },
           {
             "operation": "shopify.order.hold",
