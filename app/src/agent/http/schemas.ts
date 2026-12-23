@@ -31,6 +31,7 @@ import { ActiveRunsSchema, ChatEventSchema, PauseStateSchema, SendTurnInputSchem
 import { TraceSchema } from '../../../shared/contract/trace'
 import { DataExportCheckSchema } from '../../../shared/contract/data-access-check'
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
+import { PutSlackTeammateSchema, SlackLinkStartSchema, SlackTeammateSchema, TeammateChannelChoicesSchema } from '../../../shared/contract/slack'
 import { AvailableChannelsSchema, NotifyChannelListSchema, PutNotifyChannelsSchema } from '../../../shared/contract/notify-slack'
 import { ActionCardSchema, ActionItemsPageSchema, ActionsListSchema, AnswerActionInputSchema, ResolveActionInputSchema, UndoActionInputSchema, WithdrawActionInputSchema } from '../../../shared/contract/actions'
 import { PermissionSchema, PermissionsListSchema, RemovePermissionInputSchema } from '../../../shared/contract/permissions'
@@ -138,6 +139,8 @@ export const ANSWERS = {
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
   // The Slack notice channels, routes 73 to 75.
   notifyChannels: NotifyChannelListSchema, availableChannels: AvailableChannelsSchema,
+  // Inhouse in Slack, routes 182 to 187.
+  slackTeammate: SlackTeammateSchema, slackChannels: TeammateChannelChoicesSchema, slackLinkStart: SlackLinkStartSchema,
   // The skills list (route 79); a skill's instructions (route 84) and a deleted brand skill (route 85).
   skills: z.array(SkillDefSchema), skillPage: SkillPageSchema, skill: SkillDefSchema,
   // Export everything's check (route 96).
@@ -173,6 +176,7 @@ export const BODIES = {
   createChat: CreateChatInputSchema, chatRename: ChatRenameInputSchema, chatPin: ChatPinInputSchema, chatIds: ChatIdsInputSchema, sendTurn: SendTurnInputSchema,
   toolPaused: ToolPausedInputSchema,
   notifyChannels: PutNotifyChannelsSchema,
+  slackTeammate: PutSlackTeammateSchema,
   answerAction: AnswerActionInputSchema, undoAction: UndoActionInputSchema, resolveAction: ResolveActionInputSchema,
   // The asker's withdraw (route 126).
   withdrawAction: WithdrawActionInputSchema,

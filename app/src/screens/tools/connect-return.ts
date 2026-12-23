@@ -2,7 +2,7 @@
 // `/tools/<connector>?connect_error=<code>`, or `/tools?connect_error=<code>` when the account isn't known. The page
 // says what happened from a closed list of lines (connect/return-words.ts for a failure), never from the address's text,
 // and then drops the query.
-import { CONNECT_ERROR_PARAM, CONNECT_REASON_PARAM, CONNECT_VENDOR_DETAIL_PARAM, CONNECT_VENDOR_ERROR_PARAM } from '../../../shared/contract/error-codes'
+import { CONNECT_ERROR_PARAM, CONNECT_REASON_PARAM, CONNECT_VENDOR_DETAIL_PARAM, CONNECT_VENDOR_ERROR_PARAM, SLACK_LINK_PARAM } from '../../../shared/contract/error-codes'
 import { vendorError, type VendorError } from '../../../shared/vendor-error'
 
 const CONNECTED = 'The tool is connected.'
@@ -45,4 +45,12 @@ export function parseConnectReturn(pathname: string, search: string): ConnectRet
     key, text: null, ok: false,
     error: { code: CODE.test(code) ? code : 'unknown', reason: reason !== null && CODE.test(reason) ? reason : null, ...(vendor !== null ? { vendor } : {}) },
   }
+}
+
+/**
+ * An arrival at `/tools/slack` that isn't a tool's sign-in: the private link in Slack (no outcome), or Slack's own sign-in
+ * coming back with how linking ended (its line is slack/words.ts, loaded on demand). Null for any other path.
+ */
+export function parseSlackArrival(pathname: string, search: string): { outcome: string | null } | null {
+  return /^\/tools\/slack\/?$/.test(pathname) ? { outcome: new URLSearchParams(search).get(SLACK_LINK_PARAM) } : null
 }
