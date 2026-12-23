@@ -22,7 +22,7 @@ import { panelKindOf } from '../state/side-panel'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
-import { AskedHere } from './chat/slack-reply'
+import { AskedHere, useFromSlack } from './chat/slack-reply'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
@@ -223,6 +223,7 @@ function Thread() {
   }
   const queueStatus = queue.length === 0 ? '' : `${queue.length} ${queue.length === 1 ? 'message' : 'messages'} ${queue.every(q => q.paused) ? 'paused' : 'queued'}`
   const history = useUi(s => (openId === null ? undefined : s.history[openId]))
+  const fromSlack = useFromSlack()
   const startedHere = useUi(s => openId !== null && s.started.some(c => c.id === openId))
   // Stored, or named by the address and not in the list: a stored chat until the server says otherwise (notes.ts).
   const source = chatSource(openId, { chats: ctx.data.chat.chats, status: demo ? null : ctx.data.resources.chat.status })
@@ -410,7 +411,7 @@ function Thread() {
     // A stopped turn's note goes with it when it is asked again.
     const tail = next?.role === 'event' ? [next.id] : []
     const turnIds = b.ms.map(x => x.id)
-    const again = question && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
+    const again = question && !fromSlack && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
     const S = ctx.S
     // The send is a demo stub; the product has none.
     const sendChannel = showSendToChannel(demo !== null) ? ctx.data.tools.channels[0] : undefined
@@ -419,7 +420,7 @@ function Thread() {
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
       ...(phone ? [
-        { icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) },
+        ...(fromSlack ? [] : [{ icon: 'reply', t: 'Reply', go: () => patch({ replyTo: txt.slice(0, 140) }) }]),
         ...(again ? [{ icon: 'refresh', t: 'Regenerate', go: again, disabled: thinking }] : []),
       ] : []),
       ...(sendChannel ? [{ icon: 'tag', t: `Send to ${sendChannel.name}`, sep: phone, go: () => { if (S >= sendChannel.need) showToast(`Send to ${sendChannel.name} isn't connected in this demo.`, { icon: 'info' }) }, locked: S < sendChannel.need }] : []),
@@ -472,7 +473,7 @@ function Thread() {
     return (
       <div data-on={on} className="relative mt-1.5 flex flex-wrap items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
         <span data-on={on} data-answer-actions className={cn('flex flex-wrap items-center gap-0.5', REVEAL)}>
-          <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />
+          {!fromSlack && <IconButton icon="reply" label="Reply" size={17} variant="action" box="icon-sm" onClick={() => patch({ replyTo: txt.slice(0, 140) })} />}
           {copyBtn}
           {again && <IconButton icon="refresh" label="Regenerate" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={again} />}
           {localControls && <Rate icon="thumb_up" label="Good answer" on={feedback[turnId] === 'up'} onClick={() => rateAnswer(turnId, 'up')} />}
@@ -586,13 +587,12 @@ function Thread() {
                   return (
                     <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
-                      {/* Desktop: the actions sit beside the bubble, out of the flow, so they cost no space at rest.
-                          Phone and touch: in the flow under the bubble, always visible. */}
+                      {/* Desktop: the actions sit beside the bubble, out of the flow. Phone and touch: under it, always visible. */}
                       <UserTurn max={bubbleMax} selected={editingId === m.id} actions={
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
                           <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
-                          <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />
+                          {!fromSlack && <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />}
                         </div>
                       }>
                         {m.quote && (
@@ -618,7 +618,7 @@ function Thread() {
                 if (b.kind === 'event') {
                   const m = b.m
                   // A stopped answer can be asked again (M11).
-                  const stopped = isStoppedNote(m) ? questionBefore(b.at) : null
+                  const stopped = !fromSlack && isStoppedNote(m) ? questionBefore(b.at) : null
                   return (
                     <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}

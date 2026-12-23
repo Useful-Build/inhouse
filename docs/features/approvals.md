@@ -33,7 +33,8 @@ Approvals: a card in its Slack thread (product)
             says who answered and what came of it, counted ("38 of 40 done"). Refunds, spending, messages to customers
             and connected tools' changes show only that they wait, with "Open in Inhouse". Who may answer is the
             outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
-            and no Always allow in Slack. A second press does nothing more.
+            and no Always allow in Slack. A second press does nothing more. The same card in the app says beside Change
+            something, as a question of the task does, that everyone in the channel can read what comes of it.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons;

@@ -17,6 +17,7 @@ import { ConnectBody } from './ConnectBody'
 import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
+import { IN_CHANNEL } from '../chat/in-channel'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
@@ -118,6 +119,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
         <div className="min-w-0 flex-1">
           <div className="text-sm text-muted-foreground">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</div>
           <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
+          {open && q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
         </div>
         {onOpenChat && q.chatId && (
           <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}

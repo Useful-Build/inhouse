@@ -39,7 +39,8 @@ export async function listQuestions(c: HandlerContext): Promise<Response> {
     return apiJson(QuestionsListSchema.parse({ items: row === null ? [] : [toQuestion(row)] }))
   }
   const rows = await openQuestions(storesOf(c).questions, agentOf(c), viewerOf(c), c.nowMs)
-  return apiJson(QuestionsListSchema.parse({ items: rows.map(toQuestion) }))
+  const inChannel = await storesOf(c).slack.readByOthers(rows.map(r => r.chat_id))
+  return apiJson(QuestionsListSchema.parse({ items: rows.map(r => ({ ...toQuestion(r), ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}) })) }))
 }
 
 /**

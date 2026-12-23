@@ -8,6 +8,7 @@ import { writeStamp } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { readByOthers } from './shared.ts'
 
 /** The workspace it's on in, the bot's own user there, and this brand's address for links back. */
 export interface Workspace { teamId: string; botUserId: string; origin: string }
@@ -160,6 +161,7 @@ export function slackStore({ db }: { db: D1Database }) {
     async threadOf(chatId: string): Promise<SlackThread | null> {
       return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
     },
+    readByOthers: (chatIds: readonly string[]) => readByOthers(db, chatIds),
     /**
      * Where a task from Slack is asked: the address of its conversation, or null while Inhouse doesn't work there (it's off,
      * or the channel was taken off). Undefined for any other task. A task from Slack is one for good, its thread up or not
