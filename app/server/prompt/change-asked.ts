@@ -8,4 +8,4 @@
  */
 export const changeAskedWords = (note: string, laterWait: boolean): string =>
   `The approver asked for a change: ${JSON.stringify(note)}. Draft it again with that change: make the call again with the new details. If it needs an OK, it gets a new card. If you can't make that change, say why instead.` +
-  (laterWait ? " Changes added after the approver looked weren't part of that answer: they still wait on another card, without this change, and your new draft may join that card. Don't make those again; tell the person they're still waiting as they were." : '')
+  (laterWait ? " Changes added after the approver looked weren't part of that answer: they still wait on another card, without this change. A new version of one of them waits on a card of its own beside it. Don't make those again; tell the person they're still waiting as they were." : '')

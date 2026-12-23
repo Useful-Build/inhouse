@@ -148,7 +148,7 @@ describe('connectedLines, the pure turn lines', () => {
 
 describe('the system prompt v3 builder', () => {
   it('is v1, the turn lines, then the Actions line; with no turn lines it is the static v2, and v1 is kept as it was', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(26)
+    expect(SYSTEM_PROMPT_VERSION).toBe(27)
     expect(systemPromptV3('')).toBe(SYSTEM_PROMPT_V2)
     expect(systemPromptV3(NONE)).toBe(B(NONE))
   })
