@@ -93,6 +93,8 @@ export function checkReport(f: CheckReportFacts): string {
     : more.length > 0 ? `${and(`found ${things((n ?? 0) + more.length)}`)}.${n !== null && n > 0 ? ` ${shownWords(n, kept)}.` : ''}`
     : n === null ? `${checked ?? 'This check finished'}.`
     : n > 0 ? `${and(`found ${things(n)}${kept ? ' for Today' : ''}`)}.`
+    // What the rules left out is named below, an urgent one too: never "nothing needs you" beside it.
+    : f.leftOut ? `${and('found nothing outside your rules')}${gaps ? ' in what I read' : ''}.`
     : `${checked === null ? '' : `${checked}. `}${gaps ? 'Nothing I read needs you today.' : 'Nothing needs you today.'}`
   const blocks = [first]
   if (f.cards === null) { if (n !== null && n > 0) blocks.push("This check ran before reports listed each card, so they aren't listed here.") }
