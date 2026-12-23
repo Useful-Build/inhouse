@@ -61,15 +61,8 @@ async function firstState(db: D1Database, start: StockStart): Promise<StockState
   return { ...start, run: 1, today, tz, scan: from === undefined ? null : { from, to: today, after: null, last: false, next: from, sums: {}, open: [] } }
 }
 
-/** Stops a run's reads. `why` a refusal's code; `again` when the task may carry on, after that long. */
-class Stop {
-  readonly why: string
-  readonly againMs: number | null
-  constructor(why: string, againMs: number | null) {
-    this.why = why
-    this.againMs = againMs
-  }
-}
+/** Thrown to end a run's reads early; `stopReads` keeps why. */
+class Stop {}
 
 const levelUpsert = `INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (variant_id) DO UPDATE SET gone = excluded.gone, sku = excluded.sku, title = excluded.title, tracked = excluded.tracked, available = excluded.available,
@@ -83,16 +76,19 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
   // A re-arm's payload carries `run`; one that doesn't parse throws (a first run in its place would reset the run cap).
   const state: StockState = typeof payload === 'object' && payload !== null && 'run' in payload ? StateSchema.parse(payload) : await firstState(db, StartSchema.parse(payload))
   const hub = withTestShop(ctx.env.HUB as unknown as Pick<ReadGateway, 'listTools' | 'callTool'>, db, ctx.env as Env & { INHOUSE_TEST_BUILD?: string })
+  // `why` a refusal's code; `againMs` when the task may carry on after that long. Kept here, so the catch reads nothing of what it caught.
+  const stopped: { why: string | null; againMs: number | null } = { why: null, againMs: null }
+  const stopReads = (why: string, againMs: number | null): Stop => { Object.assign(stopped, { why, againMs }); return new Stop() }
   let calls = 0
   const call = async <T>(name: string, args: Record<string, unknown>, parse: z.ZodType<T>): Promise<T> => {
-    if (calls === RUN_PAGES) throw new Stop('pages', REARM_MS)
+    if (calls === RUN_PAGES) throw stopReads('pages', REARM_MS)
     const scope: CallerScope = { kind: 'server', job: JOB, requestId: await hashId('sr_', `${state.slotKey}|${state.run}|${calls++}`) }
     const answer = plainAnswer(await hub.callTool(scope, name, args)) as HubResult<{ data: unknown }>
     if (answer.ok) return parse.parse(answer.value.data)
     const { code } = answer.error
     // The task and the hub disagree on a tool or its arguments: our mistake, never a quiet unread.
     if (code === 'invalid_args' || code === 'unknown_tool') throw new Error(`stock-reads: ${name} answered ${code}`)
-    throw new Stop(code, code === 'rate_limited' ? Math.max(REARM_MS, answer.error.retryAfterMs ?? 0) : null)
+    throw stopReads(code, code === 'rate_limited' ? Math.max(REARM_MS, answer.error.retryAfterMs ?? 0) : null)
   }
 
   /** Stores the scan's days before `end`, a day with nothing sold too, and drops them from it. */
@@ -145,7 +141,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
       for (const v of page.items) {
         if (v.incoming === null) {
           // At more locations than a page reads: asked for alone, where they all fit.
-          if (ids.length === 1) throw new Stop('locations', null)
+          if (ids.length === 1) throw stopReads('locations', null)
           pages.push([v.id])
           continue
         }
@@ -161,17 +157,18 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     await readLevels()
   } catch (e) {
     if (!(e instanceof Stop)) throw e
-    const { why, againMs } = e
-    // Every day before the newest one counted is whole, but never while an order of one is still open.
-    const newest = state.scan === null ? undefined : Object.keys(state.scan.sums).sort().at(-1)
-    if (state.scan !== null && state.scan.open.length === 0 && newest !== undefined) await storeDays(state.scan, newest)
-    if (againMs !== null && state.run < MAX_RUNS) {
-      console.log({ event: 'stock_reads_rearmed', run: state.run, why })
-      ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState })
-      return { done: true }
-    }
-    // A brand with no store has nothing to read.
-    if (why !== 'not_configured') console.error({ event: 'stock_reads_unfinished', why })
   }
+  const { why, againMs } = stopped
+  if (why === null) return { done: true }
+  // Every day before the newest one counted is whole, but never while an order of one is still open.
+  const newest = state.scan === null ? undefined : Object.keys(state.scan.sums).sort().at(-1)
+  if (state.scan !== null && state.scan.open.length === 0 && newest !== undefined) await storeDays(state.scan, newest)
+  if (againMs !== null && state.run < MAX_RUNS) {
+    console.log({ event: 'stock_reads_rearmed', run: state.run, why })
+    ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState })
+    return { done: true }
+  }
+  // A brand with no store has nothing to read.
+  if (why !== 'not_configured') console.error({ event: 'stock_reads_unfinished', why })
   return { done: true }
 }
