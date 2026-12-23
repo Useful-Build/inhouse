@@ -195,6 +195,19 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
 
+Approvals: which requests are alike
+  Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
+  Selector: none yet: the Approvals page's groups read it
+  Expected: two waiting cards share `like.key` only when the operation, the account and every argument but the record they're
+            for are the same (tags on orders, stock added, overselling stopped or allowed); `like.what` says the change
+            with everything the group shares ("tagging orders “Wholesale”", "adding 4 units of stock each at location 601
+            (stock received)"), so two groups never read the same; `like.records` names what each card is for, so a group never
+            holds one record twice. A card that must be answered alone never carries it (money
+            or a spend, any guardrail, can't be taken back, reaches a customer, a batch, a whole fix, an unreviewed tool), and
+            neither does a card this viewer can't answer now
+  Covered:  server/outbox/like.property.test.ts, server/outbox/demo-parity.test.ts
+  Gaps:     none known
+
 Approvals: Change something on an approval card
   Path:     a waiting card in its task, on Approvals, in its side panel or in a batch's full list -> Change something
   Selector: `[data-card-answer="change"]`; `[data-change-form]` (a field named "What should change?", Send change, Cancel);

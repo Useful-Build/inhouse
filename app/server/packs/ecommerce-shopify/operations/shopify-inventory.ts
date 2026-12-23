@@ -48,6 +48,9 @@ export function stockCard(verb: 'Add' | 'Remove', a: StockArgs): { title: string
   }
 }
 
+/** What like restocks share, everything but the item: "adding 4 units of stock each at location 601 (stock received)". */
+export const stockLike = (a: RestockArgs): string => `adding ${units(a.quantity)} of stock each at location ${num(a.locationId)} (${REASON_WORDS[a.reason]})`
+
 /** Stage 1 M3-U (N33): a stock change as a row: the item, where and why, and the signed quantity ("+20"). */
 export function stockItemRow(sign: '+' | '-', a: StockArgs): { ref: string; change: string; amount: string } {
   return { ref: `Item ${num(a.inventoryItemId)}`, change: `Location ${num(a.locationId)} · ${REASON_WORDS[a.reason]}`, amount: `${sign}${a.quantity.toLocaleString('en-US')}` }

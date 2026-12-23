@@ -14,6 +14,7 @@ import { operationEntry } from './operations/index.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
+import { likeOf } from './like.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
 import { stepsOf } from './group/read.ts'
@@ -180,7 +181,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const says = stored.spend !== undefined && stored.spend.makes !== 'other' ? null : saysOf(row, stored.label)
   // The price as it stood when the person approved, or when the card ended without that; until then, as it stands now.
   const spend = stored.spend === undefined || stored.spend.money ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
-  return ActionCardSchema.parse({
+  const card = ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
     kind,
@@ -251,6 +252,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })
+  const like = likeOf(card, row, entry)
+  return like === undefined ? card : { ...card, like }
 }
 
 /**

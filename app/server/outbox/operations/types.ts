@@ -128,6 +128,12 @@ export interface OperationBase<A> {
   customerNotTold?: true
   /** It puts a hold on an order, or releases one; its args name the order as `orderId`. Today never says a held order is done. */
   holdsOrder?: 'place' | 'release'
+  /**
+   * How two waiting cards of this operation are like requests (like.ts). `record`: the argument that names what a call is
+   * for ("orderIds"); every other argument must be the same. `what`: those others in words, so two groups never read the
+   * same. Absent: this operation's cards are never like another's.
+   */
+  like?: { record: string; what(a: A): string }
   /** Server words only. */
   card(a: A, f: ResolveFacts): { title: string; lines: string[] }
   /**

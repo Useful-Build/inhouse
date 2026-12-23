@@ -28,6 +28,7 @@ export const shopifyOrderTagAdd: OperationEntry<TagAddArgs> & { key: 'shopify.or
   itemRow: a => tagsItemRow('add', a),
   batchTitle: (c, same) => tagsBatchTitle('add', c.records, same),
   titleKey: '$.tags',
+  like: { record: 'orderIds', what: a => tagsAlways('add', a).what },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false },
   memberMay: true,
   reversible: true,
