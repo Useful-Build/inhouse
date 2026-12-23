@@ -972,7 +972,8 @@ Chat: answer actions
             INI) and the block is finished, plain text while it's still being written and for any other language, the
             text exactly the same either way; code, monospaced text and a diagram's text show `-->` or `=>` as typed
             (ligatures off), a table is a scrollable region named `Table N: first columns` (`data-md-table`; a row wider
-            than the header widens it), a ` ```mermaid ` fence is a diagram (`data-md-diagram`): Mermaid runs only in
+            than the header widens it), a ` ```message ` fence is "Message to send" (`data-md-message`: its words as
+            written, and Copy message), a ` ```mermaid ` fence is a diagram (`data-md-diagram`): Mermaid runs only in
             the diagram frame (S-02b), made on the first draw: a hidden `iframe[data-diagram-frame]` wrapper page that
             runs nothing and whose policy refuses any frame navigation (`frame-src 'none'`), holding the drawing frame,
             `sandbox="allow-scripts"` with no `allow-same-origin`; the wrapper is the app's own empty page at
