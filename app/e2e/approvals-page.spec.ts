@@ -94,6 +94,6 @@ test('after the keyboard was used, a mouse press on another card still answers i
   await openRequest(page, card)
   await expect(card.locator('kbd')).toHaveCount(0)
   await card.getByRole('button', { name: 'No', exact: true }).click()
-  await expect(said(page)).toContainText('Refund $238.00 (USD) on order 4838. You said no. Nothing went out.')
+  await expect(said(page)).toContainText("Refund $238.00 (USD) on order 4838. It wasn't approved. Nothing went out.")
   await expect(card).toHaveCount(0)
 })
