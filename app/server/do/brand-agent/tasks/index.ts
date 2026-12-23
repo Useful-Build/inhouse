@@ -29,6 +29,9 @@ import { checkBackDue } from '../check-back.ts'
 import { EVAL_TASKS } from '@eval-trace'
 import { questionExpiry } from '../../../questions/expiry.ts'
 import { langfuseRetentionTask } from '../../../trace/retention.ts'
+import { slackCard } from '../../../slack/cards.ts'
+import { slackInbox } from '../../../slack/inbox-task.ts'
+import { slackAnswer, withSlackAnswer } from '../../../slack/turn-end.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
@@ -50,7 +53,7 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     // A job's steps, its 8-hour cap, and its ledger close and bell notice.
     'job-step': jobStep,
     'job-deadline': jobDeadline,
-    'job-end': jobEnd,
+    'job-end': withSlackAnswer(jobEnd),
     // W4
     'audit-copy': auditCopy,
     // W1 PR 2b gives the sweep the BrandAgent's reader over `model_calls` (A4-approved line).
@@ -86,6 +89,10 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'question-expiry': questionExpiry,
     // Deletes this brand's Langfuse traces older than 90 days, once a day (seeded; no key, no work).
     'langfuse-retention': langfuseRetentionTask,
+    // Slack: a finished turn's answer in its thread, and the deliveries nobody finished (seeded, every 60 s).
+    'slack-answer': slackAnswer,
+    'slack-card': slackCard,
+    'slack-inbox': slackInbox,
     // The eval build only (p3-eval-observability rev 2 rec 5): the kept inputs' 7-day TTL (server/eval-trace/on.ts).
     ...(evalBuild ? EVAL_TASKS : {}),
   }

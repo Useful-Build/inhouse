@@ -267,7 +267,13 @@ Today: the morning summary in Slack (product)
             try ends, or a Run now gives a result first. If the second try never comes (the routine was edited or
             switched off, the brand was paused, its window passed) or its run is lost, the post says the store wasn't
             checked, from ten minutes after the try was due.
-  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
+            In a channel Inhouse works in (Tools > Slack), Inhouse posts it itself and each line whose card is on Today
+            has "Fix this". A press starts the fix as Today's button does, as the linked person who pressed, in a new
+            thread of its own in the channel, where only whole-team tools are used. Anyone not linked, a guest or a
+            person from another company gets the same private answer as for a message. A private line says so when
+            someone else is on it or had it looked into, it isn't on Today any more, it needs a set-up step first, or
+            it couldn't start here. A fix its presser started in the app stays in the app.
+  Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
   Gaps:     a day whose only check never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
             Cards past the check's own limit aren't counted.
 

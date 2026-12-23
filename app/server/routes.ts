@@ -71,6 +71,9 @@ import { toolsAccounts } from './api/tools-accounts.ts'
 import { storesOf } from './db/handler-kit.ts'
 // P5 (p5-w4 section 10): the notice channel list.
 import { availableNotifyChannels, listNotifyChannels, putNotifyChannels } from './notify-slack/routes.ts'
+// Inhouse in Slack (rows 182 to 187), and Slack's own signed requests (rows 180 and 181, `webhookRoutes`).
+import { finishSlackLink, getSlack, listSlackChannels, putSlack, removeSlackLink, startSlackLink } from './slack/routes.ts'
+import { slackActions, slackEvents } from './slack/webhooks.ts'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
@@ -247,6 +250,13 @@ export const routes: readonly Route[] = [
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', handler: listNotifyChannels },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', handler: availableNotifyChannels },
   /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels, changes: ['channels', 'permissions'] },
+  // Inhouse in Slack: its state, an Admin's choice, the channels to pick from, and a person linking their own Slack account.
+  /* 182 */ { method: 'GET', pattern: '/api/slack', handler: getSlack },
+  /* 183 */ { method: 'PUT', pattern: '/api/slack', handler: putSlack, changes: ['tools'] },
+  /* 184 */ { method: 'GET', pattern: '/api/slack/channels', handler: listSlackChannels },
+  /* 185 */ { method: 'POST', pattern: '/api/slack/link', handler: startSlackLink, changes: [] },
+  /* 186 */ { method: 'GET', pattern: '/api/slack/link/callback', handler: finishSlackLink },
+  /* 187 */ { method: 'DELETE', pattern: '/api/slack/link', handler: removeSlackLink, changes: [] },
   // P5 W5: the test build's test-fakes hook (404 elsewhere), for the connector API specs.
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', handler: testFakes, changes: [] },
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
@@ -316,21 +326,23 @@ export const routes: readonly Route[] = [
 export interface WebhookRoute { readonly method: 'POST'; readonly pattern: string; readonly handler: WebhookHandler }
 
 /**
- * The closed list of routes outside sign-in (P2 plan, "Routes"): Shopify's privacy webhooks (P8a F2), authenticated by
- * Shopify's HMAC. Each has a `webhook` row in access-matrix.ts, which `checkAccess` refuses to every principal, so
+ * The closed list of routes outside sign-in: Shopify's privacy webhooks, authenticated by Shopify's HMAC, and Slack's
+ * events and clicks, authenticated by Slack's signature and its age (slack/signature.ts). Each has a `webhook` row in access-matrix.ts, which `checkAccess` refuses to every principal, so
  * api.ts never serves one.
  */
 export const webhookRoutes: readonly WebhookRoute[] = [
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', handler: customersDataRequest },
   /* 92 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', handler: customersRedact },
   /* 93 */ { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', handler: shopRedact },
+  /* 180 */ { method: 'POST', pattern: '/api/webhooks/slack/events', handler: slackEvents },
+  /* 181 */ { method: 'POST', pattern: '/api/webhooks/slack/actions', handler: slackActions },
 ]
 
 /** A route outside sign-in that isn't a webhook (route 170): served by server/index.ts before sign-in, from static config only. */
 export interface PublicRoute { readonly method: 'GET'; readonly pattern: string; readonly handler: (c: PublicContext) => Promise<Response> }
 
 /**
- * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides Shopify's webhooks.
+ * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides the webhooks.
  * Its row is a `webhook`-class row (access-matrix.ts: refused to every principal, so api.ts never serves it); it isn't
  * under /api/*, and reaches the Worker as a path no static file has.
  */

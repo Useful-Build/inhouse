@@ -3,6 +3,7 @@
 // generation (`connector_accounts.connected_at_ms`, the hub's own date copied in by M2-D's sync) and the Shopify write
 // store's handle (`connector_accounts.shop`, likewise); the hub's SignIn state holds its pause and label, so those come
 // through `hubAccounts` (the caller's binding; N12: the hub checks them again at the send).
+import { OTHERS_READ } from '../slack/shared.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
@@ -163,11 +164,12 @@ export function outboxFacts(d: {
       const holders = ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
       const [ceilings, grants, once, marked] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
+        // What a person always allows is for work only they steer. In a task others read, others' words are in it too, so it asks.
         all<GrantRow>(db, stmt(
           `SELECT id, holder, account_id, account_gen, operation, scope_key, per_day, units_max, policy_rev, granted_role, ceiling_rev, revoked_at_ms,
              routine_id, instruction_sha
-           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')})`,
-          r.operation, r.accountId, ...holders,
+           FROM permission_grants WHERE revoked_at_ms IS NULL AND operation = ? AND account_id = ? AND holder IN (${holders.map(() => '?').join(', ')}) AND (holder = 'brand' OR NOT ${OTHERS_READ})`,
+          r.operation, r.accountId, ...holders, ctx.chatId,
         )),
         // "Allow once" answers: an `ask` card this member approved for this operation and scope, with no grant.
         ctx.asker

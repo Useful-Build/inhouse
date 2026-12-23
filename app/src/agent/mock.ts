@@ -3,20 +3,21 @@
 // the same AgentClient interface.
 import { problems } from './data'
 import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
-import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { INVALID, NOT_FOUND, REASON, SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { DemoNotify } from './mock-notify'
+import type { DemoSlack } from './mock-slack'
 import { hasDraft, skillMaker } from '../state/derive'
-import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
-import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
+import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, slackChats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
+import { ADMIN_ONLY, readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
 import { demoFile } from './demo-files'
@@ -167,6 +168,27 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     this.listeners.forEach(l => l())
     return this.withAlertsPermission(list)
   })
+
+  // ---------- Inhouse in Slack ----------
+  // Its settings live in ./mock-slack, loaded on first use, so none of it weighs on Today's first load.
+  private slackLoad: Promise<DemoSlack> | null = null
+  private loadSlack = () => (this.slackLoad ??= import('./mock-slack').then(m => (this.slackInstance = m.createDemoSlack({
+    // A brand with no Slack (day one, say) has no Slack app yet either.
+    hasSlack: () => this.read().tools.channels.some(c => c.key === 'slack'),
+    now: () => this.stamp().at,
+    name: () => this.meName(),
+  }))))
+  /** Refused with no notice, as the product's calls are: the page says it. */
+  private forAdmins = <T>(run: (s: DemoSlack) => Promise<T>): Promise<T> =>
+    this.isMember() ? this.rejected('forbidden', ADMIN_ONLY, false) : this.loadSlack().then(run)
+  readonly slack: SlackClient = {
+    read: () => this.loadSlack().then(s => s.read()),
+    channels: () => this.forAdmins(s => s.channels()),
+    // The tools' notice, as the server's: an open task from Slack says whether Inhouse is still on there.
+    save: async input => { const saved = await this.forAdmins(s => s.save(input)); this.toolsListeners.forEach(l => l()); return saved },
+    link: () => this.loadSlack().then(s => s.link()),
+    unlink: () => this.loadSlack().then(s => s.unlink()),
+  }
   disconnect = (): void => undefined
   // The demo has no socket and no server: nothing else changes behind its back, so nothing else is live. The exceptions
   // are the approvals notice (a settled card or an answered question adds the agent's follow-up to its chat, and an open
@@ -181,9 +203,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
   onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => {
-    if (!lists.includes('approvals')) return () => undefined
-    this.approvalsListeners.add(l)
-    return () => { this.approvalsListeners.delete(l) }
+    const hears = [...(lists.includes('approvals') ? [this.approvalsListeners] : []), ...(lists.includes('tools') ? [this.toolsListeners] : [])]
+    hears.forEach(set => set.add(l))
+    return () => { hears.forEach(set => set.delete(l)) }
   }
 
   // ----- skills -----
@@ -379,13 +401,20 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions(), scenesReady]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
+  /** Where a sample chat from Slack is asked: null while Inhouse is off there. A brand with no Slack has it as one of its own. */
+  private async slackPlace(id: string): Promise<string | null | undefined> {
+    const state = slackChats.has(id) ? (await (await this.loadSlack()).read()).state : SLACK_NOT_SET_UP
+    return state === SLACK_NOT_SET_UP ? undefined : state === 'on' ? 'https://slack.com/app_redirect?channel=C0DEMO0005' : null
+  }
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const page = await (await this.loadEngine()).getChat(id, cursor)
-    return { ...page, cards: await this.pageCards(page.messages) }
+    const slack = await this.slackPlace(id)
+    return { ...page, cards: await this.pageCards(page.messages), ...(slack === undefined ? {} : { slack }) }
   }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()
+    if (await this.slackPlace(chatId) !== undefined) return this.rejected('conflict', 'This task is from Slack.', true, { reason: REASON.inSlack })
     // Test hook (`delaySends`): the answer takes this long to get back, as over a network; the server has the message only then.
     if (this.sendDelayMs > 0) await new Promise<void>(resolve => setTimeout(resolve, this.sendDelayMs))
     return engine.send(chatId, input)

@@ -75,6 +75,8 @@ export function personRunners(deps: { db: D1Database; bucket: KeyedBucket }): Re
     chat_messages: served,
     tool_calls: served,
     chat_files: served,
+    slack_posts: served,
+    slack_threads: served,
     'files/': served,
     'sessions/': served,
     notices: {

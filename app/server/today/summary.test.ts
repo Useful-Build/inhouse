@@ -23,6 +23,7 @@ import { notifyChannelStore } from '../notify-slack/channels.ts'
 import { account, ceiling, person } from '../permissions/test-support.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
+import { slackStore } from '../slack/store.ts'
 import { SUMMARY_CHAT } from './ids.ts'
 import { problemLine, summaryPost, summaryTaskId, todaySummary } from './summary.ts'
 import { addSlot, DAY } from './test-kit.ts'
@@ -144,6 +145,18 @@ describe('the task', () => {
     const [call] = await send({ ok: true, value: { ref: 'ok' } })
     expect(call!.args).toEqual({ channelId: OPS, title: '1 thing needs the team today', text: '• Negative stock: 2 units short\nNot checked: refunds.', link: { kind: 'today' } })
     expect((await posts())[0]!.state).toBe('sent')
+  })
+
+  it('where Inhouse is on in the channel, its own bot says it, with the same words stored', async () => {
+    await pick(OPS)
+    const slack = slackStore({ db })
+    await slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [{ id: OPS, name: 'ops-alerts' }], ifRev: 0 }, { actorId: ADMIN, requestId: 'req_on', nowMs: 1 })
+    const slot = await check({ text: 'found 1 thing' })
+    await card(slot.key, 'oversold', 'Trail Shell Jacket is oversold by 2')
+    await run()
+    const [call] = await send({ ok: true, value: { ref: 'ok' } })
+    expect(call!.args).toMatchObject({ text: '• Negative stock: 2 units short', bot: { text: '1 thing needs the team today\n• Negative stock: 2 units short', blocks: expect.arrayContaining([expect.objectContaining({ accessory: expect.objectContaining({ action_id: 'fix', value: `p_oversold_${DAY}` }) })]) } })
+    await db.batch(['slack_channels', 'slack_settings'].map(t => db.prepare(`DELETE FROM ${t}`)))
   })
 
   it('a failed check, and one with a tool nobody could read, say so', async () => {

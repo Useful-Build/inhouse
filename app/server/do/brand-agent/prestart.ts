@@ -119,7 +119,7 @@ export interface PrestartDeps {
   settings: (pickerId: string) => Promise<PrestartSettings | { refused: ModelRefusal }>
   systemPrompt: CoreDeps['systemPrompt']
   actionsOn?: () => Promise<boolean>
-  brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
+  brandSkills: (ownerId: string, chatId: string) => Promise<BrandSkillFile[]>
   newSessionId?: () => string
   keepSession: boolean
   storeDelta: boolean
@@ -199,7 +199,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
   // The turn id is the builder's log key only; this is no turn.
   const [prompt, skills] = await Promise.all([
     typeof builder === 'string' ? { text: builder, actions: undefined } : builder('prestart', web, { ownerId: memberId, chatId }),
-    d.brandSkills(memberId),
+    d.brandSkills(memberId, chatId),
   ])
   const actions = prompt.actions ?? (await d.actionsOn?.()) === true
   // What the spare's tool servers list under its prestart token (every connection on), as a turn's start would say it.
@@ -272,7 +272,7 @@ async function rollover(d: RolloverDeps, turn: { chatId: string; ownerId: string
   if (d.shut(turn.ownerId)) return 'busy'
   const resumed = resumedOf(d.sql, turn.chatId, turn.ownerId)
   if (resumed === null || resumed.sessionId !== was.sessionId) return 'refused'
-  const skills = await d.brandSkills(turn.ownerId)
+  const skills = await d.brandSkills(turn.ownerId, turn.chatId)
   if (d.shut(turn.ownerId) || !sameResumed(resumedOf(d.sql, turn.chatId, turn.ownerId), resumed)) return 'refused'
   let spare: SpareStart
   try {

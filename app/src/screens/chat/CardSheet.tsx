@@ -82,7 +82,7 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
           <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
             {changing ? (
-              <ChangeSlot text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
+              <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
             ) : buttons.length > 0 && (
               <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
                 onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />

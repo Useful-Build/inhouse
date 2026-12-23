@@ -210,6 +210,13 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/notify/channels': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/notify/channels/available': ['no', 'ok', 'no', 'no', 'no'],
   'PUT /api/notify/channels': ['no', 'ok', 'no', 'no', 'no'],
+  // Routes 182 to 187: everyone reads Inhouse in Slack and links their own account; only an Admin sets it or lists channels.
+  'GET /api/slack': ['ok', 'ok', 'no', 'no', 'no'],
+  'PUT /api/slack': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/slack/channels': ['no', 'ok', 'no', 'no', 'no'],
+  'POST /api/slack/link': ['obj', 'obj', 'no', 'no', 'no'],
+  'GET /api/slack/link/callback': ['obj', 'obj', 'no', 'no', 'no'],
+  'DELETE /api/slack/link': ['obj', 'obj', 'no', 'no', 'no'],
   'POST /api/ops/test-fakes': ['no', 'no', 'no', 'no', 'ok'],
   // Rows 77 to 79 (P6a PR0). Team memory approval: Admins only; members never. Skills list:
   // everyone reads (the text is route 84). Rows 80 to 83 (team requests) are gone.
@@ -229,6 +236,9 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'POST /api/webhooks/shopify/customers-data-request': ['no', 'no', 'no', 'no', 'no'],
   'POST /api/webhooks/shopify/customers-redact': ['no', 'no', 'no', 'no', 'no'],
   'POST /api/webhooks/shopify/shop-redact': ['no', 'no', 'no', 'no', 'no'],
+  // Rows 180 and 181: Slack's events and clicks. No principal passes; Slack's signature is their authentication.
+  'POST /api/webhooks/slack/events': ['no', 'no', 'no', 'no', 'no'],
+  'POST /api/webhooks/slack/actions': ['no', 'no', 'no', 'no', 'no'],
   // Row 94 (P8a F2): the runbook closes a privacy request, release only.
   'POST /api/ops/privacy-requests/:id/close': ['no', 'no', 'no', 'no', 'ok'],
   // Row 95 (P8a D): Export everything. Admins only; members and tokens never.
@@ -327,11 +337,11 @@ const openProblems = (rows: readonly AccessRow[]) => {
 }
 
 /**
- * The closed list of `webhook` rows (matrix.ts, P8a F2): Shopify's three privacy webhooks (POST) and M4-O1b's public
+ * The closed list of `webhook` rows: Shopify's three privacy webhooks and Slack's events and clicks (POST), and the public
  * Client ID Metadata Document (GET), no `allow`, no service, each served by `webhookRoutes` or `publicRoutes` (never the
  * signed-in table).
  */
-const WEBHOOK_ROWS = ['POST /api/webhooks/shopify/customers-data-request', 'POST /api/webhooks/shopify/customers-redact', 'POST /api/webhooks/shopify/shop-redact', 'GET /oauth/client.json']
+const WEBHOOK_ROWS = ['POST /api/webhooks/shopify/customers-data-request', 'POST /api/webhooks/shopify/customers-redact', 'POST /api/webhooks/shopify/shop-redact', 'POST /api/webhooks/slack/events', 'POST /api/webhooks/slack/actions', 'GET /oauth/client.json']
 const webhookProblems = (rows: readonly AccessRow[]) => {
   const hooks = rows.filter(x => x.class === 'webhook')
   const keys = hooks.map(x => `${x.method} ${x.pattern}`)

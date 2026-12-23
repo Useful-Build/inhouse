@@ -101,6 +101,14 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin'] },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin'] },
   /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin'] },
+  // Inhouse in Slack. Everyone reads whether it's on; an Admin turns it on and picks its channels. A person's link to their own
+  // Slack account is theirs alone: no Admin makes, reads or removes another's.
+  /* 182 */ { method: 'GET', pattern: '/api/slack', class: 'baseline', allow: ['member', 'admin'] },
+  /* 183 */ { method: 'PUT', pattern: '/api/slack', class: 'baseline', allow: ['admin'] },
+  /* 184 */ { method: 'GET', pattern: '/api/slack/channels', class: 'baseline', allow: ['admin'] },
+  /* 185 */ { method: 'POST', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
+  /* 186 */ { method: 'GET', pattern: '/api/slack/link/callback', class: 'personal', allow: ['member', 'admin'] },
+  /* 187 */ { method: 'DELETE', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
   // P5 W5: the test build's test-fakes hook, release only like route 67 (its handler answers 404 outside the test build).
   // Close to auth: its ops call notification_send as a named member and the hub's ReadGateway as a run.
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
@@ -130,6 +138,9 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   /* 92 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   /* 93 */ { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
+  // Slack's events and clicks, the same closed exception: authenticated by Slack's signature and its age.
+  /* 180 */ { method: 'POST', pattern: '/api/webhooks/slack/events', class: 'webhook', allow: [] },
+  /* 181 */ { method: 'POST', pattern: '/api/webhooks/slack/actions', class: 'webhook', allow: [] },
   // P8a F2: the runbook closes a privacy request, release only like revive.
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
   // P8a D: Data and access's "Export everything", the brand's whole export (ops/export, brand scope) as one download.

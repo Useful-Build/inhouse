@@ -609,7 +609,65 @@ export interface DeliveryGateway {
   postNotice(scope: CallerScope, req: PostNoticeRequest): Promise<HubResult<{ ts: string }>>
   listChannels(scope: CallerScope, req: { cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
   checkChannel(scope: CallerScope, req: { channelId: string }): Promise<HubResult<SlackChannel>>
+  /** The teammate in Slack: one call as Inhouse's own bot (connectors/slack/bot.ts). */
+  slackBot<K extends SlackBotDo>(scope: CallerScope, call: SlackBotCall<K>): Promise<HubResult<SlackBotAnswers[K]>>
 }
+
+/**
+ * What the bot can be asked, and nothing else: each call's arguments are checked by the hub, and each answer holds only the
+ * named fields, never a token or a Slack body. `text` is what a notification shows; `blocks` are Slack's own (checked here
+ * only for size: the product builds them). `not_configured`: this brand has no Slack app for the teammate.
+ */
+export type SlackBotAsks = {
+  /** The workspace the bot is in, and this brand's address. Refused `workspace_mismatch` when it isn't the one this brand is pinned to. */
+  whoami: Record<never, never>
+  channels: { cursor?: string }
+  channel: { channelId: string }
+  /** Joins a public channel, so its messages reach us. */
+  join: { channelId: string }
+  person: { userId: string }
+  post: { channelId: string; threadTs?: string; text: string; blocks: unknown[] }
+  /** Shown to one person only, and gone when they reload Slack. */
+  whisper: { channelId: string; userId: string; threadTs?: string; text: string; blocks: unknown[] }
+  edit: { channelId: string; ts: string; text: string; blocks: unknown[] }
+  remove: { channelId: string; ts: string }
+  /** Opens a form, within 3 seconds of the click `triggerId` came from. */
+  form: { triggerId: string; view: Record<string, unknown> }
+  /** The messages of a thread before `beforeTs`, oldest first, the last 30 at most. */
+  thread: { channelId: string; threadTs: string; beforeTs: string }
+  sendFile: { channelId: string; threadTs: string; name: string; bytes: ArrayBuffer }
+  readFile: { fileId: string; maxBytes: number }
+  /** Sign in with Slack, for linking a person: the address to send their browser to. */
+  linkStart: { state: string; nonce: string }
+  /** The person the returned `code` proves, only when it was made for `nonce` and is in this brand's workspace. */
+  linkFinish: { code: string; nonce: string }
+}
+export type SlackPerson = {
+  userId: string
+  /** The name shown in Slack: for display, never to tell who someone is. */
+  name: string
+  /** `member`: a full member of the brand's own workspace. Anything Slack doesn't say plainly is not one. */
+  kind: 'member' | 'guest' | 'bot' | 'outside' | 'gone'
+}
+export type SlackBotAnswers = {
+  whoami: { teamId: string; userId: string; origin: string }
+  channels: { channels: SlackChannel[]; nextCursor: string | null }
+  channel: SlackChannel
+  join: SlackChannel
+  person: SlackPerson
+  post: { ts: string }
+  whisper: Record<never, never>
+  edit: Record<never, never>
+  remove: Record<never, never>
+  form: Record<never, never>
+  thread: { messages: { userId: string | null; text: string; ts: string }[] }
+  sendFile: { fileId: string }
+  readFile: { name: string; type: string; bytes: ArrayBuffer }
+  linkStart: { url: string }
+  linkFinish: { teamId: string; person: SlackPerson }
+}
+export type SlackBotDo = keyof SlackBotAsks
+export type SlackBotCall<K extends SlackBotDo = SlackBotDo> = { [D in K]: { do: D } & SlackBotAsks[D] }[K]
 
 // ---- The write entrypoint's contract ----
 

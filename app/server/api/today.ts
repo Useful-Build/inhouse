@@ -14,7 +14,7 @@ import { mayReadRoutineTrace } from '../routines/store.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { CATALOG } from '../model/catalog.ts'
 import type { CatalogModel } from '../model/catalog.ts'
-import { fixText } from '../prompt/fix.ts'
+import { fixTurn } from '../today/fixes.ts'
 import type { Handler } from '../routes.ts'
 import { actorOf, refused, resolveTurnSettings } from './runs.ts'
 import { z } from 'zod'
@@ -78,7 +78,7 @@ export function startFixWith(catalog: readonly CatalogModel[]): Handler {
     if (fix.send) {
       const sent = await agent.submitFix({
         chatId: fix.chatId, by, ...resolved, requestId: c.requestId,
-        input: { clientTurnKey: fix.turnKey, text: fixText(fix.kind), model: body.ok.model, priority: 'next', attachments: [] },
+        input: fixTurn(fix, body.ok.model),
       })
       // `key_reused`: this start's turn went out on an earlier click, with another model.
       if ('refused' in sent && sent.refused.reason !== 'key_reused') return refused(sent)

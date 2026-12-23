@@ -186,7 +186,7 @@ describe('WriteGateway answers plain data and releases every SignIn answer', () 
       slackChannelInfo: (id: string, ch: string) => w.stub.slackChannelInfo(id, ch),
       slackPost: w.stub.slackPost,
     }, ledger)
-    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
+    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } }, async () => { throw new Error('not the bot’s') })
     expect(r).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^#ops-alerts \(\d+\.\d+\)$/) } })
     expect(ledger.handed).toBe(4)
     expectPlain(r, ledger)
@@ -203,7 +203,7 @@ describe('WriteGateway answers plain data and releases every SignIn answer', () 
       slackChannelInfo: async () => ({ ok: false as const, error: { code: 'upstream_rejected' as const, message: 'no' } }),
       slackPost: w.stub.slackPost,
     }, ledger)
-    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
+    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } }, async () => { throw new Error('not the bot’s') })
     expect(r).toEqual({ ok: false, error: { code: 'upstream_rejected', message: 'no' }, sent: 'no' })
     expectPlain(r, ledger)
   })

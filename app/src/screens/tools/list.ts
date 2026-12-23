@@ -2,10 +2,12 @@
 // channel the team talks to the agent on) and what is Not connected (a connect left unfinished, a first login that failed, and
 // the tools offered to connect), each row's one status and what an Admin can do about it.
 import type { CatalogEntry } from '../../../shared/catalog'
-import type { ToolsData } from '../../agent/types'
+import type { SlackTeammate, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import { STATE } from './page/states'
 import type { State } from './page/states'
+import { SLACK_NOT_SET_UP } from '../../../shared/contract/error-codes'
+import { SLACK_KEY } from '../../shell/tool-route'
 import { failedWhy } from './page/view'
 import type { Who } from './page/view'
 import type { ToolConnectionDetail } from '../../../shared/contract/tools'
@@ -52,6 +54,8 @@ export interface ListInput {
   /** The connect dialog exists here (the product, an Admin): a catalog entry's Connect goes there. */
   byAddress: boolean
   tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details' | 'connectionsUnreadable'>
+  /** Inhouse in Slack, once read: set up, Slack has its row whether or not a Slack connection exists. */
+  slack: SlackTeammate | null
   /** A built-in tool's state and its list line, as its page says them (`toolView`). */
   view: (key: string) => { state: ToolState; listLine: string }
   /** When a built-in tool's first login failed, as the page words a time, or null. */
@@ -110,7 +114,11 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
       remove: false, offered: failed === null,
     })
   }
+  const teammate = input.slack !== null && input.slack.state !== SLACK_NOT_SET_UP ? input.slack : null
+  if (teammate !== null && input.hit('Slack', CHANNEL_LINE)) connected.push({ kind: 'channel', key: SLACK_KEY, name: 'Slack', working: teammate.state === 'on' && teammate.working })
   for (const c of tools.channels) {
+    // One Slack row: Inhouse in Slack is it when it's set up.
+    if (teammate !== null && c.key === SLACK_KEY) continue
     if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: !input.locked(c.need) })
   }
   const logos = new Set<string>()

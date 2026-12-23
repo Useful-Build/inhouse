@@ -206,6 +206,8 @@ export const ActionCardSchema = z.object({
   guardrail: GuardrailSchema.optional(),
   /** Null for a viewer who may not open the chat (an admin in Approvals). */
   chatId: ChatIdSchema.nullable(),
+  /** Its task's thread is in a Slack channel, where everyone reads what comes of the answer. */
+  inChannel: z.literal(true).optional(),
   askedBy: MemberIdSchema,
   askedAt: InstantSchema,
   /** When the hold ends and the send may start (an approved action). */

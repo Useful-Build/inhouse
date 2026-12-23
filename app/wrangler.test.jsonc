@@ -78,6 +78,8 @@
 		"AUDIT_HASH_KEY": "test-only-audit-hash-key-not-a-secret",
 		// Test-only, as AUDIT_HASH_KEY: invented Shopify app secrets the e2e webhook spec signs with (e2e/api/webhooks.spec.ts).
 		"SHOPIFY_WEBHOOK_SECRETS": "[\"test-only-shopify-read-app-secret\",\"test-only-shopify-write-app-secret\"]",
+		// Test-only, as the above: the invented Slack app's signing secret (e2e/api/slack.spec.ts signs with it).
+		"SLACK_SIGNING_SECRET": "test-only-slack-signing-secret",
 		// As the product's. No AI binding and no gateway here, ever (the config check refuses one): tests use the scripted model.
 		"RUNNER_POOL": "2"
 	},

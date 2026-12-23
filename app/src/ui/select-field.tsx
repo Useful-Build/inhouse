@@ -20,12 +20,14 @@ function scrollAreaOf(el: HTMLElement | null) {
  * Escape closes, and focus goes back to the button. Typing on the closed button does nothing (Radix would pick a
  * match straight away), and Escape in the open list stays with the list.
  */
-export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, style, className, display, placeholder = 'Choose one' }: {
+export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, style, className, display, placeholder = 'Choose one', blocked }: {
   value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; align?: 'left' | 'right'; minWidth?: number; style?: CSSProperties; className?: string
   /** What the button says when that isn't the value's own name ("Choose a channel" before one is picked). The list still offers the options. */
   display?: string
   /** What an empty value (`''`) shows, in the muted placeholder colour, instead of a blank button. */
   placeholder?: string
+  /** Options shown but not pickable, each with why. */
+  blocked?: Readonly<Record<string, string>>
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [area, setArea] = useState<HTMLElement | null>(null)
@@ -62,7 +64,11 @@ export function Select({ value, options, onChange, label, disabled, align = 'rig
         onEscapeKeyDown={e => e.stopPropagation()}
         side={up ? 'top' : 'bottom'} align={align === 'right' ? 'end' : 'start'} collisionBoundary={area} collisionPadding={{ top: 12, bottom: 12, left: 8, right: 8 }}
         className="max-h-select-height max-w-select-menu">
-        {items.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+        {items.map(t => {
+          const why = blocked !== undefined && Object.hasOwn(blocked, t) ? blocked[t] : undefined
+          return why === undefined ? <SelectItem key={t} value={t}>{t}</SelectItem>
+            : <SelectItem key={t} value={t} disabled className="text-muted-foreground data-[disabled]:opacity-100">{t}<span className="block text-xs">{why}</span></SelectItem>
+        })}
       </SelectContent>
     </UiSelect>
   )

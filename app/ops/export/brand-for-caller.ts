@@ -205,6 +205,12 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     where: () => ({ where: 'removed_at_ms IS NULL', params: [] }),
     project: ({ channel_id, name, alerts, summary }) => ({ channel_id, name, alerts, summary }),
   },
+  slack_channels: {
+    kind: 'rows',
+    why: 'route 182: the channels Inhouse works in, without attribution',
+    where: everyRow,
+    project: ({ channel_id, name }) => ({ channel_id, name }),
+  },
   notify_channel_list: {
     kind: 'rows',
     why: 'route 73: shared channel list revision',

@@ -1041,6 +1041,31 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await c.saveNotifyChannels({ channelIds: [], ifRev: saved.rev })
     })
 
+    // Inhouse in Slack. The shared shape: a save is the whole choice at the rev read and answers the settings after it, a stale
+    // one rejects with the settings as they are, a shared channel with why; linking answers a page to open or links at once.
+    only('slack')('Inhouse in Slack: read, pick a channel, a stale save, a shared channel, link and unlink', async () => {
+      const { slack } = t.client
+      const start = await slack.read()
+      const { channels } = await slack.channels()
+      const open = channels.find(c => !c.shared)!
+      const shared = channels.find(c => c.shared)!
+      const saved = await slack.save({ on: true, channelIds: [open.id], ifRev: start.rev })
+      expect(saved).toMatchObject({ state: 'on', working: true, rev: start.rev + 1, channels: [{ id: open.id, name: open.name }] })
+      expect(await slack.read()).toEqual(saved)
+      const refused = (input: Parameters<typeof slack.save>[0]) => slack.save(input).then(() => null, (e: unknown) => e)
+      const stale = await refused({ on: false, channelIds: [], ifRev: start.rev })
+      expect(stale).toBeInstanceOf(AgentError)
+      expect(stale).toMatchObject({ code: 'conflict', current: { rev: saved.rev, state: 'on' } })
+      expect((stale as AgentError).reason).toBeUndefined()
+      expect(await refused({ on: true, channelIds: [open.id, shared.id], ifRev: saved.rev })).toMatchObject({ code: 'conflict', reason: 'shared_channel' })
+      const url = await slack.link()
+      if (url === null) expect((await slack.read()).me.linked).toBe(true)
+      else expect(new URL(url).protocol).toBe('https:')
+      expect((await slack.unlink()).me).toEqual({ linked: false })
+      // Put it back for the tests after this one.
+      await slack.save({ on: start.state === 'on', channelIds: start.channels.map(c => c.id), ifRev: saved.rev })
+    })
+
     // Ways it could break: the list shows a fact out of order or misses one; an approve that doesn't reach the
     // team's memory, or a reject that does; a decided fact still listed; a decision at a stale rev that applies instead
     // of rejecting with the fact as it is now; a fresh read of the list that doesn't make the next decision go through.

@@ -208,7 +208,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
           {past > 0 && waiting && <p className="m-0 mb-3 text-sm text-muted-foreground" data-more-arrived>{moreArrivedText(past)}</p>}
           {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
           {changing ? (
-            <ChangeSlot text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
+            <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
           ) : answers.length > 0 && (
             // Its answers and captions are the opened card's: it sends with that card, so "Approve all N" never names more.
             <CardAnswers card={opened} answers={answers} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed}
