@@ -30,13 +30,16 @@ function rowsOf(vp: HTMLElement): HTMLElement[] {
   return [...log.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.messageId !== undefined)
 }
 
-/** The reader's place in the thread `vp` scrolls: the first row reaching into the view, or null at the end or where the chat opens. */
-function placeIn(vp: HTMLElement): ViewPlace | null {
+/**
+ * The reader's place in the thread `vp` scrolls: the first row reaching past the line `line` px down the view (its top, for
+ * the first row in it), or null at the end or where the chat opens.
+ */
+function placeIn(vp: HTMLElement, line = 0): ViewPlace | null {
   if (atOpening(vp)) return null
   const top = vp.getBoundingClientRect().top
   for (const el of rowsOf(vp)) {
     const r = el.getBoundingClientRect()
-    if (r.bottom > top + 0.5) return { row: el.dataset.messageId!, offset: r.top - top }
+    if (r.bottom > top + line + 0.5) return { row: el.dataset.messageId!, offset: r.top - top }
   }
   return null
 }
@@ -68,6 +71,8 @@ export function ThreadScroller({ hold, viewport, className, children }: { hold: 
   // After Message Scroller's own opening scroll (its log's layout effect, a child's, runs first) and before the first
   // paint: the reader's place is put back over it. Then each scroll notes the place, once a frame, and the last one is
   // noted as the chat goes (this cleanup runs while its rows are still on the page).
+  // A thread that gets another width (the side panel opening by itself, a handle dragged) wraps again, and every row above
+  // the reader's grows or shrinks: the row at the middle of the view, the one they are reading, is put back where it was.
   useLayoutEffect(() => {
     if (chat === null) return
     const vp = viewport.current
@@ -75,11 +80,20 @@ export function ThreadScroller({ hold, viewport, className, children }: { hold: 
     const left = placeOf(chat)
     if (left) putBack(vp, left)
     let frame = 0
-    const note = () => { frame = 0; keepPlace(chat, placeIn(vp)) }
+    const reading = () => placeIn(vp, vp.clientHeight / 2)
+    let width = vp.clientWidth, middle = reading()
+    const note = () => { frame = 0; keepPlace(chat, placeIn(vp)); middle = reading() }
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (vp.clientWidth === width) return
+      width = vp.clientWidth
+      if (middle) putBack(vp, middle)
+    })
+    resized?.observe(vp)
     const scrolled = () => { if (!frame) frame = requestAnimationFrame(note) }
     vp.addEventListener('scroll', scrolled, { passive: true })
     return () => {
       vp.removeEventListener('scroll', scrolled)
+      resized?.disconnect()
       if (frame) { cancelAnimationFrame(frame); note() }
     }
   }, [chat, viewport])

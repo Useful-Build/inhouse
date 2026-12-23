@@ -70,7 +70,7 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const count = (state: ActionStepState) => items.filter(s => s.state === state).length
   const counts = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   // What only a single action says of itself isn't true of the group: each step says its own.
-  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, ...rest } = own
+  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
   const result = stepsResult(items)
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),

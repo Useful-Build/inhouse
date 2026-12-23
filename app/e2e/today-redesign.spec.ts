@@ -63,7 +63,7 @@ test('Hide setup: "Start with a question.", lasts through a reload, and both way
   await page.locator('[data-finish-setup]').click()
   await expect(page.locator('[data-setup]')).toBeVisible()
   await go(page, '#/tools')
-  await expect(page.getByRole('heading', { level: 1, name: 'Tools', exact: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect(page.locator('[data-show-setup]')).toHaveCount(0)
 })
 
