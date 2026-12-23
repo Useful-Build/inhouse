@@ -116,7 +116,9 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v27: the reorder line says where the plan of what to buy comes from, that a person's word about buying a product is kept
 // with `supply_save` and not in memory, and that missing facts are asked for once, together. The approver's change note
 // says a new version of a waiting change gets a card of its own (change-asked.ts).
-export const SYSTEM_PROMPT_VERSION = 27
+// v28: the static block is v27's, byte for byte. A turn in a Slack task says where it is asked and who reads the answer
+// (turn-context.ts `slackLine`), and what about-inhouse says of Slack changes with it.
+export const SYSTEM_PROMPT_VERSION = 28
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

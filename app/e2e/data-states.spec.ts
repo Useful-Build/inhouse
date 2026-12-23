@@ -165,7 +165,7 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
 test('Slack is a connected channel', async ({ page }) => {
   await start(page, 'Normal', '#/tools')
   const slack = page.locator('[data-channel-row]').filter({ hasText: 'Slack' })
-  await expect(slack).toHaveText(/On/)
+  await expect(slack.getByText('On', { exact: true })).toBeVisible()
   // A channel, not a tool the agent reads: its own row under Connected, never a tool row too.
   await expect(page.locator('[data-tool-row]').filter({ hasText: 'Slack' })).toHaveCount(0)
   await expect(page.locator('main').getByText('Slack', { exact: true })).toHaveCount(1)

@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, CallerScope, HubResult, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
-import { ok } from '../index/errors'
+import { hubError, ok } from '../index/errors'
 import { parseKeyRing } from '../crypto/keyring'
 import { connectors } from '../connectors/index'
 import { buildRegistry, callReadyTool, listReadyTools } from '../registry/registry'
@@ -618,6 +618,16 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
     expect(saidByBot).toHaveLength(1)
     expect(w.web.posts).toEqual([])
+  })
+
+  it('the bot plainly refused, the connection posts the summary; an unclear answer posts nothing more', async () => {
+    const { w, stub, deps, connectedAtMs } = await slackOutboxWorld()
+    const args = { channelId: 'C0TEST0001', title: '1 thing needs the team today', text: '• A', link: { kind: 'today' }, bot: { text: '1 thing', blocks: [] } }
+    const answering = (code: 'connect_refused' | 'upstream_unavailable') => runWriteAction({ ...deps, slackChannelPost: input => postSlackOutboxAction(stub, input, async () => ({ ok: false, error: hubError(code) })) }, baseSlackReq({ expect: { connectedAtMs }, args }))
+    expect(await answering('upstream_unavailable')).toMatchObject({ ok: false, sent: 'unknown' })
+    expect(w.web.posts).toEqual([])
+    expect(await answering('connect_refused')).toMatchObject({ ok: true })
+    expect(w.web.posts.map(m => m.text)).toEqual([expect.stringContaining('• A')])
   })
 
   it('refuses paused account and changed connectedAtMs with sent: no (before and during awaited channel check)', async () => {

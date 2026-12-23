@@ -149,7 +149,7 @@ export interface CoreDeps {
    * (server/prompt/turn-context.ts). Absent (tests), or a read that throws (logged): the UTC-only time line instead, so a
    * turn's prompt still ends with a line from Inhouse.
    */
-  turnFacts?: (ownerId: string) => Promise<TurnFacts>
+  turnFacts?: (ownerId: string, chatId: string) => Promise<TurnFacts>
   /** D1, for the redacted `tool_calls` rows (8.7). */
   db: D1Database
   /** A new session id (a UUID); tests pass literal ones. */

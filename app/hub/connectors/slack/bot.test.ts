@@ -163,6 +163,11 @@ describe('files', () => {
       vi.useRealTimers()
     }
   })
+  it('an answer that is neither yes nor no is unclear, never a refusal: the post may be up', async () => {
+    const post = (answer: unknown) => slackBot({ env: ENV, upstream: async () => Response.json(answer), nowMs: () => NOW }, { do: 'post', channelId: 'C0TEST0001', text: 'x', blocks: [] })
+    expect(code(await post({}))).toBe('upstream_unavailable')
+    expect(code(await post({ ok: false, error: 'restricted_action' }))).toBe('upstream_rejected')
+  })
   it('sends the bot token to no other host, and follows no redirect', async () => {
     const hosts: string[] = []
     const from = (url: string) => async (req: Request) => {

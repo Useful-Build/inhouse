@@ -16,7 +16,7 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { notSavedLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
@@ -310,7 +310,7 @@ export class AgentCoreStart extends AgentCoreState {
       prompt: typeof builder === 'string'
         ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
         : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, run), 'prompt'),
-      facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId)),
+      facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId, chatId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId, chatId)),
       held: eager(() => this.d.ports.files.holdsAny(chatId)),
@@ -390,14 +390,14 @@ export class AgentCoreStart extends AgentCoreState {
     // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
     let context = ''
     if (t.resume_json === null) {
-      let time: string | null = null
+      let time: string | null = null, slack: string | null = null
       if (reads.facts !== null) {
         const facts = await reads.facts()
-        if (facts.ok) time = timeLine(this.d.now(), facts.value)
+        if (facts.ok) [time, slack] = [timeLine(this.d.now(), facts.value), slackLine(facts.value.slack)]
         else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
       }
       const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
-      context = turnContext([time ?? utcTimeLine(this.d.now()), notSavedLine(refused.files, refused.more)])
+      context = turnContext([time ?? utcTimeLine(this.d.now()), slack, notSavedLine(refused.files, refused.more)])
     }
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
