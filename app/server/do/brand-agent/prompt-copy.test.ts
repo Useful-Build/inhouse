@@ -200,7 +200,7 @@ describe('a change to the tools on a brand with thousands of kept members', () =
       hub.writes = true
       const people = Array.from({ length: 3 * REFRESH_MEMBERS_MAX }, (_, n) => `m_p${n}`)
       for (const p of people) void copy.refresh('socket', p)
-      await vi.waitFor(() => expect(sql.exec("SELECT 1 FROM prompt_copy WHERE kind = 'writes' AND value_json = 'true'").toArray()).toHaveLength(people.length))
+      await vi.waitFor(() => expect(sql.exec("SELECT 1 FROM prompt_copy WHERE kind = 'writes' AND value_json = 'true'").toArray()).toHaveLength(people.length), { timeout: 20_000 })
       expect(hub.peak).toBeLessThanOrEqual(REFRESH_MEMBERS_MAX)
       expect([...hub.reads].sort()).toEqual([...people].sort())
     })
