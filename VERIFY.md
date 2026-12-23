@@ -94,6 +94,7 @@ A ready fleet PR's own run is the whole suite but `visual`, so it needs no dispa
     | Real answers, vendor reads, approval card, question card, routine from chat | House (`chat`) |
     | Files made in chat, in the side panel at 1440 and 1100 px | House (`files`) |
     | Deferred vendor notice, vendor connects, routine runs on real store data | House (`vendors`) |
+    | Inhouse in Slack: a question, a follow-up, a DM, a file, cards, a refund | House (`slack`, when it changed) |
     | How fast a send feels: a new task, a follow-up, a tool read, against budgets | House (`speed`, after every release) |
     | Langfuse traces of house chats | House (manual) |
 
