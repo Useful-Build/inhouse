@@ -90,6 +90,20 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
+  // Server-only stock reads: no money but the unit cost, and no customer.
+  StockSalesPage: [
+    'orders.nodes.id', 'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
+    'orders.nodes.lineItems.nodes.quantity', 'orders.nodes.lineItems.nodes.variant.id',
+    'orders.nodes.lineItems.pageInfo.hasNextPage', 'orders.nodes.lineItems.pageInfo.endCursor',
+    'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
+  ],
+  StockLevelsPage: [
+    'shop.name', 'shop.currencyCode', 'nodes.id', 'nodes.sku', 'nodes.title', 'nodes.inventoryQuantity',
+    'nodes.product.title', 'nodes.product.vendor', 'nodes.product.status', 'nodes.inventoryItem.tracked',
+    'nodes.inventoryItem.unitCost.amount', 'nodes.inventoryItem.unitCost.currencyCode',
+    'nodes.inventoryItem.inventoryLevels.nodes.quantities.name', 'nodes.inventoryItem.inventoryLevels.nodes.quantities.quantity',
+    'nodes.inventoryItem.inventoryLevels.pageInfo.hasNextPage',
+  ],
   RecordScopes: [
     'currentAppInstallation.accessScopes.handle', 'shop.currencyCode',
   ],
@@ -181,6 +195,11 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'undatedRefunds', 'nextCursor',
   ],
   figures_waiting_page: ['count', 'oldest.iso', 'oldest.ms', 'nextCursor'],
+  stock_sales_page: ['days.date', 'days.units.variant', 'days.units.n', 'longOrders', 'nextCursor'],
+  stock_levels_page: [
+    'currency', 'items.id', 'items.sku', 'items.product', 'items.variant', 'items.tracked', 'items.available', 'items.incoming',
+    'items.vendor', 'items.unitCost.minor', 'items.unitCost.currency', 'gone',
+  ],
   inventory_levels_get: [
     'sku', 'matches.variantId', 'matches.productId', 'matches.productStatus', 'matches.inventoryItemId', 'matches.oversell',
     'matches.levels.locationId', 'matches.productTitle', 'matches.variantTitle', 'matches.tracked',

@@ -25,7 +25,12 @@ const ARRAY_CAPS: Record<string, Record<string, number>> = {
   figures_sales_page: { days: MAX_RANGE_DAYS },
   figures_refunds_page: { days: MAX_RANGE_DAYS },
   figures_waiting_page: {},
+  stock_sales_page: { days: MAX_RANGE_DAYS, 'days.units': LIMITS.stock.ordersFirst * LIMITS.stock.lines, longOrders: LIMITS.stock.ordersFirst },
+  stock_levels_page: { items: LIMITS.stock.variants, gone: LIMITS.stock.variants },
 }
+
+/** Their lists share one page (a variant is an item or gone, a line is one unit row of one day), so no answer fills them all at once. */
+const SHARED_CAPS = new Set(['stock_sales_page', 'stock_levels_page'])
 
 function arrays(v: unknown, path: string, out: { path: string; length: number }[]) {
   if (Array.isArray(v)) {
@@ -105,7 +110,7 @@ describe('bounds by construction (worst case)', () => {
       // Every array really is at its cap here, so the bound above is the worst case, not a lucky one.
       const found: { path: string; length: number }[] = []
       arrays(r.value, '', found)
-      for (const [path, max] of Object.entries(ARRAY_CAPS[name]!)) {
+      if (!SHARED_CAPS.has(name)) for (const [path, max] of Object.entries(ARRAY_CAPS[name]!)) {
         expect(Math.max(...found.filter(a => a.path === path).map(a => a.length)), `${name}: ${path}`).toBe(max)
       }
       console.log(`${name}: worst case ${bytes(r.value)} bytes`)
@@ -121,6 +126,8 @@ describe('bounds over arbitrary data at every cap', () => {
       // Keep the key the tool matches on, so order_get and inventory_levels_get return data under the property.
       if (name === 'order_get' && varied.orders.nodes[0]) varied.orders.nodes[0].name = (input as { name: string }).name
       if (name === 'inventory_levels_get') for (const n of varied.productVariants.nodes) n.sku = (input as { sku: string }).sku
+      // Shopify answers one node for each id asked: a missing one is null.
+      if (name === 'stock_levels_page') varied.nodes = (input as { ids: string[] }).ids.map((_, i) => varied.nodes[i] ?? null)
       const r = await call(name, input, dataClient(varied))
       if (!r.ok) throw new Error(`${name}: ${r.error.code}`)
       expectBounded(name, r.value)
