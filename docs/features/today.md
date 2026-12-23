@@ -291,6 +291,8 @@ Today: the morning summary in Slack (product)
             person from another company gets the same private answer as for a message. A private line says so when
             someone else is on it or had it looked into, it isn't on Today any more, it needs a set-up step first, or
             it couldn't start here. A fix its presser started in the app stays in the app.
+            If Slack plainly refuses Inhouse there (it was taken out of the channel), the brand's Slack connection posts
+            the summary, without the buttons.
   Covered:  server/today/summary.test.ts, server/today/summary-retry.test.ts, server/slack/fix.test.ts, hub/outbox-entry/gateway.test.ts (the escaping), shared/notify/bound.test.ts
   Gaps:     a day whose only check never ends (missed, or lost) posts nothing. A tool an Admin switched off for the check isn't named.
             Cards past the check's own limit aren't counted.

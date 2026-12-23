@@ -11,7 +11,7 @@ import { JOB_NOTE_PREFIX } from './job.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(27)
+    expect(SYSTEM_PROMPT_VERSION).toBe(28)
     // v24: a missing fact is looked up where it would be, not in every place in turn.
     expect(SYSTEM_PROMPT_V1).toContain('look it up before you ask, in the place that would hold it: an app for its records, memory for a saved fact, preference or decision')
     expect(SYSTEM_PROMPT_V1).toContain("If it isn't there, try the next likely place. Read what the task needs, and stop reading once you have it.")

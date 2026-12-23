@@ -72,6 +72,8 @@ export async function callWeb(upstream: Upstream, authorization: string | null, 
   const body = jsonObject(sent.text)
   if (!body) return { kind: 'error', code: 'upstream_unavailable' }
   if (body.ok === true) return { kind: 'ok', body }
+  // Neither yes nor no: what was asked may have been done.
+  if (body.ok !== false) return { kind: 'error', code: 'upstream_unavailable' }
   const error = typeof body.error === 'string' ? body.error : ''
   if (error === 'ratelimited') return { kind: 'error', code: 'rate_limited', retryAfterMs: retryAfterMs(sent.headers) }
   if (AUTH_ERRORS.has(error)) return error === 'missing_scope' ? { kind: 'error', code: 'scope_mismatch' } : { kind: 'unauthorized' }

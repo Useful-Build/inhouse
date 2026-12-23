@@ -11,15 +11,20 @@
 //   files only after the query ends, so the agent can't hear of a refusal in that turn), from the `file.refused` events the
 //   BrandAgent already stores. A name is the agent's own file name: shown cut short, in backticks, with only letters,
 //   digits and plain punctuation kept.
+// - The Slack line: the task is a thread in Slack, so who reads the answer and where a yes is given. Inhouse's own words,
+//   by what the server knows of the thread; which tools are there is settled before the prompt, never by this line.
 // Orchestrator text: a change is a new prompt version with eval results.
 import { FILE_CAPS, MARKUP_MAX_BYTES, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import type { FileRefusalReason } from '../../shared/contract/attachments.ts'
 
-/** What the BrandAgent reads for the time line: the brand's time zone and the person's role (null: no person, or not read). */
-export interface TurnFacts { timeZone: string; role: 'admin' | 'member' | null }
+/**
+ * What the BrandAgent reads for the turn's lines: the brand's time zone, the person's role (null: no person, or not read),
+ * and for a task in Slack whether its thread is in a channel or in the person's direct messages.
+ */
+export interface TurnFacts { timeZone: string; role: 'admin' | 'member' | null; slack?: 'channel' | 'direct' }
 
 /** The longest the turn's lines get, well inside the margin SEND_PROMPT_MAX_CHARS leaves for what the server adds. */
-export const TURN_CONTEXT_MAX_CHARS = 1000
+export const TURN_CONTEXT_MAX_CHARS = 1500
 /** How many refused files the not-saved line names; the rest are counted. */
 export const NOT_SAVED_NAMED = 3
 const NAME_MAX = 60
@@ -42,6 +47,14 @@ export function timeLine(nowMs: number, facts: TurnFacts): string {
 /** S-05's stand-in when the brand's time zone or the role can't be read: the time in UTC, from the clock alone. */
 export function utcTimeLine(nowMs: number): string {
   return `[Inhouse: it's now ${new Date(nowMs).toISOString()} (UTC).]`
+}
+
+const IN_SLACK = 'Keep the answer short and start with the answer itself. A change that needs a yes shows as a card in the thread, and files you save are added to it.'
+/** The Slack line, or null for a task that isn't in Slack. */
+export function slackLine(slack: TurnFacts['slack']): string | null {
+  if (slack === undefined) return null
+  return slack === 'direct' ? `[Inhouse: the person is asking in a direct message in Slack. ${IN_SLACK}]`
+    : `[Inhouse: the person is asking in a thread in a Slack channel, where everyone in the channel reads your answer. ${IN_SLACK} Only the whole team's tools, skills and memory are here. If the task needs one of the person's own, say they can ask again in a direct message to Inhouse.]`
 }
 
 /** Why a file wasn't kept, in the words the agent reads. */
