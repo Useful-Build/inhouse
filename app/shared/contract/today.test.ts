@@ -188,12 +188,19 @@ describe('the largest valid result', () => {
     expect(MorningCheckResultSchema.safeParse(older).success).toBe(true)
   })
 
-  it.each(['number', 'measure'])('always asks each item for `%s`, null when it has none; the server still reads an item stored without one', key => {
+  it('always asks each item for `number`, null when it has none; the server still reads an item stored without one', () => {
     const big = result(1, 1, 1)
-    const older = Object.fromEntries(Object.entries(big.items[0]!).filter(([k]) => k !== key))
+    const { number: _number, ...older } = big.items[0]!
     expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [older] }).success).toBe(false)
     expect(MorningCheckResultSchema.safeParse({ ...big, items: [older] }).success).toBe(true)
-    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, [key]: null }] }).success).toBe(true)
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, number: null }] }).success).toBe(true)
+  })
+  it('always asks each item for `measure`, null when it has none; the server still reads an item stored without one', () => {
+    const big = result(1, 1, 1)
+    const { measure: _measure, ...older } = big.items[0]!
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [older] }).success).toBe(false)
+    expect(MorningCheckResultSchema.safeParse({ ...big, items: [older] }).success).toBe(true)
+    expect(MorningCheckWireResultSchema.safeParse({ ...big, items: [{ ...older, measure: null }] }).success).toBe(true)
   })
 
   it("needs the wire's limits: ITEMS_MAX items at the server's text limits are over the cap", () => {
