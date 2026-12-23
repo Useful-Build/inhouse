@@ -19,10 +19,13 @@ export const CLAIM_MS = 60_000
 /** A message taken to be said and not said by then is anyone's to say: longer than the slowest send, a file's. */
 export const POST_MS = 120_000
 /** A Slack thread Inhouse works in, and the task it is. */
-export interface SlackThread { chatId: string; ownerId: string; channelId: string; threadTs: string; shared: boolean }
+export interface SlackThread { chatId: string; ownerId: string; channelId: string; threadTs: string; /** The message that started the task. */ askedTs: string; shared: boolean; /** The task is in the trash. */ deleted: boolean }
 
-const THREAD = 'SELECT t.chat_id AS chatId, c.owner_id AS ownerId, t.channel_id AS channelId, t.thread_ts AS threadTs, t.shared AS shared FROM slack_threads t JOIN chats c ON c.id = t.chat_id'
-const thread = (r: (Omit<SlackThread, 'shared'> & { shared: number }) | null): SlackThread | null => (r === null ? null : { ...r, shared: r.shared === 1 })
+/** Something said in a thread. `ts` null: being said now. */
+export interface Post { key: string; turnId: string | null; ts: string | null; takenAtMs: number }
+
+const THREAD = 'SELECT t.chat_id AS chatId, c.owner_id AS ownerId, t.channel_id AS channelId, t.thread_ts AS threadTs, t.asked_ts AS askedTs, t.shared AS shared, c.deleted_at_ms IS NOT NULL AS deleted FROM slack_threads t JOIN chats c ON c.id = t.chat_id'
+const thread = (r: (Omit<SlackThread, 'shared' | 'deleted'> & { shared: number; deleted: number }) | null): SlackThread | null => (r === null ? null : { ...r, shared: r.shared === 1, deleted: r.deleted === 1 })
 
 const REV = 'COALESCE((SELECT rev FROM slack_settings WHERE id = 1), 0)'
 
@@ -136,6 +139,11 @@ export function slackStore({ db }: { db: D1Database }) {
       return row === null ? null : JSON.parse(row.payload_json)
     },
 
+    /** What this delivery became: `as`, or what a try before settled. `over` settles it again. */
+    async becomes(key: string, as: string, over = false): Promise<string> {
+      return (await first<{ became: string }>(db, stmt(`UPDATE slack_inbox SET became = ${over ? '?' : 'COALESCE(became, ?)'} WHERE key = ? RETURNING became`, as, key)))!.became
+    },
+
     async done(key: string, nowMs: number): Promise<void> {
       await runBatch(db, [stmt('UPDATE slack_inbox SET done_at_ms = ?, payload_json = NULL WHERE key = ?', nowMs, key)])
     },
@@ -152,8 +160,8 @@ export function slackStore({ db }: { db: D1Database }) {
       return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
     },
     /** Marks a task as this thread's, before anything runs in it. */
-    async track(t: Omit<SlackThread, 'ownerId'>, nowMs: number): Promise<void> {
-      await runBatch(db, [stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.shared ? 1 : 0, nowMs)])
+    async track(t: Omit<SlackThread, 'ownerId' | 'deleted'>, nowMs: number): Promise<void> {
+      await runBatch(db, [stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs)])
     },
 
     /** Takes a message to say. `said`: it's in the thread already; `busy`: someone else is saying it now. */
@@ -172,12 +180,16 @@ export function slackStore({ db }: { db: D1Database }) {
     async postIsFor(key: string, turnId: string): Promise<void> {
       await runBatch(db, [stmt('UPDATE slack_posts SET turn_id = ? WHERE key = ?', turnId, key)])
     },
-    /** The message didn't go out, or was taken back. */
-    async dropPost(key: string): Promise<void> {
-      await runBatch(db, [stmt('DELETE FROM slack_posts WHERE key = ?', key)])
+    /** The message was taken back. Its row stays, so a late retry doesn't say it again. */
+    async tookBack(key: string): Promise<void> {
+      await runBatch(db, [stmt("UPDATE slack_posts SET ts = '' WHERE key = ?", key)])
     },
-    async postsLike(chatId: string, prefix: string): Promise<{ key: string; turnId: string | null; ts: string | null }[]> {
-      return all(db, stmt('SELECT key, turn_id AS turnId, ts FROM slack_posts WHERE chat_id = ? AND substr(key, 1, ?) = ?', chatId, prefix.length, prefix))
+    /** The message didn't go out. Only as this sender took it: a slow one never frees what another has since said. */
+    async dropPost(key: string, takenAtMs: number): Promise<void> {
+      await runBatch(db, [stmt('DELETE FROM slack_posts WHERE key = ? AND ts IS NULL AND taken_at_ms = ?', key, takenAtMs)])
+    },
+    async postsLike(chatId: string, prefix: string): Promise<Post[]> {
+      return all(db, stmt("SELECT key, turn_id AS turnId, ts, taken_at_ms AS takenAtMs FROM slack_posts WHERE chat_id = ? AND ts IS NOT '' AND substr(key, 1, ?) = ?", chatId, prefix.length, prefix))
     },
   }
 }

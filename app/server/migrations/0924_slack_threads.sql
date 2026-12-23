@@ -2,6 +2,8 @@
 CREATE TABLE slack_threads (
   chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
   channel_id TEXT NOT NULL, thread_ts TEXT NOT NULL,
+  -- The message that started the task: what was said in the thread before it is new to it.
+  asked_ts TEXT NOT NULL,
   -- 1 in a channel, where others read it, so nothing personal may be used; 0 in a DM.
   shared INTEGER NOT NULL CHECK (shared IN (0,1)),
   started_at_ms INTEGER NOT NULL,
@@ -13,3 +15,6 @@ CREATE TABLE slack_posts (
   turn_id TEXT, ts TEXT, taken_at_ms INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX slack_posts_chat ON slack_posts(chat_id);
+-- What a message became, settled before it's acted on, so a retry never makes an answer of an ask: 'turn', or the id of the
+-- question it answers.
+ALTER TABLE slack_inbox ADD COLUMN became TEXT;

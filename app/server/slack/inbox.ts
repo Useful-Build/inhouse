@@ -55,7 +55,7 @@ export async function dealWith(d: InboxDeps, key: string): Promise<void> {
     const payload = await d.store.claim(key, d.now())
     if (payload === null) return
     try {
-      await takeAsk(d, AskSchema.parse(payload))
+      await takeAsk(d, key, AskSchema.parse(payload))
     } catch (err) {
       if (!(err instanceof Refused)) throw err
       console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) })
@@ -73,10 +73,17 @@ export async function giveUp(d: InboxDeps, key: string): Promise<void> {
   console.error({ event: 'slack_delivery_dropped', requestId: d.requestId, key })
   await d.store.done(key, d.now())
   const ask = AskSchema.parse(payload)
-  await privately(d, ask, words.missedText()).catch((err: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) }))
+  const tell = async () => {
+    const thread = await d.store.threadAt(ask.channelId, ask.threadTs)
+    if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + ask.ts && p.turnId === null)
+    await privately(d, ask, words.missedText())
+  }
+  await tell().catch((err: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) }))
 }
 
-async function takeAsk(d: InboxDeps, ask: Ask): Promise<void> {
+/** A delivery that asks; any other is the id of the question it answers. */
+const A_TURN = 'turn'
+async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise<void> {
   const { on, channels } = await d.store.setup()
   if (on === null) return
   // The channel is read each time: one that was picked may have been made private or shared since.
@@ -98,24 +105,30 @@ async function takeAsk(d: InboxDeps, ask: Ask): Promise<void> {
   const text = plainAsk(ask.text, names)
   if (text === '' && ask.fileIds.length === 0) return privately(d, ask, words.emptyText())
   const t = thread ?? await startThread(d, ask, person.memberId, text)
-  if (thread !== null && await answered(d, on, ask, t, person, text)) return
-  await startTurn(d, on, ask, t, text, thread === null)
+  const waits = thread === null ? null : (await d.agent.questions.waits([t.chatId]))[t.chatId] ?? null
+  // Settled once, before anything is done with it: by a retry the task may have asked something, or have its answer.
+  const became = await d.store.becomes(delivery, waits ?? A_TURN)
+  if (became !== A_TURN) {
+    if (await answered(d, on, ask, t, person, text, became)) return
+    await d.store.becomes(delivery, A_TURN, true)
+  }
+  await startTurn(d, on, ask, t, text)
 }
 
 /** One thread, one task: its id comes from the thread, so a repeat or a race makes no second one. */
 async function startThread(d: InboxDeps, ask: Ask, ownerId: string, text: string): Promise<SlackThread> {
-  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, shared: !ask.dm }
+  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false }
   await ensureChat(d.db, { id: t.chatId, ownerId, title: text.replace(/\s+/g, ' ').slice(0, 80) || 'A file from Slack' }, d.now())
   await d.store.track(t, d.now())
   return t
 }
 
-async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, text: string, first: boolean): Promise<void> {
+async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, text: string): Promise<void> {
   const key = WORKING + ask.ts
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const settings = await submitSettings(d.db)
   if ('refused' in settings) return stopBefore(d, ask, t, words.modelOffText())
-  const [quote, files] = await Promise.all([saidBefore(d, on, ask, first), takeFiles(d, ask, t)])
+  const [quote, files] = await Promise.all([saidBefore(d, on, ask, t.askedTs === ask.ts), takeFiles(d, ask, t)])
   const input = SendTurnInputSchema.safeParse({
     clientTurnKey: `slack_${ask.ts.replace('.', '_')}`, text: text === '' ? 'Look at the attached file.' : text, ...(quote === '' ? {} : { quote }),
     model: settings.pickerId, attachments: files.kept,
@@ -134,14 +147,12 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
 }
 
 async function stopBefore(d: InboxDeps, ask: Ask, t: SlackThread, message: SlackMessage): Promise<void> {
-  await takeBackWorking(d, t, turnId => turnId === null)
+  await takeBackWorking(d, t, p => p.key === WORKING + ask.ts)
   await privately(d, ask, message)
 }
 
-/** The task waits on a question: this message is its answer. False when it doesn't, or no longer. */
-async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, person: { memberId: string; role: 'member' | 'admin' }, text: string): Promise<boolean> {
-  const id = (await d.agent.questions.waits([t.chatId]))[t.chatId] ?? null
-  if (id === null) return false
+/** This message is the answer to the question `id`, which the task waits on. False when it waits no longer, for some other reason than this answer. */
+async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, person: { memberId: string; role: 'member' | 'admin' }, text: string, id: string): Promise<boolean> {
   const q = await d.questions.get(id)
   // The turn has stopped to ask, and its question is still on its way to the table.
   if (q === null) throw new TryAgain('question')
@@ -153,8 +164,17 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   const option = options[Number(reply) - 1] ?? options.find(o => o.toLowerCase() === reply.toLowerCase())
   // One reply answers a card of several questions: the agent reads the same words under each.
   const answer = steps.length > 1 ? { answers: steps.map(() => ({ text: reply })) } : option === undefined ? { text: reply } : { choice: option }
-  await say(d, t, { key: WORKING + ask.ts, turnId: null }, words.workingText(on.origin, t.chatId))
-  const out = await answerQuestion(d.questions, d.agent.questions, { id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() } })
+  const key = WORKING + ask.ts
+  await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
+  const agent: QuestionAgent = {
+    waits: ids => d.agent.questions.waits(ids),
+    async resume(chatId, questionId) {
+      const r = await d.agent.questions.resume(chatId, questionId)
+      if (!('refused' in r)) await d.store.postIsFor(key, r.turnId)
+      return r
+    },
+  }
+  const out = await answerQuestion(d.questions, agent, { id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() } })
   if ('unavailable' in out) throw new TryAgain('question')
   if ('refused' in out) return false
   if (ask.fileIds.length > 0) await privately(d, ask, words.filesWithAnswerText())

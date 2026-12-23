@@ -22,17 +22,19 @@ import * as words from './messages.ts'
 import { answerMessages } from './render.ts'
 import type { TextPart } from './render.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
-import { once, POST_AGAIN_MS, takeBackWorking } from './say.ts'
+import { once, POST_AGAIN_MS, say as postOnce, takeBackWorking } from './say.ts'
 import type { SayDeps } from './say.ts'
-import type { SlackThread } from './store.ts'
+import type { Post, SlackThread } from './store.ts'
 
 export const SLACK_ANSWER_KIND = 'slack-answer'
-const TRIES_MAX = 13
+/** Some two hours of tries: Slack is back by then, or the thread is gone. */
+const TRIES_MAX = 32
 const FILES_MAX = 10
 
 /** `storeFinal`'s hook (core.ts `addFinalHook`). A task's first turn from Slack says it's one, so another costs nothing here. */
-export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, t: { turn_id: string; chat_id: string; job_id: string | null }, nowMs: number): void {
-  if (t.job_id !== null || !inSlack(sql, t.chat_id)) return
+export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, t: { turn_id: string; chat_id: string; job_id: string | null; deferred_json: string | null }, nowMs: number): void {
+  // A job's steps say nothing, but one that stopped to ask has to ask.
+  if ((t.job_id !== null && t.deferred_json === null) || !inSlack(sql, t.chat_id)) return
   scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${t.turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: nowMs, payload: { tries: 0 } })
 }
 const inSlack = (sql: SqlStorage, chatId: string) => sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND substr(client_key, 1, 6) = 'slack_' LIMIT 1", chatId).toArray().length > 0
@@ -47,51 +49,65 @@ export const withSlackAnswer = (jobEnd: TaskHandler): TaskHandler => async (task
   return r
 }
 
-type Turn = { turn_id: string; chat_id: string; state: string; outcome: string | null; cancel_why: string | null; job_id: string | null; deferred: number; flushed: number; files: number }
+type Turn = { turn_id: string; chat_id: string; state: string; outcome: string | null; cancel_why: string | null; job_id: string | null; deferred: number; flushed: number; files: number; created_at_ms: number }
 type EndDeps = SayDeps & { db: D1Database; files: Pick<ReturnType<typeof fileStore>, 'readBytes'> }
 
 export const slackAnswer: TaskHandler = async (task, ctx) => {
   const turnId = task.id.slice(SLACK_ANSWER_KIND.length + 1)
   const { tries } = task.payload as { tries: number }
-  if (tries >= TRIES_MAX) {
-    console.error({ event: 'slack_answer_dropped', turnId })
-    return { done: true }
-  }
   const again = (atMs: number) => ctx.scheduler.schedule({ id: task.id, kind: SLACK_ANSWER_KIND, dueAtMs: atMs, payload: { tries: tries + 1 } })
   const soon = () => Date.now() + Math.min(500 * 2 ** tries, 5 * 60_000)
   const t = ctx.sql.exec<Turn>(
-    `SELECT turn_id, chat_id, state, outcome, cancel_why, job_id, deferred_json IS NOT NULL AS deferred, d1_flushed AS flushed,
+    `SELECT turn_id, chat_id, state, outcome, cancel_why, job_id, created_at_ms, deferred_json IS NOT NULL AS deferred, d1_flushed AS flushed,
        (SELECT COUNT(*) FROM turn_effects e WHERE e.turn_id = t.turn_id) AS files FROM turns t WHERE turn_id = ?`, turnId).toArray()[0]
   if (t === undefined) return { done: true }
-  if (!['ended', 'cancelled'].includes(t.state) || t.flushed === 0 || t.files > 0) {
+  const last = tries >= TRIES_MAX
+  if (!last && (!['ended', 'cancelled'].includes(t.state) || t.flushed === 0 || t.files > 0)) {
     again(soon())
     return { done: true }
   }
   const d: EndDeps = { db: ctx.env.DB, files: fileStore({ db: ctx.env.DB, bucket: ctx.env.FILES }), store: openStores(ctx.env).slack, bot: slackBotOf(ctx.env, `slack-answer-${turnId}`), now: Date.now }
   // Left due past the slowest send, in case this object stops before the end of it.
-  again(Date.now() + POST_AGAIN_MS)
-  ctx.waitUntil(sayTurn(d, ctx, t).then(
+  if (!last) again(Date.now() + POST_AGAIN_MS)
+  ctx.waitUntil((last ? Promise.reject(new Refused('too_many_tries')) : sayTurn(d, ctx, t)).then(
     () => ctx.scheduler.cancel(task.id),
-    (err: unknown) => {
+    async (err: unknown) => {
       console.error({ event: 'slack_answer_failed', turnId, error: safeError(err) })
-      if (err instanceof Refused) ctx.scheduler.cancel(task.id)
-      else again(soon())
+      if (!(err instanceof Refused)) return again(soon())
+      ctx.scheduler.cancel(task.id)
+      await sayLost(d, ctx, t).catch((e: unknown) => console.error({ event: 'slack_answer_dropped', turnId, error: safeError(e) }))
     },
   ))
   return { done: true }
 }
 
-async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
+/** Slack won't take the answer. The thread says where it is, and no longer that it's being worked on. */
+async function sayLost(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
+  const thread = await d.store.threadOf(t.chat_id)
+  const { on } = await d.store.setup()
+  if (thread === null || thread.deleted || on === null) return
+  await postOnce(d, thread, { key: `turn:${t.turn_id}:lost`, turnId: t.turn_id }, words.lostText(on.origin, t.chat_id))
+  await takeBackWorking(d, thread, isOver(t, turnsOf(ctx, t)))
+}
+
+const turnsOf = (ctx: Pick<TaskContext, 'sql'>, t: Turn): string[] =>
+  t.job_id === null ? [t.turn_id] : ctx.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE job_id = ?', t.job_id).toArray().map(r => r.turn_id)
+/** A "Working on it" of these turns, or one that never learned its turn and is older than this one: a newer one is for what was asked since. */
+const isOver = (t: Turn, turns: readonly string[]) => (p: Post): boolean => (p.turnId === null ? p.takenAtMs <= t.created_at_ms : turns.includes(p.turnId))
+
+async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
   const { on } = await d.store.setup()
   if (thread === null || on === null) return
   const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
-  const turns = t.job_id === null ? [t.turn_id] : ctx.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE job_id = ?', t.job_id).toArray().map(r => r.turn_id)
-  if (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why)) await sayAnswer(d, thread, t, { origin: on.origin, turns, outcome: job?.outcome ?? null })
-  await takeBackWorking(d, thread, id => id === null || turns.includes(id))
+  const turns = turnsOf(ctx, t)
+  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
+    await sayAnswer(d, thread, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, waits: ctx.chats.status(t.chat_id).waiting })
+  }
+  await takeBackWorking(d, thread, isOver(t, turns))
 }
 
-async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null }): Promise<void> {
+async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; waits: boolean }): Promise<void> {
   const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
   const rows = await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
   const texts = rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
@@ -99,8 +115,8 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
     "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
   const question = t.deferred === 1 ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
-  // The turn stopped to ask, and its question is still on its way to the table.
-  if (t.deferred === 1 && question === null) throw new TryAgain('question')
+  // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
+  if (t.deferred === 1 && question === null && o.waits) throw new TryAgain('question')
 
   const stopped = o.outcome !== null ? (o.outcome === 'done' ? null : JOB_STOPPED_BODY[o.outcome]) : t.outcome === 'done' ? null
     : t.outcome === 'failed' ? 'Couldn’t finish this. The task in Inhouse says why.' : 'This was stopped before it finished.'
@@ -112,21 +128,29 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   ]
   const last = [...notes.map(words.section), ...(question?.state === 'open' ? questionBlocks(question, o.origin, thread.chatId) : []), words.taskLine(o.origin, thread.chatId)]
   for (const [i, m] of answerMessages(texts, last).entries()) {
-    const text = texts.length > 0 ? m.text : words.plain(question?.question ?? notes[0] ?? 'Inhouse made a file for you.')
+    const text = texts.length > 0 ? m.text : words.plain((question?.question ?? notes[0] ?? 'Inhouse made a file for you.').slice(0, 500))
     await say(`turn:${t.turn_id}:${i}`, async () => {
       const post = (blocks: unknown[]) => d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, text, blocks })
       const r = await post(m.blocks)
       return must(!r.ok && r.error.code === 'upstream_rejected' && m.tables !== null ? await post(m.tables) : r).ts
     })
   }
+  const refused: string[] = []
   for (const f of sent) {
-    await say(`file:${f.id}`, async () => {
-      const body = await d.files.readBytes({ r2Key: f.r2_key })
-      // Deleted from the Library since.
-      if (body === null) return 'gone'
-      return must(await d.bot('sendFile', { channelId: thread.channelId, threadTs: thread.threadTs, name: f.name, bytes: await new Response(body).arrayBuffer() })).fileId
-    })
+    try {
+      await say(`file:${f.id}`, async () => {
+        const body = await d.files.readBytes({ r2Key: f.r2_key })
+        // Deleted from the Library since.
+        if (body === null) return 'gone'
+        return must(await d.bot('sendFile', { channelId: thread.channelId, threadTs: thread.threadTs, name: f.name, bytes: await new Response(body).arrayBuffer() })).fileId
+      })
+    } catch (err) {
+      if (!(err instanceof Refused)) throw err
+      console.error({ event: 'slack_file_refused', turnId: t.turn_id, error: safeError(err) })
+      refused.push(f.name)
+    }
   }
+  if (refused.length > 0) await postOnce(d, thread, { key: `turn:${t.turn_id}:files`, turnId: t.turn_id }, words.filesRefusedText(refused, o.origin, thread.chatId))
 }
 
 function questionBlocks(q: QuestionRow, origin: string, chatId: string): unknown[] {

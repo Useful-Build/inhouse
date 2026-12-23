@@ -13,7 +13,7 @@ const run = (sql: string) => db.prepare(sql).run()
 it('a thread is one task, and goes with it', async () => {
   await applyD1Migrations(db, e.TEST_MIGRATIONS.filter(m => m.name < '0925_'))
   for (const id of ['c1', 'c2']) await run(`INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('${id}', 'm_system', 'x', 1, 1)`)
-  const thread = (chat: string, ts: string) => run(`INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES ('${chat}', 'C1', '${ts}', 1, 1)`)
+  const thread = (chat: string, ts: string) => run(`INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES ('${chat}', 'C1', '${ts}', '${ts}', 1, 1)`)
   await thread('c1', '1.1')
   await expect(thread('c2', '1.1')).rejects.toThrow(/UNIQUE/)
   await expect(thread('c1', '1.2')).rejects.toThrow(/UNIQUE/)

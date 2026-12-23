@@ -130,6 +130,10 @@ describe('once, and to the end (failures 2 and 5)', () => {
     await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + GIVE_UP_MS + 1000 })
     expect(whispered()).toEqual(['Inhouse couldn’t get to this one. Ask again.'])
     expect(w.agent.turns).toEqual([])
+    w.agent.refuseNext = 'draining'
+    const { ts } = await ask()
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + GIVE_UP_MS + 1000 })
+    expect(inThread(ts)).toEqual([])
     expect(await stores.slack.left(Date.now() + 10 * GIVE_UP_MS)).toEqual([])
   })
 })
@@ -154,10 +158,63 @@ describe('a question in the thread', () => {
   })
 })
 
+it('a sender that was slow frees nothing another has said since', async () => {
+  const { chatId } = await ask()
+  const post = { key: 'turn:t_slow:0', chatId, turnId: null }
+  expect(await stores.slack.takePost(post, 1)).toBe('mine')
+  expect(await stores.slack.takePost(post, 1_000_000)).toBe('mine')
+  await stores.slack.posted(post.key, '5.5')
+  await stores.slack.dropPost(post.key, 1)
+  expect(await stores.slack.takePost(post, 9_000_000)).toBe('said')
+})
+
+describe('a delivery taken up again after it was used (failure 2)', () => {
+  /** The delivery as a worker cut off just before the end leaves it. */
+  const cutOff = async (ts: string, ask: object) => {
+    await db.prepare('UPDATE slack_inbox SET done_at_ms = NULL, claimed_at_ms = 1, payload_json = ? WHERE key = ?').bind(JSON.stringify(ask), `message:${CH}:${ts}`).run()
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+  }
+  const asAsk = (ts: string, threadTs: string, text: string) => ({ kind: 'ask', channelId: CH, dm: false, shared: false, userId: 'U0TESTADA1', ts, threadTs, text, fileIds: [] })
+  const question = async (chatId: string) => {
+    const id = `q_${String(++n).padStart(22, '0')}`
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, ?, 't_q', ?, ?, 'owner', 'Which size?', '["Small","Medium"]', 'open', 1, 9e15)`).bind(id, chatId, id, ada).run()
+    w.agent.waiting[chatId] = id
+    return id
+  }
+
+  it('an ask never answers the question its own turn asked since', async () => {
+    const { ts, chatId } = await ask()
+    const id = await question(chatId)
+    await cutOff(ts, asAsk(ts, ts, 'which jackets run out?'))
+    expect(await db.prepare('SELECT state FROM questions WHERE id = ?').bind(id).first('state')).toBe('open')
+    expect(new Set(w.agent.turns.map(t => t.input.clientTurnKey)).size).toBe(1)
+  })
+
+  it('an answer never becomes a turn as well', async () => {
+    const { ts, chatId } = await ask()
+    await question(chatId)
+    const reply = newTs()
+    await w.deliver('events', w.message({ ts: reply, thread_ts: ts, text: 'small' }))
+    await cutOff(reply, asAsk(reply, ts, 'small'))
+    expect(w.agent.turns).toHaveLength(1)
+  })
+
+  it('a first ask still brings what was said before it', async () => {
+    const top = newTs(), mine = newTs()
+    for (const [ts, user, text] of [[top, 'U0TESTBOB1', 'the red ones are late'], [mine, 'U0TESTADA1', 'I will check']] as const) w.slack.messages.push({ channel: CH, ts, ...(ts === top ? {} : { thread_ts: top }), user, text } as never)
+    w.agent.refuseNext = 'draining'
+    const ts = newTs()
+    await w.deliver('events', w.message({ ts, thread_ts: top, text: '<@U0TESTBOT1> how late?' }))
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 200_000 })
+    expect(w.agent.turns[0]!.input.quote).toContain('the red ones are late')
+  })
+})
+
 describe('the end of a turn (failure 6)', () => {
   const turnOf = (chatId: string) => `t_${chatId.slice(-22)}`
   /** A turn of this task as the BrandAgent leaves it, then its task as the scheduler runs it. */
-  async function ends(chatId: string, o: { outcome?: string; texts?: string[]; deferred?: boolean; flushed?: number; cancel?: string; turnId?: string } = {}): Promise<unknown[]> {
+  async function ends(chatId: string, o: { waits?: boolean; tries?: number; jobId?: string; outcome?: string; texts?: string[]; deferred?: boolean; flushed?: number; cancel?: string; turnId?: string } = {}): Promise<unknown[]> {
     const turnId = o.turnId ?? turnOf(chatId)
     for (const [i, text] of (o.texts ?? []).entries()) {
       await db.prepare("INSERT OR IGNORE INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, at_ms) VALUES (?, ?, 'r', ?, ?, 'agent', ?, ?, 1)")
@@ -166,17 +223,17 @@ describe('the end of a turn (failure 6)', () => {
     return runInDurableObject(brandAgent(env), async (_i, s) => {
       const { sql } = s.storage
       sql.exec('DELETE FROM turns')
-      sql.exec(`INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, state, priority, text, attachments_json, model, picker_id, side_model, effort, max_turns, answer_position, source, created_at_ms, outcome, d1_flushed, deferred_json, cancel_why)
-        VALUES (?, 'r', ?, 'm', 1, 'slack_1', 'h', ?, 'next', 't', '[]', 'm', 'p', 's', 'low', 1, 'x', 'person', 1, ?, ?, ?, ?)`,
-      turnId, chatId, o.cancel === undefined ? 'ended' : 'cancelled', o.outcome ?? 'done', o.flushed ?? 1, o.deferred ? '{}' : null, o.cancel ?? null)
+      sql.exec(`INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, state, priority, text, attachments_json, model, picker_id, side_model, effort, max_turns, answer_position, source, created_at_ms, outcome, d1_flushed, deferred_json, cancel_why, job_id)
+        VALUES (?, 'r', ?, 'm', 1, 'slack_1', 'h', ?, 'next', 't', '[]', 'm', 'p', 's', 'low', 1, 'x', 'person', 1, ?, ?, ?, ?, ?)`,
+      turnId, chatId, o.cancel === undefined ? 'ended' : 'cancelled', o.outcome ?? 'done', o.flushed ?? 1, o.deferred ? '{}' : null, o.cancel ?? null, o.jobId ?? null)
       const due: { id: string; kind: string; dueAtMs: number; payload?: unknown }[] = []
       const cancel = (id: string) => void due.splice(0, due.length, ...due.filter(t => t.id !== id))
       const scheduler = { schedule: (t: (typeof due)[0]) => { cancel(t.id); due.push(t) }, ensure: () => {}, cancel }
-      slackTurnFinal(sql, scheduler, { turn_id: turnId, chat_id: chatId, job_id: null }, Date.now())
+      slackTurnFinal(sql, scheduler, { turn_id: turnId, chat_id: chatId, job_id: o.jobId ?? null, deferred_json: o.deferred ? '{}' : null }, Date.now())
       const [task] = due.splice(0)
       if (task === undefined) return []
       const after: Promise<unknown>[] = []
-      await slackAnswer({ ...task, gen: 1, attempts: 0, payload: task.payload }, { env: w.env as unknown as Env, sql, scheduler, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext)
+      await slackAnswer({ ...task, gen: 1, attempts: 0, payload: o.tries === undefined ? task.payload : { tries: o.tries } }, { env: w.env as unknown as Env, sql, scheduler, chats: { status: () => ({ waiting: o.waits ?? o.deferred === true, liveRunId: null }) }, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext)
       await Promise.all(after)
       return due
     })
@@ -232,15 +289,65 @@ describe('the end of a turn (failure 6)', () => {
     expect(said(ts)).toEqual(['Working on it.'])
     expect(await ends(chatId, { texts: ['Done it.'] })).toEqual([])
     expect(said(ts)).toEqual(['Done it.'])
-    const other = await ask()
-    w.slack.failNext.set('chat.postMessage', 'is_archived')
-    expect(await ends(other.chatId, { texts: ['x'] })).toEqual([])
+  })
+
+  it('an answer Slack refuses, or never takes, is said to be in Inhouse, and nothing is left working', async () => {
+    for (const o of [{}, { tries: 32 }]) {
+      const { ts, chatId } = await ask()
+      if (!('tries' in o)) w.slack.failNext.set('chat.postMessage', 'msg_too_long')
+      expect(await ends(chatId, { texts: ['x'], ...o })).toEqual([])
+      expect(said(ts)).toEqual(['Slack didn’t take the answer. It’s in Inhouse.'])
+    }
+  })
+
+  it('a question it gave up on is not waited for', async () => {
+    const { ts, chatId } = await ask()
+    expect(await ends(chatId, { deferred: true, waits: false, outcome: 'failed' })).toEqual([])
+    expect(said(ts)).toEqual([expect.stringContaining('Couldn’t finish this.')])
+  })
+
+  it('nothing is said for a task in the trash, and nothing is left working', async () => {
+    const { ts, chatId } = await ask()
+    await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(chatId).run()
+    expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
+    expect(said(ts)).toEqual([])
+  })
+
+  it('a file Slack refuses is named, and the next still comes', async () => {
+    const { ts, chatId } = await ask()
+    for (const [i, name] of ['a.csv', 'b.csv'].entries()) {
+      const id = `f_${i}${chatId.slice(-20)}`, key = `files/${chatId}/${id}`
+      await env.FILES.put(key, 'x')
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, 'text/csv', 1, 'x', ?, 'saved', ?, ?)").bind(id, chatId, `outputs/${name}`, name, key, turnOf(chatId), i).run()
+    }
+    w.slack.failNext.set('files.getUploadURLExternal', 'file_type_blocked')
+    expect(await ends(chatId, { texts: ['Here.'] })).toEqual([])
+    expect(said(ts)).toEqual(['Here.', 'Slack didn’t take a.csv. You’ll find it in Inhouse.'])
+    expect([...w.slack.files.values()].filter(f => f.sharedIn).map(f => f.name)).toEqual(['b.csv'])
+  })
+
+  it('what was asked while this turn ran is still being worked on', async () => {
+    const { ts, chatId } = await ask()
+    await db.prepare("INSERT INTO slack_posts (key, chat_id, turn_id, ts, taken_at_ms) VALUES ('working:9.9', ?, NULL, ?, ?)").bind(chatId, '9.9', Date.now()).run()
+    w.slack.messages.push({ channel: CH, ts: '9.9', thread_ts: ts, user: 'U0TESTBOT1', text: 'Working on it.' } as never)
+    await ends(chatId, { texts: ['First.'] })
+    expect(said(ts).sort()).toEqual(['First.', 'Working on it.'])
+  })
+
+  it('a job step says nothing, unless it stops to ask', async () => {
+    const { ts, chatId } = await ask()
+    expect(await ends(chatId, { jobId: 'j_1', turnId: 't_step1', texts: ['Step one is done.'] })).toEqual([])
+    expect(said(ts)).toEqual(['Working on it.'])
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, ?, ?, 'tu', ?, 'owner', 'Go on?', '["Yes","No"]', 'open', 1, 9e15)`).bind(`q_${chatId.slice(-22)}`, chatId, turnOf(chatId), ada).run()
+    expect(await ends(chatId, { jobId: 'j_1', deferred: true })).toEqual([])
+    expect(said(ts)).toEqual(['Go on?'])
   })
 
   it('a task that is not from Slack is left alone', async () => {
     expect(await runInDurableObject(brandAgent(env), (_i, s) => {
       const due: unknown[] = []
-      slackTurnFinal(s.storage.sql, { schedule: t => void due.push(t) }, { turn_id: 't_x', chat_id: 'c_plain', job_id: null }, 1)
+      slackTurnFinal(s.storage.sql, { schedule: t => void due.push(t) }, { turn_id: 't_x', chat_id: 'c_plain', job_id: null, deferred_json: null }, 1)
       return due
     })).toEqual([])
   })

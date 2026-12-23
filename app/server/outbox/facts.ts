@@ -3,6 +3,7 @@
 // generation (`connector_accounts.connected_at_ms`, the hub's own date copied in by M2-D's sync) and the Shopify write
 // store's handle (`connector_accounts.shop`, likewise); the hub's SignIn state holds its pause and label, so those come
 // through `hubAccounts` (the caller's binding; N12: the hub checks them again at the send).
+import { othersRead } from '../slack/shared.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
@@ -160,7 +161,8 @@ export function outboxFacts(d: {
     },
 
     async decideFacts(r, ctx) {
-      const holders = ctx.asker ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
+      // What a person always allows is for work only they steer. In a task others read, others' words are in it too, so it asks.
+      const holders = ctx.asker && !(await othersRead(db, ctx.chatId)) ? [memberHolder(ctx.asker.memberId), 'brand'] : ['brand']
       const [ceilings, grants, once, marked] = await Promise.all([
         all<CeilingRow>(db, stmt('SELECT operation, enabled, per_day_max, lowered_rev, units_max, bulk_threshold, batch_max, rev FROM permission_ceiling')),
         all<GrantRow>(db, stmt(

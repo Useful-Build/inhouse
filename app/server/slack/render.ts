@@ -36,9 +36,18 @@ export function safeText(part: TextPart): string {
     const rest = (auto ?? whole).slice(url.length)
     return (kept.has(url) ? url : shown(url)) + rest
   })
-  // Code is shown as written, so an address in it is no link already.
-  return calm(part.text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((s, i) => (i % 2 === 1 ? s : linked(s))).join(''))
+  // Code keeps an address as written once it's checked. What is code is only a guess here, so nothing rests on it.
+  const text = part.linksChecked ? part.text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((s, i) => (i % 2 === 1 ? s : linked(s))).join('') : linked(part.text)
+  return calm(shownWhole(text, kept))
 }
+
+/**
+ * Whatever Slack takes for a link in the end, it shows where it leads: words may stand for an address only where the link is
+ * a tool's own. A space after the bracket ends a link and a reference's definition, in every reading of markdown.
+ */
+const shownWhole = (s: string, kept: ReadonlySet<string>) => s
+  .replace(/\](?=([(:])\s*<?([^)\s>]*))/g, (bracket, mark: string, target: string) => (mark === '(' && kept.has(target) ? bracket : '] '))
+  .replace(/<(?=[^>\s|]+\|)/g, '‹')
 
 type Piece = { text: string } | { chart: ChartBlock }
 const FENCE = /^(`{3,}|~{3,})[ \t]*([a-z]+)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gim

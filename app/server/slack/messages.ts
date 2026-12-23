@@ -34,4 +34,6 @@ export const longAnswerText = () => says('That answer is too long. Keep it under
 export const taskUrl = (origin: string, chatId: string) => `${origin}/#/chats/${encodeURIComponent(chatId)}`
 export const taskLine = (origin: string, chatId: string) => ({ type: 'context', elements: [{ type: 'mrkdwn', text: `<${taskUrl(origin, chatId)}|Open the task in Inhouse>` }] })
 export const openTask = (origin: string, chatId: string) => linkButton('Open in Inhouse', taskUrl(origin, chatId))
+export const lostText = (origin: string, chatId: string) => says('Slack didn’t take the answer. It’s in Inhouse.', openTask(origin, chatId))
+export const filesRefusedText = (names: readonly string[], origin: string, chatId: string) => says(`Slack didn’t take ${names.join(', ').slice(0, 500)}. You’ll find ${names.length === 1 ? 'it' : 'them'} in Inhouse.`, openTask(origin, chatId))
 export const workingText = (origin: string, chatId: string) => says('Working on it.', taskLine(origin, chatId))

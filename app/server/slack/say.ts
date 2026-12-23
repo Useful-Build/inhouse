@@ -4,7 +4,7 @@ import type { SlackBot } from './bot.ts'
 import type { SlackMessage } from './messages.ts'
 import { must, PASSING, TryAgain } from './outcome.ts'
 import { POST_MS } from './store.ts'
-import type { SlackStore, SlackThread } from './store.ts'
+import type { Post, SlackStore, SlackThread } from './store.ts'
 
 /** By then a message left half sent is free to say again. */
 export const POST_AGAIN_MS = POST_MS + 30_000
@@ -14,14 +14,15 @@ type Where = Pick<SlackThread, 'chatId' | 'channelId' | 'threadTs'>
 
 /** `send` gives Slack's id of what it sent. */
 export async function once(d: SayDeps, p: { key: string; chatId: string; turnId: string | null }, send: () => Promise<string>): Promise<void> {
-  const took = await d.store.takePost(p, d.now())
+  const at = d.now()
+  const took = await d.store.takePost(p, at)
   if (took === 'said') return
   if (took === 'busy') throw new TryAgain('busy')
   let ts: string
   try {
     ts = await send()
   } catch (err) {
-    await d.store.dropPost(p.key)
+    await d.store.dropPost(p.key, at)
     throw err
   }
   await d.store.posted(p.key, ts)
@@ -32,13 +33,13 @@ export const say = (d: SayDeps, t: Where, p: { key: string; turnId: string | nul
 
 export const WORKING = 'working:'
 /** Takes back "Working on it" for each of these the caller is done with. One already gone from Slack is gone here too. */
-export async function takeBackWorking(d: SayDeps, t: Where, over: (turnId: string | null) => boolean): Promise<void> {
+export async function takeBackWorking(d: SayDeps, t: Where, over: (p: Post) => boolean): Promise<void> {
   for (const p of await d.store.postsLike(t.chatId, WORKING)) {
-    if (!over(p.turnId)) continue
+    if (!over(p)) continue
     if (p.ts !== null) {
       const r = await d.bot('remove', { channelId: t.channelId, ts: p.ts })
       if (!r.ok && PASSING.has(r.error.code)) throw new TryAgain(r.error.code)
     }
-    await d.store.dropPost(p.key)
+    await d.store.tookBack(p.key)
   }
 }
