@@ -29,7 +29,7 @@ export function payloadHashOf(p: { operation: string; accountId: string; account
 
 const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1
 
-export const resolve: ResolveFn = async (f, p, alwaysAsks = false) => {
+export const resolve: ResolveFn = async (f, p, asCard = false) => {
   // The key may come from outside (a cast tool name, a stored row): look it up, never index blindly.
   const entry = typeof p.operation === 'string' ? operationEntry(p.operation) : null
   if (!entry) return refuse('unknown_operation')
@@ -57,7 +57,7 @@ export const resolve: ResolveFn = async (f, p, alwaysAsks = false) => {
     toolReads = t?.reads === true
     // Before the scope, the card and the hash: what the person approves is the call that runs. Parsed again, so the
     // switch can't take the arguments past a cap the hub would refuse after the approval.
-    if (t !== undefined && (toolMode === 'ask' || alwaysAsks)) {
+    if (t !== undefined && (toolMode === 'ask' || asCard)) {
       const call = args as McpCallArgs
       const agreed = entry.args.safeParse({ ...call, arguments: withConsent(t.inputSchema, call.arguments) })
       if (!agreed.success) return refuse('invalid_args', invalidArgsText(agreed.error.issues))
