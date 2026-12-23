@@ -15,10 +15,9 @@ async function start(page: Page, scenario = 'Normal', hash = '#/today') {
 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, four ask
- * cards (three of them like requests) and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
- * (Stage 1 M4-U2b), and a tag card that asks again because its permission was removed. A teammate's own ask isn't Sam's
- * to answer. The last one asks to generate an image, with its price.
+ * The demo's agent requests wait on Sam too, beside the drafts: two questions, two batches, a teammate's refund, four ask
+ * cards (three of them alike), a tag card asking again after its permission was removed, one that needs a check, a write on
+ * a tool nobody has reviewed and an image that costs credits. A teammate's own ask isn't Sam's to answer.
  */
 const ASKS = 13
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
