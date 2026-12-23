@@ -72,7 +72,7 @@ describe('the demo actions', () => {
       ['Refund $238.00 (USD) on order 4838', 'admins', null, 'waiting'], ['Add a tag to order 4466', 'person', null, 'waiting'], [SENT, 'person', null, 'sent'],
       ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'], [DRAFT, 'person', null, 'sent'], ['Remove 12 units of stock from item 8031', 'person', null, 'failed'],
       [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
-      [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
+      ['Add a tag to order 4527', 'person', null, 'waiting'], ['Add a tag to order 4519', 'person', null, 'waiting'], [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
       ['Hold order 4471', 'person', null, 'sent'], ['Pause selling product 5012', 'person', null, 'sent'], ['Stop overselling variant 7041', 'person', null, 'sent'],
     ])
     for (const c of a.list()) ActionCardSchema.parse(c)
@@ -128,7 +128,7 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent', 'sent'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent', 'sent'])
   })
   // A change asked for. Ways it could break: the change goes out, no new card comes, a reload loses the new one, or a batch's
   // new version comes back with its items already withdrawn.

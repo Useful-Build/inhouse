@@ -547,9 +547,9 @@ function Shell({ frame = false }: { frame?: boolean }) {
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
           <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
-          {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
+          {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
-          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
+          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
                 The frame shows no page: the page's own loading shape where it has one (frame-page.tsx). */}

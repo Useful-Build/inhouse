@@ -16,7 +16,7 @@ import { Button, Icon, LogoTile } from '../../ui'
 import { ConnectBody } from './ConnectBody'
 import { LibraryDeleteBody } from './LibraryDeleteBody'
 import { proposalName } from '../tools/connect/from-chat'
-import { CONFIRMATION_SHEET } from '../../ui/agent'
+import { ACTION_CARD } from '../chat/ask-look'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 import { openQuestions } from './open-questions'
@@ -25,8 +25,8 @@ import type { QuestionReply } from '../../../shared/question-answers'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-/** `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
-export function QuestionCard({ question, onOpenChat, onAnswered, held = false }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean }) {
+/** `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
+export function QuestionCard({ question, onOpenChat, onAnswered, held = false, quiet = false }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -88,7 +88,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
       headingRef.current?.focus()
       void readAsks()
       onAnswered?.(next)
-      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
+      if (!quiet) showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
@@ -106,26 +106,20 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false }:
   const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)}?` : open ? steps[step]!.question : q.question
   const ofN = open && steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
   return (
-    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
-      <div className="flex items-start gap-3">
+    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(ACTION_CARD, 'w-full')}>
+      <div className="flex min-h-4.5 min-w-0 items-center gap-1.5 text-approval-meta text-muted-foreground">
         {connect?.kind === 'catalog'
-          ? <span aria-hidden="true"><LogoTile k={connect.catalogKey} size="md" /></span>
-          : (
-            <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
-              <Icon name={connect !== null ? 'link' : libraryDelete !== null ? 'delete' : 'forum'} size={20} />
-            </span>
-          )}
-        <div className="min-w-0 flex-1">
-          <div className="text-sm text-muted-foreground">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</div>
-          <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-md font-strong tracking-card whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
-        </div>
+          ? <span aria-hidden="true" className="flex"><LogoTile k={connect.catalogKey} size="meta" /></span>
+          : <span aria-hidden="true" className="flex size-4 flex-none items-center justify-center"><Icon name={connect !== null ? 'link' : libraryDelete !== null ? 'delete' : 'forum'} size={14} /></span>}
+        <span className="min-w-0 flex-1">{connect !== null ? 'Your Inhouse agent proposes' : 'Your Inhouse agent asks'}{ofN !== null && <span data-question-step> · {ofN}</span>}</span>
         {onOpenChat && q.chatId && (
           <button type="button" onClick={() => onOpenChat(q.chatId!)} aria-label={`Open the task: ${heading}`}
-            className="flex flex-none items-center gap-0.5 self-center text-base text-foreground-3 hover:text-foreground">
-            Open<Icon name="chevron_right" size={18} />
+            className="-my-0.75 -mr-1.5 ml-1 flex h-6 flex-none items-center gap-px rounded-approval-open pr-1 pl-2 font-medium text-foreground-2 transition-colors hover:bg-answer-tint">
+            Open<Icon name="chevron_right" size={14} />
           </button>
         )}
       </div>
+      <h3 id={titleId} ref={headingRef} tabIndex={-1} className="m-0 mt-3 text-approval-title leading-tight font-semibold tracking-approval-title text-balance whitespace-pre-line wrap-anywhere outline-none">{heading}</h3>
       {connect !== null && <ConnectBody question={q} connect={connect} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {open && connect === null && libraryDelete === null && (

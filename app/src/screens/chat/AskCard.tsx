@@ -177,10 +177,12 @@ export function AskPart({ actionId }: { actionId: string }) {
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`);
  * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part). `told` is the
  * newest card the thread's store knows (the chat's page read it): one newer than this card's own is drawn at once, so a card
- * the store knows settled never keeps its open look while its own read is still out.
+ * the store knows settled never keeps its open look while its own read is still out. `onAnswered` hears the card once an
+ * answer given here went through, and then says so itself (no toast): never for "Always allow this tool", whose level is
+ * set, or refused, on this card after its use settles. `hints` shows the answers' keys.
  */
-export function AskCard({ actionId, initial, seen, told, reading, onChange, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
-  actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void
+export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, hints, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onAnswered?: (card: ActionCard, by: CardButton['kind']) => void; hints?: boolean; onOpenChat?: (chatId: string) => void
   whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
@@ -467,6 +469,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
         levelOnceSettled(state.current)
         return
       }
+      if (whole && onAnswered) { onAnswered(next, b.kind); return }
       const words = b.kind === 'answer' && b.choice === 'approve' && covers && 'steps' in covers ? stepsApprovedToast(covers.steps)
         : b.kind === 'answer' && b.choice === 'approve' && covers && 'upTo' in covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
           : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'resolve' ? b.outcome : b.kind, { shown, answered: step ?? next })
@@ -705,7 +708,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
                 onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foldRef.current) }} />
             ) : <>
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
-            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" busy={busy && phase !== 'going'} unread={unread}
+            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hints={hints} busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
               onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
             </>}

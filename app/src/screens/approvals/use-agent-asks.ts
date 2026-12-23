@@ -1,0 +1,91 @@
+// Approvals' read of what waits: the questions the agent asked this person and the actions waiting on them, in their hold
+// or needing a check. Read when the page opens. A live notice that Approvals changed reads both again: new ones join the end,
+// each waiting for its own answer (never a group already drawn), and one that changed or left the list is read as it is now.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { agent } from '../../agent'
+import type { ActionCard, AgentErrorCode, Question } from '../../agent/types'
+import { AgentError } from '../../agent/types'
+import { useCtx } from '../../state/store'
+import { publishAsks, useBrandPerson } from '../../shell/asks-count'
+import { OPEN_STATES, whoseCard } from '../chat/ask-card'
+import type { Whose } from '../chat/ask-card'
+import { openActions, openQuestions } from './open-questions'
+
+type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
+
+export interface AgentAsksRead {
+  /** `off` until `me()` is in: nothing is read and nothing shows. */
+  state: 'off' | 'loading' | 'error' | 'ready'
+  error: AgentErrorCode | null
+  retry: () => void
+  questions: readonly Question[]
+  actions: readonly ActionCard[]
+  whose: (a: ActionCard) => Whose
+  /** A card as it is now: from its own reads, or an answer. */
+  update: (next: ActionCard) => void
+  /** These cards now wait for their own answer: no group holds them. */
+  split: (ids: readonly string[]) => void
+  dropQuestion: (id: string) => void
+}
+
+const NONE: readonly never[] = []
+
+export function useAgentAsks(): AgentAsksRead {
+  const { data } = useCtx()
+  // Only a brand person has any (routes 120 and 140): before `me()` is in nothing is read and nothing shows.
+  const brandPerson = useBrandPerson()
+  const [lists, setLists] = useState<Lists>({ status: 'loading' })
+  const change = useCallback((f: (l: { actions: ActionCard[]; questions: Question[] }) => { actions?: ActionCard[]; questions?: Question[] }) => {
+    setLists(l => (l.status === 'ready' ? { ...l, ...f(l) } : l))
+  }, [])
+  const read = useCallback(() => {
+    Promise.all([agent.questions(), agent.actions({ states: OPEN_STATES })]).then(
+      ([questions, actions]) => { setLists({ status: 'ready', actions, questions }); publishAsks(actions, questions) },
+      (e: unknown) => setLists({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }),
+    )
+  }, [])
+  useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
+
+  // What's alike is settled by the first read: a later read never puts a card in a group, or takes it out of one.
+  const update = useCallback((next: ActionCard) => change(l => ({
+    actions: l.actions.map(a => (a.id === next.id && next.rev >= a.rev ? { ...next, like: a.like } : a)),
+  })), [change])
+  const known = useRef<readonly ActionCard[]>(NONE)
+  useEffect(() => { known.current = lists.status === 'ready' ? lists.actions : NONE }, [lists])
+  const readNew = useCallback(() => {
+    const warn = (e: unknown) => console.warn('Inhouse: could not read the actions again.', e)
+    openActions().then(fresh => {
+      for (const f of fresh) update(f)
+      change(l => ({ actions: [...l.actions, ...fresh.filter(f => !l.actions.some(a => a.id === f.id)).map(f => ({ ...f, like: undefined }))] }))
+      // Answered or settled elsewhere: only its own read says how.
+      for (const a of known.current) if (OPEN_STATES.includes(a.state) && !fresh.some(f => f.id === a.id)) agent.action(a.id).then(update, warn)
+    }, warn)
+  }, [change, update])
+  useEffect(() => agent.onApprovalsChanged(() => {
+    readNew()
+    openQuestions().then(fresh => change(l => ({ questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] })),
+      (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
+  }), [readNew, change])
+
+  // A batch that stops waiting may have left items that joined meanwhile on a new card: once per batch, never on its later reads.
+  const settled = useRef(new Set<string>())
+  const updateAndFollow = useCallback((next: ActionCard) => {
+    const before = known.current.find(a => a.id === next.id)
+    update(next)
+    if (!next.batch || before?.state !== 'waiting' || next.state === 'waiting' || settled.current.has(next.id)) return
+    settled.current.add(next.id)
+    readNew()
+  }, [update, readNew])
+  const split = useCallback((ids: readonly string[]) => change(l => ({ actions: l.actions.map(a => (ids.includes(a.id) ? { ...a, like: undefined } : a)) })), [change])
+  const dropQuestion = useCallback((id: string) => change(l => ({ questions: l.questions.filter(q => q.id !== id) })), [change])
+
+  const meId = agent.me()?.memberId
+  const ready = brandPerson && lists.status === 'ready' ? lists : null
+  return {
+    state: !brandPerson ? 'off' : lists.status, error: lists.status === 'error' ? lists.error : null,
+    retry: () => { setLists({ status: 'loading' }); read() },
+    questions: ready?.questions ?? NONE, actions: ready?.actions ?? NONE,
+    whose: a => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name),
+    update: updateAndFollow, split, dropQuestion,
+  }
+}

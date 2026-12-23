@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+// Approvals' list, its groups and its keys, against a fake client. Ways they could break, written first:
+//  - a card that must be answered alone shares a row with others, or a group's yes reaches one;
+//  - a group's yes sends another revision than the one shown, says Always allow, covers a card left out, or one that arrived
+//    after the group was drawn;
+//  - one refused card stops the rest, leaves without a word, or takes the group with it;
+//  - a double press, or a held key, answers the next request too;
+//  - a key answers while someone types, in a dialog, with a modifier, or what the open card doesn't offer;
+//  - answering leaves the keyboard on nothing, or a request that opened by itself takes the focus to its title;
+//  - a card that was approved and then didn't go out is never seen again.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { fc, test as prop } from '@fast-check/vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { ActionCard } from '../../agent/types'
+import { AgentError } from '../../agent/types'
+import { runs } from '../../../shared/testing/prop-runs.ts'
+
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], approvals: new Set<() => void>() }))
+vi.mock('../../agent', () => ({
+  agent: {
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => [], undoAction: vi.fn(), resolveAction: vi.fn(),
+    onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
+    me: () => ({ memberId: 'm_Admin' }),
+  },
+}))
+vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined, useBrandPerson: () => true, publishAsks: () => undefined }))
+vi.mock('../../state/store', () => {
+  const ui = { phone: false, go: () => undefined, openChat: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, dismissToast: () => undefined }
+  return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }
+})
+const { setNow } = await import('../../state/display')
+setNow(() => 5000)
+const { Board } = await import('./Board')
+const { useAgentAsks } = await import('./use-agent-asks')
+const { rowsOf } = await import('./rows')
+const Page = () => createElement(Board, { asks: useAgentAsks(), header: (n: number) => createElement('h1', null, n) })
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
+const VIP = { key: 'vip', what: 'tagging orders “VIP”' }
+const tag = (n: number, o: Partial<ActionCard> = {}): ActionCard => ({
+  id: `ac_${String(n).padStart(22, 'A')}`, rev: n, kind: 'ask', state: 'waiting', title: `Add a tag to order ${n}`, lines: ['Tag: VIP'], tool: { accountId: 'shopify:store', label: 'Shopify' }, records: 1,
+  reachesCustomer: false, reversible: true, chatId: null, askedBy: 'm_Admin', askedAt: at(1000), serverNow: at(2000), can: { ...NONE, allowOnce: true, alwaysAllow: true, deny: true }, nudgeAlways: false, approverKind: 'person', like: VIP, ...o,
+})
+const refund = (n: number): ActionCard => tag(n, { kind: 'exact', title: `Refund order ${n}`, guardrail: 'money', reversible: false, can: { ...NONE, approve: true, deny: true }, like: undefined })
+const settled = (c: ActionCard, state: ActionCard['state'], o: Partial<ActionCard> = {}): ActionCard => { const { like: _l, ...rest } = c; return { ...rest, state, rev: c.rev + 1, can: NONE, ...o } }
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+let cards: ActionCard[]
+beforeEach(() => {
+  vi.useFakeTimers()
+  for (const f of [fake.actions, fake.action, fake.answerAction]) f.mockReset()
+  fake.toasts = []; fake.approvals.clear()
+  fake.actions.mockImplementation(async () => cards)
+  fake.answerAction.mockImplementation(async (id: string, _rev: number, choice: string) => settled(cards.find(c => c.id === id)!, choice === 'deny' ? 'denied' : 'approved'))
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.useRealTimers() })
+
+const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve() })
+const start = async (...c: ActionCard[]) => { cards = c; await act(async () => root.render(createElement(Page))); await flush() }
+/** The moment a request that opened by itself takes no answer. */
+const settle = async () => { await act(async () => { vi.advanceTimersByTime(500) }); await flush() }
+const rows = () => [...host.querySelectorAll('[data-request]')].map(r => r.querySelector('.truncate')!.textContent)
+const open = () => host.querySelector('[data-open-request] h3')?.textContent
+const said = () => host.querySelector('[data-said]')!.textContent
+const answer = (key: string) => host.querySelector<HTMLButtonElement>(`[data-open-request] [data-card-answer="${key}"]`)
+const click = async (b: HTMLElement | null) => { if (!b) throw new Error('nothing to click'); await act(async () => { b.focus(); b.click() }); await flush() }
+const key = async (k: string, o: KeyboardEventInit = {}, on: Element = document.activeElement ?? document.body) => {
+  await act(async () => { on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o })) })
+  await flush()
+}
+const named = (label: string) => [...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label) ?? null
+
+describe('like requests, one answer', () => {
+  test('the yes names its count and answers each card once, at the revision shown, never Always allow', async () => {
+    await start(tag(1), tag(2), tag(3), refund(4))
+    expect(rows()).toEqual(['Refund order 4', 'Tagging orders “VIP”'])
+    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    expect(answer('approve')!.textContent).toBe('Approve all 3')
+    await click(answer('approve'))
+    expect(fake.answerAction.mock.calls.map(c => c.slice(0, 3))).toEqual([tag(1), tag(2), tag(3)].map(c => [c.id, c.rev, 'once']))
+    expect(said()).toContain('Tagging orders “VIP”. 3 requests are going out now.')
+    expect(rows()).toEqual(['Refund order 4'])
+  })
+
+  test('one left out keeps waiting, on its own', async () => {
+    await start(tag(1), tag(2), tag(3))
+    await click(named('Leave out: Add a tag to order 2'))
+    expect(answer('approve')!.textContent).toBe('Approve all 2')
+    await click(answer('approve'))
+    expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([tag(1).id, tag(3).id])
+    expect(rows()).toEqual(['Add a tag to order 2'])
+  })
+
+  test('one that was answered elsewhere says so and stays; the rest go through', async () => {
+    await start(tag(1), tag(2), tag(3))
+    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('conflict', 'x', { current: settled(tag(1), 'denied') as unknown as Record<string, unknown> }) })
+    await click(answer('approve'))
+    expect(fake.answerAction).toHaveBeenCalledTimes(3)
+    expect(said()).toContain('2 requests are going out now.')
+    const left = [...host.querySelectorAll('[data-like-card]')].map(r => r.textContent)
+    expect(left).toHaveLength(1)
+    expect(left[0]).toContain('This changed before your answer arrived. Here it is now.')
+    expect(left[0]).toContain('Not approved')
+    expect(answer('approve')).toBeNull()
+  })
+
+  test('one that arrives after the group was drawn waits for its own answer', async () => {
+    await start(tag(1), tag(2))
+    cards = [...cards, tag(3)]
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    expect(rows()).toEqual(['Tagging orders “VIP”', 'Add a tag to order 3'])
+    expect(answer('approve')!.textContent).toBe('Approve all 2')
+  })
+
+  prop.prop([fc.array(fc.record({ guardrail: fc.constantFrom(undefined, 'money', 'customer', 'destructive', 'access'), reversible: fc.boolean(), reachesCustomer: fc.boolean(), like: fc.constantFrom(undefined, VIP) }), { maxLength: 8 })], { numRuns: runs('default') })(
+    'every request is in the list once, and only marked ones share a row', drawn => {
+      const actions = drawn.map((d, i) => tag(i + 1, d.guardrail || !d.reversible || d.reachesCustomer ? { ...d, like: undefined } : d))
+      const list = rowsOf({ questions: [], actions, drafts: [], whose: () => null, answered: new Map(), tried: new Set() })
+      expect(list.flatMap(r => (r.kind === 'group' ? r.cards : r.kind === 'action' ? [r.card] : [])).map(c => c.id).sort()).toEqual(actions.map(c => c.id).sort())
+      for (const r of list) if (r.kind === 'group') expect(r.cards.every(c => c.like !== undefined)).toBe(true)
+      for (const r of list) if (r.kind === 'action') expect(r.section).toBe(r.card.guardrail || !r.card.reversible || r.card.reachesCustomer ? 'alone' : 'quick')
+    })
+})
+
+describe('from one request to the next', () => {
+  test('an answer opens the next request, says what happened, and a second press right after answers nothing', async () => {
+    await start(refund(1), refund(2), refund(3))
+    await click(answer('approve'))
+    expect([open(), said()]).toEqual(['Refund order 2', 'check_circleRefund order 1. It\'s going out now.'])
+    // Opened by itself: the keyboard is on the pane, not on the title.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open request')
+    expect(host.querySelector('[inert]')).not.toBeNull()
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(host.querySelector('[inert]')).toBeNull()
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(2)
+    expect(fake.toasts).toEqual([])
+  })
+
+  test('an approved card that then did not go out is back in the list', async () => {
+    await start(refund(1), refund(2))
+    fake.action.mockImplementation(async () => settled(refund(1), 'failed', { rev: 3, result: 'It didn’t go out.' }))
+    await click(answer('approve'))
+    expect(rows()).toEqual(['Refund order 2'])
+    await act(async () => { vi.advanceTimersByTime(2000) }); await flush()
+    expect(rows()).toEqual(['Refund order 1', 'Refund order 2'])
+    expect(said()).toContain('Refund order 1. It didn’t go out.')
+  })
+
+  test('a click opens a request with the keyboard on its title, and answers nothing', async () => {
+    await start(refund(1), refund(2))
+    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    expect(open()).toBe('Refund order 2')
+    expect(document.activeElement).toBe(host.querySelector('[data-open-request] h3'))
+    expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('Refund order 2')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('the keys', () => {
+  test('Up and Down move without opening; N says no to the open one; the hints show once a key is used', async () => {
+    await start(refund(1), refund(2))
+    expect(host.querySelectorAll('kbd')).toHaveLength(0)
+    await key('ArrowDown')
+    expect(document.activeElement?.getAttribute('data-request')).toBe(refund(2).id)
+    expect(open()).toBe('Refund order 1')
+    expect([...host.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['A', 'C', 'N'])
+    await key('n')
+    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(1).id, 1, 'deny'])
+  })
+
+  test('nothing on a held key, with a modifier, while typing, in a dialog, or for an answer the card lacks', async () => {
+    await start(refund(1), tag(2, { like: undefined, can: NONE, approverKind: 'admins' }))
+    await key('a', { repeat: true })
+    for (const m of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'] as const) await key('a', { [m]: true })
+    const field = document.createElement('textarea'); host.firstElementChild!.append(field); field.focus()
+    await key('a'); await key('n')
+    field.remove()
+    const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog'); document.body.append(dialog)
+    await key('a')
+    dialog.remove()
+    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    await key('a'); await key('n'); await key('c')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+  })
+
+  test('A allows an ask card once, never always, even when the server puts Always allow first', async () => {
+    await start(tag(1, { like: undefined, nudgeAlways: true }))
+    await key('a')
+    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([tag(1).id, 1, 'once'])
+  })
+})
