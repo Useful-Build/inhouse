@@ -5,7 +5,7 @@
 //  3. a kind left out whole reads as clear on the receipt, or as fixed;
 //  4. a rule added or removed after a slot was made changes that slot's text (the BrandAgent refuses a changed re-submit),
 //     or a removed rule is still in the next slot;
-//  5. a product rule leaves out a SKU it doesn't name, or a card with one more SKU on it;
+//  5. a product rule leaves out a SKU it doesn't name, or a card with one more SKU on it, listed or only counted;
 //  6. a member's words reach the turn as more than one quoted line, or the door takes a line break or a hidden character;
 //  7. a route answers a service token, a second press makes a second rule, the cap doesn't hold, a change writes no audit
 //     or Activity line or two, or a removed rule is still listed;
@@ -17,7 +17,7 @@ import { AddCheckRuleSchema } from '../../shared/contract/check-rules.ts'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { CHECK_RULES_MAX, leftOutLine } from '../../shared/contract/today-reasons.ts'
-import { SOURCES_MAX, TodayAnswerSchema } from '../../shared/contract/today.ts'
+import { TodayAnswerSchema } from '../../shared/contract/today.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { api } from '../api.ts'
@@ -111,13 +111,21 @@ describe('what a check left out for a rule', () => {
 
   it('a card a product rule covers whole leaves with its line even when the turn hands it back; one more SKU keeps it (failure 5)', async () => {
     const mugs = rule(1, 'low-stock', 'seasonal products', ['MUG-01', 'MUG-02'])
-    const low = (skus: string[]) => ({ ...result([]), items: [item('low-stock', { sources: skus.map(n => ({ n, text: 'x' })) })] })
+    const low = (skus: string[]) => ({ ...result([]), items: [item('low-stock', { found: [['SKUs', String(skus.length)]], sources: skus.map(n => ({ n, text: 'x' })) })] })
     await check([mugs], low(['MUG-01', 'MUG-02']))
     const gone = await today()
     expect([gone.items, gone.leftOut]).toEqual([[], [{ rule: mugs.id, kind: 'low-stock', count: 2, sev: PROBLEM_KINDS['low-stock'].sevs[0] }]])
     await check([mugs], low(['MUG-01', 'CAP-09']), '2026-06-01T12:00:00Z')
     const kept = await today()
     expect([kept.items.map(p => p.title), kept.leftOut]).toEqual([['Title of low-stock'], []])
+  })
+
+  it('a red card that covers more than it lists stays, though a rule names all it lists (failure 5)', async () => {
+    const tee = rule(1, 'out-of-stock', 'seasonal products', ['TEE-S'])
+    const sold = { ...result([]), items: [item('out-of-stock', { title: '4 products sold out', number: 4, sources: [{ n: 'TEE-S', text: 'x' }] })] }
+    await check([tee], sold)
+    const t = await today()
+    expect([t.items.map(p => p.title), t.leftOut]).toEqual([['4 products sold out'], []])
   })
 
   // What a turn may hand back for each kind: a card, an entry for one of the rules (its own, another's, or none it was
@@ -231,12 +239,18 @@ describe('the SKUs a rule leaves out (failure 5)', () => {
     expect(out.flatMap(o => o.skus).sort()).toEqual([...new Set(skus)].filter(s => named.has(s)).sort())
     for (const o of out) for (const s of o.skus) expect(rules.find(r => r.id === o.rule)!.skus).toContain(s)
   })
-  it('a card as long as a card may be stays: it can have more SKUs than it lists', () => {
-    const skus = Array.from({ length: SOURCES_MAX }, (_, i) => `S-${i}`)
-    const all = [rule(1, 'low-stock', 'x', skus)]
-    const card = (n: number) => ({ key: 'low-stock' as const, sev: '#b97a14' as const, sources: skus.slice(0, n).map(s => ({ n: s })) })
-    expect(cardLeftOut(all, card(SOURCES_MAX))).toBeNull()
-    expect(cardLeftOut(all, card(SOURCES_MAX - 1))).toEqual([{ rule: all[0].id, kind: 'low-stock', count: SOURCES_MAX - 1, sev: '#b97a14' }])
+  it.each(['low-stock', 'out-of-stock', 'oversold'] as const)('a %s card goes only when it says how many SKUs it covers and lists them all', kind => {
+    const all = [rule(1, kind, 'x', ['A', 'B'])]
+    const sev = PROBLEM_KINDS[kind].sevs[0]
+    const card = (over: { found?: string[][]; number?: number | null } = {}) => ({ key: kind, sev, sources: [{ n: 'A' }, { n: 'B' }], found: [['SKUs', '2']], number: 2, ...over })
+    expect(cardLeftOut(all, card())).toEqual([{ rule: all[0].id, kind, count: 2, sev }])
+    for (const found of [[], [['Count', '2']], [['SKUs', '3']], [['SKUs', 'about 2']], [['SKUs', '2'], ['SKUs', '5']]]) expect(cardLeftOut(all, card({ found })), JSON.stringify(found)).toBeNull()
+    // Only sold out counts products: units short and days left say nothing of how many SKUs there are.
+    for (const number of [3, null]) expect(cardLeftOut(all, card({ number })) === null, String(number)).toBe(kind === 'out-of-stock')
+  })
+  it('the turn is told to say so only when a rule names SKUs', () => {
+    expect(rulesBlock([rule(1, 'late-orders')])).not.toContain('SKUs"')
+    expect(rulesBlock([rule(1, 'oversold', 'x', ['A'])])).toContain('its first `found` row is ["SKUs", how many different SKUs it covers in all, as a plain number]')
   })
 })
 

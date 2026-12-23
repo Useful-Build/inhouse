@@ -688,7 +688,9 @@ Today: the team's rules for the store check (server)
             other makes the kind unread (the run is incomplete and its earlier card stays). What was left out is `leftOut` on Today and a
             line of the run's report ("Left out by your rule: 2 late orders", an urgent one first and called urgent), and
             a kind left out whole is `notRead` on the receipt, never clear. A stock card whose every SKU the rules name goes
-            even when the turn returned it, counted the same way; one more SKU, or a card with as many as it can list, stays.
+            even when the turn returned it, counted the same way, but only when its list is shown to be whole: it says how many
+            SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
+            products than that. One more SKU, or a card that can't show it, stays.
             `why` is kept with a dismissal only and leaves with its Undo; a card's `leaveOut` is the kind, and the SKUs, a rule from it is about
   Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
