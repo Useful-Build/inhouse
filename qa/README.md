@@ -53,6 +53,10 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
 | `fix` | `house/fix-from-today.js@start`, `@card`, `@change`, `@approve`, `@result`, `@undo`, `@release`, `@tidy` | A real problem fixed from Today, one journey in stages (below): the card's button, one card, Change something, a new version, one yes, the counted line on Today and in the task, then the undo |
+| `worth` | `house/results.js` | Results on the brand's own records: every number of the month's sentence opens a list exactly that long, and nothing claims money saved. Read-only |
+| | `house/check-rules.js@rule`, `@check`, `@after` | A calm card's No becomes a rule I confirm; a real store check runs with it; Today says what it left out; the rule is removed at the end |
+| | `house/reorder.js@plan`, `@facts`, `@order`, `@message`, `@close` | The reorder plan in a task, the facts told once, one purchase order on a card I approve, its file and the supplier's message for me to send; closed as never sent. Run it after a store check has read stock |
+| | `house/approvals-page.js@ask1`, `@ask2`, `@answer` | Two like requests are one row and one card, reached from the keyboard, and one No answers both; no order is changed |
 | `speed` | `house/speed-chat.js@1` ... `@4`, `house/speed-tool.js@1` ... `@6` | The speed bench (below): each send's time from the Send press to the first words, on the path its case is about, against `qa/speed-budgets.json`. A run over budget fails |
 | (on demand) | `house/speed-idle.js@<task id>` | The bench's idle case: a follow-up in a task idle for 15 minutes or more finds a resumed session waiting |
 | `klaviyo-speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |

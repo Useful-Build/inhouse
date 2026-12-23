@@ -36,6 +36,9 @@ const BATCHES = {
   files: ["house/side-panel-html.js", "house/side-panel-md-csv.js", "house/chat-file-no-nudge.js", "house/chat-pdf-report.js"],
   vendors: ["house/connect-deferred-xero.js", "house/connect-detect-google.js", "house/connect.js@Klaviyo", "house/connect.js@Customer.io", "house/routine-runs.js"],
   fix: ["start", "card", "change", "approve", "result", "undo", "release", "tidy"].map((stage) => `house/fix-from-today.js@${stage}`),
+  worth: ["house/results.js", ...["rule", "check", "after"].map((stage) => `house/check-rules.js@${stage}`),
+    ...["plan", "facts", "order", "message", "close"].map((stage) => `house/reorder.js@${stage}`),
+    ...["ask1", "ask2", "answer"].map((stage) => `house/approvals-page.js@${stage}`)],
   speed: [...[1, 2, 3, 4].map((n) => `house/speed-chat.js@${n}`), ...[1, 2, 3, 4, 5, 6].map((n) => `house/speed-tool.js@${n}`)],
   "klaviyo-speed": [1, 2, 3, 4, 5].map((n) => `house/chat-klaviyo-speed.js@${n}`),
 };
