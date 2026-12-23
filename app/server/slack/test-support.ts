@@ -45,7 +45,8 @@ export function slackWorld() {
     return JSON.stringify({
       type: 'event_callback', team_id: BOT_TEAM, event_id: `Ev${uniq()}`, ...body,
       event: {
-        type: channel.startsWith('D') ? 'message' : 'app_mention', ...(channel.startsWith('D') ? { channel_type: 'im' } : {}),
+        // The channel the tests pick is C0TEST0001; anywhere else the bot isn't in, so only the mention comes.
+        ...(channel.startsWith('D') ? { type: 'message', channel_type: 'im' } : channel === 'C0TEST0001' ? { type: 'message', channel_type: 'channel' } : { type: 'app_mention' }),
         user: 'U0TESTADA1', channel, ts: slack.nextTs(), text: '<@U0TESTBOT1> how many tees are left?', ...event,
       },
     })

@@ -1,6 +1,6 @@
 // The teammate's calls to Slack as Inhouse's own bot (bot.ts), over the fake Slack: the pinned workspace, who counts as a
 // member, the sign-in that links a person, files, and what a caller is told when Slack refuses or goes quiet.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BOT_CLIENT_SECRET, BOT_TOKEN, FakeSlackBot } from '../../../test/upstreams/slack/bot'
 import type { SlackBotAsks, SlackBotDo } from '../../index/contract'
 import { slackBot, type SlackBotEnv } from './bot'
@@ -119,6 +119,12 @@ describe('messages', () => {
     const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000003' })
     expect(r.ok && r.value.messages.map(m => m.text)).toEqual(['first', 'second'])
   })
+  it('gives the last messages of a long thread, not its first', async () => {
+    const w = world()
+    for (let i = 1; i <= 120; i++) w.slack.messages.push({ channel: 'C0TEST0001', ts: `1.${String(i).padStart(6, '0')}`, thread_ts: '1.000001', user: 'U0TESTBEN1', text: `m${i}` })
+    const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000120' })
+    expect(r.ok && r.value.messages.map(m => m.text)).toEqual(Array.from({ length: 30 }, (_, i) => `m${i + 90}`))
+  })
   it('joins a public channel', async () => {
     const w = world()
     expect(await w.ask('join', { channelId: 'C0TEST0005' })).toMatchObject({ ok: true, value: { id: 'C0TEST0005', isMember: true } })
@@ -144,6 +150,18 @@ describe('files', () => {
     const r = await slackBot({ env: ENV, upstream, nowMs: () => NOW }, { do: 'readFile', fileId: 'F0TEST0001', maxBytes: 5 })
     expect(code(r)).toBe('result_too_large')
     expect(w.slack.requests).toEqual([])
+  })
+  it('gives up on a file whose bytes stop coming', async () => {
+    vi.useFakeTimers()
+    try {
+      const upstream = async (req: Request) => (new URL(req.url).host !== 'files.slack.com' ? Response.json({ ok: true, file: { name: 'a.txt', size: 1, url_private_download: 'https://files.slack.com/files-pri/F0TEST0001' } })
+        : new Response(new ReadableStream({ start(s) { req.signal.addEventListener('abort', () => s.error(new Error('aborted'))) } })))
+      const r = slackBot({ env: ENV, upstream, nowMs: () => NOW }, { do: 'readFile', fileId: 'F0TEST0001', maxBytes: 5 })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(code(await r)).toBe('upstream_unavailable')
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('sends the bot token to no other host, and follows no redirect', async () => {
     const hosts: string[] = []

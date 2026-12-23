@@ -118,6 +118,13 @@ describe('who is asking', () => {
     expect(said().map(m => m[2])).toEqual(['Inhouse isn’t on in this channel. An Admin can add it, or you can message Inhouse directly.', 'Inhouse doesn’t work in channels shared with another company.'])
   })
 
+  it.each([['private', { is_private: true }], ['archived', { is_archived: true }], ['shared across the company', { is_org_shared: true }], ['about to be shared', { is_pending_ext_shared: true }]])('a picked channel that has become %s is off, whatever the event says', async (_what, now) => {
+    await linked()
+    Object.assign(w.slack.channels.get('C0TEST0001')!, now)
+    await w.deliver('events', w.message())
+    expect(said()).toEqual([['C0TEST0001', 'U0TESTADA1', expect.stringMatching(/isn’t on in this channel|channels shared with another company/)]])
+  })
+
   it('while it is off, nothing is kept or said', async () => {
     await stores.slack.save({ on: null, channels: [], ifRev: 1 }, await at())
     await w.deliver('events', w.message())
@@ -131,18 +138,28 @@ describe('once each', () => {
     const raw = w.message({ ts })
     await w.deliver('events', raw)
     await w.deliver('events', raw, { headers: { 'X-Slack-Retry-Num': '1' } })
-    await w.deliver('events', w.message({ ts, type: 'message', channel_type: 'channel' }))
+    await w.deliver('events', w.message({ ts, type: 'app_mention', channel_type: undefined }))
     await Promise.all([w.deliver('events', raw), w.deliver('events', raw)])
     expect(w.slack.whispers).toHaveLength(1)
     expect(await inbox()).toMatchObject([{ key: 'message:C0TEST0001:1763900001.000100' }])
   })
 
-  it('the words go once it is dealt with, and stay while it is not', async () => {
+  it("a tag's file is kept, whichever of its two events comes first", async () => {
+    w.slack.failNext.set('users.info', 'internal_error')
+    const ts = '1763900002.000100'
+    await w.deliver('events', w.message({ ts, type: 'app_mention', channel_type: undefined }))
+    await w.deliver('events', w.message({ ts, subtype: 'file_share', files: [{ id: 'F0TEST0001' }] }))
+    expect((await inbox()).map(r => JSON.parse(r.payload_json!))).toMatchObject([{ fileIds: ['F0TEST0001'] }])
+  })
+
+  it('the words go once it is dealt with or Slack plainly refuses, and stay while Slack is down', async () => {
     await w.deliver('events', w.message())
-    expect(await inbox()).toMatchObject([{ payload_json: null, done_at_ms: expect.any(Number) }])
+    w.slack.failNext.set('chat.postEphemeral', 'user_not_in_channel')
+    await w.deliver('events', w.message())
+    expect(await inbox()).toMatchObject([{ payload_json: null, done_at_ms: expect.any(Number) }, { payload_json: null, done_at_ms: expect.any(Number) }])
     w.slack.failNext.set('users.info', 'internal_error')
     expect((await w.deliver('events', w.message({ text: '<@U0TESTBOT1> stock?' }))).status).toBe(200)
-    const left = (await inbox())[1]!
+    const left = (await inbox())[2]!
     expect([left.done_at_ms, JSON.parse(left.payload_json!)]).toEqual([null, expect.objectContaining({ text: 'stock?', userId: 'U0TESTADA1' })])
     expect(w.slack.whispers).toHaveLength(1)
   })

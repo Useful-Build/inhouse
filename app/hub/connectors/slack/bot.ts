@@ -32,6 +32,8 @@ export const LINK_RETURN_PATH = '/api/slack/link/callback'
 export const FILES_HOST = 'files.slack.com'
 const FILE_TIMEOUT_MS = 60_000
 const THREAD_MAX = 30
+const THREAD_PAGE = 50
+const THREAD_PAGES_MAX = 10
 
 const channelId = z.string().regex(/^[CD][A-Z0-9]{2,20}$/)
 const publicChannelId = z.string().regex(/^C[A-Z0-9]{2,20}$/)
@@ -163,24 +165,29 @@ const DO: Do = {
     return r.ok ? ok({}) : r
   },
   async thread(c, a) {
-    // `latest` is left out of the answer (`inclusive` is off), and a page holds the newest messages before it.
-    const r = await c.call('conversations.replies', { channel: a.channelId, ts: a.threadTs, latest: a.beforeTs, limit: String(THREAD_MAX) })
-    if (!r.ok) return r
-    if (!Array.isArray(r.value.messages)) return err('upstream_malformed')
-    const messages = r.value.messages.filter(isObject)
-      .map(m => ({ userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: str(m.ts) ?? '' }))
-      .filter(m => m.ts !== '' && Number(m.ts) < Number(a.beforeTs))
-      .sort((x, y) => Number(x.ts) - Number(y.ts))
-    return ok({ messages: messages.slice(-THREAD_MAX) })
+    // Slack gives a thread's earliest messages first, so its last ones are at the end of its last page.
+    const messages = new Map<string, { userId: string | null; text: string; ts: string }>()
+    let cursor: string | undefined
+    for (let page = 0; page < THREAD_PAGES_MAX; page++) {
+      const r = await c.call('conversations.replies', { channel: a.channelId, ts: a.threadTs, latest: a.beforeTs, limit: String(THREAD_PAGE), cursor })
+      if (!r.ok) return r
+      if (!Array.isArray(r.value.messages)) return err('upstream_malformed')
+      for (const m of r.value.messages.filter(isObject)) {
+        const at = str(m.ts)
+        if (at !== null && Number(at) < Number(a.beforeTs)) messages.set(at, { userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: at })
+      }
+      cursor = (isObject(r.value.response_metadata) ? str(r.value.response_metadata.next_cursor) : null) ?? undefined
+      if (cursor === undefined) break
+    }
+    return ok({ messages: [...messages.values()].sort((x, y) => Number(x.ts) - Number(y.ts)).slice(-THREAD_MAX) })
   },
   async sendFile(c, a) {
     const slot = await c.call('files.getUploadURLExternal', { filename: a.name, length: String(a.bytes.byteLength) })
     if (!slot.ok) return slot
     const [url, fileId] = [str(slot.value.upload_url), str(slot.value.file_id)]
     if (url === null || fileId === null) return err('upstream_malformed')
-    const put = await fileRequest(c, url, { method: 'POST', body: a.bytes })
+    const put = await fileRequest(c, url, { method: 'POST', body: a.bytes }, async res => ok(await res.body?.cancel()))
     if (!put.ok) return put
-    await put.value.body?.cancel()
     const done = await c.call('files.completeUploadExternal', { files: JSON.stringify([{ id: fileId, title: a.name }]), channel_id: a.channelId, thread_ts: a.threadTs })
     return done.ok ? ok({ fileId }) : done
   },
@@ -193,9 +200,7 @@ const DO: Do = {
     const [url, name] = [str(f.url_private_download) ?? str(f.url_private), str(f.name)]
     if (url === null || name === null) return err('upstream_rejected', 'file')
     if (typeof f.size === 'number' && f.size > a.maxBytes) return err('result_too_large')
-    const got = await fileRequest(c, url, { method: 'GET', headers: { Authorization: `Bearer ${c.config.SLACK_BOT_TOKEN}` } })
-    if (!got.ok) return got
-    const bytes = await readUpTo(got.value, a.maxBytes)
+    const bytes = await fileRequest(c, url, { method: 'GET', headers: { Authorization: `Bearer ${c.config.SLACK_BOT_TOKEN}` } }, res => readUpTo(res, a.maxBytes))
     if (!bytes.ok) return bytes
     return ok({ name: name.slice(0, 255), type: (str(f.mimetype) ?? 'application/octet-stream').slice(0, 120), bytes: bytes.value })
   },
@@ -237,15 +242,15 @@ function idClaims(token: unknown): Record<string, unknown> | null {
   }
 }
 
-/** One request to Slack's file host, never redirected anywhere else. */
-async function fileRequest(c: Ctx, url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: ArrayBuffer }): Promise<HubResult<Response>> {
+/** One request to Slack's file host, never redirected anywhere else. The time limit covers `read`, the answer's body, too. */
+async function fileRequest<T>(c: Ctx, url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: ArrayBuffer }, read: (res: Response) => Promise<HubResult<T>>): Promise<HubResult<T>> {
   const at = allowedUrl(url, [FILES_HOST])
   if (at === null) return err('upstream_malformed')
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), FILE_TIMEOUT_MS)
   try {
     const res = await c.upstream(new Request(at.toString(), { method: init.method, headers: init.headers, body: init.body, redirect: 'manual', signal: stop.signal }))
-    if (res.status === 200) return ok(res)
+    if (res.status === 200) return await read(res)
     await res.body?.cancel()
     return err(res.status === 429 ? 'rate_limited' : res.status >= 500 ? 'upstream_unavailable' : 'upstream_rejected')
   } catch {

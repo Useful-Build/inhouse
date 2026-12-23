@@ -27,10 +27,13 @@ export const slackEvents: WebhookHandler = async c => {
   // Slack asks this once, when the address is saved in the app's settings.
   if (body.type === 'url_verification') return typeof body.challenge === 'string' ? apiJson({ challenge: body.challenge }) : apiError('invalid')
   const store = slackStore({ db: c.env.DB })
-  const { on } = await store.setup()
+  const { on, channels } = await store.setup()
   const found = on === null ? null : askOf(body, { teamId: on.teamId, userId: on.botUserId })
   if (found === null || !found.tagged) return apiJson({ ok: true })
-  // One key a message: Slack's retry, and the second event of a tag in a channel (`app_mention` and `message`), find it taken.
+  // A tag in a channel comes twice: as `app_mention`, which may leave out the files, and as `message`, which reaches only a
+  // channel the bot is in. So where it was turned on the second one counts, and elsewhere the first, to say it isn't on.
+  if (found.mention && channels.some(ch => ch.id === found.ask.channelId)) return apiJson({ ok: true })
+  // One key a message, so Slack's retry finds it taken.
   const key = `message:${found.ask.channelId}:${found.ask.ts}`
   if (await store.receive(key, found.ask, c.nowMs)) {
     c.ctx.waitUntil(dealWith({ store, bot: slackBotOf(c.env, c.requestId), requestId: c.requestId, now: Date.now }, key))
