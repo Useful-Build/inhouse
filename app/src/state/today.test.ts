@@ -248,7 +248,7 @@ describe("day one's checklist", () => {
     expect(setupSteps(firstDay(), opts()).map(s => s.key)).toEqual(['store', 'check'])
   })
 
-  test('being connected, then connected with the first check about to start', () => {
+  test('being connected, then connected and due', () => {
     const connecting = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], details: { shopify: tool('Shopify') } } }), opts())
     expect([connecting[0]!.state, connecting[0]!.note]).toEqual(['connecting', 'Being connected'])
     // With a setup date, the same words as its row on Tools.
