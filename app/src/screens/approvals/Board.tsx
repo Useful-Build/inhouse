@@ -120,7 +120,8 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
     <div ref={board} data-approvals className={cn('flex min-w-0', !phone && 'min-h-0 flex-1')}>
       {showList && <div className={cn('flex min-w-0 flex-col', phone ? 'w-full' : 'w-72 flex-none border-r border-border xl:w-92')}>
         <div className="flex-none px-7 pt-7">{header}</div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 scrollbar-soft">
+        {/* Its edges fade while there's more; a row the arrows reach stops clear of the fade. */}
+        <div className="min-h-0 flex-1 scroll-fade scroll-py-10 overflow-y-auto px-4 pb-4 scrollbar-soft">
           {asks.state === 'error' && <LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} />}
           {SECTIONS.map(s => {
             const own = rows.filter(r => r.section === s.key)
