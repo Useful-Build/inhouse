@@ -42,7 +42,11 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   }
   // An admin: a level on each write, which asks before it blocks one, and a way to its limits.
   const level = (title: string, value: string) => main.getByRole('button', { name: `Permission for ${title}: ${value}`, exact: true })
-  const pick = (value: string) => page.getByRole('menuitemradio', { name: new RegExp(`^${value}`) }).click()
+  // The menu is gone before the next step: pressed again while it fades out, it closes instead of opening.
+  const pick = async (value: string) => {
+    await page.getByRole('menuitemradio', { name: new RegExp(`^${value}`) }).click()
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+  }
   const answer = (title: string) => page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title })).getByRole('button', { name: 'Block', exact: true }).click()
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
