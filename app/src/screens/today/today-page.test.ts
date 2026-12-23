@@ -164,6 +164,52 @@ describe('Not a problem', () => {
     expect(q('[data-list-hint]')).toBeNull()
   })
 
+  test('a rule saved with the last card is said while a check runs too, and its Undo there takes both back', async () => {
+    await scenesReady
+    const real = agent.read.bind(agent)
+    const progress = { startedAt: real().routines[0]!.next!, found: null, sources: [] }
+    let last: { from: unknown; to: ReturnType<typeof real> } | null = null
+    vi.spyOn(agent, 'read').mockImplementation(() => {
+      const from = real()
+      if (last?.from !== from) last = { from, to: { ...from, todayScene: { ...from.todayScene, progress } } }
+      return last.to
+    })
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const side = await why()
+    await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+    await press('Save the rule', side)
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('scene')
+    const said = q('[data-list-hint]')!
+    expect(said.textContent).toContain('Rule saved.')
+    await press('Undo', said)
+    expect(await rules()).toEqual(before)
+    expect(front()).toBeTruthy()
+  })
+
+  test('the row’s Undo and Bring back take the rule back too, so the next check can show the card again', async () => {
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const save = async () => {
+      const side = await why()
+      await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+      await press('Save the rule', side)
+      expect(await rules()).toHaveLength(before.length + 1)
+    }
+    await save()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+    expect(q('[data-list-hint]')).toBeNull()
+    await press('Show it')
+    await save()
+    await press(/^Handled today/)
+    for (let i = 0; i < 6 && q('article[data-front] [data-band-chip]')?.textContent !== 'NOT A PROBLEM'; i++) await key({ key: 'ArrowRight', ctrlKey: false }, q('article[data-front]')!)
+    await press('Bring back to To do')
+    expect(await rules()).toEqual(before)
+  })
+
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
     await open('Busy morning')
     await press('Done')

@@ -46,6 +46,16 @@ async function answerIfAsked(words) {
   await ends(60000);
 }
 
+/** An amount of money that is 10.00 a unit for 12 units or more in packs of 6, beside that same quantity. */
+function pricedInPacks(said) {
+  const money = /(?:\b[A-Z]{3}|[$€£])\s?(\d[\d,]*(?:\.\d\d)?)|(\d[\d,]*(?:\.\d\d)?)\s?(?:[A-Z]{3}\b|€)/g;
+  const words = said.replace(money, " ");
+  return [...said.matchAll(money)].some((m) => {
+    const units = Number((m[1] ?? m[2]).replace(/,/g, "")) / 10;
+    return units >= 12 && units % 6 === 0 && new RegExp(`\\b${units}\\b`).test(words);
+  });
+}
+
 const STAGES = {
   async plan() {
     await qa.step("Ask what to reorder and by when", async () => {
@@ -74,8 +84,8 @@ const STAGES = {
       await answerIfAsked("Only that product for now. Show its new run-out date, order-by date, quantity and cost.");
       const said = await says(answer);
       qa.note(`after saving: ${said.slice(0, 900)}`);
-      // The supplier's name is checked on the order's card. 12 units at 10.00 is the least it can be.
-      await qa.check("It gives the order-by date, a quantity and its cost", async () => /order.by/i.test(said) && /\b(?:12|1[3-9]|[2-9]\d|\d{3,})\b/.test(said) && /\d{3,}(?:\.\d\d)?/.test(said));
+      // The supplier's name is checked on the order's card.
+      await qa.check("It gives the order-by date, and a quantity in packs of 6 whose cost is 10.00 each", async () => /order.by/i.test(said) && pricedInPacks(said));
     });
   },
 

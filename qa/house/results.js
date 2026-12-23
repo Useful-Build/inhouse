@@ -51,6 +51,10 @@ await qa.step("An earlier period, and back", async () => {
     await prove();
   }
   const unit = month ? "month" : "week";
+  if (!(await main.getByRole("button", { name: `Earlier ${unit}` }).isEnabled())) {
+    await qa.check("SKIPPED: the first check was this week, so there is no earlier period to open", async () => false);
+    throw new Error("no earlier period");
+  }
   await qa.click(main.getByRole("button", { name: `Earlier ${unit}` }), `Earlier ${unit}`);
   await qa.waitFor(sentence, "Its sentence", { timeout: 10000 });
   qa.note(`earlier ${unit}: ${await says(sentence)}`);

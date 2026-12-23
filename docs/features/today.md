@@ -914,7 +914,8 @@ Today: Not a problem, and the check's rules
             aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
             with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
-            After the last card the same line stands under the day's list
+            After the last card the same line stands under the day's list, or under a running check. The list's Undo and Handled
+            today's Bring back take the rule back the same way
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
             receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
@@ -926,8 +927,8 @@ Today: Not a problem, and the check's rules
   Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
             src/screens/today/today-page.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
             side is "Today: the team's rules for the store check (server)"
-  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity and Bring back leave the
-            rule; the demo writes no Activity line for a rule
+  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity, and any Undo after a reload,
+            leave the rule; the demo writes no Activity line for a rule
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

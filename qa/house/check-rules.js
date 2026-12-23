@@ -20,6 +20,16 @@ async function skip(why) {
 const STAGES = {
   async rule() {
     let sentence = "";
+    // `after` removes the one open rule, so there may be none before this run's.
+    await qa.step("No rule is open yet", async () => {
+      await pg.goto("__TARGET__/#/routines");
+      await qa.click(main.getByRole("button", { name: /Store check/ }).first(), "Store check");
+      await qa.click(pg.locator("[data-check-rules]"), "Rules");
+      const none = rules.getByText(/^No rules yet\./);
+      if (!(await none.waitFor({ timeout: 8000 }).then(() => true, () => false))) await skip("a rule is open already: this run could remove a teammate's");
+      await pg.goto("__TARGET__/#/today");
+      await pg.reload();
+    });
     await qa.step("Not a problem asks why", async () => {
       if (!(await dock.waitFor({ timeout: 20000 }).then(() => true, () => false))) await skip("Today has no card to set aside");
       let picked = false;
