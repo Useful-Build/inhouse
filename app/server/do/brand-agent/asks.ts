@@ -38,6 +38,8 @@ import { failedForAgent, partForAgent } from '../../outbox/words.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
+import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
+import { inSlack } from '../../slack/shared.ts'
 import type { AgentCore } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
 import { connectionsOffFrom } from './run-start.ts'
@@ -446,6 +448,7 @@ export class Asks {
       // `notifications`: the outbox's bell notices (a lapsed card, a send that needs a check) are written with a card's change.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, row.chat_id)
       this.p.core.approvalChanged(row)
+      if (inSlack(sql, row.chat_id)) this.p.scheduler.schedule({ id: slackCardTask(row.id), kind: SLACK_CARD_KIND, dueAtMs: now, payload: { tries: 0 } })
     }
     // The bell's notices that said this card waited turn read once it doesn't: every pass, so a retry finishes one that failed.
     if (await settleActionNotices(db, row, now)) this.p.core.changed(['notifications'], null)

@@ -24,6 +24,7 @@ import type { TextPart } from './render.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
 import { once, POST_AGAIN_MS, takeBackWorking } from './say.ts'
 import type { SayDeps } from './say.ts'
+import { inSlack } from './shared.ts'
 import type { SlackThread } from './store.ts'
 
 export const SLACK_ANSWER_KIND = 'slack-answer'
@@ -35,7 +36,6 @@ export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'sche
   if (t.job_id !== null || !inSlack(sql, t.chat_id)) return
   scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${t.turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: nowMs, payload: { tries: 0 } })
 }
-const inSlack = (sql: SqlStorage, chatId: string) => sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND substr(client_key, 1, 6) = 'slack_' LIMIT 1", chatId).toArray().length > 0
 
 /** A job's end (`job-end:<jobId>`): its last turn speaks for all of it. */
 export const withSlackAnswer = (jobEnd: TaskHandler): TaskHandler => async (task, ctx) => {
