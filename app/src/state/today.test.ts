@@ -18,7 +18,7 @@ import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, firstCheckText, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
 import { toolNotices } from './today-day'
@@ -51,7 +51,7 @@ const ctxOf = (over: Partial<AgentData> = {}, setAside: Ctx['agent']['setAside']
   S: 1, noStages: true,
   agent: { ...stub.getSnapshot(), setAside },
   data: {
-    ...EMPTY, status: 'ready', resources: ALL_READ,
+    ...EMPTY, status: 'ready', resources: ALL_READ, usage: { ...EMPTY.usage, capReached: false },
     meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, id: 'm_Sam', name: 'Sam Rivera' } },
     tools: { ...EMPTY.tools, connected: ['shopify'], readDone: 1, details: { shopify: tool('Shopify') } },
     routines: [morning({ last: { at: SIX_AM, result: 'found 1 thing' } })],
@@ -138,7 +138,7 @@ describe('the status cards', () => {
   test("a store that disconnects after its first check says so in amber, not day one's welcome", () => {
     const ctx = ctxOf({ tools: { ...EMPTY.tools, connected: [], readDone: 1, details: { shopify: tool('Shopify') } } })
     expect(storeDisconnected(ctx)).toBe(true)
-    expect(setupOpen(setupSteps(ctx, { now: NOW, d: D, admin: true }))).toBe(false)
+    expect(setupOpen(setupSteps(ctx, { admin: true }))).toBe(false)
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
     expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
     const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
@@ -237,7 +237,7 @@ describe('the Approvals line', () => {
 
 describe("day one's checklist", () => {
   const firstDay = (over: Partial<AgentData> = {}) => ctxOf({ tools: { ...EMPTY.tools, connected: [], details: { shopify: tool('Shopify') } }, routines: [morning()], ...over })
-  const opts = (o: Partial<Parameters<typeof setupSteps>[1]> = {}) => ({ now: NOW, d: D, admin: false, ...o })
+  const opts = (o: Partial<Parameters<typeof setupSteps>[1]> = {}) => ({ admin: false, ...o })
 
   test('connect the store, then its first check; an admin also sees the optional team step', () => {
     const steps = setupSteps(firstDay(), opts({ admin: true }))
@@ -248,15 +248,42 @@ describe("day one's checklist", () => {
     expect(setupSteps(firstDay(), opts()).map(s => s.key)).toEqual(['store', 'check'])
   })
 
-  test('being connected, then connected and due', () => {
+  test('being connected, then connected with the first check about to start', () => {
     const connecting = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], details: { shopify: tool('Shopify') } } }), opts())
     expect([connecting[0]!.state, connecting[0]!.note]).toEqual(['connecting', 'Being connected'])
     // With a setup date, the same words as its row on Tools.
     const dated = setupSteps(firstDay({ tools: { ...EMPTY.tools, connected: [], beingConnected: ['shopify'], setup: { shopify: { due: 'today' } }, details: { shopify: tool('Shopify') } } }), opts())
     expect(dated[0]!.note).toBe('Connecting today')
     const due = setupSteps(ctxOf({ routines: [morning()] }), opts())
-    expect(due.map(s => [s.state, s.note])).toEqual([['done', null], ['waiting', t('Due at 6:00~AM')]])
+    expect(due.map(s => [s.state, s.note])).toEqual([['done', null], ['waiting', 'Starting soon']])
     expect(setupOpen(due)).toBe(true)
+  })
+
+  test("the first check runs as soon as the store is connected, never at a time; what holds it says so and what to do", () => {
+    const words = (ctx: Ctx, admin = true) => firstCheckText(ctx, { now: NOW, d: D, admin })
+    const waiting = ctxOf({ routines: [morning()] })
+    expect(words(firstDay())).toEqual({ text: 'The first check runs as soon as Shopify is connected.', held: false })
+    expect(words(waiting)).toEqual({ text: 'Shopify is connected. The first check starts within a minute or two.', held: false })
+    const agent = (over: Partial<Ctx['agent']>): Ctx => ({ ...waiting, agent: { ...waiting.agent, ...over } })
+    const usage = { ...EMPTY.usage, total: { minor: 5000, currency: 'USD' }, cap: { minor: 5000, currency: 'USD' }, capReached: true }
+    const held: [Ctx, string, string][] = [
+      [agent({ paused: SIX_AM }), 'Paused', 'Your Inhouse agent is paused. Resume it and the first check runs.'],
+      [ctxOf({ routines: [] }), 'Deleted', 'The store check is deleted. Restore it in Routines and the first check runs.'],
+      [agent({ toggles: { [`r:${MORNING_CHECK}`]: false } }), 'Off', 'The store check is off. Turn it on in Routines and the first check runs.'],
+      [agent({ toolPaused: { shopify: true } }), 'Paused', 'Shopify is paused. Resume it in Tools and the first check runs.'],
+      [ctxOf({ routines: [morning()], usage }), 'Limit reached', "This month's spending limit is reached. Raise it in Settings and the first check runs."],
+    ]
+    for (const [ctx, note, text] of held) {
+      expect(words(ctx)).toEqual({ text, held: true })
+      expect(setupSteps(ctx, opts()).find(s => s.key === 'check')!.note).toBe(note)
+    }
+    expect(words(held[0]![0], false).text).toBe('Your Inhouse agent is paused. Ask an admin to resume it and the first check runs.')
+    // The limit isn't known until the spending is read.
+    const unread = ctxOf({ routines: [morning()], usage, resources: { ...ALL_READ, usage: { status: 'loading' } } })
+    expect(words(unread).held).toBe(false)
+    // One that began and was lost isn't promised again.
+    const lost = ctxOf({ routines: [morning()], problems: [status('failed', "The 9:40 AM check didn't finish")] })
+    expect(words(lost)).toEqual({ text: t("The first check didn't finish. The next one runs tomorrow at 6:00~AM."), held: true })
   })
 
   test("a status card isn't the store's first check; a run or a finding is, and then the checklist goes", () => {

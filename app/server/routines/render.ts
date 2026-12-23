@@ -25,7 +25,15 @@ export interface StoredSubmit extends SubmitSettings {
    * list, once, before the first submit) and named in the turn's text, so the turn loads each one's tools.
    */
   readTools?: ReadTool[]
+  /**
+   * The store check's: the store connected when its turn was first sent, null for none, pinned with the two above. Never
+   * sent: it says which store a valid check was of (first-check.ts). Absent when the hub couldn't say, and on older slots.
+   */
+  store?: CheckedStore | null
 }
+
+/** A connected store: its connection's date in the hub (the generation) and its handle, null when the hub names none. */
+export interface CheckedStore { connectedAtMs: number; shop: string | null }
 
 /** A connected tool the check is told to read: our name for the vendor its address earns, and its tools' prefix. */
 export interface ReadTool { name: string; slug: string }

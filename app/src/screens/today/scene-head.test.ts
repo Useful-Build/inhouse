@@ -36,7 +36,7 @@ const progress: TodayProgress = { startedAt: SIX_AM, found: null, sources: [{ to
 const ctxOf = (over: Partial<AgentData> = {}): Ctx => ({
   S: 1, noStages: true, agent: stub.getSnapshot(),
   data: {
-    ...EMPTY, status: 'ready', resources: ALL_READ, todayScene: NO_TODAY_SCENE,
+    ...EMPTY, status: 'ready', resources: ALL_READ, usage: { ...EMPTY.usage, capReached: false }, todayScene: NO_TODAY_SCENE,
     meta: { ...EMPTY.meta, currentUser: { ...EMPTY.meta.currentUser, id: 'm_Sam', name: 'Sam Rivera' } },
     tools: { ...EMPTY.tools, connected: ['shopify'], readDone: 1, details: { shopify: tool('Shopify') } },
     routines: [morning()], problems: [], ...over,
@@ -87,8 +87,8 @@ describe("each scene's header", () => {
 
   test('day one and the load error have their status lines (failure 4)', () => {
     const notYet = ctxOf({ tools: { ...EMPTY.tools, connected: [], readDone: 1, details: { shopify: tool('Shopify') } }, routines: [morning({ last: undefined })] })
-    expect(headOf(notYet, 'setup', 'first').status).toEqual({ kind: 'line', text: 'Two steps, then your first check runs on its own.', tone: 'brand' })
-    expect(headOf(ctxOf({ routines: [morning({ last: undefined })] }), 'setup', 'first').status).toEqual({ kind: 'line', text: t('Shopify is connected. The first check runs tomorrow at 6:00~AM.'), tone: 'brand' })
+    expect(headOf(notYet, 'setup', 'first').status).toEqual({ kind: 'line', text: 'The first check runs as soon as Shopify is connected.', tone: 'brand' })
+    expect(headOf(ctxOf({ routines: [morning({ last: undefined })] }), 'setup', 'first').status).toEqual({ kind: 'line', text: 'Shopify is connected. The first check starts within a minute or two.', tone: 'brand' })
     expect(headOf(ctxOf(), 'error', 'error').status).toEqual({ kind: 'line', text: "Couldn't reach Inhouse.", tone: 'faint' })
   })
 })

@@ -136,7 +136,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
       connection: { ...DATA.tools.connection, shopify: { status: 'disconnected', since: storeLostAt } } } },
     // Today's cards couldn't be read (route 57 failed): no cards and no scene, so Today shows the error with its Retry, never a quiet day.
     "Couldn't load": { ...DATA, chat: WITHOUT_ACTION_CHATS, problems: [], resources: { ...DATA.resources, problems: { status: 'error', error: 'unavailable' } } },
-    // The store is connected and its first check hasn't run: nothing read yet, the tools today-scenes.json names readable.
+    // The store is connected and its first check is about to start: nothing read yet, the tools today-scenes.json names readable.
     'First check due': { ...DATA, ...NOTHING_YET, routines: withMorningLast().filter(r => !r.inChat).map(({ last: _last, ...r }) => r),
       tools: { ...withoutAddressTools({ ...DATA.tools, details: firstCheckDetails }), connected: firstCheckTools, channels: [], beingConnected: [], readDone: firstCheckTools.length } },
     // Shopify is the only tool connected: its picks show their topics.

@@ -71,7 +71,7 @@ function useTodayView() {
   const waiting = useWaiting(ctx)
   const cards = dayCards(ctx, now, d, back, asked)
   const findings = cards.live
-  const steps = setupSteps(ctx, { now, d, admin })
+  const steps = setupSteps(ctx, { admin })
   // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
   // (never a quiet day or day one), unless there are findings to show anyway.
   const failing = FIRST_DAY_LISTS.find(k => !['ready', 'loading'].includes(listState(ctx.data, k))) ?? null

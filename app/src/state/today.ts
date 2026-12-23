@@ -3,6 +3,7 @@
 // never shows a draft (the demo's drafts wait in Approvals) and never a decision button: Approvals is where the agent
 // waits for a yes. The server's status cards ("The 6:00 AM check didn't finish") leave the card list and become the
 // freshness line, in amber, with their fix.
+import { adminNames, doOrAsk } from '../../shared/admins'
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
 import { NOTHING_SAVED, bandOf } from '../../shared/today-cards'
@@ -10,7 +11,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { checkOffNow, firstName, hasDraft, listState, readingTools, setupDue, userName, vendorTools, visibleProblems } from './derive'
+import { capStatus, checkOffNow, firstName, hasDraft, listState, readingTools, setupDue, toolState, userName, vendorTools, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -270,22 +271,52 @@ export interface SetupStep {
   title: string
   text: string
   state: StepState
-  /** What the step's right side says when it has no button ("After Shopify", "Due at 6:00 AM"). */
+  /** What the step's right side says when it has no button ("After Shopify", "Starting soon"). */
   note: string | null
   optional: boolean
+}
+
+/**
+ * What keeps the first check from starting by itself, as the server decides it (server/routines/first-check.ts): the
+ * agent is paused, the check is off or deleted, the store's access is paused, or the month's spending limit is reached.
+ * `note` is the step's right side, `text` says it with what to do (a Member reads whom to ask). Null: nothing does.
+ */
+export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: string } | null {
+  const held = (note: string, why: string, action: string) =>
+    ({ note, text: `${why} ${doOrAsk(admin ? null : adminNames(ctx.data.people.members), action)} and the first check runs.` })
+  const routine = morningCheck(ctx)
+  if (ctx.agent.paused) return held('Paused', 'Your Inhouse agent is paused.', 'resume it')
+  if (routine === undefined || ctx.agent.routinesDeleted[routine.id]) return held('Deleted', 'The store check is deleted.', 'restore it in Routines')
+  if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
+  if (toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Tools')
+  // Only once the spending is read: before that nothing is known of the limit.
+  if (listState(ctx.data, 'usage') === 'ready' && capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
+  return null
+}
+
+/** Day one's status line: when the first check runs, which is as soon as the store is connected, or what holds it. */
+export function firstCheckText(ctx: Ctx, opts: { now: number; d: Display; admin: boolean }): { text: string; held: boolean } {
+  const name = storeNameOf(ctx)
+  const held = firstCheckHeld(ctx, opts.admin)
+  if (held) return { text: held.text, held: true }
+  if (!ctx.data.tools.connected.includes(STORE)) return { text: `The first check runs as soon as ${name} is connected.`, held: false }
+  // One that began and was lost isn't started again: the next scheduled check is the next one.
+  const next = morningCheck(ctx)?.next
+  if (checkStatus(ctx)?.cause === 'failed') return { text: `The first check didn't finish.${next && next.ms > opts.now ? ` The next one runs ${nextText(next, opts.now, opts.d)}.` : ''}`, held: true }
+  return { text: `${name} is connected. The first check starts within a minute or two.`, held: false }
 }
 
 /**
  * The first-day checklist, from what the app already knows: whether the store is connected or being connected; whether
  * the morning check has run; and, for an admin, whether anyone else is on the team.
  */
-export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boolean }): SetupStep[] {
+export function setupSteps(ctx: Ctx, opts: { admin: boolean }): SetupStep[] {
   const { tools } = ctx.data
   const storeName = tools.details[STORE]?.name ?? 'Shopify'
   const connected = tools.connected.includes(STORE)
   const connecting = !connected && (tools.beingConnected.includes(STORE) || !!tools.details[STORE]?.progress)
-  const routine = morningCheck(ctx)
   const checked = checkedOnce(ctx)
+  const held = firstCheckHeld(ctx, opts.admin)
   const steps: SetupStep[] = [
     {
       key: 'store', title: 'Connect your store', text: `${storeName} connects from Tools. There is nothing to install.`,
@@ -296,7 +327,7 @@ export function setupSteps(ctx: Ctx, opts: { now: number; d: Display; admin: boo
     {
       key: 'check', title: 'First check of your store', text: 'Your Inhouse agent reads orders, stock and refunds, then lists what needs you.',
       state: checked ? 'done' : connected ? 'waiting' : 'todo',
-      note: checked ? null : connected ? (routine && routine.next.ms > opts.now ? `Due at ${fmtTime(routine.next, opts.d)}` : 'Due soon') : `After ${storeName}`,
+      note: checked ? null : held ? held.note : !connected ? `After ${storeName}` : checkStatus(ctx)?.cause === 'failed' ? "Didn't finish" : 'Starting soon',
       optional: false,
     },
   ]
