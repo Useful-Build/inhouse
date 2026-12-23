@@ -8,7 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 type Scenario = NonNullable<NonNullable<Parameters<Fx['seed']>[0]>['scenario']>
 const front = (page: Page) => page.locator('main article[data-front]')
 const dock = (page: Page) => page.getByRole('toolbar', { name: 'Card actions' })
-const look = (at: Locator) => at.hover()
+const look = (at: Locator) => at.hover({ timeout: 10_000 })
 
 async function start(page: Page, fx: Fx, scenario: Scenario, hash: string) {
   await page.emulateMedia({ colorScheme: 'light' })
@@ -38,9 +38,9 @@ test('S2: One yes makes the purchase order and the message to send. Nothing goes
   const log = page.getByRole('log', { name: 'Conversation' })
   const card = log.locator('[data-action-card="waiting"]')
   await expect(card.getByRole('heading', { name: 'Order 96 units from Fieldhouse Goods' })).toBeVisible({ timeout: 15_000 })
-  await look(card.getByText('Nothing is sent to the supplier.'))
+  await look(card.getByText('Nothing is sent to the supplier.', { exact: true }))
   await card.getByRole('button', { name: /^Approve/ }).click()
-  await expect(log.getByText('PO-1 is ready, and nothing was sent.')).toBeVisible({ timeout: 15_000 })
+  await expect(log.getByText('PO-1 is ready, and nothing was sent.').first()).toBeVisible({ timeout: 15_000 })
   const copy = log.getByRole('button', { name: 'Copy message' })
   await expect(copy).toBeEnabled({ timeout: 20_000 })
   await look(copy)
@@ -82,8 +82,10 @@ test('S5: Approvals in a minute. Like requests take one answer, and you can leav
   const group = page.locator('[data-like-group]')
   await openRequest(page, group)
   await group.getByRole('button', { name: 'Leave out: Add a tag to order 4519' }).click()
-  await look(group.locator('[data-card-caption]'))
-  await group.getByRole('button', { name: 'Approve all 2', exact: true }).click()
+  await expect(group.locator('[data-card-caption]')).toContainText('Covers the 2 listed here.')
+  const approve = group.getByRole('button', { name: 'Approve all 2', exact: true })
+  await look(approve)
+  await approve.click()
   await expect(said(page)).toContainText('2 requests went out.', { timeout: 15_000 })
   await look(said(page))
 })
