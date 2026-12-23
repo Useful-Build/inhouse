@@ -109,7 +109,7 @@ describe('the start of a warm follow-up turn', () => {
         modelUsable: ids => { asked.push('model'); return checkModels(ids) },
         webSearchOn: brandWebSearch(stores),
         brandSkills: ownerId => { asked.push('skills'); return skillFiles(d1.db, ownerId) },
-        turnFacts: ownerId => { asked.push('facts'); return facts(ownerId) },
+        turnFacts: (...of) => { asked.push('facts'); return facts(...of) },
         actionsOn: () => { asked.push('actions'); return actionsOn(d1.db) },
       })
     } finally {
