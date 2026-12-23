@@ -253,10 +253,9 @@ export const STATES: UiState[] = [
       await page.clock.install({ time: started })
       await page.clock.pauseAt(started + 20_000)
       for (let n = await draftRows(page).count(); n > 0; n--) {
-        await draftRows(page).first().click()
-        await page.locator('[data-draft-card]').getByRole('button', { name: /^Approve/ }).click()
+        await draftRows(page).first().getByRole('button', { name: /^Approve/ }).click()
         await expect(draftRows(page)).toHaveCount(n - 1)
-        // Past the moment the request that opened by itself takes no answer.
+        // Past the moment the cards take no answer after they moved.
         await page.clock.runFor(600)
       }
       // The pointer leaves the last Approve before the clock runs: the list closes up under it, a "sent" notice can rise

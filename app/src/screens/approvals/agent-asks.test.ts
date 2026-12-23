@@ -55,8 +55,8 @@ const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { Board } = await import('./Board')
 const { useAgentAsks } = await import('./use-agent-asks')
-/** Approvals as the product has it: no drafts, and its header left out. */
-const AgentAsks = () => createElement(Board, { asks: useAgentAsks(), header: null })
+/** Approvals as the product has it: no drafts. */
+const AgentAsks = () => createElement(Board, { asks: useAgentAsks() })
 const { Permissions } = await import('../settings/Permissions')
 const { useActivityActions } = await import('../activity/ActionRows')
 /** Activity's actions as the page lists them: their rows in a list, and what goes around them. */
@@ -99,16 +99,15 @@ const stale = (list: string) => { for (const e of [...fake.changed]) if (e.lists
 const show = async (el: Parameters<typeof root.render>[0]) => { await act(async () => root.render(el)); await flush() }
 const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = (within: ParentNode = host) => [...within.querySelectorAll('button')].map(label)
-/** The list's rows, by section: what each is called. */
-const rows = (section?: string) => [...host.querySelectorAll(`${section ? `[data-section="${section}"] ` : ''}[data-request]`)].map(r => r.querySelector('.truncate')?.textContent)
+/** The requests, by section: what each is called. */
+const rows = (section?: string) => [...host.querySelectorAll(`${section ? `[data-section="${section}"]` : ''}[data-request]`)].map(r => r.getAttribute('aria-label'))
 /** What the page hands the badge and its header's count. */
 const count = () => String(badge.count)
-const opened = () => host.querySelector('[data-open-request]')!
-const openRow = async (title: string) => {
-  const r = [...host.querySelectorAll<HTMLElement>('[data-request]')].find(x => x.textContent?.includes(title))
-  if (!r) throw new Error(`no row ${title}: ${rows().join(', ')}`)
-  await act(async () => { r.click() })
-  await flush()
+/** A request's card, by a word of its title: the first one unless named. */
+const cardOf = (title = '') => {
+  const r = [...host.querySelectorAll<HTMLElement>('[data-request]')].find(x => x.getAttribute('aria-label')!.includes(title))
+  if (!r) throw new Error(`no request ${title}: ${rows().join(', ')}`)
+  return r
 }
 const press = async (name: string, within: ParentNode = document.body) => {
   const b = [...within.querySelectorAll('button')].find(x => label(x) === name || x.textContent === name)
@@ -175,23 +174,22 @@ describe('Approvals: questions and actions', () => {
     await show(createElement(AgentAsks))
     expect(count()).toBe('0')
     expect(rows('team')).toHaveLength(1)
-    expect(opened().querySelector('[data-action-card]')).not.toBeNull()
+    expect(cardOf().querySelector('[data-action-card]')).not.toBeNull()
   })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
     expect([count(), rows('quick'), rows('team')]).toEqual(['1', ['Add a tag to order 9001'], ['Tag order 7']])
-    await openRow('Tag order 7')
-    expect(opened().textContent).toContain('Waiting for Dana Kim')
-    expect(opened().querySelectorAll('button')).toHaveLength(0)
+    expect(cardOf('Tag order 7').textContent).toContain('Waiting for Dana Kim')
+    expect(cardOf('Tag order 7').querySelectorAll('button')).toHaveLength(0)
   })
   test("a member's admins card this admin may answer is theirs: under Needs your OK, saying who asked", async () => {
     fake.actions.mockResolvedValue([card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', kind: 'exact', askedBy: 'm_Dana', title: 'Refund $5.00 (USD) on order 9001', approverKind: 'admins', guardrail: 'money', can: { ...NONE, approve: true, deny: true } })])
     fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
     expect([rows('alone'), rows('team')]).toEqual([['Refund $5.00 (USD) on order 9001'], []])
-    expect(opened().textContent).toContain('Dana Kim asks an admin')
-    expect(buttons(opened())).toEqual(['Approve', 'Change something', 'No'])
+    expect(cardOf().textContent).toContain('Dana Kim asks an admin')
+    expect(buttons(cardOf())).toEqual(['Approve', 'Change something', 'No'])
   })
   test('a batch answered here reads the list again: the card that took its later items joins the end, the answered one stays', async () => {
     const batch = (id: string, n: number, o: Partial<ActionCard> = {}) => card({
@@ -221,7 +219,7 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     await show(createElement(AgentAsks))
     expect([count(), rows('answer'), rows('quick')]).toEqual(['2', ['Which box size?'], ['Add a tag to order 9001']])
-    expect(opened().querySelector('[data-question]')).not.toBeNull()
+    expect(cardOf().querySelector('[data-question]')).not.toBeNull()
     act(() => root.unmount()); root = createRoot(host)
     fake.questions.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
     await show(createElement(AgentAsks))
@@ -233,7 +231,7 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([]); fake.questions.mockResolvedValue([question()])
     fake.answerQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
-    expect(buttons(opened())).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
+    expect(buttons(cardOf())).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
     await press('Open the task: Which box size?', host)
     expect(fake.opened).toEqual(['c_EEEEEEEEEEEEEEEEEEEEEE'])
     await press('Large', host)

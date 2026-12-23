@@ -126,6 +126,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const groups: Item[][] = [[
     ['person', 'Your settings', () => openSettings('you-general')],
     ['admin_panel_settings', 'Team settings', () => openSettings(TEAM_SETTINGS_TAB)],
+    ['history', 'Activity', () => go('activity')],
     ['monitoring', 'Usage', () => go('usage')],
   ], [
     ...(showHelpAndGuides(demo !== null) ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),

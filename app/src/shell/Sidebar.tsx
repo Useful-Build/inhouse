@@ -112,7 +112,7 @@ export function Sidebar() {
   const unread = useUnread()
 
   // The account row is selected on Settings and on Usage, which its menu opens.
-  const meActive = page === 'settings' || page === 'usage'
+  const meActive = page === 'settings' || page === 'usage' || page === 'activity'
   const name = userName(ctx)
   /** One nav row: a stage locks it (with its tag), and Approvals carries its waiting count. */
   const navItem = (n: NavDef, rail: boolean) => {

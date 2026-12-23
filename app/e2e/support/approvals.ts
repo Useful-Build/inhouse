@@ -1,30 +1,25 @@
-// The Approvals page as a spec drives it: the list on the left, the one open request on the right. An answer opens the next
-// request by itself, so a spec opens the one it means before it reads or answers it.
+// The Approvals page as a spec drives it: every request in full, two to a row, each answered where it is.
 import { expect, type Locator, type Page } from '@playwright/test'
 
-/** Every request in the list, top to bottom. */
+/** Every request on the page, in order. */
 export const requests = (page: Page) => page.locator('[data-request]')
-/** The request open on the right. */
-export const opened = (page: Page) => page.locator('[data-open-request]')
 /** The line that says what the last answer did. */
 export const said = (page: Page) => page.locator('[data-said]')
-/** The demo's drafted fixes in the list. */
+/** The demo's drafted fixes. */
 export const draftRows = (page: Page) => page.locator('[data-request^="draft:"]')
+/** The cards take an answer: for a moment after they move, a press does nothing. */
+export const ready = (page: Page) => expect(page.locator('[data-requests][inert]')).toHaveCount(0)
 
-/** Opens the request `card` is drawn in, one row at a time as a person would look for it. */
+/** The request `card` is drawn in, in view and ready for an answer. */
 export async function openRequest(page: Page, card: Locator) {
-  await expect(async () => {
-    for (let i = 0; !(await card.isVisible()); i++) {
-      expect(i, 'a request in the list shows it').toBeLessThan(await requests(page).count())
-      await requests(page).nth(i).click()
-    }
-  }).toPass()
+  await expect(card).toBeVisible()
+  await card.scrollIntoViewIfNeeded()
+  await ready(page)
 }
 
-/** Opens the draft that fixes `finding`; gives its card. */
+/** The draft that fixes `finding`, ready for an answer. */
 export async function openDraft(page: Page, finding: string): Promise<Locator> {
-  await draftRows(page).filter({ hasText: finding }).click()
   const card = page.locator('[data-draft-card]').filter({ hasText: `About: ${finding}` })
-  await expect(card).toBeVisible()
+  await openRequest(page, card)
   return card
 }

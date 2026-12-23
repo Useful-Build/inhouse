@@ -364,8 +364,8 @@ Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
             picker to cover
 
 Activity: log
-  Path:     Approvals -> Activity (`#/activity`, the switch at the top of Approvals; see approvals.md)
-  Selector: search "Search activity", dropdown "Filter activity: All activity" (All activity, Changes), a section per day, rows
+  Path:     account menu -> Activity (`#/activity`; the bell's and Slack's links and the command palette open it too)
+  Selector: h1 "Activity", search "Search activity", dropdown "Filter activity: All activity" (All activity, Changes), a section per day, rows
             (`data-activity-row`: one icon, the sentence, the time on the right), the agent's actions among them
             (`data-activity-action`)
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
@@ -376,7 +376,8 @@ Activity: log
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
-            e2e/activity-empty.spec.ts, src/screens/activity/action-rows.test.ts (the timeline)
+            e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
+            src/screens/activity/action-rows.test.ts (the timeline)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -401,7 +402,7 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             tool named like a read ("get_and_archive") is left out of Activity, never out of the audit log
 
 Activity: a line's side sheet
-  Path:     Approvals -> Activity -> a row
+  Path:     account menu -> Activity -> a row
   Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close

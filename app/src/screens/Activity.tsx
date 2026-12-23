@@ -16,9 +16,8 @@ import { daysBefore, fmtDayGroup, fmtWeekday } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, EmptyState, Icon, IconButton, Page, SectionHeader } from '../ui'
+import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader } from '../ui'
 import { Select } from '../ui/select-field'
-import { ApprovalsHeader } from './view-header'
 import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
@@ -66,7 +65,7 @@ export function Activity() {
 
   return (
     <Page>
-      <ApprovalsHeader view="activity" className="mb-5.5" />
+      <PageHeader title="Activity" className="mb-5.5" />
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
         <Select label="Filter activity" value={SHOW[filter]} options={SHOWS.map(k => SHOW[k])} onChange={v => { patch({ actFilter: SHOWS.find(k => SHOW[k] === v)! }); setOpen(null) }} minWidth={140} />

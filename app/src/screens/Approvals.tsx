@@ -4,7 +4,6 @@ import { draftView, flags, lowRiskIds, pendingIds, problemById } from '../state/
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { useCtx, useUi } from '../state/store'
-import { ApprovalsHeader } from './view-header'
 import { Board } from './approvals/Board'
 import { DraftCard } from './approvals/DraftCard'
 import { useAgentAsks } from './approvals/use-agent-asks'
@@ -25,20 +24,19 @@ export function Approvals() {
     const dv = draftView(ctx, id)
     // A post can't be taken back, so it's answered alone however small it is.
     const post = dv.kind === 'Slack post'
-    return { id, title: dv.draftTitle, sub: dv.problem.title, alone: post || !low.includes(id) }
+    return { id, title: dv.draftTitle, alone: post || !low.includes(id) }
   })
-  // The review window steps through the waiting drafts in the order they're listed.
-  const listed = [...rows.filter(r => r.alone), ...rows.filter(r => !r.alone)].map(r => r.id)
+  // The review window steps through the waiting drafts in the order they're drawn.
+  const listed = [...rows.filter(r => !r.alone), ...rows.filter(r => r.alone)].map(r => r.id)
   const review = (id: string) => openProblem(id, listed)
   return (
     <Board asks={asks} reading={isLoading}
-      header={<ApprovalsHeader view="approvals" />}
       drafts={{
         rows,
         card: (id, hints) => <DraftCard key={id} id={id} low={low.includes(id)} hints={hints} onReview={() => review(id)} onEdit={() => { review(id); patch({ editing: id }) }} />,
         said: id => { const dv = draftView(ctx, id); return dv.approvedAt ? dv.doneText : `${dv.draftTitle}. Nothing went out.` },
         // The drafts' own read, still out or failed, says so: never "nothing is waiting".
-        ...(!noData && gate.state !== 'ready' ? { note: <div className="mt-4"><ListGate {...gate} what="the drafts" /></div> } : {}),
+        ...(!noData && gate.state !== 'ready' ? { note: <div className="col-span-full mt-4"><ListGate {...gate} what="the drafts" /></div> } : {}),
       }} />
   )
 }

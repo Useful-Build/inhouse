@@ -51,8 +51,8 @@ test('Approvals: Don\'t send and Undo, order, then edit and approve, each approv
   await expect(badge(page)).toContainText(String(3 + ASKS))
 
   // The two posts can't be taken back, so they're answered one at a time, oldest first; the restock is quick to clear.
-  await expect(page.locator('[data-section=alone] [data-request^="draft:"]')).toContainText([D.payout, D.stuck])
-  await expect(page.locator('[data-section=quick] [data-request^="draft:"]')).toContainText([D.returns])
+  await expect(page.locator('[data-section=alone][data-request^="draft:"]')).toContainText([D.payout, D.stuck])
+  await expect(page.locator('[data-section=quick][data-request^="draft:"]')).toContainText([D.returns])
   await shot(page, 'approvals-drafts')
 
   // A Slack post has no Edit (the product's card goes out as written); the restock's opens the panel on a note field.
