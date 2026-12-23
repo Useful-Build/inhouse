@@ -46,7 +46,7 @@ try {
   });
 
   await qa.step("Its button leads to one order, and names the missing fact", async () => {
-    await qa.click(dock.getByRole("button", { name: "Plan the reorder" }), "Plan the reorder");
+    await qa.click(dock.getByRole("button", { name: "Prepare the order" }), "Prepare the order");
     await qa.waitFor(waiting.getByRole("heading", { name: "Order 96 units from Fieldhouse Goods" }), "The purchase order", { timeout: 12000 });
     await qa.check("It says who makes the cap isn't known", async () => (await says(log)).includes("nobody has told me who makes it yet"));
     await qa.check("Only Approve and No, never a standing yes", async () =>
@@ -57,7 +57,10 @@ try {
   await qa.step("One yes makes the file and the message to send", async () => {
     await qa.click(waiting.getByRole("button", { name: /^Approve/ }), "Approve");
     await qa.waitFor(log.getByText("PO-1 is ready, and nothing was sent.", { exact: false }), "PO-1 is ready", { timeout: 15000 });
+    // The answer is written out word by word: its file comes last.
+    await qa.waitFor(log.getByText("PO-1 Fieldhouse Goods.xlsx", { exact: false }).last(), "The order's file", { timeout: 20000 });
     await qa.check("The message names the order, the units and the day", async () => /order PO-1 attached: 96 Canvas Day Packs \(CDP-24\), \$2,160\.00 in total/.test(await says(log)));
+    await qa.check("The message can be copied", async () => await log.getByRole("button", { name: "Copy message" }).isEnabled());
     await qa.hold(1200);
   });
 } finally {

@@ -168,7 +168,7 @@ const STAGES = {
       // The kinds whose fix is a Shopify change first, since the agent then proposes a card by itself; then the ones that
       // only read or guide, which need asking. A stopped fix (Try again) may be someone's real task: left alone.
       const FIRST = ["Stop overselling", "Pause selling", "Restock the items"];
-      const LAST = ["Find the cause", "Plan the reorder", "Refund the payments"];
+      const LAST = ["Find the cause", "Plan the reorder", "Prepare the order", "Add delivery days", "Add minimum order", "Add pack size", "Add supplier", "Refund the payments"];
       const found = [];
       const n = await dots.count();
       for (let i = 0; i < Math.min(n, 12); i++) {
