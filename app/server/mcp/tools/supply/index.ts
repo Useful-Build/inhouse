@@ -84,6 +84,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       skus: z.array(z.string().trim().min(1).max(200)).min(1).max(GET_MAX).describe('Only these products.').optional(),
       supplier: z.string().trim().min(1).max(120).describe('Only the products bought from this supplier.').optional(),
       limit: z.number().int().min(1).max(GET_MAX).describe(`How many products to return, at most ${GET_MAX}; 50 when left out.`).optional(),
+      skip: z.number().int().min(0).max(1_000_000).describe('How many products to pass over, to read on: the `next_skip` of the answer before.').optional(),
     }),
     async call(a, _scope, deps) {
       const [read, rules] = await Promise.all([brandZone(deps.db).then(tz => newestStockRead(deps.db, tz)), openRules(deps.db)])
@@ -91,15 +92,19 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
       const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
         .map(v => ({ v, ...lineOf(read.today, v) })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || Number(y.due) - Number(x.due) || orderFirst(x.line, y.line))
-      const products = found.slice(0, a.limit ?? (a.skus === undefined ? 50 : GET_MAX)).map(({ v }) => rowOf(read.today, v, rules))
+      const from = a.skip ?? 0
+      const products = found.slice(from, from + (a.limit ?? (a.skus === undefined ? 50 : GET_MAX))).map(({ v }) => rowOf(read.today, v, rules))
+      const next = from + products.length
+      const more = products.length > 0 && next < found.length
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
       const text = `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
         + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
-      return answer(text, { as_of: read.today, total: found.length, products, ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+      return answer(text, { as_of: read.today, total: found.length, products, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
     },
   }),
   supply_save: tool({
