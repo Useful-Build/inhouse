@@ -28,14 +28,14 @@ const STAGES = {
   ask1: () => ask("newest"),
   ask2: () => ask("older"),
   async answer() {
-    // Ours alone: the group whose title names our tag. Another group on the page is someone's real request.
-    const group = pg.locator("[data-like-group]").filter({ has: pg.getByRole("heading", { name: new RegExp(TAG) }) });
+    // Ours alone: the group that adds our tag. Any other group, one that takes the tag off too, is someone's real request.
+    const group = pg.locator("[data-like-group]").filter({ has: pg.getByRole("heading", { name: `Tagging orders “${TAG}”`, exact: true }) });
     await qa.step("Every request in full, each with its answers", async () => {
       await qa.waitFor(rows.first(), "The requests", { timeout: 20000 });
       qa.note(`requests: ${(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).join(" | ").slice(0, 600)}`);
     });
     await qa.step("The keyboard moves to the like requests", async () => {
-      if ((await group.count()) !== 1) await skip(`${await group.count()} groups name ${TAG}, not one: nothing is answered`);
+      if ((await group.count()) !== 1) await skip(`${await group.count()} groups add ${TAG}, not one: nothing is answered`);
       if ((await group.locator("[data-like-card]").count()) !== 2) await skip("our group doesn't hold exactly our two requests: nothing is answered");
       const ours = rows.filter({ has: group });
       for (let i = 0, n = await rows.count(); i <= n && !(await ours.evaluate((el) => el === document.activeElement)); i++) await pg.keyboard.press("ArrowDown");
