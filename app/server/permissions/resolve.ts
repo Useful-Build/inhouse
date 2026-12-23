@@ -8,7 +8,7 @@ import { operationEntry } from '../outbox/operations/index.ts'
 import { withConsent } from '../outbox/operations/mcp-tool-call.ts'
 import type { McpCallArgs } from '../outbox/operations/mcp-tool-call.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
-import { POLICY_REV } from './policy.ts'
+import { OWN_ACCOUNT, POLICY_REV } from './policy.ts'
 import type { RefuseReason, RefuseVerdict, ResolveFn } from './types.ts'
 
 const refuse = (reason: RefuseReason, detail?: string): { refuse: RefuseVerdict } =>
@@ -63,6 +63,9 @@ export const resolve: ResolveFn = async (f, p, alwaysAsks = false) => {
       if (!agreed.success) return refuse('invalid_args', invalidArgsText(agreed.error.issues))
       args = agreed.data
     }
+  } else if (entry.connector === 'inhouse') {
+    accountId = OWN_ACCOUNT.accountId
+    accountGen = OWN_ACCOUNT.accountGen
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')

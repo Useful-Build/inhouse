@@ -170,7 +170,7 @@ A pack is a sector's code (today `ecommerce-shopify`) kept out of the core. It i
 
 **What stays in the core on purpose** (each is a trust register or a saved name that two reviewers should see; a second pack adds a line to each):
 
-- Accounts and the store pin: the two account connectors (a second pack with its own account extends the core connector list, `OperationConnector` and the account lists, N84), the pinned shop in SQL (`connector_accounts.shop`) and in the hub's wire contract.
+- Accounts and the store pin: the two account connectors (a second pack with its own account extends the core connector list, `OperationConnector` and the account lists, N84), the pinned shop in SQL (`connector_accounts.shop`) and in the hub's wire contract. Inhouse's own write, `purchase_order.create` (connector `inhouse`), has no account, no limits row and no hub entry: `HUB_OPERATIONS` is every write but it.
 - Trust registers: route and access-matrix rows, the taint exemptions, the reserved connection slugs. Each defaults closed.
 - Code mode's host (Shopify's account) and the prompt's two checks for it, the fallback apps line, and Today's words.
 - Durable Object bindings, secrets and migrations, and the catalog cards.

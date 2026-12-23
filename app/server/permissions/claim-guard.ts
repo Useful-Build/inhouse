@@ -26,6 +26,7 @@
 // item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
+import { onCeiling } from '../outbox/operations/types.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { membersApproveSql } from './members-approve.ts'
 import { POLICY_REV, SWITCH_APPROVER } from './policy.ts'
@@ -53,14 +54,16 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
   const effectful = OPERATION_KEYS.filter(k => Object.values(table[k].effects).some(Boolean))
   const slack = OPERATION_KEYS.filter(k => table[k].connector === 'slack')
   const mcp = OPERATION_KEYS.filter(k => table[k].connector === 'mcp')
+  // Those with no ceiling row and no `connector_accounts` row, so no grant either: a connection's write and Inhouse's own.
+  const off = OPERATION_KEYS.filter(k => !onCeiling(table[k]))
   // A member may also do a write to the one connected tool marked "members can approve", read here in the
   // claim's own statement (`membersApproveSql`, no parameter) at the row's pinned revision, so a mark removed or written
   // again during the hold stops the send.
   const may = (m: string) => `(${m}.role = 'admin' OR ${inList(`${a}.operation`, memberMay)} OR ${membersApproveSql(a)})`
   const sql = `(
-  (${inList(`${a}.operation`, mcp)} OR EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max))
+  (${inList(`${a}.operation`, off)} OR EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = ${a}.operation AND pc.enabled = 1 AND ${a}.units <= pc.units_max))
   AND ${a}.policy_rev = ?
-  AND (${inList(`${a}.operation`, mcp)} OR EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
+  AND (${inList(`${a}.operation`, off)} OR EXISTS (SELECT 1 FROM connector_accounts ca WHERE ca.account_id = ${a}.account_id AND ca.connected_at_ms = ${a}.account_gen
     AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)))
   AND EXISTS (SELECT 1 FROM members am WHERE am.id = ${a}.asked_by AND am.kind = 'person' AND am.status = 'active'
     AND (${may('am')} OR (${a}.approver_kind = 'admins' AND ${a}.grant_id IS NULL)))
@@ -68,7 +71,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
     WHERE nc.channel_id = json_extract(${a}.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL))
   AND (
     (${a}.grant_id IS NOT NULL AND ${a}.approver_kind = 'person' AND NOT ${inList(`${a}.operation`, effectful)}
-      AND NOT ${inList(`${a}.operation`, mcp)}
+      AND NOT ${inList(`${a}.operation`, off)}
       AND EXISTS (SELECT 1 FROM permission_grants g
         JOIN permission_ceiling gc ON gc.operation = g.operation AND gc.enabled = 1
         JOIN members gm ON gm.id = ${a}.asked_by
@@ -92,12 +95,12 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
 )`
   // Parameters in the order their `?` appear above.
   const params: unknown[] = [
-    ...mcp,
+    ...off,
     POLICY_REV,
-    ...mcp,
+    ...off,
     ...memberMay,
     ...slack,
-    ...effectful, ...mcp, POLICY_REV,
+    ...effectful, ...off, POLICY_REV,
     ...memberMay,
     ...mcp,
   ]

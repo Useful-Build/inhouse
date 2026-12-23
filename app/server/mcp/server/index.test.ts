@@ -37,7 +37,7 @@ const THE_20 = [
   // A job a connected tool started comes back to the chat.
   'check_back',
   // What to reorder, and what a person said about buying it.
-  'supply_get', 'supply_save',
+  'supply_get', 'supply_save', 'purchase_order_close',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
@@ -60,7 +60,7 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   // The check-back (its own tests: tools/check-back/).
   'check_back',
   // The supply tools (their own tests: tools/supply/).
-  'supply_get', 'supply_save']
+  'supply_get', 'supply_save', 'purchase_order_close']
 
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })

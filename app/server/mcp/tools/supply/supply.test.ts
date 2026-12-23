@@ -1,10 +1,11 @@
-// `supply_get` and `supply_save` over the migrated test D1. Ways they can fail:
+// `supply_get`, `supply_save` and `purchase_order_close` over the migrated test D1. Ways they can fail:
 //  1. a value that isn't a positive whole number, or a price that isn't one in the shop's currency, is kept, or a price loses a cent;
 //  2. part of a call is saved when another part is refused, or an unknown, shared or repeated name is guessed at;
 //  3. a routine saves a fact, or a save isn't in Activity under the person who said it;
 //  4. a whole supplier misses a product or takes another supplier's, or a fact said again changes who said it;
 //  5. the plan shows a number that depends on a missing fact, or doesn't name the fact;
-//  6. a saved fact leaves today's card saying it isn't known.
+//  6. a saved fact leaves today's card saying it isn't known;
+//  7. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -22,7 +23,7 @@ const NOW = Date.parse('2026-11-16T12:30:00Z')
 let calls = 0
 const scope = (memberId: string): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: NOW, requestId: `req_supply_${++calls}` })
 /** A call as the server makes one: its arguments checked first. */
-async function call(name: 'supply_get' | 'supply_save', args: unknown, memberId = 'm_supply') {
+async function call(name: 'supply_get' | 'supply_save' | 'purchase_order_close', args: unknown, memberId = 'm_supply') {
   const h = handlers[name]!
   const parsed = h.input.safeParse(args)
   if (!parsed.success) return { error: 'invalid_args', message: parsed.error.issues.map(i => i.message).join('; ') } as Record<string, unknown>
@@ -32,7 +33,7 @@ const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json,
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
 
 beforeEach(async () => {
-  await db.batch(['product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
   await readStock(NOW, [
     { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
@@ -113,6 +114,24 @@ describe('supply_get', () => {
   it('says the store has not been read in full, rather than a plan from part of it', async () => {
     await db.prepare("DELETE FROM stock_sales_days WHERE local_date = '2026-11-08'").run()
     expect(await call('supply_get', {})).toEqual({ error: 'not_read', message: NOT_READ_TEXT })
+  })
+})
+
+describe('purchase_order_close', () => {
+  it('stops counting the order the person names, once, with one Activity line', async () => {
+    await db.batch([
+      db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (7, 'ac_7', 'Kestrel Supply', 'USD', '2026-11-30', 'm_supply', 1)"),
+      db.prepare("INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on) VALUES (7, ?, 'RIDGE-30', 'Ridge 30L Pack', 996, 3850, 190, '2026-11-16')").bind(variant(1)),
+    ])
+    expect(await call('supply_get', { skus: ['RIDGE-30'] })).toMatchObject({ products: [{ on_its_way: 996 }], open_orders: [{ order: 'PO-7', supplier: 'Kestrel Supply', expected_on: '2026-11-30', lines: [{ variant_id: variant(1), quantity: 996, came_in: 0 }] }] })
+    expect(await call('purchase_order_close', { order: 'PO-7', why: 'not_sent' }, SYSTEM_MEMBER_ID)).toMatchObject({ error: 'forbidden' })
+    expect(await call('purchase_order_close', { order: 'PO-8', why: 'not_sent' })).toMatchObject({ error: 'not_found' })
+    expect(await call('purchase_order_close', { order: 'PO-7', why: 'not_sent' })).toMatchObject({ order: 'PO-7', why: 'not_sent' })
+    expect(await call('purchase_order_close', { order: 'PO-7', why: 'arrived' })).toMatchObject({ error: 'not_found' })
+    const plan = await call('supply_get', { skus: ['RIDGE-30'] })
+    expect(plan).toMatchObject({ products: [{ on_its_way: 108 }] })
+    expect(plan).not.toHaveProperty('open_orders')
+    expect((await db.prepare('SELECT template, fields_json, actor_id FROM activity_lines').all()).results).toEqual([{ template: 'purchase_order_closed', fields_json: '{"number":7}', actor_id: 'm_supply' }])
   })
 })
 

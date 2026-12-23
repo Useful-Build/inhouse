@@ -52,6 +52,7 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   check_back: 'Working on a time to check back',
   supply_get: 'Working out what to reorder',
   supply_save: 'Working on your supplier details',
+  purchase_order_close: 'Closing a purchase order',
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */

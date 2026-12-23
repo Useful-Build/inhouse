@@ -4,6 +4,7 @@ import { SEVERITIES } from '../../shared/contract/today-kinds.ts'
 import type { TodayItem } from '../../shared/contract/today.ts'
 import { reorderCard, reorderOf } from '../../shared/reorder.ts'
 import { brandZone } from '../today/result.ts'
+import { closeArrived } from './on-order.ts'
 import { checkDay, stockRead } from './plan.ts'
 import type { StockRead } from './plan.ts'
 import { WORDS } from './words.ts'
@@ -33,9 +34,11 @@ export function besideLowStock<T extends { key: string; sev: string }>(cards: re
   return { cards: cards.filter(c => c !== over), over }
 }
 
-/** The card this check's own stock reads give (or none), or `unread` when they didn't finish. */
+/** The card this check's own stock reads give (or none), once the orders they show have come in are closed; or `unread` when they didn't finish. */
 export async function checkLowStock(db: D1Database, claimedAtMs: number): Promise<{ card: LowStock | null } | 'unread'> {
   const tz = await brandZone(db)
   const read = await stockRead(db, tz, checkDay(tz, claimedAtMs), claimedAtMs)
-  return read === null ? 'unread' : { card: lowStockCard(read) }
+  if (read === null) return 'unread'
+  await closeArrived(db, read.orders, claimedAtMs)
+  return { card: lowStockCard(read) }
 }

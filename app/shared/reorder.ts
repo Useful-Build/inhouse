@@ -55,11 +55,11 @@ export const orderFirst = (a: Pick<ReorderLine, 'orderBy' | 'runOut' | 'variantI
   (a.orderBy === null ? 1 : 0) - (b.orderBy === null ? 1 : 0) || (a.orderBy ?? '').localeCompare(b.orderBy ?? '') || a.runOut.localeCompare(b.runOut) || a.variantId.localeCompare(b.variantId)
 
 /** A variant that sold, as the plan reads it: its stock (read at `readAtMs`) and its supply facts. */
-export interface StockedItem { variantId: string; sku: string | null; title: string; stock: StockFacts; supply: Supply; readAtMs: number }
+export interface StockedItem { variantId: string; sku: string | null; title: string; stock: StockFacts; supply: Supply; readAtMs: number; overdue?: NonNullable<ReorderLine['overdue']> }
 /** One variant's line and whether it's time to order it. */
-export function lineOf(today: string, { variantId, sku, title, stock, supply }: StockedItem): { line: ReorderLine } & Pick<ReorderSum, 'due' | 'late'> {
+export function lineOf(today: string, { variantId, sku, title, stock, supply, overdue }: StockedItem): { line: ReorderLine } & Pick<ReorderSum, 'due' | 'late'> {
   const { due, late, ...sum } = reorderSum(today, stock, supply)
-  return { line: { variantId, sku, title, ...supply, sold: stock.sold, available: stock.available, ...sum }, due, late }
+  return { line: { variantId, sku, title, ...supply, sold: stock.sold, available: stock.available, ...sum, ...(overdue === undefined ? {} : { overdue }) }, due, late }
 }
 
 /** The most variants a card lists; its `total` counts the rest. */
@@ -83,8 +83,8 @@ const NOT_KNOWN = 'Not known'
 export interface CardWords { day(date: string): string; money(m: Money): string }
 
 const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`)
-const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
-const units = (n: number): string => `${count(n)} ${n === 1 ? 'unit' : 'units'}`
+export const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',')
+export const units = (n: number): string => `${count(n)} ${n === 1 ? 'unit' : 'units'}`
 const days = (n: number): string => `${count(n)} ${n === 1 ? 'day' : 'days'}`
 /** The pace in units a day, to one decimal: words only, no sum reads it. */
 const pace = (sold: number): string => { const [whole, tenth] = (sold / SOLD_DAYS).toFixed(1).split('.'); return `${count(Number(whole))}${tenth === '0' ? '' : `.${tenth}`}` }
@@ -114,16 +114,20 @@ export function reorderFacts({ today, lines }: Reorder, say: CardWords): { label
 /** The face's facts as a problem carries them (`ProblemSchema.facts`): the one to look at is the bad news. */
 export const problemFacts = (reorder: Reorder, say: CardWords): ProblemFact[] => reorderFacts(reorder, say).map(({ label, value, warn }) => ({ label, value, note: '', ...(warn ? { tone: 'bad' } : {}) }))
 
-function subOf({ lines, total }: Reorder): string {
-  const { supplier, deliveryDays, daysLeft, sold, onWay } = lines[0]!
+/** A purchase order's name, as the brand and its supplier know it. */
+export const orderName = (number: number): string => `PO-${number}`
+
+function subOf({ lines, total }: Reorder, say: CardWords): string {
+  const { supplier, deliveryDays, daysLeft, sold, onWay, overdue } = lines[0]!
   const more = total > 1 ? ` ${count(total - 1)} other ${total === 2 ? 'item needs' : 'items need'} an order too.` : ''
+  const out = overdue === undefined ? '' : `${orderName(overdue.order)} was expected ${say.day(overdue.expectedOn)} and hasn't come in. `
   if (deliveryDays === null) {
     const sells = sold < SOLD_DAYS ? `It sold ${sold} in ${SOLD_DAYS} days` : `It sells ${pace(sold)} a day`
-    return `${sells} and ${onWay === 0 ? 'nothing is on its way' : `${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way`}.${more}`
+    return `${out}${sells} and ${onWay === 0 ? 'nothing is on its way' : `${units(onWay)} ${onWay === 1 ? 'is' : 'are'} on the way`}.${more}`
   }
   const takes = supplier === null ? `Delivery takes ${days(deliveryDays)}` : `${cut(supplier, 60)} takes ${days(deliveryDays)} to deliver`
   const gap = deliveryDays - daysLeft
-  return `${takes}, so an order placed today lands ${gap > 0 ? `${days(gap)} after it runs out` : 'just in time'}.${more}`
+  return `${out}${takes}, so an order placed today lands ${gap > 0 ? `${days(gap)} after it runs out` : 'just in time'}.${more}`
 }
 
 function nextOf(lead: ReorderLine): string {
@@ -147,7 +151,7 @@ export function reorderCard(reorder: Reorder, say: CardWords) {
   const lead = lines[0]!
   return {
     title: `${cut(lead.title, 90)} runs out ${lead.daysLeft === 0 ? 'today' : say.day(lead.runOut)}`,
-    sub: cut(subOf(reorder), 200),
+    sub: cut(subOf(reorder, say), 200),
     number: lead.daysLeft,
     cost: null, costNote: '',
     next: cut(nextOf(lead), 140),

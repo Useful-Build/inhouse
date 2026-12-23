@@ -7,7 +7,7 @@
 import type { ActionCard, ActionDetail, ActionKind, ActionState } from '../../shared/contract/actions.ts'
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
-import { CONNECTED_TOOL_OPERATION } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
 import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
@@ -20,7 +20,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, ORDER_FAILED_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { fixChatsOf } from '../today/fixes.ts'
 import { mayReadRunChat, runsOfChats } from '../routines/run-access.ts'
@@ -100,6 +100,10 @@ const toolSentText = (row: OutboxActionRow, label: string): string =>
 
 function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: string): string | undefined {
   if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
+  if (row.operation === OWN_OPERATION) {
+    if (row.state === 'sent') return (JSON.parse(row.result_json ?? '{}') as { ref?: string }).ref ?? SENT_TEXT
+    return row.state === 'failed' ? ORDER_FAILED_TEXT : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
+  }
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
   if (row.state === 'failed') return failedText(row.result_json)
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.

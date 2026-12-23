@@ -1,7 +1,7 @@
 // Stage 1 M2 (frozen by W0-A; M2-A fills the table, N9): one entry per write operation. The server types its table as
-// `OperationTable` (each entry typed by its own key), so it and the hub's `WRITE_OPERATIONS` can't drift. Types only.
+// `OperationTable` (each entry typed by its own key), so it and `WRITE_OPERATIONS` can't drift.
 import type { z } from 'zod'
-import type { WriteOperationKey } from '../../../hub/index/contract.ts'
+import type { WriteOperationKey } from '../../../shared/packs/installed.ts'
 import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
 import type { CardFactsView, FactsWanted } from '../detail.ts'
@@ -17,11 +17,11 @@ export interface Effects { money: boolean; customer: boolean; destructive: boole
 
 /**
  * The tool an operation writes to: a compiled connector's account, or (Stage 1 M4, N46) a runtime connection, whose
- * account comes from `ResolveFacts.connections`, never from `accounts`.
+ * account comes from `ResolveFacts.connections`, never from `accounts`. `inhouse`: no tool at all, a record Inhouse keeps.
  */
-export type OperationConnector = 'shopify' | 'slack' | 'mcp'
+export type OperationConnector = 'shopify' | 'slack' | 'mcp' | 'inhouse'
 /** The connectors with one fixed account each (`ResolveFacts.accounts`). */
-export type AccountConnector = Exclude<OperationConnector, 'mcp'>
+export type AccountConnector = Exclude<OperationConnector, 'mcp' | 'inhouse'>
 
 /**
  * A money amount in the shop's minor units (cents for USD, yen for JPY) and its ISO 4217 currency, upper case (N21).
@@ -199,10 +199,20 @@ type OnTheCeiling = { pageLine: string }
 type UnreviewedClass =
   { effects: Effects & { money: false; customer: false; destructive: false; access: false; unreviewed: true }; memberMay: false; reversible: false; coalesces: false; amount?: undefined; defaults: { grant: null; ceiling?: undefined }; pageLine?: undefined }
 
+/**
+ * A purchase order kept in Inhouse: the money flag makes every call an exact approval no grant covers. Nothing leaves
+ * Inhouse, so a member may approve it, and closing the order takes it back. It has no ceiling row, so no page line.
+ */
+type OwnClass<A> =
+  { effects: Effects & { money: true; customer: false; destructive: false; access: false; unreviewed: false }; memberMay: true; reversible: true; coalesces: false; amount(a: A, f: ResolveFacts): MoneyAmount; defaults: { grant: null; ceiling?: undefined }; pageLine?: undefined }
+
 /** The connector goes with the class: a reviewed operation writes to an account connector, an unreviewed one to `mcp`, never the other way. */
-export type OperationClass<A> = (ReviewedClass<A> & OnTheCeiling & { connector: AccountConnector }) | (UnreviewedClass & { connector: 'mcp' })
+export type OperationClass<A> = (ReviewedClass<A> & OnTheCeiling & { connector: AccountConnector }) | (UnreviewedClass & { connector: 'mcp' }) | (OwnClass<A> & { connector: 'inhouse' })
 
 export type OperationEntry<A = unknown> = OperationBase<A> & OperationClass<A>
 
 /** One entry per operation, each under its own key (`entry.key` is its record key). */
 export type OperationTable = { readonly [K in WriteOperationKey]: OperationEntry & { key: K } }
+
+/** Whether an operation has a row on the ceiling and a connected account behind it: neither a connected tool's write nor Inhouse's own has. */
+export const onCeiling = (e: { connector: OperationConnector }): e is { connector: AccountConnector } => e.connector !== 'mcp' && e.connector !== 'inhouse'

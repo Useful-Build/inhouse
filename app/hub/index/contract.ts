@@ -2,7 +2,7 @@
 // the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
 // with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
 // pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
-import type { WriteOperationKey } from '../../shared/packs/installed.ts'
+import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
 
 /** C1's time format. */
@@ -619,8 +619,8 @@ export interface DeliveryGateway {
  * `import type` from this file, so the list can't live here. The server's operation table is typed
  * `Record<WriteOperationKey, OperationEntry>`.
  */
-export { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
-export type { WriteOperationKey } from '../../shared/packs/installed.ts'
+export { HUB_OPERATIONS as WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+export type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 
 /**
  * One send from the outbox dispatcher (`app/server/outbox/dispatch.ts`, the only holder of `HUB_WRITE`). `actionId` and

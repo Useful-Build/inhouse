@@ -5,6 +5,8 @@ import { WRITE_OPERATIONS, type CeilingOperationKey } from '../../../shared/pack
 import { PACK_OPERATIONS } from '../../packs/operations.ts'
 import { slackChannelPost } from './slack-channel-post.ts'
 import { mcpToolCall } from './mcp-tool-call.ts'
+import { purchaseOrderCreate } from './purchase-order-create.ts'
+import { onCeiling } from './types.ts'
 import type { GrantDefaults, OperationEntry, OperationTable, WriteOperationKey } from './types.ts'
 
 /**
@@ -36,6 +38,7 @@ export function operationTableOf<K extends string, E extends { key: K }>(keys: r
 export const OPERATIONS: OperationTable = operationTableOf(WRITE_OPERATIONS, [
   slackChannelPost,
   mcpToolCall, // M4-W2 (N46): a connected tool's write, listed per tool, never under its own name
+  purchaseOrderCreate,
   ...PACK_OPERATIONS,
 ])
 
@@ -53,7 +56,7 @@ export function operationEntry(key: string): OperationEntry | null {
  */
 export function ceilingEntry(key: CeilingOperationKey) {
   const e = OPERATIONS[key]
-  if (e.connector === 'mcp') throw new Error(`${key}: no ceiling row (a connected tool's write)`)
+  if (e.connector === 'mcp' || e.connector === 'inhouse') throw new Error(`${key}: no ceiling row`)
   return e
 }
 
@@ -70,8 +73,9 @@ export function grantDefaults(key: WriteOperationKey): GrantDefaults {
 /**
  * The compiled operation the agent's tool name names (`shopify_order_tag_add`), or null. Never `mcp.tool.call`
  * (Stage 1 M4-W2, N46): a connected tool's write is found by its own listed name (egress/actions.ts), so no call can
- * name that operation, or its connection and tool, itself.
+ * name that operation, or its connection and tool, itself. Nor `purchase_order.create`, whose arguments the server fills
+ * in from what it knows (stock/orders.ts): it's asked for by its own tool only, never as a step, a script's or by name.
  */
 export function operationForTool(tool: string): WriteOperationKey | null {
-  return OPERATION_KEYS.find(k => OPERATIONS[k].connector !== 'mcp' && OPERATIONS[k].tool === tool) ?? null
+  return OPERATION_KEYS.find(k => onCeiling(OPERATIONS[k]) && OPERATIONS[k].tool === tool) ?? null
 }

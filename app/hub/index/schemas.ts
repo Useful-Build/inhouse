@@ -1,7 +1,7 @@
 // zod mirrors of contract.ts. Every gateway argument is parsed with these at the entrypoint; bad input is
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
-import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_CAPS } from './contract.ts'
@@ -140,7 +140,7 @@ export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts (this file still imports
 // nothing from contract.ts); schemas.test.ts checks it equals WRITE_OPERATIONS.
-export const WriteOperationKeySchema = z.enum(WRITE_OPERATIONS)
+export const WriteOperationKeySchema = z.enum(HUB_OPERATIONS)
 
 /** The write operations whose request carries an MCP write's pins. */
 export const PINNED_OPERATIONS: readonly string[] = ['mcp.tool.call']
