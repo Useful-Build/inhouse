@@ -342,6 +342,13 @@ describe('the end of a turn (failure 6)', () => {
       VALUES (?, ?, ?, 'tu', ?, 'owner', 'Go on?', '["Yes","No"]', 'open', 1, 9e15)`).bind(`q_${chatId.slice(-22)}`, chatId, turnOf(chatId), ada).run()
     expect(await ends(chatId, { jobId: 'j_1', deferred: true })).toEqual([])
     expect(said(ts)).toEqual(['Go on?'])
+    // Stopped in Inhouse while it waited: the same turn's task runs again, and the thread hears it's over.
+    await runInDurableObject(brandAgent(env), async (_i, st) => {
+      st.storage.sql.exec(`INSERT INTO jobs (job_id, chat_id, owner_id, root_turn_id, last_turn_id, state, outcome, pending_n, started_at_ms, deadline_ms, ended_at_ms)
+        VALUES ('j_1', ?, ?, 't_step1', ?, 'ended', 'cancelled', 1, 1, 2, 2)`, chatId, ada, turnOf(chatId))
+    })
+    for (let i = 0; i < 2; i++) expect(await ends(chatId, { jobId: 'j_1', deferred: true, waits: false })).toEqual([])
+    expect(said(ts)).toEqual(['Go on?', expect.stringContaining('stopped')])
   })
 
   it('a task that is not from Slack is left alone', async () => {

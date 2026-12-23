@@ -47,7 +47,7 @@ export function onlyInApp(rows: readonly Pick<OutboxActionRow, 'operation' | 'ca
     if (entry.effects.money) return entry.key === 'shopify.refund.create' ? 'A refund' : 'Something that moves money'
     if ((entry.effects.customer && entry.customerNotTold !== true) || entry.effects.access) return 'Something a customer sees'
   }
-  return whatItDoes(card).join('\n').length > WORDS_MAX ? 'A long change' : null
+  return card.title.length + whatItDoes(card).join('\n').length > WORDS_MAX ? 'A long change' : null
 }
 
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
@@ -96,30 +96,28 @@ export function cardMessage(o: { card: ActionCard; appOnly: string | null; who: 
   const admins = card.approverKind === 'admins'
   const page = outcome === null && admins ? `${o.origin}/#/approvals` : taskUrl(o.origin, o.chatId)
   const title = (appOnly ?? card.title) + (outcome === null ? '?' : '')
-  if (outcome === null && appOnly !== null) {
-    const text = `${appOnly} is waiting for ${admins ? 'an Admin' : 'you'}.`
-    return { text: plain(text), blocks: [section(text), section('It’s approved in Inhouse, where you see the whole card.'), linkButton('Review in Inhouse', page)] }
-  }
-  const head = [{ type: 'header', text: { type: 'plain_text', text: title.length > 150 ? `${title.slice(0, 149)}…` : title } }]
-  // A header holds 150 characters; the rest of a longer title is never lost.
-  const body = appOnly !== null ? [] : [...(title.length > 150 ? [title] : []), ...whatItDoes(card)]
-  const text = body.length === 0 ? [] : [section(body.join('\n'))]
+  const head = { type: 'header', text: { type: 'plain_text', text: title.length > 150 ? `${title.slice(0, 149)}…` : title } }
   if (outcome !== null) {
     const failed = card.batch?.failedCount
     const look = failed ? `See the ${count(failed)} in Inhouse` : ['failed', 'needs_check'].includes(card.state) || card.partDone || card.toolError ? 'Open in Inhouse' : null
-    return { text: plain(`${title}. ${outcome}`), blocks: [...head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
+    return { text: plain(`${title}. ${outcome}`), blocks: [head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
   }
+  if (appOnly !== null) {
+    const text = `${appOnly} is waiting for ${admins ? 'an Admin' : 'you'}.`
+    return { text: plain(text), blocks: [section(text), section('It’s approved in Inhouse, where you see the whole card.'), linkButton('Review in Inhouse', page)] }
+  }
+  // A header holds 150 characters; the rest of a longer title is never lost.
+  const body = [...(title.length > 150 ? [title] : []), ...whatItDoes(card)]
   const shown: Shown = {
     id: card.id, rev: card.rev, yes: card.kind === 'ask' ? 'once' : 'approve',
     ...(card.batch && !card.steps ? { upTo: card.batch.itemCount, records: card.batch.totals.records, units: card.batch.totals.units } : {}),
     ...(card.steps ? { steps: card.steps.items.length } : {}),
   }
   const button = (label: string, action_id: ClickId, style?: 'primary') => ({ type: 'button', text: { type: 'plain_text', text: label }, action_id, value: JSON.stringify(shown), ...(style ? { style } : {}) })
-  const waits = admins ? 'An Admin has to approve this.' : null
   return {
     text: plain(title),
     blocks: [
-      ...head, ...text, { type: 'context', elements: [{ type: 'plain_text', text: factsOf(card) }] }, ...(waits === null ? [] : [section(waits)]),
+      head, ...(body.length === 0 ? [] : [section(body.join('\n'))]), { type: 'context', elements: [{ type: 'plain_text', text: factsOf(card) }] }, ...(admins ? [section('An Admin has to approve this.')] : []),
       ...(o.answerable ? [{ type: 'actions', elements: [button(card.steps ? `Approve all ${card.steps.items.length} steps` : 'Approve', 'card_yes', 'primary'), button('No', 'card_no'), button('Change something', 'card_change')] }]
         : [linkButton('Open in Inhouse', page)]),
     ],
@@ -163,7 +161,7 @@ export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const row = await cardRow(d.db, actionId)
   const thread = row === null ? null : await d.store.threadOf(row.chat_id)
   const { on } = await d.store.setup()
-  if (row === null || thread === null || on === null) return
+  if (row === null || thread === null || thread.deleted || on === null) return
   const key = postKey(row.id)
   const post = (await d.store.postsLike(thread.chatId, key))[0]
   // A change nobody was asked about (it's always allowed) has no card.
