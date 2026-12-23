@@ -1,7 +1,8 @@
 // Preview (demo build, no sign-in): "Reorder in time" (docs/features/today.md). Busy morning's low stock card says when the
 // stock runs out, when to order, how many and what it costs; its back shows the sum; the product nobody gave facts for is
 // named, not guessed. Its button leads to one purchase order, answered alone; the yes makes a file and a message to send,
-// and nothing goes to the supplier. The scenario is saved in the browser: the finally puts Normal back.
+// and nothing goes to the supplier. The scenario and the answers are saved in the browser: each scenario starts from a
+// reset, and the finally puts Normal back.
 const pg = await qa.open("__TARGET__/?demo#/today");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const front = pg.locator("main article[data-front]");
@@ -13,6 +14,7 @@ const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 async function scenario(name) {
   await pg.getByRole("button", { name: /^Demo switches:/ }).click();
   const panel = pg.getByRole("dialog", { name: "Demo switches" });
+  await panel.getByRole("button", { name: "Reset demo" }).click();
   await panel.getByRole("button", { name, exact: true }).click();
   await panel.getByRole("button", { name: "Close demo switches" }).click();
   await pg.reload();
