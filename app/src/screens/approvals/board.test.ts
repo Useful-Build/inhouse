@@ -11,6 +11,7 @@
 //  - a card that was approved and then didn't go out is never seen again;
 //  - answering another request undoes what was left out, typed or refused on this one;
 //  - a request drawn anew under a second press is answered unread;
+//  - a reply that comes late takes the keyboard from someone writing on another card, whose next letter answers a third one;
 //  - a card is drawn before everything is read, so the ones that come after push it down;
 //  - the count holds a question nobody waits on any more, or a card this person can only take back.
 import { act, createElement } from 'react'
@@ -219,6 +220,17 @@ describe('from one request to the next', () => {
     expect(fake.answerAction).not.toHaveBeenCalled()
     await settle()
     expect(on()).toBe('Refund order 2')
+  })
+
+  test('an answered card is the same card out of sight, and still is when it comes back in another section', async () => {
+    await start(tag(1, { like: undefined }), refund(2))
+    const card = row('order 1')!.querySelector('[data-action-card]')!
+    fake.action.mockImplementation(async () => settled(tag(1), 'needs_check', { rev: 9, can: { ...NONE, resolve: true } }))
+    await click(answer('once', 'order 1'))
+    expect([rows(), card.isConnected]).toEqual([['Refund order 2'], true])
+    await act(async () => { vi.advanceTimersByTime(2000) }); await flush()
+    expect(row('order 1')!.dataset.section).toBe('alone')
+    expect(row('order 1')!.querySelector('[data-action-card]')).toBe(card)
   })
 
   test('an approved card that then did not go out is back in the list', async () => {
@@ -432,6 +444,26 @@ describe('a request drawn anew while it is open', () => {
     expect(host.textContent).toContain('Something new')
     expect(host.querySelector('[inert] [data-request]')).toBeNull()
     expect(document.activeElement).toBe(field)
+  })
+
+  test.each(['a card', 'a question'])('a late reply to %s leaves someone writing on another one where they are: the letters answer nothing', async kind => {
+    if (kind === 'a question') fake.questions = [{ id: 'q1', question: 'Question q1?', options: ['Yes', 'No'], state: 'open', chatId: null, answer: null, answeredBy: null }]
+    await start(refund(1), refund(2), refund(3))
+    let reply!: () => void
+    const wait = new Promise<void>(r => { reply = r })
+    fake.answerAction.mockImplementationOnce(async () => { await wait; return settled(refund(1), 'approved') })
+    fake.answerQuestion.mockImplementationOnce(async () => { await wait; return { id: 'q1', question: 'Question q1?', options: ['Yes', 'No'], state: 'answered', chatId: null, answer: 'Yes', answeredBy: 'm_Admin' } })
+    await click(kind === 'a card' ? answer('approve', 'order 1') : host.querySelector<HTMLElement>('[data-question] .flex-wrap button'))
+    await click(answer('change', 'order 3')); await flush()
+    const field = row('order 3')!.querySelector('textarea')!
+    await act(async () => { field.focus() })
+    const before = rows().length
+    await act(async () => { reply() }); await flush(); await settle()
+    expect(rows()).toHaveLength(before - 1)
+    expect(document.activeElement).toBe(field)
+    const sent = fake.answerAction.mock.calls.length
+    await key('a'); await key('n')
+    expect(fake.answerAction).toHaveBeenCalledTimes(sent)
   })
 
   test('a form that goes with the redraw leaves the next letter answering nothing', async () => {

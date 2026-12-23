@@ -25,6 +25,7 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
+import { focusBack } from '@/lib/focus-back'
 import { Button, Icon } from '../../ui'
 import {
   alwaysCoversOf, answerable, answeredAs, answeredToast, batchApprovedToast, buttonsOf, CHECK_EACH, coversOf, isTable, itemsText, kickerTone, metaOf, moreArrivedText,
@@ -458,7 +459,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       // The pressed button is gone with the old state: keep the keyboard on the card (the list stays open for an item).
       // From the list (#581): it gives focus to the heading as it closes, not back to "See all".
       if (whole) {
-        if (sheet) { rememberTrigger(headingRef.current); setSheet(null) } else headingRef.current?.focus()
+        if (sheet) { rememberTrigger(headingRef.current); setSheet(null) } else focusBack(headingRef.current)
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()

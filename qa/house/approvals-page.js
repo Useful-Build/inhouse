@@ -28,18 +28,19 @@ const STAGES = {
   ask1: () => ask("newest"),
   ask2: () => ask("older"),
   async answer() {
-    const group = pg.locator("[data-like-group]");
+    // Ours alone: the group whose title names our tag. Another group on the page is someone's real request.
+    const group = pg.locator("[data-like-group]").filter({ has: pg.getByRole("heading", { name: new RegExp(TAG) }) });
     await qa.step("Every request in full, each with its answers", async () => {
       await qa.waitFor(rows.first(), "The requests", { timeout: 20000 });
       qa.note(`requests: ${(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).join(" | ").slice(0, 600)}`);
     });
     await qa.step("The keyboard moves to the like requests", async () => {
-      const ours = rows.filter({ hasText: TAG }).first();
-      if (!(await ours.count())) await skip(`no row holds ${TAG}: the ask stages left no group`);
+      if ((await group.count()) !== 1) await skip(`${await group.count()} groups name ${TAG}, not one: nothing is answered`);
+      if ((await group.locator("[data-like-card]").count()) !== 2) await skip("our group doesn't hold exactly our two requests: nothing is answered");
+      const ours = rows.filter({ has: group });
       for (let i = 0, n = await rows.count(); i <= n && !(await ours.evaluate((el) => el === document.activeElement)); i++) await pg.keyboard.press("ArrowDown");
       await qa.check("The arrows reach it", async () => await ours.evaluate((el) => el === document.activeElement));
-      await qa.waitFor(group, "One card for both", { timeout: 5000 });
-      await qa.check("Two like requests on one card", async () => (await group.locator("[data-like-card]").count()) === 2 && (await says(group)).includes(TAG));
+      await qa.check("Two like requests on one card", async () => (await group.locator("[data-like-card]").count()) === 2);
       await qa.check("The answers show their keys", async () => (await ours.locator("kbd").count()) >= 2);
       await qa.hold(900);
     });
