@@ -4,6 +4,7 @@
 // through fx, and each page is opened by its hash.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
+import { openRequest, said } from '../support/approvals.js'
 
 const WHOLESALE = 'Add a tag to order 4512'
 const POST = 'Post to #ops-alerts in Slack'
@@ -68,10 +69,10 @@ test('S2: In a chat, No strikes the card, says nothing goes out, and folds into 
 test('S3: On Approvals the card keeps its meta line, caption and answers, and Always allow sends it out once', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: /^Needs your approval/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'One at a time' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: /^Waiting on your team/ })).toBeVisible()
   const card = cardIn(page, POST)
-  await expect(card).toBeVisible()
+  await openRequest(page, card)
   await card.scrollIntoViewIfNeeded()
   await expect(card.locator('[data-card-meta]')).toContainText('Slack')
   await expect(card.locator('[data-card-kicker]')).toHaveText('Your Inhouse agent asks first')
@@ -80,11 +81,9 @@ test('S3: On Approvals the card keeps its meta line, caption and answers, and Al
   await expect(card.locator('[data-card-caption]')).toHaveText('Always allow covers posting to #ops-alerts, up to 50 a day.')
   await card.getByRole('button', { name: 'Always allow', exact: true }).click()
   await expect(toast(page, "Allowed. Your Inhouse agent won't ask next time.")).toBeVisible()
-  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 15_000 })
-  await expect(card.locator('[data-card-kicker]')).toHaveText('Done')
-  await expect(card.locator('[data-card-outcome]')).toHaveText('Sent.')
-  // An answered card stays on Approvals, with nothing left to press.
-  await expect(card.locator('[data-answers]')).toHaveCount(0)
+  // The line over the next request says where it got to; the card itself has left the list.
+  await expect(said(page)).toContainText(`${POST}. Sent.`, { timeout: 15_000 })
+  await expect(page.locator('[data-request^="ac_"]').filter({ hasText: POST })).toHaveCount(0)
 })
 
 test('S4: A routine run\'s report lists its drafted approval and opens it on Approvals', async ({ fx, page }) => {
@@ -109,7 +108,7 @@ test('S4: A routine run\'s report lists its drafted approval and opens it on App
 test('S5: A call that spends says what will be made and the price, offers Approve and No only, and Approve sends it out', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
   const card = cardIn(page, SPEND)
-  await expect(card).toBeVisible()
+  await openRequest(page, card)
   await card.scrollIntoViewIfNeeded()
   await expect(card.locator('[data-spend-row="What"]')).toContainText('A plain red ceramic mug on a white table')
   await expect(card.locator('[data-spend-row="Model"]')).toContainText('Z Image, 1:1')
@@ -117,6 +116,5 @@ test('S5: A call that spends says what will be made and the price, offers Approv
   await expect(card.locator('[data-answers] button')).toHaveText(['Approve', 'Change something', 'No'])
   await expect(card.locator('[data-card-caption]')).toHaveText('Spends 0.15 Higgsfield credits now. Every spend asks first.')
   await card.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(card).toHaveAttribute('data-action-card', 'sent', { timeout: 15_000 })
-  await expect(card.locator('[data-answers]')).toHaveCount(0)
+  await expect(said(page)).toContainText(`${SPEND}. Sent.`, { timeout: 15_000 })
 })

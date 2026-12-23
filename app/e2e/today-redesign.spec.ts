@@ -1,5 +1,5 @@
 // Today redesign, build 1, on a computer: each Today state, the checklist's Hide setup and its two ways back, the sample
-// questions, Approvals' three sections, and the sidebar's New chat keys. It would fail if:
+// questions, Approvals' four sections, and the sidebar's New chat keys. It would fail if:
 //  - a state lost its own head or content (the checklist on day one, the figures on a quiet day, the amber line and its
 //    fix when the check didn't finish), or a failed check ever said "all caught up";
 //  - Hide setup didn't last through a reload, or neither "Finish setup" nor Tools brought the checklist back, or focus
@@ -13,6 +13,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
+import { draftRows, opened } from './support/approvals.js'
 
 const FINDINGS = ['Trail Shell Jacket (M, Olive) is oversold by 5', 'Ridge 30L Pack runs out in 9 days', 'PO-1187 from Kestrel is 6 days late']
 
@@ -84,9 +85,9 @@ test('Cards: findings above a docked composer, the Approvals line and the freshn
   await expect(ringCards(page)).toHaveCount(3)
   for (const title of FINDINGS) await expect(page.locator('main [data-finding]').filter({ hasText: title })).toHaveCount(1)
   const line = page.locator('[data-approvals-line]')
-  await expect(line).toContainText('14 waiting for you')
+  await expect(line).toContainText('16 waiting for you')
   await expect(line).toContainText('Open Approvals')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('14')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('16')
   const fresh = page.locator('[data-check-line]')
   await expect(fresh).toHaveText(/^Checked 7:30\sAM\. Next at 11:30\sAM\.$/)
   // The day's four checks: one done, three to come.
@@ -133,19 +134,17 @@ test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/li
   expect(Math.abs(seen.from - seen.to), `the composer stayed put (${seen.from} then ${seen.to})`).toBeLessThan(1)
 })
 
-test('Approvals: Needs your answer, Needs your approval and Waiting on your team; their counts are the badge', async ({ fx, page }) => {
+test('Approvals: Needs your answer, One at a time, Quick to clear and Waiting on your team; what waits on you is the badge', async ({ fx, page }) => {
   await open(page, fx, 'Normal', '#/approvals')
-  await expect(page.locator('main')).toContainText('Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes.')
-  const count = async (id: string) => Number((await page.locator(`#${id}`).innerText()).match(/·\s*(\d+)/)![1])
-  await expect(page.locator('#agent-questions')).toContainText('Needs your answer')
-  await expect(page.locator('#agent-actions')).toContainText('Needs your approval')
-  await expect(page.locator('#agent-team-actions')).toContainText('Waiting on your team')
-  const yours = await count('agent-questions') + await count('agent-actions')
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText(String(yours))
-  // The demo's drafts sit in Needs your approval, each naming its finding; the About row opens it.
-  const about = page.locator('section[aria-labelledby=agent-actions] [data-about]')
-  await expect(about).toHaveCount(3)
-  await about.first().click()
+  await expect(page.locator('main [data-section] h2')).toHaveText(['Needs your answer', 'One at a time', 'Quick to clear', 'Waiting on your team'])
+  // A row of like requests counts each of them.
+  const yours = await page.locator('[data-section]:not([data-section=team]) [data-request]').allInnerTexts()
+  const waiting = yours.reduce((n, t) => n + Number(/(\d+) requests/.exec(t)?.[1] ?? 1), 0)
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText(String(waiting))
+  // The demo's drafts sit among them, each naming its finding; the About line opens it.
+  await expect(draftRows(page)).toHaveCount(3)
+  await draftRows(page).first().click()
+  await opened(page).locator('[data-about]').click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 

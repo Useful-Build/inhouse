@@ -1,9 +1,10 @@
 // Ship spec for the redesigned Today ring and Approvals drafts: Today's findings at 1440x900 and 390x844, the review
-// window its About row opens, Approvals' draft cards and Approve all low-risk, in light and dark. The redesigned
+// window its About row opens, Approvals' draft cards, in light and dark. The redesigned
 // approval card itself (the agent's ask cards) is approval-card.spec.ts. Each test is titled `S<n>: ...` (the card
 // before its clip); state is seeded through fx, and every page is opened by its hash.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
+import { draftRows, opened, openDraft } from '../support/approvals.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -14,9 +15,7 @@ const STUCK = 'Order #4821 is stuck for 4 days'
 const RESTOCK = 'Restock 11 units on Shopify'
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const front = (page: Page) => page.locator('main article[data-front]')
-const aboutFor = (page: Page, finding: string) => page.locator('main [data-about]').filter({ hasText: finding })
-const draftCard = (page: Page, finding: string) =>
-  page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })
+const aboutFor = async (page: Page, finding: string) => (await openDraft(page, finding)).locator('[data-about]')
 const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
 const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 
@@ -60,7 +59,7 @@ test('S1: Today shows each problem as a finding in the ring, with its band, fact
 
 test('S2: A draft\'s About row opens the review window: the brief, what it checked, the draft, and approving moves on to the next draft', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
-  await aboutFor(page, RETURNS).click()
+  await (await aboutFor(page, RETURNS)).click()
   const panel = page.getByRole('dialog')
   await expect(panel).toBeVisible()
   await expect(panel.getByRole('heading', { level: 2, name: RETURNS })).toBeVisible()
@@ -83,34 +82,26 @@ test('S2: A draft\'s About row opens the review window: the brief, what it check
   await expect(panel.getByRole('heading', { level: 2 })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
-  await expect(page.locator('main [data-about]')).toHaveCount(2)
+  await expect(draftRows(page)).toHaveCount(2)
 })
 
-test('S3: Approvals lists each draft as one card with its finding, risk and action, and Approve all low-risk sends them all at once', async ({ fx, page }) => {
+test('S3: Approvals opens each draft as one card with its finding and action, and approving one opens the next request', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
-  await expect(page.locator('main [data-about]')).toHaveCount(3)
-  const payout = draftCard(page, PAYOUT)
-  await expect(payout).toContainText('Post to #ops-alerts in Slack')
-  await expect(payout.getByText('Low risk', { exact: true })).toBeVisible()
-  await expect(payout.getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
-  const returns = draftCard(page, RETURNS)
-  await expect(returns).toContainText(RESTOCK)
-  await expect(returns.getByText('Low risk', { exact: true })).toBeVisible()
-  await expect(returns.getByRole('button', { name: 'Approve and restock', exact: true })).toBeVisible()
-  const stuck = draftCard(page, STUCK)
-  await expect(stuck).toContainText('Post to #ops-alerts in Slack')
-  await expect(stuck.getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
-
-  await page.getByRole('button', { name: /^Approve all low-risk/ }).click()
-  await expect(toast(page, 'Approved 3 drafts')).toBeVisible()
-  await expect(toast(page, 'Approved 3 drafts').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-  await expect(page.locator('main [data-about]')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Approve all low-risk/ })).toHaveCount(0)
-  const approved = page.getByRole('region', { name: 'Approved today' })
-  await expect(approved).toContainText('Posted to #ops-alerts for Dana')
-  await expect(approved).toContainText('11 units restocked on Shopify')
-  await expect(approved).toContainText('Posted to #ops-alerts about #4821')
-  await expect(approved.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(draftRows(page)).toHaveCount(3)
+  for (const [finding, title, cta, sent] of [
+    [PAYOUT, 'Post to #ops-alerts in Slack', 'Approve and post', 'Posted to #ops-alerts for Dana'],
+    [RETURNS, RESTOCK, 'Approve and restock', '11 units restocked on Shopify'],
+    [STUCK, 'Post to #ops-alerts in Slack', 'Approve and post', 'Posted to #ops-alerts about #4821'],
+  ] as const) {
+    const card = await openDraft(page, finding)
+    await expect(card).toContainText(title)
+    await card.getByRole('button', { name: cta, exact: true }).click()
+    await expect(toast(page, sent)).toBeVisible()
+    await expect(toast(page, sent).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+    await expect(draftRows(page).filter({ hasText: finding })).toHaveCount(0)
+    if (!phone()) await expect(opened(page)).toBeVisible()
+  }
+  await expect(draftRows(page)).toHaveCount(0)
 })
 
 test('S4: In dark, Today\'s card and Approvals\' draft sheet stay readable', async ({ fx, page }) => {
@@ -126,7 +117,7 @@ test('S4: In dark, Today\'s card and Approvals\' draft sheet stay readable', asy
   }
   await go(page, '#/approvals')
   await expect(h1(page)).toHaveText('Approvals')
-  await aboutFor(page, RETURNS).click()
+  await (await aboutFor(page, RETURNS)).click()
   const panel = page.getByRole('dialog', { name: RETURNS })
   await expect(panel.getByRole('heading', { level: 2, name: RETURNS })).toBeVisible()
   await expect(panel).toContainText('Your Inhouse agent drafted a fix: restock 11 units on Shopify.')

@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
+import { openRequest, requests, said } from './support/approvals.js'
 
 const TITLE = 'Generate 1 image for 0.15 credits'
 const REF = 'quote:demoMugQuote000000001'
@@ -11,7 +12,7 @@ const cardOf = (page: Page) => page.locator('main [data-action-card]').filter({ 
 async function start(page: Page, theme: 'light' | 'dark' = 'light') {
   await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
   await page.goto('/?demo#/approvals')
-  await expect(cardOf(page)).toBeVisible()
+  await openRequest(page, cardOf(page))
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -44,5 +45,6 @@ test('the call itself is behind Show more, exactly as it goes out', async ({ pag
 test('No spends nothing, and the card leaves what waits', async ({ page }) => {
   await start(page)
   await cardOf(page).getByRole('button', { name: 'No', exact: true }).click()
-  await expect(page.locator('main').getByText('You said no. Nothing went out.')).toBeVisible()
+  await expect(said(page)).toContainText(`${TITLE}. You said no. Nothing went out.`)
+  await expect(requests(page).filter({ hasText: TITLE })).toHaveCount(0)
 })

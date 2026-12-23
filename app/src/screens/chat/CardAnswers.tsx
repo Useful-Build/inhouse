@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { HTMLAttributes, MouseEvent } from 'react'
 import type { ActionCard } from '../../agent/types'
 import { cn } from '@/lib/utils'
+import { Kbd } from '../../ui'
 import { alwaysCoversOf, captionOf } from './ask-card'
 import type { Answer, CardButton } from './ask-card'
 
@@ -14,8 +15,11 @@ import type { Answer, CardButton } from './ask-card'
 const LEAVE_GRACE_MS = 60
 
 export interface CardAnswersProps {
-  /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). */
-  card: ActionCard
+  /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). Null for answers of no one card, which bring their own `captions`. */
+  card: ActionCard | null
+  captions?: Readonly<Record<string, string>>
+  /** Each answer's key is shown on it (Approvals, once a key was used). */
+  hints?: boolean
   answers: readonly Answer[]
   /** Where the row sits: on the card (16px under what's above it, `data-card-actions`) or at a panel's foot (`data-sheet-actions`). */
   place: 'card' | 'sheet'
@@ -38,7 +42,10 @@ export interface CardAnswersProps {
   labelOf?: (a: Answer) => string | undefined
 }
 
-export function CardAnswers({ card, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+/** The key that gives each answer on Approvals. Never one for Always allow or a tool's level: those are pressed on purpose. */
+const ANSWER_KEY: Readonly<Record<string, string>> = { approve: 'A', once: 'A', change: 'C', deny: 'N' }
+
+export function CardAnswers({ card, captions, hints = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -62,7 +69,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
   const cur = going || busy ? pressed : unread ? null : onCur
   const was = unread || on.was === null || !keys.includes(on.was) ? null : on.was
   const step = keys.indexOf(cur ?? '') - keys.indexOf(was ?? cur ?? '')
-  const covers = alwaysCoversOf(card, answers.filter((a): a is CardButton => a.kind !== 'list'))
+  const covers = card && alwaysCoversOf(card, answers.filter((a): a is CardButton => a.kind !== 'list'))
   const main = answers.find(a => a.primary) ?? answers[0]
   // With nothing hovered the caption explains Always allow when it's offered (its covers line), else the main answer.
   const shown = !unread && onCur !== null ? onCur : covers !== null ? 'always' : main?.key
@@ -85,9 +92,11 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
               onPointerEnter={() => enter(a.key)} onPointerLeave={away}
               onFocus={() => enter(a.key)} onBlur={e => { away(); pressStart?.(a.key).onBlur?.(e) }}
               onClick={e => onPress(a, e)}
-              aria-label={labelOf?.(a)} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
+              aria-label={labelOf?.(a)} aria-keyshortcuts={hints ? ANSWER_KEY[a.key] : undefined} aria-haspopup={a.kind === 'list' ? 'dialog' : undefined} aria-describedby={covers !== null && a.key === 'always' ? coversId : undefined}>
               {!a.primary && <span aria-hidden="true" data-card-answer-tint />}
               {a.label}
+              {/* Out of the answer's name, which stays its words: aria-keyshortcuts says the key. */}
+              {hints && ANSWER_KEY[a.key] && <span aria-hidden="true" className="inline-flex"><Kbd className={cn('h-4.5 min-w-4.5 border-transparent bg-fill text-foreground-3', a.primary && 'bg-primary-foreground/15 text-primary-foreground')}>{ANSWER_KEY[a.key]}</Kbd></span>}
               {a.primary && <span aria-hidden="true" data-card-answer-arrow><span data-card-answer-stem /><span data-card-answer-head /></span>}
             </button>
           )
@@ -97,7 +106,7 @@ export function CardAnswers({ card, answers, place, busy, unread = false, tap, k
       <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-card-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
-          const c = captionOf(card, a.key)
+          const c = card ? captionOf(card, a.key) : { lead: '', text: captions?.[a.key] ?? '' }
           const isOn = a.key === shown
           return (
             <span key={a.key} id={a.key === 'always' && covers !== null ? coversId : undefined} data-caption-line

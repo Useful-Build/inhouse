@@ -12,11 +12,11 @@ import type { ActionCard, Question } from '../agent/types'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { pendingIds } from '../state/derive'
 import type { Ctx } from '../state/derive'
+import { waitsOnViewer } from '../state/waits'
 
 /** The cards and questions that wait on this viewer. */
 const asksOf = (actions: readonly ActionCard[], questions: readonly Question[]): (ActionCard | Question)[] => [
-  ...actions.filter(a => (a.state === 'waiting' && (a.can.allowOnce || a.can.alwaysAllow || a.can.approve || a.can.deny))
-    || (a.state === NEEDS_CHECK && a.can.resolve)),
+  ...actions.filter(waitsOnViewer),
   ...questions.filter(q => q.state === 'open'),
 ]
 

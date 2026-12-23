@@ -7,6 +7,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { openDraft } from './support/approvals.js'
 
 const seeded = new WeakSet<Page>()
 async function open(page: Page, fx: Fx, hash: string, ready: string) {
@@ -125,7 +126,7 @@ test('Dark, by keyboard: the problem panel, the trace window, a file viewer and 
   // opened with focus on itself.
   const payout = 'Amazon paid out $1,240 less than expected'
   await open(page, fx, '#/approvals', payout)
-  const review = page.locator('main [data-about]').filter({ hasText: payout })
+  const review = (await openDraft(page, payout)).locator('[data-about]')
   await press(review)
   const panel = page.getByRole('dialog').filter({ has: page.getByRole('heading', { level: 2, name: payout }) })
   await opensQuiet(page, panel)

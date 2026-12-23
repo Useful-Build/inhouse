@@ -20,6 +20,7 @@ import { actor, call, me, putSetting } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -165,8 +166,10 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
 
     await open(page, 'dana', '#/approvals')
     const cardOf = (id: string) => page.locator(`[data-action-id="${id}"]`)
+    await openRequest(page, cardOf(mine.id))
     await expect(cardOf(mine.id).locator('[data-card-meta]')).toContainText('Notes deskNeeds your approval')
     await expect(cardOf(mine.id).locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
+    await openRequest(page, cardOf(theirs.id))
     await expect(cardOf(theirs.id).locator('[data-card-meta]')).toContainText('Ops deskWaiting for an admin')
     await expect(cardOf(theirs.id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     // The server refuses her Approve on the other tool's card, whatever the page shows.
@@ -182,6 +185,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
       }
       return
     }
+    await openRequest(page, cardOf(mine.id))
     await cardOf(mine.id).getByRole('button', { name: 'Approve', exact: true }).click()
     await expect.poll(async () => (await call(request, dana, 'GET', `/api/actions/${mine.id}`)).json.state, { timeout: 45_000, intervals: [500] }).toBe('sent')
 

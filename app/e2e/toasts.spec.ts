@@ -7,6 +7,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash = '#/approvals') {
   await page.clock.install()
@@ -15,15 +16,14 @@ async function start(page: Page, fx: Fx, hash = '#/approvals') {
 }
 
 const shot = async (page: Page, name: string) => { await settleAnimations(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
-// Drafts are on Approvals (each names its finding on its About row). Undo toasts come from routine deletes: Today's ring
+// Drafts are on Approvals (each names its finding in the list). Undo toasts come from routine deletes: Today's ring
 // sets cards aside with an inline Undo, not a toast.
-const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
 const toasts = (page: Page) => page.locator('[data-toast-stack] [data-toast]')
 const toast = (page: Page, text: string | RegExp) => toasts(page).filter({ hasText: text })
 // The payout's post to #ops-alerts in Slack (#726: the PO-1187 chase email these used is a finding now, with no draft).
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const STUCK = 'Order #4821 is stuck for 4 days'
-const approveOnCard = (page: Page, title: string) => card(page, title).getByRole('button', { name: /^Approve/ }).click()
+const approveOnCard = async (page: Page, title: string) => (await openDraft(page, title)).getByRole('button', { name: /^Approve/ }).click()
 
 /** Holds the clock: no toast counts down until `resume`. Half a second ahead, so the clock can't have passed it first. */
 async function hold(page: Page) {
@@ -51,7 +51,8 @@ test('Toasts: two approvals each go out at once with their own sent notice, and 
   await approveOnCard(page, PAYOUT)
   const payout = toast(page, 'Posted to #ops-alerts for Dana')
   await expect(payout).toHaveCount(1)
-  await page.clock.runFor(100)
+  // Past the moment the request that opened by itself takes no answer.
+  await page.clock.runFor(600)
   await approveOnCard(page, STUCK)
   await page.clock.runFor(100)
   const stuck = toast(page, 'Posted to #ops-alerts about #4821')
@@ -59,8 +60,7 @@ test('Toasts: two approvals each go out at once with their own sent notice, and 
   // Each approval's own toast became its sent notice: two toasts, no Undo in either, and the drafts are gone.
   await expect(toasts(page)).toHaveCount(2)
   await expect(toasts(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-  await expect(card(page, PAYOUT)).toHaveCount(0)
-  await expect(card(page, STUCK)).toHaveCount(0)
+  await expect(draftRows(page)).toHaveCount(1)
   // Bottom right: 24px up (Approvals has no bottom dock) and 18px in from the window's edge, newest at the bottom, none
   // wider than 360px.
   await expect(toasts(page).last()).toContainText('Posted to #ops-alerts about #4821')
@@ -70,10 +70,10 @@ test('Toasts: two approvals each go out at once with their own sent notice, and 
   expect(Math.round(width - (stack.x + stack.width))).toBe(18)
   for (const t of await toasts(page).all()) await expect.poll(async () => (await t.boundingBox())!.width).toBeLessThanOrEqual(360)
   await shot(page, 'toasts-two-approvals-sent')
-  // Notices are brief: still there after 2.5 s, gone once 3 s have passed.
-  await page.clock.runFor(2500)
+  // Notices are brief: both still there after 2 s, gone once 3 s have passed.
+  await page.clock.runFor(2000)
   await expect(toasts(page)).toHaveCount(2)
-  await page.clock.runFor(700)
+  await page.clock.runFor(1200)
   await expect(toasts(page)).toHaveCount(0)
   await page.clock.resume()
 })
