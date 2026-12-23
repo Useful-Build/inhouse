@@ -107,6 +107,8 @@ export const AccountSummarySchema = z.strictObject({
   shop: z.string().regex(SHOP_HANDLE).optional(),
   // The write store's currency, ISO 4217.
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  // The permissions the store gave the write app.
+  writeScopes: z.array(z.string().regex(/^(read|write)_[a-z_]{1,60}$/)).max(50).optional(),
 })
 
 /** A connector id or account id: `shopify`, `shopify:store`. */

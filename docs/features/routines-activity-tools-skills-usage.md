@@ -450,7 +450,9 @@ Tools: list and pages
             held keeps it ready until the answer lands, and a failed re-read leaves the rows as they are)); pausing or
             disconnecting changes the count, the tool page (its reads, Access) and the composer alike; connected tools
             with no recorded `lastRead`
-            (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
+            (`ms <= 0`) read `Connected` on Today and Tools lists and have no Last read row; Shopify's is the agent's newest
+            allowed read of the store in a check or a task, from its kept tool calls (route C's `lastRead.shopify`, left out
+            once its login failed before that call), with its day unless it was today; Pause access has Undo and
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
             neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,

@@ -80,9 +80,11 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   fanChunk.load, setsChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
+const resultsChunk = chunk(() => import('./screens/Results'))
 const settingsChunk = chunk(() => import('./screens/Settings'))
 const Library = lazyRoute(libraryChunk, m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
+const Results = lazyRoute(resultsChunk, m => m.Results)
 const Settings = lazyRoute(settingsChunk, m => m.Settings)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
@@ -155,7 +157,7 @@ function ToolsWithConnect() {
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, results: Results, settings: Settings,
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
@@ -210,7 +212,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', results: 'Results', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'

@@ -155,14 +155,23 @@ export interface Harness {
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
 }
 
+/**
+ * The hub of a brand with no store: its Shopify account as listed before anyone set it up, and a store read refused for it.
+ * It lists no connections either: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
+ */
+export const listAccounts = async () => ({
+  ok: true as const, value: [{ accountId: 'shopify:store', connector: 'shopify', configured: false, status: { state: 'empty', paused: false, connectedAt: null } }],
+})
+export const callTool = async () => ({ ok: false as const, error: { code: 'not_configured' } })
+const NO_STORE = { HUB: { callTool }, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }), listAccounts } }
+
 export function harness(): Harness {
   const runs = new FakeRuns()
   const scheduler = new FakeScheduler()
   const status = new Map<string, ChatStatus>()
   const changed: string[][] = []
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
-    // The hub lists no connections: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
-    nowMs: now, env: { DB: d1, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
+    nowMs: now, env: { DB: d1, ...NO_STORE } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
     agent: { changed: lists => { changed.push([...lists]) } },
   })

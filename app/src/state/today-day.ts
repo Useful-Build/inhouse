@@ -135,15 +135,17 @@ export interface ToolNotice { tools: string[]; text: string; fix: NoticeFix | nu
 
 /**
  * The problem-tool rows, at most one per reason: tools that need reconnecting, paused ones, then the ones that only
- * failed to answer. An admin gets the fix; a member is told what happened and who can fix it. A tool's state now is
- * the brand's connection's, never a person's own: the check skipped the brand's.
+ * weren't read. An admin gets the fix; a member is told what happened and who can fix it. What a tool needs is its
+ * connection's state now, which Tools shows too, never the check's reason: a login that ended for the check may have been
+ * renewed since, and then there is nothing to reconnect. The brand's connection, never a person's own: the check skipped
+ * the brand's.
  */
 export function toolNotices(ctx: Ctx, d: Display, admin: boolean): ToolNotice[] {
   const stopped = vendorTools(ctx, 'brand').stopped
   const groups: Record<'lost' | 'paused' | 'failed', TodaySkippedTool[]> = { lost: [], paused: [], failed: [] }
   for (const t of skippedTools(ctx)) {
     const now = stopped.find(s => s.vendor === t.tool)
-    groups[t.reason === SKIP.lostLogin || now?.lost === 'login' || now?.lost === 'key' ? 'lost' : t.reason === SKIP.paused || now?.paused ? 'paused' : 'failed'].push(t)
+    groups[now?.lost === 'login' || now?.lost === 'key' ? 'lost' : now?.paused ? 'paused' : 'failed'].push(t)
   }
   const routine = morningCheck(ctx)
   const canRun = admin && routine !== undefined && routine.canManage !== false

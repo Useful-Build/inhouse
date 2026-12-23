@@ -6,7 +6,7 @@ import type { ChatView } from '../screens/chat/view'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
-export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
+export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'results' | 'settings'
 export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
@@ -241,6 +241,8 @@ export interface UiState {
   usageTab: UsageTab
   /** Index into the usage months, 0 being this month. */
   usageMonth: number
+  /** The month or week Results shows; null: this month. */
+  resultsPeriod: string | null
   skillTab: SkillTab
 
   // ---------- conversation ----------

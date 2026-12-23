@@ -17,7 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import { auditWhere, readSql, writeSql } from './db.ts'
-import { BRAND_TZ, alarmControl, needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
+import { BRAND_TZ, alarmAndTick, alarmControl, needsLocalD1, needsWatchBuild, slotWhere } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 import { FIGURES_HOST, FIGURES_NO_REFUNDS_HOST, figuresDataset } from '../../test/upstreams/shopify/datasets/figures/dataset.ts'
 import { TEST_SHOP_KEY, TEST_SHOP_OWNER } from '../../server/egress/test-shop.ts'
@@ -258,5 +258,29 @@ test.describe('the store check reads the figures (Today build 2, PR 3)', () => {
     expect(s.sales).toEqual(want.sales)
     expect(s.waiting).toEqual(want.waiting)
     expect(readSql<{ n: number }>('SELECT COUNT(*) AS n FROM today_figure_days WHERE refunds_minor IS NOT NULL')[0]!.n, 'no refunds day stored as read').toBe(0)
+  })
+})
+
+test.describe('the first check starts by itself once the store is connected', () => {
+  needsWatchBuild()
+  test.describe.configure({ mode: 'serial', timeout: 900_000 })
+  const CHECK = 'routine-morning-check'
+
+  test('with no good check yet, one scheduler pass signs the store in and starts it, once; Today shows it running, then its cards', async ({ request }) => {
+    // A brand whose store was never checked: the seeded check and this run's earlier ones no longer count.
+    writeSql("UPDATE routine_slots SET failure = 'run_failed' WHERE routine_id = ? AND state = 'ended' AND (failure IS NULL OR failure = 'incomplete')", CHECK)
+    writeSql("DELETE FROM routine_slots WHERE routine_id = ? AND slot_key LIKE 'first|%'", CHECK)
+    await alarmAndTick(request)
+    const began = await slotWhere(CHECK, 'the first check to start', s => s.slot_key.startsWith('first|') && s.state !== 'claimed')
+    const connected = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'shopify:store'")[0]!.connected_at_ms
+    expect(began.slot_key, 'the claim names the connection').toBe(`first|${CHECK}|${connected}`)
+    if (began.state === 'started') expect((await call(request, dana, 'GET', '/api/today')).json.progress).not.toBeNull()
+    await alarmAndTick(request)
+    const ended = await slotWhere(CHECK, 'the first check to end', s => s.slot_key === began.slot_key && s.state === 'ended', 600_000)
+    expect(ended.failure).toBeNull()
+    await alarmAndTick(request)
+    expect(readSql<{ n: number }>("SELECT COUNT(*) AS n FROM routine_slots WHERE routine_id = ? AND slot_key LIKE 'first|%'", CHECK)[0]!.n).toBe(1)
+    const today = await call(request, dana, 'GET', '/api/today')
+    expect((today.json.items as { title: string }[]).map(i => i.title)).toContain('Orders waiting to ship')
   })
 })

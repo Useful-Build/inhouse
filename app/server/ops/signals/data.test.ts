@@ -9,6 +9,7 @@ import { backup } from '../../../ops/backup/backup.ts'
 import { addActivity } from '../../../ops/coverage/chat-watch-connectors/test-support.ts'
 import { backupPartKey } from '../../db/r2-keys.ts'
 import { openStores } from '../../db/stores.ts'
+import { SEED_CHECK_SLOT } from '../../seed/brand.ts'
 import { seedBrand } from '../../seed/seed.ts'
 import type { Seeded } from '../../seed/seed.ts'
 import { tables } from '../../../ops/tables/index.ts'
@@ -23,6 +24,8 @@ let seeded: Seeded
 
 beforeAll(async () => {
   seeded = await seedBrand(env.DB, openStores(env), NOW - 9_000 * DAY)
+  // The check the seeded brand already had is as old as the brand: overdue here, and not what these tests are about.
+  await env.DB.prepare('DELETE FROM routine_slots WHERE slot_key = ?').bind(SEED_CHECK_SLOT).run()
 })
 
 describe('the data signals', () => {

@@ -17,8 +17,10 @@ export const AGENT: NavDef[] = [
 ]
 /** Usage lives in the account menu, not the sidebar. */
 export const USAGE: NavDef = { icon: 'monitoring', label: 'Usage', key: 'usage', need: 0 }
+/** Results opens from Today and Activity, not the sidebar. */
+export const RESULTS: NavDef = { icon: 'summarize', label: 'Results', key: 'results', need: 0 }
 /** Every page, for the command palette. */
-export const PAGES: NavDef[] = [...DAILY, ...AGENT, USAGE]
+export const PAGES: NavDef[] = [...DAILY, ...AGENT, RESULTS, USAGE]
 
 // ---------- keyboard shortcuts ----------
 export const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
