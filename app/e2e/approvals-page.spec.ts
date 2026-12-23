@@ -17,7 +17,8 @@ const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).get
 async function start(page: Page) {
   await fxFor(page, undefined).seed({ scenario: 'Normal' })
   await page.goto('/?demo#/approvals')
-  await expect(requests(page).first()).toBeVisible()
+  // Everything is read: the drafts show first, then the agent's requests above them.
+  await expect(page.locator('[data-section=answer]')).toBeVisible()
 }
 async function checked(page: Page, name: string) {
   await settleAnimations(page)

@@ -30,7 +30,7 @@ Approvals: like requests, one answer
   Expected: waiting cards with one `like.key` share a row and a card titled by `like.what` ("Tagging orders “Wholesale”"),
             each listed with what sets it apart. The answer goes to each card by itself at the revision shown: Allow once or
             Approve, never Always allow. One left out, and one that arrives after the page was read, waits for its own
-            answer. A second card for a record the group already holds (any order or item in common) is listed by itself, so
+            answer; so does a waiting one whose newer version the server no longer marks alike. A second card for a record the group already holds (any order or item in common) is listed by itself, so
             one yes never adds an item's stock twice. One that failed, changed or was answered elsewhere says so on its row
             and stays; the rest go through
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
@@ -90,8 +90,8 @@ Approvals: draft cards (demo)
             or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, a warning only when it
             has one ("Goes to customers"), "From {sources}"; "Review draft" or the one-tap approve, Edit (not on a Slack
             post), Don't send
-  Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts oldest
-            first. Don't send takes it out of the list with an Undo in its notice; counts leave set-aside problems out
+  Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts in the
+            list's order. Don't send takes it out of the list with an Undo in its notice; counts leave set-aside problems out
   Covered:  e2e/today-approvals.spec.ts, e2e/page-actions.spec.ts, e2e/ship/needs-you-cards.spec.ts
 
 Approvals: loading and first day

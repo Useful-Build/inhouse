@@ -125,6 +125,30 @@ describe('like requests, one answer', () => {
     expect(answer('approve')).toBeNull()
   })
 
+  test.each([
+    ['is not alike any more', undefined], ['is alike in another way', { key: 'other', records: ['order 2'], what: 'tagging orders “Gift”' }],
+  ])('a waiting one whose newer version %s leaves the group: its yes never sends it', async (_, like) => {
+    await start(tag(1), tag(2), tag(3))
+    cards = [tag(1), tag(2, { rev: 9, like }), tag(3)]
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    expect(rows()).toEqual(['Tagging orders “VIP”', 'Add a tag to order 2'])
+    await click(answer('approve'))
+    expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([tag(1).id, tag(3).id])
+    expect(rows()).toEqual(['Add a tag to order 2'])
+  })
+
+  test('one left out of a group never joins it again', async () => {
+    await start(tag(1), tag(2), tag(3))
+    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('internal', 'x') })
+    fake.action.mockImplementation(async () => tag(1))
+    await click(named('Leave out: Add a tag to order 2'))
+    await click(answer('approve'))
+    cards = [tag(1), tag(2, { rev: 9 }), tag(3)]
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    expect(rows()).toEqual(['Tagging orders “VIP”', 'Add a tag to order 2'])
+    expect([...host.querySelectorAll('[data-like-card]')]).toHaveLength(1)
+  })
+
   test('one that arrives after the group was drawn waits for its own answer', async () => {
     await start(tag(1), tag(2))
     cards = [...cards, tag(3)]

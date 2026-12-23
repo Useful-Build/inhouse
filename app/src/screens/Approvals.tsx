@@ -28,7 +28,8 @@ export function Approvals() {
     return { id, title: dv.draftTitle, sub: dv.problem.title, alone: post || !low.includes(id) }
   })
   // The review window steps through the waiting drafts in the order they're listed.
-  const review = (id: string) => openProblem(id, pending)
+  const listed = [...rows.filter(r => r.alone), ...rows.filter(r => !r.alone)].map(r => r.id)
+  const review = (id: string) => openProblem(id, listed)
   return (
     <Board asks={asks} reading={isLoading}
       header={n => <PageHeader title="Approvals" tag={n > 0 ? <span className="text-3xl leading-title font-medium tracking-title text-muted-foreground tabular-nums">{n}</span> : undefined} />}

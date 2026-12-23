@@ -47,9 +47,10 @@ export function useAgentAsks(): AgentAsksRead {
   }, [])
   useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
 
-  // What's alike is settled by the first read: a later read never puts a card in a group, or takes it out of one.
+  // The first read groups; a later one never adds a card to a group. A card still waiting stays in its group only while the
+  // server says the same of it; one that stopped waiting keeps its place, so its row can say why.
   const update = useCallback((next: ActionCard) => change(l => ({
-    actions: l.actions.map(a => (a.id === next.id && next.rev >= a.rev ? { ...next, like: a.like } : a)),
+    actions: l.actions.map(a => (a.id === next.id && next.rev >= a.rev ? { ...next, like: next.state !== 'waiting' || next.like?.key === a.like?.key ? a.like : undefined } : a)),
   })), [change])
   const known = useRef<readonly ActionCard[]>(NONE)
   useEffect(() => { known.current = lists.status === 'ready' ? lists.actions : NONE }, [lists])

@@ -61,8 +61,10 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
     // A draft's own toast says it (it holds the Undo), so no line does.
     if (left.length > 0) { setSaid(s => [...left, ...s]); setLast(null) }
     if (open !== null && !ids.includes(open)) { setOpen(nextOpen(order, rows, open)); setMoved(m => m + 1) }
-    else if (open === null && !phone) setOpen(ids[0] ?? null)
   }
+  // Once everything is read, so the first request is the list's first.
+  const loading = asks.state === 'loading' || reading
+  if (open === null && !phone && !loading && ids.length > 0) setOpen(ids[0]!)
   const row = rows.find(r => r.id === open) ?? null
 
   // Moved on by an answer: the request takes no answer yet, and the keyboard stays on this side of the page.
@@ -94,7 +96,6 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
 
   // A card answered here stays mounted, out of sight: it reads itself until it settles, so one that comes back is seen again.
   const mounted = actions.filter(a => a.id === row?.id || answered.has(a.id))
-  const loading = asks.state === 'loading' || reading
   const nothing = !loading && asks.state !== 'error' && drafts.note === undefined && rows.length === 0
   const history = said.filter(s => s.kind !== 'draft' || !ids.includes(s.id))
   const showList = !phone || row === null
