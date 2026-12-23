@@ -25,7 +25,7 @@ import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
 
-export function TodayRing({ ring, cards, handled = null, composing, flash, traces, dock, hint }: {
+export function TodayRing({ ring, cards, handled = null, composing, flash, traces, why = null, onHow = ring.flip, dock, hint }: {
   ring: Ring
   /** The cards, in the ring's order (`ring.ids`). */
   cards: Problem[]
@@ -37,6 +37,10 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
   flash: string | null
   /** This person may read the check's steps. */
   traces: boolean
+  /** The front card's back while it asks why it isn't a problem; null for how it was found. */
+  why?: ReactNode
+  /** The front card's How I found this was pressed. */
+  onHow?: () => void
   /** The front card's actions, between the two arrows. */
   dock: ReactNode
   /** The line under the dock. */
@@ -100,8 +104,8 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
                   className={cn('absolute inset-0 transform-3d', isFront && hot ? 'orbit-tilt' : 'orbit-move')}
                   style={{ transform: `rotateY(${angle}deg) translateZ(${RADIUS}px)${lean}${turned}` }}>
                   <CardFront p={p} handled={handled?.[i] ?? null} flash={flash === p.id} isFront={isFront} side={!isFront && Math.abs(d) <= 2} veil={veilOf(d * STEP + ring.drag, handled && !isFront ? HANDLED_VEIL : 0)} flipped={ring.flipped}
-                    sheen={isFront && hot ? tilt : null} onFlip={ring.flip} onFocus={() => ring.goTo(p.id)} />
-                  {isFront && <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} />}
+                    sheen={isFront && hot ? tilt : null} onFlip={onHow} onFocus={() => ring.goTo(p.id)} />
+                  {isFront && (why === null ? <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} /> : <BackFace flipped={ring.flipped} data-ring-why>{why}</BackFace>)}
                 </article>
               )
             })}
@@ -136,21 +140,21 @@ const FixDock = lazy(() => loadFix().then(m => ({ default: m.FixDock })))
 const hasFix = (fixes: AgentData['todayFixes'], id: string): boolean => Object.hasOwn(fixes.open, id) || Object.hasOwn(fixes.can, id)
 
 /** The front card's dock: with a button or a fix, that one's; else the plain one. */
-export function CardDock({ p, ...dock }: { p: Problem; asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+export function CardDock({ p, ...dock }: { p: Problem; asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   return hasFix(useCtx().data.todayFixes, p.id) ? <Suspense fallback={<span className="h-10.5 w-100" />}><FixDock p={p} {...dock} /></Suspense> : <TodoDock {...dock} />
 }
 
-/** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now). */
-function TodoDock({ asked, onAct, onAsk }: { asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+/** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now), which steps out while the card asks why (`why`). */
+function TodoDock({ asked, why, onAct, onAsk }: { asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   return (
     <>
-      <PutOff onAct={onAct} />
-      <DockDivider />
+      <PutOff why={why} onAct={onAct} />
+      {!why && <><DockDivider />
       <button type="button" data-ring-ask onClick={onAsk}
         className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-4.5 font-semibold transition hover:opacity-86',
           asked ? 'bg-brand-tint text-brand-text' : 'bg-primary text-primary-foreground')}>
         {asked ? 'In the composer' : 'Ask Inhouse'}
-      </button>
+      </button></>}
     </>
   )
 }
@@ -312,6 +316,16 @@ function BackScroll({ children }: { children: ReactNode }) {
   )
 }
 
+/** The far side of the front card, out of reach while the card faces the person. */
+function BackFace({ flipped, children, ...data }: { flipped: boolean; children: ReactNode; 'data-ring-back'?: boolean; 'data-ring-why'?: boolean }) {
+  return (
+    <CardFace {...data} inert={!flipped || undefined} aria-hidden={!flipped || undefined}
+      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5 pr-5.5 pb-4.5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
+      {children}
+    </CardFace>
+  )
+}
+
 /** The front card's back: every source it read, the rule that found it, what the check saw, when, and the check's report. */
 function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean; flipped: boolean; onFlip: () => void }) {
   const d = display()
@@ -322,8 +336,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
   const cited = citedFound(p.found, p.sources)
   const act = 'inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm transition-colors hover:bg-fill'
   return (
-    <CardFace data-ring-back inert={!flipped || undefined} aria-hidden={!flipped || undefined}
-      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5 pr-5.5 pb-4.5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
+    <BackFace flipped={flipped} data-ring-back>
       <div className="flex items-center gap-2">
         <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
@@ -374,7 +387,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
           {traces && trace && <button type="button" onClick={() => useUi.getState().openTrace(trace)} className={cn(act, 'font-medium text-foreground-3')}>Steps</button>}
         </div>
       )}
-    </CardFace>
+    </BackFace>
   )
 }
 

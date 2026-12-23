@@ -238,7 +238,7 @@ describe('the scenes across tools', () => {
     expect(stoppedAt(ctxOf())).toBeNull()
   })
   test('the receipt groups by tool, and a tool none of whose checks were read is left out', () => {
-    const row = (key: 'late-orders' | 'low-stock' | 'dispute-deadline' | 'payout-failed' | 'flow-stopped', state: 'clear' | 'found' | 'notRead') => ({ key, label: key, state, note: null })
+    const row = (key: 'late-orders' | 'low-stock' | 'dispute-deadline' | 'payout-failed' | 'flow-stopped', state: 'clear' | 'found' | 'notRead') => ({ key, label: key, state, note: null, leftOut: false })
     const groups = receiptGroups([row('late-orders', 'clear'), row('low-stock', 'clear'), row('dispute-deadline', 'found'), row('payout-failed', 'notRead'), row('flow-stopped', 'notRead')])
     expect(groups.map(g => [g.tool, g.read, g.summary])).toEqual([['shopify', 2, '2 checks passed'], ['stripe', 1, '1 handled, 1 not read']])
   })

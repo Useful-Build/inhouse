@@ -8,7 +8,7 @@ import { demoDateOf } from './demo-clock'
 import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, memberIdOf, signedOut, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { CheckRun } from './mock-data'
 import type { ProblemSeed, RawCheckReport } from './data'
-import { findingsOf, picksOf, progressOf, receiptOf, reorderCardOf, skippedOf } from './sample-scenes'
+import { findingsOf, leftOutOf, picksOf, progressOf, receiptOf, reorderCardOf, skippedOf } from './sample-scenes'
 export { checkWithout } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
@@ -124,7 +124,8 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   const unreadableSince = sampleAt('the Tools unreadable scenario', scenes['Tools unreadable'].at)
   const shopifyOnly = { ...withoutAddressTools(DATA.tools), connected: ['shopify'], channels: [], beingConnected: [], readDone: 1 }
   const data: Partial<Record<Scenario, AgentData>> = {
-    Normal: normal,
+    // Its check left something out for one of the team's rules, which Today names under the cards.
+    Normal: { ...normal, todayScene: { ...normal.todayScene, leftOut: leftOutOf('the Normal scenario', scenes.Normal.leftOut) } },
     'Quiet day': { ...QUIET_DAY, tools: withLost('the Quiet day scenario', scenes['Quiet day'].skipped),
       todayScene: { ...normal.todayScene, receipt: receiptOf('the Quiet day scenario', scenes['Quiet day'].receipt), skippedTools: [skippedOf('the Quiet day scenario', scenes['Quiet day'].skipped)], durationMs: scenes['Quiet day'].tookSeconds * 1000, picks: picksOf('the Quiet day scenario', scenes['Quiet day'].picks, QUIET_DAY) } },
     // The last full check's cards still open, beside the status card, and how far the stopped check got.

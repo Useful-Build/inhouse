@@ -3,13 +3,13 @@
 // one in the composer) and "Worth a look": what the check read as close to a line, never urgent.
 import { useId, useState, type ReactNode } from 'react'
 import type { PickCard } from '../../../../shared/contract/picks'
-import type { TodayReceiptRow, TodaySummary } from '../../../../shared/contract/today'
+import type { TodaySummary } from '../../../../shared/contract/today'
 import type { Instant } from '../../../agent/types'
 import { daysBefore, fmtCount, fmtMoney, majorOf, type Display } from '../../../lib/format'
 import { FIGURE_QUESTIONS } from '../../../state/sample-questions'
 import { whenText } from '../../../state/today'
 import type { ToolNotice } from '../../../state/today-day'
-import { leadLine, salesChange, type ReceiptGroup } from '../../../state/today-scene'
+import { leadLine, salesChange, type ReceiptGroup, type ReceiptRow } from '../../../state/today-scene'
 import { saidPlainly } from '../../../state/new-task-sets'
 import { Icon, LogoTile } from '../../../ui'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ const oldestPaid = (at: Instant, now: number, d: Display): string => {
  * One receipt row's right side: its figure, or where it stands when it has none. The clear day shows no card, so a kind
  * the run found was set aside since (today's go to All handled, an earlier day's stay handled).
  */
-const standing = (r: TodayReceiptRow): string => r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'Handled' : 'Not read')
+const standing = (r: ReceiptRow): string => r.leftOut ? 'Left out by your rule' : r.note ?? (r.state === 'clear' ? 'None' : r.state === 'found' ? 'Handled' : 'Not read')
 
 export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen, summary, leads, onAsk, now, d }: {
   /** The receipt by tool; null with no recent run to show. */
@@ -55,6 +55,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
   // A check that listed nothing has no receipt to show (never "I ran 0 checks").
   const rows = groups && groups.length > 0 ? groups : null
   const checks = rows?.reduce((n, g) => n + g.read, 0) ?? 0
+  const leftOut = rows?.some(g => g.rows.some(r => r.leftOut)) ?? false
   // The first tool starts open.
   const [open, setOpen] = useState<Readonly<Record<string, boolean>>>({})
   return (
@@ -74,11 +75,11 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <Tag tone="success">ALL CLEAR</Tag>
+              {leftOut ? <Tag tone="neutral">CHECKED</Tag> : <Tag tone="success">ALL CLEAR</Tag>}
               <span className="flex-1 text-sm font-medium text-foreground-3">{title}</span>
               {took && <span data-took className="text-note text-muted-foreground tabular-nums">{took}</span>}
             </div>
-            <SceneTitle className="mt-3.5">{rows ? `I ran ${checks} ${checks === 1 ? 'check' : 'checks'} across ${rows.length} ${rows.length === 1 ? 'tool' : 'tools'}. None need you.` : 'Nothing in your store needs you.'}</SceneTitle>
+            <SceneTitle className="mt-3.5">{rows ? `I ran ${checks} ${checks === 1 ? 'check' : 'checks'} across ${rows.length} ${rows.length === 1 ? 'tool' : 'tools'}. ${leftOut ? 'Nothing outside your rules needs you.' : 'None need you.'}` : leftOut ? 'Nothing outside your rules needs you.' : 'Nothing in your store needs you.'}</SceneTitle>
             <Lead className="mt-1.5">Read only, nothing was changed.{rows && ' Open a tool to see each check.'}</Lead>
           </>
         )}
@@ -105,7 +106,7 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
                       {g.rows.map(r => (
                         <li key={r.key} data-receipt={r.key} data-state={r.state} className="flex min-h-8.5 items-center gap-2.5 border-b border-border py-1 pl-9.5 text-sm">
                           <span className="min-w-0 flex-1 text-foreground-2">{r.label}</span>
-                          <span className={cn('flex-none text-right', r.state === 'notRead' ? 'text-warning-text' : 'text-muted-foreground')}>{standing(r)}</span>
+                          <span className={cn('flex-none text-right', r.state === 'notRead' && !r.leftOut ? 'text-warning-text' : 'text-muted-foreground')}>{standing(r)}</span>
                         </li>
                       ))}
                     </ul>

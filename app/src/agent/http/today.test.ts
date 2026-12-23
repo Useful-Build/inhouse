@@ -6,6 +6,8 @@
 //  - `declined` or a card the client doesn't hold sent to the server;
 //  - the hidden cards' records not in `state.setAside`, or a card whose snooze ended counted as hidden.
 import { describe, expect, test } from 'vitest'
+import type { AddCheckRule } from '../../../shared/contract/check-rules'
+import { SEVERITIES } from '../../../shared/contract/today-kinds'
 import { HttpAgent } from './client'
 import { TodayAnswerReadSchema } from './schemas'
 import { iso, reads, refusal, server } from './testing/fake-server'
@@ -368,5 +370,39 @@ describe('a fix from Today', () => {
     }) }))
     expect(later.agent.read().resources.problems).toEqual({ status: 'ready' })
     expect([Object.keys(fixes(later.agent).open), fixes(later.agent).can]).toEqual([[ID('b')], { [ID('b')]: { mode: 'guide', label: 'Prepare it' } }])
+  })
+})
+
+// Routes 191 to 193 and what a check left out. Ways it could mislead: an older tab fails all of Today over a kind it can't
+// name; a rule it can't read hides the others; a refusal loses its reason; what the person said doesn't go with the dismissal.
+describe("the store check's rules", () => {
+  const RULE = { id: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders', words: 'preorders', skus: [], by: 'm_priya', at: iso(1000) }
+  const NEW = { kind: 'late-orders', words: 'preorders', skus: [] as string[] } satisfies AddCheckRule
+
+  test('what was left out reads with an unknown kind dropped and an unknown severity said as urgent; none from an older server', async () => {
+    const body = { items: [], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null }
+    const l = { rule: RULE.id, kind: 'late-orders', count: 2, sev: SEVERITIES[0] }
+    const read = TodayAnswerReadSchema.parse({ ...body, leftOut: [l, { ...l, sev: 'later-severity' }, { ...l, kind: 'later-kind' }] })
+    expect(read.leftOut).toEqual([l, { ...l, sev: SEVERITIES[1] }])
+    expect(TodayAnswerReadSchema.parse(body).leftOut).toBeUndefined()
+  })
+  test('lists the rules it can read, adds one and removes one on an empty answer', async () => {
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/today/rules': { body: { rules: [RULE, { ...RULE, kind: 'later-kind' }] } },
+      'POST /api/today/rules': { body: { rule: RULE, added: true } }, [`DELETE /api/today/rules/${RULE.id}`]: { status: 204, body: undefined },
+    })
+    expect(await agent.checkRules.list()).toEqual([RULE])
+    expect(await agent.checkRules.add(NEW)).toEqual({ rule: RULE, added: true })
+    await agent.checkRules.remove(RULE.id)
+    expect(calls.filter(c => c.path.startsWith('/api/today/rules')).map(c => [c.method, c.body && JSON.parse(c.body)])).toEqual([['GET', undefined], ['POST', NEW], ['DELETE', undefined]])
+  })
+  test('a refusal rejects with its reason, for the card to say', async () => {
+    const { agent } = await loaded({ ...reads(), 'POST /api/today/rules': refusal(400, 'invalid', { reason: 'check_rules_full' }) })
+    await expect(agent.checkRules.add(NEW)).rejects.toMatchObject({ code: 'invalid', reason: 'check_rules_full' })
+  })
+  test('what the person said goes with the dismissal', async () => {
+    const { agent, calls } = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), [`PUT /api/today/${ID('a')}/aside`]: { body: { ...rec('dismissed', 1), why: "They're preorders" } } })
+    await agent.setAside(ID('a'), 'dismissed', false, "They're preorders")
+    expect(puts(calls, ID('a'))).toEqual([{ reason: 'dismissed', why: "They're preorders", ifRev: 0 }])
   })
 })
