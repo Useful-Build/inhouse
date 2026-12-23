@@ -71,6 +71,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', class: 'baseline', allow: ['member', 'admin'] },
   // Row 179: starting a fix opens a task of the caller's own, so it's `personal`: the fix they get is always theirs.
   /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', class: 'personal', allow: ['member', 'admin'] },
+  // Row 190: Results. The counts are the team's; the handler leaves out what the reader may not open.
+  /* 190 */ { method: 'GET', pattern: '/api/results', class: 'baseline', allow: ['member', 'admin'] },
   // Rows 191 to 193: the store check's rules are the team's, as Today is; whoever may set a card aside may say why for good.
   /* 191 */ { method: 'GET', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
   /* 192 */ { method: 'POST', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
