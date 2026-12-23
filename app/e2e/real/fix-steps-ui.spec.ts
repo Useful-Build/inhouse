@@ -18,6 +18,7 @@ import { writeSql } from '../api/db.ts'
 import { hook, hubCall, setCeiling } from '../api/fakes-kit.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const TAG_ADD = 'shopify.order.tag_add'
@@ -114,6 +115,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
     await watchSocket(context)
     await signInAs(context, 'dana')
     await open(page, 'dana', '#/approvals')
+    await openRequest(page, cardOf(page, id))
     await expect(cardOf(page, id).locator('[data-card-kicker]')).toHaveText('Waiting for an admin')
     await expect(cardOf(page, id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     await page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
@@ -123,6 +125,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
     await inBrowser(browser, async c => c.setExtraHTTPHeaders({ 'Cf-Access-Jwt-Assertion': await mint(second) }), async late => {
       await late.goto(`${appOrigin()}/#/approvals`)
       const yes = (p: Page) => cardOf(p, id).getByRole('button', { name: 'Approve all 3 steps' })
+      await openRequest(late, cardOf(late, id))
       await expect(yes(late)).toBeEnabled()
       // The second Admin's page hears nothing more of the card until their own answer is in.
       let hear!: () => void
@@ -135,6 +138,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
 
       await inBrowser(browser, c => signInAs(c, 'admin'), async first => {
         await open(first, 'admin', '#/approvals')
+        await openRequest(first, cardOf(first, id))
         const taken = answered(first)
         await yes(first).click()
         expect((await taken).status()).toBe(200)
@@ -165,6 +169,7 @@ test('the page goes offline and the tool is disconnected mid-fix: the page claim
   await fault(request, 'timeout')
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/approvals')
+  await openRequest(page, cardOf(page, id))
   await cardOf(page, id).getByRole('button', { name: 'Approve all 3 steps' }).click()
   await expect(words(page, id)).toHaveText([/Going out now$/, /Waiting its turn$/, /Waiting its turn$/])
 
@@ -178,6 +183,7 @@ test('the page goes offline and the tool is disconnected mid-fix: the page claim
   await context.setOffline(false)
   await page.reload()
   const card = cardOf(page, id)
+  await openRequest(page, card)
   await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 1')
   await expect(words(page, id)).toHaveText([/Needs a check$/, /Didn't run$/, /Didn't run$/])
   await expect(card).toContainText('0 of 3 steps are done. 1 needs a check. 2 didn’t run.')

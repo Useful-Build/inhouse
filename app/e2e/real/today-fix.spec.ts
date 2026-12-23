@@ -21,6 +21,7 @@ import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { dock, frontCard, turnTo } from '../support/today-ring.js'
+import { openRequest } from '../support/approvals.js'
 
 const dana = actor('memberA')
 const ITEM = 'p_e2eFixFromTodayAAAAAAA'
@@ -95,6 +96,7 @@ test.describe('a fix from Today', () => {
       await signInAs(context, 'dana')
       await open(page, 'dana', '#/approvals')
       const card = page.locator(`[data-action-id="${id}"]`)
+      await openRequest(page, card)
       await expect(card.locator('[data-step]')).toHaveCount(3)
       await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
       await card.locator('[data-step="2"] button[aria-expanded]').click()
@@ -104,6 +106,8 @@ test.describe('a fix from Today', () => {
       await expect(card).toHaveAttribute('data-action-card', 'needs_check', { timeout: 45_000 })
       await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Needs a check$/, /Didn't run$/])
       await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 2')
+      // It didn't go as approved, so it's back in the list.
+      await openRequest(page, card)
       await card.locator('[data-step="2"]').getByRole('button', { name: /^It didn't go out/ }).click()
       await expect(card.locator('[data-step="2"] [data-step-word]')).toHaveText(/Failed$/)
       await expect(card).toContainText('1 of 3 steps is done. 1 failed. 1 didn’t run.')
@@ -153,6 +157,7 @@ test.describe('a fix from Today', () => {
       await checkedStore(page)
       await open(page, 'dana', '#/approvals')
       const card = page.locator(`[data-action-id="${asked.json.result.action.id as string}"]`)
+      await openRequest(page, card)
       await card.getByRole('button', { name: 'Approve all 3 steps' }).click()
       await expect(card).toHaveAttribute('data-action-card', 'failed', { timeout: 45_000 })
       await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 2')
@@ -258,6 +263,7 @@ test('Change something: the words go with the No, nothing goes out, and the card
     await signInAs(context, 'dana')
     await open(page, 'dana', '#/approvals')
     const card = page.locator('[data-action-card]').filter({ hasText: `Tag: ${tag}` })
+    await openRequest(page, card)
     await card.getByRole('button', { name: 'Change something' }).click()
     await card.getByRole('textbox', { name: 'What should change?' }).fill('Use the wholesale tag')
     await card.getByRole('button', { name: 'Send change' }).click()

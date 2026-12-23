@@ -7,6 +7,7 @@
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 import { askFromToday } from './support/today-ask.js'
+import { openRequest } from './support/approvals.js'
 
 const bell = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ })
 const popUp = (page: Page) => page.getByRole('dialog', { name: 'Notifications' })
@@ -65,6 +66,7 @@ test('a card settled in its chat or on Approvals reads its bell notice at once',
 
   // On Approvals: the teammate's refund waiting for an admin, approved.
   await go(page, '#/approvals')
+  await openRequest(page, cardOf(page, 'Refund $238.00 (USD) on order 4838'))
   await cardOf(page, 'Refund $238.00 (USD) on order 4838').getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(bell(page)).toHaveAccessibleName(before - 2 > 0 ? `Notifications, ${before - 2} unread` : 'Notifications')
 

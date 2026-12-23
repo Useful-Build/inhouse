@@ -2,6 +2,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { mockClient } from './support/clients/mock.js'
+import { opened, requests } from './support/approvals.js'
 
 export async function start(page: Page, hash: string, scenario = 'Normal') {
   const client = mockClient(page)
@@ -22,7 +23,7 @@ export async function cutText(page: Page) {
     const label = (el: Element) => `<${el.tagName.toLowerCase()}> "${(el.textContent ?? '').trim().slice(0, 48)}"`
     const skip = (el: Element) => !!el.closest('[aria-hidden=true]') || el.classList.contains('ms')
     const clips = (el: Element) => { const s = getComputedStyle(el); return s.overflowX !== 'visible' || s.overflowY !== 'visible' }
-    for (const root of document.querySelectorAll<HTMLElement>('main article, main [data-slot=card], main [data-action-card]')) {
+    for (const root of document.querySelectorAll<HTMLElement>('main article, main [data-draft-card], main [data-action-card], main [data-like-group], main [data-question]')) {
       if (skip(root)) continue
       for (const el of root.querySelectorAll<HTMLElement>('*')) {
         if (skip(el)) continue
@@ -52,7 +53,12 @@ export async function expectNothingCut(page: Page) {
   expect(await cutText(page), 'Today').toEqual([])
   await page.evaluate(() => { location.hash = '#/approvals' })
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('Needs your approval')
-  await expect(page.locator('main [data-action-card]').first()).toBeVisible()
-  expect(await cutText(page), 'Approvals').toEqual([])
+  await expect(page.getByRole('main')).toContainText('One at a time')
+  const n = await requests(page).count()
+  expect(n).toBeGreaterThan(0)
+  for (let i = 0; i < n; i++) {
+    await requests(page).nth(i).click()
+    await expect(opened(page)).toBeVisible()
+    expect(await cutText(page), `Approvals, request ${i + 1}`).toEqual([])
+  }
 }

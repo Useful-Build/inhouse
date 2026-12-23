@@ -35,15 +35,14 @@ vi.mock('../../agent', () => ({
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))
-const badge = vi.hoisted(() => ({ reads: 0, published: [] as number[][], brandPerson: true }))
-vi.mock('../../shell/asks-count', () => ({
-  readAsks: async () => { badge.reads++ },
-  useBrandPerson: () => badge.brandPerson,
-  publishAsks: (a: unknown[], q: unknown[]) => { badge.published.push([a.length, q.length]) },
-}))
+const badge = vi.hoisted(() => ({ reads: 0, count: 0, brandPerson: true }))
+vi.mock('../../shell/asks-count', async real => {
+  const { countAsks } = await real<typeof import('../../shell/asks-count')>()
+  return { readAsks: async () => { badge.reads++ }, useBrandPerson: () => badge.brandPerson, publishAsks: (...lists: Parameters<typeof countAsks>) => { badge.count = countAsks(...lists) } }
+})
 vi.mock('../../state/store', () => {
   const ui = {
-    showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
+    phone: false, go: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
   }
   return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }),
     useUi: (pick: (s: typeof ui) => unknown) => pick(ui),
@@ -54,7 +53,10 @@ vi.mock('../../state/store', () => {
 // The app's clock is set by the agent's entry, which this test fakes: set it here.
 const { setNow } = await import('../../state/display')
 setNow(() => 5000)
-const { AgentAsks } = await import('./AgentAsks')
+const { Board } = await import('./Board')
+const { useAgentAsks } = await import('./use-agent-asks')
+/** Approvals as the product has it: no drafts, and its header left out. */
+const AgentAsks = () => createElement(Board, { asks: useAgentAsks(), header: null })
 const { Permissions } = await import('../settings/Permissions')
 const { useActivityActions } = await import('../activity/ActionRows')
 /** Activity's actions as the page lists them: their rows in a list, and what goes around them. */
@@ -86,7 +88,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.actions, fake.questions, fake.answerQuestion, fake.permissions, fake.removePermission, fake.answerAction]) f.mockReset()
-  fake.approvals.clear(); fake.changed.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
+  fake.approvals.clear(); fake.changed.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.count = 0; badge.brandPerson = true
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -97,6 +99,17 @@ const stale = (list: string) => { for (const e of [...fake.changed]) if (e.lists
 const show = async (el: Parameters<typeof root.render>[0]) => { await act(async () => root.render(el)); await flush() }
 const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = (within: ParentNode = host) => [...within.querySelectorAll('button')].map(label)
+/** The list's rows, by section: what each is called. */
+const rows = (section?: string) => [...host.querySelectorAll(`${section ? `[data-section="${section}"] ` : ''}[data-request]`)].map(r => r.querySelector('.truncate')?.textContent)
+/** What the page hands the badge and its header's count. */
+const count = () => String(badge.count)
+const opened = () => host.querySelector('[data-open-request]')!
+const openRow = async (title: string) => {
+  const r = [...host.querySelectorAll<HTMLElement>('[data-request]')].find(x => x.textContent?.includes(title))
+  if (!r) throw new Error(`no row ${title}: ${rows().join(', ')}`)
+  await act(async () => { r.click() })
+  await flush()
+}
 const press = async (name: string, within: ParentNode = document.body) => {
   const b = [...within.querySelectorAll('button')].find(x => label(x) === name || x.textContent === name)
   if (!b) throw new Error(`no button ${name}: ${buttons(within).join(', ')}`)
@@ -108,7 +121,8 @@ describe('the demo looks as before', () => {
   test('with no actions or questions, Approvals adds nothing', async () => {
     fake.actions.mockResolvedValue([]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.innerHTML).toBe('')
+    expect(rows()).toEqual([])
+    expect(host.querySelector('[data-approvals-empty]')).not.toBeNull()
     expect(fake.actions).toHaveBeenCalledWith({ states: ['waiting', 'approved', 'sending', 'needs_check'] })
   })
   test('with no actions, Activity adds nothing', async () => {
@@ -139,7 +153,9 @@ describe('a live notice that Approvals changed (S2b)', () => {
 describe('before `me()` is in', () => {
   test('Approvals, Always allowed and Activity read nothing and show nothing', async () => {
     badge.brandPerson = false
-    for (const el of [createElement(AgentAsks), createElement(Permissions), createElement(ActionRows, { needle: '' })]) {
+    await show(createElement(AgentAsks))
+    expect(rows()).toEqual([])
+    for (const el of [createElement(Permissions), createElement(ActionRows, { needle: '' })]) {
       await show(el)
       expect(host.innerHTML).toBe('')
     }
@@ -151,33 +167,31 @@ describe('Approvals: questions and actions', () => {
   test('Needs your OK counts only the cards this person can act on: their own card with nothing to press is listed, not counted', async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', title: 'Tag order 8', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
-    expect(host.querySelector('[aria-labelledby="agent-actions"]')?.textContent).toContain('Tag order 8')
+    expect(count()).toBe('1')
+    expect([rows('quick'), rows('team')]).toEqual([['Add a tag to order 9001'], ['Tag order 8']])
   })
   test('their own card with nothing to press, and nothing else waiting, still shows, with no count: never a blank page', async () => {
     fake.actions.mockResolvedValue([card({ approverKind: 'admins', waitingFor: 'an admin', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toBe('Needs your approval')
-    expect(host.querySelector('[aria-labelledby="agent-actions"] [data-action-card]')).not.toBeNull()
+    expect(count()).toBe('0')
+    expect(rows('team')).toHaveLength(1)
+    expect(opened().querySelector('[data-action-card]')).not.toBeNull()
   })
   test("an admin sees a member's card apart, under Waiting on your team, saying whose it is", async () => {
     fake.actions.mockResolvedValue([card(), card({ id: 'ac_GGGGGGGGGGGGGGGGGGGGGG', askedBy: 'm_Dana', title: 'Tag order 7', can: NONE })]); fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-actions')?.textContent).toMatch(/^Needs your approval\W+1$/)
-    expect(host.querySelector('#agent-team-actions')?.textContent).toMatch(/^Waiting on your team\W+1$/)
-    const team = host.querySelector('[aria-labelledby="agent-team-actions"]')!
-    expect(team.textContent).toContain('Waiting for Dana Kim')
-    expect(team.textContent).toContain('Tag order 7')
-    expect(team.querySelectorAll('button')).toHaveLength(0)
+    expect([count(), rows('quick'), rows('team')]).toEqual(['1', ['Add a tag to order 9001'], ['Tag order 7']])
+    await openRow('Tag order 7')
+    expect(opened().textContent).toContain('Waiting for Dana Kim')
+    expect(opened().querySelectorAll('button')).toHaveLength(0)
   })
   test("a member's admins card this admin may answer is theirs: under Needs your OK, saying who asked", async () => {
-    fake.actions.mockResolvedValue([card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', kind: 'exact', askedBy: 'm_Dana', title: 'Refund $5.00 (USD) on order 9001', approverKind: 'admins', can: { ...NONE, approve: true, deny: true } })])
+    fake.actions.mockResolvedValue([card({ id: 'ac_HHHHHHHHHHHHHHHHHHHHHH', kind: 'exact', askedBy: 'm_Dana', title: 'Refund $5.00 (USD) on order 9001', approverKind: 'admins', guardrail: 'money', can: { ...NONE, approve: true, deny: true } })])
     fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-team-actions')).toBeNull()
-    const mine = host.querySelector('[aria-labelledby="agent-actions"]')!
-    expect(mine.textContent).toContain('Dana Kim asks an admin')
-    expect(buttons(mine)).toEqual(['Approve', 'Change something', 'No'])
+    expect([rows('alone'), rows('team')]).toEqual([['Refund $5.00 (USD) on order 9001'], []])
+    expect(opened().textContent).toContain('Dana Kim asks an admin')
+    expect(buttons(opened())).toEqual(['Approve', 'Change something', 'No'])
   })
   test('a batch answered here reads the list again: the card that took its later items joins the end, the answered one stays', async () => {
     const batch = (id: string, n: number, o: Partial<ActionCard> = {}) => card({
@@ -190,8 +204,8 @@ describe('Approvals: questions and actions', () => {
     await show(createElement(AgentAsks))
     await press('No', host)
     expect(fake.answerAction).toHaveBeenCalledWith('ac_JJJJJJJJJJJJJJJJJJJJJJ', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } })
-    expect([...host.querySelectorAll('[data-action-id]')].map(e => e.getAttribute('data-action-id'))).toEqual(['ac_JJJJJJJJJJJJJJJJJJJJJJ', 'ac_KKKKKKKKKKKKKKKKKKKKKK'])
-    expect(host.textContent).toContain('You said no. Nothing went out.')
+    expect(rows()).toEqual(['3 changes in Shopify'])
+    expect(host.querySelector('[data-said]')?.textContent).toContain('12 changes in Shopify. You said no. Nothing went out.')
   })
   test("issue 580: a member's Needs a check the admin may resolve, and an admins card in its hold they may undo, are theirs", async () => {
     fake.actions.mockResolvedValue([
@@ -201,19 +215,13 @@ describe('Approvals: questions and actions', () => {
     ])
     fake.questions.mockResolvedValue([])
     await show(createElement(AgentAsks))
-    const ids = (sel: string) => [...host.querySelectorAll(`${sel} [data-action-id]`)].map(e => e.getAttribute('data-action-id'))
-    expect(ids('[aria-labelledby="agent-actions"]')).toEqual(['ac_LLLLLLLLLLLLLLLLLLLLLL', 'ac_MMMMMMMMMMMMMMMMMMMMMM'])
-    expect(ids('[aria-labelledby="agent-team-actions"]')).toEqual(['ac_NNNNNNNNNNNNNNNNNNNNNN'])
+    expect([rows('alone'), rows('quick'), rows('team')]).toEqual([['Tag order 8'], ['Refund order 9'], ['Tag order 10']])
   })
   test('both sections show with their counts; a failed read says so and reads again', async () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     await show(createElement(AgentAsks))
-    expect(host.querySelector('#agent-questions')?.textContent).toContain('Needs your answer')
-    expect(host.querySelector('#agent-actions')?.textContent).toContain('Needs your approval')
-    // What Approvals read goes to the sidebar's badge too.
-    expect(badge.published.at(-1)).toEqual([1, 1])
-    expect(host.querySelectorAll('[data-question]')).toHaveLength(1)
-    expect(host.querySelectorAll('[data-action-card]')).toHaveLength(1)
+    expect([count(), rows('answer'), rows('quick')]).toEqual(['2', ['Which box size?'], ['Add a tag to order 9001']])
+    expect(opened().querySelector('[data-question]')).not.toBeNull()
     act(() => root.unmount()); root = createRoot(host)
     fake.questions.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
     await show(createElement(AgentAsks))
@@ -225,14 +233,14 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([]); fake.questions.mockResolvedValue([question()])
     fake.answerQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin', answeredAt: instant(3000) }))
     await show(createElement(AgentAsks))
-    expect(buttons()).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
-    await press('Large', host)
-    expect(fake.answerQuestion).toHaveBeenCalledWith('q_CCCCCCCCCCCCCCCCCCCCCC', 'Large')
-    expect(host.textContent).toContain('You answered: Large')
-    expect(badge.reads).toBeGreaterThan(0)
-    expect(buttons()).toEqual(['Open the task: Which box size?'])
+    expect(buttons(opened())).toEqual(['Open the task: Which box size?', 'Small', 'Large'])
     await press('Open the task: Which box size?', host)
     expect(fake.opened).toEqual(['c_EEEEEEEEEEEEEEEEEEEEEE'])
+    await press('Large', host)
+    expect(fake.answerQuestion).toHaveBeenCalledWith('q_CCCCCCCCCCCCCCCCCCCCCC', 'Large')
+    expect(host.querySelector('[data-said]')?.textContent).toContain('Which box size? You answered: Large')
+    expect(badge.reads).toBeGreaterThan(0)
+    expect(rows()).toEqual([])
   })
   test('answered first by someone else, or expired: the card says so', async () => {
     fake.actions.mockResolvedValue([]); fake.questions.mockResolvedValue([question()])

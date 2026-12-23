@@ -4,6 +4,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -121,7 +122,7 @@ test('Sidebar (U-11): New task is the first row, above Today, and selected on a 
 test('Palette over the problem panel: Escape closes only the palette; the palette search ignores internal ids', async ({ fx, page }) => {
   // The panel opens from a drafted fix's About row on Approvals (Today's cards turn over in place instead).
   await start(page, fx, '#/approvals')
-  await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
+  await (await openDraft(page, 'Amazon paid out $1,240 less than expected')).locator('[data-about]').click()
   const panel = page.getByRole('dialog').filter({ hasText: 'Amazon paid out $1,240' })
   await expect(panel).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')

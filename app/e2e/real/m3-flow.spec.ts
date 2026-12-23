@@ -23,6 +23,7 @@ import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
+import { openRequest, said } from '../support/approvals.js'
 
 const TAG_ADD = 'shopify.order.tag_add'
 const dana = actor('memberA')
@@ -155,6 +156,7 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   // Approvals shows that one card; its full list is open when the last 3 calls arrive.
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${batchId}"]`)
+  await openRequest(page, card)
   // Every item shares the loop's tag, so the title names it.
   await expect(card.getByRole('heading', { name: `Tag ${SHOWN} orders as “${LOOP_TAG}”` })).toBeVisible()
   await expect(card.locator('[data-card-actions] button')).toHaveText([`Approve all ${SHOWN}`, 'Change something', 'No'])
@@ -166,7 +168,7 @@ test('the loop of 500 allowed writes stops at the limit and becomes one card; th
   }
   await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
   await sheet.getByRole('button', { name: `Approve all ${SHOWN}` }).click()
-  await expect(toast(page, `Approved ${SHOWN}. They're going out now.`)).toBeVisible()
+  await expect(said(page)).toContainText(`Tag ${SHOWN} orders as “${LOOP_TAG}”.`)
 
   // The server took exactly what was shown: 448 approved (going out at once), and the 3 on a new card of their own that
   // waits for an OK.
@@ -211,10 +213,11 @@ test('a Pause in the middle of the batch\'s send: what went out stays out, the r
   expect((await call(request, admin, 'POST', '/api/resume', { json: {} })).status).toBe(200)
   await signedIn(page, 'dana', '#/approvals')
   const card = page.locator(`[data-action-id="${movedId}"]`)
+  await openRequest(page, card)
   await expect(card).toHaveAttribute('data-action-card', 'waiting')
   await expect(card).toContainText('Your Inhouse agent was paused, so this needs your approval again.')
   await card.getByRole('button', { name: `Approve all ${SHOWN - sent}` }).click()
-  await expect(toast(page, `Approved ${SHOWN - sent}. They're going out now.`)).toBeVisible()
+  await expect(said(page)).toContainText(`Tag ${SHOWN - sent} orders as “${LOOP_TAG}”.`)
   await expect.poll(async () => (await cardAs(request, dana, movedId)).state, { timeout: 600_000, intervals: [2_000] }).toBe('sent')
   expect((await itemsOf(request, dana, movedId)).every(i => i.state === 'sent')).toBe(true)
   // Nothing went out twice: the first batch's items are as they were, and the 3 that arrived late still wait.
@@ -245,6 +248,7 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   expect(b.action.grant_id ?? null).toBeNull()
   await open(page, 'leo', '#/approvals')
   const card = page.locator(`[data-action-id="${b.action.id}"]`)
+  await openRequest(page, card)
   await expect(card.getByRole('button', { name: 'Allow once', exact: true })).toBeVisible()
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect.poll(async () => (await cardAs(request, leo, b.action.id)).state, { timeout: 15_000 }).toBe('denied')

@@ -6,6 +6,7 @@ import { atRest } from './states.js'
 import { openTraceFrom } from './support/steps.js'
 import { frontCard, turnTo } from './support/today-ring.js'
 import { askFromToday } from './support/today-ask.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, scenario = 'Normal', hash = '#/today') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always', animateMark: true } })
@@ -14,18 +15,16 @@ async function start(page: Page, scenario = 'Normal', hash = '#/today') {
 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
- * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
- * (Stage 1 M4-U2b), and a tag card that asks again because its permission was removed. A teammate's own ask isn't Sam's
- * to answer. The last one asks to generate an image, with its price.
+ * The demo's agent requests wait on Sam too, beside the drafts: two questions, two batches, a teammate's refund, four ask
+ * cards (three of them alike), a tag card asking again after its permission was removed, one that needs a check, a write on
+ * a tool nobody has reviewed and an image that costs credits. A teammate's own ask isn't Sam's to answer.
  */
-const ASKS = 11
+const ASKS = 13
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 
 // The demo shows only what the product does. The Kestrel reorder is a finding (no draft: no tool sends a
 // purchase order), the payout post goes to #ops-alerts in Slack at once, the restock is done at once. No approval has Undo.
 // Today redesign, build 1: Today lists only findings and points to Approvals, where the drafts wait with the agent's cards.
-const draftCard = (page: Page, finding: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })
 test('Today: a finding offers no approval; Approvals: the Slack post and the restock go out at once with no Undo, counts agree', async ({ page }) => {
   await start(page)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
@@ -49,7 +48,7 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
   // The payout post, in Approvals: one tap, and it goes out at once, with no Undo.
   await page.locator('[data-approvals-line]').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-  const payout = draftCard(page, 'Amazon paid out $1,240 less than expected')
+  const payout = await openDraft(page, 'Amazon paid out $1,240 less than expected')
   await expect(payout).toContainText('Post to #ops-alerts in Slack')
   await payout.getByRole('button', { name: 'Approve and post', exact: true }).click()
   const toast = page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })
@@ -57,20 +56,14 @@ test('Today: a finding offers no approval; Approvals: the Slack post and the res
   await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await expect(payout).toHaveCount(0)
-  // Under Approved today: what went out, who approved it, when, and that it's sent.
-  const approvedToday = page.getByRole('region', { name: 'Approved today' })
-  await expect(approvedToday).toContainText('Posted to #ops-alerts for Dana')
-  await expect(approvedToday).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
-  await expect(approvedToday).not.toContainText('going out')
   await page.screenshot({ path: test.info().outputPath('today-sent.png') })
 
   // Low risk and reversible: one tap, done at once, and no Undo either.
-  const returns = draftCard(page, '11 returns are not restocked')
+  const returns = await openDraft(page, '11 returns are not restocked')
   await returns.getByRole('button', { name: 'Approve and restock', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '11 units restocked on Shopify' })).toBeVisible()
   await expect(badge(page)).toContainText(String(1 + ASKS))
-  await expect(page.locator('main [data-about]')).toHaveCount(1)
-  await expect(approvedToday).toContainText('11 units restocked on Shopify')
+  await expect(draftRows(page)).toHaveCount(1)
   await expect(page.locator('main').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('act-approvals.png'), fullPage: true })
 

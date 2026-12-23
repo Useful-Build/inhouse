@@ -6,6 +6,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 import { askFromToday } from './support/today-ask.js'
+import { openDraft } from './support/approvals.js'
 
 async function start(page: Page, hash = '#/today', scenario = 'Normal') {
   // Time keeps flowing; runFor adds app time on top (the session save, answers), so no real sleep.
@@ -115,7 +116,7 @@ test('Cap reached: a chat is refused with the cap notice, and a waiting draft ca
   await expect(log(page).getByText(A)).toHaveCount(0)
   // Waiting drafts can still be approved at the cap.
   await go(page, '#/approvals')
-  await page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: 'Amazon paid out $1,240 less than expected' }) }).getByRole('button', { name: 'Approve and post', exact: true }).click()
+  await (await openDraft(page, 'Amazon paid out $1,240 less than expected')).getByRole('button', { name: 'Approve and post', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible()
 })
 

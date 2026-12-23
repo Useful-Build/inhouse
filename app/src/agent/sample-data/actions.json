@@ -153,6 +153,34 @@
       "askedAt": "-3d 15:49"
     },
     {
+      "id": "ac_demoWholesaleTag451900",
+      "operation": "shopify.order.tag_add",
+      "chatId": null,
+      "state": "waiting",
+      "nudge": false,
+      "title": "Add a tag to order 4519",
+      "order": { "number": 4519, "customer": "Fjord Outfitters", "amount": "2310.00" },
+      "lines": ["Tag: Wholesale"],
+      "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4519"], "what": "tagging orders “Wholesale”" },
+      "where": "northline-outdoor, tag “Wholesale”",
+      "askedAt": "-3d 15:52"
+    },
+    {
+      "id": "ac_demoWholesaleTag452700",
+      "operation": "shopify.order.tag_add",
+      "chatId": null,
+      "state": "waiting",
+      "nudge": false,
+      "title": "Add a tag to order 4527",
+      "order": { "number": 4527, "customer": "Summit Supply Co.", "amount": "864.00" },
+      "lines": ["Tag: Wholesale"],
+      "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4527"], "what": "tagging orders “Wholesale”" },
+      "where": "northline-outdoor, tag “Wholesale”",
+      "askedAt": "-3d 15:53"
+    },
+    {
       "id": "ac_demoPriyaHoldTag000000",
       "operation": "shopify.order.tag_remove",
       "askedBy": "priya",
