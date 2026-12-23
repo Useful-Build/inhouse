@@ -92,8 +92,8 @@ export const ChatPageSchema = z.object({
   nextCursor: CursorSchema.nullable(),
   runs: z.array(ActiveRunSchema),
   cards: ChatPageCardsSchema.optional(),
-  /** The task is in a Slack thread and is asked there: the address that opens its conversation. Absent for any other task, and while Inhouse is off in Slack. */
-  slack: z.string().startsWith('https://slack.com/').optional(),
+  /** The task is from Slack and is asked there, never here: the address of its conversation, or null while Inhouse doesn't work there. Absent for any other task. */
+  slack: z.string().startsWith('https://slack.com/').nullable().optional(),
 })
 export type ChatPage = z.infer<typeof ChatPageSchema>
 

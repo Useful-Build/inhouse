@@ -9,7 +9,7 @@ import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
-import { INVALID, NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { INVALID, NOT_FOUND, REASON, SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_TEAM_SKILLS_MAX, MAKER_PRIVATE_SKILLS_FULL_TEXT, PRIVATE_SKILLS_FULL_TEXT, TEAM_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { InviteInput } from '../../shared/contract/members'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
@@ -400,16 +400,20 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions(), scenesReady]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
-  /** A sample chat that began in Slack is asked there while Inhouse is on in it. */
-  private askedInSlack = async (id: string): Promise<boolean> => slackChats.has(id) && (await (await this.loadSlack()).read()).state === 'on'
+  /** Where a sample chat from Slack is asked: null while Inhouse is off there. A brand with no Slack has it as one of its own. */
+  private async slackPlace(id: string): Promise<string | null | undefined> {
+    const state = slackChats.has(id) ? (await (await this.loadSlack()).read()).state : SLACK_NOT_SET_UP
+    return state === SLACK_NOT_SET_UP ? undefined : state === 'on' ? 'https://slack.com/app_redirect?channel=C0DEMO0005' : null
+  }
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const page = await (await this.loadEngine()).getChat(id, cursor)
-    return { ...page, cards: await this.pageCards(page.messages), ...(await this.askedInSlack(id) ? { slack: 'https://slack.com/app_redirect?channel=C0DEMO0005' } : {}) }
+    const slack = await this.slackPlace(id)
+    return { ...page, cards: await this.pageCards(page.messages), ...(slack === undefined ? {} : { slack }) }
   }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()
-    if (await this.askedInSlack(chatId)) return this.rejected('conflict', 'This task is in Slack, so reply in its thread there.', true, { reason: REASON.inSlack })
+    if (await this.slackPlace(chatId) !== undefined) return this.rejected('conflict', 'This task is from Slack.', true, { reason: REASON.inSlack })
     // Test hook (`delaySends`): the answer takes this long to get back, as over a network; the server has the message only then.
     if (this.sendDelayMs > 0) await new Promise<void>(resolve => setTimeout(resolve, this.sendDelayMs))
     return engine.send(chatId, input)

@@ -82,17 +82,14 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([])
   })
 
-  it('a task in a Slack thread is asked there, not here, while Inhouse is on in Slack', async () => {
+  it('a task from Slack is asked there and never here, also while Inhouse is off there: it may be on again before the answer is', async () => {
     const id = `c-${uniq()}`
-    await chat(id, alice)
+    await stores.slack.track({ chatId: id, ownerId: alice, channelId: 'C0TEST0001', threadTs: `${uniq()}.1`, askedTs: '1.1', shared: true }, 'A chat', T)
     const at = { actorId: admin, requestId: 'r', nowMs: T }
-    const { rev } = await stores.slack.setup()
-    await stores.slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: rev }, at)
-    await stores.slack.track({ chatId: id, channelId: 'D0TEST0001', threadTs: `${uniq()}.1`, askedTs: '1.1', shared: false }, T)
-    const ask = () => send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
-    expect(await ask()).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'in_slack' } } })
-    await stores.slack.save({ on: null, channels: [], ifRev: rev + 1 }, at)
-    expect((await ask()).status).toBe(200)
+    for (const on of [{ teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, null]) {
+      await stores.slack.save({ on, channels: [], ifRev: (await stores.slack.setup()).rev }, at)
+      expect(await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'in_slack' } } })
+    }
   })
 
   it("the settings are read beside the chat's owner but judged after it: another person's chat is 404 even when they can't be read, and one's own then fails loud", async () => {

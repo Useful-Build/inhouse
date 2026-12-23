@@ -160,14 +160,23 @@ export function slackStore({ db }: { db: D1Database }) {
     async threadOf(chatId: string): Promise<SlackThread | null> {
       return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
     },
-    /** The address of the conversation this task is asked in, or null for a task that isn't in Slack. None is while Inhouse is off there. One whose thread isn't up yet has it too: its next answer opens it. */
-    async placeOf(chatId: string): Promise<string | null> {
-      const at = await first<{ team: string; channel: string }>(db, stmt('SELECT s.team_id AS team, t.channel_id AS channel FROM slack_threads t JOIN slack_settings s ON s.is_on = 1 WHERE t.chat_id = ?', chatId))
-      return at === null ? null : `https://slack.com/app_redirect?${new URLSearchParams(at)}`
+    /**
+     * Where a task from Slack is asked: the address of its conversation, or null while Inhouse doesn't work there (it's off,
+     * or the channel was taken off). Undefined for any other task. A task from Slack is one for good, its thread up or not
+     * yet: what was asked elsewhere could still be answered in the thread.
+     */
+    async placeOf(chatId: string): Promise<string | null | undefined> {
+      const at = await first<{ team: string | null; channel: string }>(db, stmt(
+        `SELECT t.channel_id AS channel, (SELECT team_id FROM slack_settings WHERE is_on = 1 AND (t.shared = 0 OR EXISTS (SELECT 1 FROM slack_channels c WHERE c.channel_id = t.channel_id))) AS team
+         FROM slack_threads t WHERE t.chat_id = ?`, chatId))
+      return at === null ? undefined : at.team === null ? null : `https://slack.com/app_redirect?${new URLSearchParams({ team: at.team, channel: at.channel })}`
     },
-    /** Marks a task as this thread's, before anything runs in it. */
-    async track(t: Omit<SlackThread, 'ownerId' | 'deleted' | 'opening'>, nowMs: number): Promise<void> {
-      await runBatch(db, [stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs)])
+    /** The thread's task, made as one in the same write: there's no moment in which it's an ordinary task of the app's. */
+    async track(t: Omit<SlackThread, 'deleted' | 'opening'>, title: string, nowMs: number): Promise<void> {
+      await runBatch(db, [
+        stmt('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', t.chatId, t.ownerId, title, nowMs, nowMs),
+        stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs),
+      ])
     },
 
     /**
