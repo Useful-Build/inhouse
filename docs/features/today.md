@@ -351,7 +351,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             Reads that didn't finish by the check's end keep the earlier card, and the check says it couldn't read "stock
             levels" (no bell or alert when that is all it missed); a paused store keeps it too, and a store that isn't
             connected any more loses its stored sales and stock, never what a person said.
-            `supply_get` gives any chat or routine the same plan, the first to order on top. Sales and stock always come from one
+            `supply_get` gives any chat or routine the same plan, what's due first, up to 100 products an answer and the rest
+            page by page (`skip`); the card's button has the agent read every page before it asks or orders. Sales and stock always come from one
             read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
@@ -361,7 +362,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
             (the stored days against the store's own list whatever the pages and rate limits, a property),
             server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
-            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts,
+            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
@@ -386,7 +387,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             to the supplier in the task, for the person to copy. While it waits the card is a table (item with its SKU, units,
             each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, 14 days from
             today"; once answered it's one line ("3 items, $34,470, expected Mon, Nov 30"). It never says it goes out or
-            moves money: "Being made", "Not made", "You said no. No order was made." The message is a ` ```message ` block,
+            moves money: "Being made", "Not made", "You said no. No order was made." One that stopped halfway asks what became of
+            it and takes only the answer Inhouse's own record of the order bears out. The message is a ` ```message ` block,
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
