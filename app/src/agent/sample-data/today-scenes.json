@@ -3,6 +3,7 @@
   "scenes": {
     "Normal": {
       "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the store reads, leaving out leads of the areas with a card on Today.",
+      "leftOut": [{ "rule": "cr_demoPreorders000000000", "kind": "late-orders", "count": 2, "sev": "#b97a14" }],
       "picks": {
         "leads": [
           {
@@ -349,7 +350,7 @@
         },
         {
           "id": "negative",
-          "kind": "oversold",
+          "kind": "oversold", "skus": ["TRJ-M", "TRJ-L"],
           "number": 4,
           "sev": "#b23c22",
           "area": "Stock",
@@ -394,7 +395,7 @@
         },
         {
           "id": "runout",
-          "kind": "low-stock",
+          "kind": "low-stock", "skus": ["RP-30"],
           "number": 4,
           "sev": "#b97a14",
           "area": "Stock",

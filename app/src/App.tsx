@@ -97,6 +97,7 @@ const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m =
 const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
 // Help loads when first opened too: Today doesn't need it (first-load budget, check-bundle).
 const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => m.HelpWindow)
+const CheckRules = lazyRoute(chunk(() => import('./overlays/CheckRules')), m => m.CheckRules)
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
 const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
@@ -130,7 +131,7 @@ class OverlayBoundary extends Component<{ children: ReactNode; name: string; wha
 }
 const closeTrace = () => useUi.getState().patch({ traceId: null })
 const closeProblem = () => useUi.getState().closeProblem()
-const closeHelp = () => useUi.getState().patch({ pop: null })
+const closePop = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 function ConnectFallback() {
@@ -456,6 +457,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
   const helpOpen = useUi(s => s.pop) === 'help'
+  const rulesOpen = useUi(s => s.pop) === 'rules'
   const demoOpen = useUi(s => s.demoOpen)
   const problemOpened = useOpenedOnce(problemOpen)
   const paletteOpen = useUi(s => s.palette)
@@ -567,7 +569,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
       } />
       {!frame && problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {!frame && traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closePop}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && rulesOpen && <OverlayBoundary name="check-rules" what="the rules" open close={closePop}><Suspense fallback={null}><CheckRules /></Suspense></OverlayBoundary>}
       {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
       {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}
