@@ -76,10 +76,10 @@ const fixes = RECORDS.flatMap((r, i): (ResultsFix & { n: number })[] => (r.fix =
 }]))
 const id = (n: number) => `ac_sample${String(n).padStart(16, '0')}`
 const changes: ResultsChange[] = [
-  ...fixes.map((f, i) => ({ id: id(i), what: CHANGE[f.kind as ProblemKey]!(f.n), at: f.closedAt, by: f.by, approved: f.n, done: f.n, notDone: 0, unclear: 0, open: 0, taskId: null })),
+  ...fixes.map((f, i) => ({ id: id(i), what: CHANGE[f.kind as ProblemKey]!(f.n), at: f.closedAt, by: f.by, approved: f.n, done: f.n, notDone: 0, unclear: 0, open: 0, taskId: null, money: [] })),
   ...OTHER.map((o, i) => ({
     id: id(100 + i), what: o.what, at: at(o.day, '14:10'), by: o.by, approved: 1, done: o.failed ? 0 : 1, notDone: o.failed ? 1 : 0, unclear: 0, open: 0, taskId: null,
-    ...(o.refund !== undefined && !o.failed ? { money: { what: 'refunds' as const, amount: { minor: o.refund, currency: 'USD' } } } : {}),
+    money: o.refund !== undefined && !o.failed ? [{ what: 'refunds' as const, currency: 'USD', count: 1, total: { minor: o.refund, currency: 'USD' } }] : [],
   })),
 ].sort((a, b) => b.at.ms - a.at.ms)
 
@@ -96,7 +96,7 @@ export function sampleResults(period: string, empty: boolean): ResultsAnswer {
   const inside = (date: string) => !empty && date >= days.from && date < days.to
   const rows = changes.filter(c => inside(demoDateOf(c.at)))
   const sum = (k: 'approved' | 'done' | 'notDone' | 'unclear' | 'open') => rows.reduce((n, r) => n + r[k], 0)
-  const refunds = rows.flatMap(r => r.money ?? [])
+  const refunds = rows.flatMap(r => r.money)
   const checked = Array.from({ length: 1 - FIRST_DAY }, (_, i) => dateOf(FIRST_DAY + i)).filter(inside)
   return {
     period, ...days, firstMonth: empty ? null : dateOf(FIRST_DAY).slice(0, 7),
@@ -104,6 +104,6 @@ export function sampleResults(period: string, empty: boolean): ResultsAnswer {
     found: found.filter(f => inside(f.first)).sort((a, b) => b.first.localeCompare(a.first)),
     changes: { approved: sum('approved'), done: sum('done'), notDone: sum('notDone'), unclear: sum('unclear'), open: sum('open'), rows },
     fixes: fixes.filter(f => inside(demoDateOf(f.closedAt))).map(({ n: _n, ...f }) => f).sort((a, b) => b.closedAt.ms - a.closedAt.ms),
-    money: refunds.length === 0 ? [] : [{ what: 'refunds', total: { minor: refunds.reduce((n, m) => n + m.amount.minor, 0), currency: 'USD' }, count: refunds.length }],
+    money: refunds.length === 0 ? [] : [{ what: 'refunds', total: { minor: refunds.reduce((n, m) => n + m.total!.minor, 0), currency: 'USD' }, count: refunds.length }],
   }
 }

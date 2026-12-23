@@ -22,7 +22,7 @@ const answer: fc.Arbitrary<ResultsAnswer> = fc.record({
   rows: fc.array(fc.record({ by: fc.constantFrom(ME, ME, OTHER), done: fc.nat(4), notDone: fc.nat(2), open: fc.nat(2) }), { maxLength: 8 }),
   fixes: fc.array(fc.constantFrom(...HELD_STATES), { maxLength: 8 }),
 }).map(({ checks, found, rows, fixes }) => {
-  const changes = rows.filter(r => r.done + r.notDone + r.open > 0).map((r, i) => ({ id: `ac_${String(i).padStart(22, '0')}`, what: 'A change', at: at(NOW), by: r.by, approved: r.done + r.notDone + r.open, done: r.done, notDone: r.notDone, unclear: 0, open: r.open, taskId: null }))
+  const changes = rows.filter(r => r.done + r.notDone + r.open > 0).map((r, i) => ({ id: `ac_${String(i).padStart(22, '0')}`, what: 'A change', at: at(NOW), by: r.by, approved: r.done + r.notDone + r.open, done: r.done, notDone: r.notDone, unclear: 0, open: r.open, taskId: null, money: [] }))
   const sum = (k: 'approved' | 'done' | 'notDone' | 'open') => changes.reduce((n, c) => n + c[k], 0)
   return {
     period: '2026-12', from: '2026-12-01', to: '2027-01-01', firstMonth: '2026-10', checks,
@@ -84,7 +84,7 @@ describe("the demo's sample", () => {
     const { rows, approved, done, notDone, unclear, open } = r.changes
     expect(done + notDone + unclear + open).toBe(approved)
     expect(rows.reduce((n, c) => n + c.approved, 0)).toBe(approved)
-    expect(r.money.map(m => [m.count, m.total.minor])).toEqual([[rows.filter(c => c.money).length, rows.reduce((n, c) => n + (c.money?.amount.minor ?? 0), 0)]])
+    expect(r.money.map(m => [m.count, m.total.minor])).toEqual([[rows.filter(c => c.money.length > 0).length, rows.flatMap(c => c.money).reduce((n, m) => n + m.total!.minor, 0)]])
     // No fix is judged before its 7 days are over, except one found again.
     const now = new Date(2026, 10, 16, 8).getTime()
     for (const f of r.fixes) if (f.state === 'soon' ? f.dueAt.ms <= now : f.state !== 'back' && f.dueAt.ms > now) throw new Error(`${f.title}: ${f.state}, due ${f.dueAt.iso}`)
@@ -99,7 +99,7 @@ describe("the demo's sample", () => {
 })
 
 it('says what became of a change and a fix', () => {
-  const change = { id: 'ac_x', what: 'W', at: at(NOW), by: ME, approved: 5, done: 3, notDone: 2, unclear: 0, open: 0, taskId: null }
+  const change = { id: 'ac_x', what: 'W', at: at(NOW), by: ME, approved: 5, done: 3, notDone: 2, unclear: 0, open: 0, taskId: null, money: [] }
   expect(changeLine(change, 'Sam', d)).toBe("Approved Dec 14 by Sam. 3 went through, 2 didn't happen.")
   expect(changeLine({ ...change, approved: 1, done: 0, notDone: 1 }, 'Sam', d)).toBe("Approved Dec 14 by Sam. It didn't happen.")
   expect(fixLine({ id: 'f', kind: 'oversold', name: 'N', title: null, state: 'back', closedAt: at(NOW), dueAt: at(NOW), line: '', by: ME, taskId: null }, d)).toEqual({ state: 'Came back.', line: 'Fixed Dec 14. A later check found it again.' })

@@ -57,8 +57,8 @@ export const ResultsChangeSchema = z.object({
   at: InstantSchema,
   by: MemberIdSchema,
   ...ChangeCounts,
-  /** Money that moved by it, and what for. */
-  money: z.object({ what: z.enum(RESULTS_MONEY), amount: MoneySchema }).optional(),
+  /** Money that moved by it: what for, how many times, and the amount for a viewer who may open the card. */
+  money: z.array(z.object({ what: z.enum(RESULTS_MONEY), currency: z.string(), count: z.number().int().positive(), total: MoneySchema.optional() })),
   /** The task it was asked in: the asker's own only. */
   taskId: ChatIdSchema.nullable(),
 })

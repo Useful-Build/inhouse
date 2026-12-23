@@ -15,8 +15,8 @@ export const NAMED_MAX = 10
 
 /** A valid check: when it began, and the kinds it read in full. */
 export interface Check { slot: string; atMs: number; reads: ReadonlySet<string> }
-/** A kind's card of one day: the first and the newest check that found it, by when they began. */
-export interface Find { id: string; kind: string; date: string; sev: string; firstMs: number; lastMs: number; firstSlot: string; lastSlot: string; records: readonly string[] }
+/** A kind's card of one day: the first and the newest check that found it, by when they began (no newest slot when a check that couldn't read the area carried the card on). */
+export interface Find { id: string; kind: string; date: string; sev: string; firstMs: number; lastMs: number; firstSlot: string; lastSlot: string | null; records: readonly string[] }
 
 /** One problem: the finds of a kind with no check between them that read it and didn't find it. */
 export interface Problem { kind: string; finds: Find[]; open: boolean }
@@ -56,7 +56,7 @@ export function problems(finds: readonly Find[], checks: readonly Check[]): Prob
 /** The worst a problem was seen at. */
 export const worst = (p: Problem): Severity => (p.finds.some(f => f.sev === SEVERITIES[1]) ? SEVERITIES[1] : SEVERITIES[0])
 
-/** A fix that closed as done: when, and the records its card named. */
+/** A fix that closed as done: when, and the records its card named as it started (none known for a fix from before they were kept). */
 export interface DoneFix { kind: string; closedMs: number; records: readonly string[] }
 
 /**
@@ -65,15 +65,17 @@ export interface DoneFix { kind: string; closedMs: number; records: readonly str
  */
 export function heldState(fix: DoneFix, finds: readonly Find[], checks: readonly Check[], nowMs: number): { state: HeldState; slot: string | null } {
   const due = fix.closedMs + HOLD_MS
-  const again = finds.filter(f => f.kind === fix.kind && f.lastMs > fix.closedMs && f.firstMs <= due)
+  // The check that looked as the 7 days ended: the last one before then, or the first after.
+  const looks = checks.filter(c => c.reads.has(fix.kind) && Math.abs(c.atMs - due) <= DAY && c.atMs <= nowMs).sort((a, b) => a.atMs - b.atMs)
+  const look = looks.findLast(c => c.atMs <= due) ?? looks[0]
+  const until = Math.max(due, look?.atMs ?? due)
+  const again = finds.filter(f => f.kind === fix.kind && f.lastMs > fix.closedMs && f.firstMs <= until)
   const same = again.find(f => f.records.some(r => fix.records.includes(r)))
   if (same !== undefined) return { state: 'back', slot: same.firstMs > fix.closedMs ? same.firstSlot : same.lastSlot }
   if (nowMs < due) return { state: 'soon', slot: null }
   const whole = (records: readonly string[]) => records.length > 0 && records.length < NAMED_MAX
-  if (again.length > 0 && !(whole(fix.records) && again.every(f => whole(f.records)))) return { state: 'unknown', slot: null }
-  // Some check has to have looked as the 7 days ended.
-  const last = checks.filter(c => c.reads.has(fix.kind) && Math.abs(c.atMs - due) <= DAY && c.atMs <= nowMs).sort((a, b) => a.atMs - b.atMs).at(-1)
-  return last === undefined ? { state: 'unknown', slot: null } : { state: 'held', slot: last.slot }
+  if (look === undefined || (again.length > 0 && !(whole(fix.records) && again.every(f => whole(f.records))))) return { state: 'unknown', slot: null }
+  return { state: 'held', slot: look.slot }
 }
 
 export type Counts = Pick<ResultsAnswer['changes'], 'approved' | 'done' | 'notDone' | 'unclear' | 'open'>

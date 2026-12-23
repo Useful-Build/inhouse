@@ -606,15 +606,16 @@ Today: last week's line on Mondays, and Results
             "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
             counts record by record and only on a person's yes (a standing permission's is no one's yes); a fix held when
-            no check found its records again and one looked as its 7 days ended, else it came back, is too early, or can't
+            no check found the records it started from again and one looked as its 7 days ended, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
-            card's title shows only to who may open the card, a task only to its owner. The arrows stop at the first
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
             src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
   Gaps:     a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
-            records may have more, so a fix of it that isn't seen again by name reads "Can't tell"
+            records may have more, so a fix of it that isn't seen again by name reads "Can't tell"; an approval that lapsed before anything went
+            out waits for a new yes, so the first one isn't counted
 
 Today: a problem being fixed (product contract)
   Path:     `POST /api/today/:id/fix` (route 179); `GET /api/today` `fixes`; `PUT /api/today/:id/aside`

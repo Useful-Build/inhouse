@@ -48,15 +48,20 @@ function rowsOf(r: ResultsAnswer, proof: Proof, name: (id: string) => string, d:
   const chat = (id: string | null) => (id === null ? undefined : () => useUi.getState().openChat(id))
   const report = (run: Run) => (run === undefined ? undefined : () => goRoutine(run.routineId, run.chatId))
   const n = (k: number) => fmtCount(k, d)
-  const change = (c: ResultsAnswer['changes']['rows'][number]): Row => ({
-    key: c.id, title: c.what, line: changeLine(c, name(c.by), d), ...(c.money ? { amount: fmtMoney(c.money.amount, d, { cents: 'always' }) } : {}), open: chat(c.taskId),
-  })
+  // The amounts of what `money` names, or of everything the change moved.
+  const change = (c: ResultsAnswer['changes']['rows'][number], money?: string): Row => {
+    const amounts = c.money.filter(m => money === undefined || moneyKey(m) === money).flatMap(m => (m.total ? [fmtMoney(m.total, d, { cents: 'always' })] : []))
+    return { key: c.id, title: c.what, line: changeLine(c, name(c.by), d), ...(amounts.length > 0 ? { amount: amounts.join(' and ') } : {}), open: chat(c.taskId) }
+  }
   if (proof === 'found') return { title: `${n(r.found.length)} found`, rows: r.found.map(f => ({ key: f.id, title: f.title, line: foundLine(f, d), open: report(f.run) })) }
-  if (proof === 'approved') return { title: `${n(r.changes.approved)} approved`, rows: r.changes.rows.map(change) }
-  if (proof === 'done') return { title: `${n(r.changes.done)} went through`, rows: r.changes.rows.filter(c => c.done > 0).map(change) }
+  if (proof === 'approved') return { title: `${n(r.changes.approved)} approved`, rows: r.changes.rows.map(c => change(c)) }
+  if (proof === 'done') return { title: `${n(r.changes.done)} went through`, rows: r.changes.rows.filter(c => c.done > 0).map(c => change(c)) }
   if (proof === 'held') return { title: `${n(heldOf(r).length)} held`, rows: heldOf(r).map(f => fixRow(f, d)) }
-  const of = r.changes.rows.filter(c => c.money !== undefined && moneyKey({ what: c.money.what, currency: c.money.amount.currency }) === proof.money)
-  return { title: `${n(of.length)} ${MONEY_WORDS[of[0]!.money!.what][of.length === 1 ? 'one' : 'many']}`, rows: of.map(change) }
+  const sum = r.money.find(m => moneyKey({ what: m.what, currency: m.total.currency }) === proof.money)!
+  return {
+    title: `${n(sum.count)} ${MONEY_WORDS[sum.what][sum.count === 1 ? 'one' : 'many']}`,
+    rows: r.changes.rows.filter(c => c.money.some(m => moneyKey(m) === proof.money)).map(c => change(c, proof.money)),
+  }
 }
 /** A fix opens its own task for the person who started it, else the check that says what became of it. */
 function fixRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
