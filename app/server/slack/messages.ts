@@ -40,6 +40,8 @@ export const overLimitText = () => says('That’s over the limit set for this ki
 export const pausedAnswerText = () => says('Inhouse is paused, so nothing was approved. An Admin can resume it.')
 export const fixedText = () => says('This one is fixed already.')
 export const notOnTodayText = (origin: string) => says('This one isn’t on Today any more.', openToday(origin))
+export const lookedText = (who: string, origin: string) => says(`${who} had this one looked into already. Today says what came of it.`, openToday(origin))
+export const fixElsewhereText = (origin: string) => says('Inhouse couldn’t start this fix here. Today says where it is.', openToday(origin))
 export const takenText = (who: string) => says(`${who} is on this one already.`)
 export const yourFixText = (origin: string, chatId: string) => says('You’ve started this one already.', openTask(origin, chatId))
 export const setupFirstText = (step: string, origin: string) => says(step, openToday(origin))

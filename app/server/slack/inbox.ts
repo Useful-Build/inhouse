@@ -92,7 +92,7 @@ export async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise
 
 /** One thread, one task: its id comes from the thread, so a repeat or a race makes no second one. */
 async function startThread(d: InboxDeps, ask: Ask, ownerId: string, text: string): Promise<SlackThread> {
-  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false }
+  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false, opening: false }
   await ensureChat(d.db, { id: t.chatId, ownerId, title: text.replace(/\s+/g, ' ').slice(0, 80) || 'A file from Slack' }, d.now())
   await d.store.track(t, d.now())
   return t

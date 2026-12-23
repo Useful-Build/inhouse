@@ -291,6 +291,16 @@ describe('the end of a turn (failure 6)', () => {
     expect(said(ts)).toEqual(['Done it.'])
   })
 
+  it('waits for a fix’s thread to be up', async () => {
+    const { ts, chatId } = await ask()
+    await db.prepare('UPDATE slack_threads SET thread_ts = chat_id WHERE chat_id = ?').bind(chatId).run()
+    expect(await ends(chatId, { texts: ['Done it.'] })).toMatchObject([{ payload: { tries: 1 } }])
+    expect(w.slack.messages.map(m => m.text)).not.toContain('Done it.')
+    await db.prepare('UPDATE slack_threads SET thread_ts = ? WHERE chat_id = ?').bind(ts, chatId).run()
+    expect(await ends(chatId, { texts: ['Done it.'] })).toEqual([])
+    expect(said(ts)).toEqual(['Done it.'])
+  })
+
   it('an answer Slack refuses, or never takes, is said to be in Inhouse, and nothing is left working', async () => {
     for (const o of [{}, { tries: 32 }]) {
       const { ts, chatId } = await ask()

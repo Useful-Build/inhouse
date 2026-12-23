@@ -86,7 +86,7 @@ export const slackAnswer: TaskHandler = async (task, ctx) => {
 async function sayLost(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
   const { on, channels } = await d.store.setup()
-  if (thread === null || thread.deleted || on === null || !await mayWrite(d, channels, thread)) return
+  if (thread === null || thread.deleted || thread.opening || on === null || !await mayWrite(d, channels, thread)) return
   await postOnce(d, thread, { key: `turn:${t.turn_id}:lost`, turnId: t.turn_id }, words.lostText(on.origin, t.chat_id))
   await takeBackWorking(d, thread, isOver(t, turnsOf(ctx, t)))
 }
@@ -100,6 +100,7 @@ async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: T
   const thread = await d.store.threadOf(t.chat_id)
   const { on, channels } = await d.store.setup()
   if (thread === null || on === null) return
+  if (thread.opening) throw new TryAgain('opening')
   const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
   const turns = turnsOf(ctx, t)
   if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why)) && await mayWrite(d, channels, thread)) {

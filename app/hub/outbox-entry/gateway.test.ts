@@ -608,7 +608,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(other).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
   })
 
-  it("the summary's buttons go out as the bot, behind the same checks, and nothing goes out twice", async () => {
+  it("the summary's buttons go out as the bot, behind the same checks", async () => {
     const { w, deps, connectedAtMs, saidByBot } = await slackOutboxWorld()
     const bot = { text: '1 thing needs the team today', blocks: [{ type: 'divider' }] }
     const args = { channelId: 'C0TEST0001', title: '1 thing needs the team today', text: '• A', link: { kind: 'today' }, bot }

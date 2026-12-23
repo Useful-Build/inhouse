@@ -189,6 +189,7 @@ export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const thread = row === null ? null : await d.store.threadOf(row.chat_id)
   const { on, channels } = await d.store.setup()
   if (row === null || thread === null || on === null) return
+  if (thread.opening) throw new TryAgain('opening')
   const key = postKey(row.id)
   const post = (await d.store.postsLike(thread.chatId, key))[0]
   // A change nobody was asked about (it's always allowed) has no card, and a task in the trash gets no new one. One that's

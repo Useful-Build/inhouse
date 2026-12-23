@@ -2,7 +2,7 @@
 // summary (fix.ts).
 import { safeError } from '../safe-error.ts'
 import { AskSchema } from './event.ts'
-import { dropFix, FixSchema, takeFix } from './fix.ts'
+import { FixSchema, giveUpFix, takeFix } from './fix.ts'
 import { privately, takeAsk } from './inbox.ts'
 import type { InboxDeps } from './inbox.ts'
 import * as words from './messages.ts'
@@ -19,7 +19,11 @@ export async function dealWith(d: InboxDeps, key: string): Promise<void> {
       await (fix.success ? takeFix(d, fix.data) : takeAsk(d, key, AskSchema.parse(payload)))
     } catch (err) {
       if (!(err instanceof Refused)) throw err
-      console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) })
+      const refused = (e: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(e) })
+      refused(err)
+      // Its claim is on Today, and whoever pressed would see nothing happen.
+      const fix = FixSchema.safeParse(payload)
+      if (fix.success) await giveUpFix(d, fix.data).catch(refused)
     }
     await d.store.done(key, d.now())
   } catch (err) {
@@ -35,7 +39,7 @@ export async function giveUp(d: InboxDeps, key: string): Promise<void> {
   await d.store.done(key, d.now())
   const fix = FixSchema.safeParse(payload)
   const tell = async () => {
-    if (fix.success) return dropFix(d, fix.data, words.pressAgainText())
+    if (fix.success) return giveUpFix(d, fix.data)
     const ask = AskSchema.parse(payload)
     const thread = await d.store.threadAt(ask.channelId, ask.threadTs)
     if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + ask.ts && p.turnId === null)
