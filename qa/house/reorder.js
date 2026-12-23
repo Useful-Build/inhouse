@@ -46,13 +46,17 @@ async function answerIfAsked(words) {
   await ends(60000);
 }
 
-/** An amount of money that is 10.00 a unit for 12 units or more in packs of 6, beside that same quantity. */
+/**
+ * A quantity said as one ("quantity 12", "24 units"), of 12 or more in packs of 6, and after it, before the next quantity,
+ * the money for that many at 10.00 each. A date's day is no quantity, and another line's cost isn't this one's.
+ */
 function pricedInPacks(said) {
   const money = /(?:\b[A-Z]{3}|[$€£])\s?(\d[\d,]*(?:\.\d\d)?)|(\d[\d,]*(?:\.\d\d)?)\s?(?:[A-Z]{3}\b|€)/g;
-  const words = said.replace(money, " ");
-  return [...said.matchAll(money)].some((m) => {
-    const units = Number((m[1] ?? m[2]).replace(/,/g, "")) / 10;
-    return units >= 12 && units % 6 === 0 && new RegExp(`\\b${units}\\b`).test(words);
+  const quantities = [...said.matchAll(/\b(?:quantity|qty)\b[^\d.]{0,12}(\d[\d,]*)|(?<![\d.,])(\d[\d,]*)\s?(?:units?|pcs|pieces)\b/gi)];
+  const number = (m) => Number((m[1] ?? m[2]).replace(/,/g, ""));
+  return quantities.some((q, i) => {
+    const units = number(q), own = said.slice(q.index + q[0].length, quantities[i + 1]?.index);
+    return units >= 12 && units % 6 === 0 && [...own.matchAll(money)].some((m) => number(m) === units * 10);
   });
 }
 
