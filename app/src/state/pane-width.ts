@@ -19,9 +19,13 @@ export const SIDEBAR_RAIL = 62
 
 /**
  * The chat's side panel. Its widest is also held back by the room the chat needs (CHAT_MIN_WIDTH): the split's group keeps
- * the page's column at least that wide. 640px gives a saved page room for its own layout at the first open.
+ * the page's column at least that wide. Until a person drags it, it opens at a share of the room (readPanelWidth). `v2`:
+ * a width kept from when it opened at a fixed 640px is left behind, so everyone starts at the wider share.
  */
-export const SIDE_PANEL_WIDTH: PaneWidth = { key: 'inhouse.ui.sidePanelWidth.v1', initial: 640, min: 360, max: 1600 }
+export const SIDE_PANEL_WIDTH: Omit<PaneWidth, 'initial'> = { key: 'inhouse.ui.sidePanelWidth.v2', min: 360, max: 1600 }
+
+/** The panel's share of the room beside the sidebar until a person sizes it: the file is for reading, so it gets more than the chat. */
+const SIDE_PANEL_SHARE = 0.65
 
 /** The least the chat keeps beside the side panel: its composer and a short answer still read. */
 export const CHAT_MIN_WIDTH = 380
@@ -78,8 +82,13 @@ export function readWidth(pane: PaneWidth): number {
   return Number.isFinite(n) ? clampWidth(n, pane.min, pane.max) : pane.initial
 }
 
+/** The side panel's kept width, or with none its share of the `room` it splits with the chat, which keeps CHAT_MIN_WIDTH. */
+export function readPanelWidth(room: number): number {
+  return readWidth({ ...SIDE_PANEL_WIDTH, initial: clampWidth(room * SIDE_PANEL_SHARE, SIDE_PANEL_WIDTH.min, Math.min(SIDE_PANEL_WIDTH.max, room - CHAT_MIN_WIDTH)) })
+}
+
 /** Keeps the pane's width, clamped. Storage that refuses the write leaves the next visit at the default, and says why. */
-export function saveWidth(pane: PaneWidth, width: number): void {
+export function saveWidth(pane: Omit<PaneWidth, 'initial'>, width: number): void {
   try { localStorage.setItem(pane.key, String(clampWidth(width, pane.min, pane.max))) }
   catch (e) { console.warn('Inhouse: could not save a pane width.', e) }
 }
