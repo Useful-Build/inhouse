@@ -23,7 +23,7 @@ async function turnTo(page: Page, card: string) {
 test('S1: Stock is ordered in time. The card says when, how many and what it costs, and shows the sum', async ({ fx, page }) => {
   await start(page, fx, 'Busy morning', '#/today')
   await turnTo(page, 'Canvas Day Pack runs out Nov 20')
-  await expect(front(page)).toContainText('96 units')
+  for (const fact of ['Today, Nov 16', '96 units', '$2,160']) await expect(front(page)).toContainText(fact, { useInnerText: true })
   await look(front(page).getByText('96 units').first())
   await front(page).getByRole('button', { name: 'How I found this' }).click()
   const sum = page.locator('[data-reorder-sum]')
@@ -61,7 +61,7 @@ test('S3: "Not a problem" asks why, and the reason becomes a rule once you confi
   await look(rule)
 })
 
-test('S4: Results says what the work achieved, and every number opens its records', async ({ fx, page }) => {
+test('S4: Results says what the work achieved, and a number opens the records behind it', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/today')
   const line = page.locator('[data-last-week]')
   await look(line)
@@ -88,8 +88,9 @@ test('S5: Approvals in a minute. Like requests take one answer, and you can leav
   await look(said(page))
 })
 
-test('S6: The first check starts when Shopify connects, not at a set time', async ({ fx, page }) => {
+test('S6: Once Shopify is connected, the first check is about to start', async ({ fx, page }) => {
   await start(page, fx, 'First check due', '#/today')
+  await expect(page.locator('[data-setup-step=store]')).toHaveAttribute('data-state', 'done')
   const step = page.locator('[data-setup-step=check]')
   await expect(step).toContainText('Starting soon')
   await look(step)
@@ -99,5 +100,6 @@ test('S7: While it runs, Today shows what it reads and what it found', async ({ 
   await start(page, fx, 'Checking now', '#/today')
   const card = page.locator('[data-scene-card=checking]')
   await expect(card).toContainText('2 of 5 tools')
+  await expect(card.getByRole('status')).toContainText('1 found so far', { useInnerText: true })
   await look(card.getByRole('status'))
 })
