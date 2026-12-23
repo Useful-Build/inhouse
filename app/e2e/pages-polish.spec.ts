@@ -47,7 +47,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
     await page.getByRole('menuitemradio', { name: new RegExp(`^${value}`) }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(0)
   }
-  // The question is gone too: as it finishes closing it hands focus back, which shuts a menu opened before that.
+  // The question is gone too before the next step.
   const answer = async (title: string) => {
     const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))
     await ask.getByRole('button', { name: 'Block', exact: true }).click()

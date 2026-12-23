@@ -47,8 +47,12 @@ export function claimTrigger(): HTMLElement | null {
   return before
 }
 
-/** Give focus back to `before`, else the Menu button on a phone, else the page. */
+/**
+ * Give focus back to `before`, else the Menu button on a phone, else the page. A dialog closes a moment before this runs:
+ * a menu opened in between keeps the focus, since taking it would shut the menu.
+ */
 export function restoreFocus(before: HTMLElement | null) {
+  if (document.activeElement?.closest('[role="menu"][data-state="open"]')) return
   if (before?.isConnected) before.focus()
   else fallbackTarget()?.focus()
 }
