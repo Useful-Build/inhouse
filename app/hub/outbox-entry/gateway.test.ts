@@ -623,10 +623,10 @@ describe('Slack outbox operation (slack.channel.post)', () => {
   it('the bot plainly refused, the connection posts the summary; an unclear answer posts nothing more', async () => {
     const { w, stub, deps, connectedAtMs } = await slackOutboxWorld()
     const args = { channelId: 'C0TEST0001', title: '1 thing needs the team today', text: '• A', link: { kind: 'today' }, bot: { text: '1 thing', blocks: [] } }
-    const answering = (code: 'upstream_rejected' | 'upstream_unavailable') => runWriteAction({ ...deps, slackChannelPost: input => postSlackOutboxAction(stub, input, async () => ({ ok: false, error: hubError(code) })) }, baseSlackReq({ expect: { connectedAtMs }, args }))
+    const answering = (code: 'connect_refused' | 'upstream_unavailable') => runWriteAction({ ...deps, slackChannelPost: input => postSlackOutboxAction(stub, input, async () => ({ ok: false, error: hubError(code) })) }, baseSlackReq({ expect: { connectedAtMs }, args }))
     expect(await answering('upstream_unavailable')).toMatchObject({ ok: false, sent: 'unknown' })
     expect(w.web.posts).toEqual([])
-    expect(await answering('upstream_rejected')).toMatchObject({ ok: true })
+    expect(await answering('connect_refused')).toMatchObject({ ok: true })
     expect(w.web.posts.map(m => m.text)).toEqual([expect.stringContaining('• A')])
   })
 

@@ -37,17 +37,20 @@ describe("the time line's facts", () => {
     expect((await facts('m_tf_admin', 'c_tf')).timeZone).toBe(DEFAULT_TZ)
   })
 
-  it('says whether the task is in a Slack channel or a direct message, while Inhouse is on there', async () => {
+  it('says whether the task is in a Slack channel or a direct message, while Inhouse answers there', async () => {
     const { slack } = openStores(env)
     const at = { actorId: 'm_tf_admin', requestId: 'r', nowMs: 1 }
     const { rev } = await slack.setup()
-    await slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: rev }, at)
+    const on = { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }
+    await slack.save({ on, channels: [{ id: 'C0TEST0001', name: 'ops' }], ifRev: rev }, at)
     for (const [id, shared] of [['c_tf_room', true], ['c_tf_dm', false]] as const) {
       await slack.track({ chatId: id, ownerId: 'm_tf_admin', channelId: 'C0TEST0001', threadTs: `${id}.1`, askedTs: '1.1', shared }, 't', 1)
     }
     const where = () => Promise.all(['c_tf_room', 'c_tf_dm', 'c_tf'].map(async id => (await turnFactsOf(env.DB)('m_tf_admin', id)).slack))
     expect(await where()).toEqual(['channel', 'direct', undefined])
-    await slack.save({ on: null, channels: [], ifRev: rev + 1 }, at)
+    await slack.save({ on, channels: [], ifRev: rev + 1 }, at)
+    expect(await where()).toEqual([undefined, 'direct', undefined])
+    await slack.save({ on: null, channels: [], ifRev: rev + 2 }, at)
     expect(await where()).toEqual([undefined, undefined, undefined])
   })
 
