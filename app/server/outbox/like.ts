@@ -14,6 +14,7 @@ export function likeOf(
   if (isAlone(card) || Object.values(entry.effects).some(Boolean)) return undefined
   const args = JSON.parse(row.args_json) as Record<string, unknown>
   const { [entry.like.record]: record, ...rest } = args
-  if (record === undefined) throw new Error(`outbox: a stored ${row.operation} names no ${entry.like.record}`)
+  // In doubt, alone: a card that names no record is still listed, never grouped.
+  if (record === undefined) return undefined
   return { key: canonicalJson([row.operation, row.account_id, row.account_gen, rest]), records: [record].flat() as string[], what: entry.like.what(args as never) }
 }

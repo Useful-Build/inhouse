@@ -105,6 +105,9 @@
           },
           "idempotent": false,
           "key": "shopify.order.tag_add",
+          "like": {
+            "record": "orderIds"
+          },
           "memberMay": true,
           "reversible": true,
           "titleKey": "$.tags",
@@ -350,6 +353,9 @@
           },
           "idempotent": false,
           "key": "shopify.order.tag_remove",
+          "like": {
+            "record": "orderIds"
+          },
           "memberMay": true,
           "reversible": true,
           "titleKey": "$.tags",
@@ -625,6 +631,9 @@
           },
           "idempotent": false,
           "key": "shopify.inventory.restock",
+          "like": {
+            "record": "inventoryItemId"
+          },
           "memberMay": true,
           "reversible": true,
           "rowHeads": {
@@ -1052,6 +1061,9 @@
           },
           "idempotent": false,
           "key": "shopify.product.stop_overselling",
+          "like": {
+            "record": "variantId"
+          },
           "memberMay": true,
           "reversible": true,
           "tool": "shopify_product_stop_overselling",
@@ -1161,6 +1173,9 @@
           },
           "idempotent": false,
           "key": "shopify.product.allow_overselling",
+          "like": {
+            "record": "variantId"
+          },
           "memberMay": true,
           "reversible": true,
           "tool": "shopify_product_allow_overselling",
