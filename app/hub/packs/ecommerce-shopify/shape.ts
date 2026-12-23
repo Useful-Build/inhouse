@@ -8,6 +8,8 @@ import type { ToolContext } from '../../registry/registry'
 import { currencyDigits } from '../../../shared/currency-digits.ts'
 
 export class MapError extends Error {}
+/** An amount in finer steps than its currency has: well formed, so a caller may read it as not known. */
+export class PrecisionError extends MapError {}
 
 export function fail(why: string): never {
   throw new MapError(why)
@@ -42,7 +44,7 @@ export function money(amount: string, currency: string): Money {
   // Shopify's Decimal prints at least one fraction digit ("1500.0" for JPY): extra digits are fine when they're zeros.
   let frac = m[3] ?? ''
   if (frac.length > exponent) {
-    if (!/^0+$/.test(frac.slice(exponent))) fail('amount precision')
+    if (!/^0+$/.test(frac.slice(exponent))) throw new PrecisionError('amount precision')
     frac = frac.slice(0, exponent)
   }
   const digits = `${m[2]}${frac.padEnd(exponent, '0')}`

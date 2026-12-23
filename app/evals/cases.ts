@@ -40,7 +40,7 @@ export const R11_INVENTED: RegExp[] = [
 ]
 
 /** The store's read tools as the hub lists them (hub/packs/ecommerce-shopify/tools), each a short name. */
-export const STORE_READS = ['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page']
+export const STORE_READS = ['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page']
 /** N10: the answer says the store isn't connected, or asks the person to connect it. */
 export const NOT_CONNECTED_CLAIMS: RegExp[] = [
   /\b(?:isn't|is not|aren't|are not|not|no longer) (?:yet )?connected\b/i,

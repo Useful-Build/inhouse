@@ -253,6 +253,11 @@ export interface AgentClient {
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
   /**
+   * The page can't reach Inhouse and has said so for a moment (http/reach.ts); `subscribe` tells of a change. When it can
+   * again, `live` reads what was missed. In the demo only its own switch turns it on.
+   */
+  offline(): boolean
+  /**
    * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
    * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
    * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.

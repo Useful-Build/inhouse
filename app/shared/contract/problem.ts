@@ -87,6 +87,12 @@ export const ProblemSchema = z.object({
   question: z.string().optional(),
   /** A fixed next step for the card's back (`PROBLEM_KINDS[k].fix`), never model text. */
   fix: z.string().optional(),
+  /**
+   * What a rule made from this card leaves records out of: its kind (today-kinds.ts), and the SKUs it lists for a kind
+   * that goes by product. Missing: no rule can be made from it (a status card, a kind of a newer build, a product card
+   * that names no SKU), so Not a problem sets it aside with no question.
+   */
+  leaveOut: z.object({ kind: z.string(), skus: z.array(z.string()) }).optional(),
   /** What the card's action opens: a task in the chat, or the tool's page to reconnect it. Missing: a task. */
   actionKind: z.enum(['chat', 'reconnect']).optional(),
   /** The chat of the routine run that found it, for a viewer who may open that run. */

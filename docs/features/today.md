@@ -484,7 +484,8 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
             `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
             reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
             figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
-            that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
+            that kind (set aside or not), notRead when a gap covers an area it needs or the team's rules left out all it
+            found of the kind, else clear, with no note yet
   Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a
             previous card's trace for a Member and an Admin)
   Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
@@ -695,6 +696,35 @@ Today: a problem being fixed (product contract)
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
             never changes after a write, so they don't grade what the agent says its last read showed;
             whether a fix's report is honest is graded by no rule: a person reads each of the evals' answers beside the write log
+
+Today: the team's rules for the store check (server)
+  Path:     `GET`, `POST` and `DELETE /api/today/rules` (routes 191 to 193); `PUT /api/today/:id/aside` `why`; `GET /api/today`
+            `leftOut` and a card's `leaveOut`; the store check's next slot and its run's report
+  Expected: a rule leaves matching records out of one problem kind and does nothing else: "Ignore preorders in late orders". It
+            is a kind, words (one line, at most 80 characters, none that don't show) and, for the stock kinds only, 1 to
+            10 SKUs. A Member or an Admin lists, adds and removes any of them; a service token can't. The same rule added twice is one
+            (`added` false), 40 may be open (then 400 `invalid`, reason `check_rules_full`), and each add and each remove writes
+            one audit line (`today.rule_added`, `today.rule_removed`) and one Activity line. A removed rule keeps its row.
+            Each slot, a Run now too, is made with the rules open then, in its text and in its pinned submit, so a
+            re-submit is the same and a rule added or removed since changes the next check. The turn gets them as one block
+            before its "Now:" line: each on a line of ours that names its kind, the team's words in quotes as a
+            description, never an instruction. The turn returns `ignored`: the rule's number, its kind, how many records it
+            left out and the severity they would have had.
+            Nothing leaves Today unsaid. An entry counts only for a rule on that slot, for that rule's kind; any
+            other makes the kind unread (the run is incomplete and its earlier card stays). What was left out is `leftOut` on Today and a
+            line of the run's report ("Left out by your rule: 2 late orders", an urgent one first and called urgent), and
+            a kind left out whole is `notRead` on the receipt, never clear. A stock card whose every SKU the rules name goes
+            even when the turn returned it, counted the same way, but only when its list is shown to be whole: it says how many
+            SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
+            products than that. One more SKU, or a card that can't show it, stays.
+            `why` is kept with a dismissal only and leaves with its Undo; a card's `leaveOut` is the kind, and the SKUs, a rule from it is about
+  Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
+            kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
+            the sentences, the line), server/migrations/0942.test.ts, server/today/normalise.test.ts, the eval case `tools-team-rule`
+            (evals/morning-check)
+  Gaps:     no screen adds or shows a rule yet; the morning summary in Slack doesn't say what a rule left out; words are
+            judged by the model, only SKUs by code
+
 
 Today: fixing a problem from its card
   Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today

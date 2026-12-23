@@ -11,6 +11,8 @@ import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import type { SlotRow } from './rows.ts'
 import type { FiguresRepick } from '../today/figures-task.ts'
 import type { FixTasks } from '../today/fixes.ts'
+import type { PinnedRule } from '../today/rules.ts'
+import type { LeftOutCount } from '../../shared/contract/today-reasons.ts'
 
 /** The slot an end lands on, as the end handler read it. */
 export interface EndSlot {
@@ -26,6 +28,8 @@ export interface EndSlot {
   requested_by: string | null
   /** The tools the slot was made to leave out (render.ts `toolsOffOf`), by name: none when absent. */
   toolsOff?: readonly string[]
+  /** The rules the slot was made with (today/rules.ts `rulesOf`), in the order its text numbers them: none when absent. */
+  rules?: readonly PinnedRule[]
 }
 
 /** Seam B's payload as delivered: how the turn ended, its failure code or null, the structured result or null, the API error it failed on. */
@@ -52,6 +56,8 @@ export interface ResultOutput {
    * and why. Absent: the columns stay NULL.
    */
   meta?: { failedStep: string | null; readAreas: readonly string[] | null; skippedTools: readonly { tool: string; reason: string }[] }
+  /** What the slot's rules left out of the store check's result, kept on the slot (`left_out_json`). Absent: the column stays NULL. */
+  leftOut?: readonly LeftOutCount[]
   /** True when the store's figures aren't to be read after it: the store isn't connected, or a newer check's end reads them. */
   noFigures?: true
   /** The run's picks to deal again with the sales change, once the figures task after it stores the day's summary. */
@@ -78,6 +84,8 @@ export interface ResultHandler {
    * them out, whatever the brand's setting says by then.
    */
   toolsOff?(db: D1Database): Promise<readonly string[]>
+  /** The team's rules this kind's runs follow now. A slot keeps them from when it is made, as it keeps `toolsOff`. */
+  rules?(db: D1Database): Promise<readonly PinnedRule[]>
 }
 
 /** What a handler reads with: the clock, the hub's read side (`HUB`) the turn's id (its tool calls) and the run's id. */

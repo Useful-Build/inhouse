@@ -10,7 +10,7 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts, SubmitSettings } from './brand.ts'
-import { renderSlot, submitOf, toolsOffNow } from './render.ts'
+import { renderSlot, slotPins, submitOf } from './render.ts'
 import type { ReadTool, StoredSubmit } from './render.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
@@ -22,6 +22,8 @@ import type { Slot } from './slots.ts'
 import { afterTickBatch } from '@test-controls'
 import { safeError } from '../safe-error.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { STOCK_TASK } from '../stock/task.ts'
+import type { StockStart } from '../stock/task.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
@@ -177,11 +179,11 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
   if (dropped.size > 0) console.warn({ event: 'routine_slots_unrecorded', routineId: r.id, count: dropped.size })
   const kept = all.filter(d => !dropped.has(d))
 
-  const toolsOff = kept.length > 0 ? await toolsOffNow(db, r.kind) : []
+  const pins = kept.length > 0 ? await slotPins(db, r.kind) : { toolsOff: [], rules: [] }
   const rows = await Promise.all(kept.map(d => renderSlot(r, settings, {
     slot_key: d.slot.key, kind: 'scheduled', local_date: d.slot.localDate, local_time: d.slot.localTime, tz,
     due_at_ms: d.slot.dueAtMs, deadline_ms: d.deadline, state: d.state, reason: d.reason, requested_by: null, claimed_at_ms: now,
-  }, toolsOff)))
+  }, pins)))
   // Cursor first, inserts gated on it: a write that bumped `rev` or a pass that moved the cursor
   // since the read makes this batch insert nothing; the next pass decides again.
   const cursor = db.prepare(
@@ -220,7 +222,7 @@ async function decideRetry(db: D1Database, routines: readonly RoutineRow[], now:
     const slot = await renderSlot(r, settings, {
       slot_key: retrySlotKey(p.slot_key), kind: 'scheduled', local_date: p.local_date, local_time: p.local_time, tz: p.tz,
       due_at_ms: p.at_ms, deadline_ms: p.deadline_ms, state: 'claimed', reason: null, requested_by: null, claimed_at_ms: now,
-    }, await toolsOffNow(db, r.kind))
+    }, await slotPins(db, r.kind))
     const res = await slotInsert(db, slot, retryGate(r.id, now)).run()
     return { moved: res.meta.changes, nextAt: null }
   } catch (err) {
@@ -450,6 +452,9 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     return failedOnce(db, s.slot_key, now, err)
   }
   if (!('refused' in answer)) {
+    // The store's sales and stock are read beside the check's turn, so its end can work out what to reorder. Before the
+    // slot moves on: a pass that dies here submits again and asks for the same reads.
+    if (s.routine_id === MORNING_CHECK_ROUTINE) ctx.scheduler.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: now, payload: { slotKey: s.slot_key, claimedAtMs: s.claimed_at_ms } satisfies StockStart })
     // Forward only: an end that already landed (`ended`) can't be reopened by this answer.
     const res = await db.prepare(
       "UPDATE routine_slots SET state = 'started', run_id = ?, turn_id = ?, started_at_ms = ? WHERE slot_key = ? AND state = 'claimed'",
