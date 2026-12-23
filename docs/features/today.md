@@ -328,7 +328,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             Reads that didn't finish by the check's end keep the earlier card, and the check says it couldn't read "stock
             levels" (no bell or alert when that is all it missed); a paused store keeps it too, and a store that isn't
             connected any more loses its stored sales and stock, never what a person said.
-            `supply_get` gives any chat or routine the same plan, the first to order on top; `supply_save` keeps what a
+            `supply_get` gives any chat or routine the same plan, the first to order on top. Sales and stock always come from one
+            read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
             two products share, and a routine. A save is one Activity line under the person's name, needs no approval, and

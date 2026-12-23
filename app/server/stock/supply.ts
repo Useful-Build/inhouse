@@ -3,9 +3,10 @@
 // named (every variant that sold since the reads began), so a typo or another shop's SKU never becomes a row.
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { Money } from '../../shared/contract/common.ts'
+import type { StoredTodayItem } from '../../shared/contract/today.ts'
 import type { SupplyFact } from '../../shared/reorder.ts'
 import { recordActivity } from '../activity/store.ts'
-import { LOW_STOCK, heldToStockRules, lowStockCard } from './card.ts'
+import { LOW_STOCK, RED, heldToStockRules, lowStockCard } from './card.ts'
 import { rulesOf } from '../today/rules.ts'
 import { brandZone } from '../today/result.ts'
 import { newestStockRead } from './plan.ts'
@@ -92,8 +93,8 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
 
 /**
  * Today's low stock card, worked out again with what was just saved, so it doesn't go on saying a fact isn't known until
- * the next check. Only its words and sum change: when it was found, by which check and whether it moved up stay. One that
- * no longer needs an order stays until that check, which also closes its fix.
+ * the next check. Only its words and sum change: when it was found and by which check stay, and while it's still urgent so
+ * does that it moved up. One that no longer needs an order stays until that check, which also closes its fix.
  */
 async function refreshCard(db: D1Database): Promise<void> {
   const read = await newestStockRead(db, await brandZone(db))
@@ -105,6 +106,8 @@ async function refreshCard(db: D1Database): Promise<void> {
   // Under the rules of the check that made it: one added since changes the next check.
   const card = row === null ? null : lowStockCard(heldToStockRules(read, rulesOf(row.submit_json)).read)
   if (row === null || card === null) return
+  const { escalated, ...kept } = JSON.parse(row.item_json) as StoredTodayItem
+  const item = { ...kept, ...(escalated && card.sev === RED ? { escalated } : {}), ...card }
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
-  await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify({ ...JSON.parse(row.item_json) as object, ...card }), row.id, row.item_json).run()
+  await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json).run()
 }

@@ -4,7 +4,7 @@
 //  3. a routine saves a fact, or a save isn't in Activity under the person who said it;
 //  4. a whole supplier misses a product or takes another supplier's, or a fact said again changes who said it;
 //  5. the plan shows a number that depends on a missing fact, or doesn't name the fact;
-//  6. a saved fact leaves today's card saying it isn't known;
+//  6. a saved fact leaves today's card saying it isn't known, or that it moved up when it's no longer urgent;
 //  7. two saves, or two orders closed, in one turn leave one Activity line;
 //  8. a plan is dated today from stock read before, while a check is between its sales and its stock;
 //  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan.
@@ -36,7 +36,7 @@ const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json,
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
 
 beforeEach(async () => {
-  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'routine_slots', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
   await readStock(NOW, [
     { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
@@ -88,6 +88,21 @@ describe('supply_save', () => {
     expect(await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 9 }] }, SYSTEM_MEMBER_ID)).toEqual({ error: 'forbidden', message: NEEDS_PERSON_TEXT })
     expect(await call('supply_get', {}, SYSTEM_MEMBER_ID)).toMatchObject({ total: 5 })
     expect(await rows()).toEqual([])
+  })
+  it("a card that's no longer urgent after a save doesn't go on saying it moved up", async () => {
+    // 9 days of stock: late with 14 days of delivery, only due with 9.
+    await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, vendor: 'Kestrel Supply', cost: 3850 }])
+    const { key } = await addSlot({ claimed: NOW, localDate: '2026-11-16' })
+    const shown = async () => JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }] })
+    const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!
+    await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES ('ti_1', 'low-stock', '2026-11-16', ?1, ?2, 'r', ?3, 1, ?1, 1)")
+      .bind(key, NOW, JSON.stringify({ ...card, id: 'ti_1', foundAt: { iso: 'x', ms: 7 }, routineRun: 'r', escalated: true })).run()
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', pack_size: 12 }] })
+    expect(await shown()).toMatchObject({ sev: '#b23c22', escalated: true })
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 9 }] })
+    expect(await shown()).toMatchObject({ sev: '#b97a14' })
+    expect(await shown()).not.toHaveProperty('escalated')
   })
   it("works today's card out again with what was saved, and keeps when it was found", async () => {
     await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 100, vendor: 'Kestrel Supply', cost: 3850 }])
