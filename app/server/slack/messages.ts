@@ -34,6 +34,8 @@ export const answerInAppOnlyText = (origin: string, chatId: string) => says('Thi
 export const notYoursText = () => says('Only the person who asked can answer this one.')
 export const adminsOnlyText = () => says('Only an Admin can answer this one.')
 export const changedText = () => says('This card changed before your answer reached it. Read it again, then answer.')
+export const expiredText = () => says('This card has expired, so nothing was sent.')
+export const noteTooLateText = () => says('This card was answered before your change reached it. Write the change here in the thread instead.')
 export const overLimitText = () => says('That’s over the limit set for this kind of change, so nothing was approved.')
 export const pausedAnswerText = () => says('Inhouse is paused, so nothing was approved. An Admin can resume it.')
 export const pressAgainText = () => says('That didn’t reach Inhouse. Press it again.')

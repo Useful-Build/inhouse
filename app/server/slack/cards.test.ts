@@ -9,15 +9,16 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ActionCard } from '../../shared/contract/actions.ts'
 import { lastLineId } from '../db/test-support.ts'
+import { Asks, deliverTaskId } from '../do/brand-agent/asks.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'
 import { createDueTasksTable } from '../do/brand-agent/scheduler.ts'
 import { ADMIN, ASKER, OTHER, outbox, requestCtx, rowOf, sendNow, tagArgs, world } from '../outbox/test-support.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
+import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { inboxDeps } from './inbox.ts'
-import { cardMessage, outcomeText, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
+import { showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
 
 const db = env.DB
@@ -52,8 +53,8 @@ const show = (id: string) => showCard({ ...inboxDeps(w.env, 'req-card'), db }, i
 type Button = { type: string; text: { text: string }; action_id: string; value?: string; url?: string }
 const cardsIn = () => w.slack.messages.filter(m => m.user === 'U0TESTBOT1')
 const buttons = (m = cardsIn().at(-1)!) => (m.blocks as { type: string; elements?: Button[] }[]).filter(b => b.type === 'actions').flatMap(b => b.elements!)
-const press = (b: Pick<Button, 'action_id' | 'value'>, user = 'U0TESTADA1', o: { channel?: string; team?: string } = {}) => w.deliver('actions', `payload=${encodeURIComponent(JSON.stringify({
-  type: 'block_actions', team: { id: o.team ?? 'T0TEST0001' }, user: { id: user }, channel: { id: o.channel ?? CH }, trigger_id: '1.2.abc', container: { type: 'message', message_ts: cardsIn().at(-1)?.ts ?? '1.1' }, actions: [b],
+const press = (b: Pick<Button, 'action_id' | 'value'>, user = 'U0TESTADA1', o: { channel?: string; team?: string; thread?: string } = {}) => w.deliver('actions', `payload=${encodeURIComponent(JSON.stringify({
+  type: 'block_actions', team: { id: o.team ?? 'T0TEST0001' }, user: { id: user }, channel: { id: o.channel ?? CH }, trigger_id: '1.2.abc', container: { type: 'message', message_ts: cardsIn().at(-1)?.ts ?? '1.1', thread_ts: o.thread ?? TS }, actions: [b],
 }))}`)
 const send = (view: object, note: string | null, user = 'U0TESTADA1') => w.deliver('actions', `payload=${encodeURIComponent(JSON.stringify({
   type: 'view_submission', team: { id: 'T0TEST0001' }, user: { id: user }, view: { ...view, state: { values: { note: { note: { type: 'plain_text_input', value: note } } } } },
@@ -77,6 +78,17 @@ describe('the card (failure 1)', () => {
     await show(a.id)
     expect(JSON.stringify(cardsIn()[0]!.blocks)).toContain('Order 9001: #1042')
     expect(JSON.stringify(cardsIn()[0])).not.toContain('Alex')
+    await db.prepare('UPDATE outbox_actions SET detail_json = ? WHERE id = ?').bind(JSON.stringify({ rows: [{ ref: 'Order 9001', notFound: true }] }), a.id).run()
+    await show(a.id)
+    expect(JSON.stringify(cardsIn()[0]!.blocks)).toContain('Order 9001: not found in the store')
+  })
+
+  it('a list too long for a card says how many more there are, with a way to them', async () => {
+    for (let k = 1; k <= 5; k++) await waits(k)
+    for (let k = 100; k < 112; k++) await waits(k)
+    const m = cardsIn().at(-1)!
+    expect(JSON.stringify(m.blocks)).toContain('And 2 more.')
+    expect(buttons(m).at(-1)).toMatchObject({ text: { text: 'See them all in Inhouse' }, url: `https://inhouse.example.com/#/chats/${CHAT}` })
   })
 
   it('a change nobody was asked about has no card', async () => {
@@ -117,6 +129,8 @@ describe('a yes (failures 2 and 6)', () => {
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'approved', rev: a.rev + 1 })
     expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'action.answered' AND json_extract(args_json, '$.actionId') = ?").bind(a.id).first('n')).toBe(1)
     expect(whispered()).toEqual([])
+    // An answered card that still has its buttons is drawn again.
+    expect(w.agent.poked).toContainEqual({ kind: 'slack-card', id: slackCardTask(a.id) })
   })
 
   it('a button of a card that changed since approves nothing and says so; the new one counts', async () => {
@@ -141,11 +155,47 @@ describe('a yes (failures 2 and 6)', () => {
     expect(await db.prepare("SELECT items_n FROM outbox_actions WHERE kind = 'batch' AND state = 'waiting'").first('items_n')).toBe(1)
   })
 
-  it('says how many of them were done', () => {
-    const card = { state: 'sent', records: 40, batch: { itemCount: 40, failedCount: 2 }, title: 'Tag 40 products', approverKind: 'person' } as unknown as ActionCard
-    expect(outcomeText(card, 'Ada')).toBe('Approved by Ada. 38 of 40 done. 2 didn’t go through.')
-    const m = cardMessage({ card, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true })
-    expect(buttons(m as never)).toMatchObject([{ text: { text: 'See the 2 in Inhouse' }, url: `https://inhouse.example.com/#/chats/${CHAT}` }])
+  describe('says how many were done', () => {
+    /** A list of three, answered, its items ended as `states` and any it lost gone to another card. */
+    async function ended(state: 'sent' | 'failed', states: string[]): Promise<{ text: string; link: Button | undefined }> {
+      for (let k = 1; k <= 5; k++) await waits(k)
+      const batch = await waits(100)
+      for (const k of [101, 102]) await waits(k)
+      await db.prepare('UPDATE outbox_actions SET state = ?, approved_upto = 3, approved_by = ? WHERE id = ?').bind(state, ASKER, batch.id).run()
+      for (const [i, s] of states.entries()) await db.prepare('UPDATE outbox_items SET state = ? WHERE action_id = ? AND n = ?').bind(s, batch.id, i + 1).run()
+      const { ts } = w.slack.messages.find(x => JSON.stringify(x.blocks).includes(batch.id))!
+      await show(batch.id)
+      const m = w.slack.messages.find(x => x.ts === ts)!
+      return { text: m.text!.split('Approved by Ada. ')[1]!, link: buttons(m)[0] }
+    }
+    it.each([
+      ['every one', 'sent', ['sent', 'sent', 'sent'], '3 of 3 done.', undefined],
+      ['some refused', 'sent', ['sent', 'sent', 'failed'], '2 of 3 done. 1 didn’t go through.', 'See the 1 in Inhouse'],
+      ['stopped partway', 'sent', ['sent', 'withdrawn', 'withdrawn'], '1 of 3 done. 2 didn’t run.', 'Open in Inhouse'],
+      ['none', 'failed', ['failed', 'failed', 'failed'], '0 of 3 done. 3 didn’t go through.', 'See the 3 in Inhouse'],
+    ] as const)('%s', async (_what, state, states, text, link) => {
+      const got = await ended(state, [...states])
+      expect([got.text, got.link?.text.text]).toEqual([text, link])
+    })
+  })
+
+  it('a change done only in part says which part', async () => {
+    const a = await waits()
+    await db.prepare("UPDATE outbox_actions SET state = 'sent', approved_by = ?, result_json = ? WHERE id = ?").bind(ASKER, JSON.stringify({ partial: { sent: ['9001'], refused: ['9002'], unclear: [] } }), a.id).run()
+    await show(a.id)
+    expect(cardsIn()[0]!.text).toContain('Approved by Ada. 1 order went out. 1 order didn’t.')
+    expect(buttons().map(b => b.text.text)).toEqual(['Open in Inhouse'])
+  })
+
+  it('a task put in the trash leaves no button behind, and gets no new card', async () => {
+    const a = await waits()
+    await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(CHAT).run()
+    await db.prepare("UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'chat_deleted' WHERE id = ?").bind(a.id).run()
+    await show(a.id)
+    expect(buttons()).toEqual([])
+    await db.batch([db.prepare('DELETE FROM slack_posts'), db.prepare("UPDATE outbox_actions SET state = 'waiting' WHERE id = ?").bind(a.id)])
+    await show(a.id)
+    expect(cardsIn()).toHaveLength(1)
   })
 
   it('one that fails on the way asks for another press', async () => {
@@ -153,7 +203,7 @@ describe('a yes (failures 2 and 6)', () => {
     w.slack.failNext.set('users.info', 'internal_error')
     await press(button('Approve'))
     expect((await rowOf(db, a.id))!.state).toBe('waiting')
-    expect(whispered()).toEqual([['U0TESTADA1', 'That didn’t reach Inhouse. Press it again.']])
+    expect(w.slack.whispers).toMatchObject([{ user: 'U0TESTADA1', thread_ts: TS, text: 'That didn’t reach Inhouse. Press it again.' }])
   })
 })
 
@@ -190,10 +240,12 @@ describe('who may answer (failure 3)', () => {
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'approved', approved_by: ADMIN })
   })
 
-  it('a press from another workspace or channel does nothing', async () => {
+  it('a press from another workspace, channel or thread, or not on a button of ours, does nothing', async () => {
     const a = await waits()
     await press(button('Approve'), 'U0TESTADA1', { team: 'T0OTHER001' })
     await press(button('Approve'), 'U0TESTADA1', { channel: 'C0OTHER001' })
+    await press(button('Approve'), 'U0TESTADA1', { thread: '1.9' })
+    await press({ action_id: 'card_yes', value: 'not ours' })
     expect((await rowOf(db, a.id))!.state).toBe('waiting')
   })
 })
@@ -241,6 +293,21 @@ describe('No, and a change (failure 5)', () => {
     expect(cardsIn()[0]!.text).toBe('Add a tag to order 9001. Ada asked for a change. Nothing changed yet.')
   })
 
+  it('asks for no change of a card that has changed, expired or been answered, and says a change that came too late wasn’t taken', async () => {
+    const a = await waits()
+    const change = button('Change something')
+    await press(change)
+    await db.prepare('UPDATE outbox_actions SET rev = rev + 1 WHERE id = ?').bind(a.id).run()
+    await press(change)
+    await db.prepare('UPDATE outbox_actions SET rev = rev - 1, expires_at_ms = 1 WHERE id = ?').bind(a.id).run()
+    await press(change)
+    await db.prepare("UPDATE outbox_actions SET state = 'denied' WHERE id = ?").bind(a.id).run()
+    await press(change)
+    await send(w.slack.forms[0]!.view, 'Use the tag wholesale')
+    expect(w.slack.forms).toHaveLength(1)
+    expect(whispered().map(x => x[1])).toEqual([expect.stringContaining('This card changed'), expect.stringContaining('has expired'), expect.stringContaining('answered before your change')])
+  })
+
   it('a form someone else sends changes nothing', async () => {
     const a = await waits()
     await press(button('Change something'))
@@ -278,3 +345,32 @@ it('a change made while the card is being sent is shown after it (failure 6)', a
     scheduler.cancel(task.id)
   })
 })
+
+it('a list that gains a change, and what a yes left over, reach their cards in the thread (failures 1 and 2)', () => inAgent(async h => {
+  const chat = `c_cards_${crypto.randomUUID().slice(0, 8)}`
+  await d1Chat(chat, ASKER)
+  const t = await h.submit(chat, 'slack_1763900000_000100', { member: ASKER })
+  if ('refused' in t) throw new Error('refused')
+  await settle()
+  const asks = new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => ({}) as never, defaultSettings: async () => ({}) as never }, now: () => h.clock.now })
+  const propose = async (order: number) => {
+    const r = await outbox(db, () => h.clock.now).request(
+      requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: t.runId, turnId: t.turnId, toolUseId: `toolu_${order}` } }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' })
+    if (r.outcome === 'refused') throw new Error(r.reason)
+    return r.action.id
+  }
+  const drawn = async (id: string) => {
+    h.sql.exec('DELETE FROM due_tasks')
+    await asks.deliver(id)
+    return h.sql.exec<{ id: string }>("SELECT id FROM due_tasks WHERE kind = 'slack-card' OR kind = 'action-deliver' ORDER BY id").toArray().map(x => x.id)
+  }
+  for (let k = 1; k <= 5; k++) await propose(k)
+  const batch = await propose(100)
+  expect(await drawn(batch)).toEqual([slackCardTask(batch)])
+  expect(await propose(101)).toBe(batch)
+  expect(await drawn(batch)).toEqual([slackCardTask(batch)])
+  await db.prepare("UPDATE outbox_actions SET state = 'approved', rev = rev + 1 WHERE id = ?").bind(batch).run()
+  const rest = await propose(102)
+  await db.prepare('UPDATE outbox_items SET moved_from = ? WHERE action_id = ?').bind(batch, rest).run()
+  expect(await drawn(batch)).toEqual([deliverTaskId(rest), slackCardTask(batch)].sort())
+}))
