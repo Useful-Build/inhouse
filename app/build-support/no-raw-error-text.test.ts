@@ -88,6 +88,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['hub/registry/registry.ts', 'result.error.message === hubError', 'matches against fixed rate-limit hints and returns only a fixed hint'],
   ['hub/registry/registry.ts', 'refusedArgDetail(name, r.error?.message)', 'keeps only `<name>; argument <plain key>` from our own refusal text, else the name alone'],
   ['hub/connections/read.ts', 'refusedArgOf(res.error.message, args, tool.inputSchema)', 'keeps only a plain key the call sent or the schema declares, never other text'],
+  ['hub/packs/ecommerce-shopify/write/core.ts', "result.error.message.includes('ACCESS_DENIED')", "a WriteResult's HubError text (not a caught error), which holds Shopify's error codes only and is the one place they are kept; tested for one code, never logged, stored or returned here"],
   ['hub/packs/ecommerce-shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],
   ['server/egress/deny.ts', 'e => console.log(e)', '`e` is the structured log entry, not an error'],
   ['server/egress/webfetch.ts', 'log: e => console.log(e)', 'as above'],
