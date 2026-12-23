@@ -18,6 +18,7 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { purchaseOrderCreate } from '../outbox/operations/purchase-order-create.ts'
 import { sweepOutbox } from '../outbox/sweep.ts'
 import { ASKER, HUB_FACTS, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
+import { resultsStore } from '../results/store.ts'
 import { lowStockCard } from './card.ts'
 import { closeArrived, closeOrder } from './on-order.ts'
 import { makeOrder, orderArgs } from './orders.ts'
@@ -168,6 +169,15 @@ describe('what is asked and made (failures 2, 3)', () => {
     const args = { supplier: 'S', currency: 'USD', expectedOn: TODAY, lines: [{ variantId: variant(1), sku: null, title: 'A', quantity: 3, unitCost: 250 }, { variantId: variant(2), sku: null, title: 'B', quantity: 1, unitCost: 1 }] }
     expect(purchaseOrderCreate.amount!(args, {} as never)).toEqual({ minor: 751, currency: 'USD' })
   })
+})
+
+it('counts in Results as money the brand committed, with its amount for who may open the card', async () => {
+  await order(996)
+  const money = { what: 'purchase_orders', count: 1, total: { minor: 3_834_600, currency: 'USD' } }
+  const r = (await resultsStore({ db }).read('2026-11', { memberId: ASKER, role: 'member' }, NOW))!
+  expect([r.money, r.changes.rows.map(c => [c.what, c.done])]).toEqual([[money], [['Order 996 units from Kestrel Supply', 1]]])
+  const other = (await resultsStore({ db }).read('2026-11', { memberId: 'm_someone', role: 'member' }, NOW))!
+  expect(other.changes.rows.map(c => [c.what, c.money])).toEqual([['Make a purchase order', [{ what: 'purchase_orders', count: 1, currency: 'USD' }]]])
 })
 
 describe('a write that failed (failure 6)', () => {

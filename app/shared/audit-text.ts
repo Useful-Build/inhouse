@@ -97,7 +97,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  */
 const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
 /** Inhouse's own operation has no data either: a purchase order it keeps, which sends and pays nothing. */
-const OWN_WORDS = 'Make a purchase order'
+export const OWN_WORDS = 'Make a purchase order'
 const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
 /** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {

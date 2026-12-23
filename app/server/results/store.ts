@@ -6,7 +6,8 @@ import { PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { RESULTS_PERIOD } from '../../shared/contract/results.ts'
 import type { ResultsAnswer, ResultsChange, ResultsMoney } from '../../shared/contract/results.ts'
-import { CEILING_OPERATIONS, operationData } from '../../shared/packs/installed.ts'
+import { OWN_WORDS } from '../../shared/audit-text.ts'
+import { CEILING_OPERATIONS, OWN_OPERATION, operationData } from '../../shared/packs/installed.ts'
 import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { stepsTitle } from '../outbox/group/card.ts'
@@ -23,8 +24,8 @@ import type { Check, Counts, Find } from './results.ts'
 const DAY = 86_400_000
 /** How far before the period its first problem may have begun: a problem that began earlier belongs to that time. */
 const BEFORE_MS = 31 * DAY
-/** The operations whose amount is money that moved, and what the page calls it. */
-const MONEY: Readonly<Record<string, ResultsMoney>> = { 'shopify.refund.create': 'refunds' }
+/** The operations whose amount is money moved or committed, and what the page calls it. */
+const MONEY: Readonly<Record<string, ResultsMoney>> = { 'shopify.refund.create': 'refunds', [OWN_OPERATION]: 'purchase_orders' }
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const plus = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
@@ -60,7 +61,7 @@ function readsOf(s: SlotRow): Set<string> {
 }
 
 const whatOf = (operation: string): string =>
-  ((CEILING_OPERATIONS as readonly string[]).includes(operation) ? operationData(operation as CeilingOperationKey).title : 'A change in a connected tool')
+  ((CEILING_OPERATIONS as readonly string[]).includes(operation) ? operationData(operation as CeilingOperationKey).title : operation === OWN_OPERATION ? OWN_WORDS : 'A change in a connected tool')
 
 /**
  * The changes a person said yes to in the period, one row per single change or item the yes covered. A standing
@@ -72,6 +73,9 @@ const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: numb
   const card = `COALESCE(a.group_id, a.id) AS card, a.group_step AS step, json_extract(a.card_json, '$.label') AS label, json_extract(a.card_json, '$.title') AS title,
     a.operation, a.asked_by, a.approver, y.by AS approved_by, y.at AS approved_at_ms,
     (SELECT c.id FROM chats c WHERE c.id = a.chat_id AND c.owner_id = ? AND c.deleted_at_ms IS NULL) AS task`
+  // A purchase order's units are its total (outbox/operations/purchase-order-create.ts); a refund names its amount.
+  const amount = `CASE a.operation WHEN '${OWN_OPERATION}' THEN a.units ELSE json_extract(a.args_json, '$.amount.minor') END AS minor,
+    json_extract(a.args_json, CASE a.operation WHEN '${OWN_OPERATION}' THEN '$.currency' ELSE '$.amount.currency' END) AS currency`
   return all<ChangeRow>(db, stmt(
     `WITH y AS (
        SELECT id, approved_by AS by, approved_at_ms AS at FROM outbox_actions WHERE ${yes}
@@ -79,7 +83,7 @@ const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: numb
        SELECT r.id, g.by, g.at FROM outbox_actions r
          JOIN (SELECT group_id, MIN(approved_by) AS by, MIN(approved_at_ms) AS at FROM outbox_actions WHERE group_id IS NOT NULL AND ${yes} GROUP BY group_id) g ON g.group_id = r.group_id
         WHERE r.state = 'withdrawn' AND r.approved_at_ms IS NULL)
-     SELECT ${card}, a.state, a.records, ${stepFlags('a.result_json')}, json_extract(a.args_json, '$.amount.minor') AS minor, json_extract(a.args_json, '$.amount.currency') AS currency, 0 AS n
+     SELECT ${card}, a.state, a.records, ${stepFlags('a.result_json')}, ${amount}, 0 AS n
        FROM y JOIN outbox_actions a ON a.id = y.id WHERE a.kind = 'single'
      UNION ALL
      SELECT ${card}, CASE WHEN i.state <> 'pending' THEN i.state WHEN a.state IN ('approved', 'sending') THEN 'approved' ELSE 'withdrawn' END, i.records, ${stepFlags('i.result_json')}, NULL, NULL, i.n

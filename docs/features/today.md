@@ -356,7 +356,7 @@ Today: the purchase order (made in Inhouse, sent by a person)
             The yes makes one order, numbered PO-1, PO-2 and on (`purchase_orders`, `purchase_order_lines`), and one
             spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
             makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
-            to the supplier in the task, for the person to copy.
+            to the supplier in the task, for the person to copy. Its total counts in Results as a purchase order.
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
             says "PO-7 was expected Nov 30 and hasn't come in." What came in is the stock there now, plus what sold since,

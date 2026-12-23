@@ -272,7 +272,7 @@ export type TurnPromptDeps = {
 
 /**
  * The operations enabled for the brand, sorted, each a known one: the `actions` server's own list (egress/actions.ts
- * `enabledOperations`), and a purchase order once the store's stock was read. Stage 1 M4-W2: never `mcp.tool.call`, which the `actions`
+ * `enabledOperations`), and a purchase order once the store's stock was read. Never `mcp.tool.call`, which the `actions`
  * server never lists under that name (each connected write tool is listed under its own); M4-G's acting line names those
  * by their connections (`promptConnections`, with the hub's write tools now).
  */
