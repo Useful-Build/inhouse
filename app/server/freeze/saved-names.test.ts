@@ -89,6 +89,8 @@ describe('saved names (N76), product Worker side', () => {
       ['POST', '/api/webhooks/shopify/customers-data-request'],
       ['POST', '/api/webhooks/shopify/customers-redact'],
       ['POST', '/api/webhooks/shopify/shop-redact'],
+      ['POST', '/api/webhooks/slack/events'],
+      ['POST', '/api/webhooks/slack/actions'],
     ])
     expect(routes.filter(r => r.pattern === '/api/ops/privacy-requests/:id/close').map(r => r.method)).toEqual(['POST'])
     expect(accessMatrix.filter(r => r.pattern.startsWith('/api/webhooks/shopify/') || r.pattern === '/api/ops/privacy-requests/:id/close')).toEqual([

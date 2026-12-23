@@ -25,7 +25,7 @@ export type DeliveryDeps = {
 
 const NOTICE_ID = /^n_[A-Za-z0-9_-]{22}$/
 
-function serverScope(scope: unknown): boolean {
+export function serverScope(scope: unknown): boolean {
   const parsed = CallerScopeSchema.safeParse(scope)
   return parsed.success && parsed.data.kind === 'server'
 }

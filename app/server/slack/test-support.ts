@@ -1,0 +1,64 @@
+// The Slack tests' world (server/slack/*.test.ts): the hub's own bot code over the fake Slack, the real webhook table and D1.
+// Never imported by the Worker.
+import { env } from 'cloudflare:workers'
+import { slackBot } from '../../hub/connectors/slack/bot.ts'
+import { BOT_CLIENT_ID, BOT_CLIENT_SECRET, BOT_TEAM, BOT_TOKEN, FakeSlackBot } from '../../test/upstreams/slack/bot.ts'
+import { accessMatrix } from '../access-matrix.ts'
+import { ctx, person, personPrincipal } from '../db/test-support.ts'
+import { openStores } from '../db/stores.ts'
+import { webhookRoutes } from '../routes.ts'
+import { serveWebhook } from '../webhooks/serve.ts'
+import type { WebhookContext } from '../webhooks/serve.ts'
+import type { SlackRouteCtx } from './routes.ts'
+import { signSlackBody } from './signature.ts'
+
+export const SECRET = 'test-only-slack-signing-secret'
+export const ORIGIN = 'https://inhouse.example.com'
+const HUB_ENV = { SLACK_CLIENT_ID: BOT_CLIENT_ID, SLACK_TEAM_ID: BOT_TEAM, SLACK_CLIENT_SECRET: BOT_CLIENT_SECRET, SLACK_BOT_TOKEN: BOT_TOKEN, APP_ORIGIN: ORIGIN }
+const enc = new TextEncoder()
+let n = 0
+const uniq = () => `${++n}-${crypto.randomUUID().slice(0, 8)}`
+
+export const stores = openStores(env)
+export const idPerson = (p: ReturnType<typeof personPrincipal>) => (p as { memberId: string }).memberId
+
+export function slackWorld() {
+  const slack = new FakeSlackBot()
+  const HUB_DELIVERY = { slackBot: (_scope: unknown, call: never) => slackBot({ env: HUB_ENV, upstream: slack.fetch, nowMs: () => Date.now() }, call) } as unknown as Service
+  const hookEnv: WebhookContext['env'] = { ...env, SLACK_SIGNING_SECRET: SECRET, HUB_DELIVERY }
+  const after: Promise<unknown>[] = []
+
+  /** A request as Slack sends it, then everything it left for after the answer. */
+  async function deliver(path: 'events' | 'actions', raw: string, o: { secret?: string; ageS?: number; send?: string; headers?: Record<string, string>; env?: Partial<WebhookContext['env']> } = {}): Promise<Response> {
+    const timestamp = String(Math.floor(Date.now() / 1000) - (o.ageS ?? 0))
+    const headers = { 'X-Slack-Request-Timestamp': timestamp, 'X-Slack-Signature': await signSlackBody(enc.encode(raw), timestamp, o.secret ?? SECRET), ...o.headers }
+    const request = new Request(`${ORIGIN}/api/webhooks/slack/${path}`, { method: 'POST', headers, body: o.send ?? raw })
+    const res = (await serveWebhook(webhookRoutes, accessMatrix, request, { ...hookEnv, ...o.env }, `req-${uniq()}`, { waitUntil: p => void after.push(p) }))!
+    await Promise.all(after.splice(0))
+    return res
+  }
+
+  /** What Slack sends when someone writes to Inhouse. A tag in a channel by default; `D…` channels are DMs. */
+  function message(over: { user?: string; channel?: string; ts?: string; text?: string; type?: string; body?: Record<string, unknown> } & Record<string, unknown> = {}): string {
+    const { body, ...event } = over
+    const channel = event.channel ?? 'C0TEST0001'
+    return JSON.stringify({
+      type: 'event_callback', team_id: BOT_TEAM, event_id: `Ev${uniq()}`, ...body,
+      event: {
+        type: channel.startsWith('D') ? 'message' : 'app_mention', ...(channel.startsWith('D') ? { channel_type: 'im' } : {}),
+        user: 'U0TESTADA1', channel, ts: slack.nextTs(), text: '<@U0TESTBOT1> how many tees are left?', ...event,
+      },
+    })
+  }
+
+  const as = async (role: 'member' | 'admin') => personPrincipal(await person(stores, { email: `${role}-${uniq()}@example.test`, subject: uniq(), role }), role)
+  /** A signed-in request to one of routes 182 to 187. */
+  const asked = (p: ReturnType<typeof personPrincipal>, init: Parameters<typeof ctx>[2]) => ({ ...ctx(stores, p, { nowMs: Date.now(), ...init }).c, env: { HUB_DELIVERY, SLACK_SIGNING_SECRET: SECRET } }) as SlackRouteCtx
+
+  return { slack, deliver, message, as, asked, env: hookEnv }
+}
+
+/** Slack's tables and nothing else, emptied. */
+export async function resetSlack(): Promise<void> {
+  await env.DB.batch(['slack_settings', 'slack_channels', 'slack_links', 'slack_link_starts', 'slack_inbox'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
+}

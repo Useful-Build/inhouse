@@ -240,6 +240,12 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
       if (args.summary !== undefined) parts.push(args.summary === null ? 'morning summary off' : 'morning summary channel set')
       return { what: 'changed the Slack channels for notices', detail: parts.filter(Boolean).join(', ') }
     }
+    case 'slack.settings': {
+      const parts = [args.on ? 'on' : 'off', args.added.length ? `${plural(args.added.length, 'channel')} added` : '', args.removed.length ? `${plural(args.removed.length, 'channel')} removed` : '']
+      return { what: 'changed Inhouse in Slack', detail: parts.filter(Boolean).join(', ') }
+    }
+    case 'slack.linked': return { what: 'linked their Slack account', detail: '' }
+    case 'slack.unlinked': return { what: 'unlinked their Slack account', detail: '' }
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
