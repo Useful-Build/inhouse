@@ -182,6 +182,8 @@ function loadChats(): ChatThread[] {
   return override.longChat ? [...out, { id: LONG_THREAD_ID, title: 'Catalog review, a long one', at: sampleAt('the long chat hook', '-30d 09:00'), openedAt: sampleAt('the long chat hook', '-30d 09:00'), turns: [] }] : out
 }
 export const chats = loadChats()
+/** The sample chats that were asked in Slack. */
+export const slackChats: ReadonlySet<string> = new Set(chatList.chats.filter(c => 'slack' in c).map(c => c.id))
 
 /** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
 function routineDefs(): RoutineDef[] {

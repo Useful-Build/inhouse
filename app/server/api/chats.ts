@@ -110,8 +110,8 @@ export const getChat: Handler = async c => {
   if (!page) return apiError('not_found')
   c.access.requireObject({ ownerId: page.chat.ownerId })
   const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
-  const cards = await pageCards(c, page.messages)
-  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs, ...(cards ? { cards } : {}) })
+  const [cards, slack] = await Promise.all([pageCards(c, page.messages), storesOf(c).slack.placeOf(chatId.data)])
+  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs, ...(cards ? { cards } : {}), ...(slack === null ? {} : { slack }) })
 }
 
 /**

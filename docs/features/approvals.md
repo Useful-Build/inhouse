@@ -24,6 +24,21 @@ Approvals: approve, edit
             Undo; a reload keeps it sent; another open tab shows it sent; Reset demo puts the draft back, waiting
   Covered:  e2e/app.spec.ts, e2e/state.spec.ts, e2e/page-actions.spec.ts
 
+Approvals: a card in its Slack thread (product)
+  Path:     a task in Slack that wants to change something -> its thread; the same card waits on Approvals
+  Selector: Slack's buttons Approve, No and Change something; "Open in Inhouse"
+  Expected: the card says exactly what changes, as the app's card does. Approve covers only the version and the items it
+            showed: an outdated one is redrawn and the presser told so, and items added since wait on a new card. Change
+            something opens a small form, and the agent reads what was typed. Once answered the buttons go and the card
+            says who answered and what came of it, counted ("38 of 40 done"). Refunds, spending, messages to customers
+            and connected tools' changes show only that they wait, with "Open in Inhouse". Who may answer is the
+            outbox's own rule for the linked person: a Member on an Admin's card is refused privately. There's no Edit
+            and no Always allow in Slack. A second press does nothing more.
+  Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
+            a refund), server/do/brand-agent/asks.test.ts
+  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons;
+            nothing can be approved from it.
+
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
   Selector: the window's "Approve and post" (no Edit), the Approvals card's "More actions for ..." (no Edit), the lapse

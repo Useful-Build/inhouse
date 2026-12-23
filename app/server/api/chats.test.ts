@@ -365,6 +365,21 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
   })
 })
 
+it('route 24: a task in a Slack thread says where, its thread up or not yet, while Inhouse is on there', async () => {
+  const [inThread, opening, other] = [`c-${uniq()}`, `c-${uniq()}`, `c-${uniq()}`]
+  for (const id of [inThread, opening, other]) await chat(id, alice)
+  const at = { actorId: admin, requestId: 'r', nowMs: 1 }
+  const { rev } = await stores.slack.setup()
+  await stores.slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: rev }, at)
+  await stores.slack.track({ chatId: inThread, channelId: 'C0TEST0001', threadTs: `${uniq()}.1`, askedTs: '1.1', shared: true }, 1)
+  await stores.slack.track({ chatId: opening, channelId: 'C0TEST0001', threadTs: opening, askedTs: opening, shared: true }, 1)
+  const PLACE = 'https://slack.com/app_redirect?team=T0TEST0001&channel=C0TEST0001'
+  const where = async (id: string) => (await get(me(alice), id)).body.slack
+  expect([await where(inThread), await where(opening), await where(other)]).toEqual([PLACE, PLACE, undefined])
+  await stores.slack.save({ on: null, channels: [], ifRev: rev + 1 }, at)
+  expect(await where(inThread)).toBeUndefined()
+})
+
 describe('route 23: create (failure 5)', () => {
   const create = (p: Principal, body: unknown, s: Stores = stores) => call(createChat, p, { method: 'POST', path: '/api/chats', body }, s)
 

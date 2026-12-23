@@ -82,6 +82,19 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([])
   })
 
+  it('a task in a Slack thread is asked there, not here, while Inhouse is on in Slack', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    const at = { actorId: admin, requestId: 'r', nowMs: T }
+    const { rev } = await stores.slack.setup()
+    await stores.slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: rev }, at)
+    await stores.slack.track({ chatId: id, channelId: 'D0TEST0001', threadTs: `${uniq()}.1`, askedTs: '1.1', shared: false }, T)
+    const ask = () => send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })
+    expect(await ask()).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'in_slack' } } })
+    await stores.slack.save({ on: null, channels: [], ifRev: rev + 1 }, at)
+    expect((await ask()).status).toBe(200)
+  })
+
   it("the settings are read beside the chat's owner but judged after it: another person's chat is 404 even when they can't be read, and one's own then fails loud", async () => {
     const down = { ...stores, settings: { ...stores.settings, list: async () => { throw new Error('settings read failed') } } }
     const sendDown = async (who: string, chatId: string) => {

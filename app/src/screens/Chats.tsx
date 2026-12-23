@@ -22,6 +22,7 @@ import { panelKindOf } from '../state/side-panel'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
+import { AskedHere } from './chat/slack-reply'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
@@ -774,7 +775,7 @@ function Thread() {
           {notices}
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
-          <Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} />
+          <AskedHere chatId={openId} slack={history?.slack}><Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} /></AskedHere>
         </div>
       </div>
 

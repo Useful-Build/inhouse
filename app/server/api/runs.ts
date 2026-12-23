@@ -159,6 +159,8 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     const chat = await owner
     if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
     c.access.requireObject({ ownerId: chat.ownerId })
+    // Its answer goes to the thread, where others may read it, so what's asked has to be asked there too.
+    if (await stores.slack.placeOf(chatId.data) !== null) return apiError('conflict', { reason: 'in_slack' })
     const resolved = await (early ?? resolveTurnSettings(stores.settings, input.model, catalog))
     if ('refused' in resolved) return refused(resolved)
     const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input, by, ...resolved, requestId: c.requestId })

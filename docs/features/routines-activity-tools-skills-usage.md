@@ -1611,9 +1611,8 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             server/api/tools-accounts.test.ts, server/prompt/connected.test.ts, e2e/api/connect.spec.ts,
             e2e/api/tools.spec.ts, e2e/api/notify-slack.spec.ts
   Gaps:     a brand's Slack app needs the write scopes and the connection signed in once (an ops step per brand; house
-            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` vars are no longer read
-            (the brand's app is given on the connection), but stay in the hub's config and its checks until a config
-            change retires them.
+            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` are the app of
+            Inhouse in Slack ("Tools: Slack" below), not this connection's, whose app is given on the connection.
 
 Tools: Slack (Inhouse in Slack, and your own link to it)
   Path:     Tools -> Slack (`#/tools/slack`); the address `/tools/slack` (the private link in Slack), and

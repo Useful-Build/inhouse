@@ -16,7 +16,7 @@ import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '..
 import type { DemoNotify } from './mock-notify'
 import type { DemoSlack } from './mock-slack'
 import { hasDraft, skillMaker } from '../state/derive'
-import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
+import { DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, slackChats, STORAGE_KEY, SAVE_FAILED, scenesReady } from './mock-data'
 import { ADMIN_ONLY, readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
@@ -400,13 +400,16 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions(), scenesReady]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
+  /** A sample chat that began in Slack is asked there while Inhouse is on in it. */
+  private askedInSlack = async (id: string): Promise<boolean> => slackChats.has(id) && (await (await this.loadSlack()).read()).state === 'on'
   async getChat(id: string, cursor?: string): Promise<ChatPage> {
     const page = await (await this.loadEngine()).getChat(id, cursor)
-    return { ...page, cards: await this.pageCards(page.messages) }
+    return { ...page, cards: await this.pageCards(page.messages), ...(await this.askedInSlack(id) ? { slack: 'https://slack.com/app_redirect?channel=C0DEMO0005' } : {}) }
   }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()
+    if (await this.askedInSlack(chatId)) return this.rejected('conflict', 'This task is in Slack, so reply in its thread there.', true, { reason: REASON.inSlack })
     // Test hook (`delaySends`): the answer takes this long to get back, as over a network; the server has the message only then.
     if (this.sendDelayMs > 0) await new Promise<void>(resolve => setTimeout(resolve, this.sendDelayMs))
     return engine.send(chatId, input)
