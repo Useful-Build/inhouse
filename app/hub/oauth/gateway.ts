@@ -166,7 +166,8 @@ export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promi
     const status = settledAnswer(deps.signIn(accountId).status(accountId))
     const shop = deps.shopOf?.(m) ?? null
     const currency = shop !== null && deps.currencyOf ? currencyOrNull(deps.currencyOf, m) : null
-    const writeScopes = shop !== null && deps.writeScopesOf ? scopesOrNull(deps.writeScopesOf, m) : null
+    // After the currency: its read gets a new store's first grant, which is where the permissions are read from.
+    const writeScopes = Promise.resolve(currency).then(() => (shop !== null && deps.writeScopesOf ? scopesOrNull(deps.writeScopesOf, m) : null))
     return { accountId, m, shop, status: await status, currency: await currency, writeScopes: await writeScopes }
   })
   // No index to read: no Slack row.

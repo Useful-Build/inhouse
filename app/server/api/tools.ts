@@ -288,10 +288,11 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     }
   }
 
-  // A call made since the login failed read nothing, so it is no last read.
+  // A call made since the login failed read nothing, and one from before this connection read another one, maybe another store.
   const storeRead = input.lastStoreRead ?? null
   const lost = connection.shopify
-  const lastRead: ToolsData['lastRead'] = { default: NEVER_READ, ...(storeRead !== null && connected.includes('shopify') && (lost === undefined || storeRead < lost.since.ms) ? { shopify: instant(storeRead) } : {}) }
+  const since = details.shopify?.since
+  const lastRead: ToolsData['lastRead'] = { default: NEVER_READ, ...(storeRead !== null && connected.includes('shopify') && (since === undefined || storeRead >= since.ms) && (lost === undefined || storeRead < lost.since.ms) ? { shopify: instant(storeRead) } : {}) }
 
   // `readDone` is a STUB: the tools the agent can read now (active, not paused, no reconnect needed),
   // until the morning check records what it has read.

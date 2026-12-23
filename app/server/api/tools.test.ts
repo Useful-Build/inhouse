@@ -391,6 +391,9 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(at(NOW - MIN, lost)).toEqual({ default: inst(0) })
     expect(at(NOW - 3 * MIN, lost).shopify).toEqual(inst(NOW - 3 * MIN))
     expect(at(NOW - MIN, { state: 'empty', connectedAt: null })).toEqual({ default: inst(0) })
+    // From before the store was connected (again): another connection's read.
+    expect(at(NOW - 61 * MIN)).toEqual({ default: inst(0) })
+    expect(at(NOW - 60 * MIN).shopify).toEqual(inst(NOW - 60 * MIN))
   })
 
   it('the sync carries the hub\'s lastError (as a connect reason), stepUp and lastReadAtMs through, and a shape it can\'t read costs that line only', async () => {

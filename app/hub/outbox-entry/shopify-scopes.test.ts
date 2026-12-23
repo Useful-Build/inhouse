@@ -4,6 +4,8 @@
 // - a permission Inhouse never asked for passes the grant;
 // - a grant that lists `write_products` alone (Shopify leaves out the read it includes) loses the product names on cards;
 // - a permission added in Shopify is not seen for a day, or a store that lacks one is asked on every list;
+// - the account list waits for Shopify, or a store that can run everything, is paused or is disconnected is asked again;
+// - a permission taken back in Shopify stays listed until the token runs out;
 // - Today's cards name another permission than the one the write needs;
 // - the server can't read which permission is missing from the hub's real answer, or reads anything else as one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -49,15 +51,21 @@ function world(scope: readonly string[]) {
     kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
   }
   let now = START_MS
+  let gate = Promise.resolve()
   const core = new ShopifyWriteCore({
-    store: new MemStore(), now: () => now, upstream: async () => fake.fetch, keyring: async () => ring,
+    store: new MemStore(), now: () => now, upstream: async () => async (req: Request) => { await gate; return fake.fetch(req) }, keyring: async () => ring,
     config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
     accountStatus: async (): Promise<HubResult<AccountStatus>> => ok(status),
   })
   const run = (operation: string, args: unknown): Promise<WriteResult> =>
     core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args, idempotencyKey: `${operation}:1` })
-  return { fake, core, run, tick: (ms: number) => { now += ms } }
+  /** Holds every request to Shopify until the returned function is called. */
+  const hold = (): (() => void) => { let open = () => {}; gate = new Promise<void>(done => { open = done }); return open }
+  return { fake, core, run, status, hold, tick: (ms: number) => { now += ms } }
 }
+
+/** Lets a renewal that was going to be asked for go out and finish. */
+const settle = () => new Promise(done => setTimeout(done, 20))
 
 const missingIn = (r: WriteResult): string | null => {
   if (r.ok) throw new Error('expected a refusal')
@@ -95,16 +103,19 @@ describe('the write app\'s grant', () => {
 describe('the permissions the store gave, for its account row', () => {
   it('are unknown before a grant, then the newest grant\'s; a lacking one is asked for again, at most once per wait', async () => {
     const w = world(SHOPIFY_WRITE_SCOPES)
-    expect(await w.core.grantedScopes()).toBeNull()
+    expect(w.core.grantedScopes()).toBeNull()
     await w.run(...REQUIRED_OPS[0]!)
-    expect((await w.core.grantedScopes())?.sort()).toEqual([...SHOPIFY_WRITE_SCOPES].sort())
+    expect(w.core.grantedScopes()?.sort()).toEqual([...SHOPIFY_WRITE_SCOPES].sort())
     w.fake.scope = [...SHOPIFY_WRITE_SCOPES, 'write_products']
     w.tick(SCOPES_ASK_AGAIN_MS - 1)
-    expect(await w.core.grantedScopes()).not.toContain('write_products')
+    expect(w.core.grantedScopes()).not.toContain('write_products')
     expect(w.fake.issuedTokens).toHaveLength(1)
     w.tick(1)
-    expect(await w.core.grantedScopes()).toContain('write_products')
-    expect(await w.core.grantedScopes()).toContain('write_products')
+    const answer = w.hold()
+    // Shopify hasn't answered: the list has what is known.
+    expect(w.core.grantedScopes()).not.toContain('write_products')
+    answer()
+    await vi.waitFor(() => expect(w.core.grantedScopes()).toContain('write_products'))
     expect(w.fake.issuedTokens).toHaveLength(2)
   })
 
@@ -114,14 +125,49 @@ describe('the permissions the store gave, for its account row', () => {
     w.fake.scope = ['write_orders']
     w.tick(SCOPES_ASK_AGAIN_MS)
     const asked = w.fake.requests.length
-    expect(await w.core.grantedScopes()).toContain('write_inventory')
-    expect(await w.core.grantedScopes()).toContain('write_inventory')
+    expect(w.core.grantedScopes()).toContain('write_inventory')
+    await vi.waitFor(() => expect(w.fake.requests).toHaveLength(asked + 1))
+    await settle()
+    expect(w.core.grantedScopes()).toContain('write_inventory')
+    await settle()
     expect(w.fake.requests).toHaveLength(asked + 1)
     const full = world([...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_SCOPES])
     await full.run(...REQUIRED_OPS[0]!)
     full.tick(SCOPES_ASK_AGAIN_MS * 3)
-    await full.core.grantedScopes()
+    full.core.grantedScopes()
+    await settle()
     expect(full.fake.issuedTokens).toHaveLength(1)
+  })
+
+  it('one of the two permissions to hold orders is enough, and a paused or disconnected store isn\'t asked', async () => {
+    const [products, merchant, thirdParty] = SHOPIFY_WRITE_OPTIONAL_SCOPES
+    const asks = async (scope: readonly string[], state: Partial<AccountStatus> = {}) => {
+      const w = world(scope)
+      await w.run(...REQUIRED_OPS[0]!)
+      Object.assign(w.status, state)
+      w.tick(SCOPES_ASK_AGAIN_MS)
+      w.core.grantedScopes()
+      await settle()
+      return w.fake.issuedTokens.length > 1
+    }
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant])).toBe(false)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, thirdParty])).toBe(false)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products])).toBe(true)
+    expect(await asks(SHOPIFY_WRITE_SCOPES)).toBe(true)
+    expect(await asks(SHOPIFY_WRITE_SCOPES, { paused: true })).toBe(false)
+    expect(await asks(SHOPIFY_WRITE_SCOPES, { state: 'disconnected' })).toBe(false)
+  })
+
+  it('one Shopify takes back is listed until a write is refused for it, then never again', async () => {
+    const w = world([...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_SCOPES])
+    const stop = () => w.run('shopify.product.stop_overselling', { variantId: VARIANT })
+    await w.run(...REQUIRED_OPS[0]!)
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES]
+    w.tick(SCOPES_ASK_AGAIN_MS)
+    expect(await stop()).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
+    w.core.grantedScopes()
+    await vi.waitFor(() => expect(w.core.grantedScopes()).not.toContain('write_products'))
+    expect(missingIn(await stop())).toBe('write_products')
   })
 
   it('Today\'s cards name the permission each write needs', () => {

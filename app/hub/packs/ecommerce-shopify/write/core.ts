@@ -60,8 +60,8 @@ export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
 
 const SCOPES_ASKED_KEY = 'scopes_asked'
 /**
- * How long a grant that lacks an optional permission is believed before the store is asked again: its owner may have
- * added it in Shopify since, which nothing tells the hub.
+ * How long a grant that lacks a permission an operation needs is believed before the store is asked again: its owner may
+ * have added it in Shopify since, which nothing tells the hub.
  */
 export const SCOPES_ASK_AGAIN_MS = 5 * 60_000
 
@@ -230,7 +230,7 @@ export class ShopifyWriteCore {
       if (beforeLookup) return beforeLookup
       const looked = await postMutation(upstream, this.#d.config() ?? config, acquired.token, prepared.call.lookup, this.#d.writeTimeoutMs)
       if (!looked.ok) {
-        if (looked.result.ok === false && looked.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+        this.#afterRefusal(looked.result, acquired.envelope)
         // A query changes nothing: whatever its answer, the write didn't happen.
         return looked.result.ok ? writeErr('internal', 'no') : { ...looked.result, sent: 'no' }
       }
@@ -247,7 +247,7 @@ export class ShopifyWriteCore {
 
     const answer = await postMutation(upstream, configNow, acquired.token, step.doc, this.#d.writeTimeoutMs)
     if (!answer.ok) {
-      if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+      this.#afterRefusal(answer.result, acquired.envelope)
       return answer.result
     }
     return step.read(answer.data)
@@ -315,21 +315,30 @@ export class ShopifyWriteCore {
 
   /**
    * The permissions the store has given the write app, from its newest grant, for the connect/status answer; null when
-   * there's no config or no grant yet. A grant that lacks an optional permission, or has run out, is asked for again, at
-   * most once per `SCOPES_ASK_AGAIN_MS` whatever the answer; when Shopify gives none, the last one's stand.
+   * there's no config or no grant yet. It never waits for Shopify: when an operation has none of the permissions that let
+   * it run, or Shopify refused one the grant lists, a new grant is asked for behind the answer, at most once per
+   * `SCOPES_ASK_AGAIN_MS`, and a later call reads it. When Shopify gives none, the last one's stand.
    */
-  async grantedScopes(): Promise<string[] | null> {
+  grantedScopes(): string[] | null {
     const config = this.#d.config()
     const r = this.#read()
     if (!config || !r) return null
     const now = this.#d.now()
-    const old = r.expiresAtMs === null || now >= r.expiresAtMs - EXPIRY_MARGIN_MS || SHOPIFY_WRITE_OPTIONAL_SCOPES.some(s => !r.scopes.includes(s))
+    const lacking = Object.values(SHOPIFY_WRITE_OPS).some(op => !op.scopes.some(s => r.scopes.includes(s)))
     const asked = Math.max(r.obtainedAtMs ?? 0, this.#d.store.get<number>(SCOPES_ASKED_KEY) ?? 0)
-    if (!old || now - asked < SCOPES_ASK_AGAIN_MS) return [...r.scopes]
-    this.#d.store.put(SCOPES_ASKED_KEY, now)
+    if ((lacking || r.token === null) && now - asked >= SCOPES_ASK_AGAIN_MS) {
+      this.#d.store.put(SCOPES_ASKED_KEY, now)
+      this.#renew(config).catch(() => log('hub_internal', { code: 'write_scopes_unrenewed' }))
+    }
+    return [...r.scopes]
+  }
+
+  /** A new grant for `grantedScopes`, unless the store is paused or disconnected: no one can send it a write then. */
+  async #renew(config: ShopifyConfig): Promise<void> {
+    const status = await this.#d.accountStatus(SHOPIFY_WRITE_ACCOUNT)
+    if (!status.ok || status.value.paused || status.value.state === 'disconnected') return
     const ring = await this.#d.keyring()
     if (ring.ok) await this.#grant(ring.ring, config, await this.#d.upstream())
-    return [...(this.#read() ?? r).scopes]
   }
 
   /**
@@ -381,6 +390,18 @@ export class ShopifyWriteCore {
       variants = r.value
     }
     return { ok: true, value: { orders, variants } }
+  }
+
+  /**
+   * What a refused write says of the token it went with. A permission the grant lists but Shopify no longer allows ends
+   * the token and keeps its scopes: the next write, or the next `grantedScopes`, asks for a grant that lists what is true.
+   */
+  #afterRefusal(result: WriteResult, sent: Envelope): void {
+    if (result.ok) return
+    if (result.error.code === 'credentials_rejected') return this.#dropRejected(sent)
+    if (result.error.code !== 'upstream_rejected' || !result.error.message.includes('ACCESS_DENIED')) return
+    const r = this.#read()
+    if (r?.token && sameEnvelope(r.token, sent)) this.#d.store.put(WRITE_RECORD_KEY, { ...r, token: null, expiresAtMs: null } satisfies WriteTokenRecord)
   }
 
   /**

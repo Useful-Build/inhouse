@@ -79,7 +79,7 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
     try {
       const hubEnv: HubWriteEnv = this.env
       if (!parseShopifyWriteConfig(hubEnv)) return null
-      return await this.#core.grantedScopes()
+      return this.#core.grantedScopes()
     } catch {
       log('hub_internal', { code: 'internal' })
       return null
