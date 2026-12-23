@@ -4,7 +4,6 @@
 // rules on who may act sit in that update's WHERE, never only in a read before it.
 import { BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { ActionCard, ActionDetail, ActionFilter, ActionItemsPage } from '../../shared/contract/actions.ts'
-import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
@@ -27,7 +26,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { existsNow, refusal } from './exists.ts'
+import { existsNow, matchesOrderRecord, refusal } from './exists.ts'
 import { collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -692,12 +691,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (input.item !== undefined) return refusal('invalid')
       // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
       const part = partText(before.result_json) !== null
-      if (part && input.outcome === 'failed') return refusal('invalid')
-      // A purchase order is Inhouse's own: its record says whether it was made, and its units count as on their way only then.
-      if (before.operation === OWN_OPERATION) {
-        const order = await first(db, stmt('SELECT 1 AS one FROM purchase_orders WHERE action_id = ?', actionId))
-        if ((order !== null) !== (input.outcome === 'sent')) return refusal('invalid')
-      }
+      if ((part && input.outcome === 'failed') || !(await matchesOrderRecord(db, before, input.outcome))) return refusal('invalid')
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       // The use was reserved at the approved revision (the claim moved `rev` on).
