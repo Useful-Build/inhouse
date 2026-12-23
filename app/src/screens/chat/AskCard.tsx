@@ -179,10 +179,11 @@ export function AskPart({ actionId }: { actionId: string }) {
  * newest card the thread's store knows (the chat's page read it): one newer than this card's own is drawn at once, so a card
  * the store knows settled never keeps its open look while its own read is still out. `onAnswered` hears the card once an
  * answer given here went through, and then says so itself (no toast, but for the permission Always allow makes): never for "Always allow this tool", whose level is
- * set, or refused, on this card after its use settles. `hints` shows the answers' keys.
+ * set, or refused, on this card after its use settles. `onRefused`: an answer given here didn't go through.
+ * `hints` shows the answers' keys.
  */
-export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, hints, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
-  actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onAnswered?: (card: ActionCard, by: CardButton['kind']) => void; hints?: boolean; onOpenChat?: (chatId: string) => void
+export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, onRefused, hints, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
+  actionId: string; initial?: ActionCard; seen?: Read; told?: ActionCard; reading?: Promise<ActionCard>; onChange?: (card: ActionCard) => void; onAnswered?: (card: ActionCard, by: CardButton['kind']) => void; onRefused?: () => void; hints?: boolean; onOpenChat?: (chatId: string) => void
   whose?: Whose; whoseOf?: (card: ActionCard) => Whose; className?: string
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : seen ? { card: seen.card, at: seen.at } : null))
@@ -487,6 +488,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
         notePress(shown.id, null)
       }
       setRefusal(r.text)
+      onRefused?.()
       // Their words come back with the card, while it still waits.
       if (note !== undefined) setChange({ open: true, text: note })
       // The card as it is now: from the conflict, else read again (the buttons follow the server's card). A conflict means

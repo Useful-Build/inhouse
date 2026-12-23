@@ -16,7 +16,9 @@ import { CardAnswers } from '../chat/CardAnswers'
 import { CardLogo } from '../chat/card-logo'
 import { ChangeSlot, focusChange } from '../chat/change-slot'
 import { cardTitle, detailRows } from '../chat/item-detail'
-import { cap, canAnswer } from './rows'
+import { readAsks } from '../../shell/asks-count'
+import { waitsOnViewer } from '../../state/waits'
+import { cap } from './rows'
 
 type How = 'approve' | 'deny' | 'change'
 
@@ -36,7 +38,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
   const pressing = useRef(false)
   const foot = useRef<HTMLDivElement>(null)
   const { like, tool } = cards[0]!
-  const live = (c: ActionCard) => c.state === 'waiting' && canAnswer(c) && !gone.has(c.id)
+  const live = (c: ActionCard) => c.state === 'waiting' && waitsOnViewer(c) && !gone.has(c.id)
   const covered = cards.filter(c => live(c) && !out.has(c.id))
   const n = covered.length
   // Said once for all of them; what only one card says stays on its row.
@@ -59,6 +61,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
         else if (!r.gone) agent.action(r.id).then(onUpdate, (e: unknown) => console.warn('Inhouse: could not read the action again.', e))
       }
       if (refused.length === 0) setChange({ open: false, text: '' })
+      void readAsks()
       const left = done.length > 0 ? cards.filter(c => live(c) && out.has(c.id)).map(c => c.id) : []
       onAnswered({ done, refused: refused.map(r => r.id), left })
     }).finally(() => { pressing.current = false; setBusy(null) })

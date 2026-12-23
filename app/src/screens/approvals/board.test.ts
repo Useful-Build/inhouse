@@ -7,7 +7,10 @@
 //  - a double press, or a held key, answers the next request too;
 //  - a key answers while someone types, in a dialog, with a modifier, or what the open card doesn't offer;
 //  - answering leaves the keyboard on nothing, or a request that opened by itself takes the focus to its title;
-//  - a card that was approved and then didn't go out is never seen again.
+//  - a card that was approved and then didn't go out is never seen again;
+//  - looking at another request and coming back undoes what was left out, typed, answered or refused on this one;
+//  - a request drawn anew under a second press is answered unread;
+//  - the count holds a question nobody waits on any more, or a card this person can only take back.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fc, test as prop } from '@fast-check/vitest'
@@ -16,15 +19,17 @@ import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
-const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], approvals: new Set<() => void>() }))
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), reads: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
 vi.mock('../../agent', () => ({
+  demo: null,
   agent: {
-    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => [], undoAction: vi.fn(), resolveAction: vi.fn(),
+    subscribe: () => () => undefined,
+    actions: fake.actions, action: fake.action, answerAction: fake.answerAction, questions: async () => fake.questions, answerQuestion: fake.answerQuestion, undoAction: vi.fn(), resolveAction: vi.fn(),
     onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
-    me: () => ({ memberId: 'm_Admin' }),
+    me: () => fake.me,
   },
 }))
-vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined, useBrandPerson: () => true, publishAsks: () => undefined }))
+vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { fake.reads++ }, useBrandPerson: () => true, publishAsks: () => undefined }))
 vi.mock('../../state/store', () => {
   const ui = { phone: false, go: () => undefined, openChat: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, dismissToast: () => undefined }
   return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }
@@ -34,6 +39,8 @@ setNow(() => 5000)
 const { Board } = await import('./Board')
 const { useAgentAsks } = await import('./use-agent-asks')
 const { rowsOf } = await import('./rows')
+// The form loads with its first opening; here it's in already.
+await import('../chat/ChangeForm')
 const Page = () => createElement(Board, { asks: useAgentAsks(), header: (n: number) => createElement('h1', null, n) })
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -55,7 +62,7 @@ let cards: ActionCard[]
 beforeEach(() => {
   vi.useFakeTimers()
   for (const f of [fake.actions, fake.action, fake.answerAction]) f.mockReset()
-  fake.toasts = []; fake.approvals.clear()
+  fake.reads = 0; fake.toasts = []; fake.questions = []; fake.answerQuestion.mockReset(); fake.approvals.clear()
   fake.actions.mockImplementation(async () => cards)
   fake.answerAction.mockImplementation(async (id: string, _rev: number, choice: string) => settled(cards.find(c => c.id === id)!, choice === 'deny' ? 'denied' : 'approved'))
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -139,7 +146,7 @@ describe('like requests, one answer', () => {
 
   test('one left out of a group never joins it again', async () => {
     await start(tag(1), tag(2), tag(3))
-    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('internal', 'x') })
+    fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('unknown', 'x') })
     fake.action.mockImplementation(async () => tag(1))
     await click(named('Leave out: Add a tag to order 2'))
     await click(answer('approve'))
@@ -160,7 +167,7 @@ describe('like requests, one answer', () => {
   prop.prop([fc.array(fc.record({ guardrail: fc.constantFrom(undefined, 'money', 'customer', 'destructive', 'access'), reversible: fc.boolean(), reachesCustomer: fc.boolean(), like: fc.constantFrom(undefined, VIP()) }), { maxLength: 8 })], { numRuns: runs('default') })(
     'every request is in the list once, and only marked ones share a row', drawn => {
       const actions = drawn.map((d, i) => tag(i + 1, d.guardrail || !d.reversible || d.reachesCustomer ? { ...d, like: undefined } : d))
-      const list = rowsOf({ questions: [], actions, drafts: [], whose: () => null, answered: new Map(), tried: new Set() })
+      const list = rowsOf({ questions: [], settled: new Set(), actions, drafts: [], whose: () => null, open: null, answered: new Map(), tried: new Set() })
       expect(list.flatMap(r => (r.kind === 'group' ? r.cards : r.kind === 'action' ? [r.card] : [])).map(c => c.id).sort()).toEqual(actions.map(c => c.id).sort())
       for (const r of list) if (r.kind === 'group') expect(r.cards.every(c => c.like !== undefined)).toBe(true)
       for (const r of list) if (r.kind === 'action') expect(r.section).toBe(r.card.guardrail || !r.card.reversible || r.card.reachesCustomer ? 'alone' : 'quick')
@@ -173,7 +180,7 @@ describe('from one request to the next', () => {
     await click(answer('approve'))
     expect([open(), said()]).toEqual(['Refund order 2', 'check_circleRefund order 1. It\'s going out now.'])
     // Opened by itself: the keyboard is on the pane, not on the title.
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open request')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open request: Refund order 2')
     expect(host.querySelector('[inert]')).not.toBeNull()
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(1)
@@ -201,6 +208,149 @@ describe('from one request to the next', () => {
     expect(document.activeElement).toBe(host.querySelector('[data-open-request] h3'))
     expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('Refund order 2')
     expect(fake.answerAction).not.toHaveBeenCalled()
+  })
+})
+
+describe('a request looked away from', () => {
+  const row = (title: string) => [...host.querySelectorAll<HTMLElement>('[data-request]')].find(r => r.textContent!.includes(title)) ?? null
+  const type = async (words: string) => {
+    const field = host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const question = (id: string, o: object = {}) => ({ id, question: `Question ${id}?`, options: ['Yes', 'Not now'], state: 'open', chatId: null, answer: null, answeredBy: null, ...o })
+  const option = (label: string) => [...host.querySelectorAll<HTMLElement>('[data-open-request] button')].find(b => b.textContent === label) ?? null
+  const waiting = () => host.querySelector('h1')!.textContent
+
+  test('a card left out of a group is still left out on the way back', async () => {
+    await start(refund(4), tag(1), tag(2), tag(3))
+    await click(row('Tagging')); await click(named('Leave out: Add a tag to order 2'))
+    await click(row('Refund')); await click(row('Tagging'))
+    expect(answer('approve')!.textContent).toBe('Approve all 2')
+    await key('a')
+    expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([tag(1).id, tag(3).id])
+  })
+
+  test('words typed for a change, and the answers to a question\u2019s earlier steps, are still there', async () => {
+    fake.questions = [question('q1', { steps: [{ question: 'First?', options: ['Yes'] }, { question: 'Second?', options: ['Blue'] }] })]
+    await start(refund(1))
+    await click(option('Yes'))
+    await click(row('Refund')); await click(answer('change')); await flush(); await type('Half of it')
+    await click(row('First?'))
+    expect(open()).toBe('Second?')
+    await click(row('Refund'))
+    expect(host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!.value).toBe('Half of it')
+  })
+
+  test('a refusal that comes after another request was opened is on the one it refused, for a card and a group', async () => {
+    await start(refund(4), refund(5), tag(1), tag(2))
+    for (const [title, at, n] of [['Refund order 4', 0, 1], ['Tagging', 2, 2]] as const) {
+      let refuse!: () => void
+      const out = new Promise<never>((_, no) => { refuse = () => no(new AgentError('unknown', 'It was refused.')) })
+      for (let i = 0; i < n; i++) fake.answerAction.mockImplementationOnce(() => out)
+      fake.action.mockImplementation(async (id: string) => cards.find(c => c.id === id)!)
+      await click(row(title)); await click(answer('approve'))
+      await click(row('Refund order 5'))
+      await act(async () => { refuse() }); await flush()
+      expect(open(), String(at)).toBe('Refund order 5')
+      expect(host.querySelector('[data-open-request] [role=alert]')).toBeNull()
+      await click(row(title))
+      expect(host.querySelectorAll('[data-open-request] [role=alert]')).toHaveLength(n)
+    }
+  })
+
+  test('a connect card stays connected, and leaves the count', async () => {
+    const connect = { kind: 'catalog', catalogKey: 'klaviyo', name: 'Klaviyo', reason: 'For the emails' }
+    fake.questions = [question('q1', { connect, options: ['Connect', 'Not now'] }), question('q2')]
+    fake.answerQuestion.mockImplementation(async () => question('q1', { connect, options: ['Connect', 'Not now'], state: 'answered', answer: 'Not now', answeredBy: 'm_Admin' }))
+    await start(refund(1))
+    expect(waiting()).toBe('3')
+    await click(option('Not now'))
+    expect(waiting()).toBe('2')
+    expect(option('Not now')).toBeNull()
+    // Read, it's done with: looking at something else takes it off the list.
+    await click(row('Refund'))
+    expect(host.querySelector('[data-request="q1"]')).toBeNull()
+  })
+
+  test('a question answered elsewhere leaves the list; the one being read stays, offering nothing, until another is opened', async () => {
+    fake.questions = [question('q1'), question('q2')]
+    await start(refund(1))
+    fake.questions = []
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+    expect(waiting()).toBe('1')
+    expect(rows()).toEqual(['Question q1?', 'Refund order 1'])
+    expect(host.querySelector('[data-open-request]')!.textContent).toContain("isn't waiting for this answer any more")
+    expect(option('Yes')).toBeNull()
+    await click(row('Refund'))
+    expect(rows()).toEqual(['Refund order 1'])
+  })
+
+  test('a card this person can only take back waits on the team, and is not counted', async () => {
+    await start(refund(1), { ...refund(2), can: { ...NONE, withdraw: true }, approverKind: 'admins', waitingFor: 'an admin' })
+    expect(host.querySelector('[data-section=team]')!.textContent).toContain('Refund order 2')
+    expect(waiting()).toBe('1')
+  })
+})
+
+describe('what is still asked', () => {
+  const elsewhere = async (...now: ActionCard[]) => {
+    fake.action.mockImplementation(async (id: string) => now.find(c => c.id === id)!)
+    cards = now.filter(c => c.state === 'waiting')
+    await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
+  }
+
+  test('a card settled elsewhere leaves the list, a teammate\u2019s too; the one being read says how it went until another is opened', async () => {
+    const theirs = { ...refund(3), askedBy: 'm_Dana', can: NONE, approverKind: 'person' as const }
+    await start(refund(1), refund(2), theirs, refund(4))
+    await elsewhere(settled(refund(1), 'denied'), settled(refund(2), 'sent'), settled(theirs, 'sent'), refund(4))
+    expect(rows()).toEqual(['Refund order 1', 'Refund order 4'])
+    expect(host.querySelector('h1')!.textContent).toBe('1')
+    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    expect(rows()).toEqual(['Refund order 4'])
+  })
+
+  test('a group counts only the cards that still wait', async () => {
+    await start(tag(1), tag(2), tag(3))
+    await elsewhere(tag(1), tag(2), settled(tag(3), 'sent'))
+    expect(host.querySelector('[data-request]')!.textContent).toContain('2 requests')
+    expect(answer('approve')!.textContent).toBe('Approve all 2')
+  })
+
+  test('cards of a group that come back needing a check are each on their own, with their own answers', async () => {
+    await start(tag(1), tag(2), tag(3))
+    fake.action.mockImplementation(async (id: string) => settled(cards.find(c => c.id === id)!, id === tag(3).id ? 'sent' : 'needs_check', { rev: 9, can: { ...NONE, resolve: true } }))
+    await click(answer('approve'))
+    await act(async () => { vi.advanceTimersByTime(2000) }); await flush()
+    expect(rows()).toEqual(['Add a tag to order 1', 'Add a tag to order 2'])
+    expect([...host.querySelectorAll('[data-open-request] [data-card-actions] button')].map(b => b.textContent)).toEqual(['It went out', "It didn't go out"])
+  })
+
+  test('a group\u2019s answer has the badge read again', async () => {
+    await start(tag(1), tag(2))
+    const before = fake.reads
+    await click(answer('deny'))
+    expect(fake.reads).toBeGreaterThan(before)
+  })
+})
+
+describe('a request drawn anew while it is open', () => {
+  const changed = (c: ActionCard) => new AgentError('conflict', 'x', { current: { ...c, rev: 9, lines: ['Tag: VIP', 'Something new'] } as unknown as Record<string, unknown> })
+
+  test.each([['a group', [tag(1), tag(2), tag(3)]], ['a single card', [refund(1)]]] as const)('%s takes no second press until it can be read', async (_, list) => {
+    await start(...list)
+    fake.answerAction.mockImplementationOnce(async () => { throw changed(list[0]!) })
+    await key('a')
+    const sent = fake.answerAction.mock.calls.length
+    expect(sent).toBe(list.length)
+    expect(host.querySelector('[inert] [data-open-request]')).not.toBeNull()
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(sent)
+    await settle()
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(sent + 1)
   })
 })
 

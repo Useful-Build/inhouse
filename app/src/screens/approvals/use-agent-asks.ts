@@ -27,15 +27,21 @@ export interface AgentAsksRead {
   /** These cards now wait for their own answer: no group holds them. */
   split: (ids: readonly string[]) => void
   dropQuestion: (id: string) => void
+  /** Questions still listed that need no answer any more, and one more of them. */
+  settled: ReadonlySet<string>
+  settleQuestion: (id: string) => void
 }
 
 const NONE: readonly never[] = []
+const NO_IDS: ReadonlySet<string> = new Set()
 
 export function useAgentAsks(): AgentAsksRead {
   const { data } = useCtx()
   // Only a brand person has any (routes 120 and 140): before `me()` is in nothing is read and nothing shows.
   const brandPerson = useBrandPerson()
   const [lists, setLists] = useState<Lists>({ status: 'loading' })
+  const [closed, setClosed] = useState(NO_IDS)
+  const close = useCallback((ids: readonly string[]) => setClosed(s => (ids.every(x => s.has(x)) ? s : new Set([...s, ...ids]))), [])
   const change = useCallback((f: (l: { actions: ActionCard[]; questions: Question[] }) => { actions?: ActionCard[]; questions?: Question[] }) => {
     setLists(l => (l.status === 'ready' ? { ...l, ...f(l) } : l))
   }, [])
@@ -53,7 +59,11 @@ export function useAgentAsks(): AgentAsksRead {
     actions: l.actions.map(a => (a.id === next.id && next.rev >= a.rev ? { ...next, like: next.state !== 'waiting' || next.like?.key === a.like?.key ? a.like : undefined } : a)),
   })), [change])
   const known = useRef<readonly ActionCard[]>(NONE)
-  useEffect(() => { known.current = lists.status === 'ready' ? lists.actions : NONE }, [lists])
+  const asked = useRef<readonly Question[]>(NONE)
+  useEffect(() => {
+    known.current = lists.status === 'ready' ? lists.actions : NONE
+    asked.current = lists.status === 'ready' ? lists.questions : NONE
+  }, [lists])
   const readNew = useCallback(() => {
     const warn = (e: unknown) => console.warn('Inhouse: could not read the actions again.', e)
     openActions().then(fresh => {
@@ -65,9 +75,13 @@ export function useAgentAsks(): AgentAsksRead {
   }, [change, update])
   useEffect(() => agent.onApprovalsChanged(() => {
     readNew()
-    openQuestions().then(fresh => change(l => ({ questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] })),
+    openQuestions().then(fresh => {
+      close(asked.current.filter(q => !fresh.some(f => f.id === q.id)).map(q => q.id))
+      change(l => ({ questions: [...l.questions, ...fresh.filter(f => !l.questions.some(q => q.id === f.id))] }))
+    },
       (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
-  }), [readNew, change])
+  }), [readNew, change, close])
+  useEffect(() => agent.onQuestionUpdated(u => { if (u.state !== 'open') close([u.questionId]) }), [close])
 
   // A batch that stops waiting may have left items that joined meanwhile on a new card: once per batch, never on its later reads.
   const settled = useRef(new Set<string>())
@@ -88,6 +102,6 @@ export function useAgentAsks(): AgentAsksRead {
     retry: () => { setLists({ status: 'loading' }); read() },
     questions: ready?.questions ?? NONE, actions: ready?.actions ?? NONE,
     whose: a => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name),
-    update: updateAndFollow, split, dropQuestion,
+    update: updateAndFollow, split, dropQuestion, settled: closed, settleQuestion: id => close([id]),
   }
 }

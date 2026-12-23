@@ -25,8 +25,8 @@ import type { QuestionReply } from '../../../shared/question-answers'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-/** `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
-export function QuestionCard({ question, onOpenChat, onAnswered, held = false, quiet = false }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
+/** `onSettled` hears that it needs no answer any more, however that came. `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
+export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, held = false, quiet = false }: { question: Question; onSettled?: () => void; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -61,6 +61,9 @@ export function QuestionCard({ question, onOpenChat, onAnswered, held = false, q
   // settled isn't in that list, so the card says only that it isn't waiting; a `question.updated` that follows says which.
   const [gone, setGone] = useState(false)
   const open = q.state === 'open' && !gone
+  const settledRef = useRef(onSettled)
+  useEffect(() => { settledRef.current = onSettled })
+  useEffect(() => { if (!open) settledRef.current?.() }, [open])
   useEffect(() => agent.onApprovalsChanged(() => {
     if (!open || mine) return
     openQuestions().then(list => {

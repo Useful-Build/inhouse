@@ -13,9 +13,12 @@ Approvals: the list, the open request and the empty state
             the sidebar badge's: each question, draft and card this person can act on, and every card in a group. The
             first request is open on arrival; a click opens another and answers nothing. After an answer one line over the
             next request says what came of it ("Refund order 4838. It's going out now.", then where it got to), and the
-            next request opens by itself; for half a second it takes no answer, so a double press never answers two. An
-            answered card leaves the list, unless it came back, needs a check or didn't go as approved: then it's listed
-            again. "Always allow" also keeps its own notice, "Always allow this tool" and a connect question stay open.
+            next request opens by itself; for half a second it takes no answer, so a double press never answers two. The
+            same pause holds when the open request is drawn anew (a refusal, a change elsewhere). The list holds what is
+            still asked: a card or question settled anywhere leaves it, except the one being read (until another is
+            opened), one an answer here was refused for, and one answered here that came back, needs a check or didn't go
+            as approved. A request once opened keeps what was typed, left out, picked or refused on it while the page is
+            open. "Always allow" also keeps its own notice, "Always allow this tool" and a connect question stay open.
             A live notice adds new requests at the end. A failed read says so with Retry, never the empty words. Nothing
             waiting says "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since
             the page opened. On a phone the list and the request are two views, with "All requests" back to the list
@@ -30,9 +33,11 @@ Approvals: like requests, one answer
   Expected: waiting cards with one `like.key` share a row and a card titled by `like.what` ("Tagging orders “Wholesale”"),
             each listed with what sets it apart. The answer goes to each card by itself at the revision shown: Allow once or
             Approve, never Always allow. One left out, and one that arrives after the page was read, waits for its own
-            answer; so does a waiting one whose newer version the server no longer marks alike. A second card for a record the group already holds (any order or item in common) is listed by itself, so
-            one yes never adds an item's stock twice. One that failed, changed or was answered elsewhere says so on its row
-            and stays; the rest go through
+            answer; so does a waiting one whose newer version the server no longer marks alike. A second card for a record
+            the group already holds (any order or item in common) is listed by itself, so one yes never adds an item's
+            stock twice. One that failed, changed or was answered elsewhere says so on its row
+            and stays, and the line says how many didn't go through; the rest do. One that comes back needing a check is a
+            card of its own
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: from the keyboard
