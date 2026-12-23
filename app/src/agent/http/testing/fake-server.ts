@@ -22,7 +22,7 @@ export function server(routes: Routes) {
     const route = routes[`${req.method} ${req.path}`]
     if (!route) throw new Error(`no answer for ${req.method} ${req.path}`)
     const a = typeof route === 'function' ? route(req) : route
-    return new Response(a.text ?? JSON.stringify(a.body ?? {}), { status: a.status ?? 200 })
+    return new Response(a.status === 204 ? null : a.text ?? JSON.stringify(a.body ?? {}), { status: a.status ?? 200 })
   }
   return { fetch, calls }
 }

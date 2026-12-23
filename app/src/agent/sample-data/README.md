@@ -14,6 +14,10 @@ Only changes to how the agent is allowed to work. Work itself belongs in Activit
 
 Every chat in the sidebar and in See all, newest first by "at" (the mock checks it): days from the demo's Monday and a local time ("-1d 16:40" is Sunday at 4:40 PM). The app shows today a time, the six days before a weekday, older a date. The stuck-orders chat plays the seed thread in seed-thread.json. Every agent turn names its own trace in traces.json. "openedAt" is when the person last opened it (the not-read dot shows when "at", its last answer, is later); a chat without one was opened at its "at". All invented. Numbers match problems.json, tools.json, library.json and usage.json.
 
+## check-rules.json
+
+The team's rules for the store check, as people made them on Today with "Not a problem". today-scenes.json's `leftOut` names one by its id, which has the server's form. A rule for a stock kind lists its SKUs. All invented.
+
 ## help.json
 
 Help and guides, opened from the account menu. Short answers, written for the Northline team. Invented.
