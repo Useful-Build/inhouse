@@ -18,7 +18,7 @@ import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, firstCheckText, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, firstCheckHeld, firstCheckText, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
 import { toolNotices } from './today-day'
@@ -284,6 +284,23 @@ describe("day one's checklist", () => {
     // One that began and was lost isn't promised again.
     const lost = ctxOf({ routines: [morning()], problems: [status('failed', "The 9:40 AM check didn't finish")] })
     expect(words(lost)).toEqual({ text: t("The first check didn't finish. The next one runs tomorrow at 6:00~AM."), held: true })
+  })
+
+  // Today and the Tools page both work the steps out on every render, whatever has been read by then.
+  const reading = (...keys: (keyof AgentData['resources'])[]) => ({ ...ALL_READ, ...Object.fromEntries(keys.map(k => [k, { status: 'loading' }])) }) as AgentData['resources']
+  const NO_STORE = { ...EMPTY.tools, connected: [], readDone: 1, details: {} }
+  const unread: [string, Ctx, string, string][] = [
+    ['nothing is read yet', { ...ctxOf(), data: EMPTY }, 'After Shopify', 'The first check runs as soon as Shopify is connected.'],
+    ['the tools are still loading', ctxOf({ tools: NO_STORE, routines: [morning()], resources: reading('tools') }), 'After Shopify', 'The first check runs as soon as Shopify is connected.'],
+    ['the tools are read, with no Shopify among them', ctxOf({ tools: NO_STORE, routines: [morning()] }), 'After Shopify', 'The first check runs as soon as Shopify is connected.'],
+    ['the routines are still loading', ctxOf({ routines: [], resources: reading('routines') }), 'Starting soon', 'Shopify is connected. The first check starts within a minute or two.'],
+  ]
+  test.each(unread)('%s: nothing holds the first check, and the steps still work out', (_, ctx, note, text) => {
+    for (const admin of [true, false]) {
+      expect.soft(firstCheckHeld(ctx, admin)).toBeNull()
+      expect.soft(firstCheckText(ctx, { now: NOW, d: D, admin })).toEqual({ text, held: false })
+      expect.soft(setupSteps(ctx, { admin }).find(s => s.key === 'check')!.note).toBe(note)
+    }
   })
 
   test("a status card isn't the store's first check; a run or a finding is, and then the checklist goes", () => {

@@ -279,6 +279,7 @@ export interface SetupStep {
 /**
  * What keeps the first check from starting by itself, as the server decides it (server/routines/first-check.ts): the
  * agent is paused, the check is off or deleted, the store's access is paused, or the month's spending limit is reached.
+ * Each is asked only once its list is read: a list still loading holds nothing, and a brand with no store has no entry for it.
  * `note` is the step's right side, `text` says it with what to do (a Member reads whom to ask). Null: nothing does.
  */
 export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: string } | null {
@@ -286,10 +287,11 @@ export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: 
     ({ note, text: `${why} ${doOrAsk(admin ? null : adminNames(ctx.data.people.members), action)} and the first check runs.` })
   const routine = morningCheck(ctx)
   if (ctx.agent.paused) return held('Paused', 'Your Inhouse agent is paused.', 'resume it')
-  if (routine === undefined || ctx.agent.routinesDeleted[routine.id]) return held('Deleted', 'The store check is deleted.', 'restore it in Routines')
-  if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
-  if (toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Tools')
-  // Only once the spending is read: before that nothing is known of the limit.
+  if (listState(ctx.data, 'routines') === 'ready') {
+    if (routine === undefined || ctx.agent.routinesDeleted[routine.id]) return held('Deleted', 'The store check is deleted.', 'restore it in Routines')
+    if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
+  }
+  if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Tools')
   if (listState(ctx.data, 'usage') === 'ready' && capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
   return null
 }
