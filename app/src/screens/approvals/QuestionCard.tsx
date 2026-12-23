@@ -104,7 +104,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, sett
     }).finally(() => { pressing.current = false; setBusy(null) })
   }
 
-  const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
+  const outcome = questionOutcome(q, mine) ?? (gone && q.state === 'open' ? GONE_TEXT : null)
   const connect = q.connect ?? null
   const libraryDelete = q.libraryDelete ?? null
   // An address card's own words are the agent's reason, shown in its body: its heading says only where the tool is.
