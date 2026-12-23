@@ -36,6 +36,7 @@ import { reviveTask } from './ops/revive.ts'
 import { listActivity } from './api/activity.ts'
 import { listNotifications, markNotificationsRead } from './api/bell.ts'
 // P4 W3: Today (rows 57 and 58).
+import { getResults } from './api/results.ts'
 import { getToday, putAside, startFix } from './api/today.ts'
 // P4 W5: the Library (rows 62 to 66).
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
@@ -218,6 +219,8 @@ export const routes: readonly Route[] = [
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', handler: putAside, changes: ['problems'] },
   // Row 179: a fix of a card's problem, in a task of the caller's own.
   /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', handler: startFix, changes: ['problems', 'chat'] },
+  // Row 190: what was found, approved, done and held, counted from the records.
+  /* 190 */ { method: 'GET', pattern: '/api/results', handler: getResults },
   // P4 W5 (p4-w5.md section 3): the Library.
   /* 62 */ { method: 'GET', pattern: '/api/library', handler: listLibrary },
   /* 63 */ { method: 'POST', pattern: '/api/library/uploads', handler: uploadLibraryFile, changes: ['library', 'activity'] },

@@ -1,0 +1,212 @@
+// Results against the records, on the real D1 and the real store. Ways it can fail, written first:
+//  1. a problem counted twice because it stayed for days, or once when a check found it gone in between;
+//  2. a check that couldn't read an area read as having found nothing there;
+//  3. a change counted that no person approved (a standing permission's, a switch's, one still waiting), or an item that
+//     joined its card after the yes;
+//  4. approved and what became of it not adding up, or money counted for a refund that didn't go out;
+//  5. a fix said to hold with no check that looked, before its 7 days, or when its record was found again;
+//  6. a record on the edge of the period counted in both months or in neither, in any zone;
+//  7. a card's title or a task shown to someone who may not open it.
+// The recount here is the test's own, from the story it wrote, never through results.ts.
+import { fc, test } from '@fast-check/vitest'
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect } from 'vitest'
+import { PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
+import { ResultsAnswerSchema } from '../../shared/contract/results.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
+import { itemId } from '../today/ids.ts'
+import { itemUpsert } from '../today/result.ts'
+import { addSlot } from '../today/test-kit.ts'
+import { resultsStore } from './store.ts'
+
+const db = env.DB
+const store = resultsStore({ db })
+const DAY = 86_400_000
+const HOUR = 3_600_000
+const ZONES = ['America/New_York', 'Europe/Berlin', 'Pacific/Auckland'] as const
+const ANA = 'm_res_ana', BO = 'm_res_bo', CY = 'm_res_cy'
+const ANA_TASK = `c_${'a'.repeat(22)}`
+/** The task each one's changes were asked in. */
+const TASK_OF: Record<string, string> = { [ANA]: ANA_TASK, [BO]: `c_${'b'.repeat(22)}` }
+const GAP = { 'late-orders': 'orders', oversold: 'products' } as const
+type Kind = keyof typeof GAP
+const KINDS = Object.keys(GAP) as Kind[]
+/** Noon UTC on a Monday near a month's end, so stories cross both a week and a month. */
+const START = Date.parse('2026-06-22T12:00:00Z')
+const localDate = (ms: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(ms)
+
+type Saw = { how: 'found'; records: string[] } | { how: 'clear' } | { how: 'unread' }
+const records = fc.uniqueArray(fc.constantFrom('#1', '#2', '#3', '#4'), { minLength: 1, maxLength: 3 })
+const saw: fc.Arbitrary<Saw> = fc.oneof(
+  { weight: 4, arbitrary: records.map(r => ({ how: 'found' as const, records: r })) },
+  { weight: 4, arbitrary: fc.constant({ how: 'clear' as const }) },
+  { weight: 1, arbitrary: fc.constant({ how: 'unread' as const }) },
+)
+interface Action { asked: string; approver: string; by: string | null; state: string; refund: number | null; items: string[] | null; upto: number; toolError: boolean }
+const action: fc.Arbitrary<Action> = fc.record({
+  asked: fc.constantFrom(ANA, BO), approver: fc.constantFrom(ANA, BO), by: fc.constantFrom(ANA, BO, BO, 'grant:pg_1', 'switch', null),
+  state: fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'approved', 'withdrawn'),
+  refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }),
+  items: fc.option(fc.array(fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'pending', 'withdrawn'), { minLength: 1, maxLength: 5 }), { nil: null }),
+  upto: fc.integer({ min: 1, max: 5 }), toolError: fc.boolean(),
+})
+type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind }
+const step: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 6, arbitrary: fc.record({ do: fc.constant('check' as const), saw: fc.record({ 'late-orders': saw, oversold: saw }), failed: fc.integer({ min: 0, max: 7 }).map(n => n === 0) }) },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant('action' as const), a: action }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS) }) },
+)
+/** Each step with the hours since the one before it: seldom more than a day, so checks run through most fixes' 7 days. */
+const story = fc.array(fc.tuple(fc.integer({ min: 1, max: 40 }), step), { minLength: 5, maxLength: 28 })
+
+beforeEach(async () => {
+  await db.batch([[ANA, 'member'], [BO, 'admin'], [CY, 'member']].map(([id, role]) =>
+    db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', ?, 'active', ?, 1)").bind(id, role, id)))
+})
+async function clean(tz: string): Promise<void> {
+  await db.batch(['today_fixes', 'today_items', 'tool_calls', 'routine_slots', 'outbox_items', 'outbox_actions'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.prepare('DELETE FROM chats WHERE owner_id IN (?, ?)').bind(ANA, BO).run()
+  await db.batch(Object.entries(TASK_OF).map(([who, id]) => db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Task', 1, 1)").bind(id, who)))
+  await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 1, ?, 'r') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(tz), BO).run()
+}
+
+let n = 0
+async function addAction(a: Action, at: number): Promise<string> {
+  const id = `ac_${String(++n).padStart(22, '0')}`
+  const batch = a.items !== null
+  const args = JSON.stringify(a.refund !== null && !batch ? { amount: { minor: a.refund, currency: 'USD' } } : {})
+  const operation = a.refund !== null && !batch ? 'shopify.refund.create' : 'shopify.order.tag_add'
+  await db.prepare(
+    `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
+        records, units, card_json, approved_by, approved_at_ms, result_json, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, approved_upto)
+      VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?, ?)`,
+  ).bind(id, a.by === null ? 'waiting' : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify' }), a.by, a.by === null ? null : at,
+    a.toolError && a.state === 'sent' ? '{"toolError":true}' : null, at, at, batch ? 'batch' : 'single', a.items?.length ?? 0, batch ? Math.min(a.upto, a.items!.length) : null).run()
+  for (const [i, state] of (a.items ?? []).entries()) {
+    await db.prepare(
+      `INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, state, created_at_ms, updated_at_ms) VALUES (?, ?, ?, 'c_res', '{}', 'h', 'l', 1, 1, ?, ?, ?)`,
+    ).bind(`oi_res${++n}`, id, i + 1, state, at, at).run()
+  }
+  return id
+}
+
+const BECAME: Record<string, 'done' | 'notDone' | 'unclear' | 'open'> = { sent: 'done', failed: 'notDone', withdrawn: 'notDone', needs_check: 'unclear', approved: 'open', pending: 'open' }
+
+describe('Results', () => {
+  test.prop([story, fc.constantFrom(...ZONES)], { numRuns: runs('default') })('every number is a recount of the records, in any period', async (steps, tz) => {
+    await clean(tz)
+    let now = START
+    /** What the story says of each kind, in order: what every check that gave a result saw. */
+    const seen: { at: number; date: string; saw: Record<Kind, Saw> }[] = []
+    const actions: { id: string; at: number; a: Action }[] = []
+    const fixes: { id: string; kind: Kind; at: number; chat: string; records: string[] }[] = []
+    for (const [hours, s] of steps) {
+      now += hours * HOUR
+      const date = localDate(now, tz)
+      if (s.do === 'check') {
+        const gaps = KINDS.filter(k => s.saw[k].how === 'unread').map(k => GAP[k])
+        const slot = await addSlot({
+          claimed: now, kind: 'manual', localDate: date, state: 'ended', ended: now + 1000,
+          failure: s.failed ? 'run_failed' : gaps.length > 0 ? 'incomplete' : null, text: gaps.length > 0 ? `found 1 thing; couldn't read ${gaps.join(', ')}` : 'found 1 thing',
+        })
+        if (s.failed) continue
+        for (const key of KINDS) {
+          const one = s.saw[key]
+          if (one.how !== 'found') continue
+          const item = {
+            id: await itemId(key, date), key: key as ProblemKey, sev: PROBLEM_KINDS[key].sevs[0]!, area: PROBLEM_KINDS[key].area, title: `${key} ${date}`, sub: '', cost: null, costNote: '', next: 'Next', found: [],
+            sources: one.records.map(r => ({ n: r, text: '' })), since: null, foundAt: { iso: new Date(now).toISOString(), ms: now }, routineRun: slot.runId,
+          }
+          await itemUpsert(db, { slot_key: slot.key, local_date: date, claimed_at_ms: now }, slot.runId, item, now).run()
+        }
+        seen.push({ at: now, date, saw: s.saw })
+      } else if (s.do === 'action') actions.push({ id: await addAction(s.a, now), at: now, a: s.a })
+      else {
+        // A fix is started from a card, so its kind was found: the newest day's card, as that day's last find left it.
+        const from = seen.findLast(c => c.saw[s.kind].how === 'found')
+        if (from === undefined) continue
+        const id = `fx_res${++n}`
+        const chat = `c_${String(n).padStart(22, '0')}`
+        await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA).run()
+        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES (?, ?, ?, ?, ?, ?, ?, 'done', '1 change done.')")
+          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now).run()
+        fixes.push({ id, kind: s.kind, at: now, chat, records: [] })
+      }
+    }
+    // A card's records are its day's newest find, a later one that day included.
+    for (const f of fixes) {
+      const day = seen.findLast(c => c.at < f.at && c.saw[f.kind].how === 'found')!.date
+      f.records = (seen.findLast(c => c.date === day && c.saw[f.kind].how === 'found')!.saw[f.kind] as { records: string[] }).records
+    }
+
+    // Recount: the problems of each kind, one per unbroken run. Between two finds of one day the card can't say it was gone.
+    const problems = KINDS.flatMap(kind => {
+      const out: { kind: Kind; first: string; last: string; open: boolean }[] = []
+      const foundOn = (checks: typeof seen, date: string) => checks.some(c => c.date === date && c.saw[kind].how === 'found')
+      let gone = true
+      for (const [i, c] of seen.entries()) {
+        const s = c.saw[kind]
+        if (s.how === 'found') {
+          if (gone && out.at(-1)?.last !== c.date) out.push({ kind, first: c.date, last: c.date, open: true })
+          else Object.assign(out.at(-1)!, { last: c.date, open: true })
+          gone = false
+        } else if (s.how === 'clear' && !(foundOn(seen.slice(0, i), c.date) && foundOn(seen.slice(i + 1), c.date))) {
+          gone = true
+          if (out.length > 0) out.at(-1)!.open = false
+        }
+      }
+      return out
+    })
+
+    const periods = ['2026-06', '2026-07', '2026-08', 'week-2026-06-22', 'week-2026-06-29', 'week-2026-07-06']
+    const answers = await Promise.all(periods.map(async p => ResultsAnswerSchema.parse(await store.read(p, { memberId: ANA, role: 'member' }, now))))
+    for (const r of answers) {
+      const inside = (at: number) => localDate(at, tz) >= r.from && localDate(at, tz) < r.to
+      expect(r.checks).toBe(seen.filter(c => inside(c.at)).length)
+      const want = problems.filter(p => p.first >= r.from && p.first < r.to)
+      expect(r.found.every(f => f.title === `${f.kind} ${f.first}`)).toBe(true)
+      expect(r.found.map(f => ({ kind: f.kind, first: f.first, last: f.last, open: f.open })).sort(byText)).toEqual(want.sort(byText))
+
+      const yes = actions.filter(x => x.a.by?.startsWith('m_') === true && inside(x.at))
+      const outcomes = yes.flatMap(({ a }) => (a.items === null ? [a.state === 'sent' && a.toolError ? 'failed' : a.state] : a.items.slice(0, Math.min(a.upto, a.items.length)))).map(s => BECAME[s]!)
+      const of = (what: string) => outcomes.filter(o => o === what).length
+      const { rows, ...counts } = r.changes
+      expect(counts).toEqual({ approved: outcomes.length, done: of('done'), notDone: of('notDone'), unclear: of('unclear'), open: of('open') })
+      expect(rows.map(x => x.id).sort()).toEqual(yes.map(x => x.id).sort())
+      for (const row of rows) {
+        const { a } = yes.find(x => x.id === row.id)!
+        const own = [a.asked, a.approver, a.by].includes(ANA)
+        expect({ named: row.what.startsWith('Secret'), task: row.taskId }).toEqual({ named: own, task: a.asked === ANA ? ANA_TASK : null })
+      }
+      const refunded = yes.filter(({ a }) => a.items === null && a.refund !== null && a.state === 'sent' && !a.toolError)
+      expect(r.money).toEqual(refunded.length === 0 ? [] : [{ what: 'refunds', total: { minor: refunded.reduce((t, x) => t + x.a.refund!, 0), currency: 'USD' }, count: refunded.length }])
+
+      const closed = fixes.filter(f => inside(f.at))
+      expect(r.fixes.map(f => f.id).sort()).toEqual(closed.map(f => f.id).sort())
+      for (const f of closed) {
+        const shown = r.fixes.find(x => x.id === f.id)!
+        const later = seen.filter(c => c.at > f.at)
+        // The day's card keeps only its newest find, so an earlier one that day is gone from the records.
+        const cards = later.filter((c, i) => c.at <= f.at + 7 * DAY || later.slice(0, i).some(e => e.date === c.date && e.at <= f.at + 7 * DAY && e.saw[f.kind].how === 'found'))
+          .filter(c => c.saw[f.kind].how === 'found' && !later.some(e => e.at > c.at && e.date === c.date && e.saw[f.kind].how === 'found'))
+        const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records.includes(x)))
+        const looked = later.some(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && c.saw[f.kind].how !== 'unread')
+        expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY ? 'soon' : looked ? 'held' : 'unknown', task: f.chat })
+      }
+    }
+    // Every change and fix is in exactly one month.
+    const months = answers.slice(0, 3)
+    expect(months.reduce((t, r) => t + r.changes.approved, 0)).toBe(actions.filter(x => x.a.by?.startsWith('m_') === true).reduce((t, { a }) => t + (a.items === null ? 1 : Math.min(a.upto, a.items.length)), 0))
+    expect(months.reduce((t, r) => t + r.fixes.length, 0)).toBe(fixes.length)
+    // Someone else's task and card are never named, and an Admin may open every card.
+    const other = (await store.read('2026-06', { memberId: CY, role: 'member' }, now))!
+    expect(other.fixes.every(f => f.taskId === null) && other.changes.rows.every(c => c.taskId === null && !c.what.startsWith('Secret'))).toBe(true)
+    expect((await store.read('2026-06', { memberId: BO, role: 'admin' }, now))!.changes.rows.every(c => c.what.startsWith('Secret'))).toBe(true)
+  })
+
+  test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {
+    expect(await store.read(period, { memberId: ANA, role: 'member' }, START)).toBeNull()
+  })
+})
+const byText = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b))
