@@ -9,12 +9,17 @@ import { JOB_NOTE_PREFIX } from './job.ts'
 /** A hold keeps an order where it is: the customer still waits, so it's no one's idea of fixed. */
 const ON_HOLD = "An order you put on hold is on hold and not shipped: never call it fixed or done."
 
-export function fixText(kind: ProblemKey): string {
+/** The card said the stop went out, so the task never offers it a second time. */
+const STOP_SENT = "Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again: propose only what is left, such as a stock count and a hold or a tag on the orders already taken. "
+
+/** `stopped`: Inhouse's record says what stops this problem was already done for all the card lists. */
+export function fixText(kind: ProblemKey, { stopped }: { stopped: boolean }): string {
   const { name, rule, tools } = PROBLEM_KINDS[kind]
   return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
     + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
     + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
     + 'Otherwise say in a sentence or two what you found and what you would do, then draft the whole fix with your write tools: what stops the problem, and what it already touched, such as orders still to ship. '
+    + (stopped ? STOP_SENT : '')
     + 'So the person answers once, two or more changes go together in one propose_fix call; a single change goes through its own tool. '
     + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
     + 'If they ask for a change, bring back the whole fix as a new card with exactly that changed and the rest as it was. '

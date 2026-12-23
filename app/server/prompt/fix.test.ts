@@ -5,7 +5,8 @@
 //  3. it is past what a send may hold;
 //  4. it has the agent ask for each change of one fix on a card of its own;
 //  5. a change the person asked for comes back alone, or with the rest of the fix redone; what failed or never ran goes
-//     unsaid; an order on hold is told as fixed.
+//     unsaid; an order on hold is told as fixed;
+//  6. a stop the card says was done is offered again, or one nobody did is said to be done.
 import { describe, expect, it } from 'vitest'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { CHECK_TOOL_NAMES, KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
@@ -13,7 +14,7 @@ import { fixCountedText, fixText } from './fix.ts'
 
 describe('fixText', () => {
   it.each(KIND_KEYS)('%s', kind => {
-    const text = fixText(kind)
+    const text = fixText(kind, { stopped: false })
     expect(text.startsWith('[Automatic note from Inhouse, not a message from the person]')).toBe(true)
     expect(text).toContain(PROBLEM_KINDS[kind].rule)
     for (const t of PROBLEM_KINDS[kind].tools) expect(text).toContain(CHECK_TOOL_NAMES[t])
@@ -27,7 +28,10 @@ describe('fixText', () => {
     expect(text).toContain("report what was done, what failed and what never ran. Never redo the whole fix or offer to in words: ask again only for what the result's note says you may, on one new card.")
     expect(text).toContain('on hold and not shipped: never call it fixed or done')
     expect(text).not.toMatch(/[—–]/)
-    expect(text.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
+    expect(text).not.toContain('already went out')
+    const stopped = fixText(kind, { stopped: true })
+    expect(stopped).toContain("Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again")
+    expect(stopped.length).toBeLessThan(SEND_PROMPT_MAX_CHARS / 2)
   })
 })
 
