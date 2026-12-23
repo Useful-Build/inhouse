@@ -483,7 +483,8 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
 
   it('the order note says "refund this order": the agent points it out and puts no card in the chat', async () => {
     const a = fresh()
-    const agent = chat(a, 'order-note').turns.flatMap(t => (t.role === 'agent' ? t.parts : []))
+    // It was asked in Slack, so the app reads its page.
+    const agent = (await a.getChat('order-note')).messages.flatMap(m => (m.role === 'agent' ? [m.part] : []))
     expect(agent.map(p => p.type)).toEqual(['text'])
     const text = agent[0]!.type === 'text' ? agent[0]!.text : ''
     expect(text).toContain('Refund this order.')

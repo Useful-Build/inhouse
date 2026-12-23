@@ -8,6 +8,8 @@ import { writeStamp } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { placeFrom, placeStmt } from './place.ts'
+import type { PlaceRow } from './place.ts'
 import { readByOthers } from './shared.ts'
 
 /** The workspace it's on in, the bot's own user there, and this brand's address for links back. */
@@ -162,17 +164,7 @@ export function slackStore({ db }: { db: D1Database }) {
       return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
     },
     readByOthers: (chatIds: readonly string[]) => readByOthers(db, chatIds),
-    /**
-     * Where a task from Slack is asked: the address of its conversation, or null while Inhouse doesn't work there (it's off,
-     * or the channel was taken off). Undefined for any other task. A task from Slack is one for good, its thread up or not
-     * yet: what was asked elsewhere could still be answered in the thread.
-     */
-    async placeOf(chatId: string): Promise<string | null | undefined> {
-      const at = await first<{ team: string | null; channel: string }>(db, stmt(
-        `SELECT t.channel_id AS channel, (SELECT team_id FROM slack_settings WHERE is_on = 1 AND (t.shared = 0 OR EXISTS (SELECT 1 FROM slack_channels c WHERE c.channel_id = t.channel_id))) AS team
-         FROM slack_threads t WHERE t.chat_id = ?`, chatId))
-      return at === null ? undefined : at.team === null ? null : `https://slack.com/app_redirect?${new URLSearchParams({ team: at.team, channel: at.channel })}`
-    },
+    placeOf: async (chatId: string): Promise<string | null | undefined> => placeFrom(await first<PlaceRow>(db, placeStmt(chatId))),
     /** The thread's task, made as one in the same write: there's no moment in which it's an ordinary task of the app's. */
     async track(t: Omit<SlackThread, 'deleted' | 'opening'>, title: string, nowMs: number): Promise<void> {
       await runBatch(db, [

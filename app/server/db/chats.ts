@@ -11,6 +11,8 @@ import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import { savedOfTurnsStmt, turnFileOf } from '../files-io/store.ts'
 import type { TurnFileRow } from '../files-io/store.ts'
+import { placeFrom, placeStmt } from '../slack/place.ts'
+import type { PlaceRow } from '../slack/place.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
 import { HIDDEN_TURN_SOURCES, JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
 
@@ -77,8 +79,8 @@ export interface ChatStore {
   /**
    * A history page of the owner's chat in one D1 batch (one round): the chat, `size` messages `pos DESC` below `beforePos`
    * when given, the files the page's turns saved and the question cards owed to them (both by a subquery on the same
-   * page, so neither waits for it). Every statement is the owner's only: another person's chat reads as null, with
-   * nothing of it read. `messages` holds each question its turns asked and don't hold yet: a turn that ended before its
+   * page, so neither waits for it). Every statement on the chat is the owner's only: another person's chat reads as null,
+   * with nothing of it read (where a task from Slack is asked is dropped with it). `messages` holds each question its turns asked and don't hold yet: a turn that ended before its
    * question was asked (the part only joins a turn that is still open) shows the card after its last message, as one
    * that held it. `next`: the position of the page's oldest stored row when there are older ones (a card leaves the
    * page's size and cursor the stored rows').
@@ -86,7 +88,7 @@ export interface ChatStore {
   page(chatId: string, ownerId: string, beforePos: number | null, size: number): Promise<ChatPageRead | null>
 }
 
-export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; next: number | null }
+export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; next: number | null; /** Where a task from Slack is asked (slack/place.ts). */ slack: string | null | undefined }
 
 interface ChatRow {
   id: string; owner_id: string; title: string; custom_title: string | null; pinned: number; deleted_at_ms: number | null
@@ -261,7 +263,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
         chatId, chatId, ownerId, ...(beforePos === null ? [] : [beforePos]), n)
       const pageRows = rows(size)
       const turns = stmt(`SELECT turn_id FROM (${pageRows.sql})`, ...pageRows.params)
-      const [chatRes, msgRes, owedRes, fileRes] = await runBatch(db, [
+      const [chatRes, msgRes, owedRes, fileRes, placeRes] = await runBatch(db, [
         stmt(`SELECT ${CHAT_COLUMNS} FROM chats WHERE id = ? AND owner_id = ?`, chatId, ownerId),
         rows(size + 1),
         stmt(
@@ -270,6 +272,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
               AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
             ORDER BY q.created_at_ms, q.id`, chatId, ...turns.params),
         savedOfTurnsStmt(chatId, turns),
+        placeStmt(chatId),
       ])
       const chat = (chatRes.results as unknown as ChatRow[])[0]
       if (!chat) return null
@@ -288,7 +291,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
           pos: anchor.pos, at: anchor.at, ...(anchor.role === 'agent' && anchor.model !== undefined ? { model: anchor.model } : {}),
         })
       }
-      return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null }
+      return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null, slack: placeFrom((placeRes.results as unknown as PlaceRow[])[0]) }
     },
   }
 }
