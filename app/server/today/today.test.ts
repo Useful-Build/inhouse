@@ -41,7 +41,7 @@ const MEMBER = 'm_today_member'
 const ADMIN = 'm_today_admin'
 
 /** The tests' short names for the problem kinds (the key is the kind): `a` and `b` are two kinds read from different areas. */
-const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'low-stock' }
+const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'out-of-stock' }
 const keyOf = (name: string): string => KIND[name] ?? name
 const item = (name: string, over: Record<string, unknown> = {}) => {
   const key = keyOf(name)

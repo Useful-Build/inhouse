@@ -134,14 +134,17 @@ export function offOfReport(report: string | null): string[] {
   return CHECK_TOOLS.filter(t => names.includes(CHECK_TOOL_NAMES[t]))
 }
 
-interface StoredItem { key: string; sev: string; sources: { n: string }[]; title: string; sub: string; cost: { minor: number } | null; number?: number | null }
+interface StoredItem { key: string; sev: string; sources: { n: string }[]; title: string; sub: string; cost: { minor: number } | null; number?: number | null; reorder?: unknown }
 
-/** A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. */
+/**
+ * A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. A card to
+ * reorder has its words and its number from one sum in code (shared/reorder.ts), so they can't disagree.
+ */
 function observedItem(it: StoredItem): ObservedItem {
   const kind = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline
   const headline = (kind?.of === 'money' ? it.cost?.minor : it.number) ?? null
   const decimals = kind?.of === 'percent' && headline !== null ? percentOf(kind, headline)?.decimals : undefined
-  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
+  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || it.reorder !== undefined || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
 }
 
 /**

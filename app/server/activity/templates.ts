@@ -10,7 +10,7 @@ export type ActivityKind = 'read' | 'change' | 'needs' | 'problem'
 export interface ActivityTemplate {
   kind: ActivityKind
   /** The producer's source: a template belongs to one. */
-  source: 'routine-slot' | 'routine' | 'today-aside' | 'library'
+  source: 'routine-slot' | 'routine' | 'today-aside' | 'library' | 'supply'
   /** The line's headline. */
   text: string
   /** Why it happened. */
@@ -101,6 +101,12 @@ export const ACTIVITY_TEMPLATES = {
     kind: 'change', source: 'library',
     text: '{actor} brought a file back to the Library', why: '{actor} restored it', result: 'The agent can use it again', who: '{actor}',
     fields: {},
+  },
+  // What a person told the agent about buying products (supply_save), the person as `actorId`.
+  supply_saved: {
+    kind: 'change', source: 'supply',
+    text: '{actor} saved supply facts for {items:product}', why: '{actor} told the agent', result: 'The reorder plan uses them', who: '{actor}',
+    fields: { items: 'number' },
   },
 } as const satisfies Record<string, ActivityTemplate>
 

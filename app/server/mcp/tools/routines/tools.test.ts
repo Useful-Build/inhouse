@@ -118,7 +118,7 @@ describe('the routine card in the chat', () => {
 
 describe('the routine tools (test 9)', () => {
   it('the server serves exactly the registry\'s tools, the five routine ones built', () => {
-    expect(TOOL_HANDLERS.size).toBe(25)
+    expect(TOOL_HANDLERS.size).toBe(27)
     for (const name of ['routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now']) {
       expect(TOOL_HANDLERS.get(name)!.input.safeParse({ anything: 1 }).success, name).toBe(false)
     }

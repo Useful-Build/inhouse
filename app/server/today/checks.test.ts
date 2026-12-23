@@ -18,6 +18,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 
@@ -28,10 +29,10 @@ const at = (iso: string) => Date.parse(iso)
 const MEMBER = 'm_checks_member'
 const SHOPIFY = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} } satisfies ToolInfo] }) }
 
-/** The tests' names for five kinds, and the store areas each is read from (the plan's rule 4 list, written again here). */
+/** The tests' names for the kinds the model reports (low stock is the server's own, server/stock/check.test.ts), and the store areas each is read from (the plan's rule 4 list, written again here). */
 const KIND = {
   a: ['late-orders', 'Orders', ['orders']], b: ['oversold', 'Stock', ['products', 'inventory']], c: ['refund-spike', 'Money', ['refunds']],
-  d: ['low-stock', 'Stock', ['orders', 'products', 'inventory']], e: ['open-returns', 'Orders', ['returns', 'orders']], f: ['unpaid-orders', 'Money', ['orders']],
+  e: ['open-returns', 'Orders', ['returns', 'orders']], f: ['unpaid-orders', 'Money', ['orders']],
   g: ['returns-not-restocked', 'Stock', ['returns', 'inventory']], h: ['out-of-stock', 'Stock', ['orders', 'products', 'inventory']],
 } as const
 type Name = keyof typeof KIND
@@ -39,7 +40,7 @@ const NAMES = Object.keys(KIND) as Name[]
 const AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns'] as const
 const RED = '#b23c22'
 const AMBER = '#b97a14'
-const SEV = { a: RED, b: RED, c: RED, d: AMBER, e: AMBER, f: AMBER, g: AMBER, h: RED } as const
+const SEV = { a: RED, b: RED, c: RED, e: AMBER, f: AMBER, g: AMBER, h: RED } as const
 const item = (name: Name, run: number, sev: string = SEV[name]) => ({
   key: KIND[name][0], sev, area: KIND[name][1], title: `Title of ${name}`, sub: `seen by run ${run}`, cost: null, costNote: '', next: 'Look at it',
   found: [], sources: [{ n: '#1001', text: 'x' }], since: null,
@@ -59,6 +60,7 @@ async function addSlot(time: string, claimedIso: string, localDate = DAY) {
      VALUES (?, ?, 'scheduled', ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
   ).bind(key, ROUTINE, localDate, time, claimed, claimed + 600_000, `rc_checks${id}`, `rs_checks${id}`, claimed, turnId).run()
   await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_checks${id}`).run()
+  await quietStock(claimed)
   return { key, turnId, runId: `r_checks_${id}`, claimed }
 }
 type Slot = Awaited<ReturnType<typeof addSlot>>

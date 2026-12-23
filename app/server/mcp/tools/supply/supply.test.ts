@@ -1,0 +1,122 @@
+// `supply_get` and `supply_save` over the migrated test D1. Ways they can fail:
+//  1. a value that isn't a positive whole number, or a price that isn't one in the shop's currency, is kept, or a price loses a cent;
+//  2. part of a call is saved when another part is refused, or an unknown, shared or repeated name is guessed at;
+//  3. a routine saves a fact, or a save isn't in Activity under the person who said it;
+//  4. a whole supplier misses a product or takes another supplier's, or a fact said again changes who said it;
+//  5. the plan shows a number that depends on a missing fact, or doesn't name the fact;
+//  6. a saved fact leaves today's card saying it isn't known.
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { lowStockCard } from '../../../stock/card.ts'
+import { stockRead } from '../../../stock/plan.ts'
+import { priceOf } from '../../../stock/supply.ts'
+import { readStock, variant } from '../../../stock/testing/support.ts'
+import { brandZone } from '../../../today/result.ts'
+import { addSlot } from '../../../today/test-kit.ts'
+import type { ToolScope } from '../../server/tool.ts'
+import { handlers, NEEDS_PERSON_TEXT, NOT_READ_TEXT } from './index.ts'
+
+const db = env.DB
+const NOW = Date.parse('2026-11-16T12:30:00Z')
+let calls = 0
+const scope = (memberId: string): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: NOW, requestId: `req_supply_${++calls}` })
+/** A call as the server makes one: its arguments checked first. */
+async function call(name: 'supply_get' | 'supply_save', args: unknown, memberId = 'm_supply') {
+  const h = handlers[name]!
+  const parsed = h.input.safeParse(args)
+  if (!parsed.success) return { error: 'invalid_args', message: parsed.error.issues.map(i => i.message).join('; ') } as Record<string, unknown>
+  return (await h.call(parsed.data, scope(memberId), { db })).structuredContent!
+}
+const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json, set_by FROM product_supply ORDER BY variant_id, fact').all<{ variant_id: string; fact: string; value_json: string; set_by: string }>()).results
+  .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
+
+beforeEach(async () => {
+  await db.batch(['product_supply', 'stock_sales_days', 'stock_levels', 'today_items', 'activity_lines'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['m_supply', 'm_other'].map(id => db.prepare("INSERT OR IGNORE INTO members (id, kind, email_norm, name, role, status, created_at_ms) VALUES (?, 'person', ?, 'Sam', 'member', 'active', 1)").bind(id, `${id}@example.com`)))
+  await readStock(NOW, [
+    { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, incoming: 108, vendor: 'Kestrel Supply', cost: 3850 },
+    { id: 2, sku: 'FLEECE', title: 'Summit Fleece', sold: 14, available: 90, vendor: 'Kestrel Supply' }, { id: 3, sku: 'CAP', title: 'Trail Cap, Olive', sold: 7, available: 40, vendor: 'Fieldhouse Goods' },
+    { id: 4, sku: 'CAP', title: 'Trail Cap, Black', sold: 7, available: 40 }, { id: 5, sku: null, title: 'Gift Card', sold: 5, available: 0, tracked: false },
+  ])
+})
+
+describe('supply_save', () => {
+  it('keeps what the person said, once per product and fact, with one Activity line', async () => {
+    expect(await call('supply_save', { items: [{ sku: 'ridge-30', delivery_days: 14, min_order: 200, pack_size: 12, unit_cost: { amount: '39.5', currency: 'USD' } }, { variant_id: variant(4), supplier: ' Fieldhouse Goods ' }] })).toMatchObject({ saved: 2 })
+    expect(await rows()).toEqual([
+      [1, 'delivery_days', 14, 'm_supply'], [1, 'min_order', 200, 'm_supply'], [1, 'pack_size', 12, 'm_supply'], [1, 'unit_cost', { minor: 3950, currency: 'USD' }, 'm_supply'], [4, 'supplier', 'Fieldhouse Goods', 'm_supply'],
+    ])
+    expect((await db.prepare('SELECT template, fields_json, actor_id FROM activity_lines').all()).results).toEqual([{ template: 'supply_saved', fields_json: '{"items":2}', actor_id: 'm_supply' }])
+  })
+  it.each([
+    [{ delivery_days: 0 }], [{ delivery_days: 2.5 }], [{ delivery_days: '14' }], [{ min_order: -1 }], [{ pack_size: 0 }], [{ supplier: '  ' }], [{ supplier: 'A\nB' }], [{}], [{ delivery_days: 14, note: 'x' }],
+    [{ unit_cost: { amount: '38.505', currency: 'USD' } }], [{ unit_cost: { amount: '0.00', currency: 'USD' } }], [{ unit_cost: { amount: '1e3', currency: 'USD' } }], [{ unit_cost: { amount: '38.50', currency: 'EUR' } }],
+  ])('refuses %j, and with it the whole call', async facts => {
+    const r = await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 9 }, { sku: 'RIDGE-30', ...facts }] })
+    expect(['invalid_args', 'invalid']).toContain(r.error)
+    expect(await rows()).toEqual([])
+  })
+  it.each([
+    [[{ sku: 'NOPE', pack_size: 1 }], "hasn't read these products: NOPE"], [[{ sku: 'CAP', pack_size: 1 }], 'More than one product has the SKU CAP'],
+    [[{ sku: 'RIDGE-30', pack_size: 1 }, { variant_id: variant(1), pack_size: 2 }], 'in the list twice'],
+  ])('refuses %j: it never guesses which product', async (items, why) => {
+    const r = await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 9 }, ...items] })
+    expect(r.message).toContain(`Nothing was saved.`)
+    expect(r.message).toContain(why)
+    expect(await rows()).toEqual([])
+  })
+  it("a whole supplier is every product bought from it now, by a person's word or Shopify's", async () => {
+    await call('supply_save', { items: [{ sku: 'FLEECE', supplier: 'Fieldhouse Goods' }] })
+    expect(await call('supply_save', { whole_supplier: { name: 'fieldhouse goods', delivery_days: 21 } })).toMatchObject({ saved: 2 })
+    expect(await rows()).toEqual([[2, 'delivery_days', 21, 'm_supply'], [2, 'supplier', 'Fieldhouse Goods', 'm_supply'], [3, 'delivery_days', 21, 'm_supply']])
+    // Said again as it was, by someone else: still the first person's word. Changed: theirs.
+    await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 21 }, { variant_id: variant(3), delivery_days: 20 }] }, 'm_other')
+    expect((await rows()).filter(r => r[1] === 'delivery_days')).toEqual([[2, 'delivery_days', 21, 'm_supply'], [3, 'delivery_days', 20, 'm_other']])
+    expect(await call('supply_save', { whole_supplier: { name: 'Nobody', delivery_days: 21 } })).toMatchObject({ error: 'invalid' })
+  })
+  it('a routine reads the plan but saves nothing', async () => {
+    expect(await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 9 }] }, SYSTEM_MEMBER_ID)).toEqual({ error: 'forbidden', message: NEEDS_PERSON_TEXT })
+    expect(await call('supply_get', {}, SYSTEM_MEMBER_ID)).toMatchObject({ total: 5 })
+    expect(await rows()).toEqual([])
+  })
+  it("works today's card out again with what was saved, and keeps when it was found", async () => {
+    await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 100, vendor: 'Kestrel Supply', cost: 3850 }])
+    const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!
+    expect(card.found[2]).toEqual(['Delivery days', 'Not known'])
+    const { key } = await addSlot({ claimed: NOW, localDate: '2026-11-16' })
+    await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES ('ti_1', 'low-stock', '2026-11-16', ?1, ?2, 'r', ?3, 1, ?1, 1)")
+      .bind(key, NOW, JSON.stringify({ ...card, id: 'ti_1', foundAt: { iso: 'x', ms: 7 }, routineRun: 'r' })).run()
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, min_order: 200, pack_size: 12 }] })
+    const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
+    expect(now).toMatchObject({ id: 'ti_1', foundAt: { ms: 7 }, sev: '#b23c22', cost: null, found: [['Order by', 'Nov 6'], ['Order', '828 units'], ['Cost', '$31,878']] })
+  })
+})
+
+describe('supply_get', () => {
+  it('gives the sum as worked out, names what is missing and shows nothing that depends on it', async () => {
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, min_order: 200, pack_size: 12 }] })
+    const r = await call('supply_get', {}) as { total: number; products: Record<string, unknown>[] }
+    expect(r.total).toBe(5)
+    expect(r.products[0]).toEqual({
+      variant_id: variant(1), sku: 'RIDGE-30', title: 'Ridge 30L Pack', supplier: 'Kestrel Supply', delivery_days: 14, min_order: 200, pack_size: 12, unit_cost: { amount: '38.50', currency: 'USD' }, missing: [], from_shopify: ['supplier', 'unit_cost'],
+      sold_14_days: 294, available: 190, on_its_way: 108, days_left: 14, runs_out: '2026-11-30', order_by: '2026-11-16', order_quantity: 636, order_cost: { amount: '24486.00', currency: 'USD' }, time_to_order: true,
+    })
+    expect(r.products.find(p => p.sku === 'FLEECE')).toMatchObject({ missing: ['delivery_days', 'min_order', 'pack_size', 'unit_cost'], days_left: 90, order_by: null, order_quantity: null, order_cost: null, time_to_order: false })
+    expect(r.products.at(-1)).toMatchObject({ title: 'Gift Card', stock_tracked: false })
+    expect(r.products.at(-1)).not.toHaveProperty('days_left')
+  })
+  it('narrows by SKU or supplier and says which SKUs it has nothing for', async () => {
+    expect(await call('supply_get', { skus: ['cap', 'NOPE'] })).toMatchObject({ total: 2, not_found: ['NOPE'] })
+    expect(await call('supply_get', { supplier: 'kestrel supply', limit: 1 })).toMatchObject({ total: 2, products: [{}] })
+  })
+  it('says the store has not been read in full, rather than a plan from part of it', async () => {
+    await db.prepare("DELETE FROM stock_sales_days WHERE local_date = '2026-11-08'").run()
+    expect(await call('supply_get', {})).toEqual({ error: 'not_read', message: NOT_READ_TEXT })
+  })
+})
+
+it('priceOf keeps every minor unit, in currencies with none, two and three', () => {
+  expect([priceOf({ amount: '1250', currency: 'JPY' }, 'JPY'), priceOf({ amount: '0.29', currency: 'USD' }, 'USD'), priceOf({ amount: '1.005', currency: 'KWD' }, 'KWD')]).toEqual([{ minor: 1250, currency: 'JPY' }, { minor: 29, currency: 'USD' }, { minor: 1005, currency: 'KWD' }])
+  expect(priceOf({ amount: '12.5', currency: 'JPY' }, 'JPY')).toEqual({ why: 'the unit cost 12.5 has more decimals than JPY has' })
+})

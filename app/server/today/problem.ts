@@ -8,7 +8,9 @@ import { ITEMS_MAX, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey, StoredTodayItem } from '../../shared/contract/today.ts'
 import { CHECK_TOOL_NAMES, gapWords } from '../../shared/contract/today-kinds.ts'
 import { MODEL_STOP_TEXT, NOTHING_SAVED, bandOf, dueOf, factsOf } from '../../shared/today-cards.ts'
+import { problemFacts } from '../../shared/reorder.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
+import { WORDS } from '../stock/words.ts'
 import { clockWords, skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
@@ -33,7 +35,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
   const def = kind === null ? null : PROBLEM_KINDS[kind]
   const tools = def?.tools ?? ['shopify']
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
-  const facts = factsOf(found)
+  const facts = item.reorder === undefined ? factsOf(found) : problemFacts(item.reorder, WORDS)
   const headline = kind === null ? undefined : headlineOf(kind, item.number)
   const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }
   return {
@@ -54,6 +56,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
     doneText: DONE_TEXT,
     trace: item.routineRun,
     found,
+    ...(item.reorder === undefined ? {} : { reorder: item.reorder }),
     ...(facts === undefined ? {} : { facts }),
     sources: item.sources.map(s => ({ n: s.n, ...source, text: s.text })),
     draft: { title: item.next, lines: [], cta: 'Approve' },

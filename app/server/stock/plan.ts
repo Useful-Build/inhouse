@@ -68,3 +68,9 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
     }),
   }
 }
+
+/** The newest full read, whichever check made it; null before the first. */
+export async function newestStockRead(db: D1Database, tz: string): Promise<StockRead | null> {
+  const day = await db.prepare('SELECT MAX(local_date) AS day FROM stock_sales_days WHERE tz = ?').bind(tz).first<{ day: string | null }>()
+  return day?.day == null ? null : stockRead(db, tz, plusDays(day.day, 1), 0)
+}

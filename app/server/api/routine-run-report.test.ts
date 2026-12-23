@@ -20,6 +20,7 @@ import { routes } from '../routes.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler, MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { HISTORY_PAGE } from './chats.ts'
 
 const db = env.DB
@@ -50,6 +51,7 @@ async function startedCheck(tag: string, over: Parameters<typeof insertSlot>[0] 
     routine_id: CHECK, local_date: '2026-06-01', claimed_at_ms: NOW - 5 * MIN, chat_id: c.chatId, turn_id: c.turnId, run_id: c.runId,
     state: 'started', outcome: null, ended_at_ms: null, ...over,
   })
+  await quietStock(slot.claimed_at_ms)
   await db.batch([
     chat(c.chatId), prompt(c),
     db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'PreToolUse', 'mcp__apps__orders_search', 'allow', 1, 'x', ?)").bind(c.turnId, c.chatId, NOW),

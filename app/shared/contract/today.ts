@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
+import { ReorderSchema, StoredReorderSchema } from './reorder.ts'
 import { LEAD_KINDS, PicksSchema } from './picks.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
@@ -83,6 +84,8 @@ export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).exte
   key: STORED_KEY, id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
   /** Set by the store when a later run of the same day found the card red after an earlier one found it amber. */
   escalated: z.literal(true).optional(),
+  /** The low stock card's sum (server/stock/card.ts); absent from every other kind, and from a card the model once made. */
+  reorder: ReorderSchema.optional(),
 })
 export type TodayItem = z.infer<typeof TodayItemSchema>
 
@@ -98,6 +101,7 @@ export const StoredTodayItemSchema = z.object({
   area: z.string().min(1),
   sev: z.string().min(1),
   sources: z.array(z.object(TodayItemSchema.shape.sources.element.shape)),
+  reorder: StoredReorderSchema,
 })
 export type StoredTodayItem = z.infer<typeof StoredTodayItemSchema>
 

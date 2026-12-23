@@ -17,6 +17,7 @@ import { handlers as questions } from './questions/index.ts'
 import { handlers as routines } from './routines/index.ts'
 import { STUB_NAMES, handlers as stubs } from './stubs/index.ts'
 import { handlers as skills } from './skills/index.ts'
+import { handlers as supply } from './supply/index.ts'
 import { memberFind } from './team/member-find.ts'
 
 export type Area = readonly [name: string, handlers: Partial<Record<InhouseToolName, ToolHandler>>]
@@ -34,6 +35,7 @@ const AREAS: readonly Area[] = [
   ['people', { member_find: memberFind }],
   ['library', library],
   ['check-back', { check_back: checkBack }],
+  ['supply', supply],
 ]
 
 /** The map the server serves, or a thrown error naming what breaks the rules. Exported for its tests. */
