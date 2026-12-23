@@ -38,7 +38,7 @@ beforeEach(async () => {
     db.prepare('UPDATE chats SET deleted_at_ms = NULL, owner_id = ? WHERE id = ?').bind(ASKER, CHAT),
     db.prepare("UPDATE members SET name = CASE id WHEN ? THEN 'Ada' ELSE 'Ben' END WHERE id IN (?, ?, ?)").bind(ASKER, ASKER, ADMIN, OTHER),
   ])
-  await stores.slack.track({ chatId: CHAT, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 1)
+  await stores.slack.track({ chatId: CHAT, ownerId: ASKER, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 't', 1)
 })
 const link = (userId: string, memberId: string) => stores.slack.link({ teamId: 'T0TEST0001', userId, name: 'x' }, { actorId: memberId, requestId: crypto.randomUUID(), nowMs: Date.now() })
 
@@ -108,7 +108,7 @@ describe('the card (failure 1)', () => {
     const a = await waits()
     await resetSlack()
     await stores.slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: 0 }, { actorId: ADMIN, requestId: 'r', nowMs: 1 })
-    await stores.slack.track({ chatId: CHAT, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 1)
+    await stores.slack.track({ chatId: CHAT, ownerId: ASKER, channelId: CH, threadTs: TS, askedTs: TS, shared: true }, 't', 1)
     await db.prepare("UPDATE outbox_actions SET state = 'approved' WHERE id = ?").bind(a.id).run()
     w.slack.messages.length = 0
     await show(a.id)

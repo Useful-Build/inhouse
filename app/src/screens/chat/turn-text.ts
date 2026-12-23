@@ -135,7 +135,7 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.paused: return NOTICE_TEXT[NOTICE.paused]
     case REASON.modelOff: return MODEL_OFF_REFUSED
     case REASON.sessionDamaged: return NOTICE_TEXT[NOTICE.sessionDamaged]
-    case REASON.inSlack: return 'This task is in Slack, so reply in its thread there.'
+    case REASON.inSlack: return 'This task is from Slack. Reply in its thread there, or start a new task.'
     case REASON.waitingAnswer: return 'This task is waiting for an answer from you first.'
     case REASON.providerChanged: return "This task was started with a different AI provider, so it can't go on here. Start a new task to keep asking."
     case REASON.queueFull: return 'Too many messages are waiting in this task. Ask again when some have been answered.'

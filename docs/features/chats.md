@@ -932,7 +932,8 @@ Chat: a task in Slack (product; the demo shows one)
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
             ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
-            `in_slack`), until an Admin turns Inhouse in Slack off. An answer Slack won't take is said to be in Inhouse.
+            `in_slack`). While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
+            instead: a message typed here could be answered in the channel once it's on again. An answer Slack won't take is said to be in Inhouse.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/slack-reply.test.ts, e2e/api/slack.spec.ts,

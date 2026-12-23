@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A task that began in Slack, opened in the demo's app. Ways it could break, written first:
 //  - it still has a composer, so an answer meant for one person lands where others read it;
-//  - another task, or this one once Slack is off, loses its composer;
+//  - it gets one back once Slack is off, and Slack is on again before the answer; or it's then a dead end;
+//  - another task loses its composer;
 //  - a send that gets through anyway (an old tab) starts a turn, or fails without saying why.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -15,6 +16,7 @@ vi.stubGlobal('localStorage', {
 })
 const { agent, demo } = await import('../../agent')
 await (await import('../../agent/testing/warm-engine')).warmMockEngine()
+const { useUi } = await import('../../state/store')
 const { AskedHere } = await import('./slack-reply')
 const { sendFailureText } = await import('./turn-text')
 
@@ -44,12 +46,15 @@ test('the task in Slack points there, and every other keeps its composer', async
   expect(await foot(other.id)).toBe('the composer')
 })
 
-test('a send that gets there anyway is refused in plain words, until Slack is off', async () => {
-  const send = () => agent.send('order-note', { clientTurnKey: 'k_slack_1', text: 'hi', model: 'sonnet', attachments: [] })
-  const refused = await send().then(() => null, (e: unknown) => e as { code: string; reason?: string })
+test('a send that gets there anyway is refused in plain words, and with Slack off it still is: a new task is the way on', async () => {
+  const send = () => agent.send('order-note', { clientTurnKey: 'k_slack_1', text: 'hi', model: 'sonnet', attachments: [] }).then(() => null, (e: unknown) => e as { code: string; reason?: string })
+  const refused = await send()
   expect(refused).toMatchObject({ code: 'conflict', reason: 'in_slack' })
-  expect(sendFailureText(refused!)).toBe('This task is in Slack, so reply in its thread there.')
+  expect(sendFailureText(refused!)).toBe('This task is from Slack. Reply in its thread there, or start a new task.')
   const { rev } = await agent.slack.read()
   await agent.slack.save({ on: false, channelIds: [], ifRev: rev })
-  expect(await foot('order-note')).toBe('the composer')
+  expect(await send()).toMatchObject({ reason: 'in_slack' })
+  expect(await foot('order-note')).toContain('Start a new task to go on.New task')
+  act(() => host.querySelector('button')!.click())
+  expect(useUi.getState()).toMatchObject({ page: 'chats', fresh: true })
 })
