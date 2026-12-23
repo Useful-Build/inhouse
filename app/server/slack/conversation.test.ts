@@ -291,14 +291,15 @@ describe('the end of a turn (failure 6)', () => {
     expect(said(ts)).toEqual(['Done it.'])
   })
 
-  it('waits for a fix’s thread to be up', async () => {
+  it('a fix whose thread isn’t up yet, as when it was started again in the app, has it opened by its answer', async () => {
     const { ts, chatId } = await ask()
     await db.prepare('UPDATE slack_threads SET thread_ts = chat_id WHERE chat_id = ?').bind(chatId).run()
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES (?, 'oversold', 'x', ?, ?, 1, 2, 'fixed')").bind(`fx_${ts}`, chatId, ada).run()
+    w.slack.failNext.set('chat.postMessage', 'internal_error')
     expect(await ends(chatId, { texts: ['Done it.'] })).toMatchObject([{ payload: { tries: 1 } }])
-    expect(w.slack.messages.map(m => m.text)).not.toContain('Done it.')
-    await db.prepare('UPDATE slack_threads SET thread_ts = ? WHERE chat_id = ?').bind(ts, chatId).run()
     expect(await ends(chatId, { texts: ['Done it.'] })).toEqual([])
-    expect(said(ts)).toEqual(['Done it.'])
+    const opener = w.slack.messages.find(m => m.text!.includes('started this fix: Negative stock'))!
+    expect([opener.thread_ts, said(opener.ts)]).toEqual([undefined, ['Done it.']])
   })
 
   it('an answer Slack refuses, or never takes, is said to be in Inhouse, and nothing is left working', async () => {

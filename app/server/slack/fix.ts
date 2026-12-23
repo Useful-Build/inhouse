@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
-import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 import { first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -18,11 +18,10 @@ import { inboxDeps, privately, whoIs } from './inbox.ts'
 import type { InboxDeps, Spot } from './inbox.ts'
 import * as words from './messages.ts'
 import type { SlackMessage } from './messages.ts'
-import { must, TryAgain } from './outcome.ts'
-import { mayWrite } from './room.ts'
-import { once, say, takeBackWorking, WORKING } from './say.ts'
-import type { SlackThread } from './store.ts'
+import { TryAgain } from './outcome.ts'
+import { say, takeBackWorking, WORKING } from './say.ts'
 import { FIX_BUTTON } from './summary.ts'
+import { writable } from './thread.ts'
 
 const id = z.string().min(1).max(100)
 const PressSchema = z.object({
@@ -98,13 +97,16 @@ async function claimFix(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, 
  */
 export async function takeFix(d: InboxDeps, { fix, at }: Kept): Promise<void> {
   const { on, channels } = await d.store.setup()
-  if (on === null || !await stands(d, fix)) return
+  if (on === null) return
+  if (!await stands(d, fix)) return dropFix(d, { fix, at }, null)
   const person = await whoIs(d, on, channels, spotOf(at))
   // Told by `whoIs`, or their Slack account is someone else's now.
   if (person?.memberId !== fix.ownerId) return dropFix(d, { fix, at }, null)
-  const t = await openThread(d, fix)
-  if (t === null) return
-  if (t.channelId !== at.channelId && !await mayWrite(d, channels, t)) return dropFix(d, { fix, at }, words.fixElsewhereText(on.origin))
+  const own = await d.store.threadOf(fix.chatId)
+  if (own === null || own.deleted) return
+  // A fix started again keeps its thread, which may be in another channel than the press.
+  const t = await writable(d, channels, own)
+  if (t === null) return dropFix(d, { fix, at }, words.fixElsewhereText(on.origin))
   const turnKey = turnKeyOf(fix), key = WORKING + turnKey
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const settings = await submitSettings(d.db)
@@ -122,18 +124,6 @@ export async function takeFix(d: InboxDeps, { fix, at }: Kept): Promise<void> {
 const stands = async (d: InboxDeps, fix: Kept['fix']): Promise<boolean> => {
   const { sql, params } = startStands(fix, fix.ownerId)
   return await first(d.db, stmt(sql, ...params)) !== null
-}
-
-/** The fix's thread, once its first message is up. Null when its task is gone. */
-async function openThread(d: InboxDeps, fix: Kept['fix']): Promise<SlackThread | null> {
-  const t = await d.store.threadOf(fix.chatId)
-  if (t === null || t.deleted) return null
-  if (!t.opening) return t
-  const key = `opener:${fix.chatId}`
-  await once(d, { key, chatId: fix.chatId, turnId: null }, async () =>
-    must(await d.bot('post', { channelId: t.channelId, ...words.fixText(await nameOf(d.db, fix.ownerId), PROBLEM_KINDS[fix.kind].name) })).ts)
-  await d.store.opened(fix.chatId, key)
-  return d.store.threadOf(fix.chatId)
 }
 
 /** It didn't start: nothing is left working on it, and whoever pressed is told why, unless they know (`why` null). */

@@ -216,6 +216,28 @@ describe('the button', () => {
     expect(said()).toEqual(['Ben started this fix: Negative stock', 'Working on it.'])
   })
 
+  it('started again in the app before its thread was up, it’s the app’s start, and still the channel’s task', async () => {
+    const { id, chatId } = await claimed()
+    later(20_000)
+    const again = await stores.today.startFix(id, at(ADA))
+    if (!('fix' in again)) throw new Error('not theirs')
+    expect([again.fix.chatId, again.fix.send, await othersRead(db, chatId)]).toEqual([chatId, true, true])
+    await sweep()
+    expect([said(), w.agent.fixes, await waiting()]).toEqual([[], [], 0])
+    // Its answer opens the thread (conversation.test.ts).
+    expect((await stores.slack.threadOf(chatId))!.opening).toBe(true)
+  })
+
+  it('set aside after "Working on it" went up, that goes', async () => {
+    const id = await found('oversold')
+    w.agent.refuseNext = 'draining'
+    await press(id)
+    expect(said()).toHaveLength(2)
+    await stores.today.setAside({ id, reason: 'done', ifRev: 0 }, at(ADA))
+    await sweep()
+    expect([said(), w.agent.fixes, await waiting()]).toEqual([['Ada started this fix: Negative stock'], [], 0])
+  })
+
   it('its presser’s second try, once it stopped, is one start', async () => {
     const { id, chatId } = await claimed()
     later(20_000)
@@ -246,6 +268,16 @@ describe('the button', () => {
     const before = said()
     await press(id, 'U0TESTADA1', 'T0TEST0001', 'C0TEST0002')
     expect([said(), w.agent.fixes]).toEqual([before, []])
+    expect(whispered()).toEqual([['U0TESTADA1', 'Inhouse couldn’t start this fix here. Today says where it is.']])
+  })
+
+  it('the first message isn’t put in a channel Inhouse has left either', async () => {
+    const { id } = await claimed()
+    later(20_000)
+    w.slack.channels.get(CH)!.is_ext_shared = true
+    await stores.slack.save({ on: ON, channels: [{ id: CH, name: 'ops-alerts' }, { id: 'C0TEST0002', name: 'general' }], ifRev: (await stores.slack.setup()).rev }, at(ADA))
+    await press(id, 'U0TESTADA1', 'T0TEST0001', 'C0TEST0002')
+    expect([said(), w.agent.fixes]).toEqual([[], []])
     expect(whispered()).toEqual([['U0TESTADA1', 'Inhouse couldn’t start this fix here. Today says where it is.']])
   })
 
