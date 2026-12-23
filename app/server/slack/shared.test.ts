@@ -4,7 +4,8 @@
 //  3. their other tasks: history, approvals (mcp/tools/approvals/tools.test.ts);
 //  4. their "Only you" skills, nor may one be saved from it;
 //  5. a routine that runs as them, or a change that goes out on what they always allow.
-// A DM is theirs alone and has all of it.
+// A DM is theirs alone and has all of it. Instructions and files of one person's own don't exist: the prompt carries nothing
+// saved about anyone, the Library is the team's, and a task has only its own files.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { saveSkill } from '../brand-skills/store.ts'

@@ -170,9 +170,9 @@ describe('files', () => {
       return req.url.endsWith('/api/files.info') ? Response.json({ ok: true, file: { name: 'a.txt', size: 1, url_private_download: url } }) : new Response(null, { status: 302, headers: { Location: 'https://evil.example.com/' } })
     }
     const read = (url: string) => slackBot({ env: ENV, upstream: from(url), nowMs: () => NOW }, { do: 'readFile', fileId: 'F0TEST0001', maxBytes: 5 })
-    expect(code(await read('https://evil.example.com/a'))).toBe('upstream_malformed')
-    expect(code(await read('https://files.slack.com.evil.example.com/a'))).toBe('upstream_malformed')
+    // A plain no, as for any file that can't be read: a Google Drive file's address is elsewhere, and asking again won't change it.
+    for (const url of ['https://docs.google.com/spreadsheets/d/1', 'https://evil.example.com/a', 'https://files.slack.com.evil.example.com/a']) expect(code(await read(url))).toBe('upstream_rejected')
     expect(code(await read('https://files.slack.com/a'))).toBe('upstream_rejected')
-    expect(hosts).toEqual(['slack.com', 'slack.com', 'slack.com', 'files.slack.com'])
+    expect(hosts).toEqual(['slack.com', 'slack.com', 'slack.com', 'slack.com', 'files.slack.com'])
   })
 })

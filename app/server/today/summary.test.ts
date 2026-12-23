@@ -155,7 +155,7 @@ describe('the task', () => {
     await card(slot.key, 'oversold', 'Trail Shell Jacket is oversold by 2')
     await run()
     const [call] = await send({ ok: true, value: { ref: 'ok' } })
-    expect(call!.args).toMatchObject({ text: '• Negative stock: 2 units short', bot: { text: '1 thing needs the team today', blocks: expect.arrayContaining([expect.objectContaining({ accessory: expect.objectContaining({ action_id: 'fix', value: `p_oversold_${DAY}` }) })]) } })
+    expect(call!.args).toMatchObject({ text: '• Negative stock: 2 units short', bot: { text: '1 thing needs the team today\n• Negative stock: 2 units short', blocks: expect.arrayContaining([expect.objectContaining({ accessory: expect.objectContaining({ action_id: 'fix', value: `p_oversold_${DAY}` }) })]) } })
     await db.batch(['slack_channels', 'slack_settings'].map(t => db.prepare(`DELETE FROM ${t}`)))
   })
 

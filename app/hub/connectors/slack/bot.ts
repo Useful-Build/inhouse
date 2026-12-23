@@ -198,7 +198,8 @@ const DO: Do = {
     const f = info.value.file
     if (!isObject(f)) return err('upstream_malformed')
     const [url, name] = [str(f.url_private_download) ?? str(f.url_private), str(f.name)]
-    if (url === null || name === null) return err('upstream_rejected', 'file')
+    // One kept elsewhere, as a Google Drive file is, has an address of its own, where the bot never goes.
+    if (url === null || name === null || allowedUrl(url, [FILES_HOST]) === null) return err('upstream_rejected', 'file')
     if (typeof f.size === 'number' && f.size > a.maxBytes) return err('result_too_large')
     const bytes = await fileRequest(c, url, { method: 'GET', headers: { Authorization: `Bearer ${c.config.SLACK_BOT_TOKEN}` } }, res => readUpTo(res, a.maxBytes))
     if (!bytes.ok) return bytes

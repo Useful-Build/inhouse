@@ -32,8 +32,9 @@ export const say = (d: SayDeps, t: Where, p: { key: string; turnId: string | nul
   once(d, { ...p, chatId: t.chatId }, async () => must(await d.bot('post', { channelId: t.channelId, threadTs: t.threadTs, ...message })).ts)
 
 export const WORKING = 'working:'
-/** Takes back "Working on it" for each of these the caller is done with. One already gone from Slack is gone here too. */
-export async function takeBackWorking(d: SayDeps, t: Where, over: (p: Post) => boolean): Promise<void> {
+/** Takes back "Working on it" for each of these the caller is done with, and says whether there was one. One already gone from Slack is gone here too. */
+export async function takeBackWorking(d: SayDeps, t: Where, over: (p: Post) => boolean): Promise<boolean> {
+  let any = false
   for (const p of await d.store.postsLike(t.chatId, WORKING)) {
     if (!over(p)) continue
     if (p.ts !== null) {
@@ -41,5 +42,7 @@ export async function takeBackWorking(d: SayDeps, t: Where, over: (p: Post) => b
       if (!r.ok && PASSING.has(r.error.code)) throw new TryAgain(r.error.code)
     }
     await d.store.tookBack(p.key)
+    any = true
   }
+  return any
 }

@@ -75,8 +75,9 @@ export class FakeSlackBot {
     return url.host === SLACK_FILES_HOST || (url.host === 'slack.com' && (url.pathname === SIGN_IN || req.headers.get('Authorization') === `Bearer ${BOT_TOKEN}`))
   }
 
+  /** Later than any message a test writes: as in Slack, an answer comes after what it answers. */
   nextTs(): string {
-    return `1763900000.${String(++this.#n).padStart(6, '0')}`
+    return `1763999999.${String(++this.#n).padStart(6, '0')}`
   }
 
   fetch = async (req: Request): Promise<Response> => {

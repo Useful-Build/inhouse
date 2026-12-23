@@ -62,7 +62,8 @@ async function ask(words) {
 
 /** Within 3 seconds of the ask, by Slack's clock, the thread says it's being worked on. */
 const working = () => qa.step("It shows it's working within 3 seconds", async () => {
-  const first = await until("Something comes in the thread", 15000, async () => (await answers())[0]);
+  // Its own words, not the first of anyone's: someone else may write in the thread meanwhile.
+  const first = await until("It says it's working, or answers", 15000, async () => (await answers()).find((m) => /Working on it\.|Open the task in Inhouse/.test(m.text)));
   const took = first.ts - asked.ts;
   qa.note(`first word after ${took.toFixed(1)} s: ${first.text.slice(0, 80)}`);
   await qa.check("Within 3 seconds", async () => took <= 3);

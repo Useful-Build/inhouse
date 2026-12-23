@@ -157,12 +157,12 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   return true
 }
 
-/** What others said in the thread that the task hasn't seen: all of it before the first ask, then what came since. */
+/** What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included (the morning summary), then what came since. */
 async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, first: boolean): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
   const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
   const seen = first ? -1 : messages.findLastIndex(m => m.userId === on.botUserId || m.userId === ask.userId)
-  const unseen = messages.slice(seen + 1).filter(m => m.text !== '' && m.userId !== on.botUserId)
+  const unseen = messages.slice(seen + 1).filter(m => m.text !== '')
   if (unseen.length === 0) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))
   const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names)}`)
