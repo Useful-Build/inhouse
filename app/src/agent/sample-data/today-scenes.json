@@ -393,51 +393,6 @@
           "foundAt": "-1d 18:01"
         },
         {
-          "id": "runout",
-          "kind": "low-stock",
-          "number": 4,
-          "sev": "#b97a14",
-          "area": "Stock",
-          "tool": "shopify",
-          "amount": 1140,
-          "due": "Started 3 days ago",
-          "title": "A best seller runs out in 4 days",
-          "sub": "Canvas Day Pack has 12 left and sells about 3 a day.",
-          "next": "Reorder today; the supplier takes 10 days.",
-          "question": "How many Canvas Day Packs should I reorder to cover the 10-day wait?",
-          "facts": [
-            [
-              "In stock",
-              "12"
-            ],
-            [
-              "Sells",
-              "~3 a day"
-            ],
-            [
-              "Lead time",
-              "10 days"
-            ]
-          ],
-          "read": "Inventory and orders: read 61 products and 14 days of orders",
-          "rule": "fewer than 7 days of stock at the last 14 days' pace.",
-          "found": [
-            [
-              "In stock",
-              "12"
-            ],
-            [
-              "Sold in the last 14 days",
-              "41"
-            ],
-            [
-              "Days left at that pace",
-              "4"
-            ]
-          ],
-          "foundAt": "-1d 18:01"
-        },
-        {
           "id": "openreturns",
           "kind": "open-returns",
           "number": 11,
@@ -544,13 +499,23 @@
           ]
         }
       ],
+      "reorder": {
+        "id": "runout",
+        "foundAt": "-1d 18:01",
+        "readAt": "0d 07:31",
+        "items": [
+          { "sku": "CDP-24", "title": "Canvas Day Pack", "sold": 42, "available": 12, "incoming": 0, "supplier": "Fieldhouse Goods", "deliveryDays": 4, "minOrder": 60, "packSize": 12, "unitCost": 22.5 },
+          { "sku": "TCP-OLV", "title": "Trail Cap, Olive", "sold": 28, "available": 10, "incoming": 0, "supplier": null, "deliveryDays": null, "minOrder": null, "packSize": null, "unitCost": null }
+        ]
+      },
       "fixes": {
         "can": {
           "dispute": { "mode": "guide", "label": "Prepare the evidence" },
           "unshipped": { "mode": "needs_setup", "label": "Update the customers", "step": { "key": "tools", "tool": "gorgias", "by": "you" } },
           "negative": { "mode": "agent", "label": "Stop overselling" },
           "openreturns": { "mode": "guide", "label": "Work through the returns" },
-          "refunds": { "mode": "agent", "label": "Find the cause" }
+          "refunds": { "mode": "agent", "label": "Find the cause" },
+          "runout": { "mode": "agent", "label": "Plan the reorder" }
         },
         "open": {
           "openreturns": { "state": "working", "by": "dana", "startedAt": "0d 07:48" },

@@ -24,6 +24,7 @@ export const shopifyOrderTagRemove: OperationEntry<OrderTagsArgs> & { key: 'shop
   itemRow: a => tagsItemRow('remove', a),
   batchTitle: (c, same) => tagsBatchTitle('remove', c.records, same),
   titleKey: '$.tags',
+  like: { record: 'orderIds', what: a => tagsAlways('remove', a).what },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false },
   memberMay: true,
   reversible: true,

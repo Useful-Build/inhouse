@@ -7,7 +7,7 @@ import type { LiveList } from '../../shared/contract/keys.ts'
 /** The `_meta` key that keeps a tool loaded on every turn. */
 export const ALWAYS_LOAD_META_KEY = 'anthropic/alwaysLoad'
 
-export type ToolCategory = 'memory' | 'approvals' | 'questions' | 'routines' | 'history' | 'notifications' | 'skills' | 'library' | 'check_back'
+export type ToolCategory = 'memory' | 'approvals' | 'questions' | 'routines' | 'history' | 'notifications' | 'skills' | 'library' | 'check_back' | 'supply'
 
 export interface InhouseTool {
   /** `resource_action`, lower snake case; inside the engine `mcp__inhouse__<name>`. */
@@ -71,4 +71,7 @@ export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   // loaded: the turn that started the job (often an approved action's) ends without a tool search, so a deferred
   // check_back was never seen and the job was left pending with no look-back.
   { name: 'check_back', category: 'check_back', alwaysLoad: true, changes: [], annotations: {}, description: "Check back on a job a connected tool started in this chat (an image, a video, an export) that isn't done yet: this chat opens again by itself in `minutes` (1 to 10) and you read the job's status then. Use it after you started the job and read its status once without it being done, instead of reading it again in a loop or asking the person to come back. One waits per chat, at most 3 in a row, never in a routine's run or a long task. After it's set, tell the person in one short sentence when you'll look again and end your reply." },
+  // 10. Supply (2): what buying each product takes, and the reorder plan worked out from it (server/stock).
+  { name: 'supply_get', category: 'supply', alwaysLoad: false, changes: [], annotations: read, description: "Read the reorder plan and each product's supply facts: supplier, delivery days, minimum order, pack size and unit cost, with its stock, what's on its way, the day it runs out, the day to order by, how many to order and what that costs. Use it for any question about reordering, running low, suppliers or lead times, before you answer. It covers the products that sold in the last 14 days, the one to order first on top; narrow it by `skus` or `supplier`. The numbers are worked out: never redo them or fill in a missing one. `missing` names the facts nobody has given: ask the person for all of them at once." },
+  { name: 'supply_save', category: 'supply', alwaysLoad: false, changes: ['activity', 'problems'], annotations: {}, description: "Save what the person told you about buying products: supplier, delivery days, minimum order, pack size or unit cost, for up to 200 products by `sku` in one call, or once for a `whole_supplier`. It's kept, so nobody is asked again, and it beats what Shopify says. Save only values the person gave you in this chat or in a file they sent for this; never a guess, an average or a usual value, and leave out a fact they didn't give. It saves all of the call or none and says what's wrong. Never in a routine." },
 ]

@@ -21,6 +21,7 @@ import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { todayStore } from './store.ts'
 
 const db = env.DB
@@ -78,6 +79,7 @@ async function addSlot(over: { claimed: number; kind?: 'scheduled' | 'manual'; s
   if (over.storeCall !== false) {
     await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_picks${id}`).run()
   }
+  await quietStock(over.claimed)
   return { key, turnId, runId: `r_picks_${id}` }
 }
 

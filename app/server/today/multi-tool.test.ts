@@ -21,6 +21,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { todayStore } from './store.ts'
 import { addDays } from './figures.ts'
 import { todayFigures } from './figures-task.ts'
@@ -77,6 +78,7 @@ async function addSlot(claimed: number, calls: string[], off: readonly string[] 
     await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
       .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
   }
+  await quietStock(claimed)
   return { key, turnId, runId: `r_multi_${id}`, chatId }
 }
 
@@ -494,11 +496,11 @@ describe('the running check (failure 7)', () => {
 
 describe('a run past the cap (failure 8)', () => {
   it('is no failure: Today keeps 15 cards, red first, the run reads "found N things", nothing rings as failed, and an earlier card of a cut kind stays', async () => {
-    // Shopify and four more tools, each read: enough kinds to pass the cap.
+    // Shopify and four more tools, each read: enough kinds to pass the cap. Low stock isn't the model's to report.
     const others = ['stripe', 'klaviyo', 'gorgias', 'shipbob'] as const
     const hub = hubWith([ORDERS, ...others.map(t => hubTool(`${t}_read`, t))])
     const calls = ['orders_search', ...others.map(t => `${t}_read`)]
-    const kinds = KIND_KEYS.filter(k => PROBLEM_KINDS[k].tools.every(t => t === 'shopify' || (others as readonly string[]).includes(t)))
+    const kinds = KIND_KEYS.filter(k => k !== 'low-stock' && PROBLEM_KINDS[k].tools.every(t => t === 'shopify' || (others as readonly string[]).includes(t)))
     expect(kinds.length).toBeGreaterThan(ITEMS_MAX + 1)
     // An amber-only kind given last among the items: the cut takes it. The kinds after the items come as `more`.
     const amber = kinds.find(k => PROBLEM_KINDS[k].sevs.length === 1 && PROBLEM_KINDS[k].sevs[0] === '#b97a14')!

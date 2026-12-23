@@ -8,7 +8,7 @@ import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
 export const thingsWords = (n: number): string => `found ${n === 0 ? '0 things' : n === 1 ? '1 thing' : `${n} things`}`
 
 /** Every stored gap in table order, then its words: the closed list a summary's gaps are written from and read back with. */
-const STORED_GAPS: readonly StoredGap[] = [...new Set(GAPS.map(g => gapOf(unitOf(g)!)))]
+const STORED_GAPS: readonly StoredGap[] = [...new Set(GAPS.map(g => gapOf(unitOf(g)!))), 'stock']
 
 /**
  * The tools a run checked, in words for its summary: nothing for Shopify alone (every summary before other tools were

@@ -498,7 +498,9 @@ describe("the scenes' data, literal timelines (failures 6 and 7)", () => {
     expect(rows[0]).toEqual({ key: 'late-orders', label: 'Paid orders waiting to ship', state: 'found', note: null, thresholdNote: 'Over 3 days' })
     // A found kind stays found even when one of its areas went unread.
     expect(receiptOf(slot({ slot_key: 'o', failure: 'incomplete', result_text: "found 1 thing; couldn't read orders" }), new Set(['late-orders']))!.filter(r => r.state === 'notRead').map(r => r.key))
-      .toEqual(['unpaid-orders', 'open-returns', 'low-stock', 'out-of-stock'])
+      .toEqual(['unpaid-orders', 'open-returns', 'out-of-stock'])
+    // Low stock comes from the server's own reads, so only their gap covers it.
+    expect(receiptOf(slot({ slot_key: 's', failure: 'incomplete', result_text: "found 0 things; couldn't read stock levels" }), new Set())!.filter(r => r.state === 'notRead').map(r => r.key)).toEqual(['low-stock'])
     expect(receiptOf(null, new Set())).toBeNull()
   })
 })

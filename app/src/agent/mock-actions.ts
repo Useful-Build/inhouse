@@ -21,6 +21,7 @@ import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from 
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { cleanOwnWords, inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
+import { isAlone } from '../../shared/alone'
 import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
 import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
@@ -105,6 +106,8 @@ interface Row {
   card: ActionCard; sendAtMs: number | null; items: Item[]; waitingCan: ActionCard['can']; operation?: string
   /** Where its Always allow's permission applies, when not its operation's whole scope (one exact tag set). */
   where?: string
+  /** What makes it like another waiting card, as the server says it (server/outbox/like.ts): said only while this person can answer it. */
+  like?: NonNullable<ActionCard['like']>
   /** When the card became final (it went out, or was said no to): the agent picks the chat up again just after (the late answer). */
   finalAtMs?: number
   /** The routine whose run asked this card: its Always allow is a grant for that routine only. */
@@ -199,7 +202,7 @@ function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
   if (s.state !== 'waiting' && (s.result === undefined || s.lapsed)) throw new Error(`Sample data: the card "${s.title}" has settled but ${s.lapsed ? 'asks again' : 'says no result'}.`)
   return {
-    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
+    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}), ...(s.like ? { like: { ...s.like, key: JSON.stringify([s.operation, s.like.what]) } } : {}),
     card: {
       id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides && !op.customerNotTold,
       ...(s.exact ? { guardrail: hides ? 'customer' as const : 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
@@ -329,7 +332,8 @@ export class MockActions {
     const { changeNote: _n, ...card } = row.card
     const first = this.fresh().find(r => r.card.id === row.card.id) ?? row
     return {
-      ...first, again: row.card.id, sendAtMs: null, items: first.items.map(i => ({ ...i, state: 'pending' as const })),
+      // Drafted with a change of its own, so it's like no other card.
+      ...first, like: undefined, again: row.card.id, sendAtMs: null, items: first.items.map(i => ({ ...i, state: 'pending' as const })),
       card: { ...card, id, rev: 1, state: 'waiting', can: row.waitingCan, askedAt: instant(this.h.now()), says: raw.late.changed.card.replace('{note}', () => note), ...(first.card.batch ? { batch: first.card.batch } : {}) },
     }
   }
@@ -406,7 +410,8 @@ export class MockActions {
   /** The card as a read answers it. `settle` false: as the answer's own response, before the send it starts has run. */
   private view(row: Row, settle = true): ActionCard {
     const { card } = settle ? this.settled(row) : row
-    return { ...card, serverNow: instant(this.h.now()), ...(row.sendAtMs !== null ? { sendAt: instant(row.sendAtMs) } : {}) }
+    const like = row.like && !isAlone(card) && (card.can.allowOnce || card.can.approve) ? { like: row.like } : {}
+    return { ...card, ...like, serverNow: instant(this.h.now()), ...(row.sendAtMs !== null ? { sendAt: instant(row.sendAtMs) } : {}) }
   }
   /** The rows the brand has: only a fix started here where the scenario hides the samples, none on a tool it lacks. */
   private present(): Row[] {

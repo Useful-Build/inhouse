@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers'
+import { quietStock } from '../stock/testing/support.ts'
 import type { ToolInfo } from '../../hub/index/contract.ts'
 
 const db = env.DB
@@ -23,5 +24,7 @@ export async function addSlot(over: { state?: string; failure?: string | null; c
      VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, ?, ?, ?, ?, 'p', '{}', 1, 'm_system', ?, ?, ?, ?, ?)`,
   ).bind(key, ROUTINE, kind, localDate, time, over.claimed, over.claimed + 600_000, over.state ?? 'started', over.reason ?? null, `rc_today${id}`, `rs_today${id}`, over.claimed, over.failure ?? null, over.text ?? null, over.ended ?? null, turnId).run()
   await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_today${id}`).run()
+  // The check's own stock reads ended, with nothing sold: a test of low stock reads its own (server/stock/testing).
+  await quietStock(over.claimed)
   return { key, turnId, runId: `r_today_${id}` }
 }
