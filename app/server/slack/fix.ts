@@ -1,0 +1,116 @@
+// "Fix this" on a line of the morning summary (summary.ts). It starts the fix as the button on Today does: the same claim,
+// so a problem has one fix wherever it was started, and the same first message. The fix gets a thread of its own in the
+// channel, owned by whoever pressed. Who that is, and whether they may ask here, is settled as for a message.
+import { z } from 'zod'
+import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
+import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
+import { MemberIdSchema } from '../../shared/contract/members.ts'
+import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
+import { first, stmt } from '../db/sql.ts'
+import { openStores } from '../db/stores.ts'
+import { brandAgent } from '../do/brand-agent/client.ts'
+import { submitSettings } from '../routines/brand.ts'
+import { safeError } from '../safe-error.ts'
+import { fixTurn } from '../today/fixes.ts'
+import type { WebhookContext } from '../webhooks/serve.ts'
+import { inboxDeps, privately, whoIs } from './inbox.ts'
+import type { InboxDeps, Spot } from './inbox.ts'
+import * as words from './messages.ts'
+import type { SlackMessage } from './messages.ts'
+import { must, TryAgain } from './outcome.ts'
+import { say, takeBackWorking, WORKING } from './say.ts'
+import type { SlackThread } from './store.ts'
+import { FIX_BUTTON } from './summary.ts'
+
+const id = z.string().min(1).max(100)
+const PressSchema = z.object({
+  type: z.literal('block_actions'), team: z.object({ id }), user: z.object({ id }), channel: z.object({ id }), container: z.object({ message_ts: id }),
+  actions: z.array(z.object({ action_id: z.literal(FIX_BUTTON), value: TodayItemIdSchema })).length(1),
+})
+/** Where it was pressed, and by whom. */
+const AtSchema = z.strictObject({ channelId: id, userId: id, ts: id })
+/** A claimed fix whose first message is still to go out, as the inbox keeps it. */
+export const FixSchema = z.strictObject({
+  fix: z.strictObject({ kind: z.enum(KIND_KEYS), chatId: ChatIdSchema, turnKey: id, ownerId: MemberIdSchema }), at: AtSchema,
+})
+type FixStart = z.infer<typeof FixSchema>
+
+const spotOf = (at: z.infer<typeof AtSchema>): Spot => ({ ...at, dm: false, shared: false, threadTs: at.ts })
+const nameOf = async (db: D1Database, memberId: string) => (await first<{ name: string }>(db, stmt('SELECT name FROM members WHERE id = ?', memberId)))?.name ?? 'Someone'
+
+export interface FixPress { teamId: string; itemId: string; at: z.infer<typeof AtSchema> }
+export function fixPressOf(body: unknown): FixPress | null {
+  const p = PressSchema.safeParse(body)
+  if (!p.success) return null
+  const { team, user, channel, container, actions: [a] } = p.data
+  return { teamId: team.id, itemId: a!.value, at: { channelId: channel.id, userId: user.id, ts: container.message_ts } }
+}
+
+/** The kept delivery to deal with, or null when there's nothing to start. Never throws: whoever pressed is told to press again. */
+export async function takeFixPress(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, p: FixPress): Promise<string | null> {
+  const d = inboxDeps(c.env, c.requestId)
+  try {
+    return await claimFix(c, d, p)
+  } catch (err) {
+    console.error({ event: 'slack_fix_failed', requestId: c.requestId, itemId: p.itemId, error: safeError(err) })
+    await privately(d, spotOf(p.at), words.pressAgainText()).catch((e: unknown) => console.error({ event: 'slack_refused', requestId: c.requestId, error: safeError(e) }))
+    return null
+  }
+}
+
+/** The fix, claimed for whoever pressed and kept to be started. Null when there's nothing to start: they've been told, or it's a second press. */
+async function claimFix(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, d: InboxDeps, p: FixPress): Promise<string | null> {
+  const at = spotOf(p.at)
+  const no = async (message: SlackMessage) => { await privately(d, at, message); return null }
+  const { on, channels } = await d.store.setup()
+  if (on === null || p.teamId !== on.teamId) return null
+  const person = await whoIs(d, on, channels, at)
+  if (person === null) return null
+  if ((await brandAgent(c.env).getPause()).paused) return no(words.fixPausedText())
+  const { today } = openStores(c.env)
+  const now = await today.read(c.nowMs, person.role === 'admin', person.memberId)
+  if (now.fixed?.some(f => f.cardId === p.itemId)) return no(words.fixedText())
+  if (!now.items.some(i => i.id === p.itemId)) return no(words.notOnTodayText(on.origin))
+  const can = now.can?.[p.itemId]
+  if (can?.mode === 'needs_setup') return no(words.setupFirstText(can.step.text, on.origin))
+  const claim = await today.startFix(p.itemId, { actorId: person.memberId, requestId: c.requestId, nowMs: c.nowMs })
+  if ('refused' in claim) return no(words.notOnTodayText(on.origin))
+  if ('taken' in claim) return no(words.takenText(await nameOf(d.db, claim.taken.by)))
+  const { kind, chatId, turnKey, startedBy, send } = claim.fix
+  // Their own task from the app stays there: what it has read and said was never meant for a channel.
+  const ours = await d.store.threadOf(chatId) !== null || await first(d.db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND req_id = ?', chatId, c.requestId)) !== null
+  if (!send || !ours) return no(words.yourFixText(on.origin, chatId))
+  const key = `fix:${turnKey}`
+  return await d.store.receive(key, { fix: { kind, chatId, turnKey, ownerId: startedBy }, at: p.at } satisfies FixStart, c.nowMs) ? key : null
+}
+
+/** Opens the fix's thread and sends its first message. The thread is on record before the turn is, so the turn runs as one others read. */
+export async function takeFix(d: InboxDeps, { fix, at }: FixStart): Promise<void> {
+  const { on } = await d.store.setup()
+  if (on === null) return
+  const t = await d.store.threadOf(fix.chatId) ?? await openThread(d, fix, at.channelId)
+  const key = WORKING + fix.turnKey
+  await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
+  const settings = await submitSettings(d.db)
+  if ('refused' in settings) return dropFix(d, { fix, at }, words.modelOffText())
+  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn(fix, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
+  if (!('refused' in sent)) return d.store.postIsFor(key, sent.turnId)
+  const { reason } = sent.refused
+  if (reason === 'draining') throw new TryAgain(reason)
+  // Its turn went out before, on a try that stopped after it.
+  if (reason !== 'key_reused') await dropFix(d, { fix, at }, reason === 'paused' ? words.fixPausedText() : reason === 'queue_full' ? words.busyText() : words.pressAgainText())
+}
+
+async function openThread(d: InboxDeps, fix: FixStart['fix'], channelId: string): Promise<SlackThread> {
+  const { ts } = must(await d.bot('post', { channelId, ...words.fixText(await nameOf(d.db, fix.ownerId), PROBLEM_KINDS[fix.kind].name) }))
+  const t: SlackThread = { chatId: fix.chatId, ownerId: fix.ownerId, channelId, threadTs: ts, askedTs: ts, shared: true, deleted: false }
+  await d.store.track(t, d.now())
+  return t
+}
+
+/** It didn't start: nothing is left working on it, and whoever pressed is told why. */
+export async function dropFix(d: InboxDeps, { fix, at }: FixStart, why: SlackMessage): Promise<void> {
+  const thread = await d.store.threadOf(fix.chatId)
+  if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + fix.turnKey)
+  await privately(d, spotOf(at), why)
+}

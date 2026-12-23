@@ -11,6 +11,7 @@ import { webhookRoutes } from '../routes.ts'
 import { serveWebhook } from '../webhooks/serve.ts'
 import type { WebhookContext } from '../webhooks/serve.ts'
 import type { SlackRouteCtx } from './routes.ts'
+import { othersRead } from './shared.ts'
 import { signSlackBody } from './signature.ts'
 
 export const SECRET = 'test-only-slack-signing-secret'
@@ -26,6 +27,9 @@ export const idPerson = (p: ReturnType<typeof personPrincipal>) => (p as { membe
 export class FakeAgent {
   turns: SubmitTurn[] = []
   refuseNext: string | null = null
+  /** Fixes sent to it, and whether each task was known then as one others read. */
+  fixes: SubmitTurn[] = []
+  sharedAtSubmit: boolean[] = []
   waiting: Record<string, string> = {}
   resumed: string[] = []
   /** The tasks an answer asked for, and the cards it said changed. */
@@ -41,6 +45,16 @@ export class FakeAgent {
     const id = `t_${t.chatId.slice(-22)}`
     return { runId: id.replace('t_', 'r_'), turnId: id, messageId: `${id}.u`, position: 'starting' }
   }
+  submitFix = async (t: SubmitTurn) => {
+    const sent = await this.submitTurn(t)
+    if ('refused' in sent) return sent
+    this.turns.pop()
+    this.fixes.push(t)
+    this.sharedAtSubmit.push(await othersRead(env.DB, t.chatId))
+    return sent
+  }
+  getPause = async () => ({ paused: false })
+  busyChats = async (ids: string[]) => ids.filter(id => this.fixes.some(f => f.chatId === id))
   questionWaits = async (ids: string[]) => Object.fromEntries(ids.map(id => [id, this.waiting[id] ?? null]))
   questionResume = async (chatId: string, questionId: string) => {
     delete this.waiting[chatId]

@@ -2,11 +2,13 @@
 // and the close a set-aside makes. A kind has at most one open fix; the table's unique index decides it, never a read.
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { FixVerdict, ProblemKey, TodayFix, TodayFixed } from '../../shared/contract/today.ts'
+import type { SendTurnInput } from '../../shared/contract/runs.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import { randomId } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { fixText } from '../prompt/fix.ts'
 
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
@@ -177,6 +179,9 @@ export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: Open
       chatId, at.actorId, `Fix: ${PROBLEM_KINDS[f.kind].name}`, at.nowMs, at.nowMs, at.nowMs, at.requestId, id),
   ]
 }
+
+/** The first message of a fix, wherever it was started from. */
+export const fixTurn = (f: { kind: ProblemKey; turnKey: string }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind), model, priority: 'next', attachments: [] })
 
 /** A set-aside closes the open fix of the item's kind, only where that set-aside was written (its stamp). */
 export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stmt => stmt(

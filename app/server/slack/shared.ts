@@ -14,5 +14,5 @@ export const othersRead = async (db: D1Database, chatId: string): Promise<boolea
 export const taskSkillFiles = async (db: D1Database, ownerId: string, chatId: string): Promise<BrandSkillFile[]> =>
   skillFiles(db, await othersRead(db, chatId) ? SYSTEM_MEMBER_ID : ownerId)
 
-/** Whether the task works in a Slack thread, known to the BrandAgent without asking D1. */
-export const inSlack = (sql: SqlStorage, chatId: string) => sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND substr(client_key, 1, 6) = 'slack_' LIMIT 1", chatId).toArray().length > 0
+/** Whether the task may work in a Slack thread, known to the BrandAgent without asking D1. A fix may have been started in either place. */
+export const inSlack = (sql: SqlStorage, chatId: string) => sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND (substr(client_key, 1, 6) = 'slack_' OR source = 'fix') LIMIT 1", chatId).toArray().length > 0
