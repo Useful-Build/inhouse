@@ -64,7 +64,8 @@ export function TodayHeader({ date, greeting, headline, status, approvals, week,
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
     <header data-today-header className="relative box-border w-full flex-none px-11">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-5">
+      {/* Beside the date, never at the row's end: the top bar's own pill and notices sit over that corner. */}
+      <div className="flex flex-wrap items-baseline gap-x-5">
         <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
         {week && <LastWeekLine week={week} />}
       </div>

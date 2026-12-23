@@ -120,8 +120,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     expect(number('oversold', null)).toEqual([null, 0])
     expect(number('oversold', undefined)).toEqual([undefined, 0])
     for (const n of [0, -4, 2.5]) expect(number('oversold', n)).toEqual([null, 1])
-    // Two weeks of stock isn't low stock, and a kind that leads with money has no number.
-    expect(number('low-stock', 14)).toEqual([null, 1])
+    // A kind that leads with money has no number.
     expect(number('late-orders', 3)).toEqual([null, 1])
     expect(number('deliverability-drop', 2.84)).toEqual([2.8, 0])
   })

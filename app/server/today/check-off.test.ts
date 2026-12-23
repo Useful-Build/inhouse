@@ -22,6 +22,7 @@ import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { checkToolsOffNow } from './check.ts'
 import { todayStore } from './store.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
@@ -73,6 +74,7 @@ async function addSlot(claimed: number, calls: readonly string[], off: readonly 
     await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
       .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
   }
+  await quietStock(claimed)
   return { key, turnId, runId: `r_off_${id}` }
 }
 

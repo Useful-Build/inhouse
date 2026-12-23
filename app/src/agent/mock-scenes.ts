@@ -8,7 +8,7 @@ import { demoDateOf } from './demo-clock'
 import { CHECK_FAILED, DATA, ME_ID, MORNING_CHECK, NOTHING_YET, QUIET_DAY, memberIdOf, signedOut, WITHOUT_ACTION_CHATS, tools, withMorningLast, withoutAddressTools } from './mock-data'
 import type { CheckRun } from './mock-data'
 import type { ProblemSeed, RawCheckReport } from './data'
-import { findingsOf, picksOf, progressOf, receiptOf, skippedOf } from './sample-scenes'
+import { findingsOf, picksOf, progressOf, receiptOf, reorderCardOf, skippedOf } from './sample-scenes'
 export { checkWithout } from './sample-scenes'
 import type { AgentData, Problem, Scenario, ToolDetail } from './types'
 import { hasDraft } from '../state/derive'
@@ -31,7 +31,7 @@ export function buildScenes(): { data: Partial<Record<Scenario, AgentData>>; pro
   /** Normal with the day's picks from this morning's check; nothing set aside today, no check running. */
   const normal: AgentData = { ...DATA, todayScene: { ...DATA.todayScene, picks } }
   /** A busier morning than Normal's: six findings across Shopify and Stripe, in all three bands (the design board's). */
-  const busyFindings = findingsOf('the Busy morning scenario', scenes['Busy morning'].findings)
+  const busyFindings = [...findingsOf('the Busy morning scenario', scenes['Busy morning'].findings), reorderCardOf("the Busy morning scenario's reorder", scenes['Busy morning'].reorder)]
   const busy = (id: string, what: string): Problem => {
     const p = busyFindings.find(x => x.id === id)
     if (!p) throw new Error(`Sample data: ${what} names "${id}", which isn't a Busy morning finding.`)

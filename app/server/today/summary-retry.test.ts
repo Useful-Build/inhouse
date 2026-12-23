@@ -19,6 +19,7 @@ import { readRoutine, runNow, updateRoutine } from '../routines/store.ts'
 import { MIN, at, db, fresh, harness, insertRoutine, insertSlot, routine, setZone } from '../routines/test-kit.ts'
 import type { Harness } from '../routines/test-kit.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
+import { quietStock } from '../stock/testing/support.ts'
 import { SUMMARY_TASK, todaySummary } from './summary.ts'
 import { SHOPIFY } from './test-kit.ts'
 
@@ -71,6 +72,7 @@ async function end(nowMs: number, e: End) {
   const turn = open[0]!
   // A result that says it read the store stands only with a store read on record.
   if (e === FOUND_NOTHING) await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turn.turnId, turn.chatId).run()
+  await quietStock(nowMs)
   await routineEnd(
     { id: turn.submit.onEnd!.id, kind: END_KIND, gen: 1, dueAtMs: nowMs, attempts: 0, payload: { turnId: turn.turnId, runId: turn.runId, chatId: turn.chatId, ...e } },
     { ...h.ctx(nowMs), env },
