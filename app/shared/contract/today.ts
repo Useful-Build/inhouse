@@ -19,7 +19,7 @@ const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
 
 /** The most `found` rows and sources one item holds, on the wire and stored. */
 const FOUND_MAX = 6
-const SOURCES_MAX = 10
+export const SOURCES_MAX = 10
 const SourceShape = z.strictObject({ n: z.string().min(1).max(40), text: z.string().max(160) })
 
 export const MorningCheckItemSchema = z.strictObject({
@@ -300,7 +300,8 @@ export type TodayFixed = z.infer<typeof TodayFixedSchema>
  * everything and walks them through it. `label` is the kind's fixed action, `text` server words ("Ask Sam to reconnect Shopify.").
  */
 export const TodayCanSchema = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('agent'), label: z.string() }),
+  // `text`: said instead of the card's next step, when part of that is done already or can't be done yet.
+  z.strictObject({ mode: z.literal('agent'), label: z.string(), text: z.string().optional() }),
   z.strictObject({
     mode: z.literal('needs_setup'), label: z.string(),
     step: z.strictObject({

@@ -114,6 +114,19 @@ describe('listAccounts and the gateway rules', () => {
     expect(none.every(r => !('currency' in r))).toBe(true)
   })
 
+  it('the Shopify row carries the permissions the store gave; asked only for a row with a store; a failed read is none', async () => {
+    const s = await connected()
+    const asked: string[] = []
+    const rows = must(await G.listAccounts(connectDeps(s, { shopOf: shopifyOnly, writeScopesOf: async c => (asked.push(c.id), ['write_orders']) }), SERVER))
+    expect(rows.filter(r => 'writeScopes' in r).map(r => [r.accountId, r.writeScopes])).toEqual([[SHOP, ['write_orders']]])
+    expect(asked).toEqual(['shopify'])
+    for (const writeScopesOf of [async () => null, async () => { throw new Error('down') }]) {
+      const r = must(await G.listAccounts(connectDeps(s, { shopOf: shopifyOnly, writeScopesOf }), SERVER))
+      expect(r.find(x => x.accountId === SHOP)).toMatchObject({ shop: 'example-write' })
+      expect(r.some(x => 'writeScopes' in x)).toBe(false)
+    }
+  })
+
   it('a run scope is refused on every ConnectGateway method', async () => {
     const d = connectDeps(await connected())
     const results = [

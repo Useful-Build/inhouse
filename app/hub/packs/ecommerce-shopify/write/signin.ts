@@ -74,6 +74,20 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
     }
   }
 
+  /** The permissions the store has given the write app (core.ts `grantedScopes`). Gated as `shopCurrency` is. */
+  async grantedScopes(): Promise<string[] | null> {
+    try {
+      const hubEnv: HubWriteEnv = this.env
+      if (!parseShopifyWriteConfig(hubEnv)) return null
+      return await this.#core.grantedScopes()
+    } catch {
+      log('hub_internal', { code: 'internal' })
+      return null
+    } finally {
+      await flushTestLogs(this.env)
+    }
+  }
+
   /**
    * Stage 1 M3 (card details, #488): an approval card's facts (core.ts `cardFacts`), read with the write token. Gated as
    * `runWrite` is: with no write config it answers `not_configured` and reads nothing.

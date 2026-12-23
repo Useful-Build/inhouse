@@ -76,6 +76,8 @@ export interface ToolsAccounts {
   list(): Promise<ConnectorAccountRow[]>
   /** The write operations enabled for the brand (`permission_ceiling`); a tool with one `acts`. */
   enabledOperations(): Promise<readonly string[]>
+  /** When the agent last made an allowed read of the store, from its own tool calls; null: none kept. */
+  lastStoreRead(): Promise<number | null>
   /** The audit line for a pause that changed something, target kind `connector`. */
   recordPause(at: At, accountId: string, line: ToolsAuditArgs): Promise<void>
   /** Each currently paused connector account's newest pause line: who paused it and when. */
@@ -189,7 +191,7 @@ export interface ToolsDeps {
 export const CONNECT_STATE_TTL_MS = 10 * 60 * 1000
 
 const instant = (ms: number): { iso: string; ms: number } => ({ iso: new Date(ms).toISOString(), ms })
-/** STUB: the `lastRead.default` until the agent's read times are recorded (the real client's empty value). */
+/** `lastRead.default`, for a tool with no read recorded: the page then has no "Last read". */
 const NEVER_READ = instant(0)
 
 const SLACK_CHANNEL_DESC = 'Notices reach your team in the channels your admin lists.'
@@ -201,7 +203,7 @@ const SLACK_CHANNEL_NEED: StageIndex = 1
  * hub returned its account and says it's configured; every key in the lists names such an account. No timestamp is
  * invented: a time the hub and the row can't give is never replaced by the clock.
  */
-export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true; pauses?: Readonly<Record<string, ToolPause>> }): ToolsData {
+export function buildToolsData(input: { accounts: readonly AccountSummary[]; rows: readonly ConnectorAccountRow[]; nowMs: number; enabled?: readonly string[]; connections?: readonly RuntimeConnection[]; connectionsUnreadable?: true; pauses?: Readonly<Record<string, ToolPause>>; lastStoreRead?: number | null }): ToolsData {
   const { nowMs } = input
   // An operation key starts with its connector (`shopify.order.tag_add`). None given: none enabled, the N2 default.
   const acting = new Set((input.enabled ?? []).map(op => op.split('.')[0]))
@@ -286,10 +288,15 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     }
   }
 
-  // `readDone` is a STUB (like `lastRead`): the tools the agent can read now (active, not paused, no reconnect needed),
+  // A call made since the login failed read nothing, so it is no last read.
+  const storeRead = input.lastStoreRead ?? null
+  const lost = connection.shopify
+  const lastRead: ToolsData['lastRead'] = { default: NEVER_READ, ...(storeRead !== null && connected.includes('shopify') && (lost === undefined || storeRead < lost.since.ms) ? { shopify: instant(storeRead) } : {}) }
+
+  // `readDone` is a STUB: the tools the agent can read now (active, not paused, no reconnect needed),
   // until the morning check records what it has read.
   return {
-    connected, channels, beingConnected, lastRead: { default: NEVER_READ }, catalog, details, connection, setup: {}, readDone: readable,
+    connected, channels, beingConnected, lastRead, catalog, details, connection, setup: {}, readDone: readable,
     ...(input.connectionsUnreadable ? { connectionsUnreadable: true as const } : {}),
   }
 }
@@ -338,8 +345,8 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   const listTools: Handler = async c => {
     const deps = resolve(c)
     // The connections' copy is synced when the Tools page loads, beside the other reads.
-    const [hub, rows, enabled, pauses, connections] = await Promise.all([
-      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), deps.accounts.lastPauses(), syncedConnections(deps, c),
+    const [hub, rows, enabled, pauses, connections, lastStoreRead] = await Promise.all([
+      (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), deps.accounts.lastPauses(), syncedConnections(deps, c), deps.accounts.lastStoreRead(),
     ])
     if (!hub.ok) return hubFailure(hub.error)
     if (connections !== null) {
@@ -355,7 +362,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     const me = c.principal.kind === 'person' ? c.principal.memberId : null
     const visible = connections?.filter(x => x.owner === null || x.owner === me)
     if (visible !== undefined) deps.connections.askIcons?.(c, visible)
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, pauses, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, pauses, lastStoreRead, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }
 
   /**

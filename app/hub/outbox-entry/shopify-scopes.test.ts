@@ -3,16 +3,20 @@
 // - a store connected before a new permission existed loses the operations it had;
 // - a permission Inhouse never asked for passes the grant;
 // - a grant that lists `write_products` alone (Shopify leaves out the read it includes) loses the product names on cards;
+// - a permission added in Shopify is not seen for a day, or a store that lacks one is asked on every list;
+// - Today's cards name another permission than the one the write needs;
 // - the server can't read which permission is missing from the hub's real answer, or reads anything else as one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteResult } from '../index/contract'
 import { hubError, ok } from '../index/errors'
 import { parseKeyRing } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
+import { SCOPES_ASK_AGAIN_MS, ShopifyWriteCore } from '../packs/ecommerce-shopify/write/core'
 import { holdsScope, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
+import { HOLD_ORDERS, KIND_ACTIONS } from '../../shared/contract/today-actions'
+import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
 
 const ORDER = 'gid://shopify/Order/9001'
 const VARIANT = 'gid://shopify/ProductVariant/7001'
@@ -44,14 +48,15 @@ function world(scope: readonly string[]) {
     accountId: SHOPIFY_WRITE_ACCOUNT, state: 'active', kid: 'k1', expiresAt: at, scopes: ['read_orders'], lastError: null, paused: false,
     kind: 'client_credentials', connectedBy: null, connectedAt: at, revokeFailedAt: null, needsReconnect: false,
   }
+  let now = START_MS
   const core = new ShopifyWriteCore({
-    store: new MemStore(), now: () => START_MS, upstream: async () => fake.fetch, keyring: async () => ring,
+    store: new MemStore(), now: () => now, upstream: async () => fake.fetch, keyring: async () => ring,
     config: () => ({ shop: SHOPIFY_WRITE_SHOP, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }),
     accountStatus: async (): Promise<HubResult<AccountStatus>> => ok(status),
   })
   const run = (operation: string, args: unknown): Promise<WriteResult> =>
     core.run({ operation, accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, args, idempotencyKey: `${operation}:1` })
-  return { fake, core, run }
+  return { fake, core, run, tick: (ms: number) => { now += ms } }
 }
 
 const missingIn = (r: WriteResult): string | null => {
@@ -84,6 +89,44 @@ describe('the write app\'s grant', () => {
     expect(await w.core.cardFacts({ accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, orderIds: [], variantIds: [VARIANT] }))
       .toMatchObject({ ok: true, value: { variants: [{ id: VARIANT, found: true, product: 'Linen shirt' }] } })
     expect(holdsScope(['read_products'], 'write_products')).toBe(false)
+  })
+})
+
+describe('the permissions the store gave, for its account row', () => {
+  it('are unknown before a grant, then the newest grant\'s; a lacking one is asked for again, at most once per wait', async () => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    expect(await w.core.grantedScopes()).toBeNull()
+    await w.run(...REQUIRED_OPS[0]!)
+    expect((await w.core.grantedScopes())?.sort()).toEqual([...SHOPIFY_WRITE_SCOPES].sort())
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES, 'write_products']
+    w.tick(SCOPES_ASK_AGAIN_MS - 1)
+    expect(await w.core.grantedScopes()).not.toContain('write_products')
+    expect(w.fake.issuedTokens).toHaveLength(1)
+    w.tick(1)
+    expect(await w.core.grantedScopes()).toContain('write_products')
+    expect(await w.core.grantedScopes()).toContain('write_products')
+    expect(w.fake.issuedTokens).toHaveLength(2)
+  })
+
+  it('a grant that fails keeps the last one\'s and isn\'t tried again at once; a store that gave them all is never asked', async () => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    await w.run(...REQUIRED_OPS[0]!)
+    w.fake.scope = ['write_orders']
+    w.tick(SCOPES_ASK_AGAIN_MS)
+    const asked = w.fake.requests.length
+    expect(await w.core.grantedScopes()).toContain('write_inventory')
+    expect(await w.core.grantedScopes()).toContain('write_inventory')
+    expect(w.fake.requests).toHaveLength(asked + 1)
+    const full = world([...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_SCOPES])
+    await full.run(...REQUIRED_OPS[0]!)
+    full.tick(SCOPES_ASK_AGAIN_MS * 3)
+    await full.core.grantedScopes()
+    expect(full.fake.issuedTokens).toHaveLength(1)
+  })
+
+  it('Today\'s cards name the permission each write needs', () => {
+    for (const { need } of Object.values(KIND_ACTIONS)) if (need.by === 'operation') expect(SHOPIFY_WRITE_OPS[need.operation as keyof typeof SHOPIFY_WRITE_OPS].scopes, need.operation).toEqual([need.scope])
+    expect(SHOPIFY_WRITE_OPS[HOLD_ORDERS.operation].scopes).toEqual(HOLD_ORDERS.scopes)
   })
 })
 

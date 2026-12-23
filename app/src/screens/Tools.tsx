@@ -333,7 +333,7 @@ function ToolDetailPage() {
   const info: [string, ReactNode][] = [
     ['Connected', view.connectedRow],
     ['Access', toolAccess(ctx, key)],
-    ['Last read', view.lastRead],
+    ...(view.lastRead === null ? [] : [['Last read', view.lastRead] satisfies [string, ReactNode]]),
     ['Where the data stays', `In your ${A.name} account. Your Inhouse agent reads what its jobs need.`],
     ['Website', <a key="site" href={`https://${A.site}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3">{A.site} ↗</a>],
   ]

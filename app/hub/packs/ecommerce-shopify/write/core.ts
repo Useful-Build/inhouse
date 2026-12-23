@@ -58,6 +58,13 @@ const CURRENCY_FAILED_KEY = 'shop_currency_failed'
  */
 export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
 
+const SCOPES_ASKED_KEY = 'scopes_asked'
+/**
+ * How long a grant that lacks an optional permission is believed before the store is asked again: its owner may have
+ * added it in Shopify since, which nothing tells the hub.
+ */
+export const SCOPES_ASK_AGAIN_MS = 5 * 60_000
+
 /** The write store's currency as last read (`shop.currencyCode`), for the store it was read from. */
 type CurrencyRecord = { v: 1; shop: string; code: string; readAtMs: number }
 /** The last failed read, for the credentials it was tried with (`credentialTag`). */
@@ -304,6 +311,25 @@ export class ShopifyWriteCore {
       unread()
       throw err
     }
+  }
+
+  /**
+   * The permissions the store has given the write app, from its newest grant, for the connect/status answer; null when
+   * there's no config or no grant yet. A grant that lacks an optional permission, or has run out, is asked for again, at
+   * most once per `SCOPES_ASK_AGAIN_MS` whatever the answer; when Shopify gives none, the last one's stand.
+   */
+  async grantedScopes(): Promise<string[] | null> {
+    const config = this.#d.config()
+    const r = this.#read()
+    if (!config || !r) return null
+    const now = this.#d.now()
+    const old = r.expiresAtMs === null || now >= r.expiresAtMs - EXPIRY_MARGIN_MS || SHOPIFY_WRITE_OPTIONAL_SCOPES.some(s => !r.scopes.includes(s))
+    const asked = Math.max(r.obtainedAtMs ?? 0, this.#d.store.get<number>(SCOPES_ASKED_KEY) ?? 0)
+    if (!old || now - asked < SCOPES_ASK_AGAIN_MS) return [...r.scopes]
+    this.#d.store.put(SCOPES_ASKED_KEY, now)
+    const ring = await this.#d.keyring()
+    if (ring.ok) await this.#grant(ring.ring, config, await this.#d.upstream())
+    return [...(this.#read() ?? r).scopes]
   }
 
   /**

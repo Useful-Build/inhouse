@@ -51,6 +51,8 @@ export type ConnectDeps = {
    * null when unknown. Read through the write SignIn's `shopCurrency` when the write app is configured.
    */
   currencyOf?(connector: HubConnector): Promise<string | null>
+  /** The permissions that store has given the write app, asked only for a row that names a store; null when unknown. */
+  writeScopesOf?(connector: HubConnector): Promise<string[] | null>
   /**
    * Whether the connections index (`__connections__`: the one list of connections) lists this
    * connection. A sign-in's return for one it doesn't list is refused before that connection's object is addressed, so a
@@ -143,6 +145,16 @@ async function currencyOrNull(currencyOf: NonNullable<ConnectDeps['currencyOf']>
   }
 }
 
+/** Permissions that can't be read are unknown, logged, never a failed account list, as for the currency. */
+async function scopesOrNull(writeScopesOf: NonNullable<ConnectDeps['writeScopesOf']>, m: HubConnector): Promise<string[] | null> {
+  try {
+    return await writeScopesOf(m)
+  } catch {
+    log('hub_internal', { code: 'write_scopes_unread' })
+    return null
+  }
+}
+
 export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promise<HubResult<AccountSummary[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   const first = new Map<string, HubConnector>()
@@ -154,17 +166,18 @@ export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promi
     const status = settledAnswer(deps.signIn(accountId).status(accountId))
     const shop = deps.shopOf?.(m) ?? null
     const currency = shop !== null && deps.currencyOf ? currencyOrNull(deps.currencyOf, m) : null
-    return { accountId, m, shop, status: await status, currency: await currency }
+    const writeScopes = shop !== null && deps.writeScopesOf ? scopesOrNull(deps.writeScopesOf, m) : null
+    return { accountId, m, shop, status: await status, currency: await currency, writeScopes: await writeScopes }
   })
   // No index to read: no Slack row.
   const slack = deps.listedConnections ? findBrandSlack(deps.listedConnections, accountId => settledAnswer(deps.signIn(accountId).slackStatus(accountId))) : Promise.resolve(ok(null))
   const [asked, [slackAsked]] = await Promise.all([Promise.allSettled(accounts), Promise.allSettled([slack])])
   const rows: AccountSummary[] = []
   for (const a of asked) {
-    const { accountId, m, shop, status, currency } = settledValue(a)
+    const { accountId, m, shop, status, currency, writeScopes } = settledValue(a)
     if (!status.ok) return status
     const configured = modulesFor(deps, accountId).some(x => deps.isConfigured(x))
-    rows.push({ accountId, connector: m.id, configured, status: status.value, ...(shop !== null ? { shop } : {}), ...(currency !== null ? { currency } : {}) })
+    rows.push({ accountId, connector: m.id, configured, status: status.value, ...(shop !== null ? { shop } : {}), ...(currency !== null ? { currency } : {}), ...(writeScopes !== null ? { writeScopes } : {}) })
   }
   // The brand's Slack connection (open-tools T3b): the built-in Slack's account, connector `slack`.
   const found = settledValue(slackAsked!)

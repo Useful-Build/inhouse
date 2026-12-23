@@ -264,16 +264,16 @@ describe('the demo shows what the scenario name used to decide', () => {
     expect(f.isLoading).toBe(scenario === 'Loading')
     expect(f.noData).toBe(isFirstDayScenario(scenario) || scenario === 'Loading')
     // Every connected tool's login expired in Tools unreadable, the store's in Store disconnected and one tool's in
-    // Checking now, so a tool is disconnected there too.
-    expect(f.disc).toBe(['Tool disconnected', 'Tools unreadable', 'Store disconnected', 'Checking now'].includes(scenario))
+    // Checking now, Quiet day and All handled, so a tool is disconnected there too.
+    expect(f.disc).toBe(['Tool disconnected', 'Tools unreadable', 'Store disconnected', 'Checking now', 'Quiet day', 'All handled'].includes(scenario))
     expect(f.cap).toBe(scenario === 'Cap reached')
   })
 
   test.each(everyDemo)('the "goes live by" line in %s', scenario => {
     const ctx = demoCtx(scenario)
     // The sample data has a tool with a going-live date in every scenario but First check due (its tools are all connected),
-    // so elsewhere only day one's rule hides the line.
-    expect(firstWithLiveBy(ctx) === null).toBe(scenario === 'First check due')
+    // Quiet day and All handled (that tool is connected, and signed out), so elsewhere only day one's rule hides the line.
+    expect(firstWithLiveBy(ctx) === null).toBe(['First check due', 'Quiet day', 'All handled'].includes(scenario))
     expect(goingLive(ctx)).toEqual(isFirstDayScenario(scenario) ? null : firstWithLiveBy(ctx))
   })
 

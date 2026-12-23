@@ -98,8 +98,10 @@ export type AccountStatus = {
  * `currency`: for the Shopify account only, the write store's currency (ISO 4217, upper case), as
  * Shopify's `shop.currencyCode` names it, when the hub has read it. The product copies it like the handle; a refund in any
  * other currency is refused at `resolve`, and absent, every refund is.
+ * `writeScopes`: for the Shopify account only, the permissions the store has given the write app, as Shopify's newest
+ * grant lists them. Absent when none is known: that says nothing about what is missing.
  */
-export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string }
+export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string; writeScopes?: string[] }
 
 /**
  * A read call's options. `testShopHost` is the test and eval builds' shop override (the morning-check set): the Shopify

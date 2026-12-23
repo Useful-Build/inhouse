@@ -18,6 +18,7 @@ import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone } from './result.ts'
 import { askableAdmins, cansOf } from './can.ts'
+import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
 import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
@@ -78,8 +79,8 @@ interface Shown {
   free: Map<string, Pick<ItemRow, 'found_claimed_at_ms'> & { id: string }>
   /** The cards the shown run doesn't have whose set-aside closed a fix today: handled, or listed again after an Undo. */
   setAside: Set<string>
-  /** Each listed problem's kind, by its card's id: a status card, and a kind this build has no rule for, have none. */
-  kinds: Map<string, ProblemKey>
+  /** What each listed problem's button is worked out from, by its card's id: a status card, and a kind this build has no rule for, have none. */
+  cards: Map<string, CanCard>
   /** Whether the shown run's items are today's, yesterday's beside today's failed or missing check (served as `previous`), or withheld beside a paused check. */
   standing: 'today' | 'previous' | 'paused'
   /** The scenes' fields the shown run and the running check give. */
@@ -97,10 +98,11 @@ interface Shown {
 }
 
 /**
- * The hub's two lists, for a running check's sources across every connected tool. Absent (a test, a build without the
+ * The hub's lists: its tools and connections, for a running check's sources across every connected tool, and its
+ * accounts, for the permissions a card's button needs (unknown without it). Absent (a test, a build without the
  * hub bound): the store's sources alone.
  */
-export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: Pick<ConnectGateway, 'listConnections'> }
+export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: Pick<ConnectGateway, 'listConnections'>; accounts?: Pick<ConnectGateway, 'listAccounts'> }
 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
 interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null; found_claimed_at_ms: number | null }
@@ -246,8 +248,8 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
-    const kinds = new Map([...items, ...kept].flatMap(({ item }) => (Object.hasOwn(PROBLEM_KINDS, item.key) ? [[item.id, item.key as ProblemKey] as const] : [])))
-    return { problems, fixed, free, setAside: new Set(asideToday), kinds, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    const canCards = new Map([...items, ...kept].flatMap(({ item }) => (Object.hasOwn(PROBLEM_KINDS, item.key) ? [[item.id, { kind: item.key as ProblemKey, next: item.next, sources: item.sources }] as const] : [])))
+    return { problems, fixed, free, setAside: new Set(asideToday), cards: canCards, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -302,7 +304,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       })
       const [steps, can] = await Promise.all([
         fixSteps(db, open.map(f => f.chat_id), nowMs),
-        cansOf({ db, hub: hub?.connections }, new Map([...s.kinds].filter(([id]) => listed.has(id))), { id: viewerId, admin: viewerIsAdmin }, nowMs),
+        cansOf({ db, hub: hub?.connections, accounts: hub?.accounts }, new Map([...s.cards].filter(([id]) => listed.has(id))), { id: viewerId, admin: viewerIsAdmin }, nowMs),
       ])
       return {
         items,

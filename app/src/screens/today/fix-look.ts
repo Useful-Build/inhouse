@@ -65,7 +65,7 @@ export function lookOf(o: { fix: TodayFix | undefined; can: TodayCan | undefined
   // Something is missing first: the step says what.
   if ('step' in can) return { mark: 'lock', text: can.step.text, main: stepMain(can), open: null, putOff: true }
   switch (can.mode) {
-    case 'agent': return { mark: 'spark', text: next, main: { kind: 'start', label: can.label }, open: null, putOff: true }
+    case 'agent': return { mark: 'spark', text: can.text ?? next, main: { kind: 'start', label: can.label }, open: null, putOff: true }
     case 'guide': return { mark: 'spark', text: `${next.replace(/\.$/, '')}. I'll prepare it and walk you through it.`, main: { kind: 'start', label: can.label }, open: null, putOff: true }
   }
 }
