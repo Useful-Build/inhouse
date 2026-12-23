@@ -90,10 +90,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (read === null) return refusal('not_read', NOT_READ_TEXT)
       const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
       const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
-        .map(v => ({ v, line: lineOf(read.today, v).line })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || orderFirst(x.line, y.line))
+        .map(v => ({ v, ...lineOf(read.today, v) })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || Number(y.due) - Number(x.due) || orderFirst(x.line, y.line))
       const products = found.slice(0, a.limit ?? (a.skus === undefined ? 50 : GET_MAX)).map(({ v }) => rowOf(read.today, v, rules))
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
-      const text = `${products.length} of ${found.length} products that sold in the last 14 days, the one to order first on top, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+      const text = `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
         + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({

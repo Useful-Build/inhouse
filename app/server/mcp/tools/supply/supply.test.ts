@@ -132,6 +132,17 @@ describe('supply_get', () => {
     expect(r.products.at(-1)).toMatchObject({ title: 'Gift Card', stock_tracked: false })
     expect(r.products.at(-1)).not.toHaveProperty('days_left')
   })
+  it('gives what is due first, whatever facts it lacks, so a card never names a product the plan leaves out', async () => {
+    await readStock(NOW, [
+      ...Array.from({ length: 100 }, (_, i) => ({ id: i + 1, title: `Slow ${i + 1}`, sold: 14, available: 60, vendor: 'Kestrel Supply' })),
+      { id: 101, sku: null, title: 'Gift Box', sold: 14, available: 2 },
+    ])
+    await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', delivery_days: 10 } })
+    const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!
+    expect(card.reorder!.lines.map(l => l.title)).toEqual(['Gift Box'])
+    const r = await call('supply_get', { limit: 1 }) as { total: number; products: Record<string, unknown>[] }
+    expect(r).toMatchObject({ total: 101, products: [{ title: 'Gift Box', time_to_order: true, order_by: null }] })
+  })
   it("names the team's open rule that leaves a product off its stock card, by the kind of card it would be on", async () => {
     const at = { actorId: 'm_supply', nowMs: NOW, requestId: 'req_rule' }
     const store = checkRuleStore({ db })

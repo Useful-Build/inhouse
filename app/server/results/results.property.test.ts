@@ -5,7 +5,7 @@
 //     joined its card after the yes;
 //  4. approved and what became of it not adding up, a step a halfway stop left lost or read as done, or money counted for a
 //     refund that didn't go out or missed inside a whole fix;
-//  5. a fix said to hold with no check that looked, before its 7 days, or when its record was found again; or said to come
+//  5. a fix said to hold with no check that looked once its 7 days were over, or when its record was found again; or said to come
 //     back for another record that same day's card names now;
 //  6. a record on the edge of the period counted in both months or in neither, in any zone;
 //  7. a card's title, amount or a task shown to someone who may not open it.
@@ -20,6 +20,7 @@ import { runs } from '../../shared/testing/prop-runs.ts'
 import { itemId } from '../today/ids.ts'
 import { itemUpsert } from '../today/result.ts'
 import { addSlot } from '../today/test-kit.ts'
+import { heldState } from './results.ts'
 import { resultsStore } from './store.ts'
 
 const db = env.DB
@@ -223,14 +224,14 @@ describe('Results', () => {
       for (const f of closed) {
         const shown = r.fixes.find(x => x.id === f.id)!
         const later = seen.filter(c => c.at > f.at)
-        const looks = later.filter(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && looked(c.saw[f.kind]))
-        // With no check in the last of the 7 days, the first one after says whether it held, so what that one found counts.
-        const until = looks.some(c => c.at <= f.at + 7 * DAY) || looks.length === 0 ? f.at + 7 * DAY : looks[0]!.at
+        const looks = later.filter(c => c.at >= f.at + 7 * DAY && c.at <= f.at + 10 * DAY && looked(c.saw[f.kind]))
+        // The first check after the 7 days says whether it held, so what that one found counts.
+        const until = looks[0]?.at ?? f.at + 7 * DAY
         // The day's card keeps only its newest find, so an earlier one that day is gone from the records.
         const cards = later.filter((c, i) => c.at <= until || later.slice(0, i).some(e => e.date === c.date && e.at <= until && e.saw[f.kind].how === 'found'))
           .filter(c => c.saw[f.kind].how === 'found' && !later.some(e => e.at > c.at && e.date === c.date && e.saw[f.kind].how === 'found'))
         const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records?.includes(x)))
-        expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY ? 'soon' : looks.length > 0 && !(f.records === null && cards.length > 0) ? 'held' : 'unknown', task: f.chat })
+        expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY || (looks.length === 0 && now < f.at + 10 * DAY) ? 'soon' : looks.length > 0 && !(f.records === null && cards.length > 0) ? 'held' : 'unknown', task: f.chat })
       }
     }
     // Every change and fix is in exactly one month.
@@ -241,6 +242,18 @@ describe('Results', () => {
     const other = (await store.read('2026-06', { memberId: CY, role: 'member' }, now))!
     expect(other.fixes.every(f => f.taskId === null) && other.changes.rows.every(c => c.taskId === null && !c.what.startsWith('Secret'))).toBe(true)
     expect((await store.read('2026-06', { memberId: BO, role: 'admin' }, now))!.changes.rows.every(c => !c.what.startsWith('A change'))).toBe(true)
+  })
+
+  test('a check just before the 7 days end never outweighs the one just after (failure 5)', () => {
+    const [closedMs, end] = [START, START + 7 * DAY]
+    const check = (slot: string, atMs: number) => ({ slot, atMs, reads: new Set(['late-orders']) })
+    const [before, after] = [check('before', end - 23 * HOUR), check('after', end + HOUR)]
+    const again = { id: 'i', kind: 'late-orders', date: '2026-07-06', sev: 'x', firstMs: after.atMs, lastMs: after.atMs, firstSlot: 'after', lastSlot: 'after', records: ['#1'] }
+    const fix = { kind: 'late-orders', closedMs, records: ['#1'] }
+    expect(heldState(fix, [], [before], end + HOUR / 2)).toEqual({ state: 'soon', slot: null })
+    expect(heldState(fix, [again], [before, after], end + 2 * HOUR)).toEqual({ state: 'back', slot: 'after' })
+    expect(heldState(fix, [], [before, after], end + 2 * HOUR)).toEqual({ state: 'held', slot: 'after' })
+    expect(heldState(fix, [], [before], end + 3 * DAY)).toEqual({ state: 'unknown', slot: null })
   })
 
   test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {

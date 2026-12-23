@@ -10,6 +10,8 @@ import type { FixStep, Part } from '../today/fix-result.ts'
 const DAY = 86_400_000
 /** How long a finished fix has to hold. */
 export const HOLD_MS = 7 * DAY
+/** How long after its 7 days a fix still waits for a check to look: a check that's off at the weekend looks on Monday. */
+const LOOK_MS = 3 * DAY
 /** The most records one card names (`sources`, shared/contract/today.ts): at this many it may have left some out. */
 export const NAMED_MAX = 10
 
@@ -65,14 +67,13 @@ export interface DoneFix { kind: string; closedMs: number; records: readonly str
  */
 export function heldState(fix: DoneFix, finds: readonly Find[], checks: readonly Check[], nowMs: number): { state: HeldState; slot: string | null } {
   const due = fix.closedMs + HOLD_MS
-  // The check that looked as the 7 days ended: the last one before then, or the first after.
-  const looks = checks.filter(c => c.reads.has(fix.kind) && Math.abs(c.atMs - due) <= DAY && c.atMs <= nowMs).sort((a, b) => a.atMs - b.atMs)
-  const look = looks.findLast(c => c.atMs <= due) ?? looks[0]
-  const until = Math.max(due, look?.atMs ?? due)
+  // The first check once the 7 days are over says it: one before then can't speak for the time that was left.
+  const look = checks.filter(c => c.reads.has(fix.kind) && c.atMs >= due && c.atMs <= Math.min(due + LOOK_MS, nowMs)).sort((a, b) => a.atMs - b.atMs)[0]
+  const until = look?.atMs ?? due
   const again = finds.filter(f => f.kind === fix.kind && f.lastMs > fix.closedMs && f.firstMs <= until)
   const same = again.find(f => f.records.some(r => fix.records.includes(r)))
   if (same !== undefined) return { state: 'back', slot: same.firstMs > fix.closedMs ? same.firstSlot : same.lastSlot }
-  if (nowMs < due) return { state: 'soon', slot: null }
+  if (nowMs < due || (look === undefined && nowMs < due + LOOK_MS)) return { state: 'soon', slot: null }
   const whole = (records: readonly string[]) => records.length > 0 && records.length < NAMED_MAX
   if (look === undefined || (again.length > 0 && !(whole(fix.records) && again.every(f => whole(f.records))))) return { state: 'unknown', slot: null }
   return { state: 'held', slot: look.slot }
