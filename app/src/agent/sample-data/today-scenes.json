@@ -927,7 +927,7 @@
       "note": "Today's cards couldn't be read."
     },
     "First check due": {
-      "note": "The store is connected and its first check hasn't run: day one's second step, and New Task's starter questions.",
+      "note": "The store is connected and its first check is about to start: day one's second step, and New Task's starter questions.",
       "tools": [
         "shopify",
         "klaviyo"

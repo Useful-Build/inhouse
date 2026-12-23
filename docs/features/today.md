@@ -59,8 +59,9 @@ Today: the page frame and header (Today and New Task redesign)
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
-            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "Two steps, then your first check runs on its
-            own." (or "<Store> is connected. The first check runs <when>."); Check stopped "The 2:00 PM check stopped early." over "Stopped
+            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "The first check runs as soon as <Store> is
+            connected." (or "<Store> is connected. The first check starts within a minute or two."; in amber, what holds it and
+            what to do: the agent paused, the check off or deleted, the store paused in Tools, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
@@ -176,7 +177,7 @@ Today: first-day checklist and Hide setup
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
             connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
-            connected"), done; the first check: After Shopify, Due at, done; invite the team: admins only, optional) in
+            connected"), done; the first check: After Shopify, Starting soon (or Paused, Off, Deleted, Limit reached, Didn't finish), done; invite the team: admins only, optional) in
             place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
             steps left" under the greeting, lasts through a reload (kept in this browser, per person:
             `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
@@ -188,6 +189,22 @@ Today: first-day checklist and Hide setup
   Covered:  e2e/today-redesign.spec.ts, e2e/data-states.spec.ts, e2e/visual.spec.ts, src/state/today.test.ts,
             src/state/setup-hidden.test.ts, src/screens/today-connect.test.ts (the store step's Connect and its note:
             the demo never leaves the store unconnected on day one)
+
+Today: the first check starts by itself
+  Path:     Today on day one, once the store is connected
+  Selector: `[data-setup-step=check]`, then `[data-scene=checking]`
+  Expected: the server makes one Run now of the store check as soon as the store's connection is live, and an open Today
+            moves from day one to Checking without a reload. Shopify has no connect event (its credentials are the
+            deployment's), so the routine tick looks every minute until the brand has had its first check, signing the
+            store in with one small read, and every 5 minutes for a store connected later. Once per connection (its date
+            in the hub), and never for a shop that had a good check. It doesn't start while the brand is paused, the check
+            is off, the store is paused in Tools or the month's budget is spent, and does within a minute of that ending.
+  Covered:  server/routines/first-check.test.ts (any order of connect, disconnect, pause, switch and pass; a crash at every
+            call), src/state/today.test.ts and src/screens/today/scene-head.test.ts (the words), e2e/today-scenes.spec.ts,
+            e2e/api/today.spec.ts (the real hub and store, needs containers)
+  Gaps:     two shops the hub names no handle for (no write app) count as one shop; a first check that fails or is lost
+            isn't tried again before the next scheduled one; once retention has removed every check of a connection, a
+            check switched back on starts a first check again
 
 Today and New Task: sample questions
   Path:     Today with no cards; blank New Task

@@ -14,7 +14,7 @@ import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
 import { toolRoute } from '../shell/tool-route'
-import { display, nowOf } from '../state/display'
+import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
 import { Badge } from '@/components/ui/badge'
@@ -206,7 +206,7 @@ function ShowSetup() {
   const me = ctx.data.meta.currentUser.id
   const hidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
-  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin })
+  const steps = setupSteps(ctx, { admin })
   // Until Today's lists are read (or when one failed), whether setup is open isn't known: no way back, and nothing cleared.
   const read = todayListsRead(ctx.data)
   useClearDoneSetup(me, read && hidden && !setupOpen(steps))
