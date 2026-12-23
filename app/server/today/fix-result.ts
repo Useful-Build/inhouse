@@ -34,9 +34,9 @@ export interface FixStep {
   holdRefused: (typeof HOLD_ANSWERS)[number] | null
 }
 
-type Part = 'done' | 'unclear' | 'inPart' | 'toolError' | 'failed' | 'declined' | 'sentBack' | 'withdrawn' | 'expired' | 'already' | 'open'
+export type Part = 'done' | 'unclear' | 'inPart' | 'toolError' | 'failed' | 'declined' | 'sentBack' | 'withdrawn' | 'expired' | 'already' | 'open'
 
-function partOf(s: Pick<FixStep, 'state' | 'toolError' | 'already' | 'inPart' | 'sentBackAtMs' | 'holdRefused'>): Part {
+export function partOf(s: Pick<FixStep, 'state' | 'toolError' | 'already' | 'inPart' | 'sentBackAtMs' | 'holdRefused'>): Part {
   if (s.inPart && (s.state === 'sent' || s.state === 'failed')) return 'inPart'
   switch (s.state) {
     case 'sent': return s.toolError ? 'toolError' : 'done'
@@ -174,7 +174,7 @@ export function fixResult(steps: readonly FixStep[]): { verdict: FixVerdict; lin
 interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_state: string | null; records: number; same: string; tool_error: number | null; already: number | null; partial: string | null; in_part: number; at_ms: number; sent_back_at_ms: number | null; operation: string; order_id: string | null; hold_refused: FixStep['holdRefused'] }
 
 // Only the flags of a stored result: a connected tool's own answer sits beside them, and it's the asker's alone.
-const flags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, CASE ${HOLD_ANSWERS.map(a => `WHEN json_extract(${r}, '$.${a}') THEN '${a}'`).join(' ')} END AS hold_refused, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
+export const stepFlags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, CASE ${HOLD_ANSWERS.map(a => `WHEN json_extract(${r}, '$.${a}') THEN '${a}'`).join(' ')} END AS hold_refused, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
 // The steps of a whole fix are sent back together, with the one note on the step their card goes by.
 const SENT_BACK = `CASE WHEN a.state = 'denied' AND (SELECT c.change_note FROM outbox_actions c WHERE c.id = COALESCE(a.group_id, a.id)) IS NOT NULL
   THEN a.final_at_ms END AS sent_back_at_ms`
@@ -185,10 +185,10 @@ export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs
   if (chatIds.length === 0) return steps
   const chats = JSON.stringify(chatIds)
   const rows = await all<StepRow>(db, stmt(
-    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${flags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, a.created_at_ms AS at_ms, COALESCE(a.group_id, a.id) AS card, a.group_step AS step, 0 AS n
+    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${stepFlags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, a.created_at_ms AS at_ms, COALESCE(a.group_id, a.id) AS card, a.group_step AS step, 0 AS n
        FROM outbox_actions a WHERE a.kind = 'single' AND a.chat_id IN (SELECT value FROM json_each(?))
      UNION ALL
-     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${flags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), i.created_at_ms, COALESCE(a.group_id, a.id), a.group_step, i.n
+     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${stepFlags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), i.created_at_ms, COALESCE(a.group_id, a.id), a.group_step, i.n
        FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id WHERE a.kind = 'batch' AND a.chat_id IN (SELECT value FROM json_each(?))
      ORDER BY at_ms, card, step, n`, chats, chats))
   for (const r of rows) {

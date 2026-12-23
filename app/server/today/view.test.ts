@@ -18,7 +18,7 @@ import { cardProblem, toProblem } from './problem.ts'
 import { hides } from './store.ts'
 import { checkedWords, fixedWords, foundWords, incompleteSummary, gapsOfSummary, stripFixed, thingsWords, toolsOfSummary } from './words.ts'
 import { resultWords } from '../routines/store.ts'
-import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
+import { CHECK_SOURCES, clockWords, durationOf, nextCheckMs, progressOf, receiptOf, shownStanding, skippedToolOf, skippedToolsOf, stoppedStepsOf, storedLeftOut, storedSkippedTools, storedStoppedMeta, todayView } from './view.ts'
 import type { CallFacts, RoutineFacts, SlotFacts } from './view.ts'
 import { PROBLEM_KEYS } from '../../shared/contract/today.ts'
 
@@ -268,6 +268,11 @@ describe('the Problem mapping', () => {
       draft: { title: 'Email the 4 customers', lines: [], cta: 'Approve' }, draftedAt: { iso: '2026-06-01T10:01:00.000Z', ms: at('2026-06-01T10:01:00Z') },
     })
     expect(ProblemSchema.safeParse(p).success).toBe(true)
+  })
+  it('a rule from a stock card is about the SKUs it names whole: a cut one names no product, and with none left there is no rule', () => {
+    const about = (...ns: string[]) => toProblem({ ...item, key: 'oversold', area: 'Stock', sources: ns.map(n => ({ n, text: '' })) }, 'USD', foundAt.ms, foundAt.ms).leaveOut
+    expect(about('MUG-01', ' MUG-01', 'A-VERY-LONG-S…', 'CAP-02')).toEqual({ kind: 'oversold', skus: ['MUG-01', 'CAP-02'] })
+    expect(about('A-VERY-LONG-S…')).toBeUndefined()
   })
   it('leads with the kind\'s own words: its number, or its money; no model word reaches them', () => {
     const lead = (over: object) => toProblem({ ...item, ...over }, 'USD', foundAt.ms, foundAt.ms).headline
@@ -578,6 +583,12 @@ describe("a run's stored account (failure 8)", () => {
     expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Tools', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
     expect(storedSkippedTools(null, 0)).toBeNull()
     expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
+  })
+  it('reads what the rules left out, without a kind a newer build stored; NULL is nothing, and a broken row throws', () => {
+    const one = { rule: `cr_${'a'.repeat(22)}`, kind: 'late-orders', count: 2, sev: '#b23c22' }
+    expect(storedLeftOut(JSON.stringify([one, { ...one, kind: 'later-kind' }]))).toEqual([one])
+    expect(storedLeftOut(null)).toEqual([])
+    expect(() => storedLeftOut(JSON.stringify([{ ...one, count: 'two' }]))).toThrow()
   })
   it('reads a stopped run\'s step and areas; a list that is not one of strings throws', () => {
     expect(storedStoppedMeta({ failed_step: 'stripe:disputes', read_areas_json: '["orders"]' })).toEqual({ failedStep: 'stripe:disputes', readAreas: ['orders'] })
