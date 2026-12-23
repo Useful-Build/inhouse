@@ -797,7 +797,7 @@ Today: a problem being fixed (product contract)
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
-            E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
+            E2E-G1 to G7: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
             change asked for, a problem already gone), their grading in evals/agent-e2e/fix-grade.test.ts, and the
             harness against the real database in server/today/fix-door.test.ts and server/outbox/group/eval-fix.test.ts
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s

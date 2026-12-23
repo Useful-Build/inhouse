@@ -28,7 +28,7 @@ const HERE = import.meta.dirname;
 const SKILL = process.env.LIVE_QA_SCRIPTS || path.join(os.homedir(), ".agents/skills/live-qa/scripts");
 const LOCK = path.join(os.homedir(), ".live-qa-aside.lock");
 const BATCHES = {
-  preview: ["preview/tools-and-composer.js", "preview/look-and-feel.js@1440", "preview/look-and-feel.js@1100", "preview/found-to-fixed.js", "preview/results.js", "preview/rules.js"],
+  preview: ["preview/tools-and-composer.js", "preview/look-and-feel.js@1440", "preview/look-and-feel.js@1100", "preview/found-to-fixed.js", "preview/results.js", "preview/rules.js", "preview/reorder.js", "preview/approvals-page.js"],
   release: ["house/release-landed.js", "house/library-previews.js", "house/tools-catalog.js"],
   chat: ["house/chat-answer.js", "house/chat-helpers-crew.js", "house/chat-read.js@Notion", "house/chat-read.js@PayPal", "house/chat-read.js@Stripe",
     "house/chat-approval.js", "house/chat-question-card.js", "house/chat-question-steps.js", "house/routine-from-chat.js", "house/chat-unread-dot.js",

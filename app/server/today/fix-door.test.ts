@@ -2,15 +2,19 @@
 //  1. the planted card starts no fix, starts one of another kind, or its task isn't a fix's (so `propose_fix` is missing);
 //  2. the planted card shows on Today, or breaks the page while its fix is open;
 //  3. the card, its slot or its fix outlives the repeat, or a killed run's stops the next one;
-//  4. the door takes away something it didn't make.
+//  4. the door takes away something it didn't make;
+//  5. the low stock card's plan isn't the one its task grades, or it outlives the repeat.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DoorRefusal } from '../../evals/targets/sql.ts'
 import type { RunSql } from '../../evals/targets/sql.ts'
-import { createFixDoor, EVAL_FIX_ITEM } from '../../evals/targets/fix-door.ts'
+import { createFixDoor, EVAL_FIX_ITEM, PLANTED_STOCK } from '../../evals/targets/fix-door.ts'
 import { TodayItemIdSchema } from '../../shared/contract/audit.ts'
+import { lineOf } from '../../shared/reorder.ts'
 import { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
+import { newestStockRead } from '../stock/plan.ts'
 import { isFixTask } from './fixes.ts'
+import { brandZone } from './result.ts'
 import { todayStore } from './store.ts'
 import { addSlot } from './test-kit.ts'
 
@@ -67,5 +71,19 @@ describe('the planted card', () => {
     await start()
     await expect(leaky.clear()).rejects.toThrow(DoorRefusal)
     await expect(door.plant('toString' as never)).rejects.toThrow(DoorRefusal)
+  })
+
+  it('of low stock brings the plan its task grades, and takes it away with the card (failure 5)', async () => {
+    const plan = async () => {
+      const read = await newestStockRead(db, await brandZone(db))
+      return read && read.variants.map(v => lineOf(read.today, v)).filter(l => l.due).map(l => [l.line.title, l.line.quantity, l.line.supplier, l.line.missing]).sort()
+    }
+    await run("INSERT INTO product_supply (variant_id, fact, value_json, set_by, set_at_ms) VALUES ('gid://shopify/ProductVariant/99', 'pack_size', '6', 'm_system', 1)")
+    await door.plant('low-stock')
+    expect(await plan()).toEqual([['Lite Fleece', 100, PLANTED_STOCK.supplier, []], ['Lite Gaiters', 84, PLANTED_STOCK.supplier, []]])
+    // A killed run's plan goes with the next card.
+    await door.plant('open-returns')
+    expect(await plan()).toBeNull()
+    expect((await run('SELECT variant_id FROM product_supply')).map(r => r.variant_id)).toEqual(['gid://shopify/ProductVariant/99'])
   })
 })

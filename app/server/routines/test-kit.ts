@@ -90,7 +90,7 @@ export interface FakeTurn {
   ended: boolean
 }
 
-/** The reference fake of `TaskContext.runs.submit`. `refuse` answers before any turn is made; `afterSubmit` runs once one is. */
+/** The reference fake of `TaskContext.runs.submit`. `refuse` answers in place of a new turn; `afterSubmit` runs once one is. */
 export class FakeRuns {
   readonly turns = new Map<string, FakeTurn>()
   readonly onEndIds = new Map<string, number>()
@@ -102,8 +102,6 @@ export class FakeRuns {
 
   async submit(t: InternalSubmit): Promise<SendTurnResult | Refusal> {
     this.calls++
-    const r = this.refuse?.(t)
-    if (r) return r
     const key = `${t.chatId}|${t.input.clientTurnKey}`
     const hash = await submitPayloadHash({ ...t.input, effort: t.effort, outputFormat: t.outputFormat, onEnd: t.onEnd })
     const had = this.turns.get(key)
@@ -111,6 +109,9 @@ export class FakeRuns {
       if (had.hash !== hash) return { refused: { code: 'conflict', reason: 'key_reused' } }
       return { runId: had.runId, turnId: had.turnId, messageId: `${had.turnId}.u`, position: 'starting' }
     }
+    // As the real submit does (core-start.ts): a turn already made is answered with itself, whatever would refuse a new one.
+    const r = this.refuse?.(t)
+    if (r) return r
     await this.beforeNew?.(t)
     const turn: FakeTurn = { turnId: turnIdFor(), runId: runIdFor(), chatId: t.chatId, clientTurnKey: t.input.clientTurnKey, hash, submit: t, ended: false }
     this.turns.set(key, turn)

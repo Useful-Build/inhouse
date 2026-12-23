@@ -104,7 +104,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   purchase_order_close: tool({
     input: z.strictObject({
       order: z.string().regex(/^PO-[1-9][0-9]{0,8}$/).describe('The order, such as PO-7.'),
-      why: z.enum(['arrived', 'not_sent', 'cancelled']).describe('What the person said: its stock came in, they never sent it, or it was cancelled.'),
+      why: z.enum(['arrived', 'not_sent', 'cancelled']).describe('What the person said: its stock came in, they never sent it, or it was cancelled. Cancelled too when only part of it came and the rest never will.'),
     }),
     async call(a, scope, deps) {
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', "Not closed: only a person can say what became of an order, so a routine can't close one.")
