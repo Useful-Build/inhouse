@@ -1,6 +1,6 @@
 // `purchase_order.create`: one purchase order to one supplier, kept in Inhouse as a record and a spreadsheet for a person to
 // send. It contacts nobody. The agent names the products and how many (`PurchaseOrderInputSchema`); the server fills in
-// the rest from what it knows (stock/orders.ts `orderArgs`), so what a person approves is the whole order as it's made.
+// the rest from what it knows (stock/order-args.ts), so what a person approves is the whole order as it's made.
 import { z } from 'zod'
 import { count, units } from '../../../shared/reorder.ts'
 import { WORDS } from '../../stock/words.ts'

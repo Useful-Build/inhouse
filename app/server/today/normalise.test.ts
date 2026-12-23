@@ -12,7 +12,9 @@
 //     kind's area or severity drifts, or normalising twice changes the result again;
 //  6. a bad lead (an unknown kind or tool, an empty fact, a wrong type, an extra key) fails the whole result instead of
 //     being dropped and counted; a second lead of a kind or a ninth lead is kept; a long fact isn't cut; a result with
-//     no leads list fails; a value other than the sales change's strict percent is kept (or cut) instead of nulled.
+//     no leads list fails; a value other than the sales change's strict percent is kept (or cut) instead of nulled;
+//  7. what the rules left out is lost to a slip (a suffixed kind, a severity its kind never has), counts nothing, or saves
+//     malformed.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -38,9 +40,25 @@ const ok = (raw: unknown) => {
   return r.ok
 }
 
+describe('what the rules left out (failure 7)', () => {
+  const left = (over: Record<string, unknown> = {}) => ({ rule: 1, kind: 'late-orders', count: 2, sev: AMBER, ...over })
+  const kept = (e: unknown) => ok(result({ ignored: [e] }))
+  it('keeps an entry, puts a suffixed kind back, gives a kind only its own severities, and drops one that left out nothing', () => {
+    expect(kept(left()).result.ignored).toEqual([left()])
+    const suffixed = kept(left({ kind: 'late-orders-mc-1' }))
+    expect([suffixed.result.ignored, suffixed.counts.rekeyed]).toEqual([[left()], 1])
+    const red = kept(left({ kind: 'oversold' }))
+    expect([red.result.ignored, red.counts.corrected]).toEqual([[left({ kind: 'oversold', sev: RED })], 1])
+    expect(kept(left({ count: 0 })).result.ignored).toEqual([])
+  })
+  it.each([['not a list', 'none'], ['not an entry', ['late-orders']], ['a kind it can\'t name', [left({ kind: 'stuck-carts' })]], ['no rule', [left({ rule: undefined })]], ['a count that is no whole number', [left({ count: 1.5 })]], ['an extra key', [left({ note: 'x' })]]])('refuses %s', (_what, ignored) => {
+    expect(bad(result({ ignored }))).toBe(true)
+  })
+})
+
 describe('structural errors are invalid_result', () => {
   it('accepts the valid literal as it is', () => {
-    expect(ok(result())).toEqual({ result: { ...result(), more: [] }, counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
+    expect(ok(result())).toEqual({ result: { ...result(), more: [], ignored: [] }, counts: { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 } })
   })
   const MUTATIONS: [string, (r: ReturnType<typeof result>) => unknown][] = [
     ['not an object', () => 'text'],

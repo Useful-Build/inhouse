@@ -52,7 +52,7 @@ import type { Asker, CeilingOperationKey, Origin, Proposed, RoutineRef, WriteOpe
 import { isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import { ORDERS_ON } from '../stock/on-order.ts'
-import { orderArgs } from '../stock/orders.ts'
+import { orderArgs } from '../stock/order-args.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'

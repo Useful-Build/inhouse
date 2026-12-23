@@ -9,10 +9,13 @@ import type { CardCause } from './ids.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { TodayProgress, TodayReceiptRow, TodaySkippedTool } from '../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, gapOf, gapWords, kindsOfTools, unitOf, unitsOf } from '../../shared/contract/today-kinds.ts'
-import type { CheckTool, StoredGap } from '../../shared/contract/today-kinds.ts'
+import type { CheckTool, ProblemKey, StoredGap } from '../../shared/contract/today-kinds.ts'
+import { LeftOutSchema } from '../../shared/contract/check-rules.ts'
+import type { LeftOutCount } from '../../shared/contract/today-reasons.ts'
 import { isModelStop } from '../../shared/today-cards.ts'
 import type { ModelStop } from '../../shared/today-cards.ts'
 import { KIND_TOOLS } from './coverage.ts'
+import { z } from 'zod'
 
 export interface SlotFacts {
   slot_key: string
@@ -32,6 +35,8 @@ export interface SlotFacts {
   failed_step?: string | null
   read_areas_json?: string | null
   skipped_tools_json?: string | null
+  /** What the run's rules left out (check.ts), as end.ts keeps it; NULL for none and on older rows. */
+  left_out_json?: string | null
   /** The slot's stored submit: it names the tools the run was made to leave out (routines/render.ts `toolsOffOf`). */
   submit_json?: string | null
 }
@@ -336,6 +341,16 @@ export function storedSkippedTools(json: string | null | undefined, atMs: number
 }
 
 /**
+ * What a run's rules left out, as Today serves it. A kind a newer build stored that this one can't name is left out, for a
+ * rollback; any other value is a broken row: it throws.
+ */
+export function storedLeftOut(json: string | null | undefined): LeftOutCount[] {
+  if (json === null || json === undefined) return []
+  return z.array(LeftOutSchema.extend({ kind: z.string() })).parse(JSON.parse(json))
+    .flatMap(l => (Object.hasOwn(PROBLEM_KINDS, l.kind) ? [{ ...l, kind: l.kind as ProblemKey }] : []))
+}
+
+/**
  * The tools a run was made to leave out, as Today serves them: each check tool its stored submit names, in
  * `CHECK_TOOLS` order. A name a newer build stored that this one can't show is left out, for a rollback.
  */
@@ -361,15 +376,15 @@ export function storedStoppedMeta(s: Pick<SlotFacts, 'failed_step' | 'read_areas
  * The clear day's receipt for the shown run: one row per problem kind of the tools it checked (its summary names them;
  * Shopify alone when it names none, so a Shopify-only brand's receipt is Shopify's eight), in the kinds' order. `found`
  * when the run has an item of that kind (set aside or not), `notRead` when it couldn't read a unit the kind needs (a
- * gap, or a tool it couldn't read at all), else `clear`. Null with no shown run. No figures yet (`note` null): the
+ * gap, or a tool it couldn't read at all) or its rules left out all it found of the kind, else `clear`. Null with no shown run. No figures yet (`note` null): the
  * stored summary holds totals, not one per kind.
  */
-export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>, skipped: readonly Pick<TodaySkippedTool, 'tool'>[] = []): TodayReceiptRow[] | null {
+export function receiptOf(shown: SlotFacts | null, foundKeys: ReadonlySet<string>, skipped: readonly Pick<TodaySkippedTool, 'tool'>[] = [], leftOut: readonly Pick<LeftOutCount, 'kind'>[] = []): TodayReceiptRow[] | null {
   if (shown === null) return null
   const unread = new Set([...gapsOfSummary(shown.result_text).areas.map(unitOf), ...skipped.flatMap(s => ((CHECK_TOOLS as readonly string[]).includes(s.tool) ? unitsOf(s.tool as CheckTool) : []))])
   return kindsOfTools(toolsOfSummary(shown.result_text)).map(key => {
     const kind = PROBLEM_KINDS[key]
-    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) ? 'notRead' : 'clear'
+    const state = foundKeys.has(key) ? 'found' : kind.reads.some(u => unread.has(u)) || leftOut.some(l => l.kind === key) ? 'notRead' : 'clear'
     return { key, label: kind.label, state, note: null, ...(kind.thresholdNote === undefined ? {} : { thresholdNote: kind.thresholdNote }) }
   })
 }

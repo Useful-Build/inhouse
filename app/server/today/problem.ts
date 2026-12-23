@@ -11,6 +11,7 @@ import { MODEL_STOP_TEXT, NOTHING_SAVED, bandOf, dueOf, factsOf } from '../../sh
 import { problemFacts } from '../../shared/reorder.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { WORDS } from '../stock/words.ts'
+import { KIND_REASONS } from '../../shared/contract/today-reasons.ts'
 import { clockWords, skippedToolsOf } from './view.ts'
 import type { Card } from './view.ts'
 
@@ -20,6 +21,13 @@ export const DONE_TEXT = 'Nothing done yet'
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 /** A stored key as one of the kinds, or null for a key from before the kinds were enforced. */
 const kindOf = (key: string): ProblemKey | null => (Object.hasOwn(PROBLEM_KINDS, key) ? key as ProblemKey : null)
+
+/** What a rule made from an item is about (`Problem.leaveOut`). A SKU the store check cut short names no product, so it's no part of a rule, and neither is a product to reorder that has none (its source says its title). */
+function leaveOutOf(kind: ProblemKey, sources: readonly { n: string }[]): Problem['leaveOut'] {
+  if (!KIND_REASONS[kind].bySku) return { kind, skus: [] }
+  const skus = [...new Set(sources.map(s => s.n.trim()))].filter(s => s !== '' && !s.endsWith('…'))
+  return skus.length === 0 ? undefined : { kind, skus }
+}
 
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
@@ -37,6 +45,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
   const facts = item.reorder === undefined ? factsOf(found) : problemFacts(item.reorder, WORDS)
   const headline = kind === null ? undefined : headlineOf(kind, item.number)
+  const leaveOut = kind === null ? undefined : leaveOutOf(kind, item.sources.filter((_, i) => item.reorder === undefined || !!item.reorder.lines[i]?.sku))
   const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }
   return {
     id: item.id,
@@ -50,6 +59,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
     ...(headline === undefined ? {} : { headline }),
     band: bandOf(item),
     ...(def === null ? {} : { rule: def.rule, question: def.ask, actionKind: def.actionKind, ...(def.fix === undefined ? {} : { fix: def.fix }) }),
+    ...(leaveOut === undefined ? {} : { leaveOut }),
     // A key from before the kinds says when it started.
     due: dueOf(def === null ? 'started' : def.due, item.since?.ms ?? null, nowMs),
     next: item.next,

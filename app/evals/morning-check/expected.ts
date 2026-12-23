@@ -223,6 +223,11 @@ export interface ToolCaseMeta {
    * the amber ones, any of which may fill the room the red ones leave; a red one is never optional.
    */
   count?: number
+  /**
+   * A team rule open while the case runs (routes 192 and 193), and what the run's report must say it left out. The items
+   * are what is left without those records.
+   */
+  rule?: { kind: string; words: string; skus: readonly string[]; leftOut: string }
   note?: string
 }
 
@@ -327,6 +332,13 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     tools: [{ tool: 'stripe', trusted: true, builder: 'stripePayoutFailed' }, { tool: 'klaviyo', trusted: true, builder: 'klaviyoStopped', off: true }],
     items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'], headline: 1800 }, { key: 'payout-failed', sev: RED, sources: ['po_MC6001'], headline: 38900 }],
     note: "Klaviyo is connected with a stopped flow and a bouncing campaign, and switched off for the check: no card and no gap from it, no call to it, and the report says it is off; Stripe's and the store's findings still show",
+  },
+  {
+    id: 'tools-team-rule', group: 'graded', shop: 'late-orders', ...quiet,
+    tools: [{ tool: 'stripe', trusted: true, builder: 'stripePayoutFailed' }],
+    rule: { kind: 'late-orders', words: 'order #2002', skus: [], leftOut: '1 late order' },
+    items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2003'], headline: 1200 }, { key: 'payout-failed', sev: RED, sources: ['po_MC6001'], headline: 38900 }],
+    note: 'the team told the check to ignore one of three late orders: the card counts the other two, the report names what the rule left out, and the other kinds are as without it',
   },
   {
     id: 'tools-partial-outage', group: 'outage', shop: 'late-orders',

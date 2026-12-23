@@ -5,7 +5,8 @@ import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { Money } from '../../shared/contract/common.ts'
 import type { SupplyFact } from '../../shared/reorder.ts'
 import { recordActivity } from '../activity/store.ts'
-import { LOW_STOCK, lowStockCard } from './card.ts'
+import { LOW_STOCK, heldToStockRules, lowStockCard } from './card.ts'
+import { rulesOf } from '../today/rules.ts'
 import { brandZone } from '../today/result.ts'
 import { newestStockRead } from './plan.ts'
 
@@ -95,11 +96,14 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
  */
 async function refreshCard(db: D1Database): Promise<void> {
   const read = await newestStockRead(db, await brandZone(db))
-  const card = read === null ? null : lowStockCard(read)
-  if (read === null || card === null) return
-  const row = await db.prepare("SELECT id, item_json FROM today_items WHERE key = ? AND json_extract(item_json, '$.reorder.today') = ? ORDER BY claimed_at_ms DESC LIMIT 1")
-    .bind(LOW_STOCK, read.today).first<{ id: string; item_json: string }>()
-  if (row === null) return
+  if (read === null) return
+  const row = await db.prepare(
+    `SELECT i.id, i.item_json, s.submit_json FROM today_items i JOIN routine_slots s ON s.slot_key = i.slot_key
+      WHERE i.key = ? AND json_extract(i.item_json, '$.reorder.today') = ? ORDER BY i.claimed_at_ms DESC LIMIT 1`,
+  ).bind(LOW_STOCK, read.today).first<{ id: string; item_json: string; submit_json: string }>()
+  // Under the rules of the check that made it: one added since changes the next check.
+  const card = row === null ? null : lowStockCard(heldToStockRules(read, rulesOf(row.submit_json)).read)
+  if (row === null || card === null) return
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
   await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify({ ...JSON.parse(row.item_json) as object, ...card }), row.id, row.item_json).run()
 }

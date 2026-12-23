@@ -32,6 +32,8 @@ export function resultReport(r: {
   /** The connected tools switched off for the check. */
   off?: readonly CheckTool[]
   leads: readonly { kind: LeadKind; fact: string; value: string | null }[]
+  /** What the team's rules left out, in words (`leftOutLine`); null or absent for nothing. */
+  leftOut?: string | null
   overtaken: boolean
 }): string {
   const skippedTools = new Set(r.skipped.map(s => s.tool))
@@ -40,7 +42,7 @@ export function resultReport(r: {
   return checkReport({
     state: 'result', cards: r.cards, more: r.more.map(k => PROBLEM_KINDS[k].label), checked: toolNames(r.checked.filter(t => !skippedTools.has(t))), unread: partial,
     skipped: r.skipped.map(s => ({ name: CHECK_TOOL_NAMES[s.tool], note: SKIP_NOTES[s.reason] })),
-    off: toolNames(r.off ?? []), leads: r.leads.map(l => ({ question: leadQuestion(l.kind, l.value), fact: l.fact })), overtaken: r.overtaken,
+    off: toolNames(r.off ?? []), leads: r.leads.map(l => ({ question: leadQuestion(l.kind, l.value), fact: l.fact })), leftOut: r.leftOut ?? null, overtaken: r.overtaken,
   })
 }
 

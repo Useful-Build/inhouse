@@ -74,7 +74,7 @@ export function grantDefaults(key: WriteOperationKey): GrantDefaults {
  * The compiled operation the agent's tool name names (`shopify_order_tag_add`), or null. Never `mcp.tool.call`
  * (Stage 1 M4-W2, N46): a connected tool's write is found by its own listed name (egress/actions.ts), so no call can
  * name that operation, or its connection and tool, itself. Nor `purchase_order.create`, whose arguments the server fills
- * in from what it knows (stock/orders.ts): it's asked for by its own tool only, never as a step, a script's or by name.
+ * in from what it knows (stock/order-args.ts): it's asked for by its own tool only, never as a step, a script's or by name.
  */
 export function operationForTool(tool: string): WriteOperationKey | null {
   return OPERATION_KEYS.find(k => onCeiling(OPERATIONS[k]) && OPERATIONS[k].tool === tool) ?? null
