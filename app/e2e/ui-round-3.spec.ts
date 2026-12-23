@@ -97,8 +97,8 @@ test("Activity: a line that needs you opens a side sheet whose Review the draft 
 test("A skill's page: Try in a task starts a task holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
   await expect(page.getByRole('heading', { level: 1, name: 'Reorder check' })).toBeVisible()
-  // Skills stays the selected sidebar row on a skill's page.
-  await expect(side(page).getByRole('button', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'page')
+  // Plugins, which holds Skills, stays the selected sidebar row on a skill's page.
+  await expect(side(page).getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
@@ -154,7 +154,7 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
   await expect(page.getByRole('main').getByRole('button', { name: 'Stuck order nudge', exact: true })).toHaveCount(0)
   // Gone after a reload too.
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page.getByRole('main').getByRole('button', { name: 'Stuck order nudge', exact: true })).toHaveCount(0)
 })
 

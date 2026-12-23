@@ -341,15 +341,15 @@ Sidebar
             its line and the brand name under it, then buttons "Search" (`⌘K` / `Ctrl+K`, our drawn 20px glyph) and
             "Notifications" (the bell, with its count badge and pop-up); the soft button "New Task" (`[data-new-chat]`,
             its `⌘⇧O` chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on
-            it) above nav "Main": Today, Approvals (count), Library, then group "Your agent" (Routines, Tools, Skills,
-            Activity); Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            it) above nav "Main": Today, Approvals (count), Library, Routines, Plugins, one list with no group label;
+            Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
             "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
             with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
             name; a hovered row takes the sidebar's hover step and the selected row (a page, the open task, the account
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
             outline icon, with no edge marker; the other rows and See all wait a step quieter until the
-            pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
+            pointer or the keyboard is in the sidebar; "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member

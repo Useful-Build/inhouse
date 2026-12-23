@@ -13,7 +13,7 @@ import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
-import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
+import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
 
@@ -104,7 +104,7 @@ export function Sidebar() {
       tipSide={rail ? 'right' : undefined} shortcut={SHORTCUTS.sidebar} variant="chrome" size={18} aria-expanded={!rail} aria-controls="sidebar"
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
-  const activeKey = page === 'app' || page === 'connect' ? 'apps' : page === 'skill' ? 'skills' : page
+  const activeKey = itemOf(page)
   // The agent's actions and questions waiting on this person count too, so a card never waits unseen.
   const asks = useAsksCount()
   const { count } = useWaiting(ctx)
@@ -178,10 +178,7 @@ export function Sidebar() {
       <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch({ palette: true })} variant="chrome" className="mt-1 ml-1" />
       <Bell rail className="mt-1 ml-1" />
       <nav aria-label="Main" className="mt-4.5 flex flex-col items-center gap-px">
-        {DAILY.map(n => navItem(n, true))}
-        <div role="group" aria-label="Your agent" className="mt-1.5 flex flex-col items-center gap-px border-t border-divider pt-1.5">
-          {AGENT.map(n => navItem(n, true))}
-        </div>
+        {SIDEBAR.map(n => navItem(n, true))}
       </nav>
       <div className="grow shrink-0 basis-3" />
       <div className="flex flex-none flex-col items-center gap-1.5">
@@ -233,11 +230,7 @@ export function Sidebar() {
         </button>
 
         <nav aria-label="Main" className="flex flex-none flex-col gap-px">
-          {DAILY.map(n => navItem(n, false))}
-          <div role="group" aria-labelledby="side-agent" className="flex flex-col gap-px">
-            <div id="side-agent" className={label}>Your agent</div>
-            {AGENT.map(n => navItem(n, false))}
-          </div>
+          {SIDEBAR.map(n => navItem(n, false))}
         </nav>
 
         {(pinned.length > 0 || heldPins > 0) && (

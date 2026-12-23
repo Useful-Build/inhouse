@@ -74,7 +74,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await shot(page, `pages-polish-${size}-routines-${firstDay ? 'first-day' : 'loading'}`)
       // Skills: no "Suggested" heading over nothing.
       await go(page, '#/skills')
-      await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
+      await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
       if (firstDay) await expect(main).toContainText('Suggested for Shopify brands')
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()

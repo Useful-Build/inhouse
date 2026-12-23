@@ -119,7 +119,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
   const bogus = await context.newPage()
   await start(bogus, fxFor(bogus, baseURL), 'Normal', '#/tools/bogus')
-  await expect(bogus.getByRole('heading', { level: 1 })).toHaveText('Tools')
+  await expect(bogus.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect.poll(() => hash(bogus)).toBe('#/tools')
   expect(await historyLength(bogus)).toBe(clean)
 
@@ -132,7 +132,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
   await expect.poll(() => hash(page)).toBe('#/tools')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tools')
+  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   expect(await historyLength(page)).toBe(before + 2)
 })
 
@@ -181,7 +181,7 @@ test('Saved storage holding old values (persona name, morning email settings, re
 
   for (const [hash, heading] of [
     ['#/settings/you-general', 'General'], ['#/settings/you-permissions', 'Auto-approvals'], ['#/settings/team-agent', 'Inhouse agent'],
-    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
+    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Approvals'], ['#/routines', 'Routines'],
   ]) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${hash} did not render`).toBeVisible()

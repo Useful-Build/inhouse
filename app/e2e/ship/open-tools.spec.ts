@@ -190,7 +190,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
   await shot(page, 'S3-tools-list-admin')
   await openAs(page, context, 'dana', '#/tools')
-  await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect(page.locator(row)).toHaveCount(0)
 })
 

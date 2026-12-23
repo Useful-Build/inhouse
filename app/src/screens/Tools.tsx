@@ -20,6 +20,7 @@ import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setu
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
+import { PluginsHeader } from './view-header'
 import { McpRow } from './tools/page/McpRow'
 import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
@@ -114,7 +115,7 @@ export function Tools() {
 
   return (
     <Page>
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
@@ -238,7 +239,7 @@ export function ToolPage() {
 function ToolsLoading() {
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
     </Page>
   )
@@ -249,7 +250,7 @@ function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
     </Page>
