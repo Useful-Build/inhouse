@@ -355,15 +355,15 @@ Sidebar
             its line and the brand name under it, then buttons "Search" (`⌘K` / `Ctrl+K`, our drawn 20px glyph) and
             "Notifications" (the bell, with its count badge and pop-up); the soft button "New Task" (`[data-new-chat]`,
             its `⌘⇧O` chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on
-            it) above nav "Main": Today, Approvals (count), Library, then group "Your agent" (Routines, Tools, Skills,
-            Activity); Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            it) above nav "Main": Today, Approvals (count), Library, Routines, Plugins, one list with no group label;
+            Recent tasks; rail: New Task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
             "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
             with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
             name; a hovered row takes the sidebar's hover step and the selected row (a page, the open task, the account
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
             outline icon, with no edge marker; the other rows and See all wait a step quieter until the
-            pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
+            pointer or the keyboard is in the sidebar; "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member
@@ -374,8 +374,8 @@ Sidebar
             and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows;
             a list read that failed keeps the count it had) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
-            tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
-            `faint`, `muted-foreground` under the pointer, per theme); only Recent tasks' rows and See all scroll, under their heading: the name, New Task,
+            tick); the scroller (full and rail) shows a slim light thumb on no track (`--app-scroll-thumb`,
+            a step darker under the pointer, per theme: the look of every scroller in the app); only Recent tasks' rows and See all scroll, under their heading: the name, New Task,
             the pages, Pinned and the heading stay put (the column scrolls only when those alone are taller than the window); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
@@ -496,7 +496,7 @@ Notifications
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
             say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
-            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`). A notice is never taken out of the
+            list scrolling under it (`[data-notices-scroll]`). A notice is never taken out of the
             bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
             (each turns read for everyone it reached, and its count and "waiting" mark go at once, with no reload or
             reopening the pop-up: the server marks it at the source and tells the open bells to read their list again):

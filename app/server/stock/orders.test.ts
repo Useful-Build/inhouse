@@ -283,7 +283,8 @@ describe('on its way (failures 4, 5)', () => {
   })
   it.each<[string, number, number, 'arrived' | 'cancelled' | 'not_sent', number, number]>([
     // 100 ordered; in when the second 100 is ordered, and when a person closes the first; in at the end; the second's own.
-    ['short, then closed as arrived', 80, 80, 'arrived', 180, 100],
+    ['short, then closed as arrived: it claims the whole order, so the second reads low', 80, 80, 'arrived', 180, 80],
+    ['short, and the rest cancelled', 80, 80, 'cancelled', 180, 100],
     ['closed as arrived before a read shows its stock', 0, 0, 'arrived', 200, 100],
     ['more of it in after the second was ordered, then cancelled', 40, 80, 'cancelled', 130, 50],
     ['never sent: all that came in is the second order\'s', 0, 60, 'not_sent', 100, 100],
@@ -295,6 +296,27 @@ describe('on its way (failures 4, 5)', () => {
     const { at, open } = await readOn('2026-11-19', atClose, {})
     await closeOrder(db, 1, why, open, { memberId: ASKER, nowMs: at })
     expect(cameIn((await readOn('2026-11-20', atEnd, {})).open)).toEqual([[2, own, own >= 90]])
+  })
+  it("a day's sales the older order's count misses are never the newer one's stock", async () => {
+    await readOn(TODAY, 1_000, {})
+    await make('ac_1', 100, NOW)
+    const next = await readOn('2026-11-17', 970, { [TODAY]: 30 })
+    await make('ac_2', 20, next.at)
+    // All 100 of the first, nothing of the second.
+    const { at, open } = await readOn('2026-11-18', 1_070, { [TODAY]: 30, '2026-11-17': 0 })
+    expect(cameIn(open)).toEqual([[1, 70, false], [2, 0, false]])
+    await closeOrder(db, 1, 'arrived', open, { memberId: ASKER, nowMs: at })
+    expect(cameIn((await readOn('2026-11-19', 1_070, { '2026-11-18': 0 })).open)).toEqual([[2, 0, false]])
+  })
+  it.each(['arrived', 'cancelled'] as const)('nor when a person closes the older one as %s', async why => {
+    await readOn(TODAY, 100, {})
+    await make('ac_1', 20, NOW)
+    const next = await readOn('2026-11-17', 93, { [TODAY]: 7 })
+    await make('ac_2', 20, next.at)
+    const { at, open } = await readOn('2026-11-18', 113, { '2026-11-17': 0 })
+    expect(cameIn(open)[0]).toEqual([1, 13, false])
+    await closeOrder(db, 1, why, open, { memberId: ASKER, nowMs: at })
+    expect(cameIn((await readOn('2026-11-19', 113, { '2026-11-18': 0 })).open)).toEqual([[2, 0, false]])
   })
   it('an order open for one product takes nothing from a later order of another that came in', async () => {
     const both = [1, 2].map(n => ({ variantId: variant(n), sku: null, title: `Item ${n}`, quantity: 100, unitCost: 100 }))
@@ -348,6 +370,49 @@ describe('on its way (failures 4, 5)', () => {
         orderDays += d.early + d.late
       }
       deliver(d.cameLate)
+      stock -= d.late
+      sold[day] = d.early + d.late
+    }
+  })
+  /**
+   * A day as above, where a person may close an order before the read's own closing. What comes in is the oldest order's still
+   * due: units look alike, so one that overtakes it is counted as the older one's.
+   */
+  const anyDay = fc.record({
+    early: units, late: units, came: fc.array(fc.integer({ min: 1, max: 100 }), { maxLength: 3 }), order: fc.option(fc.integer({ min: 20, max: 200 }), { freq: 3 }),
+    close: fc.option(fc.tuple(fc.nat(2), fc.constantFrom('arrived' as const, 'cancelled' as const)), { freq: 1 }),
+  })
+  prop.prop([fc.array(anyDay, { minLength: 3, maxLength: 9 })], { numRuns: runs('default') })('no order closes by itself with under half of its own stock delivered, whatever came in or was closed before', async days => {
+    await db.batch(['purchase_order_lines', 'purchase_orders', 'chat_files', 'stock_sales_days'].map(t => db.prepare(`DELETE FROM ${t}`)))
+    const sold: Record<string, number> = {}
+    const all: { quantity: number; own: number; ended: boolean }[] = []
+    // `unseen`: what a cancelled order's count can't show, sold on the morning it was cancelled.
+    let [stock, unseen] = [1_000, 0]
+    for (const [i, d] of days.entries()) {
+      const day = plusDays(TODAY, i)
+      for (const percent of d.came) {
+        const o = all.find(x => !x.ended && x.own < x.quantity)
+        if (o === undefined) break
+        const more = Math.ceil((o.quantity - o.own) * percent / 100)
+        o.own += more
+        stock += more
+      }
+      stock -= d.early
+      const { at, open } = await readOn(day, stock, sold)
+      const [n, said] = d.close ?? [0, null]
+      if (said !== null && open.some(o => o.number === n + 1)) {
+        const why = said === 'cancelled' && all[n]!.own === 0 ? 'not_sent' : said
+        await closeOrder(db, n + 1, why, open, { memberId: ASKER, nowMs: at })
+        all[n]!.ended = true
+        if (said === 'cancelled') unseen += d.early
+      }
+      const left = await openOrders(db, TZ, day)
+      for (const o of left) if (o.arrived) expect((all[o.number - 1]!.own + unseen) * 2, `PO-${o.number} on ${day}`).toBeGreaterThanOrEqual(all[o.number - 1]!.quantity)
+      await closeArrived(db, left, at)
+      if (d.order !== null && all.length < 3) {
+        await make(`ac_${all.length + 1}`, d.order, at)
+        all.push({ quantity: d.order, own: 0, ended: false })
+      }
       stock -= d.late
       sold[day] = d.early + d.late
     }

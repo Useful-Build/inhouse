@@ -17,6 +17,10 @@ export const LIBRARY_NOTE = 'Files your Inhouse agent saves from this tool are i
 /** Who is looking: an Admin connects and reviews, a Member reads. */
 export type Who = 'admin' | 'member'
 
+/** A tool page's two tabs, Shopify's and a connected tool's alike. */
+export type ToolTab = 'overview' | 'permissions'
+export const TOOL_TABS: readonly (readonly [ToolTab, string])[] = [['overview', 'Overview'], ['permissions', 'Permissions']]
+
 /** The person from what the server says they may do (`can`), not from a role's name (the Tools page's own rule). */
 export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
   return can?.editTechnical === true ? 'admin' : 'member'

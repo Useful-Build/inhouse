@@ -136,7 +136,7 @@ describe('page chunks on intent', () => {
     setPageChunks({ apps: loader('apps'), library: loader('library'), settings: loader('settings') })
     await mount()
     const nav = (name: string) => [...host.querySelectorAll('nav button')].find(b => b.textContent?.endsWith(name)) as HTMLElement
-    act(() => { nav('Tools').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
+    act(() => { nav('Plugins').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })) })
     act(() => { nav('Library').focus() })
     // Today is in the entry chunk: nothing to load.
     act(() => { nav('Today').focus() })

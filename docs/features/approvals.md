@@ -2,6 +2,16 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
+Approvals: Needs you and Activity behind one switch
+  Path:     Approvals (`#/approvals`; Activity is `#/activity`)
+  Selector: h1 "Approvals", radiogroup "Show approvals" (Needs you with the sidebar badge's count, Activity) at the
+            title's right
+  Expected: the sidebar's Approvals opens Needs you; the switch opens Activity, the record of what the agent did, at its
+            own address, so the bell's and Slack's links to it still work; Approvals stays the selected sidebar row on
+            both; the count shows on Activity too, and none shows when nothing waits; the command palette lists
+            Approvals and Activity apart
+  Covered:  e2e/navigation.spec.ts, src/shell/nav.test.ts
+
 Approvals: sections and empty state (Today redesign, build 1)
   Path:     Approvals
   Selector: h2 "Needs your answer", "Needs your approval", "Waiting on your team" (each with its count), a draft's
@@ -194,6 +204,19 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
+
+Approvals: which requests are alike
+  Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
+  Selector: none yet: the Approvals page's groups read it
+  Expected: two waiting cards share `like.key` only when the operation, the account and every argument but the record they're
+            for are the same (tags on orders, stock added, overselling stopped or allowed); `like.what` says the change
+            with everything the group shares ("tagging orders “Wholesale”", "adding 4 units of stock each at location 601
+            (stock received)"), so two groups never read the same; `like.records` names what each card is for, so a group never
+            holds one record twice. A card that must be answered alone never carries it (money
+            or a spend, any guardrail, can't be taken back, reaches a customer, a batch, a whole fix, an unreviewed tool), and
+            neither does a card this viewer can't answer now
+  Covered:  server/outbox/like.property.test.ts, server/outbox/demo-parity.test.ts
+  Gaps:     none known
 
 Approvals: Change something on an approval card
   Path:     a waiting card in its task, on Approvals, in its side panel or in a batch's full list -> Change something
