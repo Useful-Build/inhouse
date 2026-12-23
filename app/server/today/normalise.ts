@@ -4,7 +4,8 @@
 // stored form (shared/contract/today-kinds.ts `gapOf`), each once.
 import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { MorningCheckIgnored, MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
-import { gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
+import { MEASURES, gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
+import type { Measure } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
 import { headlineNumber } from '../../shared/today-headline.ts'
@@ -190,7 +191,9 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
         }
         // A number the kind can't show is none: the finding matters more than its headline. A missing one stays missing.
         if (it.number !== undefined) {
-          next.number = headlineNumber(kind, it.number)
+          // A measure that is none of ours names none, so its number has no words to stand beside.
+          if (it.measure !== undefined) next.measure = MEASURES.find(m => m === it.measure) ?? null
+          next.number = headlineNumber(kind, it.number, next.measure as Measure | null | undefined)
           if (next.number === null && it.number !== null) counts.numbersRemoved++
         }
       }

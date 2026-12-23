@@ -44,7 +44,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
   const tools = def?.tools ?? ['shopify']
   const found = item.found.map(([label, value]) => [label, value] as [string, string])
   const facts = item.reorder === undefined ? factsOf(found) : problemFacts(item.reorder, WORDS)
-  const headline = kind === null ? undefined : headlineOf(kind, item.number)
+  const headline = kind === null ? undefined : headlineOf(kind, item.number, item.measure)
   const leaveOut = kind === null ? undefined : leaveOutOf(kind, item.sources.filter((_, i) => item.reorder === undefined || !!item.reorder.lines[i]?.sku))
   const source = tools.length === 1 ? { logo: tools[0]!, name: CHECK_TOOL_NAMES[tools[0]!] } : { name: tools.map(t => CHECK_TOOL_NAMES[t]).join(', ') }
   return {

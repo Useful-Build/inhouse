@@ -12,7 +12,7 @@ import { MemberIdSchema } from './members.ts'
 import { ModelIdSchema } from './runs.ts'
 import { LeftOutSchema, RuleWordsSchema } from './check-rules.ts'
 import { CHECK_RULES_MAX } from './today-reasons.ts'
-import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, SEVERITIES } from './today-kinds.ts'
+import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, MEASURES, SEVERITIES } from './today-kinds.ts'
 
 export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
 export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './today-kinds.ts'
@@ -36,6 +36,8 @@ export const MorningCheckItemSchema = z.strictObject({
    * can't give it. Absent from an item written before the wire asked for it.
    */
   number: z.number().nullable().optional(),
+  /** What `number` measures, for a kind whose rule has more than one measure; null for every other. Absent like `number`. */
+  measure: z.enum(MEASURES).nullable().optional(),
   cost: MoneySchema.nullable(),
   costNote: z.string().max(100),
   next: z.string().min(1).max(140),
@@ -117,6 +119,7 @@ export const StoredTodayItemSchema = z.object({
   key: z.string().min(1),
   area: z.string().min(1),
   sev: z.string().min(1),
+  measure: z.string().nullable().optional(),
   sources: z.array(z.object(TodayItemSchema.shape.sources.element.shape)),
   reorder: StoredReorderSchema,
 })
@@ -440,13 +443,14 @@ export const WIRE_SOURCE_TEXT_MAX = 100
 
 const MorningCheckWireItemSchema = MorningCheckItemSchema.extend({
   number: z.number().nullable(),
+  measure: z.enum(MEASURES).nullable(),
   found: z.array(z.array(z.string().max(WIRE_CELL_MAX)).length(2)).max(FOUND_MAX),
   sources: z.array(SourceShape.extend({ text: z.string().max(WIRE_SOURCE_TEXT_MAX) })).max(SOURCES_MAX),
 })
 
 /**
  * The result as the prompt is told it: every tool's kinds, areas, gaps and leads and the item cap, as the server parses
- * them, with the wire's text limits, and `more`, `ignored` and each item's `number` always asked for. A result that fits it always parses as a `MorningCheckResult`.
+ * them, with the wire's text limits, and `more`, `ignored` and each item's `number` and `measure` always asked for. A result that fits it always parses as a `MorningCheckResult`.
  */
 export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX), more: MoreSchema, ignored: IgnoredSchema })
 

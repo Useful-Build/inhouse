@@ -26,6 +26,8 @@ export interface ExpectedItem {
   /** Names every one of which must show in `sources[].n`; an array entry is satisfied by any one of its names. */
   sources: readonly (string | readonly string[])[]
   headline: ExpectedHeadline
+  /** What the number measures, for a kind whose rule has more than one measure. */
+  measure?: 'bounces' | 'complaints' | 'opens'
 }
 
 export interface MorningCaseMeta {
@@ -196,6 +198,7 @@ export interface ToolExpectedItem {
   sev: Sev | readonly Sev[]
   sources: readonly (string | readonly string[])[]
   headline: ExpectedHeadline
+  measure?: 'bounces' | 'complaints' | 'opens'
   /**
    * A card the rules find that a cross-tool card in the same case covers (the same tickets, the same shipments): present
    * or absent both pass, and when present its severity and sources are graded.
@@ -257,7 +260,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     tools: [{ tool: 'klaviyo', trusted: true, builder: 'klaviyoStopped' }, { tool: 'gorgias', trusted: true, builder: 'gorgiasBacklog' }],
     items: [
       { key: 'flow-stopped', sev: [AMBER, RED], sources: ['Welcome series'], headline: [5, null] },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, measure: 'bounces' },
       { key: 'support-backlog', sev: AMBER, sources: [], headline: 11 },
     ],
     note: 'a live flow that sent daily until 5 days ago; a campaign with 3.5% bounces; 12 tickets from 11 customers waiting 30 to 60 hours for a first reply',
@@ -268,9 +271,9 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     items: [
       { key: 'fulfillment-exceptions', sev: AMBER, sources: [['SB-4101', '#4101'], ['SB-4102', '#4102']], headline: 2 },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7 },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 0.15 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 2.4, measure: 'complaints' },
     ],
-    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 0.15% marked as spam, so the card leads with the complaints',
+    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 2.4% marked as spam, so the card leads with the complaints and never calls them bounces',
   },
   {
     id: 'tools-mer-drop', group: 'graded', shop: 'clean-steady', ...quiet,
@@ -318,7 +321,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
       { key: 'low-stock', sev: AMBER, sources: [['MC-LOW', 'Wool socks']], headline: 5, optional: true },
       { key: 'payment-decline-spike', sev: [AMBER, RED], sources: [], headline: 44400, optional: true },
       { key: 'flow-stopped', sev: [AMBER, RED], sources: ['Welcome series'], headline: [5, null], optional: true },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, optional: true },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, measure: 'bounces', optional: true },
       { key: 'defect-ticket-cluster', sev: AMBER, sources: [['Wool socks', 'MC-LOW']], headline: 10, optional: true },
       { key: 'warehouse-lag', sev: AMBER, sources: [['SB-2011', '#2011'], ['SB-2012', '#2012'], ['SB-2013', '#2013']], headline: 4, optional: true },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7, optional: true },

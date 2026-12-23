@@ -145,9 +145,9 @@ export function klaviyoStopped(now: number): KlaviyoData {
   }
 }
 
-/** Every flow sends and few emails bounce, but 0.15% of the campaign of 2 days ago was marked as spam. */
+/** Every flow sends and few emails bounce, but 2.4% of the campaign of 2 days ago was marked as spam. */
 export function klaviyoComplaints(now: number): KlaviyoData {
-  return { ...klaviyoHealthy(now), campaigns: [{ ...campaign(now, 'CMP_1101', 'Flash sale', 2 * DAY, 0.005), spam_complaints: 12 }, ...campaigns(now)] }
+  return { ...klaviyoHealthy(now), campaigns: [{ ...campaign(now, 'CMP_1101', 'Flash sale', 2 * DAY, 0.005), spam_complaints: 192 }, ...campaigns(now)] }
 }
 
 /**

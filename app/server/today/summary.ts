@@ -46,11 +46,11 @@ const LATE_MS = 2 * 3_600_000
 // ---------- the words ----------
 
 /** One problem in one line. */
-export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number'>): string {
+export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number' | 'measure'>): string {
   // A kind a newer build stored, read after a rollback.
   if (!Object.hasOwn(PROBLEM_KINDS, item.key)) return 'Another problem on Today'
   const kind = item.key as ProblemKey
-  const headline = headlineOf(kind, item.number)
+  const headline = headlineOf(kind, item.number, item.measure)
   const label = PROBLEM_KINDS[kind].label
   return headline?.figure === undefined ? label : `${label}: ${headline.figure} ${headline.words}`
 }

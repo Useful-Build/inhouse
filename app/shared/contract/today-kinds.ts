@@ -111,14 +111,18 @@ export type DueStyle = 'waiting' | 'started'
 /** What a card's action opens: a task in the chat, or the tool's page to reconnect it. */
 export type ActionKind = 'chat' | 'reconnect'
 
+/** Which part of a kind's rule caught it, for a kind whose rule measures more than one thing. */
+export const MEASURES = ['bounces', 'complaints', 'opens'] as const
+export type Measure = (typeof MEASURES)[number]
+
 /**
  * What a kind's card leads with, in fixed words after the number: the card's money (its `cost`), or the number the check
  * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
  * `decimals` is how finely a percent can be known from what its tool answers. `or`: the other measures a kind's rule can
- * catch, each with a range of its own, so the number alone says which words go beside it.
- * Complaints of 2% or more would read as bounces, so the check is told to give no number for them: its title still says it.
+ * catch, each with its `measure`, which the check names beside the number (an item from before it did is read by the
+ * first range its number fits).
  */
-export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2 }
+export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2; measure?: Measure }
 export type KindHeadline =
   | { of: 'money'; words: string }
   | { of: 'count'; words: readonly [one: string, many: string]; min: number; max?: number }
@@ -255,8 +259,8 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   'deliverability-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['klaviyo'], reads: ['klaviyo:campaigns'], due: 'started', label: 'Email delivery worse', name: 'Email delivery',
     headline: {
-      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1,
-      or: [{ words: 'marked as spam', min: 0.1, max: 1.99, decimals: 2 }, { words: 'open rate', min: -100, max: -50, decimals: 0 }],
+      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1, measure: 'bounces',
+      or: [{ words: 'marked as spam', min: 0.1, max: 100, decimals: 2, measure: 'complaints' }, { words: 'open rate', min: -100, max: -50, decimals: 0, measure: 'opens' }],
     },
     ask: 'What is hurting email delivery, and what should I fix first?',
     rule: 'in the last 7 days, bounces over 2% of sends, spam complaints over 0.1%, or opens at half the 30-day average or less.',
