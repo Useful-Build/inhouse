@@ -25,6 +25,7 @@ import * as words from './messages.ts'
 import type { SlackMessage } from './messages.ts'
 import { mentioned, plainAsk } from './read.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
+import { roomOf } from './room.ts'
 import { say, takeBackWorking, WORKING } from './say.ts'
 import type { SayDeps } from './say.ts'
 import type { SlackThread, Workspace } from './store.ts'
@@ -88,18 +89,14 @@ export type Spot = Pick<Ask, 'channelId' | 'dm' | 'shared' | 'userId' | 'ts' | '
 /** The person a Slack account is, here and now. Null for anyone Inhouse doesn't act for: they've been told, or there's no one to tell. */
 export async function whoIs(d: Pick<InboxDeps, 'bot' | 'store'>, on: Workspace, channels: readonly { id: string }[], at: Spot): Promise<{ memberId: string; role: MemberRole } | null> {
   const no = async (message: SlackMessage) => { await privately(d, at, message); return null }
-  // The channel is read each time: one that was picked may have been made private or shared since.
-  const [found, room] = await Promise.all([d.bot('person', { userId: at.userId }), at.dm ? null : d.bot('channel', { channelId: at.channelId })])
+  const [found, room] = await Promise.all([d.bot('person', { userId: at.userId }), roomOf(d, channels, at)])
   const who = must(found)
   if (who.kind === 'guest') return no(words.guestText())
   if (who.kind !== 'member') return null
   const person = await d.store.personFor(on.teamId, at.userId)
   if (person === null) return no(words.linkText(on.origin))
-  if (room !== null) {
-    const channel = must(room)
-    if (at.shared || channel.shared) return no(words.sharedText())
-    if (channel.private || channel.archived || !channels.some(c => c.id === at.channelId)) return no(words.notHereText(on.origin))
-  }
+  if (at.shared || room === 'outside') return no(words.sharedText())
+  if (room === 'off') return no(words.notHereText(on.origin))
   return person
 }
 

@@ -91,6 +91,19 @@ describe('the card (failure 1)', () => {
     expect(buttons(m).at(-1)).toMatchObject({ text: { text: 'See them all in Inhouse' }, url: `https://inhouse.example.com/#/chats/${CHAT}` })
   })
 
+  it('writes nothing in a channel that was taken off, or that another company reads since', async () => {
+    const a = await waits()
+    const before = JSON.stringify(cardsIn())
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', rev = rev + 1 WHERE id = ?").bind(a.id).run()
+    const ch = w.slack.channels.get(CH)!
+    ch.is_ext_shared = true
+    await show(a.id)
+    ch.is_ext_shared = false
+    await db.prepare('DELETE FROM slack_channels').run()
+    await show(a.id)
+    expect(JSON.stringify(cardsIn())).toBe(before)
+  })
+
   it('a change nobody was asked about has no card', async () => {
     const a = await waits()
     await resetSlack()
@@ -162,7 +175,10 @@ describe('a yes (failures 2 and 6)', () => {
       const batch = await waits(100)
       for (const k of [101, 102]) await waits(k)
       await db.prepare('UPDATE outbox_actions SET state = ?, approved_upto = 3, approved_by = ? WHERE id = ?').bind(state, ASKER, batch.id).run()
-      for (const [i, s] of states.entries()) await db.prepare('UPDATE outbox_items SET state = ? WHERE action_id = ? AND n = ?').bind(s, batch.id, i + 1).run()
+      for (const [i, s] of states.entries()) {
+        const inPart = s === 'in part' ? JSON.stringify({ partial: { sent: ['1'], refused: ['2'], unclear: [] } }) : null
+        await db.prepare('UPDATE outbox_items SET state = ?, result_json = ? WHERE action_id = ? AND n = ?').bind(inPart === null ? s : 'sent', inPart, batch.id, i + 1).run()
+      }
       const { ts } = w.slack.messages.find(x => JSON.stringify(x.blocks).includes(batch.id))!
       await show(batch.id)
       const m = w.slack.messages.find(x => x.ts === ts)!
@@ -171,6 +187,7 @@ describe('a yes (failures 2 and 6)', () => {
     it.each([
       ['every one', 'sent', ['sent', 'sent', 'sent'], '3 of 3 done.', undefined],
       ['some refused', 'sent', ['sent', 'sent', 'failed'], '2 of 3 done. 1 didn’t go through.', 'See the 1 in Inhouse'],
+      ['one refused in part', 'sent', ['sent', 'sent', 'in part'], '2 of 3 done. 1 only in part.', 'Open in Inhouse'],
       ['stopped partway', 'sent', ['sent', 'withdrawn', 'withdrawn'], '1 of 3 done. 2 didn’t run.', 'Open in Inhouse'],
       ['none', 'failed', ['failed', 'failed', 'failed'], '0 of 3 done. 3 didn’t go through.', 'See the 3 in Inhouse'],
     ] as const)('%s', async (_what, state, states, text, link) => {
@@ -193,6 +210,10 @@ describe('a yes (failures 2 and 6)', () => {
     await db.prepare("UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'chat_deleted' WHERE id = ?").bind(a.id).run()
     await show(a.id)
     expect(buttons()).toEqual([])
+    // One that was only about to be sent is never sent after its end.
+    await db.prepare("UPDATE slack_posts SET ts = NULL, taken_at_ms = 1").run()
+    await show(a.id)
+    expect(cardsIn()).toHaveLength(1)
     await db.batch([db.prepare('DELETE FROM slack_posts'), db.prepare("UPDATE outbox_actions SET state = 'waiting' WHERE id = ?").bind(a.id)])
     await show(a.id)
     expect(cardsIn()).toHaveLength(1)
@@ -317,7 +338,7 @@ describe('No, and a change (failure 5)', () => {
   })
 })
 
-it('a change made while the card is being sent is shown after it (failure 6)', async () => {
+it('a change made while the card is being sent is shown after it, never under it (failure 6)', async () => {
   const a = await waits()
   await runInDurableObject(brandAgent(env), async (_i, s) => {
     const { sql } = s.storage
@@ -328,15 +349,31 @@ it('a change made while the card is being sent is shown after it (failure 6)', a
       ensure: () => {}, cancel: (id: string) => void sql.exec('DELETE FROM due_tasks WHERE id = ?', id),
     }
     const due = () => sql.exec<{ due_at_ms: number }>('SELECT due_at_ms FROM due_tasks WHERE id = ?', slackCardTask(a.id)).toArray()
+    // Slack holds the first edit until it's let go.
+    const hub = w.env.HUB_DELIVERY as unknown as { slackBot(scope: unknown, call: { do: string }): Promise<unknown> }
+    let edits = 0
+    const gate = () => { let open = () => {}; const shut = new Promise<void>(r => { open = r }); return { open: () => open(), shut } }
+    const first = gate(), begun = gate()
+    const HUB_DELIVERY = { slackBot: async (scope: unknown, call: { do: string }) => {
+      if (call.do === 'edit' && ++edits === 1) { begun.open(); await first.shut }
+      return hub.slackBot(scope, call)
+    } }
     const after: Promise<unknown>[] = []
-    const ctx = { env: w.env as unknown as Env, sql, scheduler, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext
+    const ctx = { env: { ...w.env, HUB_DELIVERY } as unknown as Env, sql, scheduler, nowMs: Date.now(), waitUntil: (p: Promise<unknown>) => void after.push(p) } as unknown as TaskContext
     const task = { id: slackCardTask(a.id), kind: SLACK_CARD_KIND, gen: 1, dueAtMs: 1, attempts: 0, payload: { tries: 0 } }
+    await db.prepare("UPDATE outbox_actions SET state = 'approved', approved_by = ?, rev = rev + 1 WHERE id = ?").bind(ASKER, a.id).run()
     await slackCard(task, ctx)
-    scheduler.schedule({ ...task, dueAtMs: 5 })
+    await begun.shut
+    await db.prepare("UPDATE outbox_actions SET state = 'sent', rev = rev + 1 WHERE id = ?").bind(a.id).run()
+    await slackCard(task, ctx)
+    expect(edits).toBe(1)
+    first.open()
     await Promise.all(after.splice(0))
-    expect(due()).toEqual([{ due_at_ms: 5 }])
+    expect(cardsIn()[0]!.text).toContain('It’s going out now.')
+    expect(due()).toHaveLength(1)
     await slackCard(task, ctx)
     await Promise.all(after.splice(0))
+    expect(cardsIn()[0]!.text).toBe('Add a tag to order 9001. Approved by Ada. Done.')
     expect(due()).toEqual([])
     w.slack.failNext.set('chat.update', 'internal_error')
     await slackCard(task, ctx)
@@ -352,7 +389,9 @@ it('a list that gains a change, and what a yes left over, reach their cards in t
   const t = await h.submit(chat, 'slack_1763900000_000100', { member: ASKER })
   if ('refused' in t) throw new Error('refused')
   await settle()
-  const asks = new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => ({}) as never, defaultSettings: async () => ({}) as never }, now: () => h.clock.now })
+  let broken = false
+  const flaky = new Proxy(db, { get: (t, k) => (k === 'prepare' ? (q: string) => { if (broken && q.includes('moved_from')) throw new Error('D1 is away'); return t.prepare(q) } : (Reflect.get(t, k) as () => unknown).bind(t)) })
+  const asks = new Asks({ sql: h.sql, scheduler: h.sched, db: flaky, core: h.core, deps: { texts: null, settings: async () => ({}) as never, defaultSettings: async () => ({}) as never }, now: () => h.clock.now })
   const propose = async (order: number) => {
     const r = await outbox(db, () => h.clock.now).request(
       requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: t.runId, turnId: t.turnId, toolUseId: `toolu_${order}` } }), { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' })
@@ -372,5 +411,9 @@ it('a list that gains a change, and what a yes left over, reach their cards in t
   await db.prepare("UPDATE outbox_actions SET state = 'approved', rev = rev + 1 WHERE id = ?").bind(batch).run()
   const rest = await propose(102)
   await db.prepare('UPDATE outbox_items SET moved_from = ? WHERE action_id = ?').bind(batch, rest).run()
+  // A read that fails on the way is made again: the revision isn't seen until both cards are on their way.
+  broken = true
+  await expect(asks.deliver(batch)).rejects.toThrow()
+  broken = false
   expect(await drawn(batch)).toEqual([deliverTaskId(rest), slackCardTask(batch)].sort())
 }))

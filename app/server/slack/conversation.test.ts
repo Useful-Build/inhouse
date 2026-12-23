@@ -306,6 +306,16 @@ describe('the end of a turn (failure 6)', () => {
     expect(said(ts)).toEqual([expect.stringContaining('Couldn’t finish this.')])
   })
 
+  it('nothing is said in a channel that was taken off while it worked, or that another company reads since', async () => {
+    for (const change of [() => void (w.slack.channels.get(CH)!.is_ext_shared = true), () => db.prepare('DELETE FROM slack_channels').run()]) {
+      const { ts, chatId } = await ask()
+      await change()
+      expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
+      expect(said(ts)).toEqual([])
+      w.slack.channels.get(CH)!.is_ext_shared = false
+    }
+  })
+
   it('nothing is said for a task in the trash, and nothing is left working', async () => {
     const { ts, chatId } = await ask()
     await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(chatId).run()
