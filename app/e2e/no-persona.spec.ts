@@ -40,10 +40,10 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/library', p => p.getByRole('heading', { level: 1, name: 'All files' })],
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
-  ['#/activity', p => p.getByRole('heading', { level: 1, name: 'Activity' })],
-  ['#/tools', p => p.getByRole('heading', { level: 1, name: 'Tools', exact: true })],
+  ['#/activity', p => p.getByRole('radio', { name: 'Activity', exact: true, checked: true })],
+  ['#/tools', p => p.getByRole('radio', { name: 'Tools', exact: true, checked: true })],
   ['#/tools/shopify', p => p.getByRole('heading', { level: 1, name: 'Shopify' })],
-  ['#/skills', p => p.getByRole('heading', { level: 1, name: 'Skills' })],
+  ['#/skills', p => p.getByRole('radio', { name: 'Skills', exact: true, checked: true })],
   ['#/usage', p => p.getByRole('heading', { level: 1, name: 'Usage' })],
   ...SETTINGS.map(([id, title]): [string, (p: Page) => Locator] => [`#/settings/${id}`, p => p.getByRole('heading', { level: 1, name: title, exact: true })]),
 ]
@@ -228,7 +228,7 @@ for (const size of SIZES) {
 
         // Activity: every row opens its sheet, with its steps shown.
         await go(page, '#/activity')
-        await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
+        await expect(page.getByRole('radio', { name: 'Activity', exact: true, checked: true })).toBeVisible()
         const rows = main.locator('button[data-activity-row]')
         expect(await rows.count() > 0 || noData, 'Activity lists rows').toBe(true)
         const nRows = await rows.count()
@@ -257,9 +257,10 @@ for (const size of SIZES) {
         if (nRows > 0) expect(stepsShown, `${label}: at least one Activity line shows how the agent worked it out`).toBeGreaterThan(0)
 
         // Activity filters: every tab, including the empty states.
-        for (const tab of ['Changes', 'All']) {
-          await page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true }).click()
-          await expect(page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true })).toHaveAttribute('aria-checked', 'true')
+        for (const tab of ['Changes', 'All activity']) {
+          await page.getByRole('combobox', { name: /^Filter activity:/ }).click()
+          await page.getByRole('option', { name: tab, exact: true }).click()
+          await expect(page.getByRole('combobox', { name: `Filter activity: ${tab}`, exact: true })).toBeVisible()
           await check(page, `${label} activity filter ${tab}`)
         }
 

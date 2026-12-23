@@ -11,7 +11,8 @@ import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
-import { Avatar, Button, DetailList, Icon, LogoTile, MenuItem, Page, PageHeader, SectionHeader } from '../ui'
+import { Avatar, Button, DetailList, Icon, LogoTile, MenuItem, Page, SectionHeader } from '../ui'
+import { ApprovalsHeader } from './view-header'
 import { TAP } from '../ui/fields'
 import { AskSections, useAgentAsks } from './approvals/AgentAsks'
 
@@ -57,7 +58,7 @@ export function Approvals() {
 
   return (
     <Page>
-      <PageHeader title="Approvals" description="Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes." />
+      <ApprovalsHeader view="approvals" description="Answer questions and review actions your Inhouse agent wants to take. Nothing changes until someone says yes." />
       <AskSections asks={asks} draftCount={drafts.length} okActions={drafts.length > 0 && phone ? approveAll || undefined : undefined}
         drafts={drafts.length > 0 && <>
         {!phone && approveAll && <div data-approve-all className="flex justify-end">{approveAll}</div>}

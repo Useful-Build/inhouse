@@ -26,18 +26,17 @@ async function openAccount(page: Page) {
   await expect(account(page)).toBeVisible()
 }
 
-test('S1: The sidebar has two sections: the day (Today, Approvals, Library) and "Your agent" (Routines, Tools, Skills, Activity)', async ({ fx, page }) => {
+test('S1: The sidebar has one section: Today, Approvals, Library, Routines and Plugins, which holds Tools and Skills', async ({ fx, page }) => {
   await start(page, fx)
   await openSidebar(page)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
-  for (const name of ['Today', 'Approvals', 'Library']) await expect(nav.getByRole('button', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
-  const agent = nav.getByRole('group', { name: 'Your agent' })
-  for (const name of ['Routines', 'Tools', 'Skills', 'Activity']) await expect(agent.getByRole('button', { name })).toBeVisible()
-  await expect(agent.getByRole('button', { name: 'Library' })).toHaveCount(0)
+  for (const name of ['Today', 'Approvals', 'Library', 'Routines', 'Plugins']) await expect(nav.getByRole('button', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
+  for (const name of ['Tools', 'Skills', 'Activity']) await expect(nav.getByRole('button', { name })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)
-  await agent.getByRole('button', { name: 'Skills' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
+  await nav.getByRole('button', { name: 'Plugins' }).click()
+  await page.getByRole('main').getByRole('radio', { name: 'Skills', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
 })
 
 test('S2: The account menu holds Usage and Inhouse support\'s address as plain text, and no team entry', async ({ fx, page }) => {
@@ -58,5 +57,5 @@ test('S3: in dark the page keeps its near-black ground', async ({ fx, page }) =>
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   await openSidebar(page)
-  await expect(side(page).getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Your agent' })).toBeVisible()
+  await expect(side(page).getByRole('navigation', { name: 'Main' })).toBeVisible()
 })
