@@ -174,8 +174,10 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
                 : null,
               <div key={r.id} role="group" aria-label={r.title} tabIndex={-1} data-request={r.id} data-section={r.section} data-at={r.id === at || undefined}
                 inert={(held && moved.writing !== r.id) || undefined}
+                // A pointer's press counts once it's done: anything redrawn while it's down, like the keys on the answers, moves the button from under it.
+                onFocusCapture={e => { if (e.target.matches(':focus-visible')) setAt(r.id) }}
                 // A press from the keyboard, or by one of the page's keys, has no click count.
-                onFocusCapture={() => setAt(r.id)} onClickCapture={e => { byKey.current = e.detail === 0; setAt(r.id) }}
+                onClickCapture={e => { byKey.current = e.detail === 0; setAt(r.id) }}
                 className="min-w-0 rounded-3xl outline-none *:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 {cardOf(r, hints && r.id === at)}
               </div>,

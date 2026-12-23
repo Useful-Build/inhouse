@@ -516,6 +516,21 @@ describe('the keys', () => {
     expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(2).id, 2, 'deny'])
   })
 
+  test('a pointer going down on another card brings no keys onto its answers, so the button stays under the press; done, it is the card the keys are for', async () => {
+    await start(refund(1), refund(2))
+    await key('ArrowDown')
+    const labels = () => [...row('Refund order 2')!.querySelectorAll('kbd')].length
+    const more = row('Refund order 2')!.querySelector<HTMLElement>('[data-card-answer="change"]')!
+    // A browser marks a pointer's focus as not visible; jsdom marks every one as visible.
+    const matches = vi.spyOn(more, 'matches').mockImplementation(sel => sel !== ':focus-visible')
+    await act(async () => { more.focus() })
+    expect(document.activeElement).toBe(more)
+    expect(labels()).toBe(0)
+    matches.mockRestore()
+    await act(async () => { more.click() }); await flush()
+    expect(row('Refund order 2')!.hasAttribute('data-at')).toBe(true)
+  })
+
   test('nothing on a held key, with a modifier, while typing, in a dialog, or for an answer the card lacks', async () => {
     await start(refund(1), tag(2, { like: undefined, can: NONE, approverKind: 'admins' }))
     await key('ArrowDown'); await key('ArrowDown'); await key('ArrowUp')

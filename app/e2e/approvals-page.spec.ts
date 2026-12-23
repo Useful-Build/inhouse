@@ -3,7 +3,7 @@
 //  - the one left out wasn't still waiting, on its own, or the badge disagreed;
 //  - a request wasn't drawn in full with its answers, or two didn't share a row on a computer;
 //  - the arrows didn't move the keyboard from card to card, or a letter answered with a field open;
-//  - the answers' keys showed before a key was used.
+//  - the answers' keys showed before a key was used, or came up under a mouse press, which then missed its button.
 // Every other key, group and late card case: src/screens/approvals/board.test.ts.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
@@ -85,4 +85,15 @@ test('from the keyboard: the arrows move from card to card, C asks for a change,
   await page.keyboard.press('n')
   await expect(said(page)).toContainText(`${title}. You said no. Nothing went out.`)
   await expect(badge(page)).toContainText('15')
+})
+
+test('after the keyboard was used, a mouse press on another card still answers it', async ({ page }) => {
+  await start(page)
+  await page.keyboard.press('ArrowDown')
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: /^Refund \$238/ }) })
+  await openRequest(page, card)
+  await expect(card.locator('kbd')).toHaveCount(0)
+  await card.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(said(page)).toContainText('Refund $238.00 (USD) on order 4838. You said no. Nothing went out.')
+  await expect(card).toHaveCount(0)
 })
