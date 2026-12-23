@@ -189,6 +189,9 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   today_figure_days: { kind: 'whole', why: 'route 57\'s summary: brand data' },
   today_summaries: { kind: 'whole', why: 'route 57: brand data' },
   today_picks: { kind: 'whole', why: 'route 57\'s picks: brand data' },
+  product_supply: { kind: 'whole', why: 'supply_get: brand data' },
+  stock_sales_days: { kind: 'whole', why: 'supply_get: brand data' },
+  stock_levels: { kind: 'whole', why: 'supply_get: brand data' },
   'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
   // Route 80: everyone reads requests.
   team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },

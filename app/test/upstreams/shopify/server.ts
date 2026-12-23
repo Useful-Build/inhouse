@@ -158,7 +158,10 @@ export function queryCost(fields: Field[], variables: Record<string, unknown>): 
     if (f.selections === null || f.name === 'pageInfo') continue
     const first = argValue(f, 'first', variables)
     const names = argValue(f, 'names', variables)
-    if (typeof first === 'number') {
+    const ids = argValue(f, 'ids', variables)
+    if (Array.isArray(ids)) {
+      total += ids.length * (1 + queryCost(f.selections, variables))
+    } else if (typeof first === 'number') {
       const nodes = f.selections.find(s => s.name === 'nodes')
       const child = 1 + queryCost(nodes?.selections ?? f.selections, variables)
       total += 2 + first * child
@@ -230,7 +233,8 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
           else hit = o.cancelledAt !== null
           break
         case 'id':
-          throw new GqlError("orders can't filter on id", 'INVALID_SEARCH')
+          hit = numberOf(o.id) === c.value
+          break
       }
       return c.negate ? !hit : hit
     }
@@ -306,7 +310,7 @@ function checkClauses(root: string, clauses: Clause[]): void {
       if (c.kind !== 'eq') return false
       if (c.field === 'fulfillment_status') return Object.hasOwn(FULFILLMENT, c.value)
       if (c.field === 'status') return ORDER_STATUSES.includes(c.value)
-      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name'
+      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'id'
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
@@ -409,7 +413,12 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
   const data: Record<string, unknown> = {}
   for (const f of fields) {
     if (f.selections === null) throw new GqlError(`unknown root ${f.name}`, 'BAD_REQUEST')
-    if (f.name === 'shop') data.shop = project({ currencyCode: d.currency }, f.selections, variables, 'shop')
+    if (f.name === 'shop') data.shop = project({ name: 'Example Shop', currencyCode: d.currency }, f.selections, variables, 'shop')
+    else if (f.name === 'nodes') {
+      // As Shopify answers: in the order asked, null for an id nothing has. Only variants are recorded.
+      const ids = argValue(f, 'ids', variables) as string[]
+      data.nodes = project(ids.map(id => d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: p }))).find(v => v.id === id) ?? null), f.selections, variables, f.name)
+    }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
     } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants') {
@@ -441,11 +450,17 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
   RecordProducts: ['b73d1953', 'ad06a3c2'],
 }
 
+/**
+ * Documents written after the live recording, by the hash they had when added: such a recording has no hash of them and
+ * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
+ */
+const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { StockSalesPage: '69400938', StockLevelsPage: '01bf84d5' }
+
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
   const recorded = d.documentHashes[op]
   const now = documentHash(text)
   const grew = GREW_SINCE_RECORDING[op]
-  return recorded === now || (grew !== undefined && recorded === grew[0] && now === grew[1])
+  return recorded === now || (recorded === undefined && ADDED_SINCE_RECORDING[op] === now) || (grew !== undefined && recorded === grew[0] && now === grew[1])
 }
 
 const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
@@ -453,7 +468,7 @@ const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
 /**
  * The fields a dataset may leave out, as a plain store would have them: nothing shipped on record, selling stops at zero,
  * the sellable quantity is the sum of `available`, the inventory item's number is its variant's and a location's is its
- * name's hash.
+ * name's hash. No cost is saved, and the vendor is the shop itself, as Shopify fills it in for a store that never set one.
  */
 function withLaterFields(d: Dataset): Dataset {
   return {
@@ -461,6 +476,7 @@ function withLaterFields(d: Dataset): Dataset {
     orders: d.orders.map(o => ({ ...o, fulfillments: o.fulfillments ?? [] })),
     products: d.products.map(p => ({
       ...p,
+      vendor: p.vendor ?? 'Example Shop',
       variants: {
         nodes: p.variants.nodes.map(v => {
           const levels = v.inventoryItem.inventoryLevels.nodes.map(l => ({
@@ -471,7 +487,7 @@ function withLaterFields(d: Dataset): Dataset {
             ...v,
             inventoryPolicy: v.inventoryPolicy ?? 'DENY',
             inventoryQuantity: v.inventoryQuantity ?? levels.reduce((n, l) => n + l.quantities.reduce((m, q) => m + (q.name === 'available' ? q.quantity : 0), 0), 0),
-            inventoryItem: { ...v.inventoryItem, id: v.inventoryItem.id ?? `gid://shopify/InventoryItem/${numberOf(v.id)}`, inventoryLevels: { nodes: levels } },
+            inventoryItem: { ...v.inventoryItem, unitCost: v.inventoryItem.unitCost ?? null, id: v.inventoryItem.id ?? `gid://shopify/InventoryItem/${numberOf(v.id)}`, inventoryLevels: { nodes: levels } },
           }
         }),
       },
@@ -479,8 +495,22 @@ function withLaterFields(d: Dataset): Dataset {
   }
 }
 
+/** What the stock reads ask an order for that a dataset may leave out: no test order, and a line's variant is the one with its SKU. */
+function withStockFields(d: Dataset): Dataset {
+  const bySku = new Map(d.products.flatMap(p => p.variants.nodes.flatMap(v => (v.sku === null ? [] : [[v.sku, v.id] as const]))))
+  const variantOf = (sku: string | null) => { const id = sku === null ? undefined : bySku.get(sku); return id === undefined ? null : { id } }
+  return {
+    ...d,
+    orders: d.orders.map(o => ({
+      ...o, test: o.test ?? false,
+      lineItems: { nodes: o.lineItems.nodes.map(l => ({ ...l, quantity: l.quantity ?? l.currentQuantity, variant: l.variant === undefined ? variantOf(l.sku) : l.variant })) },
+    })),
+  }
+}
+
 export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUpstreamOptions = {}): (req: Request) => Promise<Response> {
   const d = withLaterFields(checkDataset(datasetValue))
+  const stock = withStockFields(d)
   const faults = new Set(options.faults ?? [])
   const granted = [...(options.scope ?? SHOPIFY_READ_SCOPES)]
   const creds = options.credentials ?? { clientId: TEST_CLIENT_ID, clientSecret: TEST_CLIENT_SECRET }
@@ -553,7 +583,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
           { 'X-Shopify-API-Version': d.apiVersion },
         )
       }
-      const data = execute(d, granted, fields, variables)
+      const data = execute(op === 'StockSalesPage' ? stock : d, granted, fields, variables)
       return json(
         {
           data,

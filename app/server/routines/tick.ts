@@ -22,6 +22,8 @@ import type { Slot } from './slots.ts'
 import { afterTickBatch } from '@test-controls'
 import { safeError } from '../safe-error.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { STOCK_TASK } from '../stock/task.ts'
+import type { StockStart } from '../stock/task.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
@@ -450,6 +452,9 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     return failedOnce(db, s.slot_key, now, err)
   }
   if (!('refused' in answer)) {
+    // The store's sales and stock are read beside the check's turn, so its end can work out what to reorder. Before the
+    // slot moves on: a pass that dies here submits again and asks for the same reads.
+    if (s.routine_id === MORNING_CHECK_ROUTINE) ctx.scheduler.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: now, payload: { slotKey: s.slot_key, claimedAtMs: s.claimed_at_ms } satisfies StockStart })
     // Forward only: an end that already landed (`ended`) can't be reopened by this answer.
     const res = await db.prepare(
       "UPDATE routine_slots SET state = 'started', run_id = ?, turn_id = ?, started_at_ms = ? WHERE slot_key = ? AND state = 'claimed'",

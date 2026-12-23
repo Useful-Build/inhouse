@@ -666,8 +666,9 @@ Approvals and chat: a whole fix on one card (product and demo)
             server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe
             and screenshots in light and dark), e2e/real/today-fix.spec.ts (the test build: approve, an unclear step settled, a step
             the store refuses), e2e/real/fix-steps-ui.spec.ts (the test build: two Admins on one card, the asker's page following by
-            itself; the page offline and a tool disconnected mid-fix), src/screens/chat/ask-card.test.ts (an item's outcome said once)
-  Gaps:     the phone's layout isn't checked (phone work is frozen); a page that lost its connection mid-fix keeps the last state it
-            read and doesn't say it's offline; the sender stopping halfway is proven on the server only (the test build can't stop it)
+            itself; the page offline and a tool disconnected mid-fix; offline mid-fix, saying so and catching up with no
+            reload), src/screens/chat/ask-card.test.ts (an item's outcome said once)
+  Gaps:     the phone's layout isn't checked (phone work is frozen); the sender stopping halfway is proven on the server only
+            (the test build can't stop it)
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).
