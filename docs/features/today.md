@@ -384,24 +384,26 @@ Today: the purchase order (made in Inhouse, sent by a person)
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
-            says "PO-7 was expected Nov 30 and hasn't come in." What came in is the stock there now, plus what sold since,
-            less the stock when it was ordered, given to the older order first. The order's own day isn't counted as sold
-            (part of it came before the stock was read), so an order can read low by that day's sales. A newer order counts
-            only what comes in above the whole of every older open one, less what that had in when the newer was made, so it
-            reads low until a short older one is closed, and never closes for stock that isn't its own. An order closes by itself at a check's end once
-            nine tenths of every line came in, or when a person says it came in, wasn't sent or was cancelled (one
-            Activity line each; never in a routine). One a person says came in takes all it was for, so a later order
-            reads low by what was short; with the rest cancelled instead, it takes the most that can have come in
+            says "PO-7 was due Nov 30. Tell me if it came in." What came in is the stock there now, plus what sold since,
+            less the stock when it was ordered. The order's own day isn't counted as sold (part of it came before the stock
+            was read), so an order can read low by that day's sales. Which of two orders a delivery belongs to can't be told
+            from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
+            one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
+            whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
+            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
+            Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
-            again; late, part and overlapping deliveries, a property; an order
-            closed by hand; every refusal; the file), server/egress/purchase-order.test.ts
+            again; late and part deliveries; orders that overlap and an order
+            alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
             (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
             server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions),
             src/screens/chat/AskCard.order.test.ts, src/screens/chat/markdown/message.test.ts, src/agent/mock.fixes.test.ts
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
-            worked out from the stock counts, so a return or a stock correction after the order counts as coming in. A
-            closed order can't be opened again
+            worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
+            can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios

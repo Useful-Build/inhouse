@@ -3,8 +3,8 @@
 //  2. the order is made from a guess: a product, supplier, price or delivery day nobody gave, or two suppliers on one order;
 //  3. it is covered by "Always allow", asks an account or a limit it doesn't have, or reaches the hub;
 //  4. the next check asks again for stock already ordered, or never asks once the order's day passed without it;
-//  5. stock that came in still counts as on its way, one delivery counts for two orders, units sold before the stock read
-//     count as delivered, a later order never sees its own stock, or a closed order still counts (property);
+//  5. stock that came in still counts as on its way, units sold before the stock read count as delivered, an order closes on
+//     stock that may be another order's (property), or a closed order still counts;
 //  6. a write that failed leaves half an order, or says one was made;
 //  7. the file isn't in the open task until it's loaded again.
 import { fc, it as prop } from '@fast-check/vitest'
@@ -23,7 +23,7 @@ import { sweepOutbox } from '../outbox/sweep.ts'
 import { ASKER, HUB_FACTS, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
 import { resultsStore } from '../results/store.ts'
 import { lowStockCard } from './card.ts'
-import { closeArrived, closeOrder, openOrders } from './on-order.ts'
+import { closeArrived, closeOrder, onOrder, openOrders } from './on-order.ts'
 import { orderArgs } from './order-args.ts'
 import { makeOrder } from './orders.ts'
 import { stockRead } from './plan.ts'
@@ -220,7 +220,7 @@ describe('on its way (failures 4, 5)', () => {
     expect(await checkOn('2026-11-30', 50, 10)).toMatchObject({ card: null, stock: { ordered: 996 } })
     const late = await checkOn('2026-12-01', 40, 10)
     expect(late.stock.ordered).toBe(0)
-    expect(late.card?.sub).toMatch(/^PO-1 was expected Nov 30 and hasn't come in\. Kestrel Supply takes 14 days/)
+    expect(late.card?.sub).toMatch(/^PO-1 was due Nov 30\. Tell me if it came in\. Kestrel Supply takes 14 days/)
     expect(late.card?.reorder?.lines[0]?.overdue).toEqual({ order: 1, expectedOn: '2026-11-30' })
   })
   it('counts one delivery once when Shopify has it as incoming too', async () => {
@@ -238,17 +238,6 @@ describe('on its way (failures 4, 5)', () => {
     await closeArrived(db, all.read.orders, NOW + 6 * DAY_MS)
     expect(await orders()).toMatchObject([{ number: 1, closed_why: 'arrived' }])
   })
-  it('gives a delivery to the older order, and never to both', async () => {
-    await order(500)
-    await checkOn('2026-11-17', 169)
-    await order(300, NOW + DAY_MS)
-    const first = await checkOn('2026-11-20', 190 - 4 * 21 + 500)
-    expect(first.read.orders.map(o => o.lines[0]!.cameIn)).toEqual([479, 0])
-    await closeArrived(db, first.read.orders, NOW + 4 * DAY_MS)
-    const after = await checkOn('2026-11-21', 190 - 5 * 21 + 500)
-    expect(after.read.orders.map(o => [o.number, o.lines[0]!.cameIn, o.arrived])).toEqual([[2, 0, false]])
-    expect(after.stock.ordered).toBe(300)
-  })
   /** The stock read on `day` at `available`, with these units sold on the closed days before it, and what each open order has in. */
   async function readOn(day: string, available: number, sold: Record<string, number>) {
     const at = NOW + (Date.parse(day) - Date.parse(TODAY))
@@ -259,168 +248,137 @@ describe('on its way (failures 4, 5)', () => {
     return { at, open: await openOrders(db, TZ, day) }
   }
   const cameIn = (open: Awaited<ReturnType<typeof openOrders>>) => open.map(o => [o.number, o.lines[0]!.cameIn, o.arrived])
-  const make = (id: string, quantity: number, nowMs: number, lines = [{ variantId: variant(1), sku: null as string | null, title: 'Ridge 30L Pack', quantity, unitCost: 100 }]) => makeOrder({ db, bucket: { put: (async () => null) as unknown as KeyedBucket['put'] }, nowMs }, {
+  const make = (id: string, quantity: number, nowMs: number, expectedOn = '2026-12-31', lines = [{ variantId: variant(1), sku: null as string | null, title: 'Ridge 30L Pack', quantity, unitCost: 100 }]) => makeOrder({ db, bucket: { put: (async () => null) as unknown as KeyedBucket['put'] }, nowMs }, {
     id, chat_id: CHAT, turn_id: null, asked_by: ASKER,
-    args_json: JSON.stringify({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-12-31', lines }),
+    args_json: JSON.stringify({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn, lines }),
   })
   it('units sold on the day of the order, before its stock was read, never count as delivered', async () => {
     await readOn(TODAY, 2, {})
     await make('ac_1', 10, NOW)
     expect(cameIn((await readOn('2026-11-17', 2, { [TODAY]: 10 })).open)).toEqual([[1, 0, false]])
   })
-  it('an order made after an older one came in part counts all of its own stock, also once the older one is closed', async () => {
-    await readOn(TODAY, 0, {})
-    await make('ac_1', 100, NOW)
-    const some = await readOn('2026-11-18', 80, {})
-    expect(cameIn(some.open)).toEqual([[1, 80, false]])
-    await make('ac_2', 100, some.at)
-    expect(cameIn((await readOn('2026-11-18', 80, {})).open)).toEqual([[1, 80, false], [2, 0, false]])
-    // The missing 20 and all 100: both have come in.
-    const all = await readOn('2026-11-20', 200, {})
-    expect(cameIn(all.open)).toEqual([[1, 100, true], [2, 100, true]])
-    await closeOrder(db, 1, 'arrived', all.open, { memberId: ASKER, nowMs: all.at })
-    expect(cameIn((await readOn('2026-11-20', 200, {})).open)).toEqual([[2, 100, true]])
-  })
-  it.each<[string, number, number, 'arrived' | 'cancelled' | 'not_sent', number, number]>([
-    // 100 ordered; in when the second 100 is ordered, and when a person closes the first; in at the end; the second's own.
-    ['short, then closed as arrived: it claims the whole order, so the second reads low', 80, 80, 'arrived', 180, 80],
-    ['short, and the rest cancelled', 80, 80, 'cancelled', 180, 100],
-    ['closed as arrived before a read shows its stock', 0, 0, 'arrived', 200, 100],
-    ['more of it in after the second was ordered, then cancelled', 40, 80, 'cancelled', 130, 50],
-    ['never sent: all that came in is the second order\'s', 0, 60, 'not_sent', 100, 100],
-  ])('a person closes the first of two orders: %s', async (_name, atSecond, atClose, why, atEnd, own) => {
-    await readOn(TODAY, 0, {})
-    await make('ac_1', 100, NOW)
-    const second = await readOn('2026-11-18', atSecond, {})
-    await make('ac_2', 100, second.at)
-    const { at, open } = await readOn('2026-11-19', atClose, {})
-    await closeOrder(db, 1, why, open, { memberId: ASKER, nowMs: at })
-    expect(cameIn((await readOn('2026-11-20', atEnd, {})).open)).toEqual([[2, own, own >= 90]])
-  })
-  it("a day's sales the older order's count misses are never the newer one's stock", async () => {
-    await readOn(TODAY, 1_000, {})
-    await make('ac_1', 100, NOW)
-    const next = await readOn('2026-11-17', 970, { [TODAY]: 30 })
-    await make('ac_2', 20, next.at)
-    // All 100 of the first, nothing of the second.
-    const { at, open } = await readOn('2026-11-18', 1_070, { [TODAY]: 30, '2026-11-17': 0 })
-    expect(cameIn(open)).toEqual([[1, 70, false], [2, 0, false]])
-    await closeOrder(db, 1, 'arrived', open, { memberId: ASKER, nowMs: at })
-    expect(cameIn((await readOn('2026-11-19', 1_070, { '2026-11-18': 0 })).open)).toEqual([[2, 0, false]])
-  })
-  it.each(['arrived', 'cancelled'] as const)('nor when a person closes the older one as %s', async why => {
-    await readOn(TODAY, 100, {})
-    await make('ac_1', 20, NOW)
-    const next = await readOn('2026-11-17', 93, { [TODAY]: 7 })
-    await make('ac_2', 20, next.at)
-    const { at, open } = await readOn('2026-11-18', 113, { '2026-11-17': 0 })
-    expect(cameIn(open)[0]).toEqual([1, 13, false])
-    await closeOrder(db, 1, why, open, { memberId: ASKER, nowMs: at })
-    expect(cameIn((await readOn('2026-11-19', 113, { '2026-11-18': 0 })).open)).toEqual([[2, 0, false]])
-  })
-  it('an order open for one product takes nothing from a later order of another that came in', async () => {
-    const both = [1, 2].map(n => ({ variantId: variant(n), sku: null, title: `Item ${n}`, quantity: 100, unitCost: 100 }))
-    const levels = async (day: string, one: number, two: number) => {
-      const { at } = await readOn(day, one, {})
-      await db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(two, at, variant(2)).run()
-      return { at, open: await openOrders(db, TZ, day) }
+  // Each day: the stock read, what sold the days before, what the person says, and the units of an order made then.
+  type Told = [order: number, why: 'arrived' | 'cancelled' | 'not_sent']
+  const overlapping: [string, { stock: number; sold?: number; close?: Told; order?: number }[]][] = [
+    ['the older one came in part before the newer was made', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 180 }]],
+    ['the older one, short, is closed as arrived', [{ stock: 0, order: 100 }, { stock: 80, order: 100 }, { stock: 80, close: [1, 'arrived'] }, { stock: 180 }]],
+    ["a day's sales the older one's count misses", [{ stock: 1_000, order: 100 }, { stock: 970, sold: 30, order: 20 }, { stock: 1_070 }, { stock: 1_070 }]],
+    ['the older one is closed as arrived while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'arrived'] }, { stock: 113 }]],
+    ['the older one is cancelled while it reads low', [{ stock: 100, order: 20 }, { stock: 93, sold: 7, order: 20 }, { stock: 113, close: [1, 'cancelled'] }, { stock: 113 }]],
+    ["the older one is cancelled before that morning's sales are known", [{ stock: 1_000, order: 100 }, { stock: 1_000, order: 20 }, { stock: 1_040, close: [1, 'cancelled'] }, { stock: 1_040, sold: 20 }]],
+    ['the middle one of three is cancelled', [{ stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 0, order: 100 }, { stock: 80, close: [2, 'cancelled'] }, { stock: 180, close: [1, 'arrived'] }, { stock: 180 }]],
+    ['the older one is closed by the person before the newer is made, and lands after that read', [{ stock: 0, order: 20 }, { stock: 0, close: [1, 'arrived'], order: 20 }, { stock: 20 }]],
+    ['the last units of an order the count closed land before its day', [{ stock: 0, order: 200 }, { stock: 180, order: 20 }, { stock: 200 }]],
+  ]
+  it.each(overlapping)('orders that overlap have no count, and the newer one stays open: %s', async (_name, days) => {
+    const sold: Record<string, number> = {}
+    let made = 0
+    for (const [i, d] of days.entries()) {
+      const day = plusDays(TODAY, i)
+      sold[plusDays(day, -1)] = d.sold ?? 0
+      const { at, open } = await readOn(day, d.stock, sold)
+      await closeArrived(db, open, at)
+      if (d.close !== undefined) await closeOrder(db, d.close[0], d.close[1], { memberId: ASKER, nowMs: at })
+      if (d.order !== undefined) await make(`ac_${++made}`, d.order, at)
     }
-    const lines = (open: Awaited<ReturnType<typeof openOrders>>) => open.map(o => [o.number, ...o.lines.map(l => l.cameIn), o.arrived])
-    await levels(TODAY, 10, 10)
-    await make('ac_1', 100, NOW, both)
-    const some = await levels('2026-11-18', 110, 10)
-    expect(lines(some.open)).toEqual([[1, 100, 0, false]])
-    await make('ac_2', 100, some.at)
-    expect(lines((await levels('2026-11-19', 210, 10)).open)).toEqual([[1, 100, 0, false], [2, 100, true]])
-    const all = await levels('2026-11-20', 210, 110)
-    await closeOrder(db, 1, 'arrived', all.open, { memberId: ASKER, nowMs: all.at })
-    expect(lines((await levels('2026-11-21', 210, 110)).open)).toEqual([[2, 100, true]])
+    const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1))).at(-1)!
+    expect([newest.number, newest.lines[0]!.cameIn, newest.arrived]).toEqual([made, null, false])
+    // Still on its way whole, until its day.
+    expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(newest.lines[0]!.quantity)
+    expect(onOrder([newest], variant(1), '2027-01-01')).toEqual({ ordered: 0, overdue: { order: made, expectedOn: '2026-12-31' } })
   })
-  it("a cancelled order's stock isn't handed to a later one", async () => {
+  it('is counted again once the other was never sent, or came in before its first read', async () => {
     await readOn(TODAY, 0, {})
     await make('ac_1', 100, NOW)
-    const some = await readOn('2026-11-18', 80, {})
-    await make('ac_2', 100, some.at)
-    await closeOrder(db, 1, 'cancelled', some.open, { memberId: ASKER, nowMs: some.at })
-    expect(cameIn((await readOn('2026-11-19', 80, {})).open)).toEqual([[2, 0, false]])
+    await make('ac_2', 100, NOW)
+    await closeOrder(db, 1, 'not_sent', { memberId: ASKER, nowMs: NOW })
+    const { at, open } = await readOn('2026-11-17', 100, { [TODAY]: 0 })
+    expect(cameIn(open)).toEqual([[2, 100, true]])
+    await closeOrder(db, 2, 'arrived', { memberId: ASKER, nowMs: at })
+    const next = await readOn('2026-11-18', 100, { '2026-11-17': 0 })
+    await make('ac_3', 50, next.at)
+    expect(cameIn((await readOn('2026-11-19', 150, { '2026-11-18': 0 })).open)).toEqual([[3, 50, true]])
+  })
+  it('an order with one line that overlaps never closes by itself, and its other lines keep their count', async () => {
+    const line = (n: number) => ({ variantId: variant(n), sku: null, title: `Item ${n}`, quantity: 100, unitCost: 100 })
+    const both = async (day: string, n: number) => {
+      const { at } = await readOn(day, n, {})
+      await db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(n, at, variant(2)).run()
+      return openOrders(db, TZ, day)
+    }
+    await both(TODAY, 0)
+    await make('ac_1', 100, NOW, '2026-12-31', [line(1), line(2)])
+    await make('ac_2', 100, NOW)
+    expect((await both('2026-11-17', 100)).map(o => [o.number, ...o.lines.map(l => l.cameIn), o.arrived])).toEqual([[1, null, 100, false], [2, null, false]])
   })
   const units = fc.integer({ min: 0, max: 30 })
-  /** A day: sold before the morning's read and after it, delivered (a share of what is still out) before and after it, and perhaps an order. */
-  const aDay = fc.record({ early: units, late: units, came: fc.integer({ min: 0, max: 100 }), cameLate: fc.integer({ min: 0, max: 100 }), order: fc.option(fc.integer({ min: 20, max: 200 }), { freq: 2 }) })
-  prop.prop([fc.array(aDay, { minLength: 2, maxLength: 8 })], { numRuns: runs('default') })('never more in than was delivered, and short of it only by the sales of the days an order was made and this morning', async days => {
+  const aDay = fc.record({
+    early: units, late: units, order: fc.option(fc.record({ quantity: fc.integer({ min: 10, max: 200 }), days: fc.integer({ min: 0, max: 4 }) }), { freq: 2 }),
+    came: fc.array(fc.record({ order: fc.nat(3), percent: fc.integer({ min: 1, max: 100 }), late: fc.boolean() }), { maxLength: 4 }),
+    close: fc.option(fc.record({ order: fc.nat(3), why: fc.constantFrom('arrived' as const, 'cancelled' as const, 'not_sent' as const) }), { freq: 3 }),
+  })
+  prop.prop([fc.array(aDay, { minLength: 3, maxLength: 9 })], { numRuns: runs('default') })('no order closes by itself unless nine tenths of its own units came in, and before its day what is still out counts as on its way', async days => {
     await db.batch(['purchase_order_lines', 'purchase_orders', 'chat_files', 'stock_sales_days'].map(t => db.prepare(`DELETE FROM ${t}`)))
     const sold: Record<string, number> = {}
-    // Stock that never runs short, so every sale leaves the count.
-    let [stock, ordered, delivered, orderDays, made] = [1_000, 0, 0, 0, 0]
-    const deliver = (percent: number) => { const n = Math.floor((ordered - delivered) * percent / 100); delivered += n; stock += n }
+    const all: { quantity: number; own: number; day: string; closed: 'no' | 'count' | 'person' }[] = []
+    let stock = 1_000
     for (const [i, d] of days.entries()) {
       const day = plusDays(TODAY, i)
-      deliver(d.came)
+      const deliver = (late: boolean) => {
+        for (const c of d.came) {
+          const o = all[c.order]
+          // Nothing comes in once a person closed it. Nor after its own day once the count did: that is the case the count can't
+          // tell from a small new order's stock (on-order.ts).
+          if (c.late !== late || o === undefined || o.closed === 'person' || (o.closed === 'count' && day > o.day)) continue
+          const n = Math.ceil((o.quantity - o.own) * c.percent / 100)
+          o.own += n
+          stock += n
+        }
+      }
+      deliver(false)
       stock -= d.early
       const { at, open } = await readOn(day, stock, sold)
-      const closed = (await db.prepare("SELECT COALESCE(SUM(l.quantity), 0) AS n FROM purchase_orders o JOIN purchase_order_lines l ON l.order_number = o.number WHERE o.closed_why = 'arrived'").first<{ n: number }>())!.n
-      const counted = closed + open.reduce((sum, o) => sum + o.lines[0]!.cameIn, 0)
-      // An order nine tenths in is closed as all in.
-      expect(counted).toBeLessThanOrEqual(delivered + closed / 10)
-      expect(counted).toBeGreaterThanOrEqual(delivered - orderDays - d.early)
+      for (const o of open.filter(x => x.arrived)) {
+        const own = all[o.number - 1]!
+        expect(own.own * 10, `PO-${o.number} on ${day}`).toBeGreaterThanOrEqual(own.quantity * 9)
+        own.closed = 'count'
+      }
       await closeArrived(db, open, at)
-      if (d.order !== null) {
-        await make(`ac_${++made}`, d.order, at)
-        ordered += d.order
-        orderDays += d.early + d.late
+      const out = all.filter(o => o.closed === 'no' && o.day >= day).reduce((n, o) => n + o.quantity - o.own, 0)
+      expect(onOrder(await openOrders(db, TZ, day), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
+      const said = d.close === null ? undefined : all[d.close.order]
+      if (said?.closed === 'no' && (d.close!.why !== 'not_sent' || said.own === 0)) {
+        await closeOrder(db, d.close!.order + 1, d.close!.why, { memberId: ASKER, nowMs: at })
+        said.closed = 'person'
       }
-      deliver(d.cameLate)
+      if (d.order !== null && all.length < 4) {
+        const expected = plusDays(day, d.order.days)
+        await make(`ac_${all.length + 1}`, d.order.quantity, at, expected)
+        all.push({ quantity: d.order.quantity, own: 0, day: expected, closed: 'no' })
+      }
+      deliver(true)
       stock -= d.late
       sold[day] = d.early + d.late
     }
   })
-  /**
-   * A day as above, where a person may close an order before the read's own closing. What comes in is the oldest order's still
-   * due: units look alike, so one that overtakes it is counted as the older one's.
-   */
-  const anyDay = fc.record({
-    early: units, late: units, came: fc.array(fc.integer({ min: 1, max: 100 }), { maxLength: 3 }), order: fc.option(fc.integer({ min: 20, max: 200 }), { freq: 3 }),
-    close: fc.option(fc.tuple(fc.nat(2), fc.constantFrom('arrived' as const, 'cancelled' as const)), { freq: 1 }),
-  })
-  prop.prop([fc.array(anyDay, { minLength: 3, maxLength: 9 })], { numRuns: runs('default') })('no order closes by itself with under half of its own stock delivered, whatever came in or was closed before', async days => {
+  /** Units an order alone can read low by: what sold on its first day after the read, and before the read this morning. */
+  const quiet = fc.integer({ min: 0, max: 5 })
+  prop.prop([fc.integer({ min: 100, max: 400 }), quiet, fc.array(units, { maxLength: 5 }), quiet, fc.boolean()], { numRuns: runs('default') })('an order alone closes at the first read after all of it came in, when the sales its count misses are a tenth of it or less', async (quantity, first, between, morning, late) => {
     await db.batch(['purchase_order_lines', 'purchase_orders', 'chat_files', 'stock_sales_days'].map(t => db.prepare(`DELETE FROM ${t}`)))
-    const sold: Record<string, number> = {}
-    const all: { quantity: number; own: number; ended: boolean }[] = []
-    // `unseen`: what a cancelled order's count can't show, sold on the morning it was cancelled.
-    let [stock, unseen] = [1_000, 0]
-    for (const [i, d] of days.entries()) {
-      const day = plusDays(TODAY, i)
-      for (const percent of d.came) {
-        const o = all.find(x => !x.ended && x.own < x.quantity)
-        if (o === undefined) break
-        const more = Math.ceil((o.quantity - o.own) * percent / 100)
-        o.own += more
-        stock += more
-      }
-      stock -= d.early
-      const { at, open } = await readOn(day, stock, sold)
-      const [n, said] = d.close ?? [0, null]
-      if (said !== null && open.some(o => o.number === n + 1)) {
-        const why = said === 'cancelled' && all[n]!.own === 0 ? 'not_sent' : said
-        await closeOrder(db, n + 1, why, open, { memberId: ASKER, nowMs: at })
-        all[n]!.ended = true
-        if (said === 'cancelled') unseen += d.early
-      }
-      const left = await openOrders(db, TZ, day)
-      for (const o of left) if (o.arrived) expect((all[o.number - 1]!.own + unseen) * 2, `PO-${o.number} on ${day}`).toBeGreaterThanOrEqual(all[o.number - 1]!.quantity)
-      await closeArrived(db, left, at)
-      if (d.order !== null && all.length < 3) {
-        await make(`ac_${all.length + 1}`, d.order, at)
-        all.push({ quantity: d.order, own: 0, ended: false })
-      }
-      stock -= d.late
-      sold[day] = d.early + d.late
-    }
+    const { at } = await readOn(TODAY, 500, {})
+    await make('ac_1', quantity, at)
+    // `late`: a read the day before shows none of it yet.
+    const sold = Object.fromEntries([first, ...between].map((n, i) => [plusDays(TODAY, i), n]))
+    const gone = (days: number[]) => days.reduce((a, b) => a + b, 0)
+    const day = plusDays(TODAY, between.length + 1)
+    if (late) expect(cameIn((await readOn(plusDays(day, -1), 500 - gone([first, ...between].slice(0, -1)), sold)).open)[0]![2]).toBe(false)
+    const { open } = await readOn(day, 500 + quantity - gone([first, ...between]) - morning, sold)
+    expect(cameIn(open)).toEqual([[1, quantity - first - morning, true]])
   })
   it.each(['not_sent', 'cancelled'] as const)('an order closed as %s no longer counts, and is closed once', async why => {
     await order(996)
-    expect(await closeOrder(db, 1, why, [], { memberId: ASKER, nowMs: NOW })).toBe(true)
-    expect(await closeOrder(db, 1, 'arrived', [], { memberId: ASKER, nowMs: NOW })).toBe(false)
+    expect(await closeOrder(db, 1, why, { memberId: ASKER, nowMs: NOW })).toBe(true)
+    expect(await closeOrder(db, 1, 'arrived', { memberId: ASKER, nowMs: NOW })).toBe(false)
     expect((await orders())[0]).toMatchObject({ closed_why: why })
     expect((await checkOn('2026-11-17', 169)).card?.title).toMatch(/^Ridge 30L Pack runs out/)
   })
