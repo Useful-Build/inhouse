@@ -24,6 +24,8 @@ export interface TransportOptions {
   loadContract?: () => Promise<Contract>
   /** Called whenever an answer says the sign-in is gone (a 401, or Access redirecting to its login page), before the error is thrown. */
   onSignedOut?: () => void
+  /** Told of each request's end: false when nothing came back (no connection, or no answer in time), true for any answer. */
+  onReach?: (answered: boolean) => void
 }
 
 /** What a person is told for each code, when the server gave no better words. */
@@ -73,7 +75,9 @@ export class Transport {
   private readonly extra: TransportOptions['headers']
   private readonly timeoutMs: number
   private readonly onSignedOut: (() => void) | undefined
+  private readonly onReach: ((answered: boolean) => void) | undefined
   constructor(o: TransportOptions = {}) {
+    this.onReach = o.onReach
     this.origin = o.origin ?? ''
     // `fetch` called through the globalThis binding: a bare reference loses its receiver in some browsers.
     this.doFetch = o.fetch ?? ((input, init) => globalThis.fetch(input, init))
@@ -120,6 +124,7 @@ export class Transport {
       try {
         res = await this.doFetch(this.origin + path, { method: 'GET', headers, credentials: 'same-origin', redirect: 'manual', signal: ctl.signal })
       } catch {
+        this.onReach?.(false)
         crumb('fetch.fail', { n: 0, p: template(path) })
         throw timedOut ? new AgentError('unavailable', MESSAGE.unavailable) : new AgentError('offline', MESSAGE.offline)
       }
@@ -150,6 +155,7 @@ export class Transport {
         res = await this.doFetch(this.origin + path, { method, headers, body, credentials: 'same-origin', redirect: 'manual', signal: ctl.signal })
       } catch {
         if (signal?.aborted) throw new UploadCancelled()
+        this.onReach?.(false)
         crumb('fetch.fail', { n: 0, p: template(path) })
         // Nothing came back: a timeout is the server not answering (told as `unavailable`, as a 5xx is), anything else is the connection.
         throw timedOut ? new AgentError('unavailable', MESSAGE.unavailable) : new AgentError('offline', MESSAGE.offline)
@@ -171,6 +177,7 @@ export class Transport {
 
   /** What a report should know of an answer: its request id, and a breadcrumb when it wasn't a success (status 0: a redirect to the sign-in). */
   private seen(path: string, res: Response) {
+    this.onReach?.(true)
     noteRequestId(res.headers.get('X-Request-Id'))
     if (!res.ok) crumb('fetch.fail', { n: res.status, p: template(path) })
   }

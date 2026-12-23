@@ -223,7 +223,7 @@ export interface DecideFacts {
 }
 
 /**
- * Async: `payloadHash` uses WebCrypto's digest. `alwaysAsks`: the outbox makes a
- * card of this call whatever its grant or switch says (a fix's task).
+ * Async: `payloadHash` uses WebCrypto's digest. `asCard`: the call as the card the outbox makes of it, though its tool is
+ * switched On (a fix's task, a script's proposal, a member who may not use it, the volume cap).
  */
-export type ResolveFn = (f: ResolveFacts, p: Proposed, alwaysAsks?: boolean) => Promise<Resolved | { refuse: RefuseVerdict }>
+export type ResolveFn = (f: ResolveFacts, p: Proposed, asCard?: boolean) => Promise<Resolved | { refuse: RefuseVerdict }>

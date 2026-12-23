@@ -408,6 +408,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   setLink(state: LinkState) { this.linkState = state; this.linkListeners.forEach(l => l(state)) }
 
   link = (): LinkState => this.linkState
+  /** The demo's switch for a lost connection. */
+  setOffline(on: boolean) { this.offlineNow = on; this.listeners.forEach(l => l()) }
+  offline = (): boolean => this.offlineNow
   onLink = (l: (s: LinkState) => void) => { this.linkListeners.add(l); return () => { this.linkListeners.delete(l) } }
 
   // ----- managing chats -----
