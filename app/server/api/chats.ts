@@ -110,8 +110,8 @@ export const getChat: Handler = async c => {
   if (!page) return apiError('not_found')
   c.access.requireObject({ ownerId: page.chat.ownerId })
   const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
-  const [cards, slack] = await Promise.all([pageCards(c, page.messages), storesOf(c).slack.placeOf(chatId.data)])
-  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs, ...(cards ? { cards } : {}), ...(slack === undefined ? {} : { slack }) })
+  const cards = await pageCards(c, page.messages)
+  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs, ...(cards ? { cards } : {}) })
 }
 
 /**
@@ -155,10 +155,10 @@ export function historyCursor(c: HandlerContext): number | null | { error: Respo
  * A page of `ownerId`'s chat's history (`pos DESC`), the files its turns saved and the question cards owed to them, with
  * the chat: one D1 batch (db/chats.ts `page`). Null when the chat isn't there or isn't `ownerId`'s.
  */
-export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null } | null> {
+export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null; slack: string | null | undefined } | null> {
   const page = await stores.chats.page(chatId, ownerId, before, HISTORY_PAGE)
   if (!page) return null
-  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`) }
+  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`), slack: page.slack }
 }
 
 /** The owner's own chat for a write (25, 26, 177), or the 404 answer; `requireObject` passed. */

@@ -934,7 +934,8 @@ Chat: a task in Slack (product; the demo shows one)
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
-            instead: a message typed here could be answered in the channel once it's on again. An answer Slack won't take is said to be in Inhouse.
+            instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
+            reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,

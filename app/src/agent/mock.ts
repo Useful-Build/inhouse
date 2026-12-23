@@ -184,7 +184,8 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   readonly slack: SlackClient = {
     read: () => this.loadSlack().then(s => s.read()),
     channels: () => this.forAdmins(s => s.channels()),
-    save: input => this.forAdmins(s => s.save(input)),
+    // The tools' notice, as the server's: an open task from Slack says whether Inhouse is still on there.
+    save: async input => { const saved = await this.forAdmins(s => s.save(input)); this.toolsListeners.forEach(l => l()); return saved },
     link: () => this.loadSlack().then(s => s.link()),
     unlink: () => this.loadSlack().then(s => s.unlink()),
   }

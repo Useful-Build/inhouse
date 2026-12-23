@@ -184,6 +184,8 @@ function loadChats(): ChatThread[] {
 export const chats = loadChats()
 /** The sample chats that were asked in Slack. */
 export const slackChats: ReadonlySet<string> = new Set(chatList.chats.filter(c => 'slack' in c).map(c => c.id))
+/** The chats as the app lists them. One from Slack comes without its turns, so the app reads its page, which says where it's asked. */
+const listedChats = chats.map(c => (slackChats.has(c.id) ? { ...c, turns: [] } : c))
 
 /** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
 function routineDefs(): RoutineDef[] {
@@ -240,7 +242,7 @@ export const DATA: AgentData = {
   defaultModel,
   library: { places: libraryPlaces },
   help: helpGuides,
-  chat: { chats },
+  chat: { chats: listedChats },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>,
 }
@@ -296,7 +298,7 @@ if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the 
  * `shown`), so a chat that holds one would show its card as gone ("This isn't there any more") with a Try again that can't work.
  */
 export const WITHOUT_ACTION_CHATS: AgentData['chat'] = {
-  chats: chats.filter(c => !c.turns.some(t => t.role === 'agent' && t.parts.some(part => part.type === 'ask'))),
+  chats: listedChats.filter(c => !c.turns.some(t => t.role === 'agent' && t.parts.some(part => part.type === 'ask'))),
 }
 const TOOL_DISCONNECTED: AgentData = {
   ...DATA,

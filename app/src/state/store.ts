@@ -145,6 +145,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   const staleThreads = (which: (chatId: string) => boolean) => set(s => ({ history: staleHistories(s.history, which) }))
   const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
+  // Inhouse in Slack is one of the tools: turned on or off, a task from there says something else.
+  agent.onChanged(['tools'], () => staleThreads(id => own(get().history, id)?.slack !== undefined))
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)

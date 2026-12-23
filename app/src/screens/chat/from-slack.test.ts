@@ -3,6 +3,7 @@
 //  - it still has a composer, so an answer meant for one person lands where others read it;
 //  - it gets one back once Slack is off, and Slack is on again before the answer; or it's then a dead end;
 //  - another task loses its composer;
+//  - opening it in the app never asks where it's from, or keeps the old answer after Slack is turned off;
 //  - a send that gets through anyway (an old tab) starts a turn, or fails without saying why.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -59,4 +60,16 @@ test('a send that gets there anyway is refused in plain words, and with Slack of
   expect(await foot('order-note')).toContain('Start a new task to go on.New task')
   act(() => host.querySelector('button')!.click())
   expect(useUi.getState()).toMatchObject({ page: 'chats', fresh: true })
+})
+
+test('opened in the app, it says where it is from, and says so again once Slack is off', async () => {
+  const place = () => useUi.getState().history['order-note']?.slack
+  const settled = () => vi.waitFor(() => expect(useUi.getState().history['order-note']).toMatchObject({ state: 'ready' }))
+  useUi.getState().openChat('order-note')
+  await settled()
+  expect(place()).toMatch(/^https:\/\/slack\.com\//)
+  const { rev } = await agent.slack.read()
+  await agent.slack.save({ on: false, channelIds: [], ifRev: rev })
+  useUi.getState().openChat('order-note')
+  await vi.waitFor(() => expect(place()).toBeNull())
 })
