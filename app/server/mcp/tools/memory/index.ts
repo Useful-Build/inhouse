@@ -3,8 +3,9 @@
 import { z } from 'zod'
 import { MemoryIdSchema } from '../../../../shared/contract/memory.ts'
 import { decodeCursor, encodeCursor } from '../../../db/handler-kit.ts'
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult } from '../../server/tool.ts'
+import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 import { personalDataIn, personalDataRefusal } from './personal-data.ts'
 import { memoryStore } from './store.ts'
 import type { Fact, WriteRefusal } from './store.ts'
@@ -37,6 +38,9 @@ function refused(r: WriteRefusal, saving = true): ToolResult {
 }
 
 const storeOf = (deps: ToolDeps) => memoryStore({ db: deps.db })
+/** Whose saved facts a call reads: the person's with the team's, and the team's alone where others read the chat. */
+const readerOf = (scope: ToolScope) => (scope.othersRead ? SYSTEM_MEMBER_ID : scope.memberId)
+const hidden = async (scope: ToolScope, deps: ToolDeps, id: string) => scope.othersRead === true && (await storeOf(deps).visible(SYSTEM_MEMBER_ID, id)) === null
 
 /** The memory area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
@@ -46,7 +50,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       limit: z.number().int().min(1).max(20).default(10).describe('At most this many facts (1 to 20).'),
     }).strict(),
     async call({ query, limit }, scope, deps) {
-      const facts = await storeOf(deps).search(scope.memberId, query, limit, scope.nowMs)
+      const facts = await storeOf(deps).search(readerOf(scope), query, limit, scope.nowMs)
       if (facts.length === 0) return answer(`Nothing saved matches "${query}". Try other words, or memory_list to look through everything.`, { facts: [] })
       return answer(`${facts.length} saved ${facts.length === 1 ? 'fact matches' : 'facts match'}:\n${facts.map(line).join('\n')}`, { facts: facts.map(shown) })
     },
@@ -58,6 +62,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       text,
     }).strict(),
     async call({ scope: factScope, text: t }, scope, deps) {
+      if (scope.othersRead && factScope === 'person') return refusal('others_read_this_chat', "Not saved: others read this chat, so a fact about one person isn't kept from it. They can tell Inhouse in a direct message. Don't save it for the team instead.")
       const r = await storeOf(deps).save({ memberId: scope.memberId, scope: factScope, text: t, chatId: scope.chatId, nowMs: scope.nowMs, requestId: scope.requestId })
       if ('refused' in r) return refused(r)
       if ('duplicate' in r) return answer(`Already saved, nothing changed (memory_id: ${r.duplicate.id}).`, { fact: shown(r.duplicate), already_saved: true })
@@ -79,6 +84,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   memory_update: tool({
     input: z.object({ memory_id: memoryId, text }).strict(),
     async call({ memory_id, text: t }, scope, deps) {
+      if (await hidden(scope, deps, memory_id)) return NOT_FOUND(memory_id)
       const r = await storeOf(deps).update({ memberId: scope.memberId, id: memory_id, text: t, nowMs: scope.nowMs, requestId: scope.requestId })
       if ('refused' in r) return refused(r, false)
       if ('notFound' in r) return NOT_FOUND(memory_id)
@@ -102,6 +108,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   memory_forget: tool({
     input: z.object({ memory_id: memoryId }).strict(),
     async call({ memory_id }, scope, deps) {
+      if (await hidden(scope, deps, memory_id)) return NOT_FOUND(memory_id)
       const r = await storeOf(deps).forgetOwn({ memberId: scope.memberId, id: memory_id, nowMs: scope.nowMs, requestId: scope.requestId })
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
@@ -128,7 +135,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         if (key === null || !/^[1-9]\d{0,15}$/.test(key)) return refusal('invalid_cursor', 'That cursor isn\'t one memory_list gave. Leave `cursor` out to start from the newest.')
         beforeN = Number(key)
       }
-      const rows = await storeOf(deps).list(scope.memberId, { scope: only, beforeN, limit: limit + 1 })
+      const rows = await storeOf(deps).list(readerOf(scope), { scope: only, beforeN, limit: limit + 1 })
       const facts = rows.slice(0, limit)
       const next = rows.length > limit ? encodeCursor(String(facts[facts.length - 1].n)) : null
       const head = facts.length === 0 ? 'No saved facts.' : `${facts.length} saved ${facts.length === 1 ? 'fact' : 'facts'}, newest first:\n${facts.map(line).join('\n')}`

@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { slackBot } from '../../hub/connectors/slack/bot.ts'
 import { BOT_CLIENT_ID, BOT_CLIENT_SECRET, BOT_TEAM, BOT_TOKEN, FakeSlackBot } from '../../test/upstreams/slack/bot.ts'
+import type { SubmitTurn } from '../do/brand-agent/ports.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { ctx, person, personPrincipal } from '../db/test-support.ts'
 import { openStores } from '../db/stores.ts'
@@ -22,10 +23,34 @@ const uniq = () => `${++n}-${crypto.randomUUID().slice(0, 8)}`
 export const stores = openStores(env)
 export const idPerson = (p: ReturnType<typeof personPrincipal>) => (p as { memberId: string }).memberId
 
+/** The BrandAgent as the Slack code sees it: it takes turns, or refuses the next one, and says which question a chat waits on. */
+export class FakeAgent {
+  turns: SubmitTurn[] = []
+  refuseNext: string | null = null
+  waiting: Record<string, string> = {}
+  resumed: string[] = []
+  submitTurn = async (t: SubmitTurn) => {
+    const reason = this.refuseNext
+    this.refuseNext = null
+    if (reason !== null) return { refused: { code: 'conflict', reason } }
+    this.turns.push(t)
+    const id = `t_${t.chatId.slice(-22)}`
+    return { runId: id.replace('t_', 'r_'), turnId: id, messageId: `${id}.u`, position: 'starting' }
+  }
+  questionWaits = async (ids: string[]) => Object.fromEntries(ids.map(id => [id, this.waiting[id] ?? null]))
+  questionResume = async (chatId: string, questionId: string) => {
+    delete this.waiting[chatId]
+    this.resumed.push(questionId)
+    return { runId: 'r_x', turnId: 't_x', messageId: 't_x.u', position: 'starting' }
+  }
+}
+
 export function slackWorld() {
+  const agent = new FakeAgent()
+  const BRAND_AGENT = { idFromName: () => 'brand', get: () => agent, getByName: () => agent } as unknown as Env['BRAND_AGENT']
   const slack = new FakeSlackBot()
   const HUB_DELIVERY = { slackBot: (_scope: unknown, call: never) => slackBot({ env: HUB_ENV, upstream: slack.fetch, nowMs: () => Date.now() }, call) } as unknown as Service
-  const hookEnv: WebhookContext['env'] = { ...env, SLACK_SIGNING_SECRET: SECRET, HUB_DELIVERY }
+  const hookEnv: WebhookContext['env'] = { ...env, SLACK_SIGNING_SECRET: SECRET, HUB_DELIVERY, BRAND_AGENT }
   const after: Promise<unknown>[] = []
 
   /** A request as Slack sends it, then everything it left for after the answer. */
@@ -56,10 +81,10 @@ export function slackWorld() {
   /** A signed-in request to one of routes 182 to 187. */
   const asked = (p: ReturnType<typeof personPrincipal>, init: Parameters<typeof ctx>[2]) => ({ ...ctx(stores, p, { nowMs: Date.now(), ...init }).c, env: { HUB_DELIVERY, SLACK_SIGNING_SECRET: SECRET } }) as SlackRouteCtx
 
-  return { slack, deliver, message, as, asked, env: hookEnv }
+  return { slack, agent, deliver, message, as, asked, env: hookEnv }
 }
 
 /** Slack's tables and nothing else, emptied. */
 export async function resetSlack(): Promise<void> {
-  await env.DB.batch(['slack_settings', 'slack_channels', 'slack_links', 'slack_link_starts', 'slack_inbox'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
+  await env.DB.batch(['slack_posts', 'slack_threads', 'slack_settings', 'slack_channels', 'slack_links', 'slack_link_starts', 'slack_inbox'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
 }

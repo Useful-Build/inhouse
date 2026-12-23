@@ -323,6 +323,22 @@ describe('events and audit (failures 4, 5)', () => {
     await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', personAsking: true }, headers: { 'x-person-asking': '1' } }), own.deps, NO_CAPTURE)
     expect(own.mcpCalls[0]!.scope).toEqual({ memberId: 'm_alice', chatId: 'chat-a', runId: 'r_run1', turnId: 't_turn1', personAsking: true })
   })
+  it('mcp: a task others read in a Slack channel is said to be one, from our own table and never the request', async () => {
+    const h = await harness()
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_alice', 'person', 'member', 'active', 'Alice', 1)"),
+      env.DB.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('chat-a', 'm_alice', 'x', 1, 1)"),
+      env.DB.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES ('chat-a', 'C0EGRESS01', '1.1', 1, 1)"),
+    ])
+    const ask = async () => {
+      await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', othersRead: false } }), { ...h.deps, db: env.DB }, NO_CAPTURE)
+      return h.mcpCalls.at(-1)!.scope
+    }
+    expect(await ask()).toHaveProperty('othersRead', true)
+    await env.DB.prepare("UPDATE slack_threads SET shared = 0 WHERE chat_id = 'chat-a'").run()
+    expect(await ask()).not.toHaveProperty('othersRead')
+    await env.DB.prepare("DELETE FROM slack_threads WHERE chat_id = 'chat-a'").run()
+  })
   it('only egress.internal and the six routes', async () => {
     const h = await harness()
     expect((await handleEgress(new Request('http://other.internal/model/v1/messages', { method: 'POST', headers: { 'x-inhouse-run-token': TOKEN } }), h.deps, NO_CAPTURE)).status).toBe(404)

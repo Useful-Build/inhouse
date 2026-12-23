@@ -25,6 +25,7 @@ import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
+import { othersRead } from '../slack/shared.ts'
 import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
@@ -343,6 +344,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
         ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
         ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}),
         ...(grant.personAsking === true ? { personAsking: true as const } : {}),
+        ...(await othersRead(d.db, grant.chatId) ? { othersRead: true as const } : {}),
       })
       // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
       const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }

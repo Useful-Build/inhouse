@@ -35,7 +35,8 @@ export type Ask = z.infer<typeof AskSchema>
 export function askOf(body: unknown, bot: { teamId: string; userId: string }): { ask: Ask; mention: boolean; tagged: boolean } | null {
   const parsed = EventSchema.safeParse(body)
   if (!parsed.success) return null
-  const { team_id, is_ext_shared_channel, event: e } = parsed.data
+  const { team_id, is_ext_shared_channel } = parsed.data
+  const e = parsed.data.event
   if (team_id !== bot.teamId || e.user === bot.userId) return null
   if (e.bot_id !== undefined || e.app_id !== undefined) return null
   if (e.subtype !== undefined && e.subtype !== 'file_share' && e.subtype !== 'thread_broadcast') return null

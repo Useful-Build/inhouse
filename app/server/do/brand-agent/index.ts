@@ -38,7 +38,7 @@ import type {
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
 import { turnFactsOf } from './turn-facts.ts'
-import { skillFiles } from '../../brand-skills/store.ts'
+import { taskSkillFiles } from '../../slack/shared.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
 import { alarmPort, createScheduler, registrySeeds } from './scheduler.ts'
@@ -46,6 +46,7 @@ import { poke, revive, taskContext } from './task-ops.ts'
 import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
 import { fixTurnFinal } from '../../today/fix-close.ts'
+import { slackTurnFinal } from '../../slack/turn-end.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
@@ -146,7 +147,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },
-        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
@@ -173,6 +174,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.addFinalHook(t => this.checkBacks().onTurnFinal(t))
       // A fix started from Today may close once its task's turn is over.
       this.core.addFinalHook(t => fixTurnFinal(sql, sched, t, now()))
+      // A Slack thread's task answers there.
+      this.core.addFinalHook(t => slackTurnFinal(sql, sched, t, now()))
       // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
       this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
       this.core.ensureSeeds()

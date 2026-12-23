@@ -13,8 +13,8 @@ import { inputFields } from '../input-fields.ts'
 import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
-import { ownPartsOf, refusal, resultSource } from './tool.ts'
-import type { OwnPart } from './tool.ts'
+import { ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
+import type { InhouseToolName, OwnPart } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
@@ -35,6 +35,8 @@ export interface McpScope {
   requestId?: string
   /** The turn is the person's own message in their chat, no job's step (the grant's). Absent: anything else. */
   personAsking?: true
+  /** Others read this chat (slack/shared.ts, asked at each call by the egress). */
+  othersRead?: true
 }
 
 export interface McpDeps {
@@ -66,6 +68,8 @@ export const mcpCaptureSource = (res: Response): string | undefined => responseS
 const responseParts = new WeakMap<Response, readonly OwnPart[]>()
 /** The same for a response that carries several connections' answers (tool.ts `withOwnParts`): each with its own text. */
 export const mcpCaptureParts = (res: Response): readonly OwnPart[] => responseParts.get(res) ?? []
+
+const OTHERS_READ_TEXT = "Not in this chat: it's a Slack channel's thread that others read, and this uses what is only this person's. Carry on without it, or tell them to ask in a direct message to Inhouse."
 
 /** The largest body a call may send. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -160,6 +164,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const args = params?.arguments ?? {}
       const impl = typeof name === 'string' ? TOOL_HANDLERS.get(name) : undefined
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
+      if (scope.othersRead && WHERE_OTHERS_READ[name as InhouseToolName] === 'refused') return rpcResult(id, refusal('others_read_this_chat', OTHERS_READ_TEXT))
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
       if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again. Its input fields: ${JSON.stringify(inputFields(inputSchemaOf(impl)))}`))

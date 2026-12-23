@@ -26,6 +26,8 @@ export interface ToolScope {
   connectionsOff?: readonly string[]
   /** The turn is the person's own message in their chat, no job's step (the run's grant). Absent: anything else. */
   personAsking?: true
+  /** Others read this chat (slack/shared.ts): a tool uses and shows only what's the whole team's or this chat's. */
+  othersRead?: true
 }
 
 /** An MCP `CallToolResult` (2025-11-25): text the model reads, the same data as `structuredContent`, `isError` on a refusal. */
@@ -48,6 +50,23 @@ export const INHOUSE_TOOL_NAMES = [
   'check_back',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
+
+/**
+ * What each tool may do in a chat others read. `team`: it only ever gives the team's own things. `narrowed`: its handler
+ * leaves out what's the person's alone (`ToolScope.othersRead`). `refused`: all it gives or keeps is theirs. A new tool is
+ * decided here first.
+ */
+export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'refused'> = {
+  memory_search: 'narrowed', memory_save: 'narrowed', memory_update: 'narrowed', memory_forget: 'narrowed', memory_list: 'narrowed',
+  approval_request: 'team', approval_get: 'narrowed', approval_list: 'narrowed', approval_withdraw: 'narrowed',
+  question_ask: 'team', connect_propose: 'team',
+  routine_create: 'team', routine_list: 'team', routine_update: 'team', routine_delete: 'team', routine_run_now: 'team',
+  history_search: 'refused', history_read: 'refused',
+  notification_send: 'team', member_find: 'team',
+  skill_save: 'refused',
+  library_search: 'team', library_get: 'team', library_delete: 'team',
+  check_back: 'team',
+}
 
 /** What a handler gets besides its arguments: the Worker's bindings it reads through (each area opens its own store). */
 export interface ToolDeps {

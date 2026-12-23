@@ -4,11 +4,13 @@
 // https://docs.slack.dev/interactivity/handling-user-interaction. So an event is kept, answered 200, and dealt with after.
 import { apiError, apiJson } from '../http.ts'
 import type { WebhookHandler } from '../webhooks/serve.ts'
-import { slackBotOf } from './bot.ts'
 import { askOf } from './event.ts'
-import { dealWith } from './inbox.ts'
+import type { Ask } from './event.ts'
+import { dealWith, inboxDeps } from './inbox.ts'
+import { mentioned } from './read.ts'
 import { readSigned } from './signature.ts'
 import { slackStore } from './store.ts'
+import type { SlackStore } from './store.ts'
 
 const jsonOf = (text: string): Record<string, unknown> | null => {
   try {
@@ -29,16 +31,23 @@ export const slackEvents: WebhookHandler = async c => {
   const store = slackStore({ db: c.env.DB })
   const { on, channels } = await store.setup()
   const found = on === null ? null : askOf(body, { teamId: on.teamId, userId: on.botUserId })
-  if (found === null || !found.tagged) return apiJson({ ok: true })
+  if (on === null || found === null || !(found.tagged || await followsUp(store, on.teamId, found.ask))) return apiJson({ ok: true })
   // A tag in a channel comes twice: as `app_mention`, which may leave out the files, and as `message`, which reaches only a
   // channel the bot is in. So where it was turned on the second one counts, and elsewhere the first, to say it isn't on.
   if (found.mention && channels.some(ch => ch.id === found.ask.channelId)) return apiJson({ ok: true })
   // One key a message, so Slack's retry finds it taken.
   const key = `message:${found.ask.channelId}:${found.ask.ts}`
   if (await store.receive(key, found.ask, c.nowMs)) {
-    c.ctx.waitUntil(dealWith({ store, bot: slackBotOf(c.env, c.requestId), requestId: c.requestId, now: Date.now }, key))
+    c.ctx.waitUntil(dealWith(inboxDeps(c.env, c.requestId), key))
   }
   return apiJson({ ok: true })
+}
+
+/** A message without a tag is for Inhouse only in a thread it works in, from the person whose task it is, and not when it names someone else. */
+async function followsUp(store: SlackStore, teamId: string, ask: Ask): Promise<boolean> {
+  if (ask.threadTs === ask.ts || mentioned(ask.text).length > 0) return false
+  const thread = await store.threadAt(ask.channelId, ask.threadTs)
+  return thread !== null && (await store.personFor(teamId, ask.userId))?.memberId === thread.ownerId
 }
 
 /** Every button so far only opens a page, which Slack still wants acknowledged. */

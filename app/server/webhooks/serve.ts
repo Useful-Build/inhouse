@@ -10,7 +10,7 @@ import { safeError } from '../safe-error.ts'
 /** What a webhook route's handler gets: no principal (the sender's signature stands in for sign-in). */
 export interface WebhookContext {
   request: Request
-  env: Pick<Env, 'DB' | 'SHOPIFY_WEBHOOK_SECRETS' | 'SLACK_SIGNING_SECRET' | 'HUB_DELIVERY'>
+  env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'BRAND_AGENT' | 'SHOPIFY_WEBHOOK_SECRETS' | 'SLACK_SIGNING_SECRET' | 'HUB_DELIVERY'>
   ctx: Pick<ExecutionContext, 'waitUntil'>
   requestId: string
   nowMs: number

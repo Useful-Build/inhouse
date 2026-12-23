@@ -16,6 +16,13 @@ export interface SlackSetup { rev: number; /** Null while off. */ on: Workspace 
 export const LINK_START_MS = 10 * 60_000
 /** A delivery another worker took and hasn't finished is taken again after this long. */
 export const CLAIM_MS = 60_000
+/** A message taken to be said and not said by then is anyone's to say: longer than the slowest send, a file's. */
+export const POST_MS = 120_000
+/** A Slack thread Inhouse works in, and the task it is. */
+export interface SlackThread { chatId: string; ownerId: string; channelId: string; threadTs: string; shared: boolean }
+
+const THREAD = 'SELECT t.chat_id AS chatId, c.owner_id AS ownerId, t.channel_id AS channelId, t.thread_ts AS threadTs, t.shared AS shared FROM slack_threads t JOIN chats c ON c.id = t.chat_id'
+const thread = (r: (Omit<SlackThread, 'shared'> & { shared: number }) | null): SlackThread | null => (r === null ? null : { ...r, shared: r.shared === 1 })
 
 const REV = 'COALESCE((SELECT rev FROM slack_settings WHERE id = 1), 0)'
 
@@ -131,6 +138,46 @@ export function slackStore({ db }: { db: D1Database }) {
 
     async done(key: string, nowMs: number): Promise<void> {
       await runBatch(db, [stmt('UPDATE slack_inbox SET done_at_ms = ?, payload_json = NULL WHERE key = ?', nowMs, key)])
+    },
+
+    /** The deliveries nobody finished in time, oldest first. */
+    async left(nowMs: number): Promise<{ key: string; receivedAtMs: number }[]> {
+      return all(db, stmt('SELECT key, received_at_ms AS receivedAtMs FROM slack_inbox WHERE done_at_ms IS NULL AND COALESCE(claimed_at_ms, received_at_ms) <= ? ORDER BY received_at_ms LIMIT 20', nowMs - CLAIM_MS))
+    },
+
+    async threadAt(channelId: string, threadTs: string): Promise<SlackThread | null> {
+      return thread(await first(db, stmt(`${THREAD} WHERE t.channel_id = ? AND t.thread_ts = ?`, channelId, threadTs)))
+    },
+    async threadOf(chatId: string): Promise<SlackThread | null> {
+      return thread(await first(db, stmt(`${THREAD} WHERE t.chat_id = ?`, chatId)))
+    },
+    /** Marks a task as this thread's, before anything runs in it. */
+    async track(t: Omit<SlackThread, 'ownerId'>, nowMs: number): Promise<void> {
+      await runBatch(db, [stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.shared ? 1 : 0, nowMs)])
+    },
+
+    /** Takes a message to say. `said`: it's in the thread already; `busy`: someone else is saying it now. */
+    async takePost(p: { key: string; chatId: string; turnId: string | null }, nowMs: number): Promise<'mine' | 'said' | 'busy'> {
+      const [r] = await runBatch(db, [stmt(
+        `INSERT INTO slack_posts (key, chat_id, turn_id, taken_at_ms) VALUES (?, ?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET taken_at_ms = excluded.taken_at_ms WHERE ts IS NULL AND taken_at_ms <= ?`, p.key, p.chatId, p.turnId, nowMs, nowMs - POST_MS,
+      )])
+      if (r!.meta.changes > 0) return 'mine'
+      return (await first<{ ts: string | null }>(db, stmt('SELECT ts FROM slack_posts WHERE key = ?', p.key)))?.ts == null ? 'busy' : 'said'
+    },
+    async posted(key: string, ts: string): Promise<void> {
+      await runBatch(db, [stmt('UPDATE slack_posts SET ts = ? WHERE key = ?', ts, key)])
+    },
+    /** Which turn a message is about, once that's known. */
+    async postIsFor(key: string, turnId: string): Promise<void> {
+      await runBatch(db, [stmt('UPDATE slack_posts SET turn_id = ? WHERE key = ?', turnId, key)])
+    },
+    /** The message didn't go out, or was taken back. */
+    async dropPost(key: string): Promise<void> {
+      await runBatch(db, [stmt('DELETE FROM slack_posts WHERE key = ?', key)])
+    },
+    async postsLike(chatId: string, prefix: string): Promise<{ key: string; turnId: string | null; ts: string | null }[]> {
+      return all(db, stmt('SELECT key, turn_id AS turnId, ts FROM slack_posts WHERE chat_id = ? AND substr(key, 1, ?) = ?', chatId, prefix.length, prefix))
     },
   }
 }
