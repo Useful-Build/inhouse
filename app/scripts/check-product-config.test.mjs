@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { checkHub, checkPool, stripJsonc } from './check-product-config.mjs'
@@ -193,10 +193,12 @@ describe('check-product-config', () => {
   })
 
   // An Access path covers its sub-paths and matches case-insensitively (#1077), so under or on any other spelling of
-  // the two paths Access opens without a sign-in (the client ID page and the diagram frame's script) the SPA fallback
-  // would serve the app's page past Access: the Worker must see those paths (it answers 404, server/index.ts). The
-  // static files must stay served before the Worker, or their _headers blocks (the script's own cache rule) would not
-  // apply. `routesToWorker` is Cloudflare's rule: each pattern a case-sensitive whole-path match where `*` is any run
+  // the two paths Access opens without a sign-in (the client ID page and the diagram frame's script) Cloudflare's
+  // single-page fallback would serve the app's page past Access: the Worker must see those paths (it answers 404,
+  // server/index.ts). It sees every path no static file has, as long as that fallback is off (`not_found_handling:
+  // none`) and no rule sends a missing file anywhere else: a `!` rule would, straight to the assets, whose 404 carries
+  // its folder's year-long Cache-Control. The static files must stay served before the Worker, or their _headers blocks
+  // (the script's own cache rule) would not apply. `routesToWorker` is Cloudflare's rule for `run_worker_first`: each pattern a case-sensitive whole-path match where `*` is any run
   // of characters (workers-shared asset-worker/src/utils/rules-engine.ts, generateGlobOnlyRuleRegExp, as bundled in
   // @cloudflare/vite-plugin's router worker), a `!` pattern wins over the rest, and the list's order means nothing.
   const globRegExp = glob => new RegExp(`^${glob.split('*').map(part => part.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('.*')}$`)
@@ -211,6 +213,22 @@ describe('check-product-config', () => {
     return acc.flatMap(a => forms.map(f => a + f))
   }, [''])
   const PRODUCT_CONFIGS = ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']
+  // public/ is copied into every build; the product build adds the diagram frame's script and wrapper page
+  // (build-support/diagram-frame.ts emits them at these paths) and Vite's hashed assets/. `_headers` is config, never served.
+  const publicFiles = readdirSync(fileURLToPath(new URL('../public/', import.meta.url)), { withFileTypes: true, recursive: true })
+    .filter(e => e.isFile() && !e.name.startsWith('_'))
+    .map(e => `/${relative(fileURLToPath(new URL('../public/', import.meta.url)), join(e.parentPath, e.name)).split(sep).join('/')}`)
+  const STATICS = new Set([...publicFiles, DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, '/', '/assets/index-abc123.js', '/assets/index-abc123.css'])
+  /**
+   * Whether the Worker answers `path`: a rule sends it there, or no static file has it (the assets decode it and collapse
+   * its slashes). True only of a config with the fallback off and no `!` rule, so that is checked first.
+   */
+  const workerAnswers = (name, config) => {
+    expect(config.assets.not_found_handling, name).toBe('none')
+    expect(config.assets.run_worker_first, name).toEqual(['/api/*'])
+    const workerFirst = routesToWorker(config.assets.run_worker_first)
+    return path => workerFirst(path) || !STATICS.has(decodeURIComponent(path).replace(/\/+/g, '/'))
+  }
   const readConfig = name => JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8')))
 
   test('the routing rules match Cloudflare\'s glob semantics on known cases', () => {
@@ -226,10 +244,7 @@ describe('check-product-config', () => {
 
   test('every product Worker config sends /api/*, the client ID page and every spelling of, or path under, both open paths to the Worker', () => {
     for (const name of PRODUCT_CONFIGS) {
-      const config = readConfig(name)
-      expect(config.assets.not_found_handling, name).toBe('single-page-application')
-      expect(config.assets.run_worker_first.length, name).toBeLessThanOrEqual(100)
-      const toWorker = routesToWorker(config.assets.run_worker_first)
+      const toWorker = workerAnswers(name, readConfig(name))
       for (const path of ['/api/', '/api/brands', '/oauth/client.json']) expect(toWorker(path), `${name} ${path}`).toBe(true)
       for (const open of ['/oauth/client.json', '/diagram-frame.js']) {
         const all = spellings(open)
@@ -243,19 +258,12 @@ describe('check-product-config', () => {
     }
   })
 
-  test('every static file, the app\'s page and its routes stay served before the Worker', () => {
-    // public/ is copied into every build; the product build adds the diagram frame's script and wrapper page
-    // (build-support/diagram-frame.ts emits them at these paths) and Vite's hashed assets/. `_headers` is config, never served.
-    const pub = readdirSync(fileURLToPath(new URL('../public/', import.meta.url)), { withFileTypes: true }).filter(e => !e.name.startsWith('_'))
-    expect(pub.length).toBeGreaterThan(0)
-    const statics = [
-      ...pub.map(e => (e.isDirectory() ? `/${e.name}/file.woff2` : `/${e.name}`)),
-      DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, '/assets/index-abc123.js', '/assets/index-abc123.css',
-    ]
-    const pages = ['/', '/chat', '/chat/c_123', '/settings/tools', '/diagram-wrapper', '/oauth', '/oauth/', '/oauth/x']
+  test('every static file and the app\'s page stay served before the Worker; a missing script or font reaches it', () => {
+    expect(publicFiles.length).toBeGreaterThan(0)
     for (const name of PRODUCT_CONFIGS) {
-      const toWorker = routesToWorker(readConfig(name).assets.run_worker_first)
-      for (const path of [...statics, ...pages]) expect(toWorker(path), `${name} ${path}`).toBe(false)
+      const toWorker = workerAnswers(name, readConfig(name))
+      for (const path of STATICS) expect(toWorker(path), `${name} ${path}`).toBe(false)
+      for (const path of ['/assets/index-gone.js', '/fonts/gone.woff2']) expect(toWorker(path), `${name} ${path}`).toBe(true)
     }
   })
 

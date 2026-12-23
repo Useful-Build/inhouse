@@ -107,8 +107,7 @@ test('under the client ID page and the diagram frame\'s script only a 404 answer
   expect(script.text.trimStart()).not.toMatch(/^<(?:!doctype\s+html|html\b)/i)
 })
 
-// Every other path with a dot now reaches the Worker first (`run_worker_first`'s `/*.*`), which hands it to the assets
-// binding: the single-page fallback still answers there, with the app's own security headers from _headers.
+// Every other path no file has reaches the Worker too, which answers the app's page with that page's own headers.
 test('another dotted path still answers the app\'s page with its security headers', async ({ request }) => {
   for (const path of ['/x.y', '/brand.example/z']) {
     const r = await fetchRaw(request, 'GET', `${brand}${path}`, { Accept: 'text/html' })
@@ -116,5 +115,17 @@ test('another dotted path still answers the app\'s page with its security header
     expect(r.headers['content-type'], path).toMatch(/^text\/html/)
     expect(r.headers['content-security-policy'], path).toContain("frame-ancestors 'none'")
     expect(r.headers['x-content-type-options'], path).toBe('nosniff')
+  }
+})
+
+// `_headers` lets a browser keep these folders' files, a script for a year: were a missing one answered with the app's
+// page, a browser that asked for a new build's script a moment too early would keep that page in its place.
+test('a missing script or font is an empty 404 that is never stored, never the app\'s page', async ({ request }) => {
+  for (const path of ['/assets/index-gone.js', '/fonts/gone.woff2']) {
+    for (const mode of ['cors', 'navigate']) {
+      const r = await fetchRaw(request, 'GET', `${brand}${path}`, { 'Sec-Fetch-Mode': mode })
+      expect([r.status, r.headers['cache-control'], r.text], `${mode} ${path}`).toEqual([404, 'no-store', ''])
+      expect(r.headers['x-content-type-options'], `${mode} ${path}`).toBe('nosniff')
+    }
   }
 })

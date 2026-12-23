@@ -21,24 +21,23 @@
 	// beside the brand's BrandAgent, Runner and egress (Ashburn) and a short hop from D1's primary (Chicago), instead
 	// of near the visitor. A European `POST /turns` made three Atlantic trips (the auth read, the owner and settings
 	// reads, the BrandAgent RPC); now it makes one. A region hint, not `mode: "smart"`: Smart Placement needs steady
-	// traffic from several locations and no longer follows D1 bindings (changelog 2025-02-13). Static assets and the
-	// app's page still answer nearest the visitor (they're served before the Worker: `run_worker_first` below); RPC
-	// entrypoints and Durable Objects aren't moved. No charge on any plan.
+	// traffic from several locations and no longer follows D1 bindings (changelog 2025-02-13). Static files, the
+	// app's page at `/` among them, still answer nearest the visitor (they're served before the Worker: `assets` below).
+	// The page at any other path comes through the Worker; the app's own addresses are `/#/...`, so in practice that is
+	// the return from connecting a tool (/tools/<tool>). RPC entrypoints and Durable Objects aren't moved. No charge on any plan.
 	// https://developers.cloudflare.com/workers/configuration/placement/ (read 2026-12-11)
 	"placement": { "region": "aws:us-east-1" },
 	"assets": {
 		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
-		// /api/* always reaches the Worker (authenticated first), never the SPA fallback; so does every path with a dot
-		// but the static files (the negative patterns, which win). That takes in the public client ID page (route 170,
-		// served before sign-in) and every path under or other spelling of the two paths Access opens without a sign-in
-		// (the client ID page and the diagram frame's script), which answer 404 (server/index.ts): an Access path covers
-		// its sub-paths and matches case-insensitively, while these patterns match case-sensitively, so only a pattern
-		// with no letters in it (the dot) catches /OAUTH/CLIENT.JSON/x (#1077). The SPA fallback there would serve the
-		// app's page past Access. Any other dotted path the Worker hands to the assets binding. The static files stay
-		// served before the Worker, with their _headers blocks (scripts/check-product-config.test.mjs pins the list
-		// to public/ and the build's own files).
-		"run_worker_first": ["/api/*", "/*.*", "!/assets/*", "!/fonts/*", "!/logos/*", "!/favicon.svg", "!/theme-init.js", "!/diagram-frame.js"]
+		"not_found_handling": "none",
+		// Static files first, each with its _headers block, but /api/* always reaches the Worker (authenticated first). So
+		// does every path no file has (`none`, never Cloudflare's single-page fallback): the public client ID page (route
+		// 170, served before sign-in), every path under or other spelling of the two paths Access opens without a sign-in
+		// (that page and the diagram frame's script), which answer 404 (server/index.ts), a missing script or font, a 404
+		// too, and any other path, which gets the app's page (shared/missing-path.ts). The fallback would serve that page
+		// past Access under an open path, whose sub-paths and other spellings Access opens with it (#1077), and in a
+		// missing script's place, kept by the browser for a year.
+		"run_worker_first": ["/api/*"]
 	},
 	"d1_databases": [
 		{
