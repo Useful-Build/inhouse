@@ -14,6 +14,11 @@ export const todayTables: readonly TableEntry[] = [
   // keys; derived from Shopify reads, but backed up like any table (a restore would otherwise lose the read days).
   { kind: 'd1', name: 'today_figure_days', retention: 'retention_period', personKeys: [], export: true },
   { kind: 'd1', name: 'today_summaries', retention: 'retention_period', personKeys: [], export: true },
+  // Migration 0941: what the low stock card is worked out from. Shopify's units and stock are store data; what a person said
+  // about buying a variant is the brand's own, kept like its settings.
+  { kind: 'd1', name: 'product_supply', retention: 'config', personKeys: ['set_by'], export: true },
+  { kind: 'd1', name: 'stock_sales_days', retention: 'retention_period', personKeys: [], export: true },
+  { kind: 'd1', name: 'stock_levels', retention: 'retention_period', personKeys: [], export: true },
   // Migration 0912: the day's picked questions, one row per valid run of the check. Store data, no person keys.
   { kind: 'd1', name: 'today_picks', retention: 'retention_period', personKeys: [], export: true },
 ]
