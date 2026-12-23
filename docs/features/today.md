@@ -363,11 +363,15 @@ Today: the purchase order (made in Inhouse, sent by a person)
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
             says "PO-7 was expected Nov 30 and hasn't come in." What came in is the stock there now, plus what sold since,
-            less the stock when it was ordered, given to the older order first. An order closes by itself at a check's end
-            once nine tenths of every line came in, or when a person says it came in, wasn't sent or was cancelled (one
-            Activity line; never in a routine)
+            less the stock when it was ordered, given to the older order first; what an older order already had in when the
+            next was made is never taken from the next one's. The order's own day isn't counted as sold (part of it came
+            before the stock was read), so the count can only fall short. An order closes by itself at a check's end once
+            nine tenths of every line came in, or when a person says it came in, wasn't sent or was cancelled (one
+            Activity line each; never in a routine). One a person says came in keeps what the read shows once that's half
+            of it, and all of it before that, since the read is then older than the delivery
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
-            again; late, part and overlapping deliveries; every refusal; the file), server/egress/purchase-order.test.ts
+            again; late, part and overlapping deliveries, a property; an order
+            closed by hand; every refusal; the file), server/egress/purchase-order.test.ts
             (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
             server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions)
   Gaps:     the card lists its lines as text, not as a table, and the demo has no purchase order yet. What came in is
