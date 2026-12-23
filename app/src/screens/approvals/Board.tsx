@@ -49,7 +49,9 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const { questions, settled, actions, whose, update, split, dropQuestion, settleQuestion } = asks
   // The request the person is on: the one last pressed or reached with the keyboard. Settled meanwhile, it stays to say how it went.
   const [at, setAt] = useState<string | null>(null)
-  const rows = rowsOf({ questions, settled, actions, drafts: drafts.rows, whose, at, answered, tried })
+  // Drawn once everything is read: whatever came later would push down the cards already there.
+  const loading = asks.state === 'loading' || reading
+  const rows = loading ? [] : rowsOf({ questions, settled, actions, drafts: drafts.rows, whose, at, answered, tried })
   const ids = rows.map(r => r.id)
 
   // The cards moved, or one was drawn anew: what a press lands on isn't what was read. Someone writing what to change goes on
@@ -57,7 +59,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const shown = rows.map(r => `${r.id}@${versionOf(r)}`).join(' ')
   const [drawn, setDrawn] = useState<{ shown: string; ids: readonly string[] }>({ shown: '', ids: [] })
   const [moved, setMoved] = useState<{ n: number; hold: boolean; to: string | null }>({ n: 0, hold: false, to: null })
-  if (shown !== drawn.shown) {
+  if (!loading && shown !== drawn.shown) {
     setDrawn({ shown, ids })
     // A draft's own toast says it (it holds the Undo), so no line does.
     const left = drawn.ids.filter(x => x.startsWith('draft:') && !ids.includes(x)).map((x): Said => ({ kind: 'draft', id: x }))
@@ -143,7 +145,6 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
     }
   }
 
-  const loading = asks.state === 'loading' || reading
   const nothing = !loading && asks.state !== 'error' && drafts.note === undefined && rows.length === 0
   const history = said.filter(s => s.kind !== 'draft' || !ids.includes(s.id))
   return (

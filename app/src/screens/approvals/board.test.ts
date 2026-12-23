@@ -11,6 +11,7 @@
 //  - a card that was approved and then didn't go out is never seen again;
 //  - answering another request undoes what was left out, typed or refused on this one;
 //  - a request drawn anew under a second press is answered unread;
+//  - a card is drawn before everything is read, so the ones that come after push it down;
 //  - the count holds a question nobody waits on any more, or a card this person can only take back.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -41,11 +42,12 @@ vi.mock('../../state/store', () => {
 const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { Board } = await import('./Board')
+type Drafts = import('./Board').Drafts
 const { useAgentAsks } = await import('./use-agent-asks')
 const { rowsOf } = await import('./rows')
 // The form loads with its first opening; here it's in already.
 await import('../chat/ChangeForm')
-const Page = () => createElement(Board, { asks: useAgentAsks() })
+const Page = (props: { drafts?: Drafts }) => createElement(Board, { asks: useAgentAsks(), ...props })
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -332,6 +334,18 @@ describe('a request looked away from', () => {
     hold.resolve(); await flush()
     expect(rows()).toEqual(['Question q1?', 'Refund order 1'])
     expect(waiting()).toBe('2')
+  })
+
+  test('the demo\u2019s drafts wait for the agent\u2019s requests, so nothing drawn is pushed down and every card takes an answer at once', async () => {
+    const hold = held()
+    fake.held = hold.promise
+    cards = [refund(1)]
+    const drafts: Drafts = { rows: [{ id: 'd1', title: 'Restock 11 units', alone: false }], card: () => 'Restock 11 units', said: () => '' }
+    await act(async () => root.render(createElement(Page, { drafts }))); await flush()
+    expect(rows()).toEqual([])
+    hold.resolve(); await flush()
+    expect(rows()).toEqual(['Restock 11 units', 'Refund order 1'])
+    expect(host.querySelector('[inert]')).toBeNull()
   })
 
   test('a card this person can only take back waits on the team, and is not counted', async () => {
