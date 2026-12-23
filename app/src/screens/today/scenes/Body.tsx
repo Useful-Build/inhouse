@@ -10,7 +10,7 @@ import type { Problem } from '../../../agent/types'
 import { useCtx, useUi } from '../../../state/store'
 import { checkStatus, lastFullCheck, listWords, morningCheck, nextText, STORE, type CheckCause } from '../../../state/today'
 import { checkClock, minutesIn, offTools, skippedTools, toolName, toolNotices } from '../../../state/today-day'
-import { checkDay, checkingTools, receiptGroups, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
+import { checkDay, checkingTools, receiptGroups, receiptRows, stillAsk, stoppedAt, worthALook } from '../../../state/today-scene'
 import { runCheck, runFix, viewRoutine as openRoutine } from '../fix'
 import { lastFullOf, nextCheckLabel, storeNameOf, useSceneMeter } from '../use-scene'
 import { SceneMeterView } from './Meter'
@@ -38,7 +38,7 @@ export function SceneBody(p: SceneProps) {
   const { scene, failing, connects, admin, steps, summary, now, d } = p
   const ctx = useCtx()
   const status = checkStatus(ctx)
-  const { progress, receipt, picks, durationMs } = ctx.data.todayScene
+  const { progress, receipt, leftOut = [], picks, durationMs } = ctx.data.todayScene
   const { go, openTool } = useUi.getState()
   const routine = morningCheck(ctx)
   const storeName = storeNameOf(ctx)
@@ -62,7 +62,7 @@ export function SceneBody(p: SceneProps) {
     )
   }
   if (scene === 'clear') {
-    const groups = receipt && receiptGroups(receipt).map(g => ({ ...g, name: toolName(ctx, g.tool) }))
+    const groups = receipt && receiptGroups(receiptRows(receipt, leftOut)).map(g => ({ ...g, name: toolName(ctx, g.tool) }))
     return (
       <div {...scene_}>
         <Clear groups={groups} title={lastAt ? `The ${checkClock(ctx, lastAt, d)} check` : 'The store check'} took={durationMs ? `Took ${Math.max(1, Math.round(durationMs / 60_000))} min` : null}

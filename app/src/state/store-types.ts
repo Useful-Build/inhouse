@@ -7,7 +7,7 @@ import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'results' | 'settings'
-export type Pop = null | 'notif' | 'me' | 'help'
+export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'

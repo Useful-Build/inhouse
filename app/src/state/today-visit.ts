@@ -42,8 +42,10 @@ interface TodayVisit {
   /** A card was brought back from the list of the day's handled cards: the list stays until "Show it". */
   stay: boolean
   asked: AskedCards
+  /** The rule saved with a card's Not a problem. `added`: that press made it, so its Undo takes the rule back too. */
+  rules: Readonly<Record<string, { id: string; added: boolean }>>
 }
-export const useTodayVisit = create<TodayVisit>(() => ({ acts: [], back: {}, stay: false, asked: load() }))
+export const useTodayVisit = create<TodayVisit>(() => ({ acts: [], back: {}, stay: false, asked: load(), rules: {} }))
 
 const without = <T>(all: Readonly<Record<string, T>>, id: string): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id))
 const putIn = <T>(all: Readonly<Record<string, T>>, id: string, v: T | undefined): Record<string, T> => (v === undefined ? without(all, id) : { ...all, [id]: v })
@@ -65,6 +67,7 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
       acts: was.acts.includes(id) ? (s.acts.includes(id) ? s.acts : [...s.acts, id]) : s.acts.filter(x => x !== id),
       back: putIn(s.back, id, was.back[id]),
       asked: putIn(s.asked, id, was.asked[id]),
+      rules: putIn(s.rules, id, was.rules[id]),
     }))
     save(useTodayVisit.getState().asked)
   })
@@ -73,15 +76,19 @@ function change(id: string, next: (s: TodayVisit) => Partial<TodayVisit>, write:
 /** What a person can say of a card: a finished fix isn't theirs to say. */
 export type AsideState = Exclude<HandledState, 'closed'>
 
-/** Handles a card. `asked`: the task its question started, and who asked. `onList`: a Redo, so the list stays. */
-export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean } = {}): void {
+/**
+ * Handles a card. `asked`: the task its question started, and who asked. `onList`: a Redo, so the list stays. `why`: what
+ * the person said of a card that isn't a problem, and `rule` the rule they saved with it.
+ */
+export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean; why?: string | undefined; rule?: { id: string; added: boolean } | undefined } = {}): void {
   const { asked } = opts
   change(id, s => ({
     acts: [...s.acts.filter(x => x !== id), id],
     back: without(s.back, id),
     stay: opts.onList === true && s.stay,
     asked: putIn(s.asked, id, state === 'asked' && asked ? { ...asked, atMs: Date.now() } : undefined),
-  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state)), 'could not set the card aside')
+    rules: putIn(s.rules, id, opts.rule),
+  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why)), 'could not set the card aside')
 }
 
 /** Brings a handled card back to To do. `onList`: from the list of the day's handled cards, which stays. */
@@ -92,6 +99,7 @@ export function bringCardBack(card: HandledCard, onList: boolean): void {
     back: { ...s.back, [id]: card },
     stay: onList,
     asked: without(s.asked, id),
+    rules: without(s.rules, id),
   }), () => agent.setAside(id, null), 'could not bring the card back')
 }
 

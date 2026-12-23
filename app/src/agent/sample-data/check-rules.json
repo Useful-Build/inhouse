@@ -1,0 +1,7 @@
+{
+  "rules": [
+    { "id": "cr_demoPreorders000000000", "kind": "late-orders", "words": "preorders", "skus": [], "by": "sam", "at": "-1d 09:12" },
+    { "id": "cr_demoSandPack0000000000", "kind": "low-stock", "words": "products we won't reorder", "skus": ["CDP-SAND"], "by": "dana", "at": "-20d 14:05" },
+    { "id": "cr_demoWholesale000000000", "kind": "warehouse-lag", "words": "wholesale orders", "skus": [], "by": "leo", "at": "-33d 10:40" }
+  ]
+}

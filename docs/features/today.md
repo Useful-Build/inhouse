@@ -136,7 +136,7 @@ Today: the ring of cards (Today and New Task redesign)
             a legacy prose finding reads as one sentence, not label and value rows; and a cross-tool card shows every one of its found rows on the back too.
             Turn by drag (0.18° a pixel, snapping on release), the Left and Right keys
             on the focused stage, the dock's arrows, a band dot, or a click on a side card. The dock: Tomorrow (snooze),
-            Not a problem (dismiss), Done, then Ask Inhouse, which attaches the card to the composer with a short
+            Not a problem (asks why, then dismisses: "Today: Not a problem, and the check's rules"), Done, then Ask Inhouse, which attaches the card to the composer with a short
             question in the field (the demo's Busy morning has the board's own words per card, the product one fixed
             question per problem kind, `PROBLEM_KINDS[kind].ask`), its facts going with the question as its quote,
             opens and focuses it, and reads "In the composer" until the card leaves it (a second press takes it out).
@@ -384,24 +384,26 @@ Today: the purchase order (made in Inhouse, sent by a person)
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
-            says "PO-7 was expected Nov 30 and hasn't come in." What came in is the stock there now, plus what sold since,
-            less the stock when it was ordered, given to the older order first. The order's own day isn't counted as sold
-            (part of it came before the stock was read), so an order can read low by that day's sales. A newer order counts
-            only what comes in above the whole of every older open one, less what that had in when the newer was made, so it
-            reads low until a short older one is closed, and never closes for stock that isn't its own. An order closes by itself at a check's end once
-            nine tenths of every line came in, or when a person says it came in, wasn't sent or was cancelled (one
-            Activity line each; never in a routine). One a person says came in takes all it was for, so a later order
-            reads low by what was short; with the rest cancelled instead, it takes the most that can have come in
+            says "PO-7 was due Nov 30. Tell me if it came in." What came in is the stock there now, plus what sold since,
+            less the stock when it was ordered. The order's own day isn't counted as sold (part of it came before the stock
+            was read), so an order can read low by that day's sales. Which of two orders a delivery belongs to can't be told
+            from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
+            one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
+            whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
+            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
+            Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
-            again; late, part and overlapping deliveries, a property; an order
-            closed by hand; every refusal; the file), server/egress/purchase-order.test.ts
+            again; late and part deliveries; orders that overlap and an order
+            alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
             (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
             server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions),
             src/screens/chat/AskCard.order.test.ts, src/screens/chat/markdown/message.test.ts, src/agent/mock.fixes.test.ts
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
-            worked out from the stock counts, so a return or a stock correction after the order counts as coming in. A
-            closed order can't be opened again
+            worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
+            can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
@@ -839,7 +841,7 @@ Today: the team's rules for the store check (server)
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
             the sentences, the line), server/migrations/0942.test.ts, server/today/normalise.test.ts, the eval case `tools-team-rule`
             (evals/morning-check)
-  Gaps:     no screen adds or shows a rule yet; the morning summary in Slack doesn't say what a rule left out; words are
+  Gaps:     the morning summary in Slack doesn't say what a rule left out; words are
             judged by the model, only SKUs by code
 
 
@@ -887,6 +889,34 @@ Today: fixing a problem from its card
             qa/preview/found-to-fixed.js and, on the real product, qa/house/fix-from-today.js
   Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for; no
             check in the demo finds a finished problem again
+
+Today: Not a problem, and the check's rules
+  Path:     Today on a computer -> a card -> the dock's Not a problem; the line for what was left out, "See the rules", or
+            Routines > the built-in check > Rules -> the window "Rules for the check"
+  Selector: the card's back `[data-ring-why]`: `[data-reason]`, `[data-own-reason]`, `[data-rule-sentence]`, `[data-save-rule]`;
+            `[data-left-out]` (`urgent` or `calm`); the sheet's `[data-check-rules]`; the window's `[data-check-rule]`
+            (`open` or `removed`)
+  Expected: Not a problem turns the card to "Why isn't this a problem?": the kind's three reasons, a field for a few words
+            (80 characters) and Just this once, which sets the card aside and makes no rule. Pressing it again, or Back to the
+            card, turns the card back with nothing set aside. A card no rule can be made from (the check's own status card, an older server's)
+            is set aside at once, with no question; one of a kind only a newer server names offers Just this once alone. A reason or the person's words shows the rule as one sentence ("Ignore preorders in late
+            orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
+            aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
+            to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
+            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved)
+            What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
+            list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
+            receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
+            all caught up or nothing found: the headline is "Nothing outside your rules needs you today."
+            The window lists every open rule with who made it, when, and what it left out at the last check. Remove strikes it out and says which
+            check stops using it; Undo puts it back. Members and Admins alike
+            The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
+            brings the first three back
+  Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
+            src/screens/today/today-page.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
+            side is "Today: the team's rules for the store check (server)"
+  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity and Bring back leave the
+            rule; the demo writes no Activity line for a rule
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
