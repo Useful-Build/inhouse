@@ -40,6 +40,8 @@ import { webLine } from './web.ts'
 import type { TurnWeb } from './web.ts'
 import { all, stmt } from '../db/sql.ts'
 import { OPERATIONS, operationEntry } from '../outbox/operations/index.ts'
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { ORDERS_ON } from '../stock/on-order.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
@@ -270,12 +272,12 @@ export type TurnPromptDeps = {
 
 /**
  * The operations enabled for the brand, sorted, each a known one: the `actions` server's own list (egress/actions.ts
- * `enabledOperations`). Empty in every deployable build. Stage 1 M4-W2: never `mcp.tool.call`, which the `actions`
+ * `enabledOperations`), and a purchase order once the store's stock was read. Never `mcp.tool.call`, which the `actions`
  * server never lists under that name (each connected write tool is listed under its own); M4-G's acting line names those
  * by their connections (`promptConnections`, with the hub's write tools now).
  */
 export async function enabledOperations(db: D1Database): Promise<WriteOperationKey[]> {
-  const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
+  const rows = await all<{ operation: string }>(db, stmt(`SELECT operation FROM permission_ceiling WHERE enabled = 1 UNION SELECT '${OWN_OPERATION}' WHERE ${ORDERS_ON} ORDER BY operation`))
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
 }
 

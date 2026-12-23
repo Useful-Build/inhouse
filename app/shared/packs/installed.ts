@@ -1,7 +1,7 @@
 // Stage 1 M7-K (N75, N77): the installed packs and the one source of the write operations' keys. Pure data, imported by
 // every bundle (the browser, the product Worker, the hub): it imports nothing but its own types and the packs' data.
-// The hub's contract re-exports `WRITE_OPERATIONS` and `WriteOperationKey`, and both zod enums (hub/index/schemas.ts,
-// shared/contract/audit.ts) are built from it.
+// The hub's contract re-exports `HUB_OPERATIONS` and `HubOperationKey` as its `WRITE_OPERATIONS` and `WriteOperationKey`;
+// both zod enums (hub/index/schemas.ts, shared/contract/audit.ts) are built from here.
 //
 // A new pack adds its `pack.ts` to `PACKS`. Its keys then join `WriteOperationKey`, so every
 // `Record<WriteOperationKey, ...>` table (the server's operation table, the hub's write ops) fails the typecheck until it
@@ -27,11 +27,20 @@ export const CORE_OPERATIONS = [
  */
 export const CONNECTED_TOOL_OPERATION = 'mcp.tool.call'
 
+/**
+ * The one write that stays in Inhouse: a purchase order kept as a record and a file, for a person to send. No connected
+ * tool runs it, so the hub never hears of it, and it has no ceiling row and no data here. What governs it: an OK for each
+ * exact call, and pausing the agent.
+ */
+export const OWN_OPERATION = 'purchase_order.create'
+
 export type CoreOperationKey = (typeof CORE_OPERATIONS)[number]['key']
 /** A write operation with a ceiling row and data: the core's and every installed pack's. */
 export type CeilingOperationKey = CoreOperationKey | (typeof PACKS)[number]['operations'][number]['key']
-/** Every write operation's key: those on the ceiling and the connected tools' write. */
-export type WriteOperationKey = CeilingOperationKey | typeof CONNECTED_TOOL_OPERATION
+/** The write operations the hub runs: those on the ceiling and the connected tools' write. */
+export type HubOperationKey = CeilingOperationKey | typeof CONNECTED_TOOL_OPERATION
+/** Every write operation's key: the hub's and Inhouse's own. */
+export type WriteOperationKey = HubOperationKey | typeof OWN_OPERATION
 
 /**
  * Every operation of `core` and `packs`, sorted by `order`. Throws when two share an `order` or a key, when a pack's key
@@ -39,7 +48,7 @@ export type WriteOperationKey = CeilingOperationKey | typeof CONNECTED_TOOL_OPER
  * redefine `slack.channel.post` or write under another connector's name. Pure: the seam tests call it with other packs.
  */
 export function operationsOf(core: readonly OperationData[], packs: readonly PackData[]): OperationData[] {
-  const coreKeys = new Set<string>([...core.map(o => o.key), CONNECTED_TOOL_OPERATION])
+  const coreKeys = new Set<string>([...core.map(o => o.key), CONNECTED_TOOL_OPERATION, OWN_OPERATION])
   // A core connector's id is its operations' key prefix (`slack`, `mcp`): a pack may not claim one, or its keys could sit
   // under a core connector's name.
   const coreConnectors = new Set([...coreKeys].map(k => k.split('.')[0]!))
@@ -75,12 +84,15 @@ const INSTALLED = operationsOf(CORE_OPERATIONS, PACKS)
 /** Every write operation with a ceiling row, in `order`. Built when this module loads, so a bad pack fails at start and in every test. */
 export const CEILING_OPERATIONS: readonly CeilingOperationKey[] = INSTALLED.map(o => o.key as CeilingOperationKey)
 
-/** Every write operation's key: those on the ceiling, in `order`, then the connected tools' write. */
-export const WRITE_OPERATIONS: readonly WriteOperationKey[] = [...CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION]
+/** The hub's write operations: those on the ceiling, in `order`, then the connected tools' write. */
+export const HUB_OPERATIONS: readonly HubOperationKey[] = [...CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION]
+
+/** Every write operation's key: the hub's, then Inhouse's own. */
+export const WRITE_OPERATIONS: readonly WriteOperationKey[] = [...HUB_OPERATIONS, OWN_OPERATION]
 
 const BY_KEY: ReadonlyMap<string, OperationData> = new Map(INSTALLED.map(o => [o.key, o]))
 
-/** Whether a key names a write operation with a ceiling row: every one but the connected tools' write. */
+/** Whether a key names a write operation with a ceiling row: every one but the connected tools' write and Inhouse's own. */
 export const isCeilingOperation = (key: string): key is CeilingOperationKey => BY_KEY.has(key)
 
 /** An operation's data. Throws for a key that names none: a cast or a stored row that slipped past its schema. */

@@ -58,6 +58,7 @@
 // call but a switched-On one, which I20 to I22 cover.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
+import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
 import { decideCore } from './decide.ts'
 import { POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
@@ -110,11 +111,11 @@ function routineOk(g: GrantFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): b
   return call !== null && grant !== null && grant.id === call.id && grant.instructionSha === call.instructionSha
 }
 /**
- * The ceiling row the decision reads for this call: none at all (null) for the connected-tool write (one-door slice 4:
- * it has no row, and a forged one in the facts is never read), else the operation's row or undefined.
+ * The ceiling row the decision reads for this call: none at all (null) for the connected-tool write and Inhouse's own
+ * (they have no row, and a forged one in the facts is never read), else the operation's row or undefined.
  */
 const ceilingOf = (f: DecideFacts, r: Resolved): CeilingFacts | null | undefined =>
-  r.operation === 'mcp.tool.call' ? null : f.ceiling[r.operation]
+  r.operation === 'mcp.tool.call' || r.operation === 'purchase_order.create' ? null : f.ceiling[r.operation]
 /** I1's reference: which grants cover this action for this asker, from this origin. */
 function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>): GrantFacts[] {
   const c = ceilingOf(f, r)
@@ -417,6 +418,7 @@ const validArgs = {
   'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
+  'purchase_order.create': { supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-15', lines: [{ variantId: 'gid://shopify/ProductVariant/7', sku: null, title: 'Mug', quantity: 1, unitCost: 1 }] },
 } as const
 
 describe('resolve (I8)', () => {
@@ -435,7 +437,7 @@ describe('resolve (I8)', () => {
     },
   )
 
-  test.prop([fc.constantFrom(...OPS.filter(o => o !== 'mcp.tool.call')), fc.integer({ min: 1, max: 9e12 })])('takes the account and its generation from the connected account', async (op, gen) => {
+  test.prop([fc.constantFrom(...CEILING_OPERATIONS), fc.integer({ min: 1, max: 9e12 })])('takes the account and its generation from the connected account', async (op, gen) => {
     const f = facts()
     const key = op === 'slack.channel.post' ? 'slack' : 'shopify'
     const got = await resolve({ ...f, accounts: { ...f.accounts, [key]: { ...f.accounts[key]!, connectedAtMs: gen } } }, { operation: op, args: validArgs[op] })

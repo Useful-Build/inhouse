@@ -255,13 +255,15 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
 
   // The Library copy (files-io/library-copy.ts) holds its key in a `pending` input row until it publishes: the pending
   // phase takes such a row (no turn, so no queued confirm) and its object, as it does a PUT's.
-  it('only the store, the egress and the Library copy build a files/ key: a new caller fails here until it is checked against the sweep', () => {
+  it('only the store, the egress, the Library copy and a purchase order build a files/ key: a new caller fails here until it is checked against the sweep', () => {
     const sources = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
     const callers = Object.entries(sources).filter(([f, text]) => !f.endsWith('/db/r2-keys.ts') && /\bchatFileKey\b|CHAT_FILES_PREFIX|['"`]files\//.test(text)).map(([f]) => f.replace(/^\.\.?\//, '').replace(/^(orphan-sweep|store|library-copy)\.ts$/, 'files-io/$1.ts')).sort()
     // egress/media.ts (a connected tool's saved media) builds its key for the store's own `reserveOutput`: the pending
     // row names the key before a byte is put, its confirm is queued in the object as a runner's is, and a save
     // that died part-way leaves the pending row and its object to the pending phase.
-    expect(callers).toEqual(['egress/files.ts', 'egress/media.ts', 'files-io/library-copy.ts', 'files-io/orphan-sweep.ts', 'files-io/store.ts'])
+    // stock/orders.ts (a purchase order's file) puts the object, then writes its `saved` row in the order's own write, all
+    // within one send: a write that fails leaves an object no row names, which the orphan rule takes.
+    expect(callers).toEqual(['egress/files.ts', 'egress/media.ts', 'files-io/library-copy.ts', 'files-io/orphan-sweep.ts', 'files-io/store.ts', 'stock/orders.ts'])
   })
 
   it('the handler reads a real turn_effects row from the BrandAgent object', () => inAgent(async h => {

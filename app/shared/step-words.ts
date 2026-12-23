@@ -17,6 +17,8 @@ export const STEP_LABELS: Readonly<Record<string, string>> = {
   Skill: 'Following your skill',
   // A whole fix's steps on one card (server/egress/fix-steps.ts): no one tool's, so it names none.
   mcp__actions__propose_fix: 'Getting the whole fix ready for your OK',
+  // Made in Inhouse, so there's no tool to name.
+  mcp__actions__purchase_order_create: 'Preparing a purchase order',
 }
 
 /** The `inhouse` server's tools to a step's words. */
@@ -52,6 +54,7 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   check_back: 'Working on a time to check back',
   supply_get: 'Working out what to reorder',
   supply_save: 'Working on your supplier details',
+  purchase_order_close: 'Closing a purchase order',
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */

@@ -119,6 +119,12 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} saved supply facts for {items:product}', why: '{actor} told the agent', result: 'The reorder plan uses them', who: '{actor}',
     fields: { items: 'number' },
   },
+  // An order that no longer counts as on its way (purchase_order_close), the person as `actorId`.
+  purchase_order_closed: {
+    kind: 'change', source: 'supply',
+    text: '{actor} closed purchase order PO-{number}', why: '{actor} told the agent', result: 'Its units no longer count as on their way', who: '{actor}',
+    fields: { number: 'number' },
+  },
 } as const satisfies Record<string, ActivityTemplate>
 
 export type ActivityTemplateId = keyof typeof ACTIVITY_TEMPLATES

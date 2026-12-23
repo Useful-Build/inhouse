@@ -34,6 +34,7 @@
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import { claimGuardSql } from './claim-guard.ts'
 import type { GuardTable } from './claim-guard.ts'
@@ -53,7 +54,7 @@ const SETTINGS_AND_HOLDS = <T>(v: T) => ({ 'shopify.product.stop_overselling': v
 const ACCOUNT: Record<WriteOperationKey, string> = {
   'shopify.order.tag_add': 'shopify:store', 'slack.channel.post': 'mcp:teamslack', 'shopify.order.tag_remove': 'shopify:store', 'shopify.draft_order.create': 'shopify:store',
   'shopify.inventory.restock': 'shopify:store', 'shopify.inventory.reduce': 'shopify:store', 'shopify.refund.create': 'shopify:store', ...SETTINGS_AND_HOLDS('shopify:store'),
-  'mcp.tool.call': 'mcp:notes', // Stage 1 M4-W2: a connection, with no connector_accounts row (writeState)
+  'mcp.tool.call': 'mcp:notes', 'purchase_order.create': 'inhouse', // neither has a connector_accounts row (writeState)
 }
 const SHOP = { shop: 'store-a' }
 /** Both tag operations' scope is the shop and one exact tag set. */
@@ -61,7 +62,7 @@ const TAGS = { shop: 'store-a', tags: VIP_TAGS }
 const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.order.tag_add': TAGS, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': TAGS, 'shopify.draft_order.create': SHOP,
   'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP, ...SETTINGS_AND_HOLDS(SHOP),
-  'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' },
+  'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' }, 'purchase_order.create': {},
 }
 const scopeKey = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}=${v}`).join('&')
 
@@ -108,8 +109,8 @@ const flagsArb = fc.record({
     { weight: 1, arbitrary: fc.constant({ money: false, customer: false, destructive: false, access: false, unreviewed: true } as const) },
   ),
 })
-const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb, stop: flagsArb, allow: flagsArb, pause: flagsArb, resume: flagsArb, hold: flagsArb, release: flagsArb, mcp: flagsArb })
-  .map(({ shop, slack, untag, draft, restock, reduce, refund, stop, allow, pause, resume, hold, release, mcp }) => ({
+const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb, stop: flagsArb, allow: flagsArb, pause: flagsArb, resume: flagsArb, hold: flagsArb, release: flagsArb, mcp: flagsArb, own: flagsArb })
+  .map(({ shop, slack, untag, draft, restock, reduce, refund, stop, allow, pause, resume, hold, release, mcp, own }) => ({
     'shopify.order.tag_add': { connector: 'shopify', ...shop },
     'slack.channel.post': { connector: 'slack', ...slack },
     'shopify.order.tag_remove': { connector: 'shopify', ...untag },
@@ -117,8 +118,7 @@ const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: fl
     'shopify.inventory.restock': { connector: 'shopify', ...restock },
     'shopify.inventory.reduce': { connector: 'shopify', ...reduce },
     'shopify.refund.create': { connector: 'shopify', ...refund }, 'shopify.product.stop_overselling': { connector: 'shopify', ...stop }, 'shopify.product.allow_overselling': { connector: 'shopify', ...allow }, 'shopify.product.pause_selling': { connector: 'shopify', ...pause }, 'shopify.product.resume_selling': { connector: 'shopify', ...resume }, 'shopify.order.hold': { connector: 'shopify', ...hold }, 'shopify.order.release_hold': { connector: 'shopify', ...release },
-    // The table row. Its flags drawn like the rest, so every branch runs on a connection's row too.
-    'mcp.tool.call': { connector: 'mcp', ...mcp },
+    'mcp.tool.call': { connector: 'mcp', ...mcp }, 'purchase_order.create': { connector: 'inhouse', ...own }, // flags drawn like the rest, so every branch runs on their rows too
   }))
 const resolvedArb = (table: GuardTable): fc.Arbitrary<Resolved> => fc.record({
   operation: fc.constantFrom(...OPS),
@@ -151,7 +151,7 @@ async function writeState(c: { r: Resolved; ctx: DecideCtx & { asker: Asker }; c
   await person(db, OTHER, 'admin')
   for (const op of OPS) if (c.ceilings[op]) await ceiling(db, op, c.ceilings[op]!)
   // A connected tool's write has no connector_accounts row (its account is the hub's); Slack's connection has one, as Shopify.
-  if (c.r.operation !== 'mcp.tool.call') await account(db, c.r.accountId, c.r.accountGen)
+  if (isCeilingOperation(c.r.operation)) await account(db, c.r.accountId, c.r.accountGen)
   await channel(db, CHANNEL, 'claims', OTHER)
   // Both routines live (the claim checks a routine grant's routine isn't deleted).
   for (const rt of [ROUTINE_A, ROUTINE_B]) await routineRow(db, { id: rt.id, creatorId: ASKER })

@@ -23,7 +23,8 @@
 import { sweepToolConnections } from './connections-sync.ts'
 import type { ActionState } from '../../../shared/contract/actions.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { isCeilingOperation } from '../../../shared/packs/installed.ts'
+import { isCeilingOperation, OWN_OPERATION } from '../../../shared/packs/installed.ts'
+import { ORDERS_ON } from '../../stock/on-order.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
@@ -231,7 +232,7 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
 export interface ActionTexts {
   /** A whole fix's one resume turn, once any step of it ran: every step's outcome. `cardId`: null when the resume can't read the card (`readable`). */
   steps(p: { title: string; steps: readonly StepRow[]; cardId: string | null }): string
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean; order?: boolean }): string
 }
 
 /**
@@ -265,11 +266,12 @@ export interface AsksDeps {
 }
 
 /**
- * Whether any write operation on the ceiling is enabled for the brand: the turn's start then carries `actions: true`.
- * A stale row for the connected tools' write (it has none) doesn't count.
+ * Whether any write operation on the ceiling is enabled for the brand, or its stock was read, so a purchase order can be
+ * made: the turn's start then carries `actions: true`. A stale row for the connected tools' write (it has none) doesn't count.
  */
 export async function actionsOn(db: D1Database): Promise<boolean> {
-  return (await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1'))).some(r => isCeilingOperation(r.operation))
+  const rows = await all<{ operation: string }>(db, stmt(`SELECT operation FROM permission_ceiling WHERE enabled = 1 UNION ALL SELECT '${OWN_OPERATION}' WHERE ${ORDERS_ON}`))
+  return rows.some(r => r.operation === OWN_OPERATION || isCeilingOperation(r.operation))
 }
 
 // ---------- the object's tables ----------
@@ -537,7 +539,7 @@ export class Asks {
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
     const now = this.p.now()
-    if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now) }) + await fixResumeNote(db, row, now)
+    if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now), order: row.operation === OWN_OPERATION }) + await fixResumeNote(db, row, now)
     const steps = await stepsOfOne(db, row.group_id)
     const cards = steps.map(s => JSON.parse(s.card_json) as StoredCard)
     const title = stepsTitle(steps.length, cards.map(c => c.label))

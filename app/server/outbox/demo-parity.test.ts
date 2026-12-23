@@ -20,6 +20,7 @@ import { fixResult, type FixStep } from '../today/fix-result.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
 import { argsHaveJoiners, argumentLines, MCP_CARD, mcpArgsRefusal } from './operations/mcp-tool-call.ts'
 import { callSays } from '../../shared/call-words.ts'
+import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT, stepNotRunText, WITHDRAWN_TEXT } from './words.ts'
 import { stepsResult, stepsTitle } from './group/card.ts'
@@ -117,7 +118,7 @@ describe("the demo's actions say what the server says", () => {
   })
 
   test("a fix from Today: its cards are their operations' words, and its counted lines are the ones the server counts", () => {
-    type Raw = { operation?: string; title: string; lines?: string[]; count?: number; firstOrder?: number; tag?: string; order?: { number: number } }
+    type Raw = { supplier?: string; operation?: string; title: string; lines?: string[]; count?: number; firstOrder?: number; tag?: string; order?: { number: number } }
     type Round = { changes: Raw[] }
     const { stories, lines } = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/fixes.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
       lines: Record<'one' | 'all' | 'declined' | 'open' | 'stopped', string>; stories: Record<string, { rounds: Round[]; left?: Round; stopped?: Round }>
@@ -126,6 +127,12 @@ describe("the demo's actions say what the server says", () => {
     const noFacts = { accounts: {} } as unknown as ResolveFacts
     const seen = new Set<string>()
     for (const c of changes) {
+      // A purchase order's card is built by the server's own words (shared/purchase-order.ts): what is checked is that the server would take it.
+      if (c.supplier !== undefined) {
+        seen.add('purchase_order.create')
+        expect(PurchaseOrderArgsSchema.safeParse({ supplier: c.supplier, currency: 'USD', expectedOn: '2026-11-20', lines: (c.lines as unknown as { sku: string; title: string; quantity: number; each: number }[]).map(l => ({ variantId: 'gid://shopify/ProductVariant/1', sku: l.sku, title: l.title, quantity: l.quantity, unitCost: l.each * 100 })) }).success).toBe(true)
+        continue
+      }
       seen.add(c.operation ?? 'batch')
       const own = { title: c.title, lines: c.lines }
       switch (c.operation) {
@@ -136,7 +143,7 @@ describe("the demo's actions say what the server says", () => {
         default: throw new Error(`the demo's fix proposes ${c.operation}, which nothing here checks`)
       }
     }
-    expect([...seen].sort()).toEqual(['batch', 'shopify.order.hold', 'shopify.order.tag_add', 'shopify.product.stop_overselling'])
+    expect([...seen].sort()).toEqual(['batch', 'purchase_order.create', 'shopify.order.hold', 'shopify.order.tag_add', 'shopify.product.stop_overselling'])
     const step = (state: string, records = 1): FixStep => ({ state, records, same: `${state}${records}`, toolError: false, already: false, partial: null, inPart: false, atMs: 1, sentBackAtMs: null, hold: null, holdRefused: null })
     const say = (text: string, by: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(by[k]))
     expect(fixResult([step('sent')])?.line).toBe(lines.one)

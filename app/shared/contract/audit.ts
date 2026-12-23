@@ -8,8 +8,7 @@ import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionRes
 import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
-import type { WriteOperationKey } from '../../hub/index/contract.ts'
-import { WRITE_OPERATIONS } from '../packs/installed.ts'
+import { WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
 import { CheckRuleIdSchema } from './check-rules.ts'
@@ -169,7 +168,7 @@ export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 // ---------- Argument shapes for permissions, actions and questions: ids, closed codes and counts; never an argument, a card's words,
 // a question or an answer's text ----------
 /**
- * A write operation's key: the hub's `WRITE_OPERATIONS`, from its one source, shared/packs/installed.ts
+ * A write operation's key, from its one source, shared/packs/installed.ts
  * (pure data; the client bundle imports nothing from the hub).
  */
 export const WriteOperationArgSchema = z.enum(WRITE_OPERATIONS)

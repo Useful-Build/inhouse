@@ -30,6 +30,8 @@ import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { makeOrder } from '../stock/orders.ts'
 import { toolLinkStore, type ToolLinkStore } from '../egress/tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
@@ -64,6 +66,8 @@ export interface DispatchDeps {
   /** The object's pause flag and generation, read at each access (TaskContext's getters). */
   gate: { readonly paused: boolean; readonly pauseGen: number }
   hub: WriteGateway | null
+  /** Runs Inhouse's own operation (a purchase order) in place of a hub call, and answers as the hub does. Absent: this build has none. */
+  own?: (row: OutboxActionRow) => Promise<unknown>
   /** Runs this action's send task again at `atMs` (its hold isn't over yet). */
   again: (atMs: number) => void
   notify: OutboxNotifier
@@ -140,6 +144,7 @@ const SYSTEM = 'm_system'
  * (Stage 1 M3, N21): `<actionId>:1` for a single action, the same on every attempt.
  */
 export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequest {
+  if (row.operation === OWN_OPERATION) throw new Error(`outbox: Inhouse's own action never goes to the hub (${row.id})`)
   const args = JSON.parse(row.args_json) as Record<string, unknown>
   const scope = JSON.parse(row.scope_json) as Record<string, string>
   return {
@@ -151,6 +156,17 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
     idempotencyKey: `${row.id}:1`,
     ...actingOf(row),
   }
+}
+
+/**
+ * What carries out this row once it's claimed: the hub's write, or this object for Inhouse's own operation. Null when this
+ * build has neither. Throws on a row the hub can't be asked for (`writeRequest`).
+ */
+function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxActionRow): (() => Promise<unknown>) | null {
+  const { hub, own } = d
+  if (row.operation === OWN_OPERATION) return own === undefined ? null : () => own(row)
+  const req = writeRequest(row, d.requestId)
+  return hub === null ? null : () => hub.runAction(req)
 }
 
 /**
@@ -268,9 +284,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   const who = { atMs: nowMs, actorId: SYSTEM, requestId: d.requestId }
   // The request's shape is checked before the claim (M2-G, #454 review): a row writeRequest can't build (a Shopify
   // action with no shop in its scope, which resolve never makes) fails loud while still `approved`, never in `sending`.
-  writeRequest(row, d.requestId)
-
-  if (d.hub === null) {
+  if (callOf(d, row) === null) {
     // No write binding in this build: a definite failure, nothing sent.
     const stamp = writeStamp(d.requestId)
     const mine = stamped(row.id, stamp)
@@ -308,8 +322,8 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
     return { kind: 'not_claimed' }
   }
 
-  const req = writeRequest(claimed, d.requestId)
-  const hub = d.hub
+  const run = callOf(d, claimed)
+  if (run === null) throw new Error(`outbox: ${claimed.id} was claimed with nothing to send it`)
   // The permit (step 3): the object's pause state unchanged since the claim, and the call still able to finish before
   // the sweep may call this row stale (so a sweep and a person's resolve can never race the send, whatever runs the
   // tasks). From this check to the call's start there is no await.
@@ -323,7 +337,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
     await notifyLapsed(d, claimed, back, late)
     return { kind: 'not_claimed' }
   }
-  const { answer: answering, settled } = startCall(hub, req, d.timeoutMs ?? timing().hubTimeoutMs, { actionId, attempt: claimed.attempt })
+  const { answer: answering, settled } = startCall(run, d.timeoutMs ?? timing().hubTimeoutMs, { actionId, attempt: claimed.attempt })
   const finish = async (): Promise<SendOutcome> => {
     const answer = await answering
     const outcome = outcomeOf(answer)
@@ -384,7 +398,11 @@ export const outboxSendWith = (detachAfterMs: number) => async (task: DueTask, c
   const hub = (ctx.env as unknown as { HUB_WRITE?: WriteGateway }).HUB_WRITE ?? null
   const order = orderOf(ctx.scheduler)
   await sendAction(actionId, {
-    db: ctx.env.DB, nowMs: ctx.nowMs, gate: ctx, hub, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
+    db: ctx.env.DB, nowMs: ctx.nowMs, gate: ctx, hub, own: async row => {
+      const { file, answer } = await makeOrder({ db: ctx.env.DB, bucket: ctx.env.FILES, nowMs: Date.now() }, row)
+      if (file !== null) ctx.agent.fileMade(row.chat_id, file)
+      return answer
+    }, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
     toolLinks: toolLinkStore(ctx.env.DB, ctx.env.AUDIT_HASH_KEY),
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
     onLate: p => ctx.waitUntil(p),

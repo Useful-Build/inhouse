@@ -44,6 +44,7 @@ import type { CardSheetProps } from './CardSheet'
 import { ItemRowView } from './ItemRow'
 import { cardTitle } from './item-detail'
 import { SheetDetails, singleCount, SingleRows, singleTake } from './card-rows'
+import { ORDER_ROWS, OrderLine, OrderRows } from './OrderRows'
 import { FixSteps, StepsLogos } from './FixSteps'
 import { stepsRisk } from './fix-steps'
 import { amountFirst, pricedNow } from './spend-words'
@@ -562,7 +563,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
   // panel opens with), since any of them may be how much or who gets it.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
   const rowCap = said ? 0 : card.movesMoney ? ARGS_SHOWN : CARD_ROWS
-  const singleHidden = batch || steps ? 0 : Math.max(0, singleCount(card, args) - rowCap)
+  // A purchase order's products are a table while it's open, and one line once it's answered.
+  const order = gone ? undefined : card.purchaseOrder
+  const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain
   const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
@@ -653,7 +656,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onOp
         <FixSteps card={card} className="mt-1" busy={busy || unread || gone || failed !== null}
           onResolve={(step, outcome, item) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'step' }, card, { step, item })} />
       )}
-      {!batch && !steps && <SingleRows card={card} args={args} limit={rowCap} />}
+      {order && (phase === 'done' ? <OrderLine order={order} /> : <OrderRows order={order} limit={ORDER_ROWS} />)}
+      {!batch && !steps && !card.purchaseOrder && <SingleRows card={card} args={args} limit={rowCap} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
         <MoreLine text={said ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>

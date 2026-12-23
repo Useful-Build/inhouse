@@ -82,6 +82,12 @@ export const daysBefore = (at: At, now: At, d: Display): number => {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000)
 }
 
+/** Calendar days from `now` to a local date (YYYY-MM-DD): 0 today, 1 tomorrow, -1 yesterday. */
+export const daysUntil = (date: string, now: At, d: Display): number => {
+  const b = calendarOf(now, d)
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.UTC(b.year, b.month - 1, b.day)) / 86_400_000)
+}
+
 /** The short month and weekday names in a locale ("Nov", "Mon"). */
 const names = (locale: string) => {
   const months = Array.from({ length: 12 }, (_, m) => dtf(locale, { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, m, 15)))
