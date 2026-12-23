@@ -1,6 +1,7 @@
 // Results' read (route 190): the period's checks, cards, approved changes and finished fixes from D1, counted by
 // results.ts. It writes nothing and asks no tool, store or model. Titles and tasks go only to who may open them anywhere
 // else: a card's title to whoever may view the card, a task to the person who started it.
+import type { Money } from '../../shared/contract/common.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { RESULTS_PERIOD } from '../../shared/contract/results.ts'
@@ -11,7 +12,7 @@ import { all, first, stmt } from '../db/sql.ts'
 import { stepsTitle } from '../outbox/group/card.ts'
 import { mayView } from '../outbox/store.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
-import { stepFlags } from '../today/fix-result.ts'
+import { partOf, stepFlags } from '../today/fix-result.ts'
 import type { FixStep } from '../today/fix-result.ts'
 import { brandZone } from '../today/result.ts'
 import { receiptOf, storedSkippedTools } from '../today/view.ts'
@@ -41,7 +42,7 @@ export function periodDays(period: string): { from: string; to: string } | null 
 }
 
 interface SlotRow { slot_key: string; chat_id: string; turn_id: string | null; local_date: string; claimed_at_ms: number; ended_at_ms: number; result_text: string | null; skipped_tools_json: string | null }
-interface FindRow { id: string; kind: string; date: string; sev: string; first_ms: number; last_ms: number; first_slot: string; last_slot: string; records: string; title: string }
+interface FindRow { id: string; kind: string; date: string; sev: string; first_ms: number; last_ms: number; first_slot: string; last_slot: string | null; records: string; title: string }
 interface ChangeRow {
   card: string; step: number | null; label: string; title: string; operation: string; asked_by: string; approver: string; approved_by: string; approved_at_ms: number
   state: string; records: number; tool_error: number | null; already: number | null; partial: string | null; in_part: number; hold_refused: FixStep['holdRefused']; task: string | null; minor: number | null; currency: string | null
@@ -61,20 +62,40 @@ function readsOf(s: SlotRow): Set<string> {
 const whatOf = (operation: string): string =>
   ((CEILING_OPERATIONS as readonly string[]).includes(operation) ? operationData(operation as CeilingOperationKey).title : 'A change in a connected tool')
 
-/** The changes a person said yes to in the period, one row per single change or item the yes covered. A standing permission's and a switch's are no one's yes. */
+/**
+ * The changes a person said yes to in the period, one row per single change or item the yes covered. A standing
+ * permission's and a switch's are no one's yes. A step that never ran because the fix stopped halfway lost its approval
+ * (outbox/group/stop.ts), so the yes its card got is read from the steps beside it that kept theirs.
+ */
 const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: number): Promise<ChangeRow[]> => {
+  const yes = "approved_at_ms >= ? AND approved_at_ms < ? AND approved_by LIKE 'm\\_%' ESCAPE '\\' AND state <> 'waiting'"
   const card = `COALESCE(a.group_id, a.id) AS card, a.group_step AS step, json_extract(a.card_json, '$.label') AS label, json_extract(a.card_json, '$.title') AS title,
-    a.operation, a.asked_by, a.approver, a.approved_by, a.approved_at_ms,
+    a.operation, a.asked_by, a.approver, y.by AS approved_by, y.at AS approved_at_ms,
     (SELECT c.id FROM chats c WHERE c.id = a.chat_id AND c.owner_id = ? AND c.deleted_at_ms IS NULL) AS task`
-  const where = "a.approved_at_ms >= ? AND a.approved_at_ms < ? AND a.approved_by LIKE 'm\\_%' ESCAPE '\\' AND a.state <> 'waiting'"
   return all<ChangeRow>(db, stmt(
-    `SELECT ${card}, a.state, a.records, ${stepFlags('a.result_json')}, json_extract(a.args_json, '$.amount.minor') AS minor, json_extract(a.args_json, '$.amount.currency') AS currency, 0 AS n
-       FROM outbox_actions a WHERE a.kind = 'single' AND ${where}
+    `WITH y AS (
+       SELECT id, approved_by AS by, approved_at_ms AS at FROM outbox_actions WHERE ${yes}
+       UNION ALL
+       SELECT r.id, g.by, g.at FROM outbox_actions r
+         JOIN (SELECT group_id, MIN(approved_by) AS by, MIN(approved_at_ms) AS at FROM outbox_actions WHERE group_id IS NOT NULL AND ${yes} GROUP BY group_id) g ON g.group_id = r.group_id
+        WHERE r.state = 'withdrawn' AND r.approved_at_ms IS NULL)
+     SELECT ${card}, a.state, a.records, ${stepFlags('a.result_json')}, json_extract(a.args_json, '$.amount.minor') AS minor, json_extract(a.args_json, '$.amount.currency') AS currency, 0 AS n
+       FROM y JOIN outbox_actions a ON a.id = y.id WHERE a.kind = 'single'
      UNION ALL
-     SELECT ${card}, CASE WHEN i.state = 'pending' THEN 'approved' ELSE i.state END, i.records, ${stepFlags('i.result_json')}, NULL, NULL, i.n
-       FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id AND i.n <= a.approved_upto WHERE a.kind = 'batch' AND ${where}
-     ORDER BY approved_at_ms DESC, card, step, n`, viewer, fromMs, toMs, viewer, fromMs, toMs))
+     SELECT ${card}, CASE WHEN i.state <> 'pending' THEN i.state WHEN a.state IN ('approved', 'sending') THEN 'approved' ELSE 'withdrawn' END, i.records, ${stepFlags('i.result_json')}, NULL, NULL, i.n
+       FROM y JOIN outbox_actions a ON a.id = y.id JOIN outbox_items i ON i.action_id = a.id AND i.n <= a.approved_upto WHERE a.kind = 'batch'
+     ORDER BY approved_at_ms DESC, card, step, n`, fromMs, toMs, fromMs, toMs, viewer, viewer))
 }
+
+/** What a card's changes that went out moved, by what for and currency. Only a viewer who may open the card gets its amounts. */
+const moneyOf = (rows: readonly ChangeRow[]): { what: ResultsMoney; total: Money }[] => rows.flatMap(r => {
+  const what = MONEY[r.operation]
+  if (what === undefined || partOf(stepOf(r)) !== 'done') return []
+  if (r.minor === null || r.currency === null) throw new Error(`results: ${r.operation} went out with no amount (${r.card})`)
+  return [{ what, total: { minor: r.minor, currency: r.currency } }]
+})
+const addUp = (all: readonly { what: ResultsMoney; total: Money }[]) => [...groupBy(all, m => `${m.what} ${m.total.currency}`).values()]
+  .map(of => ({ what: of[0]!.what, count: of.length, total: { minor: of.reduce((n, m) => n + m.total.minor, 0), currency: of[0]!.total.currency } }))
 
 export function resultsStore({ db }: { db: D1Database }) {
   return {
@@ -90,13 +111,14 @@ export function resultsStore({ db }: { db: D1Database }) {
             WHERE routine_id = ? AND ${VALID} AND claimed_at_ms >= ? ORDER BY claimed_at_ms`, MORNING_CHECK_ROUTINE, fromMs - BEFORE_MS)),
         all<FindRow>(db, stmt(
           `SELECT i.id, i.key AS kind, json_extract(i.item_json, '$.title') AS title, i.local_date AS date, json_extract(i.item_json, '$.sev') AS sev, COALESCE(s.claimed_at_ms, i.created_at_ms) AS first_ms,
-              MAX(COALESCE(s.claimed_at_ms, i.created_at_ms), COALESCE(i.found_claimed_at_ms, i.claimed_at_ms)) AS last_ms, COALESCE(i.first_slot_key, i.slot_key) AS first_slot, i.slot_key AS last_slot,
+              MAX(COALESCE(s.claimed_at_ms, i.created_at_ms), COALESCE(i.found_claimed_at_ms, i.claimed_at_ms)) AS last_ms, COALESCE(i.first_slot_key, i.slot_key) AS first_slot,
+              CASE WHEN i.claimed_at_ms = COALESCE(i.found_claimed_at_ms, i.claimed_at_ms) THEN i.slot_key END AS last_slot,
               (SELECT json_group_array(json_extract(r.value, '$.n')) FROM json_each(i.item_json, '$.sources') r) AS records
             FROM today_items i LEFT JOIN routine_slots s ON s.slot_key = i.first_slot_key WHERE i.created_at_ms >= ?`, fromMs - BEFORE_MS)),
         approvedRows(db, viewer.memberId, fromMs, toMs),
         all<FixRow>(db, stmt(
           `SELECT f.id, f.kind, f.chat_id, f.started_by, f.closed_at_ms, f.line, (SELECT json_extract(i.item_json, '$.title') FROM today_items i WHERE i.id = f.item_id) AS title,
-              (SELECT json_group_array(json_extract(r.value, '$.n')) FROM today_items i, json_each(i.item_json, '$.sources') r WHERE i.id = f.item_id) AS records,
+              f.records_json AS records,
               NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = f.chat_id AND c.deleted_at_ms IS NULL) AS gone
             FROM today_fixes f WHERE f.outcome = 'done' AND f.closed_at_ms >= ? AND f.closed_at_ms < ? ORDER BY f.closed_at_ms DESC, f.id`, fromMs, toMs)),
         first<{ date: string | null }>(db, stmt(`SELECT MIN(local_date) AS date FROM routine_slots WHERE routine_id = ? AND ${VALID}`, MORNING_CHECK_ROUTINE)),
@@ -119,11 +141,8 @@ export function resultsStore({ db }: { db: D1Database }) {
         const mine = mayView({ asked_by: one.asked_by, approver: one.approver }, viewer) || one.approved_by === viewer.memberId
         const steps = new Set(rows.map(r => r.step))
         const what = steps.size > 1 ? stepsTitle(steps.size, rows.map(r => r.label)) : mine ? one.title : whatOf(one.operation)
-        const moved = steps.size === 1 && counts.done > 0 && one.minor !== null && one.currency !== null ? MONEY[one.operation] : undefined
-        return {
-          id, what, at: instant(one.approved_at_ms), by: one.approved_by, ...counts, taskId: one.task,
-          ...(moved === undefined ? {} : { money: { what: moved, amount: { minor: one.minor!, currency: one.currency! } } }),
-        }
+        const money = addUp(moneyOf(rows)).map(({ total, ...m }) => ({ ...m, currency: total.currency, ...(mine ? { total } : {}) }))
+        return { id, what, at: instant(one.approved_at_ms), by: one.approved_by, ...counts, taskId: one.task, money }
       })
       return {
         period, ...days,
@@ -144,9 +163,7 @@ export function resultsStore({ db }: { db: D1Database }) {
             line: f.line, by: f.started_by, taskId: f.started_by === viewer.memberId && f.gone === 0 ? f.chat_id : null, ...run(slot),
           }
         }),
-        money: [...groupBy(cards.flatMap(c => c.money ?? []), m => `${m.what} ${m.amount.currency}`).values()].map(of => ({
-          what: of[0]!.what, total: { minor: of.reduce((n, m) => n + m.amount.minor, 0), currency: of[0]!.amount.currency }, count: of.length,
-        })),
+        money: addUp(moneyOf(changed)),
       }
     },
   }

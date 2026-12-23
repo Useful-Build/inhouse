@@ -169,8 +169,9 @@ export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: Open
   return [
     ...(stopped === undefined ? [] : [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ? WHERE ${stopped.sql}`, at.nowMs, 'replaced' satisfies FixOutcome, ...stopped.params)]),
     stmt(
-      'INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
-      id, f.kind, f.itemId, chatId, at.actorId, at.nowMs),
+      `INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, records_json)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT json_group_array(json_extract(r.value, '$.n')) FROM today_items i, json_each(i.item_json, '$.sources') r WHERE i.id = ?)) ON CONFLICT DO NOTHING`,
+      id, f.kind, f.itemId, chatId, at.actorId, at.nowMs, f.itemId),
     stmt(
       `INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, opened_at_ms, req_id)
        SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM today_fixes WHERE id = ?)`,

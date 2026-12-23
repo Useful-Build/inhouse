@@ -3,10 +3,12 @@
 //  2. a check that couldn't read an area read as having found nothing there;
 //  3. a change counted that no person approved (a standing permission's, a switch's, one still waiting), or an item that
 //     joined its card after the yes;
-//  4. approved and what became of it not adding up, or money counted for a refund that didn't go out;
-//  5. a fix said to hold with no check that looked, before its 7 days, or when its record was found again;
+//  4. approved and what became of it not adding up, a step a halfway stop left lost or read as done, or money counted for a
+//     refund that didn't go out or missed inside a whole fix;
+//  5. a fix said to hold with no check that looked, before its 7 days, or when its record was found again; or said to come
+//     back for another record that same day's card names now;
 //  6. a record on the edge of the period counted in both months or in neither, in any zone;
-//  7. a card's title or a task shown to someone who may not open it.
+//  7. a card's title, amount or a task shown to someone who may not open it.
 // The recount here is the test's own, from the story it wrote, never through results.ts.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -43,19 +45,26 @@ const saw: fc.Arbitrary<Saw> = fc.oneof(
   { weight: 4, arbitrary: fc.constant({ how: 'clear' as const }) },
   { weight: 1, arbitrary: fc.constant({ how: 'unread' as const }) },
 )
-interface Action { asked: string; approver: string; by: string | null; state: string; refund: number | null; items: string[] | null; upto: number; toolError: boolean }
+/** One step of a whole fix: how it ended (`lapsed`: a halfway stop took its approval back), and its refund's amount. */
+interface Stepped { state: 'sent' | 'failed' | 'needs_check' | 'approved' | 'lapsed'; refund: number | null }
+interface Action { asked: string; approver: string; by: string | null; state: string; refund: number | null; items: string[] | null; upto: number; toolError: boolean; steps: Stepped[] | null; ended: 'withdrawn' | 'undone' | 'failed' | null }
+const stepped = (...states: Stepped['state'][]): fc.Arbitrary<Stepped> => fc.record({ state: fc.constantFrom(...states), refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }) })
 const action: fc.Arbitrary<Action> = fc.record({
   asked: fc.constantFrom(ANA, BO), approver: fc.constantFrom(ANA, BO), by: fc.constantFrom(ANA, BO, BO, 'grant:pg_1', 'switch', null),
   state: fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'approved', 'withdrawn'),
   refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }),
   items: fc.option(fc.array(fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'pending', 'withdrawn'), { minLength: 1, maxLength: 5 }), { nil: null }),
   upto: fc.integer({ min: 1, max: 5 }), toolError: fc.boolean(),
+  // A batch stopped on its own row: the items it never ran stay pending.
+  ended: fc.option(fc.constantFrom('withdrawn' as const, 'undone' as const, 'failed' as const), { nil: null, freq: 3 }),
+  // The first step always keeps its approval: with none sent, a stopped fix goes back to waiting.
+  steps: fc.option(fc.tuple(stepped('sent', 'failed', 'needs_check', 'approved'), fc.array(stepped('sent', 'sent', 'failed', 'approved', 'lapsed', 'lapsed'), { minLength: 1, maxLength: 3 })).map(([one, more]) => [one, ...more]), { nil: null }),
 })
-type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind }
+type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind; kept: boolean }
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 6, arbitrary: fc.record({ do: fc.constant('check' as const), saw: fc.record({ 'late-orders': saw, oversold: saw }), failed: fc.integer({ min: 0, max: 7 }).map(n => n === 0) }) },
   { weight: 3, arbitrary: fc.record({ do: fc.constant('action' as const), a: action }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS), kept: fc.integer({ min: 0, max: 5 }).map(i => i > 0) }) },
 )
 /** Each step with the hours since the one before it: seldom more than a day, so checks run through most fixes' 7 days. */
 const story = fc.array(fc.tuple(fc.integer({ min: 1, max: 40 }), step), { minLength: 5, maxLength: 28 })
@@ -72,7 +81,23 @@ async function clean(tz: string): Promise<void> {
 }
 
 let n = 0
+async function addSteps(a: Action, at: number): Promise<string> {
+  const ids = a.steps!.map(() => `ac_${String(++n).padStart(22, '0')}`)
+  for (const [i, s] of a.steps!.entries()) {
+    // A card nobody answered has every step waiting, and one that only ever waited lost no approval.
+    const lapsed = a.by !== null && s.state === 'lapsed'
+    await db.prepare(
+      `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
+          records, units, card_json, approved_by, approved_at_ms, lapsed_reason, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, group_id, group_step)
+        VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, 'single', 0, ?, ?)`,
+    ).bind(ids[i], a.by === null ? 'waiting' : lapsed ? 'withdrawn' : s.state, a.asked, a.approver, TASK_OF[a.asked]!, s.refund === null ? 'shopify.order.tag_add' : 'shopify.refund.create',
+      JSON.stringify(s.refund === null ? {} : { amount: { minor: s.refund, currency: 'USD' } }), JSON.stringify({ title: `Secret ${ids[i]}`, lines: [], label: 'Shopify' }),
+      lapsed ? null : a.by, lapsed || a.by === null ? null : at, lapsed ? 'paused' : null, at, at, ids[0], i + 1).run()
+  }
+  return ids[0]!
+}
 async function addAction(a: Action, at: number): Promise<string> {
+  if (a.steps !== null) return addSteps(a, at)
   const id = `ac_${String(++n).padStart(22, '0')}`
   const batch = a.items !== null
   const args = JSON.stringify(a.refund !== null && !batch ? { amount: { minor: a.refund, currency: 'USD' } } : {})
@@ -81,7 +106,7 @@ async function addAction(a: Action, at: number): Promise<string> {
     `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
         records, units, card_json, approved_by, approved_at_ms, result_json, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, approved_upto)
       VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?, ?)`,
-  ).bind(id, a.by === null ? 'waiting' : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify' }), a.by, a.by === null ? null : at,
+  ).bind(id, a.by === null ? 'waiting' : batch ? batchState(a) : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify' }), a.by, a.by === null ? null : at,
     a.toolError && a.state === 'sent' ? '{"toolError":true}' : null, at, at, batch ? 'batch' : 'single', a.items?.length ?? 0, batch ? Math.min(a.upto, a.items!.length) : null).run()
   for (const [i, state] of (a.items ?? []).entries()) {
     await db.prepare(
@@ -91,7 +116,13 @@ async function addAction(a: Action, at: number): Promise<string> {
   return id
 }
 
-const BECAME: Record<string, 'done' | 'notDone' | 'unclear' | 'open'> = { sent: 'done', failed: 'notDone', withdrawn: 'notDone', needs_check: 'unclear', approved: 'open', pending: 'open' }
+const BECAME: Record<string, 'done' | 'notDone' | 'unclear' | 'open'> = { sent: 'done', failed: 'notDone', withdrawn: 'notDone', needs_check: 'unclear', approved: 'open', pending: 'open', lapsed: 'notDone' }
+const batchState = (a: Action) => a.ended ?? 'approved'
+/** What became of each change the card's yes covered. */
+const outcomesOf = (a: Action): string[] => (a.steps !== null ? a.steps.map(s => s.state)
+  : a.items === null ? [a.state === 'sent' && a.toolError ? 'failed' : a.state] : a.items.slice(0, Math.min(a.upto, a.items.length)).map(s => (s === 'pending' && batchState(a) !== 'approved' ? 'withdrawn' : s)))
+const refundsOf = (a: Action): number[] => (a.steps !== null ? a.steps.flatMap(s => (s.state === 'sent' && s.refund !== null ? [s.refund] : []))
+  : a.items === null && a.refund !== null && a.state === 'sent' && !a.toolError ? [a.refund] : [])
 
 describe('Results', () => {
   test.prop([story, fc.constantFrom(...ZONES)], { numRuns: runs('default') })('every number is a recount of the records, in any period', async (steps, tz) => {
@@ -100,7 +131,7 @@ describe('Results', () => {
     /** What the story says of each kind, in order: what every check that gave a result saw. */
     const seen: { at: number; date: string; saw: Record<Kind, Saw> }[] = []
     const actions: { id: string; at: number; a: Action }[] = []
-    const fixes: { id: string; kind: Kind; at: number; chat: string; records: string[] }[] = []
+    const fixes: { id: string; kind: Kind; at: number; chat: string; records: string[] | null }[] = []
     for (const [hours, s] of steps) {
       now += hours * HOUR
       const date = localDate(now, tz)
@@ -125,21 +156,16 @@ describe('Results', () => {
       else {
         // A fix is started from a card, so its kind was found: the newest day's card, as that day's last find left it.
         const from = seen.findLast(c => c.saw[s.kind].how === 'found')
-        if (from === undefined) continue
+        const card = from?.saw[s.kind]
+        if (from === undefined || card?.how !== 'found') continue
         const id = `fx_res${++n}`
         const chat = `c_${String(n).padStart(22, '0')}`
         await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA).run()
-        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES (?, ?, ?, ?, ?, ?, ?, 'done', '1 change done.')")
-          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now).run()
-        fixes.push({ id, kind: s.kind, at: now, chat, records: [] })
+        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'done', '1 change done.', ?)")
+          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.kept ? JSON.stringify(card.records) : null).run()
+        fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
       }
     }
-    // A card's records are its day's newest find, a later one that day included.
-    for (const f of fixes) {
-      const day = seen.findLast(c => c.at < f.at && c.saw[f.kind].how === 'found')!.date
-      f.records = (seen.findLast(c => c.date === day && c.saw[f.kind].how === 'found')!.saw[f.kind] as { records: string[] }).records
-    }
-
     // Recount: the problems of each kind, one per unbroken run. Between two finds of one day the card can't say it was gone.
     const problems = KINDS.flatMap(kind => {
       const out: { kind: Kind; first: string; last: string; open: boolean }[] = []
@@ -169,7 +195,7 @@ describe('Results', () => {
       expect(r.found.map(f => ({ kind: f.kind, first: f.first, last: f.last, open: f.open })).sort(byText)).toEqual(want.sort(byText))
 
       const yes = actions.filter(x => x.a.by?.startsWith('m_') === true && inside(x.at))
-      const outcomes = yes.flatMap(({ a }) => (a.items === null ? [a.state === 'sent' && a.toolError ? 'failed' : a.state] : a.items.slice(0, Math.min(a.upto, a.items.length)))).map(s => BECAME[s]!)
+      const outcomes = yes.flatMap(({ a }) => outcomesOf(a)).map(s => BECAME[s]!)
       const of = (what: string) => outcomes.filter(o => o === what).length
       const { rows, ...counts } = r.changes
       expect(counts).toEqual({ approved: outcomes.length, done: of('done'), notDone: of('notDone'), unclear: of('unclear'), open: of('open') })
@@ -177,32 +203,37 @@ describe('Results', () => {
       for (const row of rows) {
         const { a } = yes.find(x => x.id === row.id)!
         const own = [a.asked, a.approver, a.by].includes(ANA)
-        expect({ named: row.what.startsWith('Secret'), task: row.taskId }).toEqual({ named: own, task: a.asked === ANA ? ANA_TASK : null })
+        expect({ named: row.what.startsWith('Secret'), task: row.taskId }).toEqual({ named: own && a.steps === null, task: a.asked === ANA ? ANA_TASK : null })
+        const refunds = refundsOf(a)
+        const total = { minor: refunds.reduce((t, x) => t + x, 0), currency: 'USD' }
+        expect(row.money).toEqual(refunds.length === 0 ? [] : [{ what: 'refunds', currency: 'USD', count: refunds.length, ...(own ? { total } : {}) }])
       }
-      const refunded = yes.filter(({ a }) => a.items === null && a.refund !== null && a.state === 'sent' && !a.toolError)
-      expect(r.money).toEqual(refunded.length === 0 ? [] : [{ what: 'refunds', total: { minor: refunded.reduce((t, x) => t + x.a.refund!, 0), currency: 'USD' }, count: refunded.length }])
+      const refunded = yes.flatMap(({ a }) => refundsOf(a))
+      expect(r.money).toEqual(refunded.length === 0 ? [] : [{ what: 'refunds', total: { minor: refunded.reduce((t, x) => t + x, 0), currency: 'USD' }, count: refunded.length }])
 
       const closed = fixes.filter(f => inside(f.at))
       expect(r.fixes.map(f => f.id).sort()).toEqual(closed.map(f => f.id).sort())
       for (const f of closed) {
         const shown = r.fixes.find(x => x.id === f.id)!
         const later = seen.filter(c => c.at > f.at)
+        const looks = later.filter(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && c.saw[f.kind].how !== 'unread')
+        // With no check in the last of the 7 days, the first one after says whether it held, so what that one found counts.
+        const until = looks.some(c => c.at <= f.at + 7 * DAY) || looks.length === 0 ? f.at + 7 * DAY : looks[0]!.at
         // The day's card keeps only its newest find, so an earlier one that day is gone from the records.
-        const cards = later.filter((c, i) => c.at <= f.at + 7 * DAY || later.slice(0, i).some(e => e.date === c.date && e.at <= f.at + 7 * DAY && e.saw[f.kind].how === 'found'))
+        const cards = later.filter((c, i) => c.at <= until || later.slice(0, i).some(e => e.date === c.date && e.at <= until && e.saw[f.kind].how === 'found'))
           .filter(c => c.saw[f.kind].how === 'found' && !later.some(e => e.at > c.at && e.date === c.date && e.saw[f.kind].how === 'found'))
-        const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records.includes(x)))
-        const looked = later.some(c => Math.abs(c.at - (f.at + 7 * DAY)) <= DAY && c.saw[f.kind].how !== 'unread')
-        expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY ? 'soon' : looked ? 'held' : 'unknown', task: f.chat })
+        const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records?.includes(x)))
+        expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY ? 'soon' : looks.length > 0 && !(f.records === null && cards.length > 0) ? 'held' : 'unknown', task: f.chat })
       }
     }
     // Every change and fix is in exactly one month.
     const months = answers.slice(0, 3)
-    expect(months.reduce((t, r) => t + r.changes.approved, 0)).toBe(actions.filter(x => x.a.by?.startsWith('m_') === true).reduce((t, { a }) => t + (a.items === null ? 1 : Math.min(a.upto, a.items.length)), 0))
+    expect(months.reduce((t, r) => t + r.changes.approved, 0)).toBe(actions.filter(x => x.a.by?.startsWith('m_') === true).reduce((t, { a }) => t + outcomesOf(a).length, 0))
     expect(months.reduce((t, r) => t + r.fixes.length, 0)).toBe(fixes.length)
     // Someone else's task and card are never named, and an Admin may open every card.
     const other = (await store.read('2026-06', { memberId: CY, role: 'member' }, now))!
     expect(other.fixes.every(f => f.taskId === null) && other.changes.rows.every(c => c.taskId === null && !c.what.startsWith('Secret'))).toBe(true)
-    expect((await store.read('2026-06', { memberId: BO, role: 'admin' }, now))!.changes.rows.every(c => c.what.startsWith('Secret'))).toBe(true)
+    expect((await store.read('2026-06', { memberId: BO, role: 'admin' }, now))!.changes.rows.every(c => !c.what.startsWith('A change'))).toBe(true)
   })
 
   test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {
