@@ -87,7 +87,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   const step = given.length
   const { question, options } = steps[step]!
   const ofN = steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
-  const said = `Your Inhouse agent asks${ofN === null ? '' : `, ${ofN.toLowerCase()}`}: ${question}. ${options.length} ${options.length === 1 ? 'option' : 'options'}.`
+  const said = `Your Inhouse agent asks${ofN === null ? '' : `, ${ofN.toLowerCase()}`}: ${question}. ${options.length} ${options.length === 1 ? 'option' : 'options'}.${q.inChannel ? ` ${IN_CHANNEL}` : ''}`
   useEffect(() => { onAsking(said) }, [said, onAsking])
   // The highlighted row (hovered or focused), -1 for none. ArrowUp from the field lands on it, else on the last row.
   const [hi, setHi] = useState(-1)
