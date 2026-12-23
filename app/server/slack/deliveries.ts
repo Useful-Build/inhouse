@@ -19,11 +19,10 @@ export async function dealWith(d: InboxDeps, key: string): Promise<void> {
       await (fix.success ? takeFix(d, fix.data) : takeAsk(d, key, AskSchema.parse(payload)))
     } catch (err) {
       if (!(err instanceof Refused)) throw err
-      const refused = (e: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(e) })
-      refused(err)
+      console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) })
       // Its claim is on Today, and whoever pressed would see nothing happen.
       const fix = FixSchema.safeParse(payload)
-      if (fix.success) await giveUpFix(d, fix.data).catch(refused)
+      if (fix.success) await giveUpFix(d, fix.data).catch((e: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(e) }))
     }
     await d.store.done(key, d.now())
   } catch (err) {

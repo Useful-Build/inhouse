@@ -939,7 +939,7 @@ Chat: a task in Slack (product; the demo shows one)
             instead: a message typed here could be answered in the channel once it's on again. An answer Slack won't take is said to be in Inhouse.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
-            server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/slack-reply.test.ts, e2e/api/slack.spec.ts,
+            server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts
   Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
             can rarely come twice.

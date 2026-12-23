@@ -17,7 +17,8 @@ vi.stubGlobal('localStorage', {
 const { agent, demo } = await import('../../agent')
 await (await import('../../agent/testing/warm-engine')).warmMockEngine()
 const { useUi } = await import('../../state/store')
-const { AskedHere } = await import('./slack-reply')
+const { AskedHere } = await import('./from-slack')
+await import('./SlackReply')
 const { sendFailureText } = await import('./turn-text')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -32,6 +33,7 @@ async function foot(chatId: string) {
   root = createRoot(host)
   const { slack } = await agent.getChat(chatId)
   await act(async () => root!.render(createElement(AskedHere, { chatId, slack, children: 'the composer' })))
+  await act(async () => { await vi.dynamicImportSettled() })
   return host.textContent
 }
 beforeEach(() => { store.clear(); demo!.reset() })
