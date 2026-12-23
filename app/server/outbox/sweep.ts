@@ -8,6 +8,7 @@
 //     (it was lost, or an item just went stale) is scheduled again, so it carries on or ends;
 //  4. expires a waiting card past its 7 days;
 //  5. lapses an approval not claimed within 10 minutes of being given (the approval age cap; the claim checks it too).
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { all, runBatch, stmt } from '../db/sql.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -23,7 +24,7 @@ import { lapsedBy, lapseNotices, stopRestStmts } from './group/stop.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
 import { LAPSE_WITHDRAWS_SQL } from './switch.ts'
-import { LAPSE_TEXT, NEEDS_CHECK_TEXT } from './words.ts'
+import { LAPSE_TEXT, NEEDS_CHECK_TEXT, ORDER_NEEDS_CHECK_TEXT } from './words.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
 
 export const SWEEP_ID = 'outbox-sweep'
@@ -124,7 +125,7 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
     // The steps queued behind one that is unclear now never go, in this same batch.
     ...stopRestStmts(null, d, writeStamp(d.requestId)),
   ])
-  const stale = await all<{ id: string; group_id: string | null; attempt: number; approver: string }>(d.db, stmt('SELECT id, group_id, attempt, approver FROM outbox_actions WHERE stamp = ?', staleStamp))
+  const stale = await all<{ id: string; group_id: string | null; attempt: number; approver: string; operation: string }>(d.db, stmt('SELECT id, group_id, attempt, approver, operation FROM outbox_actions WHERE stamp = ?', staleStamp))
 
   // One send task a card: a fix's steps go out under its first one's.
   const lost = await all<{ id: string }>(d.db, stmt(
@@ -149,7 +150,7 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
 
   await notifyAll(d.notify, [
     ...await lapseNotices(d.db, tooOld, 'stale_approval'),
-    ...stale.map(r => ({ kind: 'needs_check' as const, to: r.approver, actionId: cardIdOf(r), key: `needs_check:${cardIdOf(r)}:${r.attempt}`, body: NEEDS_CHECK_TEXT })),
+    ...stale.map(r => ({ kind: 'needs_check' as const, to: r.approver, actionId: cardIdOf(r), key: `needs_check:${cardIdOf(r)}:${r.attempt}`, body: r.operation === OWN_OPERATION ? ORDER_NEEDS_CHECK_TEXT : NEEDS_CHECK_TEXT })),
     ...expired.map(r => ({ kind: 'approval_expired' as const, to: r.approver, actionId: r.id, key: `expired:${r.id}`, body: LAPSE_TEXT.expired })),
   ])
   const result = { synced, rescheduled: lost.length, stale: stale.length, expired: expired.length, tooOld: tooOld.length }

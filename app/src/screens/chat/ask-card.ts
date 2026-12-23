@@ -351,6 +351,7 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
     switch (key) {
       case 'approve': return { lead: NOT_SENT, text: ` ${WHAT_YOU_GET}` }
       case 'deny': return plain('No order is made.')
+      case 'withdraw': return plain('Takes your request back. No order is made.')
       case 'sent': return plain('Marks it as made.')
       case 'failed': return plain('Marks it as not made.')
     }
@@ -483,6 +484,7 @@ export function answeredToast(
     switch (choice) {
       case 'approve': return "Approved. I'm making the order now."
       case 'deny': return 'Not approved. No order is made.'
+      case 'withdraw': return 'Withdrawn. No order is made.'
       case 'sent': return 'Marked as made.'
       case 'failed': return 'Marked as not made.'
     }

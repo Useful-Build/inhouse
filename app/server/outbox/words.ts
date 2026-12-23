@@ -107,7 +107,8 @@ export const restNotRunText = (reason: LapseReason): string => `The rest of this
 /** A needs-check row's words on its card. */
 export const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
 
-/** A purchase order's outcomes on its card: it's kept in Inhouse, so it never "goes out". Made, the card says its stored ref. */
+/** A purchase order's outcomes on its card: it's kept in Inhouse, so it never "goes out". Made, the card says its stored ref; one a person said was made has none. */
+export const ORDER_MADE_TEXT = 'The order was made. Nothing was sent to the supplier.'
 export const ORDER_FAILED_TEXT = 'The order wasn’t made, and nothing was saved.'
 export const ORDER_NEEDS_CHECK_TEXT = 'It isn’t clear whether the order was made. Look for its file in this task, then say whether it was.'
 
