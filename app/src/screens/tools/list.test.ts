@@ -20,7 +20,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
     tools: { ...empty, ...tools },
     view: k => ({ state: opts.states?.[k] ?? 'connected', listLine: `line of ${k}` }),
     failedAt: k => opts.failed?.[k] ?? null,
@@ -120,6 +120,19 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(connectedCount(list(tools, { states: { stripe: 'paused' } }).connected, false)).toBe('1 of 2')
     // Only the channel found: no count over it.
     expect(connectedCount(list(tools, { hit: n => n === 'Slack' }).connected, true)).toBeUndefined()
+  })
+
+  test('Inhouse in Slack has one Slack row once it is set up, on or off, with or without the connection; not set up, only the connection gives one', () => {
+    const teammate = (state: 'not_set_up' | 'off' | 'on', working = true) => ({ state, working, rev: 1, channels: [], me: { linked: false as const } })
+    const rows = (slack: ReturnType<typeof teammate>, channels = [SLACK]) => list({ channels }, { slack }).connected.map(r => [r.name, r.working])
+    for (const channels of [[], [SLACK]]) {
+      expect(rows(teammate('on'), channels)).toEqual([['Slack', true]])
+      expect(rows(teammate('off'), channels)).toEqual([['Slack', false]])
+      expect(rows(teammate('on', false), channels)).toEqual([['Slack', false]])
+    }
+    expect(rows(teammate('not_set_up'), [])).toEqual([])
+    expect(rows(teammate('not_set_up'))).toEqual([['Slack', true]])
+    expect(list({}, { slack: teammate('on'), hit: () => false }).connected).toEqual([])
   })
 
   test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {

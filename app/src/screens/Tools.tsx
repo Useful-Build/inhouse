@@ -2,18 +2,19 @@
 import { cn } from '@/lib/utils'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
+import { stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
 import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import type { ToolChannel } from '../agent/types'
+import type { SlackTeammate, ToolChannel } from '../agent/types'
+import { SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
 import { fmtDay, fmtTime } from '../lib/format'
 import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
-import { toolRoute } from '../shell/tool-route'
+import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
@@ -31,6 +32,8 @@ import { isReview, pausedText, removedText, whoIs } from './tools/page/view'
 import { connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
+import { SlackPage } from './tools/slack/SlackPage'
+import { useSlack } from './tools/slack/use-slack'
 import { listedCatalog } from '../../shared/catalog'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { LoadError } from '../ui/retry'
@@ -79,9 +82,10 @@ export function Tools() {
   const { manage } = useToolControls()
   // An Admin connects a tool by its address (a dialog over Tools), in the demo too (it skips the sign-in). A Member never sees the button.
   const byAddress = manage
+  const { slack } = useSlack()
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({
-    who, byAddress, tools, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
+    who, byAddress, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
     failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
   })
@@ -140,7 +144,7 @@ export function Tools() {
       <CardGrid size="lg" variant="rows" className={ONE(connected.length)}>
         {connected.map(c => {
           if (c.kind === 'mcp') return <McpRow key={c.key} detail={tools.details[c.key]!} connection={tools.details[c.key]!.connection!} who={who} onOpen={() => openTool(c.key)} />
-          if (c.kind === 'channel') return <ChannelRow key={c.key} channel={tools.channels.find(x => x.key === c.key)!} onOpen={() => openTool(c.key)} />
+          if (c.kind === 'channel') return <ChannelRow key={c.key} name={c.name} channel={tools.channels.find(x => x.key === c.key)} slack={c.key === SLACK_KEY ? slack : null} onOpen={() => openTool(c.key)} />
           const v = toolView(ctx, c.key)
           const d = toolDetail(data, c.key)
           const bad = v.state === 'disconnected'
@@ -183,17 +187,18 @@ export function Tools() {
   )
 }
 
-/** The channel the team talks to the agent on (Slack): listed with the tools, and its line says how it differs from the tool. */
-function ChannelRow({ channel: c, onOpen }: { channel: ToolChannel; onOpen: () => void }) {
-  const ctx = useCtx()
-  const locked = stageLocked(ctx, c.need)
+/**
+ * Slack's row, listed with the tools: how Inhouse in Slack stands when it's set up, else since when the team gets notices there.
+ */
+function ChannelRow({ name, channel, slack, onOpen }: { name: string; channel?: ToolChannel; slack: SlackTeammate | null; onOpen: () => void }) {
+  const [dot, line] = slack !== null && slack.state !== SLACK_NOT_SET_UP
+    ? slack.state === 'off' ? [GREY_DOT, 'Off'] : slack.working ? [INK_DOT, 'On'] : [AMBER_DOT, 'Not working']
+    : [INK_DOT, channel ? `Connected ${fmtDay(channel.since, display())}` : '']
   return (
     <button type="button" data-channel-row onClick={onOpen} className={ROW}>
-      <LogoTile k={c.key} className={locked ? 'grayscale' : undefined} />
-      <span className={`flex min-w-0 flex-1 items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[c.need]} />}</span>
-      <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-        {locked ? `Included from ${STAGE_TAGS[c.need]}` : <><Dot className={INK_DOT} size={6} />Connected {fmtDay(c.since, display())}</>}
-      </span>
+      <LogoTile k={SLACK_KEY} />
+      <span className={`min-w-0 flex-1 ${NAME}`}>{name}</span>
+      <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${dot === AMBER_DOT ? 'text-warning-text' : 'text-muted-foreground'}`}><Dot className={dot} size={6} />{line}</span>
       <Icon name="chevron_right" size={18} className="text-faint" />
     </button>
   )
@@ -223,7 +228,7 @@ export function ToolPage() {
   const key = useUi(s => s.appKey)
   const { data } = useCtx()
   const { channels, details } = data.tools
-  const channel = channels.find(c => c.key === key)
+  const { manage } = useToolControls()
   // A link to a tool that arrives before the tools have been read (the sign-in's return) waits for them, not for a redirect.
   const route = toolRoute(data.tools, key, data.resources.tools.status)
   if (route === 'wait') return <ToolsLoading />
@@ -231,8 +236,12 @@ export function ToolPage() {
   // A tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
   if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} admins={adminNames(data.people.members)} />
-  // A channel that is also a tool the agent reads (Slack) gets the tool page, which carries the controls.
-  return channel && !Object.hasOwn(details, key) ? <ChannelPage channel={channel} /> : <ToolDetailPage />
+  if (key === SLACK_KEY) {
+    // The brand's own Slack connection, whose page is by its id; one only its maker uses isn't the team's.
+    const own = Object.entries(details).find(([, d]) => d.connection?.logo === SLACK_KEY && d.connection.personal !== true)
+    return <SlackPage channel={channels.find(c => c.key === key)} connection={own && { key: own[0], name: own[1].name }} manage={manage} />
+  }
+  return <ToolDetailPage />
 }
 
 function ToolsLoading() {
@@ -252,31 +261,6 @@ function ToolsFailed() {
       <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
-    </Page>
-  )
-}
-
-/** A channel's page (Slack): where the team hears from the agent. Not a tool it reads, so no abilities or questions. */
-function ChannelPage({ channel: c }: { channel: ToolChannel }) {
-  const ctx = useCtx()
-  const go = useUi(s => s.go)
-  const locked = stageLocked(ctx, c.need)
-  const status = locked ? `Included from ${STAGE_TAGS[c.need]}` : `Connected · ${fmtDay(c.since, display())}`
-  // Before Act the channel isn't live, so only the website shows.
-  const info: [string, ReactNode][] = []
-  if (!locked && c.channel) info.push(['Channel', c.channel])
-  if (!locked && c.sends?.length) info.push(['What it sends', <ul key="sends">{c.sends.map(x => <li key={x}>{x}</li>)}</ul>])
-  info.push(['Website', <a key="site" href={`https://${c.site}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3">{c.site} ↗</a>])
-  return (
-    <Page className="pt-4.5">
-      <Button variant="quiet" onClick={() => go('apps')} className="gap-1">
-        <Icon name="arrow_back" size={17} />Tools
-      </Button>
-      <PageHeader className="mt-4" title={c.name} description={c.desc}
-        leading={<LogoTile k={c.key} size="xl" className={cn('shadow-card', locked && 'grayscale')} />}
-        tag={<Badge variant="status" size="md">{status}</Badge>} />
-      <SectionHeader title="Details" className={LABEL} />
-      <DetailList variant="relaxed" items={info} className={`${CARD} px-5 py-2.5 text-base`} />
     </Page>
   )
 }
