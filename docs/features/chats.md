@@ -941,7 +941,7 @@ Chat: a task in Slack (product; the demo shows one)
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
-            e2e/slack-teammate.spec.ts
+            e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
   Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
             can rarely come twice.
 
