@@ -101,7 +101,10 @@ export function changeLine(c: ResultsChange, by: string, d: Display): string {
     : parts.length === 1 && c.done > 0 ? `All ${fmtCount(c.done, d)} went through.` : `${parts.map(([k, words]) => `${fmtCount(c[k], d)} ${words}`).join(', ')}.`
   return `Approved ${fmtDay(c.at, d)} by ${by}. ${became}`
 }
-export const MONEY_WORDS = { refunds: { label: 'Refunds that went out', one: 'refund', many: 'refunds' } } as const
+export const MONEY_WORDS = {
+  refunds: { label: 'Refunds that went out', one: 'refund', many: 'refunds' },
+  purchase_orders: { label: 'Purchase orders made', one: 'purchase order', many: 'purchase orders' },
+} as const
 
 /**
  * Monday's line on Today: last week, and how the fixes of the week before held. Null: nothing to say. It shares the date's
