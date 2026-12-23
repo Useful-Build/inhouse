@@ -65,7 +65,7 @@ export const ResultsChangeSchema = z.object({
 
 /**
  * Whether a finished fix held for 7 days. `held`: checks went on reading its area and none found those records again.
- * `back`: one did. `soon`: its 7 days aren't over. `unknown`: the checks can't tell (none read the area at the end, or a card
+ * `back`: one did. `soon`: its 7 days aren't over, or no check has looked since. `unknown`: the checks can't tell (none read the area in the days after, or a card
  * named only some of its records).
  */
 export const HELD_STATES = ['held', 'back', 'soon', 'unknown'] as const

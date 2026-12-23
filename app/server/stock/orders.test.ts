@@ -125,9 +125,26 @@ describe('what is asked and made (failures 2, 3)', () => {
     expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
     expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
   })
+  it('an unclear order is settled only as Inhouse has it on record: made if it is there, not made if it is not (failure 6)', async () => {
+    const person = { memberId: ASKER, role: 'member' as const }
+    const settle = async (made: boolean) => {
+      const a = await ask(input(636))
+      await outbox(db, () => NOW).answer(person, a.id, { choice: 'approve', ifRev: a.rev })
+      if (made) await send(a.id, NOW)
+      await db.prepare("UPDATE outbox_actions SET state = 'needs_check', final_at_ms = NULL, result_json = NULL WHERE id = ?").bind(a.id).run()
+      const { rev } = (await rowOf(db, a.id))!
+      const [right, wrong] = made ? ['sent', 'failed'] as const : ['failed', 'sent'] as const
+      expect(await outbox(db, () => NOW).resolve(person, a.id, { outcome: wrong, ifRev: rev })).toMatchObject({ refused: { code: 'invalid' } })
+      expect((await rowOf(db, a.id))!.state).toBe('needs_check')
+      expect(await outbox(db, () => NOW).resolve(person, a.id, { outcome: right, ifRev: rev })).toHaveProperty('action')
+    }
+    await settle(true)
+    await settle(false)
+    expect(await orders()).toHaveLength(1)
+  })
   it('an unclear order a person settles says what became of it, never that it was sent', async () => {
-    const row = await ask(input(996))
-    await db.prepare("UPDATE outbox_actions SET state = 'needs_check' WHERE id = ?").bind(row.id).run()
+    const row = (await rowOf(db, await order(996)))!
+    await db.prepare("UPDATE outbox_actions SET state = 'needs_check', result_json = NULL WHERE id = ?").bind(row.id).run()
     const r = await outbox(db, () => NOW).resolve({ memberId: ASKER, role: 'member' }, row.id, { outcome: 'sent', ifRev: row.rev })
     expect(r).not.toHaveProperty('refused')
     const after = (await rowOf(db, row.id))!

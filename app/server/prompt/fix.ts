@@ -17,9 +17,9 @@ const STOP_SENT = "Inhouse's own record says the stop for everything this card l
 const REORDERS: ReadonlySet<ProblemKey> = new Set<ProblemKey>(['low-stock', 'out-of-stock'])
 
 const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are. '
-  + "If no product's time to order has come any more, say so plainly and stop there: change nothing.\n\n"
+  + 'If facts are missing for any product in it, due or not, ask for all of them in one `question_ask` and offer to make a spreadsheet to fill in, with those products and what is known already in it. Keep the answers with `supply_save`, then read the plan again: a delivery time can bring an order forward. '
+  + "If no product's time to order has come, say so plainly and stop there: change nothing.\n\n"
   + 'Otherwise say in a sentence or two what has to be ordered and by when. '
-  + 'If facts are missing, ask for all of them in one `question_ask` and say a spreadsheet works too, keep the answers with `supply_save`, then read the plan again. '
   + 'If the person does not know a fact, leave that product out and say which fact is missing: never guess one. '
   + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come, but none with a `team_rule` unless the person asks for it: the team leaves those out. '
   + `An order holds up to ${ORDER_LINES_MAX} products, so a longer one becomes two. If every product the plan gave is due, there may be more: read it again with a higher \`limit\` or one supplier at a time, and name what you could not read. `

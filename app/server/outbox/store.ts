@@ -26,7 +26,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { existsNow, refusal } from './exists.ts'
+import { existsNow, matchesOrderRecord, refusal } from './exists.ts'
 import { collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -691,7 +691,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (input.item !== undefined) return refusal('invalid')
       // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
       const part = partText(before.result_json) !== null
-      if (part && input.outcome === 'failed') return refusal('invalid')
+      if ((part && input.outcome === 'failed') || !(await matchesOrderRecord(db, before, input.outcome))) return refusal('invalid')
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       // The use was reserved at the approved revision (the claim moved `rev` on).

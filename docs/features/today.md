@@ -713,7 +713,7 @@ Today: last week's line on Mondays, and Results
             "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
             counts record by record and only on a person's yes (a standing permission's is no one's yes); a fix held when
-            no check found the records it started from again and one looked as its 7 days ended, else it came back, is too early, or can't
+            the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
             card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
             check's month and at today; a period with no check says so
