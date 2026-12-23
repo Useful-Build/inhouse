@@ -362,13 +362,13 @@ Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
             picker to cover
 
 Activity: log
-  Path:     Activity
-  Selector: search "Search activity", radiogroup "Filter activity" (All, Changes), a section per day, rows
+  Path:     Approvals -> Activity (`#/activity`, the switch at the top of Approvals; see approvals.md)
+  Selector: search "Search activity", dropdown "Filter activity: All activity" (All activity, Changes), a section per day, rows
             (`data-activity-row`: one icon, the sentence, the time on the right), the agent's actions among them
             (`data-activity-action`)
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
             newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
-            words); every time sits on one line; the tabs and the search filter both, with an empty line only when
+            words); every time sits on one line; the filter and the search apply to both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
@@ -399,7 +399,7 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             tool named like a read ("get_and_archive") is left out of Activity, never out of the audit log
 
 Activity: a line's side sheet
-  Path:     Activity -> a row
+  Path:     Approvals -> Activity -> a row
   Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
@@ -411,7 +411,7 @@ Activity: a line's side sheet
             src/screens/activity/plain-steps.test.ts
 
 Tools: list and pages
-  Path:     Tools (`#/tools`) -> a tool
+  Path:     Plugins -> Tools (`#/tools`) -> a tool
   Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, the demo's too); two sections only, the
             h2s "Connected" and "Not connected"; the Slack channel row (`[data-channel-row]`); each Not connected row
             (`[data-not-connected=<key>]`, its status `[data-row-status]`) with an Admin's buttons "Continue, <name>",
@@ -489,35 +489,40 @@ Tools: what Shopify's reads tell the agent
             predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)
-  Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
-  Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads
-            (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`; a title and one line each, tagged On) and each of the twelve writes
-            (`[data-ability="shopify.order.tag_add"]` and the other five operations on the ceiling: title, the limits
-            line as on Actions and limits); an Admin has switch "{title}" and button "Edit limits: {title}" on a write,
-            a Member a badge (On or Off) and nothing to press. The rows are `AbilityList`
+  Path:     Plugins -> Tools -> Shopify (`#/tools/shopify`), the product and the demo
+  Selector: tabs "Overview" and "Permissions", as on a tool connected by address. Overview: the suggested questions,
+            Connection and Details. Permissions: headings "Read-only tools · 6" and "Write/delete tools · 12", one row
+            `[data-ability=<key>]` for each of the six reads (`orders_search`, `order_get`, `products_search`,
+            `inventory_levels_get`, `refunds_search`, `returns_search`) and each of the twelve writes
+            (`shopify.order.tag_add` and the others on the ceiling: title and the limits line as on Actions and limits).
+            An Admin has a menu "Permission for {title}: {level}" and a link "Edit limits: {title}" on a write, and
+            "Permission for every write/delete tool: {level}" on the group; a Member reads the level and gets nothing to
+            press (`src/screens/tools/page/ShopifyPermissions.tsx`, the menu shared with `Permissions.tsx`)
   Expected: the page reads `GET /api/tools/shopify/tools` (route 152, `baseline`, `member` and `admin`): the reads come
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
-            values until an Admin turns one on; a read has no switch and no limit and says On while the tool is
-            connected (Paused or Off with it); an Admin's switch is the ceiling's `enabled` (route 151): on at once
-            (toast "{title} is on."), off after the same confirm as on Actions and limits (toast "{title} is off."), and
-            "Edit limits" opens Actions and limits; a Member reads the same rows and states (the page offers the switch
-            only when `can.edit`; route 151 still refuses a Member); a stale switch shows the row as it is now; Slack's
-            page isn't covered here
-  Covered:  e2e/pages-polish.spec.ts (the twelve rows, an Admin's switch with its confirm and the way to the limits, a
+            values until an Admin turns one on. A read says Always allow, with no menu. A write's level is the
+            ceiling's `enabled` (route 151): on is Needs approval, off is Blocked. Blocking asks first ("Block
+            “{title}”?") and then says "{title} is blocked."; Needs approval saves at once ("{title} needs approval.").
+            Needs approval says when it asks: first, unless someone's auto-approval covers it, or every time for a
+            change that always asks. Always allow shows greyed with why: a person turns it on from an approval card for one kind of change, and
+            a change that moves money or reaches a customer always asks. The group's menu sets every write that isn't
+            there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
+            is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
+            opens Actions and limits; route 151 still refuses a Member; a stale change shows the row as it is now;
+            Slack's page isn't covered here
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the way to the limits, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
             Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
             server/auth/matrix.test.ts, server/freeze/routes.test.ts, hub/packs/ecommerce-shopify/tools.test.ts (the
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
-            e2e/visual.spec.ts (act-tool-shopify)
+            e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
-            demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
-            gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
+            demo); the phone layout is frozen and unchecked
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
-  Path:     Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
+  Path:     Plugins -> Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
             already prepared is `#/tools/connect/<slug>`; a sign-in the dialog started comes back to the dialog at its
             connection, `#/tools/connect/<slug>`, because the callback sends it to `/tools/mcp` and the dialog left the
             connection's id in the session, `inhouse.connect-pending`, and its own mark, `inhouse.connect-dialog`,
@@ -831,7 +836,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             address; the leak guard itself is server/egress's tests)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
-  Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
+  Path:     Plugins -> Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
   Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
             <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
@@ -1011,7 +1016,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
 Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
-  Path:     Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
+  Path:     Plugins -> Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
             is made; with Just me, the Library line ("Files your Inhouse agent saves from this tool are in Library,
@@ -1061,7 +1066,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
 only)
-  Path:     Tools (`#/tools`) -> a row filed under Connected (it has worked) or Not connected (still being set up) ->
+  Path:     Plugins -> Tools (`#/tools`) -> a row filed under Connected (it has worked) or Not connected (still being set up) ->
             the tool's page (`#/tools/mcp:<slug>`). The same page is where the admins' bell notice for a changed tool
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
@@ -1317,7 +1322,7 @@ only)
             measures the off-screen rows
 
 Tools: a connection's tools left out of the agent's list (too much to check at once)
-  Path:     Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
+  Path:     Plugins -> Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
   Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` (warning tag) and the one
             notice `[data-tool-notice]`
   Expected: when one connection's part of the hub's `tools/list` holds more ids than one leak-guard capture checks,
@@ -1551,7 +1556,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             tool key yet (the demo's opens the tool's page)
 
 Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's Slack)
-  Path:     Tools -> "Connect a tool" -> the address `https://mcp.slack.com/mcp` -> the brand's own Slack app (client id
+  Path:     Plugins -> Tools -> "Connect a tool" -> the address `https://mcp.slack.com/mcp` -> the brand's own Slack app (client id
             and secret; Slack has no Dynamic Client Registration, so detect answers `signin_needs_app`) -> sign in ->
             the tool's page (`#/tools/mcp:<slug>`), as any tool connected by address
   Expected: Slack's reviewed manifest (`hub/connectors/mcp/manifests/slack.ts`) is the first one a deployable hub
@@ -1616,15 +1621,25 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             change retires them.
 
 Tools: Slack channel
-  Path:     Tools -> Slack
+  Path:     Plugins -> Tools -> Slack
   Selector: Slack row
   Expected: its own page with channel details and no tool abilities; before Act it says "included from Act"; Back
             returns to Tools
   Covered:  e2e/slack-channel.spec.ts
 
+Plugins: Tools and Skills behind one switch
+  Path:     sidebar -> Plugins (opens `#/tools`)
+  Selector: h1 "Plugins", radiogroup "Show plugins" (Tools, Skills) at the title's right
+  Expected: the switch opens `#/tools` or `#/skills`; each keeps its own address, tab title and entry in the command
+            palette (both are also found by "plugins"), so older links and notices still open them; Plugins stays the
+            selected sidebar row on both and on a tool's or a skill's own page; the switch doesn't move between the two
+            pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
+            on its title
+  Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
+
 Skills: list
-  Path:     Skills (`#/skills`)
-  Selector: tabs "Show skills" (All, Built-in, By your team), search, "Create a skill", skill rows each with a sharing
+  Path:     Plugins -> Skills (`#/skills`)
+  Selector: dropdown "Show skills: All skills" (All skills, Built-in, By your team), search, "Create a skill", skill rows each with a sharing
             tag (`data-sharing-tag`), the suggestions' Create buttons
   Expected: a brand skill's row carries a tag naming who uses it (Stage 2 A1, mockup 1B): "Whole team", "Only you" on
             your own private skill, "Only <first name>" on another person's (an admin sees those; a member never sees
@@ -1655,7 +1670,7 @@ Skills: list
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
 
 Skills: a skill's page
-  Path:     Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
+  Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
   Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a task, the try-it strip

@@ -32,7 +32,8 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { APP_ID_UNSHOWN, LIBRARY_NOTE, STEP_UP_WORDS, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import { APP_ID_UNSHOWN, LIBRARY_NOTE, STEP_UP_WORDS, TOOL_TABS, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs } from './view'
+import type { ToolTab } from './view'
 import { BusyLabel } from './BusyLabel'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -40,8 +41,6 @@ const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
 /** A Connection row's value with its action at the end (App's Replace app, Tools checked's Check now). */
 const SPLIT = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5'
-type Tab = 'overview' | 'permissions'
-const TABS: readonly (readonly [Tab, string])[] = [['overview', 'Overview'], ['permissions', 'Permissions']]
 
 type Connection = NonNullable<ToolDetail['connection']>
 
@@ -72,7 +71,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
   const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
-  const [tab, setTab] = useState<Tab>(() => useUi.getState().toolTab ?? 'overview')
+  const [tab, setTab] = useState<ToolTab>(() => useUi.getState().toolTab ?? 'overview')
   useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
@@ -409,7 +408,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
       {paused && listed && <EmptyState className="mt-6">{pausedText(who, name)}</EmptyState>}
 
       {listed ? (
-        <PageTabs value={tab} onChange={setTab} tabs={TABS} label={name} className="mt-7">
+        <PageTabs value={tab} onChange={setTab} tabs={TOOL_TABS} label={name} className="mt-7">
           <TabPanel value="overview">
             {overview}
             <TrustData key={connection.id} connectionId={connection.id} name={name} trusted={conn?.trusted ?? connection.trusted}

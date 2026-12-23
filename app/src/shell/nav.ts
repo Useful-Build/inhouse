@@ -1,24 +1,27 @@
 // The app's pages as the sidebar, the top bar and the command palette name them.
 import type { Page } from '../state/store'
 
-export type NavDef = { icon: string; label: string; key: Page; need: 0 | 1 | 2 }
-/** The sidebar's first group, no label: Today, Approvals and the files. */
-export const DAILY: NavDef[] = [
-  { icon: 'wb_twilight', label: 'Today', key: 'today', need: 0 },
-  { icon: 'task_alt', label: 'Approvals', key: 'approvals', need: 1 },
-  { icon: 'folder_open', label: 'Library', key: 'library', need: 0 },
-]
-/** The sidebar's second group, "Inhouse agent": what the agent runs on, then its record (Activity). */
-export const AGENT: NavDef[] = [
-  { icon: 'event_repeat', label: 'Routines', key: 'routines', need: 1 },
-  { icon: 'widgets', label: 'Tools', key: 'apps', need: 0 },
-  { icon: 'menu_book', label: 'Skills', key: 'skills', need: 0 },
+export type NavDef = { icon: string; label: string; key: Page; need: 0 | 1 | 2; words?: string[] }
+/** Another name the palette finds a page by: the sidebar item that holds it. */
+const PLUGINS = 'Plugins'
+const TODAY: NavDef = { icon: 'wb_twilight', label: 'Today', key: 'today', need: 0 }
+const APPROVALS: NavDef = { icon: 'task_alt', label: 'Approvals', key: 'approvals', need: 1 }
+const LIBRARY: NavDef = { icon: 'folder_open', label: 'Library', key: 'library', need: 0 }
+const ROUTINES: NavDef = { icon: 'event_repeat', label: 'Routines', key: 'routines', need: 1 }
+/** The sidebar, in order. Two items hold two pages behind a switch (screens/view-header.tsx); a click opens the first. */
+export const SIDEBAR: NavDef[] = [TODAY, APPROVALS, LIBRARY, ROUTINES, { icon: 'widgets', label: PLUGINS, key: 'apps', need: 0 }]
+/** The sidebar item a page sits under, for a page that isn't an item itself. */
+const UNDER: Partial<Record<Page, Page>> = { activity: 'approvals', app: 'apps', connect: 'apps', skills: 'apps', skill: 'apps' }
+/** The sidebar item to select on `page`. */
+export const itemOf = (page: Page): Page => UNDER[page] ?? page
+/** Every page by its own name, for the command palette: the ones behind a switch, and Usage, which the account menu opens. */
+export const PAGES: NavDef[] = [
+  TODAY, APPROVALS, LIBRARY, ROUTINES,
+  { icon: 'widgets', label: 'Tools', key: 'apps', need: 0, words: [PLUGINS] },
+  { icon: 'menu_book', label: 'Skills', key: 'skills', need: 0, words: [PLUGINS] },
   { icon: 'history', label: 'Activity', key: 'activity', need: 0 },
+  { icon: 'monitoring', label: 'Usage', key: 'usage', need: 0 },
 ]
-/** Usage lives in the account menu, not the sidebar. */
-export const USAGE: NavDef = { icon: 'monitoring', label: 'Usage', key: 'usage', need: 0 }
-/** Every page, for the command palette. */
-export const PAGES: NavDef[] = [...DAILY, ...AGENT, USAGE]
 
 // ---------- keyboard shortcuts ----------
 export const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)

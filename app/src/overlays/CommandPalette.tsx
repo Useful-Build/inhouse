@@ -116,7 +116,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
           const locked = stageLocked(ctx, n.need)
           const tag = STAGE_TAGS[n.need]
           return (
-            <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label]} className={`${ROW} ${locked ? 'text-foreground-3' : ''}`}
+            <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label, ...(n.words ?? [])]} className={`${ROW} ${locked ? 'text-foreground-3' : ''}`}
               onSelect={() => run(locked ? () => showToast(`${n.label} is included from the ${tag} stage.`, { icon: 'lock' }) : () => go(n.key))}>
               {icon(n.icon)}<span className="flex-1">{n.label}</span>
               {locked && <StageTag tag={tag} />}
