@@ -216,13 +216,13 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await approvals.click()
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(approvals).toHaveAttribute('aria-current', 'page')
-  // Usage left the rail for the account menu; Tools, in the "Inhouse agent" group, takes its place in this check.
-  const tools = side(page).getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Tools' })
+  // Usage left the rail for the account menu; Plugins takes its place in this check.
+  const tools = side(page).getByRole('button', { name: 'Plugins' })
   // Radix can skip the first move onto a trigger right after another tooltip closed; move again until it opens.
   await expect(async () => {
     await away()
     await tools.hover()
-    await expect(tip(page, /^Tools$/)).toBeVisible({ timeout: 1500 })
+    await expect(tip(page, /^Plugins$/)).toBeVisible({ timeout: 1500 })
   }).toPass()
   await tools.click()
   await expect.poll(() => hash(page)).toBe('#/tools')
@@ -336,7 +336,7 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(side(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
-test('Sidebar sections: Today, Approvals and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
+test('Sidebar sections: one list of five pages, with no group in it; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
   // Each row's label as shown: the icon ligatures (`.ms`), the words only a screen reader hears and the Approvals count left out.
@@ -345,11 +345,9 @@ test('Sidebar sections: Today, Approvals and Library first, then the "Your agent
     c.querySelectorAll('.ms, .sr-only').forEach(i => i.remove())
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
-  // The label names the group for a screen reader.
-  const agentGroup = nav.getByRole('group', { name: 'Your agent' })
-  await expect(agentGroup).toBeVisible()
-  expect(await names(agentGroup)).toEqual(['Routines', 'Tools', 'Skills', 'Activity'])
-  expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Tools', 'Skills', 'Activity'])
+  await expect(nav).toBeVisible()
+  expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Plugins'])
+  await expect(nav.getByRole('group')).toHaveCount(0)
   // Usage and the old team card left the sidebar; the palette still lists Usage.
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)
@@ -358,4 +356,61 @@ test('Sidebar sections: Today, Approvals and Library first, then the "Your agent
   await expect(palette(page).getByRole('option', { name: 'Usage' })).toBeVisible()
   await page.keyboard.press('Escape')
   await shot(page, 'sidebar-sections')
+})
+
+test('Plugins switches between Tools and Skills, Approvals between Needs you and Activity: each view keeps its address, the sidebar row and the keyboard', async ({ fx, page }) => {
+  await start(page, fx)
+  const main = page.getByRole('main')
+  const row = (name: RegExp) => side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name })
+  const view = (name: RegExp) => main.getByRole('radio', { name, checked: true })
+  const title = main.getByRole('heading', { level: 1 })
+
+  await row(/^Plugins$/).click()
+  await expect(title).toHaveText('Plugins')
+  await expect(view(/^Tools$/)).toBeVisible()
+  await expect.poll(() => hash(page)).toBe('#/tools')
+  const at = await main.getByRole('radiogroup', { name: 'Show plugins' }).boundingBox()
+  await main.getByRole('radio', { name: 'Skills', exact: true }).click()
+  await expect(view(/^Skills$/)).toBeVisible()
+  await expect(title).toHaveText('Plugins')
+  await expect(page).toHaveTitle('Skills · Inhouse')
+  await expect.poll(() => hash(page)).toBe('#/skills')
+  await expect(row(/^Plugins$/)).toHaveAttribute('aria-current', 'page')
+  // The switch stays under the pointer, though the two pages' descriptions differ in length.
+  await expect.poll(async () => main.getByRole('radiogroup', { name: 'Show plugins' }).boundingBox()).toEqual(at)
+  // The arrow keys go on working from the page they opened.
+  await expect(view(/^Skills$/)).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => hash(page)).toBe('#/tools')
+  await expect(view(/^Tools$/)).toBeFocused()
+
+  // Skills' own filter is a menu beside its search.
+  await page.keyboard.press('ArrowRight')
+  await expect(view(/^Skills$/)).toBeFocused()
+  await main.getByRole('combobox', { name: 'Show skills: All skills' }).click()
+  await page.getByRole('option', { name: 'Built-in', exact: true }).click()
+  await expect(main.getByRole('combobox', { name: 'Show skills: Built-in' })).toBeVisible()
+  await expect(main.getByText(/^Made by /)).toHaveCount(0)
+
+  // Approvals: the switch says how many wait, as the sidebar does.
+  await row(/^Approvals/).click()
+  const waiting = /^Approvals, (\d+) waiting$/.exec(await row(/^Approvals/).evaluate(e => e.getAttribute('aria-label') ?? ''))?.[1]
+    ?? (await row(/^Approvals/).textContent())!.match(/\d+/)![0]
+  await expect(view(new RegExp(`^Needs you ${waiting}$`))).toBeVisible()
+  await main.getByRole('radio', { name: 'Activity', exact: true }).click()
+  await expect(title).toHaveText('Approvals')
+  await expect.poll(() => hash(page)).toBe('#/activity')
+  await expect(main.getByRole('searchbox', { name: 'Search activity' })).toBeVisible()
+  await expect(row(/^Approvals/)).toHaveAttribute('aria-current', 'page')
+  // Back walks the views, and a page opened from the sidebar still puts focus on its title.
+  await page.goBack()
+  await expect(view(/^Needs you/)).toBeVisible()
+  await row(/^Plugins$/).click()
+  await expect(title).toBeFocused()
+
+  // The palette finds both views by the item's name.
+  await page.keyboard.press('ControlOrMeta+k')
+  await paletteInput(page).fill('plugins')
+  await expect(palette(page).getByRole('option', { name: 'Tools', exact: true })).toBeVisible()
+  await expect(palette(page).getByRole('option', { name: 'Skills', exact: true })).toBeVisible()
 })

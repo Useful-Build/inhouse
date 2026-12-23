@@ -74,7 +74,15 @@ export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
-  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'What your Inhouse agent can do with Shopify', true),
+  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'Where the data stays', true),
+  {
+    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'Where the data stays', a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      await expect(page.locator('main [data-ability]')).toHaveCount(18)
+      await pointerAway(page)
+    },
+  },
   page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
   page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),

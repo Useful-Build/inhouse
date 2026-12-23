@@ -65,8 +65,10 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await page.getByRole('button', { name: 'Pause access' }).click()
   // The tool page: paused, its reads say so and its changes keep the limits an admin set, no suggested questions.
   await expect(page.locator('main')).toContainText('Access paused')
+  await page.getByRole('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
   await expect(ability(page, 'orders_search')).toContainText('Paused')
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
+  await page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
   // Tools: eight of nine read now (Larkdesk, Tidewell and Higgsfield, connected by address, are three of them), Shopify's row says paused.

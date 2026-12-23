@@ -534,12 +534,12 @@ Chat: side panel (desktop)
             `role=note` (the outside-load note), the radio group "Sheet" (a workbook's sheets), `[data-pdf-view]` and
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
-            separator "Resize panel", `[data-panel-header]` with `[data-panel-file-line]`, buttons "Full screen" /
+            separator "Resize panel", `[data-panel-header]`, a PDF's group "Pages" ("Previous page", "Next page", `[data-pdf-at]`), buttons "Full screen" /
             "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
             while a file loads
-  Expected: the header shows the file as its card in the chat does: the type's coloured tile, the name, and a quiet
-            line with its kind and size (a deck's slide count too); then Full screen, Download and Close as soft keys
-            (a hairline edge and a faint lift, drawn glyphs after Phosphor's Regular set), a hairline before Close;
+  Expected: the panel is a rounded card floating on the page's wall, 10px in from the window; its header is a plain type
+            icon and the file's name (its card in the chat says the kind and size), then Full screen, Download and
+            Close as bare glyphs, with no line under it; the footer's words sit in the middle;
             Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
             PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
             while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
@@ -557,14 +557,15 @@ Chat: side panel (desktop)
             the Library since keeps its chip (its chat's owner can still download it, route 41), and its page preview or
             picture, read from the Library, says "Couldn't load the preview. Download it instead." or hides, as it does
             live. The split: the panel runs the window's full height from the page's column to the window's right edge
-            (the top bar stays over the chat), one hairline between them and no card around it; the split is one
+            (the top bar stays over the chat), the card inside it, and nothing drawn between them at rest; the split is one
             react-resizable-panels group with the sidebar and the page's column (`src/shell/split.tsx`, shadcn's
-            Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that line (a
+            Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that edge (a
             soft `border-strong` line on hover, a stronger `faint` one while dragging, an ink line on keyboard focus) drags it, even across the page in
             the frame, and takes the library's keys: ArrowLeft (wider) and ArrowRight (narrower) by a twentieth of the
             window, End (the panel at its narrowest, 360px) and Home (the chat at its least); its `aria-valuenow` is the
             chat column's share in percent; the chat always keeps 380px; the panel keeps its pixel width when the window
-            resizes; the width (640px at first) is kept in this browser and the panel opens at it again (only a resize of
+            resizes; it opens at 65% of the room beside the sidebar (772px at
+            1440), wider than the chat, and once a person sizes it that width is kept in this browser instead (only a resize of
             the panel itself keeps it: a drag on the sidebar's handle never saves the panel's fitted width). When that
             width leaves the chat less than 380px beside the sidebar (a mid-size window, say 1100px, or a window
             narrowed with the panel open), the panel narrows instead (never under 360px, `splitWidths`), and only then
@@ -597,8 +598,9 @@ Chat: side panel (desktop)
             reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
             through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
-            the view, the first 50 pages with "N pages" under them (or "Showing the first 50 of N pages. Download to see
-            all."), a PDF with a password says so and points to Download, a broken one says "Couldn't load the PDF.",
+            the view, straight on the card (a deck's slides each in a frame), the first 50 pages ("Showing the first 50
+            of N pages. Download to see all." past them), under them "Page N of M" between Previous page and Next page,
+            which follows the scroll and takes a step at a time to the last page (one page says "1 page"), a PDF with a password says so and points to Download, a broken one says "Couldn't load the PDF.",
             and one over 32 MB says it's too large without being fetched; a Markdown file is a page of text (the app's
             renderer, its file look: a page's type with the chat's link rules, so a link to a host the brand lists for
             web fetches opens in a new tab, any other address shows as text, and no picture loads), its first 256 KB
@@ -661,7 +663,7 @@ Chat: side panel (desktop)
             the CSV as a table, the picture enlarges; the workbook opens by itself, its two sheets and not the hidden
             one, formats kept; the PDF's two pages and their text; the Markdown page, its listed link in a new tab and
             an unlisted one as text; a locked and a broken PDF; the JSON laid out and coloured; the text file; the split
-            edge to edge, 640px at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
+            edge to edge, 65% of the room at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
             on reopening; Full screen up to the sidebar, Escape in the frame kept by the page, Escape outside and Exit
             full screen, Close at full screen; at 1100px the sidebar keeps 252px and the chat 380px, on opening and after a resize; a
             hover and a click inside the demo page; the CDN page: its chart library comes from the CDN with no referrer
@@ -690,8 +692,8 @@ Chat: a deck's PDF preview in the side panel (desktop)
   Path:     a chat -> ask for slides (demo: "Make this week's numbers into slides") -> the deck's card says the preview
             is being made, then the panel opens on its PDF preview; or the card -> Open <name>
   Selector: `[data-file-line]` on the card, with "Download PowerPoint" and (once the preview is ready) "Download PDF";
-            in the panel `[data-pdf-view]`, `[data-pdf-page="N"]` (group "Page N of <name>"), `[data-panel-note]` ("6
-            pages"), the header's one "Download" button, whose menu holds "Download PowerPoint" and "Download PDF"
+            in the panel `[data-pdf-view]`, `[data-pdf-page="N"]` (group "Page N of <name>"), the group "Pages" ("Page 1
+            of 6"), the header's one "Download" button, whose menu holds "Download PowerPoint" and "Download PDF"
   Expected: when the agent saves a `.pptx` (made as before, unchanged), the runner converts it to PDF with LibreOffice
             (pre-flighted, sandboxed, no network) and keeps the PDF beside the deck (never a second card); the card
             reads "Getting the preview ready" while the answer is live, then "Slides · N slides · size", and the panel
@@ -1520,8 +1522,8 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             scrollbar drag) holds to the turn's end; after a turn whose notes fold in a tall view, a drag up past the
             held room and back to the end leaves nothing blank; a chat opened again mid-answer (away to Today and back):
             a drag holds and nothing moves the view down; the side panel opening by itself mid-answer (the thread
-            narrows and rewraps) after a drag: the view holds to the end of the words, never goes down, and the row the
-            reader was on stays in view; from the question settling to a second after the answer's last words, with the
+            narrows and rewraps) after a drag: the row at the middle of the view is put back where it was, then the view
+            holds to the end of the words and never goes down; from the question settling to a second after the answer's last words, with the
             words outgrowing the room under the question after the turn ends, the view and the question don't move a
             pixel, the answer ends below the view, Jump to latest reaches the end; Jump to latest tapped while Stop
             shows reaches the end and the growth after it doesn't take the view down; a Retry from the bottom after a
