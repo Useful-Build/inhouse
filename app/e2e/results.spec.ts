@@ -2,6 +2,7 @@
 // It would fail if:
 //  - Monday's line or the sentence said a number other than the sample's own records add up to;
 //  - a number opened a list of another length, or the refunds didn't add up to the total beside them;
+//  - Monday's line took a row of its own and pushed Today's cards out of view;
 //  - the arrows went past the first check or past today, or a period kept another one's records;
 //  - a fix that came back read as held, or was left out;
 //  - a store with no check yet showed zeros as if they were results;
@@ -27,7 +28,7 @@ for (const theme of ['light', 'dark'] as const) {
     await fx.seed({ scenario: 'Normal', theme, demo: { ambient: 'Off' } })
     await page.goto('/?demo#/today')
     const line = page.locator('[data-last-week]')
-    await expect(line).toContainText('Last week I found 6 problems and made 8 changes your team approved. 4 of 5 fixes from the week before held.')
+    await expect(line).toContainText('Last week: 6 problems found, 8 changes made, 4 of 5 earlier fixes held.')
     await line.getByRole('button', { name: 'Open Results' }).click()
 
     await expect(page).toHaveURL(/#\/results$/)
@@ -73,6 +74,20 @@ for (const theme of ['light', 'dark'] as const) {
     expect(amounts.reduce((a, b) => a + b, 0)).toBe(605.5)
   })
 }
+
+test("Monday's line shares the date's row on a small window, so the cards keep their room", async ({ fx, page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await fx.seed({ scenario: 'Normal', demo: { ambient: 'Off' } })
+  await page.goto('/?demo#/today')
+  const [line, date] = [page.locator('[data-last-week]'), page.locator('[data-today-date]')]
+  await expect(line).toBeVisible()
+  await fontsReady(page)
+  await atRest(page)
+  const [a, b] = [(await line.boundingBox())!, (await date.boundingBox())!]
+  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(2)
+  expect(a.height).toBeLessThanOrEqual(b.height + 2)
+  await page.screenshot({ path: test.info().outputPath('last-week-1100.png') })
+})
 
 test('a problem opens the check that found it', async ({ fx, page }) => {
   await fx.seed({ scenario: 'Normal', demo: { ambient: 'Off' } })

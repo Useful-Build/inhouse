@@ -103,13 +103,18 @@ export function changeLine(c: ResultsChange, by: string, d: Display): string {
 }
 export const MONEY_WORDS = { refunds: { label: 'Refunds that went out', one: 'refund', many: 'refunds' } } as const
 
-/** Monday's line on Today: last week, and how the fixes of the week before held. Null: nothing to say. */
-export function mondayLine(last: ResultsAnswer, before: ResultsAnswer, me: string, d: Display): string | null {
+/**
+ * Monday's line on Today: last week, and how the fixes of the week before held. Null: nothing to say. It shares the date's
+ * row, so it's short; Results says who approved what.
+ */
+export function mondayLine(last: ResultsAnswer, before: ResultsAnswer, d: Display): string | null {
   if (last.checks === 0 || (last.found.length === 0 && last.changes.approved === 0 && settled(before).length === 0)) return null
   const n = (k: number) => fmtCount(k, d)
   const { done } = last.changes
-  const found = last.found.length === 0 ? 'Last week I found no new problems' : `Last week I found ${n(last.found.length)} ${s(last.found.length, 'problem')}`
-  const who = last.changes.rows.every(c => c.by === me) ? 'you' : 'your team'
   const over = settled(before).length
-  return `${found}${done > 0 ? ` and made ${n(done)} ${s(done, 'change')} ${who} approved` : ''}.${over > 0 ? ` ${n(heldOf(before).length)} of ${n(over)} ${s(over, 'fix', 'fixes')} from the week before held.` : ''}`
+  return `Last week: ${[
+    last.found.length === 0 ? 'no new problems' : `${n(last.found.length)} ${s(last.found.length, 'problem')} found`,
+    ...(done > 0 ? [`${n(done)} ${s(done, 'change')} made`] : []),
+    ...(over > 0 ? [`${n(heldOf(before).length)} of ${n(over)} earlier ${s(over, 'fix', 'fixes')} held`] : []),
+  ].join(', ')}.`
 }

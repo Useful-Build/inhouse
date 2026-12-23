@@ -427,7 +427,7 @@ function PhoneToday() {
           {v.head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{v.head.sub}</p>}
           {kind === 'setup' && v.setupHidden && <FinishSetup left={stepsLeft(v.steps)} onShow={() => toggleSetup(false)} />}
           <StatusRow kind={kind} approvals={v.approvals} line={v.line} ready={v.waiting.ready} />
-          <LastWeekLine week={v.week} className="mt-3 justify-center" />
+          {v.week && <div className="mt-3 flex justify-center"><LastWeekLine week={v.week} /></div>}
         </div>
       </div>
       <div data-today-part className={cn(box, 'order-4 pb-14')}>

@@ -32,7 +32,7 @@ try {
   await qa.step("Today says on Monday what last week achieved", async () => {
     const line = pg.locator("[data-last-week]");
     await qa.waitFor(line, "Last week's line", { timeout: 15000 });
-    await qa.check("Found, approved and held, in one line", async () => (await says(line)).includes("Last week I found 6 problems and made 8 changes your team approved. 4 of 5 fixes from the week before held."));
+    await qa.check("Found, approved and held, in one line", async () => (await says(line)).includes("Last week: 6 problems found, 8 changes made, 4 of 5 earlier fixes held."));
     await qa.click(line.getByRole("button", { name: "Open Results" }), "Open Results");
     await qa.waitFor(main.getByRole("heading", { name: "Results", level: 1 }), "Results", { timeout: 5000 });
     await qa.check("It opened last week", async () => (await says(period)) === "Nov 9 to Nov 15");

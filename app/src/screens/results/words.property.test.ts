@@ -94,7 +94,10 @@ describe("the demo's sample", () => {
   })
   it('gives Monday its line', () => {
     const [last, before] = [sampleResults('week-2026-11-09', false), sampleResults('week-2026-11-02', false)]
-    expect(mondayLine(last, before, 'm_sam', d)).toBe(`Last week I found ${last.found.length} problems and made ${last.changes.done} changes your team approved. ${heldOf(before).length} of ${settled(before).length} fixes from the week before held.`)
+    expect(mondayLine(last, before, d)).toBe(`Last week: ${last.found.length} problems found, ${last.changes.done} changes made, ${heldOf(before).length} of ${settled(before).length} earlier fixes held.`)
+    const quiet = { ...last, found: [], changes: { ...last.changes, approved: 0, done: 0, rows: [] } }
+    expect(mondayLine(quiet, before, d)).toBe(`Last week: no new problems, ${heldOf(before).length} of ${settled(before).length} earlier fixes held.`)
+    expect(mondayLine(quiet, { ...before, fixes: [] }, d)).toBeNull()
   })
 })
 

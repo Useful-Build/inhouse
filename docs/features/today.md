@@ -597,9 +597,9 @@ Today: last week's line on Mondays, and Results
   Selector: `[data-last-week]`; `[data-results-sentence]` (its numbers are buttons), `[data-results-period]`, buttons
             "Earlier month" and "Next month" (or week), radiogroup "Show a month or a week", regions "The other fixes" and
             "Money on your records", the proof's dialog `[data-results-proof]` with `[data-results-row]`
-  Expected: on the brand's Monday, once Today's lists are in and setup is done, one line under the status row says what last week came to
-            and how the fixes of the week before held ("Last week I found 6 problems and made 8 changes your team
-            approved. 4 of 5 fixes from the week before held."); nothing to say shows no line. Results is one sentence for a
+  Expected: on the brand's Monday, once Today's lists are in and setup is done, one line in the date's row says what last week came to
+            and how the fixes of the week before held ("Last week: 6 problems found, 8 changes made, 4 of 5
+            earlier fixes held."); it takes no height, so the cards never move for it; nothing to say shows no line. Results is one sentence for a
             month (this one first) or a week (last week first): problems found, changes approved and gone through, and of the fixes
             whose 7 days are over, how many had held. Each number opens the records it counts: a problem opens the
             check that found it, a change the asker's own task, a fix its starter's task or the check that settles it.

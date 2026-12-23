@@ -57,16 +57,19 @@ export function ToolNoticeRow({ notice, onFix }: { notice: ToolNotice; onFix: (f
 }
 
 export function TodayHeader({ date, greeting, headline, status, approvals, week, right, notices, onFix }: {
-  date: string; greeting: string; headline: string; status: HeaderStatus | null; approvals: string | null; week: LastWeek | null | undefined; right: ReactNode
+  date: string; greeting: string; headline: string; status: HeaderStatus | null; approvals: string | null; week: LastWeek | null; right: ReactNode
   notices: ToolNotice[]; onFix: (fix: NonNullable<ToolNotice['fix']>) => void
 }) {
   const go = useUi(s => s.go)
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
     <header data-today-header className="relative box-border w-full flex-none px-11">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-5">
+        <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
+        {week && <LastWeekLine week={week} />}
+      </div>
       <div className="flex items-end justify-between gap-8">
         <div className="min-w-0">
-          <div data-today-date className="text-sm font-medium text-muted-foreground">{date}</div>
           <h1 className="m-0 mt-2 text-today-display leading-heading font-medium tracking-today">
             {greeting}<span className="block text-muted-foreground">{headline}</span>
           </h1>
@@ -98,7 +101,6 @@ export function TodayHeader({ date, greeting, headline, status, approvals, week,
               </button>
             )}
           </div>
-          <LastWeekLine week={week} />
         </div>
         {right}
       </div>

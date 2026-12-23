@@ -9,8 +9,8 @@ export interface LastWeek { period: string; text: string }
 /** Read once a Monday: leaving Today and coming back shows the line at once. */
 let kept: { day: string; me: string; line: LastWeek | null } | null = null
 
-/** Undefined while it's read; null on any other day, before the lists are in (`ready`), or with nothing to say. */
-export function useLastWeek(ready: boolean, me: string, now: number, d: Display): LastWeek | null | undefined {
+/** Null on any other day, before the lists are in (`ready`), while it's read, or with nothing to say. */
+export function useLastWeek(ready: boolean, me: string, now: number, d: Display): LastWeek | null {
   const { year, month, day, weekday } = calendarOf(now, d)
   const today = ready && weekday === 1 ? new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) : null
   const [, setRead] = useState<string | null>(null)
@@ -21,7 +21,7 @@ export function useLastWeek(ready: boolean, me: string, now: number, d: Display)
     const read = async () => {
       const { mondayLine, weekBefore } = await import('../results/words')
       const [last, before] = [weekBefore(today, 1), weekBefore(today, 2)]
-      const text = mondayLine(...await Promise.all([agent.results(last), agent.results(before)]), me, d)
+      const text = mondayLine(...await Promise.all([agent.results(last), agent.results(before)]), d)
       return text === null ? null : { period: last, text }
     }
     read().catch((e: unknown) => {
@@ -35,5 +35,5 @@ export function useLastWeek(ready: boolean, me: string, now: number, d: Display)
     })
     return () => { live = false }
   }, [today, me, d, has])
-  return today === null ? null : has ? kept!.line : undefined
+  return today !== null && has ? kept!.line : null
 }
