@@ -11,6 +11,7 @@ export const DEMO_CONTROLS_MARKER = 'inhouse-canary:demo-controls'
 export const demoControlsFor = (mock: MockAgent): DemoControls & { readonly marker: string } => ({
   marker: DEMO_CONTROLS_MARKER,
   setDemo: ctx => mock.setDemo(ctx),
+  setOffline: on => mock.setOffline(on),
   reset: () => mock.reset(),
   scenarios: SCENARIOS,
   dataOverrideActive,

@@ -12,7 +12,7 @@ import type { Clause, EqClause, EqField } from '../documents'
 import { parseQuery } from '../../../../test/upstreams/shopify/query'
 
 const KEYS: Record<SearchRoot, EqField[]> = {
-  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
+  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
 }
@@ -78,7 +78,6 @@ describe('parseSearchQuery: refusals', () => {
       ['products', "updated_at:>='2026-11-01T00:00:00Z'"],
       ['productVariants', '"tent"'],
       ['productVariants', 'status:"active"'],
-      ['orders', 'id:"1"'],
       ['productVariants', 'id:"1"'],
       ['orders', ''],
     ]
@@ -87,6 +86,7 @@ describe('parseSearchQuery: refusals', () => {
 
   it('accepts the shapes the tools send', () => {
     expect(parseSearchQuery('orders', 'name:"#1001"')).not.toBeNull()
+    expect(parseSearchQuery('orders', 'id:"1001"')).not.toBeNull()
     expect(parseSearchQuery('orders', '-return_status:"no_return" sku:"HX-0089"')).not.toBeNull()
     expect(parseSearchQuery('products', '"tent" status:"active" inventory_total:<1')).not.toBeNull()
     expect(parseSearchQuery('productVariants', 'sku:"a*"')).not.toBeNull()

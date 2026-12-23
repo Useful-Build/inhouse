@@ -248,7 +248,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
             tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
-            "Nothing needs you today."; a run that saved nothing says why in fixed words ("This check stopped before it
+            "Nothing needs you today.", or "I checked Shopify and found nothing outside your rules." when the team's rules
+            left something out, which it then names; a run that saved nothing says why in fixed words ("This check stopped before it
             finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
             and "Run the check again." when the model service ended it, or our own limit in its place ("The check read
             more than the model can take in one run.", "The check waited too long for its budget."); a result that couldn't be
