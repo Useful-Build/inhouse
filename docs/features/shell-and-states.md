@@ -636,7 +636,7 @@ The product without stages (Stage 1 M2-I)
             "All caught up") while only the agent's actions or questions wait; Pause pauses and resumes; nothing is
             locked; Today counts the morning check's cards (placeholder drafts, nothing to approve) as needing a look
             ("1 thing needs you today.", "Needs you", "1 to look at"), never as approved; a tool's page says Read only,
-            with Draft for your approval and "Read, plus drafts you approve" only while a write operation on that tool
+            with Draft for your approval and Access "Reads it, and makes the changes you allow, each after your approval where one is needed" only while a write operation on that tool
             is enabled (`acts` on route C's detail, from `permission_ceiling`; never in a deployable build, N2), and
             never Do by itself; an answer's More menu has no "Send to <channel>" (a demo stub); Activity hides no line
             for its stage; a routine run skipped for its stage before M2-F reads "It wasn't available yet"; the audit

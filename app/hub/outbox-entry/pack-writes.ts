@@ -52,6 +52,7 @@ export function writeHandlerTableOf<K extends string>(keys: readonly K[], packs:
 /** The pack's write app's sign-in object, as the core calls it (each answer read with `settledAnswer`). */
 export type PackWriteSignInStub = ShopifyWriteStub & {
   shopCurrency(): unknown
+  grantedScopes(): unknown
   cardFacts(req: CardFactsRequest): unknown
 }
 

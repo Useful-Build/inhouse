@@ -120,7 +120,7 @@ const values = (s: NewSlot) => SLOT_COLUMNS.map(c => s[c])
  * key, or a second open Run now), while a CHECK or NOT NULL failure still aborts the batch (W4's store made the same
  * call).
  */
-export function slotInsert(db: D1Database, s: NewSlot, gate: { sql: string; params: (string | number)[] }): D1PreparedStatement {
+export function slotInsert(db: D1Database, s: NewSlot, gate: { sql: string; params: (string | number | null)[] }): D1PreparedStatement {
   return db
     .prepare(`INSERT INTO routine_slots (${SLOT_COLUMNS.join(', ')}) SELECT ${SLOT_COLUMNS.map(() => '?').join(', ')} WHERE ${gate.sql} ON CONFLICT DO NOTHING`)
     .bind(...values(s), ...gate.params)

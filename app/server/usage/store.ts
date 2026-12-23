@@ -10,6 +10,7 @@
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { runBatch, stmt } from '../db/sql.ts'
 import { dayOf, daysIn, monthOf, zoneOf } from './month.ts'
+import { START_HOLD_MICRO } from './ledger.ts'
 import { ALERT_PCT_SQL, CAP_MICRO_SQL } from './settings-sql.ts'
 
 export interface UsageGroupRow {
@@ -57,6 +58,14 @@ export interface UsageStore {
  * can sit on a neighbouring day (or outside this month's days, then it shows in the total only).
  */
 const SLOT_MS = 15 * 60_000
+
+/** Whether the ledger would refuse a new turn for the month's cap now: its own reserve rule (cap − spent < the start hold). */
+export async function capReached(db: D1Database, tz: string, nowMs: number): Promise<boolean> {
+  const row = await db.prepare(`SELECT ${CAP_MICRO_SQL} - COALESCE((SELECT spent_micro FROM usage_months WHERE month = ?), 0) < ? AS reached`)
+    .bind(monthOf(nowMs, tz), START_HOLD_MICRO).first<{ reached: 0 | 1 }>()
+  if (row === null) throw new Error('usage: the cap read gave no row')
+  return row.reached === 1
+}
 
 export function usageStore(deps: { db: D1Database }): UsageStore {
   const { db } = deps

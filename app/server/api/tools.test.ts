@@ -318,6 +318,7 @@ function fake(o: FakeOpts = {}) {
       enabledOperations: async () => o.enabled ?? [],
       recordPause: async (at, target, line) => { lines.push({ at, target, line }) },
       lastPauses: async () => o.pauses ?? {},
+      lastStoreRead: async () => null,
       recordDisconnect: async (at, accountId, connector, line) => {
         if (failNext) { failNext = false; throw new Error('D1 batch failed') }
         rowWrites.push({ accountId, connector })
@@ -381,6 +382,20 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(d.details['mcp:notes']!.connection).not.toHaveProperty('lastRead')
     expect(ToolsDataSchema.safeParse(d).success).toBe(true)
   })
+  it('the store\'s last read is the agent\'s real one, and none is given for a call its ended login refused or a store that isn\'t connected', () => {
+    const at = (lastStoreRead: number | null, status: Partial<AccountSummary['status']> = {}) =>
+      buildToolsData({ accounts: [acct('shopify:store', { connectedAt: inst(NOW - 60 * MIN), ...status })], rows: [], nowMs: NOW, lastStoreRead }).lastRead
+    expect(at(NOW - MIN)).toEqual({ default: inst(0), shopify: inst(NOW - MIN) })
+    expect(at(null)).toEqual({ default: inst(0) })
+    const lost = { state: 'failed' as const, lastError: { code: 'credentials_rejected' as const, at: inst(NOW - 2 * MIN) } }
+    expect(at(NOW - MIN, lost)).toEqual({ default: inst(0) })
+    expect(at(NOW - 3 * MIN, lost).shopify).toEqual(inst(NOW - 3 * MIN))
+    expect(at(NOW - MIN, { state: 'empty', connectedAt: null })).toEqual({ default: inst(0) })
+    // From before the store was connected (again): another connection's read.
+    expect(at(NOW - 61 * MIN)).toEqual({ default: inst(0) })
+    expect(at(NOW - 60 * MIN).shopify).toEqual(inst(NOW - 60 * MIN))
+  })
+
   it('the sync carries the hub\'s lastError (as a connect reason), stepUp and lastReadAtMs through, and a shape it can\'t read costs that line only', async () => {
     const hub = (over: Record<string, unknown>) => ({
       accountId: 'mcp:desk', slug: 'desk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,

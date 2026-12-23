@@ -197,12 +197,11 @@ describe('the demo: a routine\'s runs', () => {
     await agent.preload()
     // What Today draws: the receipt's off rows and skipped rows come through these, not the raw scene.
     const today = () => { const ctx: Ctx = { S: 1, noStages: true, agent: agent.getSnapshot(), data: agent.read() }; return { off: offTools(ctx).map(t => t.tool), skipped: skippedTools(ctx).map(t => t.tool), data: ctx.data } }
-    // Quiet day: Klaviyo is skipped but not connected on the sample Tools page, so switching it off changes nothing.
+    // Quiet day: Klaviyo is connected and signed out, so it is skipped; switched off, it is named off instead.
     agent.setDemo({ scenario: 'Quiet day' })
     expect(today().skipped).toEqual(['klaviyo'])
     await agent.setSetting(CHECK_OFF_SETTING, 'klaviyo')
-    expect(today()).toMatchObject({ off: [], skipped: ['klaviyo'] })
-    expect(agent.read().todayScene.offTools).toBeUndefined()
+    expect(today()).toMatchObject({ off: ['klaviyo'], skipped: [] })
     // A connected tool is named off, its checks leave the receipt, and Stripe (not on the page) is never named.
     await agent.setSetting(CHECK_OFF_SETTING, 'gorgias\nstripe')
     const quiet = today()
@@ -263,8 +262,8 @@ describe('the demo: a routine\'s runs', () => {
     expect(partly[0]).not.toMatch(/- Stripe/)
     expect(partly[0]!.split('\n')[0]).not.toContain('Stripe')
     expect(partly.slice(1)).toEqual(partlyBefore.slice(1))
-    // Quiet day's Klaviyo isn't on the sample Tools page, so it is no connection to switch off: its report is as it was.
-    await agent.setSetting(CHECK_OFF_SETTING, 'klaviyo')
+    // Quiet day's Stripe isn't on the sample Tools page, so it is no connection to switch off: its report is as it was.
+    await agent.setSetting(CHECK_OFF_SETTING, 'stripe')
     expect(await reports('Quiet day')).toEqual(before.quiet)
   })
 
