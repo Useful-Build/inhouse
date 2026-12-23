@@ -214,6 +214,7 @@ list.
 - `e2e/api/read-side-remote.spec.ts`
 - `e2e/api/shopify-ops-2.spec.ts`
 - `e2e/api/webhooks.spec.ts`
+- `e2e/api/slack.spec.ts`
 - `e2e/api/write-injection-scripted.spec.ts`
 - `e2e/csp-guard.spec.ts`
 - `e2e/settle-animations.spec.ts`

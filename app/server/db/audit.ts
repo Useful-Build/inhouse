@@ -26,6 +26,8 @@ export interface Guard {
   table: 'members' | 'settings' | 'memories' | 'today_aside' | 'privacy_requests'
     | 'connector_accounts'
     | 'notify_channels'
+    // Inhouse in Slack (0923_slack_teammate.sql).
+    | 'slack_settings' | 'slack_links'
     // Brand skills (0471_brand_skills.sql).
     | 'brand_skills'
     // Questions (0740_questions.sql).

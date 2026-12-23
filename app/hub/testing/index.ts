@@ -16,6 +16,7 @@ import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_HOST } from '../../test/upstreams/shopify/write/server'
 import { createMcpUpstream, SLACK_OAUTH_PATHS } from '../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS } from '../../test/upstreams/slack/server'
+import { FakeSlackBot, SLACK_FILES_HOST } from '../../test/upstreams/slack/bot'
 import { MORNING_CHECK_UPSTREAMS } from '../../test/upstreams/morning-check/upstreams'
 import { MORNING_CHECK_TOOL_UPSTREAMS } from '../../test/upstreams/morning-check/tools/upstreams'
 import { dataset as shopifyFixtureDataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
@@ -105,7 +106,10 @@ testUpstreams.set('notes.example.com', notesMcp.fetch)
 testUpstreams.set('auth.notes.example.com', notesMcp.fetch)
 // slack.com by path: W1's OAuth paths, then W4's fake Web API.
 export const slackWeb = createSlackWebUpstream()
+export const slackBot = new FakeSlackBot()
+testUpstreams.set(SLACK_FILES_HOST, slackBot.fetch)
 testUpstreams.set('slack.com', req => {
+  if (slackBot.takes(req)) return slackBot.fetch(req)
   const path = new URL(req.url).pathname
   if ((SLACK_OAUTH_PATHS as readonly string[]).includes(path)) return slackMcp.fetch(req)
   if ((SLACK_WEB_PATHS as readonly string[]).includes(path)) return slackWeb.fetch(req)
