@@ -13,7 +13,9 @@ function send(request: APIRequestContext, o: { path?: string; body?: string; sen
   const body = o.body ?? CHALLENGE
   const at = String(Math.floor(Date.now() / 1000) - (o.ageS ?? 0))
   const signature = `v0=${createHmac('sha256', o.secret ?? SECRET).update(`v0:${at}:${body}`).digest('hex')}`
-  return fetchRaw(request, 'POST', `${appOrigin()}${o.path ?? '/api/webhooks/slack/events'}`, { 'Content-Type': 'application/json', 'X-Slack-Request-Timestamp': at, 'X-Slack-Signature': signature }, o.sent ?? body)
+  // Playwright quotes a body that isn't JSON when it's sent as JSON, which would break the signature. Slack sends a click as a form.
+  const type = body.startsWith('payload=') ? 'application/x-www-form-urlencoded' : 'application/json'
+  return fetchRaw(request, 'POST', `${appOrigin()}${o.path ?? '/api/webhooks/slack/events'}`, { 'Content-Type': type, 'X-Slack-Request-Timestamp': at, 'X-Slack-Signature': signature }, o.sent ?? body)
 }
 
 test('a request Slack signed is taken; a forged, changed or old one is 401', async ({ request }) => {
