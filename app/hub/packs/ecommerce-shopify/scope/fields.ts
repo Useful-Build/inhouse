@@ -9,8 +9,9 @@
 //   of an allowed path, and every leaf must be an allowed path exactly. DENIED_FIELDS and ORDER_NOTE apply on top.
 // - Arguments: a root connection takes first, after, reverse, query, sortKey; a nested selection first, after; the
 //   tools' one other argument (`quantities(names:)`, inventory_levels_get) only the recorded quantity names; anything
-//   else none. Values are checked whether literal or passed as variables: `query` by the search grammar and its keys
-//   per root (search-query.ts), `sortKey` by a fixed table. A variable the operation doesn't declare is refused.
+//   else none, but `nodes(ids:)`, which takes product variants' ids and nothing else's. Values are checked whether
+//   literal or passed as variables: `query` by the search grammar and its keys per root (search-query.ts), `sortKey` by
+//   a fixed table. A variable the operation doesn't declare is refused.
 // - At most 3 root fields (aliased fan-out per call).
 // - Directives: `@include` and `@skip` only.
 import { Kind, parse, type DocumentNode, type FieldNode, type FragmentDefinitionNode, type OperationDefinitionNode, type SelectionSetNode, type ValueNode } from 'graphql'
@@ -42,6 +43,7 @@ export const MAX_SPREAD_DEPTH = 20
 export const MAX_VISITS = 10_000
 export const MAX_FIRST = 250
 const MAX_CURSOR = 1_000
+const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
 const QUANTITIES_PATH = /\.inventoryLevels\.nodes\.quantities$/
 const DENIED = new Set(DENIED_FIELDS)
 
@@ -127,9 +129,10 @@ function field(w: Walk, f: FieldNode, path: string[], spreads: string[], roots: 
 
 function args(w: Walk, f: FieldNode, path: string[], p: string): void {
   const list = f.arguments ?? []
-  if (list.length === 0) return
   const name = f.name.value
   const root = path.length === 0
+  if (root && name === 'nodes' && !list.some(a => a.name.value === 'ids')) refuse()
+  if (list.length === 0) return
   const connectionRoot = root && (CONNECTION_ROOTS as readonly string[]).includes(name)
   const seen = new Set<string>()
   for (const a of list) {
@@ -138,7 +141,9 @@ function args(w: Walk, f: FieldNode, path: string[], p: string): void {
     seen.add(arg)
     const value = resolve(w, a.value)
     if (connectionRoot && ['first', 'after', 'reverse', 'query', 'sortKey'].includes(arg)) rootArg(name as SearchRoot, arg, value)
-    else if (!root && f.selectionSet && (arg === 'first' || arg === 'after')) rootArg(null, arg, value)
+    else if (root && name === 'nodes' && arg === 'ids') {
+      if (value !== undefined && (!Array.isArray(value) || value.length > MAX_FIRST || value.some(id => typeof id !== 'string' || !VARIANT_GID.test(id)))) refuse()
+    } else if (!root && f.selectionSet && (arg === 'first' || arg === 'after')) rootArg(null, arg, value)
     else if (!root && arg === 'names' && QUANTITIES_PATH.test(p)) {
       if (!Array.isArray(value) || value.some(n => typeof n !== 'string' || !(QUANTITY_NAMES as readonly string[]).includes(n))) refuse()
     } else refuse()

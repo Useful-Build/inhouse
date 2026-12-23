@@ -1,5 +1,5 @@
 // The Shopify connector: six read tools over the Admin GraphQL API, pinned to 2026-10, plus three
-// server-only figure reads that return sums (tools/figures-*.ts).
+// server-only figure reads that return sums (tools/figures-*.ts) and two stock reads (tools/stock-*.ts).
 // Docs read 2026-11-20: https://shopify.dev/docs/api/usage/access-scopes (each scope below is needed by a tool:
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
 // read_locations for a level's location name, read_returns for returns).
@@ -15,6 +15,8 @@ import { ordersSearch } from './tools/orders-search'
 import { productsSearch } from './tools/products-search'
 import { refundsSearch } from './tools/refunds-search'
 import { returnsSearch } from './tools/returns-search'
+import { stockLevelsPage } from './tools/stock-levels-page'
+import { stockSalesPage } from './tools/stock-sales-page'
 
 /** Read and required are the same list (OC 1): a grant passes only with exactly these. No write_*, no read_customers. */
 export const shopifyConnector: ConnectorModule = {
@@ -22,7 +24,7 @@ export const shopifyConnector: ConnectorModule = {
   accountId: 'shopify:store',
   apiVersion: SHOPIFY_API_VERSION,
   scopes: { read: SHOPIFY_READ_SCOPES, required: SHOPIFY_READ_SCOPES },
-  tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage],
+  tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage],
   // The core's sign-in and readiness reach Shopify's grant, read and field check only through this.
   provider: shopifyReadProvider,
 }

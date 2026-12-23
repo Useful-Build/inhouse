@@ -10,6 +10,8 @@ import type { AgentClient, DemoContext, Scenario } from './types'
 export interface DemoControls {
   /** Stage comes from the plan in production, scenario from real state. Tells listeners when it changes. */
   setDemo(ctx: DemoContext): void
+  /** Loses or regains the connection, so the offline line can be seen. */
+  setOffline(on: boolean): void
   /** Clear every state change. */
   reset(): void
   /** The scenarios the switcher lists. */

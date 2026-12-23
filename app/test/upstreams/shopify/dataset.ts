@@ -3,7 +3,8 @@
 // every operation. A dataset is a plain value: tests build variants by editing a copy, never by changing the fake.
 
 export type MoneyBag = { shopMoney: { amount: string; currencyCode: string } }
-export type LineNode = { sku: string | null; title: string; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag }
+/** `quantity` and `variant` are optional: without them a line has its current units and the variant its SKU names (server.ts). */
+export type LineNode = { sku: string | null; title: string; quantity?: number; variant?: { id: string } | null; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag }
 export type RefundNode = {
   createdAt: string | null
   note: string | null
@@ -52,7 +53,7 @@ export type VariantNode = {
   /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
   inventoryQuantity?: number
   inventoryPolicy?: string
-  inventoryItem: { id?: string; tracked: boolean; inventoryLevels: { nodes: LevelNode[] } }
+  inventoryItem: { id?: string; tracked: boolean; unitCost?: { amount: string; currencyCode: string } | null; inventoryLevels: { nodes: LevelNode[] } }
 }
 export type ProductNode = {
   id: string
@@ -60,6 +61,8 @@ export type ProductNode = {
   status: string
   totalInventory: number
   tracksInventory: boolean
+  /** Optional: a missing one is the shop itself (server.ts). */
+  vendor?: string
   variants: { nodes: VariantNode[] }
 }
 export type Dataset = {
@@ -136,7 +139,7 @@ const order = obj({
   totalPriceSet: money,
   test: bool,
   currentSubtotalLineItemsQuantity: int,
-  lineItems: nodes(obj({ sku: nullable(str), title: str, currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money })),
+  lineItems: nodes(obj({ sku: nullable(str), title: str, quantity: int, variant: nullable(obj({ id: gid })), currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money }, ['quantity', 'variant'])),
   refunds: list(
     obj({
       createdAt: nullable(instant),
@@ -168,6 +171,7 @@ const product = obj({
   status: str,
   totalInventory: int,
   tracksInventory: bool,
+  vendor: str,
   variants: nodes(
     obj({
       id: gid,
@@ -179,11 +183,12 @@ const product = obj({
       inventoryItem: obj({
         id: gid,
         tracked: bool,
+        unitCost: nullable(obj({ amount: str, currencyCode: str })),
         inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
-      }, ['id']),
+      }, ['id', 'unitCost']),
     }, ['inventoryQuantity', 'inventoryPolicy']),
   ),
-})
+}, ['vendor'])
 const hashes: Check = (v, p) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
   for (const [k, h] of Object.entries(v as object)) if (typeof h !== 'string' || !/^[0-9a-f]{8}$/.test(h)) bad(`${p}.${k}`, 'must be a hash')
