@@ -47,7 +47,12 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
     await page.getByRole('menuitemradio', { name: new RegExp(`^${value}`) }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(0)
   }
-  const answer = (title: string) => page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title })).getByRole('button', { name: 'Block', exact: true }).click()
+  // The question is gone too: as it finishes closing it hands focus back, which shuts a menu opened before that.
+  const answer = async (title: string) => {
+    const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))
+    await ask.getByRole('button', { name: 'Block', exact: true }).click()
+    await expect(ask).toHaveCount(0)
+  }
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
   await expect(rows.getByRole('button', { name: /^Permission for / })).toHaveCount(12)
