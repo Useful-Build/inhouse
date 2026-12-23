@@ -10,8 +10,12 @@
 // The same `(chat_id, tool_use_id)` returns its item wherever it now sits; a call whose payload equals a pending item of
 // the open batch returns that item. At `batch_max` the key clears and the next call is refused `batch_full`. A batch past
 // its expiry is not open: the next append clears its key and opens a fresh one (#504), without waiting for the sweep.
+// Once an approver has asked for a change in the chat (a No with a note), a call never joins a card that holds a change of
+// one of its records: it may be that change's new version, and one approval would send both. That card stops collecting
+// and the call opens the next one. It's read at each append, not done once at the No: a call already on its way then
+// lands after it as its old version, and the new version must not join that one either.
 import { writeStamp } from '../../db/ids.ts'
-import { first, runBatch, stmt } from '../../db/sql.ts'
+import { all, first, runBatch, stmt } from '../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../db/sql.ts'
 import { payloadHashOf } from '../../permissions/resolve.ts'
 import type { Resolved, ResolveFacts } from '../../permissions/types.ts'
@@ -26,7 +30,7 @@ import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
 import { batchStoredTitle } from '../words.ts'
-import { batchPayloadHash, coalesceKeyOf, collectScope, insertItemsStmt, itemByCall, newItemId } from './rows.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope, insertItemsStmt, itemByCall, newItemId, recordsOf } from './rows.ts'
 import type { NewItem } from './rows.ts'
 
 /** How many times an append reads the tip again after losing its compare. */
@@ -129,7 +133,7 @@ const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
 /** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
-const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({
+export const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({
   sql: "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)",
   params: [chatId, payloadHash, nowMs],
 })
@@ -187,6 +191,16 @@ export async function overBatchMax(db: D1Database, operation: string, n: number)
   return r === null || n > r.batch_max
 }
 
+/** Whether an approver has asked for a change in this chat: from then on, a call may be another call's new version. */
+const changeAskedIn = (chatId: string): Stmt => stmt("SELECT 1 AS one FROM outbox_actions WHERE chat_id = ? AND state = 'denied' AND change_note IS NOT NULL LIMIT 1", chatId)
+
+/** Whether this open card holds a change of one of the call's records. */
+async function holdsRecordOf(db: D1Database, open: OutboxActionRow, c: Call): Promise<boolean> {
+  const mine = new Set(recordsOf(c.entry, c.r.args))
+  const items = await all<{ args_json: string }>(db, stmt('SELECT args_json FROM outbox_items WHERE action_id = ?', open.id))
+  return items.some(i => recordsOf(c.entry, c.entry.args.parse(JSON.parse(i.args_json))).some(id => mine.has(id)))
+}
+
 /** A collected call's result: the batch that holds its item now, and the item. */
 async function collected(db: D1Database, item: OutboxItemRow, existing: boolean): Promise<OutboxRequestResult> {
   const action = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', item.action_id))
@@ -202,12 +216,16 @@ export async function replayItem(db: D1Database, ctx: OutboxRequestCtx, payloadH
   return item.payload_hash === payloadHash ? collected(db, item, true) : 'conflict'
 }
 
+/** The waiting cards of this call's kind in the chat that collected calls, whether or not they still do. */
+const COLLECTED = `chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND tool_use_id IS NULL
+  AND operation = ? AND account_id = ? AND account_gen = ? AND scope_key = ?`
+const collectedParams = (c: Call, nowMs: number): SqlValue[] =>
+  [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey]
+
 /** A full waiting batch for this key in this chat: the next call is refused `batch_full` until it's answered. */
 const fullBatch = (c: Call, nowMs: number): Exists => ({
-  sql: `SELECT 1 FROM outbox_actions WHERE chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND coalesce_key IS NULL
-          AND tool_use_id IS NULL AND operation = ? AND account_id = ? AND account_gen = ? AND scope_key = ?
-          AND items_n >= (${BATCH_MAX})`,
-  params: [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey, c.r.operation],
+  sql: `SELECT 1 FROM outbox_actions WHERE ${COLLECTED} AND coalesce_key IS NULL AND items_n >= (${BATCH_MAX})`,
+  params: [...collectedParams(c, nowMs), c.r.operation],
 })
 
 /**
@@ -238,17 +256,23 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     if (replay) return replay
     // Only a batch still within its expiry collects (#504): one past it but not yet swept keeps its key until the sweep's
     // state change clears it, takes no call (the raise below compares the expiry) and matches no payload.
-    const open = await first<OutboxActionRow>(db, stmt(
+    const collecting = await first<OutboxActionRow>(db, stmt(
       'SELECT * FROM outbox_actions WHERE chat_id = ? AND coalesce_key = ? AND expires_at_ms > ?', c.ctx.chatId, key, d.nowMs,
     ))
-    if (open) {
-      const dup = await first<OutboxItemRow>(db, stmt(
-        "SELECT * FROM outbox_items WHERE action_id = ? AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1", open.id, c.r.payloadHash,
-      ))
-      if (dup) return collected(db, dup, true)
-    } else if (await first(db, stmt(`SELECT 1 AS one WHERE EXISTS (${fullBatch(c, d.nowMs).sql})`, ...fullBatch(c, d.nowMs).params))) {
-      return { outcome: 'full' }
+    // On whichever card it waits: one that stopped collecting still holds it.
+    const dup = await first<OutboxItemRow>(db, stmt(
+      `SELECT * FROM outbox_items WHERE action_id IN (SELECT id FROM outbox_actions WHERE ${COLLECTED}) AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1`,
+      ...collectedParams(c, d.nowMs), c.r.payloadHash,
+    ))
+    if (dup) return collected(db, dup, true)
+    if (!collecting && await first(db, stmt(`SELECT 1 AS one WHERE EXISTS (${fullBatch(c, d.nowMs).sql})`, ...fullBatch(c, d.nowMs).params))) return { outcome: 'full' }
+    const versions = collecting !== null && (await first(db, changeAskedIn(c.ctx.chatId))) !== null && await holdsRecordOf(db, collecting, c)
+    if (versions) {
+      // Its new card is one more to answer, so there are at most as many as of waiting single cards.
+      const cards = await first<{ n: number }>(db, stmt(`SELECT COUNT(*) AS n FROM outbox_actions WHERE ${COLLECTED}`, ...collectedParams(c, d.nowMs)))
+      if (cards && cards.n >= WAITING_SINGLES_MAX) return { outcome: 'full' }
     }
+    const open = versions ? null : collecting
     const id = open?.id ?? newActionId()
     const tip = open?.items_n ?? 0
     const stamp = writeStamp(d.requestId)
@@ -264,8 +288,9 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     if (!open) {
       // An expired batch still holding the key stops collecting, in the same D1 batch, so the unique index lets the new
       // one open (#504). It can never take a call or an answer again, so this holds whether or not the rest applies.
+      // So does the card that holds a version of this change.
       stmts.push(stmt(
-        'UPDATE outbox_actions SET coalesce_key = NULL WHERE chat_id = ? AND coalesce_key = ? AND expires_at_ms <= ?', c.ctx.chatId, key, d.nowMs,
+        'UPDATE outbox_actions SET coalesce_key = NULL WHERE chat_id = ? AND coalesce_key = ? AND (expires_at_ms <= ? OR id = ?)', c.ctx.chatId, key, d.nowMs, collecting?.id ?? null,
       ))
       // Opened under a stamp of its own: only the raise below marks this append as the winner.
       const card: StoredCard = { title: batchStoredTitle(c.label), lines: [], label: c.label, nudge: false }

@@ -27,7 +27,7 @@ import type { ActionCard } from '../../shared/contract/actions.ts'
 import { answeredGroup, groupCard, runGroup, STEP_SEND_MS } from '../../src/agent/mock-group.ts'
 
 type RawOperation = { title: string; unitsLabel: string; perDay: number | null; unitsMax: number | null; ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean; customerNotTold?: true }
-type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[]; always?: string; where?: string; exact?: boolean; askedBy?: string }
+type RawSingle = { id: string; operation: string; title: string; lines: string[]; state: string; result?: string; details?: unknown[]; always?: string; where?: string; like?: { records: string[]; what: string }; exact?: boolean; askedBy?: string }
 type RawBatch = { id: string; title: string; kind: string; count: number; tag: string; settled?: { failed: number[] } }
 const demo = JSON.parse(Object.values(import.meta.glob('../../src/agent/sample-data/actions.json', { query: '?raw', import: 'default', eager: true }))[0] as string) as {
   routineAsk: { routine: string; line: string; always: string }
@@ -93,8 +93,16 @@ describe("the demo's actions say what the server says", () => {
   })
 
   test('two demo cards are like requests where the server would say so, in its words', () => {
-    const words = OPERATIONS['shopify.order.tag_add'].always!({ orderIds: ['gid://shopify/Order/1'], tags: ['Wholesale'] }, {} as ResolveFacts).what
-    expect(single('ac_demoWholesaleTag000000').always!.split(', up to ')[0]).toBe(words)
+    for (const s of demo.singles) {
+      const op = OPERATIONS[s.operation as keyof typeof OPERATIONS]
+      // Every waiting ask of an operation the server groups says it, and no other card.
+      expect(s.like !== undefined, s.id).toBe(s.state === 'waiting' && !s.exact && op.like !== undefined)
+      if (!s.like) continue
+      if (s.operation !== 'shopify.order.tag_add' && s.operation !== 'shopify.order.tag_remove') throw new Error(`${s.id}: check its words here too`)
+      const order = /\d+$/.exec(s.title)![0], tag = /^Tag: (.+)$/.exec(s.lines[0]!)![1]!
+      const orderIds = [`gid://shopify/Order/${order}`]
+      expect(s.like, s.id).toEqual({ records: orderIds, what: OPERATIONS[s.operation].like!.what({ orderIds, tags: [tag] }) })
+    }
   })
 
   test("the draft order and the stock reduction are their operations' card words, with each line's product and SKU from the store", () => {

@@ -129,10 +129,11 @@ export interface OperationBase<A> {
   /** It puts a hold on an order, or releases one; its args name the order as `orderId`. Today never says a held order is done. */
   holdsOrder?: 'place' | 'release'
   /**
-   * The argument that names the record a call is for ("orderIds"). Two waiting cards of one operation are like requests
-   * only when every other argument is the same (like.ts). Absent: this operation's cards are never like another's.
+   * How two waiting cards of this operation are like requests (like.ts). `record`: the argument that names what a call is
+   * for ("orderIds"); every other argument must be the same. `what`: those others in words, so two groups never read the
+   * same. Absent: this operation's cards are never like another's.
    */
-  recordArg?: string
+  like?: { record: string; what(a: A): string }
   /** Server words only. */
   card(a: A, f: ResolveFacts): { title: string; lines: string[] }
   /**
