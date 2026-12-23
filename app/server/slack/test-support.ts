@@ -1,8 +1,8 @@
 // The Slack tests' world (server/slack/*.test.ts): the hub's own bot code over the fake Slack, the real webhook table and D1.
 // Never imported by the Worker.
 import { env } from 'cloudflare:workers'
-import { slackBot } from '../../hub/connectors/slack/bot.ts'
-import { BOT_CLIENT_ID, BOT_CLIENT_SECRET, BOT_TEAM, BOT_TOKEN, FakeSlackBot } from '../../test/upstreams/slack/bot.ts'
+import { BOT_TEAM, FakeSlackBot } from '../../test/upstreams/slack/bot.ts'
+import { hubDelivery } from '../../test/upstreams/slack/hub-bot.ts'
 import type { SubmitTurn } from '../do/brand-agent/ports.ts'
 import { accessMatrix } from '../access-matrix.ts'
 import { ctx, person, personPrincipal } from '../db/test-support.ts'
@@ -15,7 +15,6 @@ import { signSlackBody } from './signature.ts'
 
 export const SECRET = 'test-only-slack-signing-secret'
 export const ORIGIN = 'https://inhouse.example.com'
-const HUB_ENV = { SLACK_CLIENT_ID: BOT_CLIENT_ID, SLACK_TEAM_ID: BOT_TEAM, SLACK_CLIENT_SECRET: BOT_CLIENT_SECRET, SLACK_BOT_TOKEN: BOT_TOKEN, APP_ORIGIN: ORIGIN }
 const enc = new TextEncoder()
 let n = 0
 const uniq = () => `${++n}-${crypto.randomUUID().slice(0, 8)}`
@@ -29,6 +28,11 @@ export class FakeAgent {
   refuseNext: string | null = null
   waiting: Record<string, string> = {}
   resumed: string[] = []
+  /** The tasks an answer asked for, and the cards it said changed. */
+  poked: unknown[] = []
+  changed: string[] = []
+  poke = async (t: unknown) => void this.poked.push(t)
+  actionChanged = async (id: string) => void this.changed.push(id)
   submitTurn = async (t: SubmitTurn) => {
     const reason = this.refuseNext
     this.refuseNext = null
@@ -49,7 +53,7 @@ export function slackWorld() {
   const agent = new FakeAgent()
   const BRAND_AGENT = { idFromName: () => 'brand', get: () => agent, getByName: () => agent } as unknown as Env['BRAND_AGENT']
   const slack = new FakeSlackBot()
-  const HUB_DELIVERY = { slackBot: (_scope: unknown, call: never) => slackBot({ env: HUB_ENV, upstream: slack.fetch, nowMs: () => Date.now() }, call) } as unknown as Service
+  const HUB_DELIVERY = hubDelivery(slack, ORIGIN)
   const hookEnv: WebhookContext['env'] = { ...env, SLACK_SIGNING_SECRET: SECRET, HUB_DELIVERY, BRAND_AGENT }
   const after: Promise<unknown>[] = []
 

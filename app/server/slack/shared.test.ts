@@ -2,7 +2,8 @@
 //  1. their own connections (read or written);
 //  2. what Inhouse remembers about them, to read, save, change or forget;
 //  3. their other tasks: history, approvals (mcp/tools/approvals/tools.test.ts);
-//  4. their "Only you" skills, nor may one be saved from it.
+//  4. their "Only you" skills, nor may one be saved from it;
+//  5. a routine that runs as them, or a change that goes out on what they always allow (outbox/outbox.test.ts).
 // A DM is theirs alone and has all of it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
@@ -25,7 +26,7 @@ beforeEach(async () => {
     db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ana', 1)").bind(ANA),
     db.prepare('DELETE FROM memories'), db.prepare('DELETE FROM brand_skills'),
     ...[CHANNEL, DM].map(id => db.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'x', 1, 1)").bind(id, ANA)),
-    ...([[CHANNEL, 'C0SHARED01', 1], [DM, 'D0SHARED01', 0]] as const).map(r => db.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES (?, ?, '1.1', ?, 1)").bind(...r)),
+    ...([[CHANNEL, 'C0SHARED01', 1], [DM, 'D0SHARED01', 0]] as const).map(r => db.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, '1.1', '1.1', ?, 1)").bind(...r)),
   ])
 })
 
@@ -65,9 +66,9 @@ it('remembers the team only', async () => {
   expect(await db.prepare("SELECT text, status FROM memories WHERE owner_id IS NOT NULL").all().then(r => r.results)).toEqual([{ text: 'Ana is planning to leave in March', status: 'active' }])
 })
 
-it('reads none of their other tasks, and saves no skill of theirs', async () => {
+it('reads none of their other tasks, saves no skill of theirs, and starts no routine, which would run as them', async () => {
   const refused = INHOUSE_TOOL_NAMES.filter(t => WHERE_OTHERS_READ[t] === 'refused')
-  expect(refused).toEqual(['history_search', 'history_read', 'skill_save'])
+  expect(refused).toEqual(['routine_create', 'routine_update', 'routine_delete', 'routine_run_now', 'history_search', 'history_read', 'skill_save'])
   for (const t of refused) expect((await call(CHANNEL, t, {})).error).toBe('others_read_this_chat')
   expect((await call(DM, 'history_search', { query: 'returns' })).error).toBeUndefined()
 })

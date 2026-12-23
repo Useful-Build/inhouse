@@ -60,7 +60,8 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   memory_search: 'narrowed', memory_save: 'narrowed', memory_update: 'narrowed', memory_forget: 'narrowed', memory_list: 'narrowed',
   approval_request: 'team', approval_get: 'narrowed', approval_list: 'narrowed', approval_withdraw: 'narrowed',
   question_ask: 'team', connect_propose: 'team',
-  routine_create: 'team', routine_list: 'team', routine_update: 'team', routine_delete: 'team', routine_run_now: 'team',
+  // A routine runs in a task of its own, as its maker and with their connections, so none is made, changed or run from here.
+  routine_create: 'refused', routine_list: 'team', routine_update: 'refused', routine_delete: 'refused', routine_run_now: 'refused',
   history_search: 'refused', history_read: 'refused',
   notification_send: 'team', member_find: 'team',
   skill_save: 'refused',

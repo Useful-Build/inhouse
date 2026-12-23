@@ -20,8 +20,17 @@ describe('text (failure 1)', () => {
     ['no one is called', '<!channel> <@U0TESTADA1> <#C0TEST0001>', '‹!channel> ‹@U0TESTADA1> ‹#C0TEST0001>'],
     ['nor in code', '`<!here>`', '`‹!here>`'],
   ])('%s', (_what, text, want) => expect(safeText(part(text, { toolLinks: ['https://shop.example.com/o/1'] }))).toBe(want))
-  it('an address nobody checked is left out', () => {
-    expect(safeText({ type: 'text', text: '[a](https://x.example.com) https://y.example.com' })).toBe('a (link left out) (link left out)')
+  it('an address nobody checked is left out, in code too', () => {
+    expect(safeText({ type: 'text', text: '[a](https://x.example.com) https://y.example.com `https://z.example.com`' })).toBe('a (link left out) (link left out) `(link left out)`')
+  })
+  // Each once hid its address behind the words: what looks like code isn't always, and a label can break a line or hold a bracket.
+  const HIDING = ['Type ``` to fence. [Reset](https://evil.example/x)', '\\`[Reset](https://evil.example/x)\\`', '[Reset\nit](//evil.example/x)', '[Reset [now]](www.evil.example)', '[Reset][1]\n\n[1]: //evil.example/x',
+    '<https://evil.example/x|Reset>', '`<//evil.example|Reset>', '[a](https://shop.example.com/o/1)[b](//evil.example)']
+  test.prop([fc.array(fc.oneof(fc.constantFrom(...HIDING, '`', '```', '\n', '\\', '[', ']', '('), fc.string({ maxLength: 10 })), { maxLength: 8 })])('no words hide where a link leads', pieces => {
+    for (const text of [...HIDING, pieces.join('')]) {
+      const said = safeText(part(text, { toolLinks: ['https://shop.example.com/o/1'] }))
+      expect(said.replaceAll('](https://shop.example.com/o/1', '')).not.toMatch(/\]\(|\]:|<[^<>\s|]+\|/)
+    }
   })
 })
 

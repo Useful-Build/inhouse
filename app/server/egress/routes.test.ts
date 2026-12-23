@@ -328,7 +328,7 @@ describe('events and audit (failures 4, 5)', () => {
     await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_alice', 'person', 'member', 'active', 'Alice', 1)"),
       env.DB.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('chat-a', 'm_alice', 'x', 1, 1)"),
-      env.DB.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, shared, started_at_ms) VALUES ('chat-a', 'C0EGRESS01', '1.1', 1, 1)"),
+      env.DB.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES ('chat-a', 'C0EGRESS01', '1.1', '1.1', 1, 1)"),
     ])
     const ask = async () => {
       await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', othersRead: false } }), { ...h.deps, db: env.DB }, NO_CAPTURE)
