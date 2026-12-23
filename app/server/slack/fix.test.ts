@@ -335,6 +335,8 @@ describe('the summary as Inhouse says it', () => {
       [problemLine({ key: 'out-of-stock', number: 2 }), out], ['Negative stock: 2 units short', short], ['Another problem on Today', undefined], ['Not checked: refunds.', undefined],
     ])
     expect(m.blocks[0]).toMatchObject({ type: 'header', text: { text: '2 things need the team today' } })
+    expect(m.text).toContain('2 things need the team today\n• ')
+    expect(m.text).toContain('Not checked: refunds.')
     expect(JSON.stringify(m)).not.toContain('Jane')
   })
 
