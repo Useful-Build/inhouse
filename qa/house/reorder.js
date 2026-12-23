@@ -31,11 +31,27 @@ async function send(text) {
 }
 const ends = (ms) => qa.waitFor(stop, "The agent is done", { state: "hidden", timeout: ms });
 
+/** The agent may ask for the missing facts before it answers, all in one question: say it in my own words, so none waits on Approvals. */
+async function answerIfAsked(words) {
+  const asking = pg.locator("[data-composer] [data-composer-question]");
+  // It can land a moment after the agent stops.
+  if (!(await asking.first().waitFor({ timeout: 6000 }).then(() => true, () => false))) return;
+  const question = await says(asking);
+  qa.note(`it asks: ${question.slice(0, 600)}`);
+  await qa.check("One question names the missing facts and offers a spreadsheet", async () => /delivery days/i.test(question) && /spreadsheet/i.test(question));
+  await qa.fill(pg.getByRole("textbox", { name: "Something else: your own answer" }), words, { label: "Something else" });
+  await qa.click(pg.getByRole("button", { name: "Send your answer" }), "Send your answer");
+  await qa.waitFor(asking, "The question is answered", { state: "hidden", timeout: 15000 });
+  await qa.waitFor(stop, "The agent goes on", { timeout: 20000 });
+  await ends(60000);
+}
+
 const STAGES = {
   async plan() {
     await qa.step("Ask what to reorder and by when", async () => {
       await send("What should I reorder, and by when? Show the sum for the first product, and name any fact you don't know. Don't order anything yet.");
       await ends(80000);
+      await answerIfAsked("I'll type them here, for one product at a time. First show what you know now: the first product's sum, and which facts are missing.");
       const said = await says(answer);
       qa.note(`plan (judge the dates against the sum): ${said.slice(0, 900)}`);
       await qa.check("It answers from the plan", async () => said.length > 40 && !/hasn't read this store/.test(said));
@@ -55,9 +71,11 @@ const STAGES = {
       await openTask();
       await send("For the first product on that list: the supplier is QA Test Supplier, delivery takes 60 days, the minimum order is 12, it comes in packs of 6 and one unit costs 10.00 in the shop's own currency. Save that and show its new run-out date, order-by date, quantity and cost.");
       await ends(80000);
+      await answerIfAsked("Only that product for now. Show its new run-out date, order-by date, quantity and cost.");
       const said = await says(answer);
       qa.note(`after saving: ${said.slice(0, 900)}`);
-      await qa.check("It names the supplier and a cost", async () => /QA Test Supplier/.test(said) && /120|1[2-9]\d|\d{3,}/.test(said));
+      // The supplier's name is checked on the order's card. 12 units at 10.00 is the least it can be.
+      await qa.check("It gives the order-by date, a quantity and its cost", async () => /order.by/i.test(said) && /\b(?:12|1[3-9]|[2-9]\d|\d{3,})\b/.test(said) && /\d{3,}(?:\.\d\d)?/.test(said));
     });
   },
 

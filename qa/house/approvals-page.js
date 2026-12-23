@@ -1,5 +1,5 @@
 // House: approvals in a minute (docs/features/approvals.md), in stages: ask1, ask2, answer. Two tasks each ask to tag one
-// unshipped test order, so two like requests wait. On Approvals they are one card; the keyboard moves to
+// test order, so two like requests wait. On Approvals they are one card; the keyboard moves to
 // it; and No to all sends both back, so nothing on the store changes. Only a group holding our tag is answered.
 // qa-interval: 1000
 const STAGE = "__ARG__";
@@ -17,7 +17,7 @@ async function skip(why) {
 }
 async function ask(which) {
   await qa.step(`A task asks to tag the ${which} order`, async () => {
-    await qa.fill(pg.getByRole("textbox", { name: "Message Inhouse" }), `QA check on a test store: list the two newest paid orders that haven't shipped, then propose adding the tag ${TAG} to the ${which} of the two, as one change for me to approve. Nothing else.`, { label: "Message" });
+    await qa.fill(pg.getByRole("textbox", { name: "Message Inhouse" }), `QA check on a test store: list the two newest paid orders, shipped or not, then propose adding the tag ${TAG} to the ${which} of the two, as one change for me to approve. Nothing else.`, { label: "Message" });
     await qa.click(pg.getByRole("button", { name: "Send", exact: true }), "Send");
     await qa.waitFor(waiting, "Its card waits", { timeout: 90000 });
     qa.note(`card: ${(await says(waiting.last())).slice(0, 300)}`);

@@ -8,7 +8,7 @@ const main = pg.getByRole("main");
 const front = pg.locator("main article[data-front]");
 const cards = pg.locator("main [data-finding]");
 const dock = pg.getByRole("toolbar", { name: "Card actions" });
-const hint = pg.locator("[data-ring-hint]");
+const hint = pg.locator("[data-ring-hint], [data-list-hint]");
 const rules = pg.getByRole("dialog", { name: "Rules for the check" });
 const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const LATE = "Paid orders still not shipped";

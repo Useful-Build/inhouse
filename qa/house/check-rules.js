@@ -9,7 +9,7 @@ const main = pg.getByRole("main");
 const front = pg.locator("main article[data-front]");
 const dock = pg.getByRole("toolbar", { name: "Card actions" });
 const dots = pg.getByRole("group", { name: "Cards by band" }).getByRole("button");
-const hint = pg.locator("[data-ring-hint]");
+const hint = pg.locator("[data-ring-hint], [data-list-hint]");
 const rules = pg.getByRole("dialog", { name: "Rules for the check" });
 const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 async function skip(why) {
@@ -74,7 +74,7 @@ const STAGES = {
       await qa.waitFor(left, "What the rule left out", { timeout: 90000 });
       qa.note(`Today: ${await says(left)}`);
       await qa.click(left, "What was left out");
-      await qa.check("The rule says what it left out", async () => /Left out .+ at the last check/.test(await says(rules)));
+      await qa.waitFor(rules.getByText(/Left out .+ at the last check/).first(), "The rule says what it left out", { timeout: 8000 });
       await qa.hold(900);
     });
     await qa.step("The rule can be removed", async () => {

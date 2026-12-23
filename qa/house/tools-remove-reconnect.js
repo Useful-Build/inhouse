@@ -44,7 +44,7 @@ await qa.step(`Remove ${VENDOR}: it asks first`, async () => {
 
 if (ready) {
   await qa.step(`${VENDOR} leaves Tools`, async () => {
-    await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Back on Tools", { timeout: 15000 });
+    await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Back on Tools", { timeout: 15000 });
     await qa.waitFor(listed, "The tools lists", { timeout: 8000 });
     await qa.waitFor(pg.getByText(new RegExp(`^${v} is removed`)).first(), "The removed notice", { timeout: 5000 });
     await qa.check(`${VENDOR} is gone from Connected`, async () => (await connected()) === 0);

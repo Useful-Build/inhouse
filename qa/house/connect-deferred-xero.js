@@ -26,7 +26,7 @@ await qa.step("Check Xero's address", async () => {
 
 await qa.step("Back out to Tools", async () => {
   await qa.click(dialog.getByRole("button", { name: "Close" }).first(), "Close");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 10000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 10000 });
   const rows = await pg.getByRole("main").getByRole("button", { name: /^Xero/ }).allInnerTexts();
   await qa.check("Xero isn't connected", async () => rows.every((r) => UNFINISHED.test(r)));
 });
