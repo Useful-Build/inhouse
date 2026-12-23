@@ -136,6 +136,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/today/:id/aside', class: 'baseline', allow: ['member', 'admin'] },
   // Row 179: starting a fix opens the caller's own task.
   { method: 'POST', pattern: '/api/today/:id/fix', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'GET', pattern: '/api/results', class: 'baseline', allow: ['member', 'admin'] },
   // Rows 62 to 66: the Library is everyone's; the upload is people only.
   { method: 'GET', pattern: '/api/library', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/library/uploads', class: 'baseline', allow: ['member', 'admin'] },
