@@ -211,7 +211,7 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
   await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
-  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  await expect(pdf.getByRole('group', { name: 'Pages', exact: true })).toContainText('Page 1 of 2')
   await pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' }).hover()
   await shot(page, 'S6-pdf')
 
@@ -277,7 +277,7 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
   await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
   await expect(panel.locator('[data-pdf-page]')).toHaveCount(pages)
-  await expect(panel.locator('[data-panel-note]')).toHaveText(`${pages} pages`)
+  await expect(panel.getByRole('group', { name: 'Pages', exact: true })).toContainText(`Page 1 of ${pages}`)
   await shot(page, 'S7-slides-in-the-panel')
   const last = panel.getByRole('group', { name: `Page ${pages} of weekly-numbers.pptx` })
   await last.scrollIntoViewIfNeeded()

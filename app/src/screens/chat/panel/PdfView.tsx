@@ -2,13 +2,17 @@
 // own chunk, with PDF.js's worker beside it, so neither touches the chat. Locked down: the file's bytes are handed over
 // (no address for PDF.js to fetch), no links or form fields (the annotation layer is off), and PDF.js set up as pdfjs.ts
 // says (no WebAssembly, fonts and character maps from the app's own origin). A page is drawn when it comes near the view; past PDF_PAGES_SHOWN the panel stops.
-// A deck (`preview`) shows the PDF the runner made of it (route 174), in this same view.
+// Under the pages, a footer steps through them. A deck (`preview`) shows the PDF the runner made of it (route 174), in this same view.
 import { useEffect, useRef, useState } from 'react'
 import { Document, Page } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { agent } from '../../../agent'
 import { PDF_OPTIONS } from './pdfjs'
+import { cn } from '@/lib/utils'
+import { IconButton } from '../../../ui'
+import { prefersReducedMotion } from '../reveal'
 import { Centered, Failed, PanelNote } from './parts'
+import { pageInView } from './page-in-view'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
 import type { PanelSource } from './download'
@@ -43,7 +47,7 @@ function useWidth() {
 }
 
 /** One page, drawn once it comes within a screen of the view; until then a blank of the first page's shape. */
-function LazyPage({ n, width, ratio, name }: { n: number; width: number; ratio: number; name: string }) {
+function LazyPage({ n, width, ratio, name, framed }: { n: number; width: number; ratio: number; name: string; /** A deck's slide: it stands apart in its own frame. */ framed: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(n === 1)
   useEffect(() => {
@@ -54,7 +58,7 @@ function LazyPage({ n, width, ratio, name }: { n: number; width: number; ratio: 
     return () => io.disconnect()
   }, [near])
   return (
-    <div ref={ref} role="group" aria-label={`Page ${n} of ${name}`} data-pdf-page={n} className="mx-auto w-fit shadow-sm">
+    <div ref={ref} role="group" aria-label={`Page ${n} of ${name}`} data-pdf-page={n} className={cn('mx-auto w-fit', framed && 'overflow-hidden rounded-lg ring-1 ring-border')}>
       {near
         ? <Page pageNumber={n} width={width} renderAnnotationLayer={false} renderTextLayer loading={<Blank width={width} ratio={ratio} />} />
         : <Blank width={width} ratio={ratio} />}
@@ -66,21 +70,56 @@ function Blank({ width, ratio }: { width: number; ratio: number }) {
   return <svg aria-hidden="true" width={width} height={Math.round(width * ratio)} className="block" />
 }
 
+/** Previous and next through the pages, with the one in view. At either end its button stays focusable, so a keyboard user keeps their place. */
+function PageStepper({ page, pages, last, onStep }: { page: number; pages: number; /** The last page shown. */ last: number; onStep: (n: number) => void }) {
+  const step = (to: number, icon: string, label: string) => {
+    const end = to < 1 || to > last
+    return <IconButton icon={icon} label={label} size={18} aria-disabled={end || undefined} onClick={end ? undefined : () => onStep(to)}
+      className="text-foreground-3 aria-disabled:text-faint aria-disabled:hover:bg-transparent" />
+  }
+  return (
+    <div role="group" aria-label="Pages" className="flex flex-none items-center justify-center gap-1 border-t border-divider py-1.5 text-xs">
+      {step(page - 1, 'chevron_left', 'Previous page')}
+      <span data-pdf-at aria-live="polite" className="px-1.5 text-muted-foreground tabular-nums"><span className="text-foreground">Page {page}</span> of {pages}</span>
+      {step(page + 1, 'chevron_right', 'Next page')}
+    </div>
+  )
+}
+
 export default function PdfView({ fileId, name, preview = false, source }: { fileId: string; name: string; preview?: boolean; source: PanelSource }) {
   const file = useRead(fileId, preview ? readPreview : readPdf, source)
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
+  const [page, setPage] = useState(1)
+  // A step names its page until the reader scrolls: the last pages can share one screen, where the scroll alone can't
+  // tell them apart and Next would never reach the end.
+  const stepped = useRef(false)
+  const readerScrolls = () => { stepped.current = false }
   if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
   if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
   const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
+  const pagesIn = () => [...ref.current?.querySelectorAll<HTMLElement>('[data-pdf-page]') ?? []]
+  const onScroll = () => {
+    const view = ref.current
+    if (!view || stepped.current || shown === 0) return
+    const top = view.getBoundingClientRect().top
+    setPage(pageInView(pagesIn().map(p => p.getBoundingClientRect().top - top), view.clientHeight, view.scrollHeight - view.clientHeight - view.scrollTop))
+  }
+  const stepTo = (n: number) => {
+    stepped.current = true
+    setPage(n)
+    pagesIn()[n - 1]?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={ref} data-pdf-view className="min-h-0 flex-1 overflow-auto bg-muted px-4 py-4">
+      {/* A PDF's white pages run on as one sheet, a hairline between two; a deck's slides stand apart, each in its frame. */}
+      <div ref={ref} data-pdf-view onScroll={onScroll} onWheel={readerScrolls} onPointerDown={readerScrolls} onTouchMove={readerScrolls} onKeyDown={readerScrolls}
+        className={cn('min-h-0 flex-1 overflow-auto', preview && 'px-4.5 pt-1 pb-4.5')}>
         {file.state === 'loading' || width === 0 ? <PreviewLoading /> : (
           // Not through Suspense (react-pdf's default): a PDF that won't open would be thrown to the chat's error boundary
           // and take the whole chat down, where it should only say so here (`error`). Its pages take the same setting.
-          <Document file={file.value} options={PDF_OPTIONS} suspense={false} className="flex flex-col gap-4"
+          <Document file={file.value} options={PDF_OPTIONS} suspense={false} className={cn('flex flex-col', preview ? 'gap-4' : 'divide-y divide-divider')}
             loading={<PreviewLoading />}
             error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
@@ -89,11 +128,12 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
               const first = (await pdf.getPage(1)).getViewport({ scale: 1 })
               setDoc({ pages: pdf.numPages, ratio: first.height / first.width })
             }}>
-            {doc && Array.from({ length: shown }, (_, i) => <LazyPage key={i + 1} n={i + 1} width={width} ratio={doc.ratio} name={name} />)}
+            {doc && Array.from({ length: shown }, (_, i) => <LazyPage key={i + 1} n={i + 1} width={width} ratio={doc.ratio} name={name} framed={preview} />)}
           </Document>
         )}
       </div>
-      {doc && <PanelNote>{doc.pages > shown ? `Showing the first ${shown} of ${doc.pages} pages. Download to see all.` : `${doc.pages} ${doc.pages === 1 ? 'page' : 'pages'}`}</PanelNote>}
+      {doc && doc.pages > shown && <PanelNote>{`Showing the first ${shown} of ${doc.pages} pages. Download to see all.`}</PanelNote>}
+      {doc && (doc.pages === 1 ? <PanelNote>1 page</PanelNote> : <PageStepper page={page} pages={doc.pages} last={shown} onStep={stepTo} />)}
     </div>
   )
 }

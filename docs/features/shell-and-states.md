@@ -360,8 +360,8 @@ Sidebar
             and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows;
             a list read that failed keeps the count it had) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
-            tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
-            `faint`, `muted-foreground` under the pointer, per theme); only Recent tasks' rows and See all scroll, under their heading: the name, New Task,
+            tick); the scroller (full and rail) shows a slim light thumb on no track (`--app-scroll-thumb`,
+            a step darker under the pointer, per theme: the look of every scroller in the app); only Recent tasks' rows and See all scroll, under their heading: the name, New Task,
             the pages, Pinned and the heading stay put (the column scrolls only when those alone are taller than the window); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
@@ -482,7 +482,7 @@ Notifications
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
             say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
-            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`). A notice is never taken out of the
+            list scrolling under it (`[data-notices-scroll]`). A notice is never taken out of the
             bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
             (each turns read for everyone it reached, and its count and "waiting" mark go at once, with no reload or
             reopening the pop-up: the server marks it at the source and tells the open bells to read their list again):

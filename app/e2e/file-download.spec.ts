@@ -246,10 +246,19 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
   await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
   await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
-  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  // The footer steps through the pages, and follows a scroll the reader makes.
+  const pages = pdf.getByRole('group', { name: 'Pages', exact: true })
+  await expect(pages).toContainText('Page 1 of 2')
+  await expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  await pages.getByRole('button', { name: 'Next page' }).click()
+  await expect(pages).toContainText('Page 2 of 2')
+  await expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled()
   const second = pdf.getByRole('group', { name: 'Page 2 of weekly-summary.pdf' })
-  await second.scrollIntoViewIfNeeded()
+  await expect(second).toBeInViewport()
   await expect(second).toContainText('By product')
+  await pdf.locator('[data-pdf-view]').hover()
+  await page.mouse.wheel(0, -5000)
+  await expect(pages).toContainText('Page 1 of 2')
   await page.screenshot({ path: test.info().outputPath('side-panel-pdf.png') })
   // PDF.js's data files are the app's own, copied at build (the address would otherwise answer the app's page).
   const font = await page.request.get('/pdfjs/standard_fonts/LiberationSans-Regular.ttf')
@@ -297,7 +306,15 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
   await expect(panel.locator('[data-pdf-page]')).toHaveCount(6)
-  await expect(panel.locator('[data-panel-note]')).toHaveText('6 pages')
+  // Next reaches the last slide, though the last few share one screen, and Previous comes back one at a time.
+  const slides = panel.getByRole('group', { name: 'Pages', exact: true })
+  for (const n of [1, 2, 3, 4, 5]) {
+    await expect(slides).toContainText(`Page ${n} of 6`)
+    await slides.getByRole('button', { name: 'Next page' }).click()
+  }
+  await expect(slides).toContainText('Page 6 of 6')
+  await slides.getByRole('button', { name: 'Previous page' }).click()
+  await expect(slides).toContainText('Page 5 of 6')
   await page.screenshot({ path: test.info().outputPath('side-panel-slides.png') })
   const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
   await last.scrollIntoViewIfNeeded()

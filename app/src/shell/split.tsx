@@ -115,7 +115,7 @@ export function AppSplit({ column, panel, slot }: {
       <ResizablePanel id="page-pane" panelRef={pagePane} minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
       {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
           window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
-      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}
+      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised bg-transparent" />}
       {panel && (
         <ResizablePanel id="side-panel-pane" panelRef={sidePanel} groupResizeBehavior="preserve-pixel-size"
           defaultSize={forced ? 0 : readWidth(SIDE_PANEL_WIDTH)} minSize={forced ? 0 : SIDE_PANEL_WIDTH.min} maxSize={forced ? 0 : SIDE_PANEL_WIDTH.max}>
