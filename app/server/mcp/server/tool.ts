@@ -35,7 +35,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 25 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools and `check_back`); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 27 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back` and the two supply tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -46,6 +46,7 @@ export const INHOUSE_TOOL_NAMES = [
   'skill_save',
   'library_search', 'library_get', 'library_delete',
   'check_back',
+  'supply_get', 'supply_save',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 

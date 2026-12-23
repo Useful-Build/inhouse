@@ -2,6 +2,7 @@
 // something to say about one, outside Today's first load.
 import { agent } from '../../agent'
 import type { Problem } from '../../agent'
+import { reorderAction } from '../../../shared/reorder'
 import type { TodayFixed } from '../../../shared/contract/today'
 import { memberFor } from '../../state/derive'
 import { useAgentData, useCtx, useUi } from '../../state/store'
@@ -17,9 +18,10 @@ function useFix(p: Problem) {
   const ctx = useCtx()
   const { open, can } = ctx.data.todayFixes
   const fix = Object.hasOwn(open, p.id) ? open[p.id] : undefined
+  const known = Object.hasOwn(can, p.id) ? can[p.id] : undefined
   const meId = ctx.data.meta.currentUser.id
   const nameOf = (id: string) => memberFor(ctx.data, id, '')?.name ?? 'A teammate'
-  const look = lookOf({ fix, can: Object.hasOwn(can, p.id) ? can[p.id] : undefined, next: p.next, meId, name: fix ? nameOf(fix.by) : '', admin: agent.me()?.role === 'admin' })
+  const look = lookOf({ fix, can: known && p.reorder ? { ...known, label: reorderAction(p.reorder) } : known, next: p.next, meId, name: fix ? nameOf(fix.by) : '', admin: agent.me()?.role === 'admin' })
   return { ctx, look, nameOf, by: fix?.by }
 }
 

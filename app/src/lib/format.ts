@@ -232,6 +232,11 @@ export const fmtMoney = (m: Money, d: Display, o: MoneyOptions = {}): string => 
   const frac = o.cents === 'always' || !whole ? digits : 0
   return nf(d.locale, { style: 'currency', currency: m.currency, minimumFractionDigits: frac, maximumFractionDigits: frac, useGrouping: o.grouping ?? true }).format(majorOf(m))
 }
+/** How a card to reorder shows a local date (YYYY-MM-DD, no zone moves it) and an amount: shared/reorder.ts words the rest. */
+export const cardWords = (d: Display) => ({
+  day: (date: string): string => fmtDay(`${date}T00:00Z`, { ...d, timeZone: 'UTC' }),
+  money: (m: Money): string => fmtMoney(m, d),
+})
 /** An amount on the Usage page, from a figure in the major unit (the page's sums and averages are in dollars): cents always show ("$182.43"). */
 export const fmtUsageMoney = (major: number, currency: string, d: Display): string => fmtMoney(moneyOf(major, currency), d, { cents: 'always' })
 /** Usage's spending cap line: "$182.43 of $500". */

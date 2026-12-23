@@ -2,6 +2,7 @@
 // week), its clock note ("Waiting 5 days") and its facts row; and a scene with nothing to show. Plain values only (no
 // schema), so the demo and the HTTP client can use them without loading zod.
 import type { Band, ProblemFact } from './contract/problem.ts'
+import type { Reorder } from './contract/reorder.ts'
 import type { DueStyle } from './contract/today-kinds.ts'
 import type { TodayScene, TodaySkippedTool } from './contract/today.ts'
 
@@ -23,9 +24,10 @@ export const isModelStop = (code: string | null): code is ModelStop => code !== 
 const RED = '#b23c22'
 const DAY_MS = 86_400_000
 
-/** A card's band: red is now; amber Stock can wait for the week; any other amber (Orders, Money) is today. */
-export function bandOf(card: { sev: string; area: string }): Band {
+/** A card's band: red is now; amber Stock can wait for the week, but not an order whose day has come; any other amber is today. */
+export function bandOf(card: { sev: string; area: string; reorder?: Reorder | undefined }): Band {
   if (card.sev === RED) return 'now'
+  if (card.reorder && card.reorder.lines[0]!.orderBy !== null) return 'today'
   return card.area === 'Stock' ? 'week' : 'today'
 }
 
