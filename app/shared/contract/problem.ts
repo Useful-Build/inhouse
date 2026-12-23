@@ -1,6 +1,7 @@
 // A problem the agent found, and the fix it drafted.
 import { z } from 'zod'
 import { InstantSchema, MoneySchema, PairSchema, ProseSchema } from './common.ts'
+import { ReorderSchema } from './reorder.ts'
 
 /**
  * How soon a Today card needs a person: now, today or this week. Derived in code from the card's kind and severity
@@ -119,6 +120,8 @@ export const ProblemSchema = z.object({
   sources: z.array(ProblemSourceSchema),
   /** Up to three facts for the panel's facts strip. Missing: the panel shows the "What your Inhouse agent found" card. */
   facts: z.array(ProblemFactSchema).min(1).max(3).optional(),
+  /** What to reorder, for Today's low stock card: the dates, the quantity, the cost and the sum behind them. */
+  reorder: ReorderSchema.optional(),
   draft: DraftSchema,
   /** When the agent made this problem's draft (Activity, Approvals): what Approvals sorts by. */
   draftedAt: InstantSchema,

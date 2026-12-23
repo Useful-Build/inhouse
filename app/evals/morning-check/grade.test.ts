@@ -19,6 +19,7 @@ import { openResults, resultPath, writeResults } from './results.ts'
 import { ROUTINE_ID, observe, parseFixed, runAll, runCase } from './runner.ts'
 import type { ResultFile } from './results.ts'
 import type { Reader, RunnerEnv, SlotRow } from './runner.ts'
+import { gapWords } from '../../shared/contract/today-kinds.ts'
 import { fixedWords } from '../../server/today/words.ts'
 
 const byId = (id: string): MorningCaseMeta => META.find(c => c.id === id)!
@@ -224,7 +225,7 @@ describe('the runner', () => {
   }
   const itemsOf = (c: MorningCaseMeta) => c.items.map(i => ({ key: i.key, sev: i.sev, sources: i.sources.map(s => ({ n: typeof s === 'string' ? s : s[0] })), title: `${leadsWith(i.headline)} of them`, sub: '', cost: { minor: leadsWith(i.headline) }, number: leadsWith(i.headline) }))
   const perfectAnswer = (c: MorningCaseMeta) => ({
-    slot: { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? `found ${c.items.length} things; couldn't read ${c.gaps.join(', ')} (fixed: 2 cut)` : `found ${c.items.length} things` },
+    slot: { failure: c.coverage === 'incomplete' ? 'incomplete' : null, result_text: c.coverage === 'incomplete' ? `found ${c.items.length} things; couldn't read ${c.gaps.map(gapWords).join(', ')} (fixed: 2 cut)` : `found ${c.items.length} things` },
     items: itemsOf(c),
     leads: c.lead ? [{ kind: c.lead.kind, fact: `${c.lead.names.join(', ')} took ${c.lead.days} days to ship` }] : [],
   })

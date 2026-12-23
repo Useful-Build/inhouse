@@ -1,0 +1,98 @@
+// The supply tools: `supply_get` reads the reorder plan (every product that sold lately, its supply facts, and when to
+// order how many, all worked out in code), and `supply_save` keeps what a person said about buying products. Any member's
+// or Admin's chat may do both; a routine's own run (`m_system`) only reads, since a fact must be somebody's word.
+import { z } from 'zod'
+import { SUPPLY_FACTS, lineOf, orderFirst } from '../../../../shared/reorder.ts'
+import type { SupplyFact } from '../../../../shared/reorder.ts'
+import { currencyDigits } from '../../../../shared/currency-digits.ts'
+import type { Money } from '../../../../shared/contract/common.ts'
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { newestStockRead } from '../../../stock/plan.ts'
+import type { StockedVariant } from '../../../stock/plan.ts'
+import { saveSupply } from '../../../stock/supply.ts'
+import { brandZone } from '../../../today/result.ts'
+import { answer, refusal, tool } from '../../server/tool.ts'
+import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
+
+export const NEEDS_PERSON_TEXT = "Not saved: a supply fact is a person's word, so a routine can't save one. Say in the summary which facts are missing instead."
+export const NOT_READ_TEXT = "Inhouse hasn't read this store's sales and stock in full yet. The store check does it: try again after the next one, and don't work the plan out yourself."
+
+const SAVE_MAX = 200
+const GET_MAX = 100
+
+const supplierName = z.string().trim().min(1).max(120).refine(s => !/[\p{Cc}<>]/u.test(s), 'a plain name on one line')
+const facts = {
+  supplier: supplierName.describe('Who it is bought from.').optional(),
+  delivery_days: z.number().int().min(1).max(365).describe('Whole days from placing an order to the stock arriving.').optional(),
+  min_order: z.number().int().min(1).max(1_000_000).describe('The fewest units of it the supplier takes in one order; 1 when the person says there is no minimum.').optional(),
+  pack_size: z.number().int().min(1).max(1_000_000).describe('Units in a pack; 1 when the person says it is sold singly.').optional(),
+  unit_cost: z.strictObject({
+    amount: z.string().max(20).describe('The price of one unit as plain digits, such as "38.50".'),
+    currency: z.string().regex(/^[A-Z]{3}$/).describe("The price's own currency, such as USD. Only the shop's currency is taken: never convert."),
+  }).optional(),
+}
+const hasFact = (o: object): boolean => SUPPLY_FACTS.some(f => (o as Record<string, unknown>)[f] !== undefined)
+
+const Item = z.strictObject({ sku: z.string().trim().min(1).max(200).optional(), variant_id: z.string().max(80).describe("Shopify's id, for a product with no SKU or one it shares.").optional(), ...facts })
+  .refine(i => (i.sku === undefined) !== (i.variant_id === undefined), 'name each product by `sku` or by `variant_id`, not both')
+  .refine(hasFact, 'give at least one fact for each product')
+const WholeSupplier = z.strictObject({ name: supplierName.describe("The supplier's name as supply_get shows it."), ...facts }).refine(hasFact, 'give at least one fact for the supplier')
+
+/** A stored amount as the plain digits `supply_save` takes. */
+function amountOf({ minor, currency }: Money): { amount: string; currency: string } {
+  const digits = currencyDigits(currency) ?? 0
+  const s = String(minor).padStart(digits + 1, '0')
+  return { amount: digits === 0 ? s : `${s.slice(0, -digits)}.${s.slice(-digits)}`, currency }
+}
+
+function rowOf(today: string, v: StockedVariant) {
+  const { line, due } = lineOf(today, v)
+  const { supplier, deliveryDays, minOrder, packSize, unitCost } = v.supply
+  const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
+  return {
+    variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
+    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), sold_14_days: v.stock.sold,
+    // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
+    ...(v.tracked ? {
+      available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
+      order_by: line.orderBy, order_quantity: line.quantity, order_cost: line.cost && amountOf(line.cost), time_to_order: due,
+    } : { stock_tracked: false }),
+  }
+}
+
+export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
+  supply_get: tool({
+    input: z.strictObject({
+      skus: z.array(z.string().trim().min(1).max(200)).min(1).max(GET_MAX).describe('Only these products.').optional(),
+      supplier: z.string().trim().min(1).max(120).describe('Only the products bought from this supplier.').optional(),
+      limit: z.number().int().min(1).max(GET_MAX).describe(`How many products to return, at most ${GET_MAX}; 50 when left out.`).optional(),
+    }),
+    async call(a, _scope, deps) {
+      const read = await newestStockRead(deps.db, await brandZone(deps.db))
+      if (read === null) return refusal('not_read', NOT_READ_TEXT)
+      const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
+      const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
+        .map(v => ({ v, line: lineOf(read.today, v).line })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || orderFirst(x.line, y.line))
+      const products = found.slice(0, a.limit ?? (a.skus === undefined ? 50 : GET_MAX)).map(({ v }) => rowOf(read.today, v))
+      const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
+      const text = `${products.length} of ${found.length} products that sold in the last 14 days, the one to order first on top, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
+      return answer(text, { as_of: read.today, total: found.length, products, ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+    },
+  }),
+  supply_save: tool({
+    input: z.strictObject({
+      items: z.array(Item).min(1).max(SAVE_MAX).describe(`Up to ${SAVE_MAX} products, each with the facts the person gave for it.`).optional(),
+      whole_supplier: WholeSupplier.describe('One set of facts for every product bought from this supplier now.').optional(),
+    }).refine(a => (a.items === undefined) !== (a.whole_supplier === undefined), 'give `items` or `whole_supplier`, not both'),
+    async call(a, scope, deps) {
+      if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', NEEDS_PERSON_TEXT)
+      let input: Parameters<typeof saveSupply>[1]
+      if (a.whole_supplier === undefined) input = { items: a.items! }
+      else { const { name, ...given } = a.whole_supplier; input = { supplier: name, facts: given } }
+      const o = await saveSupply(deps.db, input, scope)
+      if ('why' in o) return refusal('invalid', `Nothing was saved. ${o.why}`)
+      return answer(`Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`, { saved: o.saved })
+    },
+  }),
+}

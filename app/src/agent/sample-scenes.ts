@@ -11,9 +11,11 @@ import { dayPicks } from '../../shared/day-picks'
 import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf, SKIP } from '../../shared/today-cards'
+import { problemFacts, reorderCard, reorderOf, type Supply } from '../../shared/reorder'
 import { headlineNumber, headlineOf } from '../../shared/today-headline'
-import { moneyOf } from '../lib/format'
+import { cardWords, moneyOf } from '../lib/format'
 import { CHECK_RUN, sampleAt } from './data'
+import { demoDateOf } from './demo-clock'
 
 /** A finding as scenarios.json writes it: its problem kind and the number the check counted (null: the kind leads with money), the card's words, its tool, its amount in dollars (null: none) and its rows. `skus`: the products a stock kind's card is about. `also`: the other tools it was found across. */
 type RawFinding = {
@@ -57,6 +59,30 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
       draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),
     }
   })
+}
+
+/** What to reorder as today-scenes.json writes it: each product's sales, stock and supply facts, its unit cost in dollars. */
+type RawReorder = { id: string; foundAt: string; readAt: string; items: readonly (Omit<Supply, 'unitCost'> & { sku: string; title: string; sold: number; available: number; incoming: number; unitCost: number | null })[] }
+
+/** The demo stores words as the server does: US patterns, whatever the device. */
+const WORDS = cardWords({ timeZone: 'UTC', locale: 'en-US' })
+
+/** The low stock card, its sum and words made by the server's own code (server/stock/card.ts) from the sample facts. */
+export function reorderCardOf(what: string, raw: RawReorder): Problem {
+  const readAt = sampleAt(what, raw.readAt)
+  const plan = reorderOf(demoDateOf(readAt), raw.items.map(({ sku, title, sold, available, incoming, unitCost, ...supply }) => ({
+    variantId: sku, sku, title, stock: { sold, available, incoming, ordered: 0 }, supply: { ...supply, unitCost: unitCost === null ? null : moneyOf(unitCost, 'USD') }, readAtMs: readAt.ms,
+  })))
+  if (plan === null) throw new Error(`Sample data: ${what} has nothing to reorder.`)
+  const { reorder } = plan
+  const { found, sources, title, sub, next, number } = reorderCard(reorder, WORDS)
+  const { area, ask, rule } = PROBLEM_KINDS['low-stock']
+  const sev = SEVERITIES[plan.late ? 1 : 0]
+  return {
+    id: raw.id, sev, area, title, sub, logos: ['shopify'], cost: moneyOf(0, 'USD'), costNote: '', headline: headlineOf('low-stock', number), band: bandOf({ sev, area, reorder }), leaveOut: { kind: 'low-stock', skus: raw.items.map(i => i.sku) }, rule, question: ask, due: null, next, doneText: 'Nothing done yet',
+    found: found.map(r => pair(what, r)), facts: problemFacts(reorder, WORDS), reorder, sources: sources.map(s => ({ ...s, logo: 'shopify', name: TOOL_NAMES.shopify })),
+    runChatId: CHECK_RUN, trace: 'morning', draft: { title: next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(what, raw.foundAt),
+  }
 }
 
 /** A scenario's sample run as today-scenes.json writes it: the check's leads, strongest first. */

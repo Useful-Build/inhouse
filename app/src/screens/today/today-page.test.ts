@@ -269,9 +269,27 @@ describe('fixing a card from Today', () => {
     expect(dockButtons()).toEqual(['Done', 'Ask Inhouse'])
     await turn('A product has negative stock')
     expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse', 'Try again'])
-    await turn('A best seller runs out in 4 days')
+    // This check started no fix and says nothing about one.
+    close(); demo!.reset()
+    await open('Partly checked'); await ready()
+    await turn('Canvas Day Pack runs out Nov 20')
     expect(note()).toBeNull()
     expect(dockButtons()).toEqual(['Tomorrow', 'Not a problem', 'Done', 'Ask Inhouse'])
+  })
+  test('a card to reorder prepares the order, and its back shows the whole sum and when it was read', async () => {
+    await open('Busy morning'); await ready()
+    await press('Canvas Day Pack runs out Nov 20', q('[aria-label="Cards by band"]')!)
+    expect(dockButtons().at(-1)).toBe('Prepare the order')
+    expect(note()?.textContent).toBe("I'll prepare the order and the message to Fieldhouse Goods. You approve it first.")
+    const facts = [...q('article[data-front]')!.querySelectorAll<HTMLElement>('[data-fact-value]')]
+    expect(facts.map(f => [f.textContent, f.classList.contains('text-warning-text')])).toEqual([['Today, Nov 16', true], ['96 units', false], ['$2,160', false]])
+    await act(async () => { await import('./ReorderSum') }); await flush()
+    const sum = q('article[data-front] [data-reorder-sum]')!
+    expect([...sum.querySelectorAll('dt')].map((dt, i) => `${dt.textContent}: ${sum.querySelectorAll('dd')[i]!.textContent}`)).toEqual([
+      'Sells a day 42 in 14 days: 3', 'Days to cover 4 to deliver, 30 after: 34', 'Needed 3 × 34: 102', 'In stock: −12', 'On its way: 0', 'Short by: 90', 'Order packs of 12, minimum 60: 96 units', 'Cost 96 × $22.50: $2,160',
+      'Trail Cap, Olive: 5 days of stock left',
+    ])
+    expect(sum.textContent).toMatch(/12 units last 4 days at that pace, to Nov 20\. Read from Shopify at 7:31\sAM\.$/)
   })
   test('a missing step is a button for an admin and only words for a member', async () => {
     const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).'
