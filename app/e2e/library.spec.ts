@@ -25,7 +25,6 @@ test('Library is in the sidebar, third in the first group after Approvals, and C
   await expect(nav.getByRole('button').nth(0)).toContainText('Today')
   await expect(nav.getByRole('button').nth(1)).toContainText('Approvals')
   await expect(nav.getByRole('button').nth(2)).toHaveText(/Library$/)
-  await expect(nav.getByRole('group', { name: 'Your agent' }).getByRole('button', { name: 'Library' })).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Chats', exact: true })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Library' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')

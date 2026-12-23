@@ -2,6 +2,16 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
+Approvals: Needs you and Activity behind one switch
+  Path:     Approvals (`#/approvals`; Activity is `#/activity`)
+  Selector: h1 "Approvals", radiogroup "Show approvals" (Needs you with the sidebar badge's count, Activity) at the
+            title's right
+  Expected: the sidebar's Approvals opens Needs you; the switch opens Activity, the record of what the agent did, at its
+            own address, so the bell's and Slack's links to it still work; Approvals stays the selected sidebar row on
+            both; the count shows on Activity too, and none shows when nothing waits; the command palette lists
+            Approvals and Activity apart
+  Covered:  e2e/navigation.spec.ts, src/shell/nav.test.ts
+
 Approvals: sections and empty state (Today redesign, build 1)
   Path:     Approvals
   Selector: h2 "Needs your answer", "Needs your approval", "Waiting on your team" (each with its count), a draft's

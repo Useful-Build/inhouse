@@ -141,7 +141,8 @@ test("Mock: Regenerate takes back a routine the new answer doesn't make and its 
   await regenerate(page, 'Created skill')
   await expect(log(page).getByText("Done. I've saved that as a skill")).toHaveCount(0)
   await demoTo(page, { scenario: 'Normal' })
-  await side(page).getByRole('button', { name: 'Skills' }).click()
+  await side(page).getByRole('button', { name: 'Plugins' }).click()
+  await page.locator('main').getByRole('radio', { name: 'Skills', exact: true }).click()
   await expect(page.locator('main').getByText('Drafts the stock report', { exact: true })).toBeVisible()
 })
 
@@ -217,7 +218,7 @@ test("Links: an unknown page, tool, settings tab or chat lands where it did and 
   await shot(page, 'links-unknown-page')
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tools')
+  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on Tools." })).toBeVisible()
 
   await page.evaluate(() => { location.hash = '#/settings/bogus' })

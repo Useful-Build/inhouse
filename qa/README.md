@@ -51,6 +51,8 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
 | | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
 | `fix` | `house/fix-from-today.js@start`, `@card`, `@change`, `@approve`, `@result`, `@undo`, `@release`, `@tidy` | A real problem fixed from Today, one journey in stages (below): the card's button, one card, Change something, a new version, one yes, the counted line on Today and in the task, then the undo |
+| `slack` | `house/slack.js@settings`, `@ask`, `@followup`, `@dm`, `@file`, `@approve`, `@change`, `@refund` | Inhouse in Slack, in Slack's own web page (below): on and linked, a question in a channel (working within 3 s by Slack's clock, the answer, the link to its task), a follow-up without the tag, a DM, a chart and a CSV, a card approved with its counted result, Change something then No, and a refund that only opens in Inhouse |
+| (on demand) | `house/slack.js@summary` | Fix this on the morning summary's post starts the fix in a thread |
 | `speed` | `house/speed-chat.js@1` ... `@4`, `house/speed-tool.js@1` ... `@6` | The speed bench (below): each send's time from the Send press to the first words, on the path its case is about, against `qa/speed-budgets.json`. A run over budget fails |
 | (on demand) | `house/speed-idle.js@<task id>` | The bench's idle case: a follow-up in a task idle for 15 minutes or more finds a resumed session waiting |
 | `klaviyo-speed` | `house/chat-klaviyo-speed.js@1` ... `@5` | A first-of-turn Klaviyo read in a new task each: the turn's trace numbers. The trace shows a tool call as 0ms, so take each call's own time from Langfuse (`mcp__apps__klaviyo_get_lists`, its latency); target under 5 s |
@@ -67,6 +69,16 @@ The `fix` batch writes to the test store's Shopify, so film it alone, in order a
 - **What stays.** `@release` takes both off again; when it fails, do it by hand on the order `@approve` noted. The `QA fix <time> [card]` task, its log lines and the closed card in Handled today stay. The problem wasn't fixed, so a later check may bring it back.
 - **Not checked here:** a fix that stops halfway (the preview's flow and CI hold it) and the morning summary's post in Slack.
 - A re-run of a failed stage alone works for an hour after `@start`; after that, run the batch again.
+
+## Slack
+
+`node qa/run.mjs --target <house> --slack https://app.slack.com/client/<team>/<channel> slack`, in the test workspace, signed in to Slack in Aside.
+
+- **Set first, as an Admin on house.** Tools > Slack on, with the channel picked, Inhouse invited to it in Slack and the signed-in Slack account linked. "Add tags to orders" on.
+- **What goes out.** Messages in that channel and to Inhouse, all starting "QA Slack", and the qa-check tag on the test store's two newest orders. The refund, the second card and whatever a fix proposes are answered No.
+- **`@summary`** needs a morning summary posted in the channel `--slack` names: run Morning check on house first, with that channel picked for it.
+- `@followup` goes on in `@ask`'s thread, no older than an hour.
+- **Not checked here** (tests hold them): forged and old requests, a repeat delivery, a double click, an outdated card, someone not linked, a guest, a Member on an Admin's card.
 
 ## Speed bench
 

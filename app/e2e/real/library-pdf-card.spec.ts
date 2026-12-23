@@ -45,6 +45,6 @@ test('a saved PDF\'s Library card shows its first page under the app CSP', async
   await expect(viewer.getByRole('group', { name: `Page 1 of ${name}` })).toContainText('Weekly numbers')
   await expect(viewer.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(viewer.locator('[data-pdf-page]')).toHaveCount(2)
-  await expect(viewer.locator('[data-panel-note]')).toHaveText('2 pages')
+  await expect(viewer.getByRole('group', { name: 'Pages', exact: true })).toContainText('Page 1 of 2')
   expect(await page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations), 'no CSP violation on the Library page').toEqual([])
 })
