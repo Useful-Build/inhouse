@@ -22,8 +22,10 @@ import * as words from './messages.ts'
 import { answerMessages } from './render.ts'
 import type { TextPart } from './render.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
+import { mayWrite } from './room.ts'
 import { once, POST_AGAIN_MS, say as postOnce, takeBackWorking } from './say.ts'
 import type { SayDeps } from './say.ts'
+import { inSlack } from './shared.ts'
 import type { Post, SlackThread } from './store.ts'
 
 export const SLACK_ANSWER_KIND = 'slack-answer'
@@ -37,7 +39,6 @@ export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'sche
   if ((t.job_id !== null && t.deferred_json === null) || !inSlack(sql, t.chat_id)) return
   scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${t.turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: nowMs, payload: { tries: 0 } })
 }
-const inSlack = (sql: SqlStorage, chatId: string) => sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND substr(client_key, 1, 6) = 'slack_' LIMIT 1", chatId).toArray().length > 0
 
 /** A job's end (`job-end:<jobId>`): its last turn speaks for all of it. */
 export const withSlackAnswer = (jobEnd: TaskHandler): TaskHandler => async (task, ctx) => {
@@ -84,8 +85,8 @@ export const slackAnswer: TaskHandler = async (task, ctx) => {
 /** Slack won't take the answer. The thread says where it is, and no longer that it's being worked on. */
 async function sayLost(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
-  const { on } = await d.store.setup()
-  if (thread === null || thread.deleted || on === null) return
+  const { on, channels } = await d.store.setup()
+  if (thread === null || thread.deleted || on === null || !await mayWrite(d, channels, thread)) return
   await postOnce(d, thread, { key: `turn:${t.turn_id}:lost`, turnId: t.turn_id }, words.lostText(on.origin, t.chat_id))
   await takeBackWorking(d, thread, isOver(t, turnsOf(ctx, t)))
 }
@@ -97,11 +98,11 @@ const isOver = (t: Turn, turns: readonly string[]) => (p: Post): boolean => (p.t
 
 async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: Turn): Promise<void> {
   const thread = await d.store.threadOf(t.chat_id)
-  const { on } = await d.store.setup()
+  const { on, channels } = await d.store.setup()
   if (thread === null || on === null) return
   const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
   const turns = turnsOf(ctx, t)
-  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
+  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why)) && await mayWrite(d, channels, thread)) {
     await sayAnswer(d, thread, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, waits: ctx.chats.status(t.chat_id).waiting })
   }
   await takeBackWorking(d, thread, isOver(t, turns))
@@ -109,14 +110,17 @@ async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: T
 
 async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; waits: boolean }): Promise<void> {
   const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
-  const rows = await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
+  // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
+  const endedWaiting = t.deferred === 1 && o.outcome !== null
+  const asks = t.deferred === 1 && !endedWaiting
+  const rows = endedWaiting ? [] : await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
   const texts = rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
     .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== '')
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
     "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
-  const question = t.deferred === 1 ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
+  const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
   // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
-  if (t.deferred === 1 && question === null && o.waits) throw new TryAgain('question')
+  if (asks && question === null && o.waits) throw new TryAgain('question')
 
   const stopped = o.outcome !== null ? (o.outcome === 'done' ? null : JOB_STOPPED_BODY[o.outcome]) : t.outcome === 'done' ? null
     : t.outcome === 'failed' ? 'Couldn’t finish this. The task in Inhouse says why.' : 'This was stopped before it finished.'
@@ -129,7 +133,7 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   const last = [...notes.map(words.section), ...(question?.state === 'open' ? questionBlocks(question, o.origin, thread.chatId) : []), words.taskLine(o.origin, thread.chatId)]
   for (const [i, m] of answerMessages(texts, last).entries()) {
     const text = texts.length > 0 ? m.text : words.plain((question?.question ?? notes[0] ?? 'Inhouse made a file for you.').slice(0, 500))
-    await say(`turn:${t.turn_id}:${i}`, async () => {
+    await say(`turn:${t.turn_id}:${endedWaiting ? 'end' : i}`, async () => {
       const post = (blocks: unknown[]) => d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, text, blocks })
       const r = await post(m.blocks)
       return must(!r.ok && r.error.code === 'upstream_rejected' && m.tables !== null ? await post(m.tables) : r).ts

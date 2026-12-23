@@ -6,7 +6,7 @@ import { SLACK_PAGE } from './link-page.ts'
 export interface SlackMessage { text: string; blocks: unknown[] }
 
 export const section = (text: string) => ({ type: 'section', text: { type: 'plain_text', text } })
-const linkButton = (text: string, url: string) => ({ type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text }, url, action_id: 'open' }] })
+export const linkButton = (text: string, url: string) => ({ type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text }, url, action_id: 'open' }] })
 /** Words from outside our own fixed texts, for `text` and `mrkdwn`: Slack's three control characters, escaped. */
 export const plain = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 export const says = (text: string, ...more: unknown[]): SlackMessage => ({ text: plain(text), blocks: [section(text), ...more] })
@@ -29,6 +29,16 @@ export const filesWithAnswerText = () => says('Files aren’t read with an answe
 export const filesLeftText = (names: readonly string[]) => says(`Couldn’t read ${names.join(', ').slice(0, 500)}. It’s too big, or not a kind Inhouse reads.`)
 export const tooLongText = () => says('That message is too long. Put it in a file and attach it.')
 export const longAnswerText = () => says('That answer is too long. Keep it under 1,000 characters.')
+
+export const answerInAppOnlyText = (origin: string, chatId: string) => says('This one is approved in Inhouse, where you see the whole card.', openTask(origin, chatId))
+export const notYoursText = () => says('Only the person who asked can answer this one.')
+export const adminsOnlyText = () => says('Only an Admin can answer this one.')
+export const changedText = () => says('This card changed before your answer reached it. Read it again, then answer.')
+export const expiredText = () => says('This card has expired, so nothing was sent.')
+export const noteTooLateText = () => says('This card was answered before your change reached it. Write the change here in the thread instead.')
+export const overLimitText = () => says('That’s over the limit set for this kind of change, so nothing was approved.')
+export const pausedAnswerText = () => says('Inhouse is paused, so nothing was approved. An Admin can resume it.')
+export const pressAgainText = () => says('That didn’t reach Inhouse. Press it again.')
 
 /** The task's page: the app reads the part after `#`. */
 export const taskUrl = (origin: string, chatId: string) => `${origin}/#/chats/${encodeURIComponent(chatId)}`

@@ -28,6 +28,11 @@ export class FakeAgent {
   refuseNext: string | null = null
   waiting: Record<string, string> = {}
   resumed: string[] = []
+  /** The tasks an answer asked for, and the cards it said changed. */
+  poked: unknown[] = []
+  changed: string[] = []
+  poke = async (t: unknown) => void this.poked.push(t)
+  actionChanged = async (id: string) => void this.changed.push(id)
   submitTurn = async (t: SubmitTurn) => {
     const reason = this.refuseNext
     this.refuseNext = null

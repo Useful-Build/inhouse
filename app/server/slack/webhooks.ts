@@ -6,6 +6,8 @@ import { apiError, apiJson } from '../http.ts'
 import type { WebhookHandler } from '../webhooks/serve.ts'
 import { askOf } from './event.ts'
 import type { Ask } from './event.ts'
+import { CHANGE_FIELD } from './cards.ts'
+import { pressOf, takePress } from './clicks.ts'
 import { dealWith, inboxDeps } from './inbox.ts'
 import { mentioned } from './read.ts'
 import { readSigned } from './signature.ts'
@@ -50,10 +52,14 @@ async function followsUp(store: SlackStore, teamId: string, ask: Ask): Promise<b
   return thread !== null && (await store.personFor(teamId, ask.userId))?.memberId === thread.ownerId
 }
 
-/** Every button so far only opens a page, which Slack still wants acknowledged. */
+/** A press on a card, or its form sent. Slack waits three seconds, so it's answered first; a button that only opens a page needs no more. */
 export const slackActions: WebhookHandler = async c => {
   const signed = await readSigned(c)
   if ('refused' in signed) return signed.refused
   const payload = jsonOf(new URLSearchParams(signed.body).get('payload') ?? '')
-  return payload === null ? apiError('invalid') : apiJson({})
+  if (payload === null) return apiError('invalid')
+  const press = pressOf(payload)
+  if (press !== null && 'badNote' in press) return apiJson({ response_action: 'errors', errors: { [CHANGE_FIELD]: press.badNote } })
+  if (press !== null) c.ctx.waitUntil(takePress(c, press))
+  return new Response(null)
 }

@@ -3,6 +3,7 @@
 // private answer or none, and nothing they wrote goes further. Then the ask is a turn in the thread's task, which is its
 // starter's alone: the same admission, limits and tools as a message in the app.
 import { SendTurnInputSchema } from '../../shared/contract/runs.ts'
+import type { MemberRole } from '../../shared/contract/members.ts'
 import type { SendTurnInput, SendTurnResult } from '../../shared/contract/runs.ts'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../shared/question-answers.ts'
 import { inputName } from '../api/attachments.ts'
@@ -24,6 +25,7 @@ import * as words from './messages.ts'
 import type { SlackMessage } from './messages.ts'
 import { mentioned, plainAsk } from './read.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
+import { roomOf } from './room.ts'
 import { say, takeBackWorking, WORKING } from './say.ts'
 import type { SayDeps } from './say.ts'
 import type { SlackThread, Workspace } from './store.ts'
@@ -81,25 +83,31 @@ export async function giveUp(d: InboxDeps, key: string): Promise<void> {
   await tell().catch((err: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) }))
 }
 
+/** Where someone wrote or pressed something in Slack. */
+export type Spot = Pick<Ask, 'channelId' | 'dm' | 'shared' | 'userId' | 'ts' | 'threadTs'>
+
+/** The person a Slack account is, here and now. Null for anyone Inhouse doesn't act for: they've been told, or there's no one to tell. */
+export async function whoIs(d: Pick<InboxDeps, 'bot' | 'store'>, on: Workspace, channels: readonly { id: string }[], at: Spot): Promise<{ memberId: string; role: MemberRole } | null> {
+  const no = async (message: SlackMessage) => { await privately(d, at, message); return null }
+  const [found, room] = await Promise.all([d.bot('person', { userId: at.userId }), roomOf(d, channels, at)])
+  const who = must(found)
+  if (who.kind === 'guest') return no(words.guestText())
+  if (who.kind !== 'member') return null
+  const person = await d.store.personFor(on.teamId, at.userId)
+  if (person === null) return no(words.linkText(on.origin))
+  if (at.shared || room === 'outside') return no(words.sharedText())
+  if (room === 'off') return no(words.notHereText(on.origin))
+  return person
+}
+
 /** A delivery that asks; any other is the id of the question it answers. */
 const A_TURN = 'turn'
 async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise<void> {
-  const { on, channels } = await d.store.setup()
+  const setup = await d.store.setup()
+  const { on } = setup
   if (on === null) return
-  // The channel is read each time: one that was picked may have been made private or shared since.
-  const [found, room, thread] = await Promise.all([
-    d.bot('person', { userId: ask.userId }), ask.dm ? null : d.bot('channel', { channelId: ask.channelId }), d.store.threadAt(ask.channelId, ask.threadTs),
-  ])
-  const who = must(found)
-  if (who.kind === 'guest') return privately(d, ask, words.guestText())
-  if (who.kind !== 'member') return
-  const person = await d.store.personFor(on.teamId, ask.userId)
-  if (person === null) return privately(d, ask, words.linkText(on.origin))
-  if (room !== null) {
-    const channel = must(room)
-    if (ask.shared || channel.shared) return privately(d, ask, words.sharedText())
-    if (channel.private || channel.archived || !channels.some(c => c.id === ask.channelId)) return privately(d, ask, words.notHereText(on.origin))
-  }
+  const [person, thread] = await Promise.all([whoIs(d, on, setup.channels, ask), d.store.threadAt(ask.channelId, ask.threadTs)])
+  if (person === null) return
   if (thread !== null && thread.ownerId !== person.memberId) return privately(d, ask, words.otherThreadText())
   const names = await namesOf(d, mentioned(ask.text))
   const text = plainAsk(ask.text, names)
@@ -223,7 +231,7 @@ async function takeFiles(d: InboxDeps, ask: Ask, t: SlackThread): Promise<{ kept
 }
 
 /** Seen by the person who wrote and no one else. In a DM an ordinary message already is. */
-async function privately(d: InboxDeps, ask: Ask, message: SlackMessage): Promise<void> {
+export async function privately(d: Pick<InboxDeps, 'bot'>, ask: Spot, message: SlackMessage): Promise<void> {
   const threadTs = ask.threadTs === ask.ts ? undefined : ask.threadTs
   must(ask.dm ? await d.bot('post', { channelId: ask.channelId, threadTs, ...message })
     : await d.bot('whisper', { channelId: ask.channelId, userId: ask.userId, threadTs, ...message }))
