@@ -180,6 +180,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   // Rows 57 and 58: Today is brand data like Activity; setting an item aside is a person's write.
   'GET /api/today': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/today/:id/aside': ['ok', 'ok', 'no', 'no', 'no'],
+  // Row 190: Results counts brand data, people only.
+  'GET /api/results': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 179: a fix's task is the caller's own: the owner check, people only.
   'POST /api/today/:id/fix': ['obj', 'obj', 'no', 'no', 'no'],
   // Rows 62 to 66: the Library is brand data, people only.

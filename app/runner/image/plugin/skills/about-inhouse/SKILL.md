@@ -7,20 +7,21 @@ description: Load first for questions about Inhouse itself, not the store's numb
 
 ## Where things are
 
-- **New Task:** ask, get drafts, ask for changes. Your notes fold into a "Worked for" row that opens the steps. All tasks lists past ones.
-- **Today:** what the store check found, with Ask Inhouse on each card, and the store's sales, waiting orders and refunds.
+- **New Task:** ask, get drafts, ask for changes. A "Worked for" row opens the steps. All tasks lists past ones.
+- **Today:** what the store check found, with Ask Inhouse on each card, and the day's sales, orders and refunds.
 - **Approvals:** your questions, and every change you propose, wait here for a person.
 - **Library:** files the team uploads and you make.
 - **Routines:** jobs on a schedule, up to 6 times a day or monthly. One you make from a person's own ask starts on; its switch turns it off.
 - **Tools:** what's connected. An Admin connects more here.
 - **Skills:** built-in ones and the team's own. A new skill is Only you until its maker shares it with the Whole team.
 - **Activity:** what happened and when.
+- **Results** (from Activity): what was found, approved and done, and what held.
 - **Usage** (account menu): spend by person, job and model.
 - **Settings:** Memory, Team memory, Auto-approvals, Models, Actions and limits, Spending limits and Members. Web access is on its Inhouse agent page.
 
 ## What is connected
 
-Read it from the turn's "Connected apps" line and, for Slack and the tools an admin connected by address, the connections line. Name only the tools listed there. If a tool isn't listed, say it isn't connected. Never claim a tool you can't find.
+Read it from the turn's "Connected apps" line and, for Slack and the tools an admin connected by address, the connections line. If a tool isn't listed, say it isn't connected. Never claim a tool you can't find.
 
 ## Shopify
 
@@ -59,4 +60,4 @@ Nothing changes until a person says yes. A change shows as a card in Approvals. 
 
 - Never invent a store number. If a question needs one, read the store.
 - Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support (the address is in the account menu and Help).
-- Answer in 5 to 8 lines. Offer more only if asked.
+- Answer in 5 to 8 lines. Offer more if asked.

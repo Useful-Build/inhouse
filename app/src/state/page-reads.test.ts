@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readOnOpen } from './page-reads'
 import type { Page } from './store-types'
 
-const PAGES: Page[] = ['today', 'library', 'chats', 'approvals', 'routines', 'activity', 'apps', 'app', 'connect', 'skills', 'skill', 'usage', 'settings']
+const PAGES: Page[] = ['today', 'library', 'chats', 'approvals', 'routines', 'activity', 'apps', 'app', 'connect', 'skills', 'skill', 'usage', 'results', 'settings']
 
 describe('opening a page', () => {
   it('reads that page\'s own list and nothing else', () => {

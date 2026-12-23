@@ -8,6 +8,8 @@ import { useUi } from '../../state/store'
 import { listWords } from '../../state/today'
 import type { CheckDot, ToolNotice } from '../../state/today-day'
 import { Icon } from '../../ui'
+import { LastWeekLine } from './LastWeek'
+import type { LastWeek } from './LastWeek'
 import { cn } from '@/lib/utils'
 
 /** The status row's first item: the freshness line after the day's checks (or one dot), or an amber notice with its fix. */
@@ -54,8 +56,8 @@ export function ToolNoticeRow({ notice, onFix }: { notice: ToolNotice; onFix: (f
   )
 }
 
-export function TodayHeader({ date, greeting, headline, status, approvals, right, notices, onFix }: {
-  date: string; greeting: string; headline: string; status: HeaderStatus | null; approvals: string | null; right: ReactNode
+export function TodayHeader({ date, greeting, headline, status, approvals, week, right, notices, onFix }: {
+  date: string; greeting: string; headline: string; status: HeaderStatus | null; approvals: string | null; week: LastWeek | null | undefined; right: ReactNode
   notices: ToolNotice[]; onFix: (fix: NonNullable<ToolNotice['fix']>) => void
 }) {
   const go = useUi(s => s.go)
@@ -96,6 +98,7 @@ export function TodayHeader({ date, greeting, headline, status, approvals, right
               </button>
             )}
           </div>
+          <LastWeekLine week={week} />
         </div>
         {right}
       </div>
