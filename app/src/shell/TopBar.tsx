@@ -30,6 +30,7 @@ export function TopBar() {
   const refocus = useRef(false)
   const f = flags(ctx)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
+  const offline = useSyncExternalStore(agent.subscribe, agent.offline)
   // Pause and Resume are Admin only (the server refuses a Member); everyone still sees the status.
   const canPause = mayPause(me?.can, demo === null)
   const paused = !!agentState.paused
@@ -88,6 +89,15 @@ export function TopBar() {
             {/* On a phone the title opens the menu, so a "···" button doesn't take the title's room. */}
             {phone ? <button type="button" aria-label={`Task actions, ${headerChat.title}`} className={cn('-ml-1 flex min-h-11 min-w-0 items-center rounded-md px-1 focus-visible:-outline-offset-2', renaming && 'hidden')}>{titleEl}</button> : undefined}
           </ChatMenu>
+        )}
+      </div>
+      {/* Always here, so a screen reader hears the words arrive once. The bar's height is fixed, so no work moves. */}
+      <div role="status" data-offline-line className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', offline && 'mr-1.5')}>
+        {offline && (
+          <>
+            <Icon name="cloud_off" size={16} weight={400} />
+            <span className="leading-tight">You're offline. This page shows what it last read.</span>
+          </>
         )}
       </div>
       {showPill && (

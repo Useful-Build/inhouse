@@ -24,6 +24,10 @@ describe('a card with no fix', () => {
     expect(look({ can: AGENT })).toMatchObject({ text: NEXT, main: { kind: 'start', label: 'Stop overselling' }, putOff: true, open: null })
     expect(look({ can: { mode: 'guide', label: 'Prepare the reply' } })).toMatchObject({ text: "Stop overselling and tag the 5 orders. I'll prepare it and walk you through it.", main: { kind: 'start', label: 'Prepare the reply' } })
   })
+  test('what the server says of a next step already done, or not possible yet, stands in its place', () => {
+    const can: TodayCan = { mode: 'agent', label: 'Handle what’s left', text: 'Overselling was already stopped on A-1.' }
+    expect(look({ can })).toMatchObject({ text: 'Overselling was already stopped on A-1.', main: { kind: 'start', label: 'Handle what’s left' } })
+  })
   test('a missing step is said to everyone, and is a button only for whoever can take it (failure 3)', () => {
     expect(look({ can: needs('you') })).toMatchObject({ text: 'Connect Gorgias first.', main: { kind: 'step' } })
     expect(look({ can: needs('admin') })).toMatchObject({ text: 'Connect Gorgias first.', main: null })

@@ -69,6 +69,13 @@ describe('a run with a result (failure 2)', () => {
     ].join('\n'))
   })
 
+  test('never says nothing needs you beside what a rule left out', () => {
+    const leftOut = 'Left out by your rule: 1 urgent dispute'
+    expect(result({ leftOut })).toBe(`I checked Shopify and found nothing outside your rules.\n\n${leftOut}.`)
+    expect(result({ leftOut, unread: ['refunds'] }).split('\n')[0]).toBe('I checked Shopify and found nothing outside your rules in what I read.')
+    expect(result({ leftOut, cards: [card('One')] }).split('\n')[0]).toBe('I checked Shopify and found 1 thing for Today.')
+  })
+
   test('says when it found more than Today shows, what is worth a look, and when a newer check took its place', () => {
     const text = result({ cards: [card('One'), card('Two')], tooMany: true, leads: [{ question: 'Which products will sell out in the next 14 days?', fact: 'Canvas Day Pack has 9 days of stock left.' }], overtaken: true })
     // Nothing of an overtaken run reached Today, so its first line never says Today shows or holds its cards.

@@ -27,7 +27,7 @@ Today: the page frame and header (Today and New Task redesign)
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
-            checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
+            checks were skipped." with "Check again" when Tools shows it working now, whatever stopped the check then; for a member "Klaviyo wasn't read at
             2:00 PM. Ask Sara to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
@@ -59,8 +59,9 @@ Today: the page frame and header (Today and New Task redesign)
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
-            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "Two steps, then your first check runs on its
-            own." (or "<Store> is connected. The first check runs <when>."); Check stopped "The 2:00 PM check stopped early." over "Stopped
+            "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "The first check runs as soon as <Store> is
+            connected." (or "<Store> is connected. The first check starts within a minute or two."; in amber, what holds it and
+            what to do: the agent paused, the check off or deleted, the store paused in Tools, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>"; Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
@@ -176,7 +177,7 @@ Today: first-day checklist and Hide setup
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
             connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
-            connected"), done; the first check: After Shopify, Due at, done; invite the team: admins only, optional) in
+            connected"), done; the first check: After Shopify, Starting soon (or Paused, Off, Deleted, Limit reached, Didn't finish), done; invite the team: admins only, optional) in
             place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
             steps left" under the greeting, lasts through a reload (kept in this browser, per person:
             `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
@@ -188,6 +189,22 @@ Today: first-day checklist and Hide setup
   Covered:  e2e/today-redesign.spec.ts, e2e/data-states.spec.ts, e2e/visual.spec.ts, src/state/today.test.ts,
             src/state/setup-hidden.test.ts, src/screens/today-connect.test.ts (the store step's Connect and its note:
             the demo never leaves the store unconnected on day one)
+
+Today: the first check starts by itself
+  Path:     Today on day one, once the store is connected
+  Selector: `[data-setup-step=check]`, then `[data-scene=checking]`
+  Expected: the server makes one Run now of the store check as soon as the store's connection is live, and an open Today
+            moves from day one to Checking without a reload. Shopify has no connect event (its credentials are the
+            deployment's), so the routine tick looks every minute until the brand has had its first check, signing the
+            store in with one small read, and every 5 minutes for a store connected later. Once per connection (its date
+            in the hub), and never for a shop that had a good check. It doesn't start while the brand is paused, the check
+            is off, the store is paused in Tools or the month's budget is spent, and does within a minute of that ending.
+  Covered:  server/routines/first-check.test.ts (any order of connect, disconnect, pause, switch and pass; a crash at every
+            call), src/state/today.test.ts and src/screens/today/scene-head.test.ts (the words), e2e/today-scenes.spec.ts,
+            e2e/api/today.spec.ts (the real hub and store, needs containers)
+  Gaps:     two shops the hub names no handle for (no write app) count as one shop; a first check that fails or is lost
+            isn't tried again before the next scheduled one; once retention has removed every check of a connection, a
+            check switched back on starts a first check again
 
 Today and New Task: sample questions
   Path:     Today with no cards; blank New Task
@@ -484,7 +501,8 @@ Today: the scenes' data from the server (product, Today and New Task redesign)
             `mcp__apps__orders_search` and so on; any other call moves nothing): done once a later read moved on,
             reading for the newest read's source, waiting before any read; `found` and `reads` are null (the check returns its finds and
             figures only at the end). `receipt` lists all 8 kinds for the shown run: found when the run has an item of
-            that kind (set aside or not), notRead when a gap covers an area it needs, else clear, with no note yet
+            that kind (set aside or not), notRead when a gap covers an area it needs or the team's rules left out all it
+            found of the kind, else clear, with no note yet
   Covered:  server/today/view.test.ts (literal timelines), server/today/today.test.ts (route 57 over the test D1, a
             previous card's trace for a Member and an Admin)
   Gaps:     a source's "what was read" and the found-so-far count wait for figures from the check's own reads; the
@@ -591,6 +609,32 @@ Today: the day's picks (morning check v2)
             (leads), server/today/multi-tool.test.ts (a Slack-only gap keeps the run complete and drops its lead), server/migrations/0912.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts,
             src/agent/mock-scenes.test.ts (the demo's picks are the builder's)
 
+Today: last week's line on Mondays, and Results
+  Path:     Today on a Monday -> "Open Results"; Activity -> Results; the command palette; `#/results`;
+            `GET /api/results?period=2026-12` or `week-<Monday>` (route 190)
+  Selector: `[data-last-week]`; `[data-results-sentence]` (its numbers are buttons), `[data-results-period]`, buttons
+            "Earlier month" and "Next month" (or week), radiogroup "Show a month or a week", regions "The other fixes" and
+            "Money on your records", the proof's dialog `[data-results-proof]` with `[data-results-row]`
+  Expected: on the brand's Monday, once Today's lists are in and setup is done, one line in the date's row says what last week came to
+            and how the fixes of the week before held ("Last week: 6 problems found, 8 changes made, 4 of 5
+            earlier fixes held."); it takes no height, so the cards never move for it; nothing to say shows no line. Results is one sentence for a
+            month (this one first) or a week (last week first): problems found, changes approved and gone through, and of the fixes
+            whose 7 days are over, how many had held. Each number opens the records it counts: a problem opens the
+            check that found it, a change the asker's own task, a fix its starter's task or the check that settles it.
+            "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
+            estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
+            counts record by record and only on a person's yes (a standing permission's is no one's yes); a fix held when
+            no check found the records it started from again and one looked as its 7 days ended, else it came back, is too early, or can't
+            be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
+            check's month and at today; a period with no check says so
+  Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
+            src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
+            e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
+  Gaps:     a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
+            records may have more, so a fix of it that isn't seen again by name reads "Can't tell"; an approval that lapsed before anything went
+            out waits for a new yes, so the first one isn't counted
+
 Today: a problem being fixed (product contract)
   Path:     `POST /api/today/:id/fix` (route 179); `GET /api/today` `fixes`; `PUT /api/today/:id/aside`
   Selector: none (the screen is the next entry)
@@ -650,12 +694,21 @@ Today: a problem being fixed (product contract)
             (`shared/contract/today-actions.ts`). A tool's change that is switched off is said as what it lets the agent do, then
             the switch by the title the tool's page shows ("Let your Inhouse agent write to customers in Gorgias (turn on
             “Create ticket” in Tools).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
-            calling a tool or the store. With no Gorgias connected, messages to customers are the person's to send and the
+            calling a tool or the store; for a change to the store it asks the hub which permissions the store gave (the
+            hub asks Shopify again at most every 5 minutes while one is missing), so a missing one is named before anyone
+            presses. An `agent` card may carry `text`, said instead of its next step: "Overselling was already stopped on
+            TRJ-M. What’s left is to count the stock, and hold or tag the orders." with the button "Handle what’s left",
+            once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
+            last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
+            adds the permission, when holding is allowed and the store gave neither permission for it. The demo's Partly
+            checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
             server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
-            server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected),
+            server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
+            done, undone, unclear, in another store or on another variant; the store's permissions),
+            hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
             E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
@@ -664,11 +717,44 @@ Today: a problem being fixed (product contract)
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line;
             once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
-            a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
+            with an older hub, or before the write app's first grant, a Shopify permission the store never gave is known only
+            after a change was refused for it, in full or in part, and for a day;
+            a card names its records by SKU or title, so a done stop is matched on that exact name: a record with neither, or
+            a list of 10, reads as before, two variants with one SKU can't be told apart when only one was ever changed from
+            Inhouse, and overselling switched on again in Shopify itself isn't seen (the agent reads the store when it starts);
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
             never changes after a write, so they don't grade what the agent says its last read showed;
             whether a fix's report is honest is graded by no rule: a person reads each of the evals' answers beside the write log
+
+Today: the team's rules for the store check (server)
+  Path:     `GET`, `POST` and `DELETE /api/today/rules` (routes 191 to 193); `PUT /api/today/:id/aside` `why`; `GET /api/today`
+            `leftOut` and a card's `leaveOut`; the store check's next slot and its run's report
+  Expected: a rule leaves matching records out of one problem kind and does nothing else: "Ignore preorders in late orders". It
+            is a kind, words (one line, at most 80 characters, none that don't show) and, for the stock kinds only, 1 to
+            10 SKUs. A Member or an Admin lists, adds and removes any of them; a service token can't. The same rule added twice is one
+            (`added` false), 40 may be open (then 400 `invalid`, reason `check_rules_full`), and each add and each remove writes
+            one audit line (`today.rule_added`, `today.rule_removed`) and one Activity line. A removed rule keeps its row.
+            Each slot, a Run now too, is made with the rules open then, in its text and in its pinned submit, so a
+            re-submit is the same and a rule added or removed since changes the next check. The turn gets them as one block
+            before its "Now:" line: each on a line of ours that names its kind, the team's words in quotes as a
+            description, never an instruction. The turn returns `ignored`: the rule's number, its kind, how many records it
+            left out and the severity they would have had.
+            Nothing leaves Today unsaid. An entry counts only for a rule on that slot, for that rule's kind; any
+            other makes the kind unread (the run is incomplete and its earlier card stays). What was left out is `leftOut` on Today and a
+            line of the run's report ("Left out by your rule: 2 late orders", an urgent one first and called urgent), and
+            a kind left out whole is `notRead` on the receipt, never clear. A stock card whose every SKU the rules name goes
+            even when the turn returned it, counted the same way, but only when its list is shown to be whole: it says how many
+            SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
+            products than that. One more SKU, or a card that can't show it, stays.
+            `why` is kept with a dismissal only and leaves with its Undo; a card's `leaveOut` is the kind, and the SKUs, a rule from it is about
+  Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
+            kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
+            the sentences, the line), server/migrations/0942.test.ts, server/today/normalise.test.ts, the eval case `tools-team-rule`
+            (evals/morning-check)
+  Gaps:     no screen adds or shows a rule yet; the morning summary in Slack doesn't say what a rule left out; words are
+            judged by the model, only SKUs by code
+
 
 Today: fixing a problem from its card
   Path:     Today on a computer -> a card -> the dock's main button -> its task -> the approval card -> back on Today

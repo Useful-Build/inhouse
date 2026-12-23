@@ -12,7 +12,7 @@ import { TAP } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
 import { AskCard } from '../chat/AskCard'
 import { CardLogo } from '../chat/card-logo'
-import { groupSaid, nextOpen, rowsOf, saidOf, SECTIONS, versionOf, waitingCount } from './rows'
+import { groupSaid, nextOpen, rowsOf, saidOf, SECTIONS, versionOf } from './rows'
 import type { DraftRow, Row } from './rows'
 import { LikeGroup } from './LikeGroup'
 import { QuestionCard } from './QuestionCard'
@@ -31,8 +31,8 @@ const NO_DRAFTS: Drafts = { rows: [], card: () => null, said: () => '' }
 
 export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
   asks: AgentAsksRead
-  /** The page's one header line, with how many answers wait. */
-  header: (waiting: number) => ReactNode
+  /** The page's one header line. */
+  header: ReactNode
   drafts?: Drafts
   /** The drafts are still being read. */
   reading?: boolean
@@ -114,7 +114,7 @@ export function Board({ asks, header, drafts = NO_DRAFTS, reading = false }: {
   return (
     <div ref={board} data-approvals className={cn('flex min-w-0', !phone && 'min-h-0 flex-1')}>
       {showList && <div className={cn('flex min-w-0 flex-col', phone ? 'w-full' : 'w-72 flex-none border-r border-border xl:w-92')}>
-        <div className="flex-none px-7 pt-7">{header(waitingCount(rows))}</div>
+        <div className="flex-none px-7 pt-7">{header}</div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 scrollbar-soft">
           {asks.state === 'error' && <LoadError what="what your Inhouse agent asked you" error={asks.error ?? 'unknown'} onRetry={asks.retry} />}
           {SECTIONS.map(s => {

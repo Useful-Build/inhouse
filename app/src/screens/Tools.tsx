@@ -14,20 +14,22 @@ import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
 import { toolRoute } from '../shell/tool-route'
-import { display, nowOf } from '../state/display'
+import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, SectionHeader, StageTag } from '../ui'
+import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, PageTabs, SectionHeader, StageTag, TabPanel } from '../ui'
+import { PluginsHeader } from './view-header'
 import { McpRow } from './tools/page/McpRow'
 import { iconOf } from './tools/page/icon-src'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { connectTool } from './tools/reconnect'
 import { adminNames } from '../lib/admins'
 import { BusyLabel } from './tools/page/BusyLabel'
-import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
-import { isReview, pausedText, removedText, whoIs } from './tools/page/view'
+import { ShopifyPermissions } from './tools/page/ShopifyPermissions'
+import { isReview, pausedText, removedText, TOOL_TABS, whoIs } from './tools/page/view'
+import type { ToolTab } from './tools/page/view'
 import { connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
@@ -114,7 +116,7 @@ export function Tools() {
 
   return (
     <Page>
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
         <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
         {byAddress && (
@@ -206,7 +208,7 @@ function ShowSetup() {
   const me = ctx.data.meta.currentUser.id
   const hidden = useSetupHidden(me)
   const admin = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.invite === true)
-  const steps = setupSteps(ctx, { now: nowOf(), d: display(), admin })
+  const steps = setupSteps(ctx, { admin })
   // Until Today's lists are read (or when one failed), whether setup is open isn't known: no way back, and nothing cleared.
   const read = todayListsRead(ctx.data)
   useClearDoneSetup(me, read && hidden && !setupOpen(steps))
@@ -238,7 +240,7 @@ export function ToolPage() {
 function ToolsLoading() {
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
     </Page>
   )
@@ -249,7 +251,7 @@ function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
     <Page className="pt-4.5">
-      <PageHeader title="Tools" description="Every tool you use is included, and we connect them one at a time." />
+      <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
     </Page>
@@ -293,6 +295,7 @@ function ToolDetailPage() {
   const tap = useUi(s => s.phone) ? TAP : undefined
   const A = toolDetail(data, key)
   const { manage } = useToolControls()
+  const [tab, setTab] = useState<ToolTab>('overview')
   const [confirming, setConfirming] = useState(false)
   const [signingIn, setSigningIn] = useState(false)
   useResetOnRestore(() => setSigningIn(false))
@@ -333,25 +336,13 @@ function ToolDetailPage() {
   const info: [string, ReactNode][] = [
     ['Connected', view.connectedRow],
     ['Access', toolAccess(ctx, key)],
-    ['Last read', view.lastRead],
+    ...(view.lastRead === null ? [] : [['Last read', view.lastRead] satisfies [string, ReactNode]]),
     ['Where the data stays', `In your ${A.name} account. Your Inhouse agent reads what its jobs need.`],
     ['Website', <a key="site" href={`https://${A.site}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3">{A.site} ↗</a>],
   ]
 
-  return (
-    <Page className="pt-4.5">
-      <Button variant="quiet" onClick={() => go('apps')} className="gap-1">
-        <Icon name="arrow_back" size={17} />Tools
-      </Button>
-      <PageHeader className="mt-4" title={A.name} description={A.desc}
-        leading={<LogoTile k={key} size="xl" className="shadow-card" />}
-        tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
-        actions={(
-          <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
-            <Icon name="chat_bubble" size={17} />Ask about {A.name}
-          </Button>
-        )} />
-
+  const examples = (
+    <>
       {/* Suggested questions only while the agent can read the tool. */}
       {view.examples.length > 0 && <div className="relative mt-6 overflow-hidden rounded-3xl bg-fill-hover p-7">
         <div aria-hidden="true" className="absolute inset-0 bg-dot-grid-tool bg-size-(--app-dot-grid-size) mask-(--app-tool-hero-mask)" />
@@ -366,30 +357,33 @@ function ToolDetailPage() {
           ))}
         </div>
       </div>}
-      {view.state === 'paused' && <EmptyState className="mt-6">{pausedText(manage ? 'admin' : 'member', A.name)}</EmptyState>}
-
+    </>
+  )
+  const abilityList = (
+    <>
       <SectionHeader title={`What your Inhouse agent can do with ${A.name}`} className={LABEL} />
-      {key === 'shopify' ? <ShopifyAbilities readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /> : (
-        <div className={`${CARD} px-5`}>
-          {abilities.map((ab, i) => (
-            <div key={ab.title} data-ability={ab.key} className={`flex items-center gap-3.5 py-4 ${i === 0 ? '' : 'border-t border-divider'}`}>
-              <span className={`flex size-8.5 flex-none items-center justify-center rounded-lg ${ab.tone}`}>
-                <Icon name={ab.icon} size={18} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className={cn(NAME, ab.locked && 'text-foreground-3')}>{ab.title}</div>
-                <div className={DESC}>{ab.text}</div>
-              </div>
-              {ab.locked ? <StageTag tag={ab.tag} size="lg" /> : (
-                <Badge variant="outline" size="lg" className="gap-1">
-                  {ab.on && <Icon name="check" size={13} />}{ab.tag}
-                </Badge>
-              )}
+      <div className={`${CARD} px-5`}>
+        {abilities.map((ab, i) => (
+          <div key={ab.title} data-ability={ab.key} className={`flex items-center gap-3.5 py-4 ${i === 0 ? '' : 'border-t border-divider'}`}>
+            <span className={`flex size-8.5 flex-none items-center justify-center rounded-lg ${ab.tone}`}>
+              <Icon name={ab.icon} size={18} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className={cn(NAME, ab.locked && 'text-foreground-3')}>{ab.title}</div>
+              <div className={DESC}>{ab.text}</div>
             </div>
-          ))}
-        </div>
-      )}
-
+            {ab.locked ? <StageTag tag={ab.tag} size="lg" /> : (
+              <Badge variant="outline" size="lg" className="gap-1">
+                {ab.on && <Icon name="check" size={13} />}{ab.tag}
+              </Badge>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  )
+  const connection = (
+    <>
       <SectionHeader title="Connection" className={LABEL} />
       <div className={`${CARD} flex flex-wrap items-center gap-3.5 px-5 py-4.5`}>
         <LogoTile k={key} />
@@ -409,14 +403,39 @@ function ToolDetailPage() {
         {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
         {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
       </div>
+      <SectionHeader title="Details" className={LABEL} />
+      <DetailList variant="relaxed" items={info} className={`${CARD} px-5 py-2.5 text-base`} />
+    </>
+  )
+
+  return (
+    <Page className="pt-4.5">
+      <Button variant="quiet" onClick={() => go('apps')} className="gap-1">
+        <Icon name="arrow_back" size={17} />Tools
+      </Button>
+      <PageHeader className="mt-4" title={A.name} description={A.desc}
+        leading={<LogoTile k={key} size="xl" className="shadow-card" />}
+        tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
+        actions={(
+          <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
+            <Icon name="chat_bubble" size={17} />Ask about {A.name}
+          </Button>
+        )} />
+
+      {view.state === 'paused' && <EmptyState className="mt-6">{pausedText(manage ? 'admin' : 'member', A.name)}</EmptyState>}
+
+      {key === 'shopify' ? (
+        // The built-in tool set: the same two tabs as a tool connected by address (McpToolPage).
+        <PageTabs value={tab} onChange={setTab} tabs={TOOL_TABS} label={A.name} className="mt-7">
+          <TabPanel value="overview">{examples}{connection}</TabPanel>
+          <TabPanel value="permissions"><ShopifyPermissions readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /></TabPanel>
+        </PageTabs>
+      ) : <>{examples}{abilityList}{connection}</>}
       {confirming && (
         <Confirm label={`Disconnect ${A.name}`} title={`Disconnect ${A.name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
           Your Inhouse agent stops reading {A.name} and its access is removed. You can connect it again any time.
         </Confirm>
       )}
-
-      <SectionHeader title="Details" className={LABEL} />
-      <DetailList variant="relaxed" items={info} className={`${CARD} px-5 py-2.5 text-base`} />
     </Page>
   )
 }

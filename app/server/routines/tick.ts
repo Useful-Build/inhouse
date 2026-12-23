@@ -10,11 +10,12 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts, SubmitSettings } from './brand.ts'
-import { renderSlot, submitOf, toolsOffNow } from './render.ts'
+import { renderSlot, slotPins, submitOf } from './render.ts'
 import type { ReadTool, StoredSubmit } from './render.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
 import type { NewSlot, RoutineRow, SlotRow } from './rows.ts'
+import { decideFirstCheck, isFirstCheck, releaseFirstCheck, storeNow } from './first-check.ts'
 import { pendingRetry, retryGate, retrySlotKey } from './retry.ts'
 import { nextSlot, slotsDue } from './slots.ts'
 import { BACKSTOP_MS, ON_TIME_MS } from './limits.ts'
@@ -22,11 +23,13 @@ import type { Slot } from './slots.ts'
 import { afterTickBatch } from '@test-controls'
 import { safeError } from '../safe-error.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { STOCK_TASK } from '../stock/task.ts'
+import type { StockStart } from '../stock/task.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
-import type { ConnectGateway } from '../../hub/index/contract.ts'
+import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import { hashId } from './keys.ts'
 
 export const TICK_KIND = 'routine-tick'
@@ -105,12 +108,14 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
   const decided = await decideAll(db, brand, routines, now)
   // After the schedule's own slots: one just made takes the place of an older check's second try.
   const retry = await decideRetry(db, routines, now)
+  const first = await firstCheck(db, ctx, brand, now)
   // The test build's stop-after-batch control (server/ops/test-controls.ts, route 67); nothing in every other build.
   afterTickBatch()
   const swept = await sweepStarted(db, ctx, now)
   const worked = await workClaimed(db, ctx, now)
 
   let nextSlotAt: number | null = retry.nextAt
+  if (first.lookAt !== null && (nextSlotAt === null || first.lookAt < nextSlotAt)) nextSlotAt = first.lookAt
   if (typeof brand.tz === 'string') {
     for (const r of routines) {
       const n = nextSlot(r, brand.tz, Math.max(now, r.checked_until_ms), HEARTBEAT_MS)
@@ -119,7 +124,7 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
   }
   const nextAttemptAt = (await db.prepare("SELECT MIN(next_attempt_ms) AS at FROM routine_slots WHERE state = 'claimed'").first<{ at: number | null }>())?.at ?? null
   return {
-    moved: decided.moved + retry.moved + swept.moved + worked.moved,
+    moved: decided.moved + retry.moved + first.moved + swept.moved + worked.moved,
     stoppedEarly: decided.stoppedEarly || swept.stoppedEarly || worked.stoppedEarly,
     nextSlotAt, nextAttemptAt,
   }
@@ -177,11 +182,11 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
   if (dropped.size > 0) console.warn({ event: 'routine_slots_unrecorded', routineId: r.id, count: dropped.size })
   const kept = all.filter(d => !dropped.has(d))
 
-  const toolsOff = kept.length > 0 ? await toolsOffNow(db, r.kind) : []
+  const pins = kept.length > 0 ? await slotPins(db, r.kind) : { toolsOff: [], rules: [] }
   const rows = await Promise.all(kept.map(d => renderSlot(r, settings, {
     slot_key: d.slot.key, kind: 'scheduled', local_date: d.slot.localDate, local_time: d.slot.localTime, tz,
     due_at_ms: d.slot.dueAtMs, deadline_ms: d.deadline, state: d.state, reason: d.reason, requested_by: null, claimed_at_ms: now,
-  }, toolsOff)))
+  }, pins)))
   // Cursor first, inserts gated on it: a write that bumped `rev` or a pass that moved the cursor
   // since the read makes this batch insert nothing; the next pass decides again.
   const cursor = db.prepare(
@@ -220,12 +225,26 @@ async function decideRetry(db: D1Database, routines: readonly RoutineRow[], now:
     const slot = await renderSlot(r, settings, {
       slot_key: retrySlotKey(p.slot_key), kind: 'scheduled', local_date: p.local_date, local_time: p.local_time, tz: p.tz,
       due_at_ms: p.at_ms, deadline_ms: p.deadline_ms, state: 'claimed', reason: null, requested_by: null, claimed_at_ms: now,
-    }, await toolsOffNow(db, r.kind))
+    }, await slotPins(db, r.kind))
     const res = await slotInsert(db, slot, retryGate(r.id, now)).run()
     return { moved: res.meta.changes, nextAt: null }
   } catch (err) {
     console.error({ event: 'routine_retry_failed', routineId: r.id, error: safeError(err) })
     return none
+  }
+}
+
+/** The store's first check (first-check.ts). A failed look is logged and never holds the pass; the next one looks again. */
+async function firstCheck(db: D1Database, ctx: TickContext, brand: BrandFacts, now: number): Promise<{ moved: number; lookAt: number | null }> {
+  if (typeof brand.tz !== 'string') return { moved: 0, lookAt: null }
+  try {
+    return await decideFirstCheck(db, {
+      connect: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>, read: ctx.env.HUB as unknown as Pick<ReadGateway, 'callTool'>,
+      changed: () => ctx.agent.changed(['tools'], null),
+    }, brand.tz, now)
+  } catch (err) {
+    console.error({ event: 'routine_first_check_failed', error: safeError(err) })
+    return { moved: 0, lookAt: null }
   }
 }
 
@@ -341,10 +360,10 @@ export function readToolsOf(listed: readonly Listed[], off: readonly string[]): 
 
 /**
  * Before a slot's first submit, from one hub list: the connections of the tools it leaves out, and for the store check
- * the tools it reads, go onto its stored submit, once. The row is matched on the text read, so a second pass can't
- * write another list over the one a submit already sent.
+ * the tools it reads and the store it is of, go onto its stored submit, once. The row is matched on the text read, so a
+ * second pass can't write another list over the one a submit already sent.
  */
-async function pinTools(db: D1Database, connect: Pick<ConnectGateway, 'listConnections'>, slotKey: string, readsTools: boolean): Promise<void> {
+async function pinTools(db: D1Database, connect: Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, slotKey: string, readsTools: boolean, now: number): Promise<void> {
   const json = await db.prepare("SELECT submit_json FROM routine_slots WHERE slot_key = ? AND state = 'claimed'").bind(slotKey).first<string>('submit_json')
   if (json === null) return
   const stored = JSON.parse(json) as StoredSubmit
@@ -353,7 +372,8 @@ async function pinTools(db: D1Database, connect: Pick<ConnectGateway, 'listConne
   const readDue = readsTools && stored.readTools === undefined
   if (!offDue && !readDue) return
   const listed = await listedConnections(connect, await hashId('rto_', slotKey))
-  const pinned: StoredSubmit = { ...stored, ...(offDue ? { connectionsOff: offOf(listed, off) } : {}), ...(readDue ? { readTools: readToolsOf(listed, off) } : {}) }
+  const store = readDue ? await storeNow(db, connect, now, await hashId('rts_', slotKey)) : undefined
+  const pinned: StoredSubmit = { ...stored, ...(offDue ? { connectionsOff: offOf(listed, off) } : {}), ...(readDue ? { readTools: readToolsOf(listed, off) } : {}), ...(store === undefined ? {} : { store }) }
   await db.prepare("UPDATE routine_slots SET submit_json = ? WHERE slot_key = ? AND state = 'claimed' AND submit_json = ?").bind(JSON.stringify(pinned), slotKey, json).run()
 }
 
@@ -415,10 +435,13 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     const [res] = await db.batch(stmts)
     return res.meta.changes
   }
+  const release = async () => (await releaseFirstCheck(db, k.slot_key).run()).meta.changes
   /** The rows it moved when the slot closes without a run; null when it may run. */
   const closedInstead = (s: ClaimedRead): Promise<number> | null => {
     // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
     if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
+    // The first check waits for its routine instead of ending unrun.
+    if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) return release()
     if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
     if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
     if (now > s.deadline_ms) return closeTo('missed', 'late')
@@ -430,7 +453,7 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
   if (closed !== null) return closed
   if (k.unpinned === 1) {
     try {
-      await pinTools(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections'>, k.slot_key, k.reads_tools === 1)
+      await pinTools(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, k.slot_key, k.reads_tools === 1, now)
     } catch (err) {
       return failedOnce(db, k.slot_key, now, err)
     }
@@ -450,12 +473,16 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     return failedOnce(db, s.slot_key, now, err)
   }
   if (!('refused' in answer)) {
+    // The store's sales and stock are read beside the check's turn, so its end can work out what to reorder. Before the
+    // slot moves on: a pass that dies here submits again and asks for the same reads.
+    if (s.routine_id === MORNING_CHECK_ROUTINE) ctx.scheduler.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: now, payload: { slotKey: s.slot_key, claimedAtMs: s.claimed_at_ms } satisfies StockStart })
     // Forward only: an end that already landed (`ended`) can't be reopened by this answer.
     const res = await db.prepare(
       "UPDATE routine_slots SET state = 'started', run_id = ?, turn_id = ?, started_at_ms = ? WHERE slot_key = ? AND state = 'claimed'",
     ).bind(answer.runId, answer.turnId, now, s.slot_key).run()
-    // The Store check started: an open Today switches to its Checking scene now, not at its next read.
-    if (res.meta.changes > 0 && s.routine_id === MORNING_CHECK_ROUTINE) ctx.agent.changed(['problems'], null)
+    // The Store check started: an open Today switches to its Checking scene now, not at its next read. On a first check
+    // the page may not know yet that the store is connected.
+    if (res.meta.changes > 0 && s.routine_id === MORNING_CHECK_ROUTINE) ctx.agent.changed(isFirstCheck(s.slot_key) ? ['problems', 'tools'] : ['problems'], null)
     return res.meta.changes
   }
   const { code, reason } = answer.refused
@@ -472,6 +499,8 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     await db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key).run()
     return 0
   }
+  // Refused before any turn was made: a paused brand's first check waits for the resume.
+  if (reason === 'paused' && isFirstCheck(s.slot_key)) return (await releaseFirstCheck(db, s.slot_key).run()).meta.changes
   // Final: paused, cap_reached, removed and any code not named transient.
   const res = await close(db, s.slot_key, 'claimed', 'refused', reason ?? code).run()
   return res.meta.changes

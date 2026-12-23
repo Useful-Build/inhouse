@@ -10,6 +10,7 @@
 //  9. steps run past one that failed, or one that never ran reads as done;
 //  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again;
 //  11. a problem the agent only answered about reads as stopped, or keeps its button away after the store check ran again.
+import { LEFT_LABEL } from '../../shared/contract/today-actions'
 import { describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema } from '../../shared/contract/actions'
 import { coversOf } from '../screens/chat/ask-card'
@@ -114,6 +115,15 @@ describe('the demo fixes a problem from Today', () => {
     // It replaced the teammate's stopped one, so the card is handled: that one never comes back to put it in To do.
     expect(fixes(a).open).not.toHaveProperty('negative')
     expect(fixes(a).closed.map(f => f.cardId)).toContain('negative')
+  }))
+
+  it('a card whose stop was done before offers only what is left', () => told(async a => {
+    a.setDemo({ scenario: 'Partly checked' })
+    expect(fixes(a).can.negative).toMatchObject({ mode: 'agent', label: LEFT_LABEL, text: expect.stringContaining('already stopped') })
+    const { taskId } = await a.startFix('negative', 'sonnet')
+    await advance(TURN)
+    const [first] = await waiting(a, taskId)
+    expect(first!.steps!.items.map(x => cardTitle(stepCard(first!, x)))).toEqual(['Tag 4 orders as “Backorder”', expect.stringMatching(/^Hold order /)])
   }))
 
   it('a No to what is left keeps what was done and says the rest was declined; an answer that names other steps is refused', () => told(async a => {

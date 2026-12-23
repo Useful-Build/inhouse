@@ -122,7 +122,7 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
 
 test('Tools: nothing to request; a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
   await start(page, fx, 'Tool disconnected', '#/tools')
-  await expect(page.getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   // Requests to the Inhouse team are gone: no Request a tool and no Ask the team button.
   await expect(page.getByRole('button', { name: /Request a tool|Ask the team|^Request$/ })).toHaveCount(0)
 

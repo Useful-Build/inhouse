@@ -1,0 +1,174 @@
+// The `stock-reads` due task: the units each variant sold and its stock, which the low stock card is worked out from
+// (plan.ts). It starts when a store check is submitted, so it runs beside the check's turn, and stores as it goes:
+//   1. sales: the closed days of D-14..D-1 with no row in this zone, from the earliest of them, oldest order first;
+//   2. levels: the stock of every variant those days sold, read fresh for each check.
+// A run reads at most RUN_PAGES pages. One it couldn't finish (a big store, or a rate limit) re-arms the task, at most
+// MAX_RUNS runs a check. Sales pages come oldest first, so each run stores the days it has fully passed and the next
+// check starts after them. Nothing says "done": the check's end finds every day and every level it needs, or says stock
+// couldn't be read. A read the hub refuses ends the task (logged); the next check reads again. A throw (a broken answer
+// or payload, our own call refused, D1) retries with the scheduler's backoff. Every write is an upsert.
+import { z } from 'zod'
+import type { CallerScope, HubResult, ReadGateway } from '../../hub/index/contract.ts'
+import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
+import { withTestShop } from '@test-shop'
+import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
+import { plainAnswer } from '../../shared/rpc-answer.ts'
+import { hashId } from '../routines/keys.ts'
+import { brandZone } from '../today/result.ts'
+import { checkDay, soldDays, soldUnits } from './plan.ts'
+
+export const STOCK_TASK = 'stock-reads'
+export const RUN_PAGES = 40
+export const MAX_RUNS = 3
+export const REARM_MS = 60_000
+/** Variants one level read takes (hub/packs/ecommerce-shopify/documents.ts `LIMITS.stock.variants`). */
+export const LEVELS_PAGE = 30
+const JOB = 'stock-reads'
+
+const gid = (n: string) => `gid://shopify/ProductVariant/${n}`
+
+const SalesPage = z.object({
+  days: z.array(z.object({ date: z.string(), units: z.array(z.object({ variant: z.string(), n: z.number().int().positive() })) })),
+  longOrders: z.array(z.string()), nextCursor: z.string().nullable(),
+})
+const LevelsPage = z.object({
+  currency: z.string(), gone: z.array(z.string()),
+  items: z.array(z.object({
+    id: z.string(), sku: z.string().nullable(), product: z.string(), variant: z.string(), tracked: z.boolean(), available: z.number().int(), incoming: z.number().int().nullable(),
+    vendor: z.string().nullable(), unitCost: z.object({ minor: z.number().int().positive(), currency: z.string() }).nullable(),
+  })),
+})
+
+const StartSchema = z.object({ slotKey: z.string().min(1), claimedAtMs: z.number().int() })
+export type StockStart = z.infer<typeof StartSchema>
+/**
+ * A sales scan between runs: `[from, to)` is what its cursor belongs to, `next` the first day not stored yet, `sums` the
+ * units so far of the days from there, and `open` the orders too long for a page, each read whole on its own.
+ */
+const ScanSchema = z.object({
+  from: z.string(), to: z.string(), after: z.string().nullable(), last: z.boolean(), next: z.string(),
+  sums: z.record(z.string(), z.record(z.string(), z.number().int())), open: z.array(z.object({ order: z.string(), after: z.string().nullable() })),
+})
+const StateSchema = StartSchema.extend({ run: z.number().int().min(1), today: z.string(), tz: z.string(), scan: ScanSchema.nullable() })
+export type StockState = z.infer<typeof StateSchema>
+type Scan = z.infer<typeof ScanSchema>
+
+async function firstState(db: D1Database, start: StockStart): Promise<StockState> {
+  const tz = await brandZone(db)
+  const today = checkDay(tz, start.claimedAtMs)
+  const read = new Set((await soldDays(db, tz, today)).map(d => d.local_date))
+  const from = Array.from({ length: SOLD_DAYS }, (_, i) => plusDays(today, i - SOLD_DAYS)).find(d => !read.has(d))
+  return { ...start, run: 1, today, tz, scan: from === undefined ? null : { from, to: today, after: null, last: false, next: from, sums: {}, open: [] } }
+}
+
+/** Thrown to end a run's reads early; `stopReads` keeps why. */
+class Stop {}
+
+const levelUpsert = `INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (variant_id) DO UPDATE SET gone = excluded.gone, sku = excluded.sku, title = excluded.title, tracked = excluded.tracked, available = excluded.available,
+    incoming = excluded.incoming, vendor = excluded.vendor, unit_cost_minor = excluded.unit_cost_minor, currency = excluded.currency, read_at_ms = excluded.read_at_ms
+  WHERE excluded.read_at_ms >= stock_levels.read_at_ms`
+
+export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'>): Promise<TaskResult> {
+  const db = ctx.env.DB
+  const now = ctx.nowMs
+  const payload = task.payload
+  // A re-arm's payload carries `run`; one that doesn't parse throws (a first run in its place would reset the run cap).
+  const state: StockState = typeof payload === 'object' && payload !== null && 'run' in payload ? StateSchema.parse(payload) : await firstState(db, StartSchema.parse(payload))
+  const hub = withTestShop(ctx.env.HUB as unknown as Pick<ReadGateway, 'listTools' | 'callTool'>, db, ctx.env as Env & { INHOUSE_TEST_BUILD?: string })
+  // `why` a refusal's code; `againMs` when the task may carry on after that long. Kept here, so the catch reads nothing of what it caught.
+  const stopped: { why: string | null; againMs: number | null } = { why: null, againMs: null }
+  const stopReads = (why: string, againMs: number | null): Stop => { Object.assign(stopped, { why, againMs }); return new Stop() }
+  let calls = 0
+  const call = async <T>(name: string, args: Record<string, unknown>, parse: z.ZodType<T>): Promise<T> => {
+    if (calls === RUN_PAGES) throw stopReads('pages', REARM_MS)
+    const scope: CallerScope = { kind: 'server', job: JOB, requestId: await hashId('sr_', `${state.slotKey}|${state.run}|${calls++}`) }
+    const answer = plainAnswer(await hub.callTool(scope, name, args)) as HubResult<{ data: unknown }>
+    if (answer.ok) return parse.parse(answer.value.data)
+    const { code } = answer.error
+    // The task and the hub disagree on a tool or its arguments: our mistake, never a quiet unread.
+    if (code === 'invalid_args' || code === 'unknown_tool') throw new Error(`stock-reads: ${name} answered ${code}`)
+    throw stopReads(code, code === 'rate_limited' ? Math.max(REARM_MS, answer.error.retryAfterMs ?? 0) : null)
+  }
+
+  /** Stores the scan's days before `end`, a day with nothing sold too, and drops them from it. */
+  const storeDays = async (scan: Scan, end: string): Promise<void> => {
+    const rows: D1PreparedStatement[] = []
+    for (; scan.next < end; scan.next = plusDays(scan.next, 1)) {
+      const units = Object.fromEntries(Object.entries(scan.sums[scan.next] ?? {}).map(([v, n]) => [gid(v), n]))
+      rows.push(db.prepare(
+        `INSERT INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES (?, ?, ?, ?)
+          ON CONFLICT (local_date) DO UPDATE SET tz = excluded.tz, units_json = excluded.units_json, read_at_ms = excluded.read_at_ms`,
+      ).bind(scan.next, state.tz, JSON.stringify(units), now))
+      delete scan.sums[scan.next]
+    }
+    if (rows.length > 0) await db.batch(rows)
+  }
+
+  const readSales = async (scan: Scan): Promise<void> => {
+    const range = { tz: state.tz, from: scan.from, to: scan.to }
+    const add = (days: z.infer<typeof SalesPage>['days']) => {
+      for (const { date, units } of days) {
+        if (date < scan.next || date >= scan.to) throw new Error(`stock-reads: the hub returned ${date} outside ${scan.next}..${scan.to}`)
+        const day = (scan.sums[date] ??= {})
+        for (const u of units) day[u.variant] = (day[u.variant] ?? 0) + u.n
+      }
+    }
+    // A long order is read before the next page, so a day is whole once the pages have passed it.
+    while (scan.open.length > 0 || !scan.last) {
+      const long = scan.open[0]
+      const page = await call('stock_sales_page', { ...range, ...(long === undefined ? {} : { order: long.order }), ...((long ?? scan).after === null ? {} : { after: (long ?? scan).after }) }, SalesPage)
+      add(page.days)
+      if (long === undefined) {
+        scan.after = page.nextCursor
+        scan.last = page.nextCursor === null
+        scan.open.push(...page.longOrders.map(order => ({ order, after: null })))
+      } else if (page.nextCursor === null) scan.open.shift()
+      else long.after = page.nextCursor
+    }
+    await storeDays(scan, scan.to)
+    state.scan = null
+  }
+
+  const readLevels = async (): Promise<void> => {
+    const sold = [...soldUnits(await soldDays(db, state.tz, state.today)).keys()]
+    const fresh = new Set((await db.prepare('SELECT variant_id FROM stock_levels WHERE read_at_ms >= ?').bind(state.claimedAtMs).all<{ variant_id: string }>()).results.map(r => r.variant_id))
+    const todo = sold.filter(v => !fresh.has(v)).sort()
+    const pages = Array.from({ length: Math.ceil(todo.length / LEVELS_PAGE) }, (_, i) => todo.slice(i * LEVELS_PAGE, (i + 1) * LEVELS_PAGE))
+    for (let ids = pages.shift(); ids !== undefined; ids = pages.shift()) {
+      const page = await call('stock_levels_page', { ids }, LevelsPage)
+      const rows = page.gone.map(id => db.prepare(levelUpsert).bind(id, 1, null, '', 0, 0, 0, null, null, page.currency, now))
+      for (const v of page.items) {
+        if (v.incoming === null) {
+          // At more locations than a page reads: asked for alone, where they all fit.
+          if (ids.length === 1) throw stopReads('locations', null)
+          pages.push([v.id])
+          continue
+        }
+        const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
+        rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now))
+      }
+      if (rows.length > 0) await db.batch(rows)
+    }
+  }
+
+  try {
+    if (state.scan !== null) await readSales(state.scan)
+    await readLevels()
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e
+  }
+  const { why, againMs } = stopped
+  if (why === null) return { done: true }
+  // Every day before the newest one counted is whole, but never while an order of one is still open.
+  const newest = state.scan === null ? undefined : Object.keys(state.scan.sums).sort().at(-1)
+  if (state.scan !== null && state.scan.open.length === 0 && newest !== undefined) await storeDays(state.scan, newest)
+  if (againMs !== null && state.run < MAX_RUNS) {
+    console.log({ event: 'stock_reads_rearmed', run: state.run, why })
+    ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState })
+    return { done: true }
+  }
+  // A brand with no store has nothing to read.
+  if (why !== 'not_configured') console.error({ event: 'stock_reads_unfinished', why })
+  return { done: true }
+}

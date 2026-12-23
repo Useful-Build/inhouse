@@ -108,26 +108,38 @@ describe("the day's checks", () => {
 
 describe("the tools a check couldn't read", () => {
   const withSkipped = (...skippedTools: ReturnType<typeof skip>[]) => ctxOf({ todayScene: { ...NO_TODAY_SCENE, skippedTools } })
+  /** The same day with these tools' sign-ins ended now, as Tools shows them. */
+  const lostNow = (ctx: Ctx, ...keys: string[]): Ctx => ({ ...ctx, data: { ...ctx.data, tools: { ...ctx.data.tools, connection: Object.fromEntries(keys.map(k => [k, { status: 'disconnected' as const, since: on('06:00') }])) } } })
   test('a lost sign-in: an admin reconnects it, a member asks an admin (failure 3)', () => {
-    const ctx = withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'))
+    const ctx = lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired')), 'klaviyo')
     expect(toolNotices(ctx, D, true)).toEqual([{ tools: ['klaviyo'], text: t('Klaviyo needs reconnecting, so email checks were skipped at 2:00~PM.'), fix: { kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' } }])
     expect(toolNotices(ctx, D, false)).toEqual([{ tools: ['klaviyo'], text: t("Klaviyo wasn't read at 2:00~PM. Ask an admin to reconnect Klaviyo."), fix: null }])
   })
   test('a member can see who can reconnect the tool', () => {
-    const ctx = withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'))
+    const ctx = lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired')), 'klaviyo')
     ctx.data.people = { ...ctx.data.people, members: [{ id: 'm_sara', name: 'Sara Lee', role: 'admin', status: 'active', email: null, title: null, photo: null, rev: 1 }] }
     expect(toolNotices(ctx, D, false)[0]?.text).toContain('Ask Sara to reconnect Klaviyo.')
   })
   test('a tool whose sign-in is lost now needs reconnecting, whatever the check could say', () => {
     const ctx = withSkipped(skip('klaviyo', 'Klaviyo'))
-    const lost: Ctx = { ...ctx, data: { ...ctx.data, tools: { ...ctx.data.tools, connection: { klaviyo: { status: 'disconnected', since: on('06:00') } } } } }
-    expect(toolNotices(lost, D, true)[0]?.fix).toEqual({ kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' })
+    expect(toolNotices(lostNow(ctx, 'klaviyo'), D, true)[0]?.fix).toEqual({ kind: 'tool', key: 'klaviyo', label: 'Reconnect Klaviyo' })
     expect(toolNotices(ctx, D, true)[0]?.fix).toEqual({ kind: 'run', label: 'Check again' })
   })
+  test("a tool Tools shows as working is never one to reconnect or resume, whatever the check's reason: built in or by address", () => {
+    const wasnt = (name: string) => [{ tools: ['klaviyo'], text: t(`${name} wasn't read at 2:00~PM, so email checks were skipped.`), fix: { kind: 'run', label: 'Check again' } }]
+    for (const reason of ['login_expired', 'paused'] as const) {
+      expect(toolNotices(withSkipped(skip('klaviyo', 'Klaviyo', reason)), D, true), reason).toEqual(wasnt('Klaviyo'))
+      const byLink = ctxOf({ todayScene: { ...NO_TODAY_SCENE, skippedTools: [skip('klaviyo', 'Mail', reason)] } })
+      const mail = { name: 'Mail', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', connection: { id: 'mcp:mail', state: 'live', path: 'signin', trusted: true, changed: 0, logo: 'klaviyo' } } satisfies ToolDetail
+      byLink.data = { ...byLink.data, tools: { ...byLink.data.tools, connected: ['shopify'], details: { shopify: byLink.data.tools.details.shopify!, 'mcp:mail': mail } } }
+      expect(toolNotices(byLink, D, true), reason).toEqual(wasnt('Mail'))
+      expect(toolNotices(byLink, D, false)[0]?.fix).toBeNull()
+    }
+  })
   test('two tools with one reason share a row; two reasons make two', () => {
-    const both = toolNotices(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias', 'login_expired')), D, true)
+    const both = toolNotices(lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias', 'login_expired')), 'klaviyo', 'gorgias'), D, true)
     expect(both).toEqual([{ tools: ['klaviyo', 'gorgias'], text: t('Klaviyo and Gorgias need reconnecting, so email and support checks were skipped at 2:00~PM.'), fix: { kind: 'tools', label: 'Open Tools' } }])
-    expect(toolNotices(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias')), D, true).map(n => n.tools)).toEqual([['klaviyo'], ['gorgias']])
+    expect(toolNotices(lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias')), 'klaviyo'), D, true).map(n => n.tools)).toEqual([['klaviyo'], ['gorgias']])
   })
   test('clear only with other tools skipped, never the store (failure 5)', () => {
     const receipt = [{ key: 'late-orders' as const, label: 'Paid orders', state: 'clear' as const, note: null }]

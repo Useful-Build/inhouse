@@ -4,8 +4,8 @@
 // text file (TextView.tsx). Each of those three views is its own chunk, loaded with the first file of its kind. What
 // opens and closes the panel is the store's (state/side-panel.ts); the panel itself loads with the first file it shows,
 // outside Today's and the chat's first load.
-// It is the right pane of the app's split (shell/split.tsx): edge to edge beside the page's column, one hairline between
-// them, and a handle on that line resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
+// It is the right pane of the app's split (shell/split.tsx): a card floating on the page's wall beside the page's column,
+// with a handle between them that resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
 // Full screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
@@ -18,7 +18,7 @@ import { Icon, IconButton } from '../../../ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageFrame, PreviewLoading } from '../../library/Previews'
 import { downloadSaved, pdfName } from '../FileChip'
-import { fileIcon, fileLine, fileType, typeTone } from '@/lib/file-meta'
+import { fileIcon, typeTone } from '@/lib/file-meta'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
@@ -138,48 +138,44 @@ export function SidePanel({ file }: { file: PanelFile }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [full, forced, setPanelFull])
-  // It fills its pane; at full screen it spans from the sidebar to the window's edge.
+  // The section fills its pane and the card sits inside it, a gap in from the window; at full screen it spans from the
+  // sidebar to the window's edge.
   return (
     <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
-      className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
-      {/* The file as its card in the chat shows it (the type's tile, the name, its kind and size), then its actions as
-          soft keys. Close stands a hairline apart from the two that act on the file. */}
-      <div data-panel-header className="flex h-14.5 flex-none items-center gap-2.5 border-b border-divider pr-3 pl-4">
-        <span aria-hidden="true" className={cn('flex size-8 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>
-          <Icon name={fileIcon(file.name)} size={18} />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm leading-tight font-semibold">{file.name}</span>
-          <span data-panel-file-line className="truncate text-xs leading-tight text-muted-foreground">{fileLine(file.name, file.contentType, file.bytes, deck ? { previewPages: file.previewPages, live: false } : undefined)}</span>
+      className={cn('flex h-full min-h-0 w-full py-2.5 pr-2.5 pl-1', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel pl-2.5')}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-float">
+        {/* The name alone: the file's card in the chat says its kind and size. */}
+        <div data-panel-header className="flex h-13 flex-none items-center gap-2.5 pr-3 pl-4.5">
+          <Icon name={fileIcon(file.name)} size={18} className="text-foreground-3" />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{file.name}</span>
+          <div className="flex flex-none items-center gap-1 text-foreground-3">
+            {!forced && (
+              <IconButton icon={full ? 'arrows_in' : 'arrows_out'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
+                shortcut={full ? EXIT_KEY : undefined} onClick={() => setPanelFull(!full)} />
+            )}
+            {/* One download key in the row: a deck's two formats (the deck and its PDF) sit in its menu. */}
+            {deck ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  {/* Never disabled: a menu closing after a pick gives focus back to its button, and a disabled one can't take
+                      it, so focus would fall to the page. The items wait instead. */}
+                  <IconButton icon="download_tray" label="Download" size={18} aria-busy={busy !== null || undefined} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="min-w-60 border-input">
+                  <DropdownMenuItem aria-label="Download PowerPoint" disabled={busy !== null} onSelect={() => { void download('file') }}><DownloadKind ext="PPTX" name="PowerPoint" hint="Edit in PowerPoint or Keynote" /></DropdownMenuItem>
+                  <DropdownMenuItem aria-label="Download PDF" disabled={busy !== null} onSelect={() => { void download('preview') }}><DownloadKind ext="PDF" name="PDF" hint="Read or print anywhere" /></DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <IconButton icon="download_tray" label={`Download ${file.name}`} tip="Download" size={18} disabled={busy !== null}
+                aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
+            )}
+            <IconButton icon="close_x" label="Close" tip={false} size={18} onClick={closeSidePanel} />
+          </div>
         </div>
-        <div className="flex flex-none items-center gap-1.5">
-          {!forced && (
-            <IconButton icon={full ? 'corners_in' : 'corners_out'} label={full ? 'Exit full screen' : 'Full screen'} variant="key" size={18}
-              shortcut={full ? EXIT_KEY : undefined} onClick={() => setPanelFull(!full)} />
-          )}
-          {/* One download key in the row: a deck's two formats (the deck and its PDF) sit in its menu. */}
-          {deck ? (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                {/* Never disabled: a menu closing after a pick gives focus back to its button, and a disabled one can't take
-                    it, so focus would fall to the page. The items wait instead. */}
-                <IconButton icon="download_tray" label="Download" variant="key" size={18} aria-busy={busy !== null || undefined} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="min-w-60 border-input">
-                <DropdownMenuItem aria-label="Download PowerPoint" disabled={busy !== null} onSelect={() => { void download('file') }}><DownloadKind ext="PPTX" name="PowerPoint" hint="Edit in PowerPoint or Keynote" /></DropdownMenuItem>
-                <DropdownMenuItem aria-label="Download PDF" disabled={busy !== null} onSelect={() => { void download('preview') }}><DownloadKind ext="PDF" name="PDF" hint="Read or print anywhere" /></DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <IconButton icon="download_tray" label={`Download ${file.name}`} tip="Download" variant="key" size={18} disabled={busy !== null}
-              aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
-          )}
-          <span aria-hidden="true" className="mx-0.5 h-4.5 w-px bg-divider" />
-          <IconButton icon="close_x" label="Close" tip={false} variant="key" size={18} onClick={closeSidePanel} />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <Suspense fallback={<PreviewLoading />}><PanelView file={file} /></Suspense>
         </div>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <Suspense fallback={<PreviewLoading />}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )

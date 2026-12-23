@@ -8,6 +8,7 @@ import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
+import type { ResultsAnswer } from '../../shared/contract/results'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { ChatPageCards, StoredMessage } from '../../shared/contract/chats'
 import type { MockActions } from './mock-actions'
@@ -478,7 +479,8 @@ export class MockAgentRecords extends MockAgentCore {
     if (!card) return this.rejected(NOT_FOUND, "That isn't there any more.", false)
     if (this.state.paused !== null) return this.rejected('forbidden', 'The agent is paused.', false, { reason: REASON.paused })
     if (theirs !== null && theirs.by !== ME_ID && theirs.state !== 'stopped') return this.rejected('conflict', 'Someone changed this first.', false, { current: { ...theirs } })
-    return { taskId: await (await this.demoFixes()).start(card, model) }
+    const can = Object.hasOwn(todayFixes.can, cardId) ? todayFixes.can[cardId]! : null
+    return { taskId: await (await this.demoFixes()).start(card, model, can?.mode === 'agent' && can.text !== undefined) }
   }
   /** A run ended: the fix it worked on may stand somewhere else now. */
   runEnded() { void this.fixesInstance?.moved() }
@@ -505,6 +507,10 @@ export class MockAgentRecords extends MockAgentCore {
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
    * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
    */
+  async results(period: string): Promise<ResultsAnswer> {
+    const { sampleResults } = await import('./sample-results')
+    return sampleResults(period, isNoData(this.demo.scenario))
+  }
   async routineRunHistory(id: string): Promise<RoutineRunHistory> {
     if (id === MORNING_CHECK) await scenesReady
     const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)

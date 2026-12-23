@@ -84,6 +84,11 @@ async function deps(env: Env): Promise<G.ConnectDeps> {
       if (!side || side.shopOf(env) === null) return null
       return (await settledAnswer(side.writeSignIn(env).shopCurrency())) as string | null
     },
+    writeScopesOf: async (c: HubConnector) => {
+      const side = WRITE_SIDES.get(c.id)
+      if (!side || side.shopOf(env) === null) return null
+      return (await settledAnswer(side.writeSignIn(env).grantedScopes())) as string[] | null
+    },
   }
 }
 

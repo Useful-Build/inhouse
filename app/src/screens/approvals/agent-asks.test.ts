@@ -35,12 +35,11 @@ vi.mock('../../agent', () => ({
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))
-const badge = vi.hoisted(() => ({ reads: 0, published: [] as number[][], brandPerson: true }))
-vi.mock('../../shell/asks-count', () => ({
-  readAsks: async () => { badge.reads++ },
-  useBrandPerson: () => badge.brandPerson,
-  publishAsks: (a: unknown[], q: unknown[]) => { badge.published.push([a.length, q.length]) },
-}))
+const badge = vi.hoisted(() => ({ reads: 0, count: 0, brandPerson: true }))
+vi.mock('../../shell/asks-count', async real => {
+  const { countAsks } = await real<typeof import('../../shell/asks-count')>()
+  return { readAsks: async () => { badge.reads++ }, useBrandPerson: () => badge.brandPerson, publishAsks: (...lists: Parameters<typeof countAsks>) => { badge.count = countAsks(...lists) } }
+})
 vi.mock('../../state/store', () => {
   const ui = {
     phone: false, go: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
@@ -57,7 +56,7 @@ setNow(() => 5000)
 const { Board } = await import('./Board')
 const { useAgentAsks } = await import('./use-agent-asks')
 /** Approvals as the product has it: no drafts, and its header left out. */
-const AgentAsks = () => createElement(Board, { asks: useAgentAsks(), header: (n: number) => createElement('h1', null, n) })
+const AgentAsks = () => createElement(Board, { asks: useAgentAsks(), header: null })
 const { Permissions } = await import('../settings/Permissions')
 const { useActivityActions } = await import('../activity/ActionRows')
 /** Activity's actions as the page lists them: their rows in a list, and what goes around them. */
@@ -89,7 +88,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.actions, fake.questions, fake.answerQuestion, fake.permissions, fake.removePermission, fake.answerAction]) f.mockReset()
-  fake.approvals.clear(); fake.changed.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
+  fake.approvals.clear(); fake.changed.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.count = 0; badge.brandPerson = true
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -102,7 +101,8 @@ const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? [...b.ch
 const buttons = (within: ParentNode = host) => [...within.querySelectorAll('button')].map(label)
 /** The list's rows, by section: what each is called. */
 const rows = (section?: string) => [...host.querySelectorAll(`${section ? `[data-section="${section}"] ` : ''}[data-request]`)].map(r => r.querySelector('.truncate')?.textContent)
-const count = () => host.querySelector('h1')?.textContent
+/** What the page hands the badge and its header's count. */
+const count = () => String(badge.count)
 const opened = () => host.querySelector('[data-open-request]')!
 const openRow = async (title: string) => {
   const r = [...host.querySelectorAll<HTMLElement>('[data-request]')].find(x => x.textContent?.includes(title))
@@ -221,8 +221,6 @@ describe('Approvals: questions and actions', () => {
     fake.actions.mockResolvedValue([card()]); fake.questions.mockResolvedValue([question()])
     await show(createElement(AgentAsks))
     expect([count(), rows('answer'), rows('quick')]).toEqual(['2', ['Which box size?'], ['Add a tag to order 9001']])
-    // What Approvals read goes to the sidebar's badge too.
-    expect(badge.published.at(-1)).toEqual([1, 1])
     expect(opened().querySelector('[data-question]')).not.toBeNull()
     act(() => root.unmount()); root = createRoot(host)
     fake.questions.mockRejectedValueOnce(new AgentError('unavailable', 'x'))

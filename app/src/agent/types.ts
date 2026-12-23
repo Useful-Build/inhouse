@@ -4,6 +4,7 @@
 // schemas, so each is defined once. What stays here: the client interface, its inputs, the error class and constants.
 import type { Stage, StageIndex, Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
 import type { RoutineRun } from '../../shared/contract/routine'
+import type { ResultsAnswer } from '../../shared/contract/results'
 import type { RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
 import type { Trace } from '../../shared/contract/trace'
 import type { ModelMode } from '../../shared/contract/model'
@@ -252,6 +253,11 @@ export interface AgentClient {
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
   /**
+   * The page can't reach Inhouse and has said so for a moment (http/reach.ts); `subscribe` tells of a change. When it can
+   * again, `live` reads what was missed. In the demo only its own switch turns it on.
+   */
+  offline(): boolean
+  /**
    * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
    * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
    * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.
@@ -356,6 +362,8 @@ export interface AgentClient {
   startFix(cardId: string, model: string): Promise<{ taskId: string }>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
+  /** Results for one month (`2026-12`) or one week (`week-<its Monday>`): what was found, approved, done and held. */
+  results(period: string): Promise<ResultsAnswer>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
   routineRunHistory(id: string): Promise<RoutineRunHistory>
   /**

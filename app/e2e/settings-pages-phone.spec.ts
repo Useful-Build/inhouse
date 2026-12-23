@@ -77,7 +77,7 @@ test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and the
   await expect(h1(page, 'Team memory')).toBeVisible()
   await openFromMenu(page, 'Inhouse agent')
   await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
-  await expect(h1(page, 'Skills')).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/skills$/)
 
   await openFromMenu(page, 'Data and privacy')

@@ -16,7 +16,9 @@ import { daysBefore, fmtDayGroup, fmtWeekday } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader, Segmented } from '../ui'
+import { Button, EmptyState, Icon, IconButton, Page, SectionHeader } from '../ui'
+import { Select } from '../ui/select-field'
+import { ApprovalsHeader } from './view-header'
 import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
@@ -25,7 +27,8 @@ import { gateOf } from './list-gate'
 import { goRoutine } from './routine-route'
 
 // Approvals holds what needs you, so Activity only tells what happened.
-const TABS: [ActivityFilter, string][] = [['all', 'All'], ['change', 'Changes']]
+const SHOW: Record<ActivityFilter, string> = { all: 'All activity', change: 'Changes' }
+const SHOWS = Object.keys(SHOW) as ActivityFilter[]
 
 /** What the sheet's top line calls a row: only "Needs you" asks for anything, so only it stands out. */
 const STATUS: Record<ActivityKind, string> = { needs: 'Needs you', problem: 'Needs a look', change: 'Done', read: 'Checked' }
@@ -63,10 +66,11 @@ export function Activity() {
 
   return (
     <Page>
-      <PageHeader title="Activity" className="mb-3.5" />
+      <ApprovalsHeader view="activity" className="mb-5.5" />
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
-        <Segmented label="Filter activity" value={filter} options={TABS} onChange={v => { patch({ actFilter: v }); setOpen(null) }} />
+        <Select label="Filter activity" value={SHOW[filter]} options={SHOWS.map(k => SHOW[k])} onChange={v => { patch({ actFilter: SHOWS.find(k => SHOW[k] === v)! }); setOpen(null) }} minWidth={140} />
+        <Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>
       </div>
       <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
         {days.length === 0 && actions.rows !== null && (needle

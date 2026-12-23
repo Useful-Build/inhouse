@@ -101,11 +101,9 @@ export function rowsOf({ questions, settled, actions, drafts, whose, open, answe
   return SECTIONS.flatMap(s => rows.filter(r => r.section === s.key))
 }
 
+/** How many answers it waits on this person for. */
 const waitingIn = (r: Row): number =>
   r.kind === 'group' ? r.cards.filter(waitsOnViewer).length : r.kind === 'action' ? Number(waitsOnViewer(r.card)) : r.kind === 'question' ? Number(!r.settled) : 1
-
-/** How many answers wait on this person: what the sidebar's badge counts. */
-export const waitingCount = (rows: readonly Row[]): number => rows.reduce((n, r) => n + waitingIn(r), 0)
 
 /** What the open request shows, by revision: when it's drawn anew under the person, it isn't what they read. A batch says itself what joined. */
 export const versionOf = (r: Row): string =>

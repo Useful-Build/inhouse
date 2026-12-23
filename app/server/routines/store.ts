@@ -14,7 +14,7 @@ import { revokeRoutineGrantsStmts } from '../permissions/grants.ts'
 import { brandFacts, submitSettings } from './brand.ts'
 import type { BrandFacts } from './brand.ts'
 import { CLIENT_KEY, manualSlotKey, newRoutineId } from './keys.ts'
-import { renderSlot, toolsOffNow } from './render.ts'
+import { renderSlot, slotPins } from './render.ts'
 import { slotInsert } from './rows.ts'
 import type { StoredSchedule } from './schedule.ts'
 import type { RoutineRow, SlotRow } from './rows.ts'
@@ -266,7 +266,7 @@ export async function runNow(db: D1Database, routineId: string, clientKey: strin
   const slot = await renderSlot(r, settings, {
     slot_key: key, kind: 'manual', local_date: intlZone(brand.tz)(at.nowMs).date, local_time: null, tz: brand.tz,
     due_at_ms: at.nowMs, deadline_ms: at.nowMs + ON_TIME_MS, state: 'claimed', reason: null, requested_by: at.actorId, claimed_at_ms: at.nowMs,
-  }, await toolsOffNow(db, r.kind))
+  }, await slotPins(db, r.kind))
   await db.batch([
     slotInsert(db, slot, { sql: 'EXISTS (SELECT 1 FROM routines WHERE id = ? AND deleted_at_ms IS NULL)', params: [routineId] }),
     routineAudit(db, at, { action: 'routine.run_now', routineId, slotKey: key }, routineId, {

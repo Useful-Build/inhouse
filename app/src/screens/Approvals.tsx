@@ -4,7 +4,7 @@ import { draftView, flags, lowRiskIds, pendingIds, problemById } from '../state/
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { useCtx, useUi } from '../state/store'
-import { PageHeader } from '../ui'
+import { ApprovalsHeader } from './view-header'
 import { Board } from './approvals/Board'
 import { DraftCard } from './approvals/DraftCard'
 import { useAgentAsks } from './approvals/use-agent-asks'
@@ -32,7 +32,7 @@ export function Approvals() {
   const review = (id: string) => openProblem(id, listed)
   return (
     <Board asks={asks} reading={isLoading}
-      header={n => <PageHeader title="Approvals" tag={n > 0 ? <span className="text-3xl leading-title font-medium tracking-title text-muted-foreground tabular-nums">{n}</span> : undefined} />}
+      header={<ApprovalsHeader view="approvals" />}
       drafts={{
         rows,
         card: (id, hints) => <DraftCard key={id} id={id} low={low.includes(id)} hints={hints} onReview={() => review(id)} onEdit={() => { review(id); patch({ editing: id }) }} />,

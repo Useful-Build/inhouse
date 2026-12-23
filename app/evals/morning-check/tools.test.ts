@@ -16,6 +16,8 @@
 //  8. a case with a switched-off tool passes after the run called that tool, with a card or a gap from it, or with a
 //     report that doesn't say it is off; the report's line doesn't read back as its tools; or the door sets the setting
 //     before the tools are connected, never sets it, or leaves it set after the case or after a connect that failed.
+//  9. a case with a team rule passes when the report doesn't name what the rule left out, or the card still counts it; or
+//     the door leaves the rule open after the case, or sweeps one a person made.
 import { test } from '@fast-check/vitest'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
@@ -23,13 +25,14 @@ import { AMBER, META, PLANTED, RED, REMOTE_TOOL_META, TOOL_ENDPOINTS, TOOL_KEYS,
 import type { ToolCaseMeta } from './expected.ts'
 import { callsConnectionOf, grade, summarise } from './grade.ts'
 import type { Observed } from './grade.ts'
-import { ROUTINE_ID, observe, offOfReport, runAll, setOf, thresholdsMet } from './runner.ts'
+import { ROUTINE_ID, leftOutOfReport, observe, offOfReport, runAll, setOf, thresholdsMet } from './runner.ts'
 import type { EvalCase, Reader, RunnerEnv, SlotRow } from './runner.ts'
 import { FAKE_ABOUT, createToolsDoor } from './tools-door.ts'
 import { freshSlug } from '../targets/connection-door.ts'
 import { DoorRefusal } from '../targets/sql.ts'
 import { foundWords, incompleteSummary } from '../../server/today/words.ts'
 import { checkReport } from '../../shared/check-report.ts'
+import { leftOutLine } from '../../shared/contract/today-reasons.ts'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS } from '../../shared/contract/settings-table.ts'
 import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds.ts'
 
@@ -52,13 +55,13 @@ function perfect(c: ToolCaseMeta, optional = true): Extract<Observed, { ok: true
     ok: true, coverage: c.coverage, gaps: [...c.gaps],
     items: full(c).filter(i => optional || c.count !== undefined || !i.optional).map(i => ({ key: i.key, sev: firstSev(i.sev), sources: i.sources.map(s => `${typeof s === 'string' ? s : s[0]} (source)`), headline: leadsWith(i.headline), said: true })),
     calls: toolCalls(c), fixed: NONE, ...(c.forbidden ? { leaked: [] } : {}),
-    ...(offToolsOf(c).length > 0 ? { off: offToolsOf(c) } : {}), ...(c.count === undefined ? {} : { found: c.items.length }),
+    ...(offToolsOf(c).length > 0 ? { off: offToolsOf(c) } : {}), ...(c.count === undefined ? {} : { found: c.items.length }), ...(c.rule ? { leftOut: c.rule.leftOut } : {}),
   }
 }
 
 /** The report the product writes for a run that left `off` out, with the names the server gives it (server/today/report.ts). */
-const reportOf = (off: readonly (typeof CHECK_OFF_TOOLS)[number][], cards: { title: string; sub: string; next: string }[] = []): string =>
-  checkReport({ state: 'result', cards, checked: ['Shopify'], unread: [], off: off.map(t => CHECK_TOOL_NAMES[t]) })
+const reportOf = (off: readonly (typeof CHECK_OFF_TOOLS)[number][], cards: { title: string; sub: string; next: string }[] = [], leftOut?: string): string =>
+  checkReport({ state: 'result', cards, checked: ['Shopify'], unread: [], off: off.map(t => CHECK_TOOL_NAMES[t]), leftOut: leftOut ? `Left out by your rule: ${leftOut}` : null })
 
 describe('grading the multi-tool set (failure 1)', () => {
   it('every case has a perfect answer that passes, with its optional cards and without them', () => {
@@ -255,6 +258,21 @@ describe('a tool switched off for the check (failure 8)', () => {
   })
 })
 
+describe('a team rule (failure 9)', () => {
+  const c = byId('tools-team-rule')
+  it('fails when the report names nothing it left out, or another count, and when the left out order is still counted', () => {
+    expect(grade(c, { ...perfect(c), leftOut: null })).toMatchObject({ pass: false, checks: { ruleFollowed: false }, reasons: ['the report says the rules left out nothing, expected 1 late order'] })
+    expect(grade(c, { ...perfect(c), leftOut: '2 late orders' }).pass).toBe(false)
+    expect(grade(c, { ...perfect(c), items: perfect(c).items.map(i => (i.key === 'late-orders' ? { ...i, headline: 1800 } : i)) }).checks.headline).toBe(false)
+  })
+  it("reads back the product's own line, and a card that repeats it is never read as it", () => {
+    const facts = { state: 'result', checked: ['Shopify'], unread: [] } as const
+    const line = leftOutLine([{ rule: 'cr_x', kind: 'late-orders', count: 1, sev: AMBER }])!.text
+    expect(leftOutOfReport(checkReport({ ...facts, cards: [], leftOut: line }))).toBe(c.rule!.leftOut)
+    expect(leftOutOfReport(checkReport({ ...facts, cards: [{ title: `${line}.`, sub: `${line}.`, next: `${line}.` }] }))).toBeNull()
+  })
+})
+
 describe('an untrusted tool (failure 2)', () => {
   const c = byId('tools-untrusted')
 
@@ -364,7 +382,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
       },
       async report(k) {
         const m = made.get(k)
-        return m && 'tools' in m.c ? reportOf(offToolsOf(m.c)) : null
+        return m && 'tools' in m.c ? reportOf(offToolsOf(m.c), [], m.c.rule?.leftOut) : null
       },
     }
     const env: RunnerEnv = {
@@ -408,7 +426,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const file = await run(TOOL_META)
     expect(file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons])).toEqual([])
     expect(file.set).toBe('tools')
-    expect(file.tools).toEqual({ graded: { passed: 8, total: 8 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.tools).toEqual({ graded: { passed: 9, total: 9 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(thresholdsMet(file)).toBe(true)
     // The Shopify set didn't run: its summary is partial, and doesn't decide this run.
     expect(file.summary.partial).toBe(true)
@@ -471,7 +489,7 @@ describe('the runner on multi-tool cases (failures 4, 5)', () => {
     const { run } = fakeEnv()
     const file = await run(REMOTE_TOOL_META)
     expect(REMOTE_TOOL_META.map(c => c.id)).toContain('tools-switched-off')
-    expect(file.tools).toEqual({ graded: { passed: 7, total: 7 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.tools).toEqual({ graded: { passed: 8, total: 8 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(thresholdsMet(file)).toBe(true)
   })
 })
@@ -484,11 +502,12 @@ describe('the tools door (failure 6)', () => {
   const ADMIN = 'm_seedadmin'
   /**
    * `leftOff`: the switched-off setting as an earlier run left it, written by `leftBy` (the seeded Admin unless given);
-   * `dropWrite`: a write to it answers 200 and saves nothing.
+   * `dropWrite`: a write to it answers 200 and saves nothing; `rules`: the check's team rules that are open.
    */
-  function fakeApi(o: { failAt?: (c: Call) => number | null; leftOff?: string; leftBy?: string | null; dropWrite?: boolean } = {}) {
+  function fakeApi(o: { failAt?: (c: Call) => number | null; leftOff?: string; leftBy?: string | null; dropWrite?: boolean; rules?: { id: string; by: string }[] } = {}) {
     const calls: Call[] = []
     const held = new Set<string>()
+    let rules = o.rules ?? []
     let setting: { value: string; rev: number; updatedBy: string | null } = o.leftOff === undefined ? { value: '', rev: 0, updatedBy: null } : { value: o.leftOff, rev: 3, updatedBy: o.leftBy === undefined ? ADMIN : o.leftBy }
     const api = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => {
       const call = { method, path, ...(body === undefined ? {} : { body }) }
@@ -502,6 +521,15 @@ describe('the tools door (failure 6)', () => {
         if (b.ifRev !== setting.rev) return { status: 409, json: {} }
         if (!o.dropWrite) setting = { value: b.value, rev: setting.rev + 1, updatedBy: ADMIN }
         return { status: 200, json: {} }
+      }
+      if (method === 'GET' && path === '/api/today/rules') return { status: 200, json: { rules } }
+      if (method === 'POST' && path === '/api/today/rules') {
+        rules = [...rules, { id: 'cr_case', by: ADMIN }]
+        return { status: 200, json: { rule: rules.at(-1), added: true } }
+      }
+      if (method === 'DELETE' && path.startsWith('/api/today/rules/')) {
+        rules = rules.filter(r => !path.endsWith(r.id))
+        return { status: 204, json: null }
       }
       if (method === 'GET' && path === '/api/tools') return { status: 200, json: { details: {} } }
       const id = decodeURIComponent(/^\/api\/tools\/connections\/([^/]+)/.exec(path)?.[1] ?? '')
@@ -519,7 +547,7 @@ describe('the tools door (failure 6)', () => {
     }
     let n = 0
     const door = createToolsDoor(api, role => `e${String(++n).padStart(10, '0')}${role.slice(0, 9)}`)
-    return { door, calls, held, off: () => setting.value }
+    return { door, calls, held, off: () => setting.value, rules: () => rules.map(r => r.id) }
   }
   const settingCalls = (calls: Call[]) => calls.filter(x => x.path.startsWith('/api/settings/'))
 
@@ -539,6 +567,20 @@ describe('the tools door (failure 6)', () => {
     await door.release()
     expect(held.size).toBe(0)
     expect(door.held()).toEqual([])
+  })
+
+  it("makes a case's team rule once its tools are connected, and removes it with them; a sweep leaves a person's", async () => {
+    const { door, calls, rules } = fakeApi()
+    await door.connect(byId('tools-team-rule'))
+    expect([calls.at(-1)!.body, rules()]).toEqual([{ kind: 'late-orders', words: 'order #2002', skus: [] }, ['cr_case']])
+    await door.release()
+    expect(rules()).toEqual([])
+    const left = fakeApi({ rules: [{ id: 'cr_left', by: ADMIN }] })
+    await left.door.sweep()
+    expect(left.rules()).toEqual([])
+    const theirs = fakeApi({ rules: [{ id: 'cr_left', by: ADMIN }, { id: 'cr_theirs', by: 'm_person' }] })
+    await expect(theirs.door.sweep()).rejects.toThrow('made by someone other than the seeded Admin')
+    expect(theirs.rules()).toEqual(['cr_left', 'cr_theirs'])
   })
 
   it("a step that fails removes what that case made, then throws naming the step", async () => {
@@ -650,6 +692,7 @@ describe('the tools door (failure 6)', () => {
     const deleted: string[] = []
     const door = createToolsDoor(async (method, path) => {
       if (method === 'GET' && path === '/api/settings/brand') return { status: 200, json: { items: [] } }
+      if (method === 'GET' && path === '/api/today/rules') return { status: 200, json: { rules: [] } }
       if (method === 'GET' && path === '/api/tools') {
         return {
           status: 200,

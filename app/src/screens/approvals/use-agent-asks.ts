@@ -47,11 +47,13 @@ export function useAgentAsks(): AgentAsksRead {
   }, [])
   const read = useCallback(() => {
     Promise.all([agent.questions(), agent.actions({ states: OPEN_STATES })]).then(
-      ([questions, actions]) => { setLists({ status: 'ready', actions: oncePerRecord(actions), questions }); publishAsks(actions, questions) },
+      ([questions, actions]) => { setLists({ status: 'ready', actions: oncePerRecord(actions), questions }) },
       (e: unknown) => setLists({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }),
     )
   }, [])
   useEffect(() => { if (brandPerson) read() }, [brandPerson, read])
+  // The header's count and the badge are worked out from what the list holds, each time that changes.
+  useEffect(() => { if (lists.status === 'ready') publishAsks(lists.actions, lists.questions.filter(q => !closed.has(q.id))) }, [lists, closed])
 
   // The first read groups; a later one never adds a card to a group. A card still waiting stays in its group only while the
   // server says the same of it; one that stopped waiting keeps its place, so its row can say why.

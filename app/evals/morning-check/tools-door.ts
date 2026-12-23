@@ -11,6 +11,8 @@
 // emptied with the connections after the case, and at the sweep: left set, it would switch those tools off for every
 // later case and every later run on the build. The sweep empties only a value the seeded Admin wrote: one a person set
 // is theirs, and the run refuses instead.
+// A case's team rule is made as a person makes one (route 192) and removed with the connections (193); the sweep removes
+// only the seeded Admin's, for the same reason.
 import { freshSlug } from '../targets/connection-door.ts'
 import type { ConnectionApi } from '../targets/connection-door.ts'
 import { DoorRefusal } from '../targets/sql.ts'
@@ -36,7 +38,7 @@ interface Listed { generation: number; rev: number; tools: { name: string; defHa
 
 export interface ToolsDoor {
   /** Connects every tool of the case, or none: a failure removes what this call made, then throws. `writes`: how a tool that isn't a read is confirmed (default `ask`). */
-  connect(c: Pick<ToolCaseMeta, 'id' | 'tools'>, writes?: 'ask' | 'off'): Promise<void>
+  connect(c: Pick<ToolCaseMeta, 'id' | 'tools' | 'rule'>, writes?: 'ask' | 'off'): Promise<void>
   /**
    * Removes every connection still held (one already gone is fine) and empties the switched-off setting when a case
    * set it. Every step is tried; the failures throw together.
@@ -60,6 +62,8 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
   let made: string[] = []
   /** Whether a case of this door set the switched-off setting and it hasn't been emptied since. */
   let offSet = false
+  /** The team rule of the case at hand, until it is removed. */
+  let ruleId: string | null = null
   const offPath = `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`
   const offNow = async (): Promise<{ value: string; rev: number; by: string | null }> => {
     const r = await api('GET', '/api/settings/brand')
@@ -90,8 +94,17 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
     }
     offSet = want !== ''
   }
+  const removeRule = async (id: string): Promise<void> => need(await api('DELETE', `/api/today/rules/${id}`), [204, 404], 'rule removal (193)')
   const remove = async (ids: readonly string[], clearOff = false): Promise<void> => {
     const failed: unknown[] = []
+    if (ruleId !== null) {
+      try {
+        await removeRule(ruleId)
+        ruleId = null
+      } catch (e) {
+        failed.push(e)
+      }
+    }
     if (clearOff) {
       try {
         await setOff([])
@@ -140,6 +153,12 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
         // Last, so a case that fails to connect never leaves a tool switched off.
         const off = offToolsOf(c)
         if (off.length > 0) await setOff(off)
+        if (c.rule) {
+          const { kind, words, skus } = c.rule
+          const r = await api('POST', '/api/today/rules', { kind, words, skus })
+          need(r, [200], 'rule (192)')
+          ruleId = (r.json as { rule: { id: string } }).rule.id
+        }
       } catch (e) {
         try {
           await remove(mine, offSet)
@@ -160,6 +179,14 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
           throw new DoorRefusal(`refusing: the check's switched-off tools (${names}) were set by ${left.by ?? 'nobody on record'}, not by the seeded Admin, so the sweep leaves them`)
         }
         await setOff([])
+      }
+      const open = await api('GET', '/api/today/rules')
+      need(open, [200], 'rules (191)')
+      const { rules } = open.json as { rules: { id: string; by: string }[] }
+      if (rules.length > 0) {
+        const me = await self()
+        if (rules.some(r => r.by !== me)) throw new DoorRefusal('refusing: a team rule for the check was made by someone other than the seeded Admin, so the sweep leaves it')
+        for (const r of rules) await removeRule(r.id)
       }
       const res = await api('GET', '/api/tools')
       need(res, [200], 'list tools (70)')

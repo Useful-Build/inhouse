@@ -34,3 +34,6 @@ export const SEED_SETTINGS = [
   ['personal', 'g:theme', 'Dark', 'dana'],
   ['personal', 'm:learn', true, 'dana'],
 ] as const
+
+/** The store check the seeded brand already had, which keeps its first check from starting by itself (seed.ts). */
+export const SEED_CHECK_SLOT = 'seed-store-check'

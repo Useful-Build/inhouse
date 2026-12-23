@@ -19,7 +19,7 @@ import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
-const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), reads: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
+const fake = vi.hoisted(() => ({ actions: vi.fn(), action: vi.fn(), answerAction: vi.fn(), toasts: [] as string[], questions: [] as unknown[], answerQuestion: vi.fn(), reads: 0, count: 0, me: { memberId: 'm_Admin', can: { editTechnical: false } }, approvals: new Set<() => void>() }))
 vi.mock('../../agent', () => ({
   demo: null,
   agent: {
@@ -29,7 +29,10 @@ vi.mock('../../agent', () => ({
     me: () => fake.me,
   },
 }))
-vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { fake.reads++ }, useBrandPerson: () => true, publishAsks: () => undefined }))
+vi.mock('../../shell/asks-count', async real => {
+  const { countAsks } = await real<typeof import('../../shell/asks-count')>()
+  return { readAsks: async () => { fake.reads++ }, useBrandPerson: () => true, publishAsks: (...lists: Parameters<typeof countAsks>) => { fake.count = countAsks(...lists) } }
+})
 vi.mock('../../state/store', () => {
   const ui = { phone: false, go: () => undefined, openChat: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, dismissToast: () => undefined }
   return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }
@@ -41,7 +44,7 @@ const { useAgentAsks } = await import('./use-agent-asks')
 const { rowsOf } = await import('./rows')
 // The form loads with its first opening; here it's in already.
 await import('../chat/ChangeForm')
-const Page = () => createElement(Board, { asks: useAgentAsks(), header: (n: number) => createElement('h1', null, n) })
+const Page = () => createElement(Board, { asks: useAgentAsks(), header: null })
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -222,7 +225,7 @@ describe('a request looked away from', () => {
   }
   const question = (id: string, o: object = {}) => ({ id, question: `Question ${id}?`, options: ['Yes', 'Not now'], state: 'open', chatId: null, answer: null, answeredBy: null, ...o })
   const option = (label: string) => [...host.querySelectorAll<HTMLElement>('[data-open-request] button')].find(b => b.textContent === label) ?? null
-  const waiting = () => host.querySelector('h1')!.textContent
+  const waiting = () => String(fake.count)
 
   test('a card left out of a group is still left out on the way back', async () => {
     await start(refund(4), tag(1), tag(2), tag(3))
@@ -307,7 +310,7 @@ describe('what is still asked', () => {
     await start(refund(1), refund(2), theirs, refund(4))
     await elsewhere(settled(refund(1), 'denied'), settled(refund(2), 'sent'), settled(theirs, 'sent'), refund(4))
     expect(rows()).toEqual(['Refund order 1', 'Refund order 4'])
-    expect(host.querySelector('h1')!.textContent).toBe('1')
+    expect(fake.count).toBe(1)
     await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
     expect(rows()).toEqual(['Refund order 4'])
   })

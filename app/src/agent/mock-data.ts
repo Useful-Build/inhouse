@@ -286,6 +286,14 @@ const FIRST_DAY: AgentData = {
  * morning check is reading them, scenarios.json `readDone` of them so far); everything they hold isn't yet.
  */
 export const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...withoutAddressTools(DATA.tools), readDone: scenarios.Loading.today.readDone } }
+/** These tools with the sign-in of `keys` ended at `since`: each was last read by the check before that. */
+export const signedOut = (tools: AgentData['tools'], keys: readonly string[], since: Instant): AgentData['tools'] => {
+  const before = (at: Instant): Instant => (at.ms < since.ms ? at : before({ iso: new Date(at.ms - 86_400_000).toISOString(), ms: at.ms - 86_400_000 }))
+  return {
+    ...tools, connection: { ...tools.connection, ...Object.fromEntries(keys.map(k => [k, { status: 'disconnected' as const, since }])) },
+    lastRead: { ...tools.lastRead, ...Object.fromEntries(keys.map(k => [k, before(tools.lastRead[k] ?? tools.lastRead.default)])) },
+  }
+}
 /** One tool's login expired this morning (scenarios.json): it stays connected but can't be read. */
 const LOST_TOOL = scenarios['Tool disconnected'].tool
 if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the Tool disconnected scenario names an unknown tool.')
@@ -301,7 +309,7 @@ const TOOL_DISCONNECTED: AgentData = {
   chat: WITHOUT_ACTION_CHATS,
   // The hub couldn't answer for the tools connected by address (`connectionsUnreadable`, route C's flag): the list holds the built-in tools
   // alone and says so, and a link to one of them says it couldn't be read.
-  tools: { ...withoutAddressTools(DATA.tools), connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } }, connectionsUnreadable: true },
+  tools: { ...signedOut(withoutAddressTools(DATA.tools), [LOST_TOOL], sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at)), connectionsUnreadable: true },
 }
 /** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
