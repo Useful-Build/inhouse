@@ -40,7 +40,7 @@ export function SheetTable({ view }: { view: SheetView }) {
         <div className="min-h-0 overflow-auto rounded-xl border border-border">
           <table className="w-full border-collapse text-sm">
             <thead className="sticky top-0">
-              <tr>{head.map((h, i) => <th key={i} scope="col" className="bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap text-foreground-3">{h}</th>)}</tr>
+              <tr>{head.map((h, i) => <th key={i} scope="col" className="bg-paper-head px-3.5 py-2.5 text-left font-medium whitespace-nowrap text-foreground-3">{h}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} className="border-t border-divider px-3.5 py-2.25 whitespace-nowrap tabular-nums">{c}</td>)}</tr>)}
