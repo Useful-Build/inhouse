@@ -44,16 +44,16 @@ export function LevelText({ level }: { level: GroupLevel }) {
  * The level's menu: the three levels, Needs approval with its line, a check by the one that holds. A group's trigger
  * may show Mixed; the menu never offers it.
  */
-export function LevelMenu({ value, label, disabled, onPick, scope, className, spending = 'none', noAllow }: {
+export function LevelMenu({ value, label, disabled, onPick, scope, className, spending = 'none', builtIn }: {
   value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void; className?: string
   /** Which of the tools it sets spend money or credits: `all` offers no Always allow and says why, `some` says those keep asking. */
   spending?: 'none' | 'some' | 'all'
-  /** Why Always allow can't be picked here; the menu shows it greyed with this line. */
-  noAllow?: string
+  /** A built-in change's own lines: why Always allow can't be picked (it shows greyed), and when Needs approval asks. */
+  builtIn?: { noAllow: string; approve: string }
   /** While a search is on, a group's menu: what the trigger says it sets ("For 5 matches") and the line atop the menu. */
   scope?: { label: string; note: string }
 }) {
-  const never = noAllow ?? (spending === 'all' ? SPENDS_NOTE : null)
+  const never = builtIn?.noAllow ?? (spending === 'all' ? SPENDS_NOTE : null)
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger disabled={disabled} aria-label={`${label}: ${levelLook(value).label}`} data-level={value}
@@ -66,7 +66,7 @@ export function LevelMenu({ value, label, disabled, onPick, scope, className, sp
         {scope !== undefined && <DropdownMenuLabel data-search-note className="text-sm font-normal text-pretty text-muted-foreground">{scope.note}</DropdownMenuLabel>}
         {/* Mixed checks none of them. The item's own dot is hidden: the level's icon leads and the check follows (Composer's model menu). */}
         <DropdownMenuRadioGroup value={value} onValueChange={v => { const l = LEVELS.find(x => x.level === v); if (l && v !== value) onPick(l.level) }}>
-        {LEVELS.map(l => ({ ...l, off: l.level === 'allow' && never !== null, hint: l.level !== 'allow' ? l.hint : never ?? (spending === 'some' ? SPENDS_GROUP_NOTE : l.hint) })).map(l => (
+        {LEVELS.map(l => ({ ...l, off: l.level === 'allow' && never !== null, hint: l.level === 'approve' ? builtIn?.approve ?? l.hint : l.level !== 'allow' ? l.hint : never ?? (spending === 'some' ? SPENDS_GROUP_NOTE : l.hint) })).map(l => (
           <DropdownMenuRadioItem key={l.level} value={l.level} disabled={l.off} className={cn(OWN_MARK, 'items-start text-base text-foreground')}>
             <Icon name={l.icon} size={18} className="mt-0.5 flex-none" />
             <span className="min-w-0 flex-1">

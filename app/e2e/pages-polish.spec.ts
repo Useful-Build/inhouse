@@ -53,6 +53,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   const always = page.getByRole('menuitemradio', { name: /^Always allow/ })
   await expect(always).toBeDisabled()
   await expect(always).toContainText('Turned on from an approval card')
+  await expect(page.getByRole('menuitemradio', { name: /^Needs approval/ })).toContainText("unless someone's auto-approval covers it")
   await pick('Blocked')
   await answer('Block “Add tags to orders”?')
   await expect(page.locator('[data-toast]').filter({ hasText: 'Add tags to orders is blocked.' })).toBeVisible()

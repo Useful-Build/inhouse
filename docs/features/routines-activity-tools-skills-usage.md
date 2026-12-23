@@ -504,9 +504,10 @@ Tools: Shopify's page lists each tool (route 152)
             values until an Admin turns one on. A read says Always allow, with no menu. A write's level is the
             ceiling's `enabled` (route 151): on is Needs approval, off is Blocked. Blocking asks first ("Block
             “{title}”?") and then says "{title} is blocked."; Needs approval saves at once ("{title} needs approval.").
-            Always allow shows greyed with why: a person turns it on from an approval card for one kind of change, and
+            Needs approval says when it asks: first, unless someone's auto-approval covers it, or every time for a
+            change that always asks. Always allow shows greyed with why: a person turns it on from an approval card for one kind of change, and
             a change that moves money or reaches a customer always asks. The group's menu sets every write that isn't
-            there yet, one after the other, stops at the first refusal, and reads Mixed when they differ. While the tool
+            there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
             is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
             opens Actions and limits; route 151 still refuses a Member; a stale change shows the row as it is now;
             Slack's page isn't covered here

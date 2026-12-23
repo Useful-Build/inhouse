@@ -27,12 +27,14 @@ type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCod
 
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const levelOf = (w: CeilingRow): Level => (w.enabled ? 'approve' : 'blocked')
-/** Why Always allow can't be picked for a change: the server's own rule, or where a person turns it on. */
-const noAllow = (w: CeilingRow): string => {
+/** An auto-approval somebody turned on still runs its kind of change without a card, so Needs approval says so. */
+const COVERED = "Asks first, unless someone's auto-approval covers it"
+/** A change's menu lines, by the server's rule for it: one an auto-approval can cover, or one that asks every time. */
+const linesOf = (w: CeilingRow): { noAllow: string; approve: string } => {
   const fact = approvalFact(w)
-  return fact.short === null ? 'Turned on from an approval card, for one kind of change at a time' : fact.long
+  return fact.short === null ? { noAllow: 'Turned on from an approval card, for one kind of change at a time', approve: COVERED } : { noAllow: fact.long, approve: 'Asks every time' }
 }
-const GROUP_NO_ALLOW = 'Set for one kind of change at a time, from its approval card'
+const GROUP_LINES = { noAllow: 'Set for one kind of change at a time, from its approval card', approve: COVERED }
 
 /** `readTag`: the tool's own state as its reads show it ("On", "Paused"); a read has no level of its own to set. */
 export function ShopifyPermissions({ readTag }: { readTag: string }) {
@@ -63,13 +65,14 @@ export function ShopifyPermissions({ readTag }: { readTag: string }) {
     const enabled = level !== 'blocked'
     setBusy(true)
     try {
-      for (const row of rows) {
+      for (const [done, row] of rows.entries()) {
         try { put(await agent.setCeiling(row.operation, { ...valuesOf(row), enabled, ifRev: row.rev })) }
         catch (e) {
           const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
           if (current) put(current)
           else if (e instanceof AgentError && e.code === CONFLICT) void read()
-          showToast(changeRefusal(e), { icon: 'info', tier: 'error' })
+          const before = done > 0 ? `${done} of ${rows.length} tools ${enabled ? 'need approval' : 'are blocked'}. Stopped at ${row.title}: ` : ''
+          showToast(before + changeRefusal(e), { icon: 'info', tier: 'error' })
           return
         }
       }
@@ -99,13 +102,13 @@ export function ShopifyPermissions({ readTag }: { readTag: string }) {
         {reads.map(r => <Row key={r.key} id={r.key} title={r.title} text={r.text}>{heldBadge || <Fixed level="allow" />}</Row>)}
       </Group>
       <Group kind="write" count={writes.length} level={held === null && writeLevel !== null && (can.edit
-        ? <LevelMenu value={writeLevel} label="Permission for every write/delete tool" disabled={busy} onPick={l => pick(writes, l)} noAllow={GROUP_NO_ALLOW} />
+        ? <LevelMenu value={writeLevel} label="Permission for every write/delete tool" disabled={busy} onPick={l => pick(writes, l)} builtIn={GROUP_LINES} />
         : <Fixed level={writeLevel} />)}>
         {writes.map(w => (
           <Row key={w.operation} id={w.operation} title={w.title} text={limitParts(w).join(' · ')}
             more={can.edit && <Button variant="link" size="sm" className="h-auto p-0 text-brand-text" aria-label={`Edit limits: ${w.title}`} onClick={() => openSettings('team-ceiling')}>Edit limits</Button>}>
             {heldBadge || (can.edit
-              ? <LevelMenu value={levelOf(w)} label={`Permission for ${w.title}`} disabled={busy} onPick={l => pick([w], l)} noAllow={noAllow(w)} />
+              ? <LevelMenu value={levelOf(w)} label={`Permission for ${w.title}`} disabled={busy} onPick={l => pick([w], l)} builtIn={linesOf(w)} />
               : <Fixed level={levelOf(w)} />)}
           </Row>
         ))}
