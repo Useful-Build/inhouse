@@ -70,6 +70,10 @@ export interface ChatSocketOptions {
   onNotice?: (n: SocketNotice) => void
   /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
   onReopen?: () => void
+  /** An open socket ended and the socket is still wanted: nothing is heard until it reopens. */
+  onDrop?: () => void
+  /** The socket was closed on purpose (nothing keeps it, signed out, a reload asked for). */
+  onShut?: () => void
   /** A run can't be followed: the chunk with the schemas didn't load, the socket couldn't open or send, or the server refused the run. `what` is words of ours, `e` carries the detail. */
   onTrouble?: (what: string, e: unknown) => void
 }
@@ -81,6 +85,13 @@ interface Sub {
   onLive?: (frames: LiveFrame[]) => void
   /** The `fromSeq` of the last attach sent, so a re-attach that would repeat it is refused. */
   askedFrom: number | null
+}
+
+/** A browser WebSocket to this page's origin (the test build's, under Node: `origin`). */
+export function browserSocket(origin: string, version: number): SocketLike {
+  const base = (origin || globalThis.location?.origin) ?? ''
+  if (!base) throw new Error('No origin to open the chat socket to.')
+  return new WebSocket(`${base.replace(/^http/, 'ws')}/api/socket?v=${version}`) as unknown as SocketLike
 }
 
 const WAIT_MIN_MS = 500
@@ -244,6 +255,7 @@ export class ChatSocket {
     this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false; this.openedOnce = false
     if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(1000) } catch { /* already closed */ } }
     if (this.state === 'held') this.setLink('live')
+    this.o.onShut?.()
   }
 
   private async ensure(_first: boolean) {
@@ -367,6 +379,7 @@ export class ChatSocket {
     crumb(wasOpen ? 'socket.close' : 'socket.error', { n: code })
     const out = closeOutcome(code)
     if (!this.wanted()) { this.shut(); return }
+    if (wasOpen && out.kind !== 'reload') this.o.onDrop?.()
     switch (out.kind) {
       case 'reload': this.reload(); return
       case 'reauth': this.askSignIn(true); return
