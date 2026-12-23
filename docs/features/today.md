@@ -136,7 +136,7 @@ Today: the ring of cards (Today and New Task redesign)
             a legacy prose finding reads as one sentence, not label and value rows; and a cross-tool card shows every one of its found rows on the back too.
             Turn by drag (0.18° a pixel, snapping on release), the Left and Right keys
             on the focused stage, the dock's arrows, a band dot, or a click on a side card. The dock: Tomorrow (snooze),
-            Not a problem (dismiss), Done, then Ask Inhouse, which attaches the card to the composer with a short
+            Not a problem (asks why, then dismisses: "Today: Not a problem, and the check's rules"), Done, then Ask Inhouse, which attaches the card to the composer with a short
             question in the field (the demo's Busy morning has the board's own words per card, the product one fixed
             question per problem kind, `PROBLEM_KINDS[kind].ask`), its facts going with the question as its quote,
             opens and focuses it, and reads "In the composer" until the card leaves it (a second press takes it out).
@@ -799,7 +799,7 @@ Today: the team's rules for the store check (server)
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
             the sentences, the line), server/migrations/0942.test.ts, server/today/normalise.test.ts, the eval case `tools-team-rule`
             (evals/morning-check)
-  Gaps:     no screen adds or shows a rule yet; the morning summary in Slack doesn't say what a rule left out; words are
+  Gaps:     the morning summary in Slack doesn't say what a rule left out; words are
             judged by the model, only SKUs by code
 
 
@@ -847,6 +847,34 @@ Today: fixing a problem from its card
             qa/preview/found-to-fixed.js and, on the real product, qa/house/fix-from-today.js
   Gaps:     the phone's Today shows no fix (phone work is frozen); the demo drafts the same new version whatever change is asked for; no
             check in the demo finds a finished problem again
+
+Today: Not a problem, and the check's rules
+  Path:     Today on a computer -> a card -> the dock's Not a problem; the line for what was left out, "See the rules", or
+            Routines > the built-in check > Rules -> the window "Rules for the check"
+  Selector: the card's back `[data-ring-why]`: `[data-reason]`, `[data-own-reason]`, `[data-rule-sentence]`, `[data-save-rule]`;
+            `[data-left-out]` (`urgent` or `calm`); the sheet's `[data-check-rules]`; the window's `[data-check-rule]`
+            (`open` or `removed`)
+  Expected: Not a problem turns the card to "Why isn't this a problem?": the kind's three reasons, a field for a few words
+            (80 characters) and Just this once, which sets the card aside and makes no rule. Pressing it again, or Back to the
+            card, turns the card back with nothing set aside. A card no rule can be made from (the check's own status card, an older server's)
+            is set aside at once, with no question; one of a kind only a newer server names offers Just this once alone. A reason or the person's words shows the rule as one sentence ("Ignore preorders in late
+            orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
+            aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
+            to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
+            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved)
+            What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
+            list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
+            receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
+            all caught up or nothing found: the headline is "Nothing outside your rules needs you today."
+            The window lists every open rule with who made it, when, and what it left out at the last check. Remove strikes it out and says which
+            check stops using it; Undo puts it back. Members and Admins alike
+            The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
+            brings the first three back
+  Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
+            src/screens/today/today-page.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
+            side is "Today: the team's rules for the store check (server)"
+  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity and Bring back leave the
+            rule; the demo writes no Activity line for a rule
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

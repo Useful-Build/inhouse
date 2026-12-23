@@ -33,7 +33,7 @@ describe('the clear day', () => {
   })
 
   test('a tool switched off for the check is a row of the receipt that says so, with nothing to open', async () => {
-    const row = { key: 'late-orders' as const, label: 'Paid orders waiting to ship', state: 'clear' as const, note: null }
+    const row = { key: 'late-orders' as const, label: 'Paid orders waiting to ship', state: 'clear' as const, note: null, leftOut: false }
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
     await act(async () => root!.render(createElement(Clear, {
       groups: [{ tool: 'shopify', name: 'Shopify', rows: [row], read: 1, summary: '1 check passed' }], title: 'The 6:00 AM check', took: null, notices: [],

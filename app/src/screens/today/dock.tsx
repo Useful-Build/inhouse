@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils'
 
 export type DockAction = 'done' | 'snoozed' | 'dismissed'
 
-export function DockButton({ onClick, className, ask = false, children }: { onClick: () => void; className?: string; ask?: boolean; children: ReactNode }) {
+export function DockButton({ onClick, className, ask = false, pressed, children }: { onClick: () => void; className?: string; ask?: boolean; pressed?: boolean; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} data-ring-ask={ask || undefined}
+    <button type="button" onClick={onClick} data-ring-ask={ask || undefined} aria-pressed={pressed}
       className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-3.5 font-medium whitespace-nowrap transition-colors hover:bg-fill', className)}>
       {children}
     </button>
@@ -27,11 +27,12 @@ export function DockMain({ onClick, busy, children }: { onClick: () => void; bus
   )
 }
 
-export function PutOff({ onAct }: { onAct: (kind: DockAction) => void }) {
+/** `why`: the card is turned to say why it isn't a problem; pressing Not a problem again turns it back. */
+export function PutOff({ why, onAct }: { why: boolean; onAct: (kind: DockAction) => void }) {
   return (
     <>
       <DockButton onClick={() => onAct('snoozed')}><Icon name="dark_mode" size={15} />Tomorrow</DockButton>
-      <DockButton onClick={() => onAct('dismissed')} className="text-foreground-3">Not a problem</DockButton>
+      <DockButton pressed={why} onClick={() => onAct('dismissed')} className={why ? 'bg-fill text-foreground' : 'text-foreground-3'}>Not a problem</DockButton>
       <DockButton onClick={() => onAct('done')}><Icon name="check" size={16} />Done</DockButton>
     </>
   )
