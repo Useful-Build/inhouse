@@ -25,6 +25,8 @@ export type RawSingle = {
   nudge?: boolean; result?: string; permission?: string
   /** What Always allow covers, in the server's words with its real daily limit (card.ts `alwaysCoversText`). */
   always?: string
+  /** What a group's yes covers and the record it's for, as the server says it (server/outbox/like.ts): only where its operation has it. */
+  like?: { records: string[]; what: string }
   /** Where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
   where?: string
   /** The routine run that asked it: the card links to its report. */ routineRun?: SampleRunRef

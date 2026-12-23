@@ -385,12 +385,13 @@ Today: the purchase order (made in Inhouse, sent by a person)
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
             says "PO-7 was expected Nov 30 and hasn't come in." What came in is the stock there now, plus what sold since,
-            less the stock when it was ordered, given to the older order first; what an older order already had in when the
-            next was made is never taken from the next one's. The order's own day isn't counted as sold (part of it came
-            before the stock was read), so the count can only fall short. An order closes by itself at a check's end once
+            less the stock when it was ordered, given to the older order first. The order's own day isn't counted as sold
+            (part of it came before the stock was read), so an order can read low by that day's sales. A newer order counts
+            only what comes in above the whole of every older open one, less what that had in when the newer was made, so it
+            reads low until a short older one is closed, and never closes for stock that isn't its own. An order closes by itself at a check's end once
             nine tenths of every line came in, or when a person says it came in, wasn't sent or was cancelled (one
-            Activity line each; never in a routine). One a person says came in keeps what the read shows once that's half
-            of it, and all of it before that, since the read is then older than the delivery
+            Activity line each; never in a routine). One a person says came in takes all it was for, so a later order
+            reads low by what was short; with the rest cancelled instead, it takes the most that can have come in
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
             again; late, part and overlapping deliveries, a property; an order
             closed by hand; every refusal; the file), server/egress/purchase-order.test.ts
