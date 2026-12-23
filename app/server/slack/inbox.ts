@@ -17,20 +17,18 @@ import type { QuestionAgent } from '../questions/flow.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
 import { submitSettings } from '../routines/brand.ts'
 import { hashId } from '../routines/keys.ts'
-import { safeError } from '../safe-error.ts'
 import { slackBotOf } from './bot.ts'
-import { AskSchema } from './event.ts'
 import type { Ask } from './event.ts'
 import * as words from './messages.ts'
 import type { SlackMessage } from './messages.ts'
 import { mentioned, plainAsk } from './read.ts'
-import { must, Refused, TryAgain } from './outcome.ts'
+import { must, TryAgain } from './outcome.ts'
 import { roomOf } from './room.ts'
 import { say, takeBackWorking, WORKING } from './say.ts'
 import type { SayDeps } from './say.ts'
 import type { SlackThread, Workspace } from './store.ts'
 
-export interface SlackAgent { submit(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; questions: QuestionAgent }
+export interface SlackAgent { submit(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; questions: QuestionAgent }
 export interface InboxDeps extends SayDeps { db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string }
 
 export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HUB_DELIVERY' | 'BRAND_AGENT'>, requestId: string): InboxDeps {
@@ -40,6 +38,7 @@ export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HU
     db: env.DB, store: stores.slack, files: stores.files, questions: stores.questions, bot: slackBotOf(env, requestId), requestId, now: Date.now,
     agent: {
       submit: turn => agent.submitTurn(turn),
+      submitFix: turn => agent.submitFix(turn),
       questions: { waits: ids => agent.questionWaits(ids), resume: (chatId, questionId) => agent.questionResume(chatId, questionId) },
     },
   }
@@ -50,38 +49,6 @@ export const SLACK_FILE_MAX = 25 * 1024 * 1024
 const FILES_MAX = 10
 const QUOTE_MAX = 4000
 const NAMES_MAX = 20
-
-/** Deals with one kept delivery. It never throws: what may pass leaves the delivery to be taken again, and Slack's plain no ends it. */
-export async function dealWith(d: InboxDeps, key: string): Promise<void> {
-  try {
-    const payload = await d.store.claim(key, d.now())
-    if (payload === null) return
-    try {
-      await takeAsk(d, key, AskSchema.parse(payload))
-    } catch (err) {
-      if (!(err instanceof Refused)) throw err
-      console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) })
-    }
-    await d.store.done(key, d.now())
-  } catch (err) {
-    console.error({ event: 'slack_delivery_failed', requestId: d.requestId, key, error: safeError(err) })
-  }
-}
-
-/** A delivery that failed for too long: whoever asked is told, if Slack can be reached at all, and it's over. */
-export async function giveUp(d: InboxDeps, key: string): Promise<void> {
-  const payload = await d.store.claim(key, d.now())
-  if (payload === null) return
-  console.error({ event: 'slack_delivery_dropped', requestId: d.requestId, key })
-  await d.store.done(key, d.now())
-  const ask = AskSchema.parse(payload)
-  const tell = async () => {
-    const thread = await d.store.threadAt(ask.channelId, ask.threadTs)
-    if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + ask.ts && p.turnId === null)
-    await privately(d, ask, words.missedText())
-  }
-  await tell().catch((err: unknown) => console.error({ event: 'slack_refused', requestId: d.requestId, key, error: safeError(err) }))
-}
 
 /** Where someone wrote or pressed something in Slack. */
 export type Spot = Pick<Ask, 'channelId' | 'dm' | 'shared' | 'userId' | 'ts' | 'threadTs'>
@@ -102,7 +69,7 @@ export async function whoIs(d: Pick<InboxDeps, 'bot' | 'store'>, on: Workspace, 
 
 /** A delivery that asks; any other is the id of the question it answers. */
 const A_TURN = 'turn'
-async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise<void> {
+export async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise<void> {
   const setup = await d.store.setup()
   const { on } = setup
   if (on === null) return
@@ -125,7 +92,7 @@ async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise<void> 
 
 /** One thread, one task: its id comes from the thread, so a repeat or a race makes no second one. */
 async function startThread(d: InboxDeps, ask: Ask, ownerId: string, text: string): Promise<SlackThread> {
-  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false }
+  const t: SlackThread = { chatId: await hashId('slack_', `${ask.channelId}:${ask.threadTs}`), ownerId, channelId: ask.channelId, threadTs: ask.threadTs, askedTs: ask.ts, shared: !ask.dm, deleted: false, opening: false }
   await ensureChat(d.db, { id: t.chatId, ownerId, title: text.replace(/\s+/g, ' ').slice(0, 80) || 'A file from Slack' }, d.now())
   await d.store.track(t, d.now())
   return t

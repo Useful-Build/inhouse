@@ -2,11 +2,13 @@
 // and the close a set-aside makes. A kind has at most one open fix; the table's unique index decides it, never a read.
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { FixVerdict, ProblemKey, TodayFix, TodayFixed } from '../../shared/contract/today.ts'
+import type { SendTurnInput } from '../../shared/contract/runs.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import { randomId } from '../db/ids.ts'
 import type { At } from '../db/members.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import { fixText } from '../prompt/fix.ts'
 
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
@@ -162,7 +164,7 @@ export function restartStmt(f: OpenFix, nowMs: number): Stmt {
  * does nothing while the kind is held (by someone else's claim, or by a fix that was stopped and no longer is), and the
  * task is made only where the claim took.
  */
-export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: OpenFix | undefined }, at: At): Stmt[] {
+export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: OpenFix | undefined }, at: At, also: WithClaim): Stmt[] {
   const id = randomId('fx_')
   const chatId = randomId('c_')
   const stopped = f.replaces === undefined ? undefined : stillStopped(f.replaces, at.nowMs)
@@ -175,8 +177,21 @@ export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: Open
       `INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, opened_at_ms, req_id)
        SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM today_fixes WHERE id = ?)`,
       chatId, at.actorId, `Fix: ${PROBLEM_KINDS[f.kind].name}`, at.nowMs, at.nowMs, at.nowMs, at.requestId, id),
+    ...also({ id, kind: f.kind, chatId, atMs: at.nowMs }),
   ]
 }
+
+/** A start of a fix: which one, its task, and when. The time tells one start from the next. */
+export interface FixStart { id: string; kind: ProblemKey; chatId: string; atMs: number }
+export const turnKeyOf = (f: Pick<FixStart, 'id' | 'atMs'>) => `${f.id}.${f.atMs}`
+/** What a caller writes in the claim's own batch. Each statement has to hold only where the claim took (`startStands`). */
+export type WithClaim = (f: FixStart) => Stmt[]
+/** Whether this start is still the one its fix is on: not replaced, set aside, or started again since. */
+export const startStands = (f: Pick<FixStart, 'id' | 'atMs'>, startedBy: string) =>
+  ({ sql: 'SELECT 1 FROM today_fixes WHERE id = ? AND started_at_ms = ? AND started_by = ? AND closed_at_ms IS NULL', params: [f.id, f.atMs, startedBy] })
+
+/** The first message of a fix, wherever it was started from. */
+export const fixTurn = (f: { kind: ProblemKey; turnKey: string }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind), model, priority: 'next', attachments: [] })
 
 /** A set-aside closes the open fix of the item's kind, only where that set-aside was written (its stamp). */
 export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stmt => stmt(

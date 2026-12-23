@@ -45,6 +45,8 @@ const LATE_MS = 2 * 3_600_000
 
 // ---------- the words ----------
 
+/** Before each problem's line. */
+export const LINE_MARK = '• '
 /** One problem in one line. */
 export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number'>): string {
   // A kind a newer build stored, read after a rollback.
@@ -78,7 +80,7 @@ export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes =
       : post("The store check couldn't read everything", [`It found no problems in what it read. ${unread ?? 'Some may be missing.'}`])
   }
   const note = unread ?? (end.partial ? "The store check couldn't read everything." : null)
-  return post(lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`, [...lines.map(l => `• ${l}`), ...(note === null ? [] : [note])])
+  return post(lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`, [...lines.map(l => LINE_MARK + l), ...(note === null ? [] : [note])])
 }
 
 interface EndedSlot { slot_key: string; failure: string | null; result_text: string | null; ended_at_ms: number; run_id: string | null; turn_id: string | null; skipped_tools_json: string | null }

@@ -38,8 +38,18 @@ export const expiredText = () => says('This card has expired, so nothing was sen
 export const noteTooLateText = () => says('This card was answered before your change reached it. Write the change here in the thread instead.')
 export const overLimitText = () => says('That’s over the limit set for this kind of change, so nothing was approved.')
 export const pausedAnswerText = () => says('Inhouse is paused, so nothing was approved. An Admin can resume it.')
+export const fixedText = () => says('This one is fixed already.')
+export const notOnTodayText = (origin: string) => says('This one isn’t on Today any more.', openToday(origin))
+export const lookedText = (who: string, origin: string) => says(`${who} had this one looked into already. Today says what came of it.`, openToday(origin))
+export const fixElsewhereText = (origin: string) => says('Inhouse couldn’t start this fix here. Today says where it is.', openToday(origin))
+export const takenText = (who: string) => says(`${who} is on this one already.`)
+export const yourFixText = (origin: string, chatId: string) => says('You’ve started this one already.', openTask(origin, chatId))
+export const setupFirstText = (step: string, origin: string) => says(step, openToday(origin))
+export const fixPausedText = () => says('Inhouse is paused, so it didn’t start on this. An Admin can resume it, then press again.')
+export const fixText = (who: string, problem: string) => says(`${who} started this fix: ${problem}`)
 export const pressAgainText = () => says('That didn’t reach Inhouse. Press it again.')
 
+export const openToday = (origin: string) => linkButton('Open Today', `${origin}/`)
 /** The task's page: the app reads the part after `#`. */
 export const taskUrl = (origin: string, chatId: string) => `${origin}/#/chats/${encodeURIComponent(chatId)}`
 export const taskLine = (origin: string, chatId: string) => ({ type: 'context', elements: [{ type: 'mrkdwn', text: `<${taskUrl(origin, chatId)}|Open the task in Inhouse>` }] })

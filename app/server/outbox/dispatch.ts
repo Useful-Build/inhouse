@@ -46,6 +46,8 @@ import { SEND_KIND } from './send-task.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
+import type { SlackMessage } from '../slack/messages.ts'
+import { summaryAsBot } from '../slack/summary.ts'
 import { SUMMARY_CHAT } from '../today/ids.ts'
 import { needsCheckText, orderNamesOf } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
@@ -139,15 +141,15 @@ const SYSTEM = 'm_system'
  * the claim just checked; every Shopify write names the store it was approved for (`expect.shop`). `idempotencyKey`
  * (Stage 1 M3, N21): `<actionId>:1` for a single action, the same on every attempt.
  */
-export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequest {
+export function writeRequest(row: OutboxActionRow, requestId: string, bot: SlackMessage | null = null): WriteRequest {
   const args = JSON.parse(row.args_json) as Record<string, unknown>
   const scope = JSON.parse(row.scope_json) as Record<string, string>
   return {
     actionId: row.id, attempt: row.attempt, requestId, accountId: row.account_id,
     expect: expectOf(row.operation, row.account_gen, scope, row.id, row.approved_by),
     operation: row.operation,
-    // Today's link comes from the row being the summary's own, so no agent's post can carry one.
-    args: { ...requestArgs(row.operation, scope, args) as Record<string, unknown>, ...(row.chat_id === SUMMARY_CHAT ? { link: { kind: 'today' } } : {}) },
+    // Today's link and the bot's buttons come from the row being the summary's own, so no agent's post can carry one.
+    args: { ...requestArgs(row.operation, scope, args) as Record<string, unknown>, ...(row.chat_id === SUMMARY_CHAT ? { link: { kind: 'today' }, ...(bot === null ? {} : { bot }) } : {}) },
     idempotencyKey: `${row.id}:1`,
     ...actingOf(row),
   }
@@ -269,6 +271,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
   // The request's shape is checked before the claim (M2-G, #454 review): a row writeRequest can't build (a Shopify
   // action with no shop in its scope, which resolve never makes) fails loud while still `approved`, never in `sending`.
   writeRequest(row, d.requestId)
+  const bot = row.chat_id === SUMMARY_CHAT ? await summaryAsBot(db, row) : null
 
   if (d.hub === null) {
     // No write binding in this build: a definite failure, nothing sent.
@@ -308,7 +311,7 @@ async function sendOne(taskFor: string, d: DispatchDeps): Promise<SendResult> {
     return { kind: 'not_claimed' }
   }
 
-  const req = writeRequest(claimed, d.requestId)
+  const req = writeRequest(claimed, d.requestId, bot)
   const hub = d.hub
   // The permit (step 3): the object's pause state unchanged since the claim, and the call still able to finish before
   // the sweep may call this row stale (so a sweep and a person's resolve can never race the send, whatever runs the

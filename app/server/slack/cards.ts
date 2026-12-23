@@ -24,10 +24,10 @@ import { slackBotOf } from './bot.ts'
 import { linkButton, plain, section, taskUrl } from './messages.ts'
 import type { SlackMessage } from './messages.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
-import { mayWrite } from './room.ts'
 import { once, POST_AGAIN_MS } from './say.ts'
 import type { SayDeps } from './say.ts'
 import type { SlackThread } from './store.ts'
+import { writable } from './thread.ts'
 
 /** What a button stands for: the card as it was shown. */
 export const ShownSchema = z.strictObject({
@@ -186,15 +186,16 @@ const postKey = (actionId: string) => `action:${actionId}`
 /** Shows the card as it is now: posted once while it waits, and edited in place after. It does nothing for a task that isn’t in Slack. */
 export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const row = await cardRow(d.db, actionId)
-  const thread = row === null ? null : await d.store.threadOf(row.chat_id)
+  const own = row === null ? null : await d.store.threadOf(row.chat_id)
   const { on, channels } = await d.store.setup()
-  if (row === null || thread === null || on === null) return
+  if (row === null || own === null || on === null) return
   const key = postKey(row.id)
-  const post = (await d.store.postsLike(thread.chatId, key))[0]
+  const post = (await d.store.postsLike(own.chatId, key))[0]
   // A change nobody was asked about (it's always allowed) has no card, and a task in the trash gets no new one. One that's
   // there already is brought to its end, so no button of it is left.
-  if (post?.ts == null && (row.state !== 'waiting' || thread.deleted)) return
-  if (!await mayWrite(d, channels, thread)) return
+  if (post?.ts == null && (row.state !== 'waiting' || own.deleted)) return
+  const thread = await writable(d, channels, own)
+  if (thread === null) return
   const { card, appOnly } = await shownCard(d.db, row, d.now())
   const message = cardMessage({ card, came: await cameOf(d.db, row), appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
   if (post?.ts == null) await once(d, { key, chatId: thread.chatId, turnId: row.turn_id }, async () => must(await d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, ...message })).ts)

@@ -8,7 +8,9 @@ import { askOf } from './event.ts'
 import type { Ask } from './event.ts'
 import { CHANGE_FIELD } from './cards.ts'
 import { pressOf, takePress } from './clicks.ts'
-import { dealWith, inboxDeps } from './inbox.ts'
+import { dealWith } from './deliveries.ts'
+import { fixPressOf, takeFixPress } from './fix.ts'
+import { inboxDeps } from './inbox.ts'
 import { mentioned } from './read.ts'
 import { readSigned } from './signature.ts'
 import { slackStore } from './store.ts'
@@ -61,5 +63,7 @@ export const slackActions: WebhookHandler = async c => {
   const press = pressOf(payload)
   if (press !== null && 'badNote' in press) return apiJson({ response_action: 'errors', errors: { [CHANGE_FIELD]: press.badNote } })
   if (press !== null) c.ctx.waitUntil(takePress(c, press))
+  const fix = fixPressOf(payload)
+  if (fix !== null) c.ctx.waitUntil(takeFixPress(c, fix).then(key => (key === null ? undefined : dealWith(inboxDeps(c.env, c.requestId), key))))
   return new Response(null)
 }

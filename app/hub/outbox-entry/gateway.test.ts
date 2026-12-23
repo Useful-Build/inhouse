@@ -21,7 +21,7 @@ import {
   parseShopifyWriteConfig,
   SHOPIFY_WRITE_ACCOUNT,
 } from '../packs/ecommerce-shopify/write/provider'
-import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
+import { postSlackOutboxAction, type AsBot, type SlackOutboxStub } from '../connectors/slack/outbox'
 import { connectSlack, deliveryWorld, must, SLACK, signInSlack, type DeliveryWorld } from '../connectors/slack/testing/kit'
 import { removeConnection } from '../connections/gateway'
 import { firstAdmin, server } from '../connections/testing/kit'
@@ -566,12 +566,14 @@ describe('Slack outbox operation (slack.channel.post)', () => {
       slackChannelInfo: (id, ch) => w.stub.slackChannelInfo(id, ch),
       slackPost: (id, req, e) => w.stub.slackPost(id, req, e),
     }
+    const saidByBot: unknown[] = []
+    const asBot: AsBot = async post => { saidByBot.push(post); return { ok: true, value: { ts: '1.5' } } }
     const deps: WriteGatewayDeps = {
       shopifyWrite: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' }, sent: 'no' }),
-      slackChannelPost: input => postSlackOutboxAction(stub, input),
+      slackChannelPost: input => postSlackOutboxAction(stub, input, asBot),
       mcpToolCall: async () => { throw new Error('no MCP write here') },
     }
-    return { w, stub, deps, connectedAtMs }
+    return { w, stub, deps, connectedAtMs, asBot, saidByBot }
   }
 
   it('posts through postToSlack (escaping once, stripping links, fixed params) and returns safe ref', async () => {
@@ -606,8 +608,20 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(other).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
   })
 
+  it("the summary's buttons go out as the bot, behind the same checks", async () => {
+    const { w, deps, connectedAtMs, saidByBot } = await slackOutboxWorld()
+    const bot = { text: '1 thing needs the team today', blocks: [{ type: 'divider' }] }
+    const args = { channelId: 'C0TEST0001', title: '1 thing needs the team today', text: '• A', link: { kind: 'today' }, bot }
+    expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: true, value: { ref: '#ops-alerts (1.5)' } })
+    expect(saidByBot).toEqual([{ channelId: 'C0TEST0001', ...bot }])
+    await core(w).setPaused(SLACK, true)
+    expect(await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs }, args }))).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
+    expect(saidByBot).toHaveLength(1)
+    expect(w.web.posts).toEqual([])
+  })
+
   it('refuses paused account and changed connectedAtMs with sent: no (before and during awaited channel check)', async () => {
-    const { w, stub, deps, connectedAtMs } = await slackOutboxWorld()
+    const { w, stub, deps, connectedAtMs, asBot } = await slackOutboxWorld()
     // Wrong connectedAtMs
     const stale = await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs: connectedAtMs + 1 } }))
     expect(stale).toMatchObject({ ok: false, error: { code: 'connect_stale' }, sent: 'no' })
@@ -634,7 +648,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
       accountId: SLACK,
       expect: { connectedAtMs },
       args: { channelId: 'C0TEST0001', text: 'Should not send' },
-    })
+    }, asBot)
     expect(raceRes).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
     expect(w.web.posts).toEqual([])
   })

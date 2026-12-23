@@ -3,7 +3,8 @@
 import type { TaskHandler } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
 import { safeError } from '../safe-error.ts'
-import { dealWith, giveUp, inboxDeps } from './inbox.ts'
+import { dealWith, giveUp } from './deliveries.ts'
+import { inboxDeps } from './inbox.ts'
 import type { InboxDeps } from './inbox.ts'
 
 export const SLACK_INBOX_ID = 'slack-inbox'
