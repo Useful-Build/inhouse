@@ -410,7 +410,7 @@ test('S5: An Admin turns "Require approval for all team rules" off and a team fa
 
 test('S6: The Skills page lists PDF, Word, Spreadsheet, Slides, Skill Creator and About Inhouse with no stage tags', async ({ context, page }) => {
   await openAs(context, page, 'dana', '#/skills')
-  await expect(h1(page)).toHaveText('Skills')
+  await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   // The product lists ours by the skill's own name (`GET /api/skills`).
   for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']) {
     const open = page.getByRole('button', { name, exact: true })

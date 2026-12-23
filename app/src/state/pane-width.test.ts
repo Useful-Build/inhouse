@@ -4,7 +4,7 @@
 // opened at its kept width in a mid-size window leaves the chat or the sidebar less than their least.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CHAT_MIN_WIDTH, SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, fitWidths, readWidth, saveWidth, splitFits, splitWidths } from './pane-width'
+import { CHAT_MIN_WIDTH, SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, fitWidths, readPanelWidth, readWidth, saveWidth, splitFits, splitWidths } from './pane-width'
 
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
@@ -19,7 +19,6 @@ test.prop([fc.double({ noNaN: true }), fc.integer({ min: 0, max: 3000 }), fc.int
 
 test('a pane starts at its default, keeps the width it was left at, and reads a saved width inside its limits', () => {
   expect(readWidth(SIDEBAR_WIDTH)).toBe(252)
-  expect(readWidth(SIDE_PANEL_WIDTH)).toBe(SIDE_PANEL_WIDTH.initial)
   saveWidth(SIDEBAR_WIDTH, 300.4)
   expect(readWidth(SIDEBAR_WIDTH)).toBe(300)
   saveWidth(SIDEBAR_WIDTH, 9000)
@@ -30,8 +29,14 @@ test('a pane starts at its default, keeps the width it was left at, and reads a 
   }
   // Each pane has its own key.
   saveWidth(SIDE_PANEL_WIDTH, 500)
-  expect(readWidth(SIDE_PANEL_WIDTH)).toBe(500)
+  expect(readPanelWidth(1188)).toBe(500)
   expect(SIDE_PANEL_WIDTH.key).not.toBe(SIDEBAR_WIDTH.key)
+})
+
+// The room beside a 252px sidebar in windows of 1280, 1440, 1920 and 3000px.
+test.each([[1028, 648], [1188, 772], [1668, 1084], [2748, 1600]])('with no kept width, %ipx of room opens the side panel at %ipx: wider than the chat, which keeps its least', (room, want) => {
+  expect(readPanelWidth(room)).toBe(want)
+  expect(room - want).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
 })
 
 test("storage that can't be read or written says why and starts at the default", () => {
