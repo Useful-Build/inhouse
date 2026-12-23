@@ -14,6 +14,9 @@ import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, fitWidth
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
 
+/** The panel's handle, a hairline between the two panes that neither of them gets (components/ui/resizable.tsx). */
+const HANDLE = 1
+
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function AppSplit({ column, panel, slot }: {
@@ -102,7 +105,7 @@ export function AppSplit({ column, panel, slot }: {
   // with the split again each time. From there fitPanel keeps it.
   const opensAt = useMemo(() => {
     if (!panel || forced) return 0
-    return readPanelWidth(window.innerWidth - (useUi.getState().sideCollapsed ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)))
+    return readPanelWidth(window.innerWidth - (useUi.getState().sideCollapsed ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)) - HANDLE)
   }, [panel, forced])
 
   return (

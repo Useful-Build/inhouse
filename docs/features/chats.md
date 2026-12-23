@@ -1499,8 +1499,8 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             scrollbar drag) holds to the turn's end; after a turn whose notes fold in a tall view, a drag up past the
             held room and back to the end leaves nothing blank; a chat opened again mid-answer (away to Today and back):
             a drag holds and nothing moves the view down; the side panel opening by itself mid-answer (the thread
-            narrows and rewraps) after a drag: the view holds to the end of the words, never goes down, and the row the
-            reader was on stays in view; from the question settling to a second after the answer's last words, with the
+            narrows and rewraps) after a drag: the row at the middle of the view is put back where it was, then the view
+            holds to the end of the words and never goes down; from the question settling to a second after the answer's last words, with the
             words outgrowing the room under the question after the turn ends, the view and the question don't move a
             pixel, the answer ends below the view, Jump to latest reaches the end; Jump to latest tapped while Stop
             shows reaches the end and the growth after it doesn't take the view down; a Retry from the bottom after a
