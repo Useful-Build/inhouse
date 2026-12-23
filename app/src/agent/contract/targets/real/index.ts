@@ -42,6 +42,8 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
   ...ACTIONS_SERVED,
   // A chat's job and its Cancel.
   'job', 'cancelJob',
+  // Inhouse in Slack, over the hub's fake Slack.
+  'slack',
 ])
 
 const WRITES: ReadonlySet<string> = new Set<WriteMethod>([
