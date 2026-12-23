@@ -35,4 +35,9 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoJacketColoursWebm1', name: 'brightframe-c05b82409c.webm', contentType: 'video/webm', bytes: 57213, path: '/library/trail-shell-jacket-colours.webm' },
 ]
 
-export const demoFile = (id: string): DemoFile | undefined => DEMO_FILES.find(f => f.fileId === id)
+/** The purchase order a low stock card's fix makes (mock-fixes.ts), as the product writes one (server/stock/order-file.ts). */
+export const ORDER_FILE: DemoFile = {
+  fileId: 'f_demoPurchaseOrder00001', name: 'PO-1 Fieldhouse Goods.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 9167, path: '/library/purchase-order-1.xlsx',
+}
+
+export const demoFile = (id: string): DemoFile | undefined => [...DEMO_FILES, ORDER_FILE].find(f => f.fileId === id)

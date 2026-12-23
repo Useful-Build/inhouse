@@ -15,6 +15,7 @@ import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
+import { cardOf } from '../outbox/card.ts'
 import { outboxSendWith, sendAction } from '../outbox/dispatch.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { purchaseOrderCreate } from '../outbox/operations/purchase-order-create.ts'
@@ -119,6 +120,19 @@ it("the send task makes the order and tells the open task about its file, once (
 })
 
 describe('what is asked and made (failures 2, 3)', () => {
+  it('its card carries the order for its table, with no row of its own ids', async () => {
+    const card = cardOf(await ask(input(996)), { memberId: ASKER, role: 'member' }, NOW)
+    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
+    expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
+  })
+  it('an unclear order a person settles says what became of it, never that it was sent', async () => {
+    const row = await ask(input(996))
+    await db.prepare("UPDATE outbox_actions SET state = 'needs_check' WHERE id = ?").bind(row.id).run()
+    const r = await outbox(db, () => NOW).resolve({ memberId: ASKER, role: 'member' }, row.id, { outcome: 'sent', ifRev: row.rev })
+    expect(r).not.toHaveProperty('refused')
+    const after = (await rowOf(db, row.id))!
+    expect([after.state, cardOf(after, { memberId: ASKER, role: 'member' }, NOW).result]).toEqual(['sent', 'The order was made. Nothing was sent to the supplier.'])
+  })
   it('fills in the supplier, the price and the day, and the card says all of it', async () => {
     const a = await ask(input(996))
     expect([a.verdict, a.guardrail, a.approver, a.account_id, a.units, a.grant_id]).toEqual(['exact', 'money', ASKER, 'inhouse', 3_834_600, null])

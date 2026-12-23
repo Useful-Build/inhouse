@@ -5,6 +5,7 @@ import type { ActionCard } from '../../agent/types'
 import { ArgList } from './ArgList'
 import { detailRows } from './item-detail'
 import { RowLine } from './ItemRow'
+import { OrderRows } from './OrderRows'
 import { spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { hasJoiners, JOINER_NOTE, unreviewedText } from './unreviewed'
@@ -24,7 +25,7 @@ export function SheetDetails({ card, unreviewed, args, className }: { card: Acti
       <SpendRows card={card} />
       {spendSource(card) !== null && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{spendSource(card)}</p>}
       {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
-      <SingleRows card={card} args={args} />
+      {card.purchaseOrder ? <OrderRows order={card.purchaseOrder} /> : <SingleRows card={card} args={args} />}
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
       {card.detail?.note && <p className="m-0 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
     </div>

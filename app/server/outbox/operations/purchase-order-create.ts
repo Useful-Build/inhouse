@@ -2,7 +2,7 @@
 // send. It contacts nobody. The agent names the products and how many (`PurchaseOrderInputSchema`); the server fills in
 // the rest from what it knows (stock/order-args.ts), so what a person approves is the whole order as it's made.
 import { z } from 'zod'
-import { count, units } from '../../../shared/reorder.ts'
+import { orderCard, orderTotal } from '../../../shared/purchase-order.ts'
 import { WORDS } from '../../stock/words.ts'
 import type { OperationEntry } from './types.ts'
 
@@ -27,17 +27,6 @@ export const PurchaseOrderArgsSchema = z.strictObject({
 }).refine(a => Number.isSafeInteger(orderTotal(a)), 'The total is too large')
 export type PurchaseOrderArgs = z.infer<typeof PurchaseOrderArgsSchema>
 
-export const orderTotal = (a: { lines: readonly { quantity: number; unitCost: number }[] }): number => a.lines.reduce((sum, l) => sum + l.quantity * l.unitCost, 0)
-const orderUnits = (a: PurchaseOrderArgs): number => a.lines.reduce((sum, l) => sum + l.quantity, 0)
-
-function linesOf(a: PurchaseOrderArgs): string[] {
-  const money = (minor: number) => WORDS.money({ minor, currency: a.currency })
-  return [
-    ...a.lines.map(l => `${count(l.quantity)} × ${l.title}${l.sku === null ? '' : ` (${l.sku})`}, ${money(l.unitCost)} each, ${money(l.quantity * l.unitCost)}`),
-    `Total: ${money(orderTotal(a))}`, `Expected: ${WORDS.day(a.expectedOn)}`, 'Nothing is sent to the supplier. You get the file and a message to send.',
-  ]
-}
-
 export const purchaseOrderCreate: OperationEntry<PurchaseOrderArgs> & { key: 'purchase_order.create' } = {
   key: 'purchase_order.create',
   tool: 'purchase_order_create',
@@ -49,7 +38,7 @@ export const purchaseOrderCreate: OperationEntry<PurchaseOrderArgs> & { key: 'pu
   records: () => 1,
   units: orderTotal,
   unitsLabel: 'minor currency units',
-  itemLine: a => `Purchase order to ${a.supplier}: ${linesOf(a).join('; ')}`,
+  itemLine: a => `Purchase order to ${a.supplier}: ${orderCard(a, WORDS).lines.join('; ')}`,
   effects: { money: true, customer: false, destructive: false, access: false, unreviewed: false },
   amount: a => ({ minor: orderTotal(a), currency: a.currency }),
   memberMay: true,
@@ -57,5 +46,5 @@ export const purchaseOrderCreate: OperationEntry<PurchaseOrderArgs> & { key: 'pu
   idempotent: false,
   coalesces: false,
   defaults: { grant: null },
-  card: a => ({ title: `Order ${units(orderUnits(a))} from ${a.supplier}`, lines: linesOf(a) }),
+  card: a => orderCard(a, WORDS),
 }

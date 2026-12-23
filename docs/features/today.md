@@ -366,7 +366,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
             (`purchase_order_create` on the `actions` server) -> the card -> "Approve"; a task -> "PO-7 came in", "I never
             sent PO-7" (`purchase_order_close`)
-  Selector: the approval card in the task and in Approvals; the file chip under the answer
+  Selector: the approval card in the task and in Approvals (`[data-order-rows]`, `[data-order-expected]`, and
+            `[data-order-line]` once answered); the file chip under the answer; `[data-md-message]` with "Copy message"
   Expected: the agent names the products and how many, and the day when the person gave one. The server fills in the
             supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
             asked, an order with a fact missing, two suppliers or two currencies, saying which. The tool is there once the
@@ -376,7 +377,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             The yes makes one order, numbered PO-1, PO-2 and on (`purchase_orders`, `purchase_order_lines`), and one
             spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
             makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
-            to the supplier in the task, for the person to copy. Its total counts in Results as a purchase order.
+            to the supplier in the task, for the person to copy. While it waits the card is a table (item with its SKU, units,
+            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, 14 days from
+            today"; once answered it's one line ("3 items, $34,470, expected Mon, Nov 30"). It never says it goes out or
+            moves money: "Being made", "Not made", "You said no. No order was made." The message is a ` ```message ` block,
+            drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
             An open order counts as on its way until the end of its expected day, less what already came in, so the low
             stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
             says "PO-7 was due Nov 30. Tell me if it came in." What came in is the stock there now, plus what sold since,
@@ -392,8 +397,10 @@ Today: the purchase order (made in Inhouse, sent by a person)
             again; late and part deliveries; orders that overlap and an order
             alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
             (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
-            server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions)
-  Gaps:     the card lists its lines as text, not as a table, and the demo has no purchase order yet. What came in is
+            server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions),
+            src/screens/chat/AskCard.order.test.ts, src/screens/chat/markdown/message.test.ts, src/agent/mock.fixes.test.ts
+            (the demo's Busy morning: the low stock card's button to the file and the message)
+  Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
             last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
             can't be opened again
@@ -868,7 +875,7 @@ Today: fixing a problem from its card
             The demo: Normal's oversold jacket plays the whole story (press, one card with two steps, Change something, a
             new version with a third, one yes, "All 7 changes done."); its low stock card is only answered, and has its button
             back once the store check is run again;
-            Busy morning shows a guide, a missing step, a teammate at work and a stopped fix, whose Try again runs a
+            Busy morning's low stock card orders what it says it needs (one yes, the file and the message). It also shows a guide, a missing step, a teammate at work and a stopped fix, whose Try again runs a
             fix that stops at its second step and then offers what is left. In memory only, as the demo's
             tasks are: a reload starts the card afresh
   Covered:  e2e/today-fix.spec.ts (the demo's story and states; axe and screenshots in light and dark), e2e/real/today-fix.spec.ts

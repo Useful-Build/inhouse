@@ -35,6 +35,7 @@ const ARGS: { readonly [K in WriteOperationKey]?: fc.Arbitrary<Record<string, un
   'shopify.inventory.reduce': fc.record({ ...stock, reason: fc.constant('damaged') }),
   'shopify.product.stop_overselling': fc.record({ variantId: gid('ProductVariant') }), 'shopify.product.allow_overselling': fc.record({ variantId: gid('ProductVariant') }),
   'mcp.tool.call': fc.constant({ tool: 'write', arguments: { text: 'hi' } }),
+  'purchase_order.create': fc.constant({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-30', lines: [{ variantId: 'gid://shopify/ProductVariant/1', sku: null, title: 'Pack', quantity: 5, unitCost: 100 }] }),
 }
 const KEYS = Object.keys(OPERATIONS) as WriteOperationKey[]
 
