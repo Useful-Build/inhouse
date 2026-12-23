@@ -106,7 +106,10 @@ export async function postSlackOutboxAction(
   if (rightBeforePost) return rightBeforePost
 
   const { bot } = parsed.data
-  const posted = bot ? await asBot({ channelId, ...bot }) : await settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
+  const asConnection = () => settledAnswer(postToSlack(signIn, accountId, { channelId, title, text, ...(parsed.data.link ? { link: parsed.data.link } : {}) }, { connectedAtMs: req.expect.connectedAtMs }))
+  let posted = bot ? await asBot({ channelId, ...bot }) : await asConnection()
+  // A plain no, as when the bot was taken out of the channel: the team still gets its summary, without the buttons.
+  if (bot && !posted.ok && DEFINITE_SLACK_NO_SEND.has(posted.error.code)) posted = await asConnection()
   if (!posted.ok) {
     const sent = DEFINITE_SLACK_NO_SEND.has(posted.error.code) ? 'no' : 'unknown'
     return { ok: false, error: posted.error, sent }
