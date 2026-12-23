@@ -548,6 +548,7 @@ export const EVAL_TEST_HUB_VARS = Object.freeze({
   // P5 (main merge): the test config's invented Slack and connect values (fake upstreams in test/upstreams/mcp/).
   SLACK_CLIENT_ID: '0000000000.0000000001',
   SLACK_CLIENT_SECRET: 'test-only-slack-client-secret-9f3b',
+  SLACK_BOT_TOKEN: 'xoxb-test-only-teammate-bot',
   SLACK_TEAM_ID: 'T0TEST0001',
   SLACK_PRIVATE_SEARCH: 'off',
   // The test config's invented brand-host return, the one (the fixture login server and ID page list it).

@@ -21,8 +21,8 @@ import { askableAdmins, cansOf, stopWasSent } from './can.ts'
 import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
-import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, viewFix } from './fixes.ts'
-import type { FixNow, FixTasks, OpenFix } from './fixes.ts'
+import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, turnKeyOf, viewFix } from './fixes.ts'
+import type { FixNow, FixTasks, OpenFix, WithClaim } from './fixes.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
@@ -370,9 +370,9 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
      * over once anyone starts the problem again: it closes as replaced, for a new task. The caller's own fix that is at
      * work or waiting answers as it is; someone else's is `taken`. `send`: whether its turn has to go out (again), under
      * `turnKey`, which is new each time the fix is started and the same for two clicks of one start. `not_found` when no
-     * item with a rule has that id, or the card was set aside in the same moment.
+     * item with a rule has that id, or the card was set aside in the same moment. `also` is written with the claim or not at all.
      */
-    async startFix(itemId: string, at: At): Promise<{ fix: StartedFix } | { taken: TodayFix } | { refused: 'not_found' }> {
+    async startFix(itemId: string, at: At, also: WithClaim = () => []): Promise<{ fix: StartedFix } | { taken: TodayFix } | { refused: 'not_found' }> {
       const kind = await kindOfItem(db, itemId)
       if (kind === null) return { refused: 'not_found' }
       const current = async () => (await openFixes(db, at.nowMs)).find(f => f.kind === kind)
@@ -382,12 +382,13 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       const before = found === undefined ? undefined : await now(found)
       const held = before !== undefined && (before.state === 'working' || before.state === 'waiting')
       if (held && !own(before)) return { taken: viewFix(before, at.actorId) }
-      if (!held) await runBatch(db, before?.state === 'stopped' && own(before) ? [restartStmt(before, at.nowMs)] : claimStmts({ kind, itemId, replaces: before }, at))
+      if (!held) await runBatch(db, before?.state === 'stopped' && own(before)
+        ? [restartStmt(before, at.nowMs), ...also({ id: before.id, kind, chatId: before.chat_id, atMs: at.nowMs })] : claimStmts({ kind, itemId, replaces: before }, at, also))
       const after = await current()
       if (after === undefined) return { refused: 'not_found' }
       if (!own(after)) return { taken: viewFix(await now(after), at.actorId) }
       const send = after.waits_for === null && at.nowMs - after.started_at_ms < STARTING_MS
-      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: `${after.id}.${after.started_at_ms}`, send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs) } }
+      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: turnKeyOf({ id: after.id, atMs: after.started_at_ms }), send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs) } }
     },
   }
 }

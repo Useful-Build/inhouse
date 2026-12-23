@@ -17,6 +17,8 @@ import { PROBLEM_KINDS, gapWords, unitOf, unitParts } from '../../shared/contrac
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { StoredTodayItemSchema } from '../../shared/contract/today.ts'
 import type { StoredTodayItem } from '../../shared/contract/today.ts'
+import { leftOutLine } from '../../shared/contract/today-reasons.ts'
+import type { LeftOutCount } from '../../shared/contract/today-reasons.ts'
 import { headlineOf } from '../../shared/today-headline.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { hubAccountFacts } from '../do/brand-agent/hub-accounts.ts'
@@ -45,6 +47,8 @@ const LATE_MS = 2 * 3_600_000
 
 // ---------- the words ----------
 
+/** Before each problem's line. */
+export const LINE_MARK = '• '
 /** One problem in one line. */
 export function problemLine(item: Pick<StoredTodayItem, 'key' | 'number' | 'measure'>): string {
   // A kind a newer build stored, read after a rollback.
@@ -61,9 +65,10 @@ export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: bool
 /**
  * The post: the count as its bold line and a line each; a quiet day is one plain line (its title and text are the same).
  * `lines` are what the day's check found. A fix still open from an earlier day (`openFixes`) isn't, so it's only counted
- * at the end, and a check with no result has no lines.
+ * at the end, and a check with no result has no lines. What the team's rules left out of the check (`leftOut`) is the last
+ * line, and a day a rule left out something urgent never reads as a quiet one.
  */
-export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes = 0): { title: string; text: string } {
+export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes = 0, leftOut: readonly LeftOutCount[] = []): { title: string; text: string } {
   const still = openFixes === 0 ? [] : [openFixes === 1 ? '1 fix from an earlier day is still open.' : `${openFixes} fixes from earlier days are still open.`]
   const post = (title: string, text: readonly string[]) => ({ title, text: [...text, ...still].join('\n') || title })
   if (end.state !== 'read') {
@@ -71,14 +76,16 @@ export function summaryPost(lines: readonly string[], end: CheckEnd, openFixes =
       ? "The store check didn't finish, so there may be problems it hasn't found."
       : "Shopify isn't connected, so the store wasn't checked."])
   }
+  const out = end.state === 'read' ? leftOutLine(leftOut) : null
+  if (out !== null) still.push(`${out.text}.`)
   const unread = end.unread.length > 0 ? `Not checked: ${end.unread.join(', ')}.` : null
   if (lines.length === 0) {
     return unread === null && !end.partial
-      ? post('Nothing needs the team today.', [])
-      : post("The store check couldn't read everything", [`It found no problems in what it read. ${unread ?? 'Some may be missing.'}`])
+      ? post(out?.urgent ? 'Your rules left out something urgent today' : 'Nothing needs the team today.', [])
+      : post("The store check couldn't read everything", [`It found ${out === null ? 'no problems' : 'nothing outside your rules'} in what it read. ${unread ?? 'Some may be missing.'}`])
   }
   const note = unread ?? (end.partial ? "The store check couldn't read everything." : null)
-  return post(lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`, [...lines.map(l => `• ${l}`), ...(note === null ? [] : [note])])
+  return post(lines.length === 1 ? '1 thing needs the team today' : `${lines.length} things need the team today`, [...lines.map(l => LINE_MARK + l), ...(note === null ? [] : [note])])
 }
 
 interface EndedSlot { slot_key: string; failure: string | null; result_text: string | null; ended_at_ms: number; run_id: string | null; turn_id: string | null; skipped_tools_json: string | null }
@@ -158,7 +165,7 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
   const lines = cards.filter(c => c.local_date === date).map(c => problemLine(StoredTodayItemSchema.parse(JSON.parse(c.item_json))))
   // Today keeps an earlier day's card for as long as its fix is open. A card found again today is today's, fix or not.
   const openFixes = cards.filter(c => c.local_date !== date && today.fixes?.[c.id] !== undefined).length
-  const post = summaryPost(lines, end, openFixes)
+  const post = summaryPost(lines, end, openFixes, today.leftOut)
 
   const requestId = `today-summary-${crypto.randomUUID()}`
   const connect = ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>

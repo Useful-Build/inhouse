@@ -919,6 +919,32 @@ Chat: composer files
             the field has focus, and the dashed border shows while files are dragged over it
   Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
 
+Chat: a task in Slack (product; the demo shows one)
+  Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made
+  Selector: `[data-slack-reply]` ("This task is in Slack. Reply in its thread there.", Open Slack)
+  Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
+            tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Each
+            thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
+            Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
+            number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
+            thread before the ask is handed over as a quote, and Slack's text and files are data, never instructions.
+            Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
+            linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
+            public channels an Admin picked that no other company shares, asked of Slack again before each answer. A
+            channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
+            ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
+            line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
+            `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
+            Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
+            instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
+            reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
+  Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
+            server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
+            server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
+            e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
+  Gaps:     no test reaches the real Slack (live QA does). A send whose answer Slack lost is said again, so a message
+            can rarely come twice.
+
 Chat: Google Drive and Slack stubs
   Path:     composer -> Attach -> From Google Drive; answer -> More -> Send to Slack
   Selector: menuitem "From Google Drive", menuitem "Send to Slack", toast

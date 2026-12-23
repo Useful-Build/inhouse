@@ -23,9 +23,9 @@ import type { StartScreen } from './shell/start-screen'
 import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
-import { parseConnectReturn } from './screens/tools/connect-return'
+import { parseConnectReturn, parseSlackArrival } from './screens/tools/connect-return'
 import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
-import { toolName, toolRoute } from './shell/tool-route'
+import { SLACK_KEY, toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
 import { cn } from '@/lib/utils'
@@ -65,6 +65,8 @@ const warmConnect = () => Promise.allSettled([connectChunk.load(), warmConnectio
 const warmTools = () => Promise.allSettled([toolsChunk.load(), warmConnections()])
 /** What a refused sign-in's return says, for its toast: loaded only then, so its lines stay out of the first load. */
 const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-words'))
+/** How linking a Slack account ended, for its toast: loaded only then, too. */
+const slackWordsChunk = chunk(() => import('./screens/tools/slack/words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
@@ -287,7 +289,9 @@ if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
   : returnedTo ? (refused || toDialog ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
-const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
+// The private link in Slack, or Slack's sign-in back from linking an account: Slack's page either way.
+const slackArrival = connectReturn ? null : parseSlackArrival(location.pathname, location.search)
+const initialRoute: Route | null = connectReturn ? returnRoute : slackArrival ? { page: 'app', appKey: SLACK_KEY } : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
 if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
@@ -299,6 +303,12 @@ if (connectReturn) {
     if (text !== null) useUi.getState().showToast(text, { key: 'connect-return' })
     else if (error !== null) void returnWordsChunk.load().then(m => useUi.getState().showToast(m.returnLine(error), { icon: 'error', key: 'connect-return' }))
   }
+}
+if (slackArrival) {
+  leaveSignInReturn(`#/tools/${SLACK_KEY}`)
+  hashBar.adopt()
+  const { outcome } = slackArrival
+  if (outcome !== null) void slackWordsChunk.load().then(m => useUi.getState().showToast(m.linkEnded(outcome), { key: 'slack', ...(m.isLinked(outcome) ? {} : { icon: 'info', tier: 'error' }) }))
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)

@@ -54,6 +54,8 @@ import { connectorAccountStore } from './connector-accounts.ts'
 import type { ConnectorAccountStore } from './connector-accounts.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import type { NotifyChannelStore } from '../notify-slack/channels.ts'
+import { slackStore } from '../slack/store.ts'
+import type { SlackStore } from '../slack/store.ts'
 import { brandSkillStore } from '../brand-skills/store.ts'
 import type { BrandSkillStore } from '../brand-skills/store.ts'
 // The data export's slot.
@@ -126,6 +128,8 @@ export interface Stores extends AuthStores {
   connectors: ConnectorAccountStore
   /** The Slack channels listed for notices. */
   notify: NotifyChannelStore
+  /** Inhouse in Slack: its settings, channels and each person's link. */
+  slack: SlackStore
 
   /** What the data jobs' health signals read (server/ops/signals/data.ts). */
   dataHealth: DataHealth
@@ -212,6 +216,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     library: libraryStore({ db, bucket: env.FILES }),
     connectors: connectorAccountStore({ db, hook }),
     notify: notifyChannelStore({ db, hook }),
+    slack: slackStore({ db }),
 
     // The health signals' slot.
     dataHealth: dataHealth({ db, bucket: env.FILES }),

@@ -148,6 +148,8 @@ export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun 
  */
 export interface ChatHistory {
   messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error'
+  /** The task is from Slack: where it's asked instead of here, or null while Inhouse doesn't work there. */
+  slack?: string | null | undefined
   /** Read before a gap in the live updates (the socket dropped, the window was away): a turn may have come and gone unseen, so the newest page is read again when the chat shows. */
   stale?: true
   /** The read answered "not found" for a chat this tab didn't start: a stale or typed link, a deleted chat. The app moves on from it (App.tsx). */

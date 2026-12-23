@@ -38,6 +38,7 @@ const EXPECTED = {
   // One door: the brand-host return and the write switch are gone, even set empty.
   'fail-retired-vars.jsonc': ['unknown-var'],
   'fail-secret-slack-client-secret.jsonc': ['secret-in-vars'],
+  'fail-secret-slack-bot-token.jsonc': ['secret-in-vars'],
   'fail-secret-shopify-write-client-secret.jsonc': ['secret-in-vars'],
   'fail-alias.jsonc': ['bundler'],
   'fail-no-bundle.jsonc': ['bundler'],

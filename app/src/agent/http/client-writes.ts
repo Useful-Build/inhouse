@@ -3,7 +3,7 @@ import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
-import type { AgentClient, CheckRulesClient, ConnectionsClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
+import type { AgentClient, CheckRulesClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
 import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
 import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
@@ -446,6 +446,14 @@ export class HttpAgentWrites extends HttpAgentReads {
       return r
     },
     warm: async () => { await import('./connections') },
+  }
+  // ----- Inhouse in Slack (routes 182 to 187); ./slack loads on first call -----
+  readonly slack: SlackClient = {
+    read: async () => { const m = await import('./slack'); return this.plain(() => m.readSlack(this.http)) },
+    channels: async (cursor) => { const m = await import('./slack'); return this.plain(() => m.readSlackChannels(this.http, cursor)) },
+    save: async (input) => { const m = await import('./slack'); return this.plain(() => m.putSlack(this.http, input)) },
+    link: async () => { const m = await import('./slack'); return this.plain(() => m.startSlackLink(this.http)) },
+    unlink: async () => { const m = await import('./slack'); return this.plain(() => m.removeSlackLink(this.http)) },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   /** Route 100, after the chat's own save (`createChat`) has answered: a chat started a moment ago would be a 404. */

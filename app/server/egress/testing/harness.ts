@@ -1,5 +1,6 @@
 // Test helpers for the egress (never imported by the Worker): deps over W1's fake BrandAgentRpc, a recording upstream,
 // captured timers and `waitUntil` promises, and a request with a run token.
+import { env } from 'cloudflare:workers'
 import { hashRunToken } from '../../do/brand-agent/tokens.ts'
 import type { RunGrant, RunTokens } from '../../do/brand-agent/tokens.ts'
 import { FakeBrandAgentRpc } from '../../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -81,7 +82,7 @@ export async function harness(over: Partial<EgressDeps> = {}, grant: RunGrant = 
     },
     settings: async (): Promise<SettingsView> => ({ ...h.settings }),
     bucket: undefined as unknown as EgressDeps['bucket'],
-    db: undefined as unknown as D1Database,
+    db: env.DB,
     // No address carries a tracked token: a test of the answer-side link check passes its own (answer-links.test.ts).
     answerUrlLeaks: async () => false,
     typedLinks: async () => [],

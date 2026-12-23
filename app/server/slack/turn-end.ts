@@ -1,0 +1,169 @@
+// A finished turn's answer, said in its Slack thread: the agent's text and charts, the files it saved, its question, or why
+// it stopped. "Working on it" goes once they're there. A long job says one thing, its end.
+//
+// A turn that ends in a Slack task schedules `slack-answer:<turnId>` (`slackTurnFinal`). The task waits for the turn's rows
+// and files to be in D1, then sends beside the scheduler, which runs one task at a time: a slow upload never holds up
+// another turn. Until everything is said the task stays as its own backstop, and each message is said once (say.ts).
+import type { JobOutcome } from '../../shared/contract/jobs.ts'
+import { MessagePartSchema } from '../../shared/contract/chat.ts'
+import { withoutJobDoneLine } from '../../shared/job-done-line.ts'
+import { all, first, stmt } from '../db/sql.ts'
+import { openStores } from '../db/stores.ts'
+import { JOB_STOPPED_BODY } from '../do/brand-agent/jobs/notice.ts'
+import { SILENT_CANCELS } from '../do/brand-agent/projection.ts'
+import type { Scheduler, TaskContext, TaskHandler } from '../do/brand-agent/scheduler.ts'
+import { fileStore } from '../files-io/store.ts'
+import { isChoiceCard, stepsOf } from '../questions/types.ts'
+import type { QuestionRow } from '../questions/types.ts'
+import { safeError } from '../safe-error.ts'
+import { slackBotOf } from './bot.ts'
+import { SLACK_FILE_MAX } from './inbox.ts'
+import * as words from './messages.ts'
+import { answerMessages } from './render.ts'
+import type { TextPart } from './render.ts'
+import { must, Refused, TryAgain } from './outcome.ts'
+import { mayWrite } from './room.ts'
+import { once, POST_AGAIN_MS, say as postOnce, takeBackWorking } from './say.ts'
+import type { SayDeps } from './say.ts'
+import { inSlack } from './shared.ts'
+import type { Post, SlackThread } from './store.ts'
+import { writable } from './thread.ts'
+
+export const SLACK_ANSWER_KIND = 'slack-answer'
+/** Some two hours of tries: Slack is back by then, or the thread is gone. */
+const TRIES_MAX = 32
+const FILES_MAX = 10
+
+/** `storeFinal`'s hook (core.ts `addFinalHook`). A task's first turn from Slack says it's one, so another costs nothing here. */
+export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, t: { turn_id: string; chat_id: string; job_id: string | null; deferred_json: string | null }, nowMs: number): void {
+  // A job's steps say nothing, but one that stopped to ask has to ask.
+  if ((t.job_id !== null && t.deferred_json === null) || !inSlack(sql, t.chat_id)) return
+  scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${t.turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: nowMs, payload: { tries: 0 } })
+}
+
+/** A job's end (`job-end:<jobId>`): its last turn speaks for all of it. */
+export const withSlackAnswer = (jobEnd: TaskHandler): TaskHandler => async (task, ctx) => {
+  const r = await jobEnd(task, ctx)
+  const job = ctx.sql.exec<{ chat_id: string; last_turn_id: string }>('SELECT chat_id, last_turn_id FROM jobs WHERE job_id = ?', task.id.slice('job-end:'.length)).toArray()[0]
+  if ('done' in r && job !== undefined && inSlack(ctx.sql, job.chat_id)) {
+    ctx.scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${job.last_turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: ctx.nowMs, payload: { tries: 0 } })
+  }
+  return r
+}
+
+type Turn = { turn_id: string; chat_id: string; state: string; outcome: string | null; cancel_why: string | null; job_id: string | null; deferred: number; flushed: number; files: number; created_at_ms: number }
+type EndDeps = SayDeps & { db: D1Database; files: Pick<ReturnType<typeof fileStore>, 'readBytes'> }
+
+export const slackAnswer: TaskHandler = async (task, ctx) => {
+  const turnId = task.id.slice(SLACK_ANSWER_KIND.length + 1)
+  const { tries } = task.payload as { tries: number }
+  const again = (atMs: number) => ctx.scheduler.schedule({ id: task.id, kind: SLACK_ANSWER_KIND, dueAtMs: atMs, payload: { tries: tries + 1 } })
+  const soon = () => Date.now() + Math.min(500 * 2 ** tries, 5 * 60_000)
+  const t = ctx.sql.exec<Turn>(
+    `SELECT turn_id, chat_id, state, outcome, cancel_why, job_id, created_at_ms, deferred_json IS NOT NULL AS deferred, d1_flushed AS flushed,
+       (SELECT COUNT(*) FROM turn_effects e WHERE e.turn_id = t.turn_id) AS files FROM turns t WHERE turn_id = ?`, turnId).toArray()[0]
+  if (t === undefined) return { done: true }
+  const last = tries >= TRIES_MAX
+  if (!last && (!['ended', 'cancelled'].includes(t.state) || t.flushed === 0 || t.files > 0)) {
+    again(soon())
+    return { done: true }
+  }
+  const d: EndDeps = { db: ctx.env.DB, files: fileStore({ db: ctx.env.DB, bucket: ctx.env.FILES }), store: openStores(ctx.env).slack, bot: slackBotOf(ctx.env, `slack-answer-${turnId}`), now: Date.now }
+  // Left due past the slowest send, in case this object stops before the end of it.
+  if (!last) again(Date.now() + POST_AGAIN_MS)
+  ctx.waitUntil((last ? Promise.reject(new Refused('too_many_tries')) : sayTurn(d, ctx, t)).then(
+    () => ctx.scheduler.cancel(task.id),
+    async (err: unknown) => {
+      console.error({ event: 'slack_answer_failed', turnId, error: safeError(err) })
+      if (!(err instanceof Refused)) return again(soon())
+      ctx.scheduler.cancel(task.id)
+      await sayLost(d, ctx, t).catch((e: unknown) => console.error({ event: 'slack_answer_dropped', turnId, error: safeError(e) }))
+    },
+  ))
+  return { done: true }
+}
+
+/** Slack won't take the answer. The thread says where it is, and no longer that it's being worked on. */
+async function sayLost(d: EndDeps, ctx: Pick<TaskContext, 'sql'>, t: Turn): Promise<void> {
+  const thread = await d.store.threadOf(t.chat_id)
+  const { on, channels } = await d.store.setup()
+  if (thread === null || thread.deleted || thread.opening || on === null || !await mayWrite(d, channels, thread)) return
+  await postOnce(d, thread, { key: `turn:${t.turn_id}:lost`, turnId: t.turn_id }, words.lostText(on.origin, t.chat_id))
+  await takeBackWorking(d, thread, isOver(t, turnsOf(ctx, t)))
+}
+
+const turnsOf = (ctx: Pick<TaskContext, 'sql'>, t: Turn): string[] =>
+  t.job_id === null ? [t.turn_id] : ctx.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE job_id = ?', t.job_id).toArray().map(r => r.turn_id)
+/** A "Working on it" of these turns, or one that never learned its turn and is older than this one: a newer one is for what was asked since. */
+const isOver = (t: Turn, turns: readonly string[]) => (p: Post): boolean => (p.turnId === null ? p.takenAtMs <= t.created_at_ms : turns.includes(p.turnId))
+
+async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: Turn): Promise<void> {
+  const thread = await d.store.threadOf(t.chat_id)
+  const { on, channels } = await d.store.setup()
+  if (thread === null || on === null) return
+  const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
+  const turns = turnsOf(ctx, t)
+  if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
+    const up = await writable(d, channels, thread)
+    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, waits: ctx.chats.status(t.chat_id).waiting })
+  }
+  await takeBackWorking(d, thread, isOver(t, turns))
+}
+
+async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; waits: boolean }): Promise<void> {
+  const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
+  // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
+  const endedWaiting = t.deferred === 1 && o.outcome !== null
+  const asks = t.deferred === 1 && !endedWaiting
+  const rows = endedWaiting ? [] : await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
+  const texts = rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
+    .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== '')
+  const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
+    "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
+  const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
+  // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
+  if (asks && question === null && o.waits) throw new TryAgain('question')
+
+  const stopped = o.outcome !== null ? (o.outcome === 'done' ? null : JOB_STOPPED_BODY[o.outcome]) : t.outcome === 'done' ? null
+    : t.outcome === 'failed' ? 'Couldn’t finish this. The task in Inhouse says why.' : 'This was stopped before it finished.'
+  const sent = files.filter(f => f.bytes <= SLACK_FILE_MAX).slice(0, FILES_MAX)
+  const notes = [
+    ...(stopped === null ? [] : [stopped]),
+    ...(texts.length === 0 && files.length === 0 && question === null && stopped === null ? ['Done.'] : []),
+    ...(sent.length < files.length ? [`${files.length - sent.length === 1 ? 'One more file is' : `${files.length - sent.length} more files are`} in Inhouse.`] : []),
+  ]
+  const last = [...notes.map(words.section), ...(question?.state === 'open' ? questionBlocks(question, o.origin, thread.chatId) : []), words.taskLine(o.origin, thread.chatId)]
+  for (const [i, m] of answerMessages(texts, last).entries()) {
+    const text = texts.length > 0 ? m.text : words.plain((question?.question ?? notes[0] ?? 'Inhouse made a file for you.').slice(0, 500))
+    await say(`turn:${t.turn_id}:${endedWaiting ? 'end' : i}`, async () => {
+      const post = (blocks: unknown[]) => d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, text, blocks })
+      const r = await post(m.blocks)
+      return must(!r.ok && r.error.code === 'upstream_rejected' && m.tables !== null ? await post(m.tables) : r).ts
+    })
+  }
+  const refused: string[] = []
+  for (const f of sent) {
+    try {
+      await say(`file:${f.id}`, async () => {
+        const body = await d.files.readBytes({ r2Key: f.r2_key })
+        // Deleted from the Library since.
+        if (body === null) return 'gone'
+        return must(await d.bot('sendFile', { channelId: thread.channelId, threadTs: thread.threadTs, name: f.name, bytes: await new Response(body).arrayBuffer() })).fileId
+      })
+    } catch (err) {
+      if (!(err instanceof Refused)) throw err
+      console.error({ event: 'slack_file_refused', turnId: t.turn_id, error: safeError(err) })
+      refused.push(f.name)
+    }
+  }
+  if (refused.length > 0) await postOnce(d, thread, { key: `turn:${t.turn_id}:files`, turnId: t.turn_id }, words.filesRefusedText(refused, o.origin, thread.chatId))
+}
+
+function questionBlocks(q: QuestionRow, origin: string, chatId: string): unknown[] {
+  if (isChoiceCard(q)) return [words.section(q.question), words.openTask(origin, chatId)]
+  const steps = stepsOf(q)
+  return [
+    ...steps.map(s => words.section(`${s.question}\n${s.options.map((o, i) => `${steps.length === 1 ? `${i + 1}.` : '•'} ${o}`).join('\n')}`)),
+    words.section(steps.length === 1 ? 'Reply here with a number or in your own words.' : 'Reply here with your answers in one message.'),
+  ]
+}

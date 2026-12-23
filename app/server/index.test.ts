@@ -41,6 +41,8 @@ describe('under an open path', () => {
     // Repeated slashes: the assets binding collapses them, so these are the open paths, or under them, there.
     '/oauth//client.json', '//oauth/client.json', '//oauth/client.json/x', '/oauth/client.json//x', '//diagram-frame.js/x',
     '//diagram-frame.js', '///OAUTH//CLIENT.JSON/x', '/oauth%2F/client.json',
+    // Slack's two addresses in any spelling that isn't the API's own `/api/`.
+    '/API/webhooks/slack/events', '/Api/Webhooks/Slack/Actions', '/api%2Fwebhooks%2Fslack%2Fevents', '//api/webhooks/slack/actions', '/%61pi/webhooks/slack/events/x',
   ]
   it('answers an empty 404 with the security headers for every method, never the assets binding', async () => {
     for (const path of UNDER) {
@@ -76,6 +78,13 @@ describe('under an open path', () => {
       const { assets, res } = serve(path)
       expect(await (await res).text(), path).toBe(ASSET_BODY)
       expect(assets, path).toHaveBeenCalledTimes(1)
+    }
+  })
+  it("Slack's two addresses, and anything under them, are the API's: refused without Slack's signature or a sign-in", async () => {
+    for (const [method, path] of [['POST', '/api/webhooks/slack/events'], ['POST', '/api/webhooks/slack/actions'], ['GET', '/api/webhooks/slack/events'], ['POST', '/api/webhooks/slack/events/x'], ['GET', '/api/webhooks/slack/events%2Fx'], ['GET', '/api/webhooks/slack/EVENTS']]) {
+      const { assets, res } = serve(path!, { method, headers: { Origin: BRAND }, ...(method === 'POST' ? { body: '{}' } : {}) })
+      expect((await res).status, `${method} ${path}`).toBe(401)
+      expect(assets, `${method} ${path}`).not.toHaveBeenCalled()
     }
   })
   it('an encoded path under /api is the API\'s: not caught as an open path', async () => {

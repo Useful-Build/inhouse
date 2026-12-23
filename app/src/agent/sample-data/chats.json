@@ -127,6 +127,7 @@
     {
       "id": "order-note",
       "title": "Order 4601 and its note",
+      "slack": true,
       "at": "-1d 12:10",
       "openedAt": "-1d 11:46",
       "turns": [

@@ -115,6 +115,13 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   notify_channels: { action: 'keep', why: 'the brand owns the channel list and its history; attribution stays pseudonymous', kept: ['added_by', 'removed_by'] },
   notify_channel_list: { action: 'keep', why: 'the brand channel list revision contains no member data' },
   notify_sends: { action: 'keep', why: 'keep caps and deduplication intact through retention; member references stay pseudonymous', kept: ['actor_id', 'target'] },
+  slack_settings: { action: 'keep', why: 'the brand\'s setting: updated_by stays pseudonymous', kept: ['updated_by'] },
+  slack_channels: { action: 'keep', why: 'the brand\'s channel list; attribution stays pseudonymous', kept: ['added_by'] },
+  slack_links: { action: 'delete_rows', column: 'member_id' },
+  slack_link_starts: { action: 'delete_rows', column: 'member_id' },
+  slack_threads: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
+  slack_posts: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
+  slack_inbox: { action: 'keep', why: 'no member id: a message\'s words go once it is dealt with, and retention removes the row after 7 days' },
   SignIn: { action: 'keep', why: 'the brand owns the sealed credential and its connections; connectedBy and preparedBy resolve through the pseudonymised member row and pending items expire', kept: ['connectedBy', 'pending.memberId', 'preparedBy'] },
   // The write-scoped Shopify app's one sealed token record; it names no member.
   ShopifyWriteSignIn: { action: 'keep', why: 'the brand owns the sealed write credential; no member id' },

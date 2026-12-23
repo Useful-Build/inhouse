@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Film QA journeys with the live-qa skill and build one reel and report for the run.
 //
-//   node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...
+//   node qa/run.mjs --target <origin> [--slack <channel page>] [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...
 //
 // Batches are listed below (qa/README.md says what each proves). The target is an argument,
 // never a file in this repo: each flow says `__TARGET__` where the origin goes, and this fills it
-// into a temp copy; `flow.js@Klaviyo` also fills `__ARG__` with "Klaviyo". The origin is scrubbed
+// into a temp copy; `flow.js@Klaviyo` also fills `__ARG__` with "Klaviyo", and `--slack` (a channel's page in Slack's web app)
+// fills `__SLACK__`, which a flow that has it can't run without. The origin is scrubbed
 // from what this prints (report.md keeps it; it stays local). A flow can ask for a slower frame
 // interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow. A flow can
 // put a shared file in front of itself with a `// qa-include: <path under qa/>` line, and ask for
@@ -39,20 +40,22 @@ const BATCHES = {
   worth: ["house/results.js", ...["rule", "check", "after"].map((stage) => `house/check-rules.js@${stage}`),
     ...["plan", "facts", "order", "message", "close"].map((stage) => `house/reorder.js@${stage}`),
     ...["ask1", "ask2", "answer"].map((stage) => `house/approvals-page.js@${stage}`)],
+  slack: ["settings", "ask", "followup", "dm", "file", "approve", "change", "refund"].map((stage) => `house/slack.js@${stage}`),
   speed: [...[1, 2, 3, 4].map((n) => `house/speed-chat.js@${n}`), ...[1, 2, 3, 4, 5, 6].map((n) => `house/speed-tool.js@${n}`)],
   "klaviyo-speed": [1, 2, 3, 4, 5].map((n) => `house/chat-klaviyo-speed.js@${n}`),
 };
 
 function usage(msg) {
-  console.error(`qa/run: ${msg}\nusage: node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
+  console.error(`qa/run: ${msg}\nusage: node qa/run.mjs --target <origin> [--slack <channel page>] [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
   process.exit(64);
 }
 
 const args = process.argv.slice(2);
-let target = "", runDir = "", interval = "", title = "";
+let target = "", slack = "", runDir = "", interval = "", title = "";
 const picks = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--target") target = args[++i] ?? "";
+  else if (args[i] === "--slack") slack = args[++i] ?? "";
   else if (args[i] === "--run") runDir = args[++i] ?? "";
   else if (args[i] === "--interval") interval = args[++i] ?? "";
   else if (args[i] === "--title") title = args[++i] ?? "";
@@ -64,6 +67,7 @@ let origin;
 try { origin = new URL(target); } catch { usage("--target is not a URL"); }
 if (origin.protocol !== "https:" || origin.pathname !== "/" || origin.search || origin.hash) usage("--target must be a bare https origin");
 origin = origin.origin;
+if (slack && !/^https:\/\/app\.slack\.com\/client\/T\w+\/[CD]\w+$/.test(slack)) usage("--slack is a channel's page: https://app.slack.com/client/<team>/<channel>");
 if (!picks.length) usage("name a batch or flow files");
 
 const flows = picks.flatMap((p) => Object.hasOwn(BATCHES, p) ? BATCHES[p].map((f) => path.join(HERE, f)) : [path.resolve(p)]).map((spec) => {
@@ -72,6 +76,7 @@ const flows = picks.flatMap((p) => Object.hasOwn(BATCHES, p) ? BATCHES[p].map((f
   if (!fs.existsSync(file)) usage(`no such flow: ${path.relative(process.cwd(), file)}`);
   const src = fs.readFileSync(file, "utf8");
   if (!src.includes("__TARGET__")) usage(`${path.basename(file)} never says __TARGET__`);
+  if (src.includes("__SLACK__") && !slack) usage(`${path.basename(file)} needs --slack`);
   if ((arg !== null) !== src.includes("__ARG__")) usage(`${path.basename(file)} ${arg === null ? "needs an @arg" : "takes no @arg"}`);
   if (arg !== null && !/^[\w. -]+$/.test(arg)) usage(`@arg "${arg}" may hold letters, digits, spaces, dots and dashes only`);
   const include = /^\/\/ qa-include: ([\w./-]+)$/m.exec(src)?.[1];
@@ -137,6 +142,7 @@ let worst = 0, reelStatus = 1;
 try {
   for (const f of flows) {
     let body = f.src.split("__TARGET__").join(origin);
+    if (body.includes("__SLACK__")) body = body.split("__SLACK__").join(slack);
     if (f.arg !== null) body = body.split("__ARG__").join(f.arg);
     const copy = path.join(tmp, `${f.name}.js`);
     fs.writeFileSync(copy, body);

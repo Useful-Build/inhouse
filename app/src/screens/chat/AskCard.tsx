@@ -714,7 +714,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
           {/* Wide enough that a quiet first answer, pulled 14px left, keeps its whole focus ring. */}
           <div className="-mx-4.5 min-h-0 overflow-hidden px-4.5 pb-1">
             {asksChange && drawn === null ? (
-              <ChangeSlot text={change.text} onText={text => setChange({ open: true, text })} busy={busy || unread} className="pt-4" onSend={note => send(CHANGE, priced, { note })}
+              <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => setChange({ open: true, text })} busy={busy || unread} className="pt-4" onSend={note => send(CHANGE, priced, { note })}
                 onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foldRef.current) }} />
             ) : <>
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}

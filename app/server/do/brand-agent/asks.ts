@@ -39,6 +39,8 @@ import { failedForAgent, partForAgent } from '../../outbox/words.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
+import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
+import { inSlack } from '../../slack/shared.ts'
 import type { AgentCore } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
 import { connectionsOffFrom } from './run-start.ts'
@@ -442,12 +444,20 @@ export class Asks {
     }
     const seen = sql.exec<{ rev: number }>('SELECT rev FROM ask_seen WHERE action_id = ?', actionId).toArray()[0]
     if (!seen || seen.rev < row.rev) {
+      // What an answer or a stop left over waits on a new card, which nothing else says is there. Read before this revision
+      // counts as seen, so a read that fails is made again.
+      const left = row.kind === 'batch' ? await all<{ id: string }>(db, stmt('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ?', row.id)) : []
       this.p.core.chatEvent(row.chat_id, { type: 'action.updated', actionId: row.id, rev: row.rev, state: row.state })
       sql.exec('INSERT INTO ask_seen (action_id, rev, at_ms) VALUES (?, ?, ?) ON CONFLICT (action_id) DO UPDATE SET rev = excluded.rev, at_ms = excluded.at_ms', actionId, row.rev, now)
       // `permissions`: an answer may have granted "Always allow", and a pause or a limit may have revoked one.
       // `notifications`: the outbox's bell notices (a lapsed card, a send that needs a check) are written with a card's change.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions', 'notifications'], null, row.chat_id)
       this.p.core.approvalChanged(row)
+      for (const r of left) this.changed(r.id)
+    }
+    // A list that gains an item keeps its revision, and its card in Slack has to show the item before a yes can cover it.
+    if ((!seen || seen.rev < row.rev || (row.kind === 'batch' && row.state === 'waiting')) && inSlack(sql, row.chat_id)) {
+      this.p.scheduler.schedule({ id: slackCardTask(row.id), kind: SLACK_CARD_KIND, dueAtMs: now, payload: { tries: 0 } })
     }
     // The bell's notices that said this card waited turn read once it doesn't: every pass, so a retry finishes one that failed.
     if (await settleActionNotices(db, row, now)) this.p.core.changed(['notifications'], null)

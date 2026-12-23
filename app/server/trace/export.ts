@@ -24,7 +24,7 @@ export interface ExportConfig {
  * The product Worker's secrets (wrangler.product.jsonc `secrets.required`, plus the export key itself). A new Worker
  * secret belongs here too, so its value can never leave in a span even if some content quotes it.
  */
-export const WORKER_SECRET_NAMES = ['AUDIT_HASH_KEY', 'AI_GATEWAY_TOKEN', 'SHOPIFY_WEBHOOK_SECRETS', 'TRACE_EXPORT_KEY'] as const
+export const WORKER_SECRET_NAMES = ['AUDIT_HASH_KEY', 'AI_GATEWAY_TOKEN', 'SHOPIFY_WEBHOOK_SECRETS', 'TRACE_EXPORT_KEY', 'SLACK_SIGNING_SECRET'] as const
 
 type SecretEnv = Partial<Record<(typeof WORKER_SECRET_NAMES)[number], unknown>>
 

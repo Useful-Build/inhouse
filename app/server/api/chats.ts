@@ -155,10 +155,10 @@ export function historyCursor(c: HandlerContext): number | null | { error: Respo
  * A page of `ownerId`'s chat's history (`pos DESC`), the files its turns saved and the question cards owed to them, with
  * the chat: one D1 batch (db/chats.ts `page`). Null when the chat isn't there or isn't `ownerId`'s.
  */
-export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null } | null> {
+export async function historyPage(stores: ReturnType<typeof storesOf>, chatId: string, ownerId: string, before: number | null): Promise<{ chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; nextCursor: string | null; slack: string | null | undefined } | null> {
   const page = await stores.chats.page(chatId, ownerId, before, HISTORY_PAGE)
   if (!page) return null
-  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`) }
+  return { chat: page.chat, messages: page.messages, files: page.files, nextCursor: page.next === null ? null : encodeCursor(`p${page.next}`), slack: page.slack }
 }
 
 /** The owner's own chat for a write (25, 26, 177), or the 404 answer; `requireObject` passed. */

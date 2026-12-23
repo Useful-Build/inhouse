@@ -84,6 +84,18 @@ beforeEach(async () => {
   admitWith = () => ({ toolUseId: fresh('tu'), jobId: null })
 })
 
+describe('in a chat others read', () => {
+  it("shows and takes back this chat's approvals only, not what the person asked for elsewhere", async () => {
+    const elsewhere = await made(1, scope(ASKER, { chatId: 'c_m2e_dm' }))
+    const here = await made(2)
+    const shared = scope(ASKER, { othersRead: true })
+    expect((data(await call('approval_list', {}, shared)).approvals as { approval_id: string }[]).map(a => a.approval_id)).toEqual([here])
+    expect(data(await call('approval_get', { approval_id: elsewhere }, shared))).toMatchObject({ error: 'not_found' })
+    expect(data(await call('approval_withdraw', { approval_id: elsewhere }, shared))).toMatchObject({ error: 'not_found' })
+    expect((data(await call('approval_list', {}, scope())).approvals as unknown[])).toHaveLength(2)
+  })
+})
+
 describe('approval_request (failures 1, 2, 6)', () => {
   it('makes one waiting card through ask_only, says so in fixed words, and audits ids only', async () => {
     const mark = await lastLineId(db)

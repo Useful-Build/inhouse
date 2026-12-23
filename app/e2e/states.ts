@@ -400,7 +400,23 @@ export const STATES: UiState[] = [
   },
   page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-approvals-loading', 'Loading', '#/approvals', 'Reading your tools', true),
-  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
+  // Tools > Slack as an Admin sees it on, and as someone who hasn't linked their account, with the picker open: a shared channel can't be picked.
+  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Linked as Sam Mercer', true),
+  {
+    name: 'act-slack-link', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Unlink' }).click()
+      await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
+      await pointerAway(page)
+    },
+  },
+  {
+    name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    act: async page => {
+      await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
+      await expect(page.getByRole('option', { name: '#supplier-kestrel' })).toBeVisible()
+    },
+  },
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),

@@ -170,7 +170,7 @@ export interface CoreDeps {
    * what the brand has then: the team's and the owner's own private ones, the team's only for a run with no
    * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
    */
-  brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
+  brandSkills: (ownerId: string, chatId: string) => Promise<BrandSkillFile[]>
   /** The seed tasks the registry declares (`registrySeeds(taskHandlers)`), ensured by `ensureSeeds()` (PR 5, ask D). */
   taskSeeds: readonly { id: string; kind: string }[]
   /** Every stored chat event, for the sockets. */

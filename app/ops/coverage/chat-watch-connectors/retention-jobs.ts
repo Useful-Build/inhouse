@@ -422,6 +422,8 @@ export const SERVED_BY: Readonly<Record<string, string>> = {
   chat_messages: 'chats',
   'sessions/': 'chats',
   'files/': 'chats',
+  slack_threads: 'chats',
+  slack_posts: 'chats',
   notice_reads: 'notices',
   library_marks: 'library_uploads',
   'library/': 'library_uploads',

@@ -217,8 +217,7 @@ export class PromptCopy {
   /**
    * What a turn's tool servers list, hashed (`RunStart.toolStamp`): the copy's accounts and the acting member's lists,
    * the brand's operations, the turn's switched-off connections and this Worker's version (its own servers' words). Every
-   * change to any of them changes it. A person's turn acts as its owner; a routine's turn (owned by the routine principal)
-   * acts as the member `acting` resolves, as the egress does (routines/acting.ts `actingMemberFor`), or as no one (the
+   * change to any of them changes it. A turn acts as the member `acting` resolves (its owner without one), as the egress does (routines/acting.ts `actingMemberFor`), or as no one (the
    * brand's own lists). Undefined, so the runner reads the lists as before: a routine's turn with no `acting`, a copy
    * without them yet, a change whose refresh hasn't answered, or a read that failed (logged). A change the hub made with
    * no notice reaches the stamp one turn late; the hub still checks every call.
@@ -228,11 +227,8 @@ export class PromptCopy {
     acting?: () => Promise<string | null>,
   ): Promise<string | undefined> {
     try {
-      let member = run.ownerId
-      if (run.ownerId === SYSTEM_MEMBER_ID) {
-        if (acting === undefined) return undefined
-        member = (await acting()) ?? BRAND
-      }
+      if (acting === undefined && run.ownerId === SYSTEM_MEMBER_ID) return undefined
+      const member = acting === undefined ? run.ownerId : (await acting()) ?? BRAND
       // The start's refresh reads this member again, so a change the hub made with no notice (a deploy) is in the next stamp.
       this.#members.add(member)
       if (!(await this.#afterChange())) return undefined

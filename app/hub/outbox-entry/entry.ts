@@ -16,9 +16,10 @@ import { hubError } from '../index/errors'
 import { CONNECTION_ACCOUNT_ID } from '../index/schemas'
 import { log } from '../index/log'
 import { safeError } from '../../server/safe-error'
-import { flushTestLogs, signInFor } from '../signin/signin'
+import { flushTestLogs, signInFor, upstreamFor } from '../signin/signin'
 import { writeSideFor } from '../packs/writes'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
+import { slackBot, type SlackBotEnv } from '../connectors/slack/bot'
 import type { McpWriteInput } from '../connections/write-call'
 import {
   mcpWriteVia, runWriteAction, shopifyWriteVia,
@@ -42,7 +43,8 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
       // A malformed account id wakes no object.
       slackChannelPost: (input: WriteOperationInput) =>
         CONNECTION_ACCOUNT_ID.test(input.accountId)
-          ? postSlackOutboxAction(signInFor(this.env, input.accountId) as unknown as SlackOutboxStub, input)
+          ? postSlackOutboxAction(signInFor(this.env, input.accountId) as unknown as SlackOutboxStub, input, async post =>
+            slackBot({ env: this.env as unknown as SlackBotEnv, upstream: await upstreamFor(this.env), nowMs: Date.now }, { do: 'post', ...post }))
           : Promise.resolve({ ok: false, error: hubError('invalid_args', 'accountId'), sent: 'no' }),
       // The connection's own object runs the write (connections/write-call.ts), its pins checked
       // there against the record now.

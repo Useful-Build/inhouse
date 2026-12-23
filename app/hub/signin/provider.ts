@@ -1,7 +1,7 @@
 // The read provider a client credentials account signs in and reads through. The core owns this
 // interface; a pack's connector module carries its `provider` (connectors/index.ts's list), and signin.ts hands it to
 // SignInCore through SignInDeps. The core never imports a provider's file.
-import type { HubErrorCode, HubResult } from '../index/contract'
+import type { HubErrorCode, HubResult } from '../index/contract.js'
 
 /** The hub's one way out to an upstream (signin.ts `upstreamFor`; tests pass their own). */
 export type Upstream = (req: Request) => Promise<Response>
