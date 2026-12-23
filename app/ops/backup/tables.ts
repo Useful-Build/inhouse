@@ -87,6 +87,9 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'snapshot', after: ['members'] },
   { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot' },
   { name: 'stock_levels', orderBy: ['variant_id'], mode: 'snapshot' },
+  // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
+  { name: 'purchase_orders', orderBy: ['number'], mode: 'snapshot', after: ['members'] },
+  { name: 'purchase_order_lines', orderBy: ['order_number', 'variant_id'], mode: 'snapshot', after: ['purchase_orders'] },
   // 0912: a row per valid run of the check (up to four a day), never updated.
   { name: 'today_picks', orderBy: ['slot_key'], mode: 'insert_only', createdColumn: 'created_at_ms' },
   // `activity_no_update` refuses every UPDATE (0230).

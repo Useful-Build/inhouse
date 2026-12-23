@@ -92,6 +92,9 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   product_supply: { action: 'keep', why: 'the brand\'s own facts about buying its products: set_by is pseudonymous', kept: ['set_by'] },
   stock_sales_days: { action: 'keep', why: 'units ordered by variant and day: no person data' },
   stock_levels: { action: 'keep', why: 'stock by variant: no person data' },
+  // 0944: the brand's own orders; who approved and closed one are pseudonymous ids.
+  purchase_orders: { action: 'keep', why: 'the brand\'s own purchase orders: created_by and closed_by are pseudonymous', kept: ['created_by', 'closed_by'] },
+  purchase_order_lines: { action: 'keep', why: 'products, quantities and unit costs: no person data' },
   // 0912: the picked questions, fixed texts and short store figures, no person data.
   today_picks: { action: 'keep', why: 'the day\'s picked questions: fixed texts and store figures, no person data' },
   // Ids render as "A former member" once the member row is pseudonymised.

@@ -2,7 +2,7 @@
 import type { MessagePart } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
-import type { ChatEvent, SendTurnResult, TurnTiming, WorkerEnd } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, SendTurnResult, TurnFile, TurnTiming, WorkerEnd } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { Read } from './start-read.ts'
@@ -226,6 +226,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     }
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
     this.changed(['approvals', 'notifications'], null, chatId)
+  }
+
+  fileMade(chatId: string, file: TurnFile): void {
+    this.chatEvent(chatId, { type: 'file', ...file })
+    this.changed(['library', 'activity'], null)
   }
 
   /**

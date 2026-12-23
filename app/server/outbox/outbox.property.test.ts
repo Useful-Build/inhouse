@@ -18,6 +18,7 @@ import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { WriteResult } from '../../hub/index/contract.ts'
+import type { HubOperationKey } from '../../shared/packs/installed.ts'
 import { runBatch } from '../db/sql.ts'
 import { insertGrant } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
@@ -264,7 +265,7 @@ async function runSequence(steps: Step[]): Promise<number> {
         // After the call: the effect happened at the tool, and the process died before the result was saved.
         if (s.at === 'after_call' && row?.stamp === stamp) {
           current = 'ok'
-          await hub.gateway.runAction({ actionId: id, attempt: row.attempt, requestId: stamp, accountId: row.account_id, expect: { connectedAtMs: row.account_gen }, operation: row.operation, args: JSON.parse(row.args_json) })
+          await hub.gateway.runAction({ actionId: id, attempt: row.attempt, requestId: stamp, accountId: row.account_id, expect: { connectedAtMs: row.account_gen }, operation: row.operation as HubOperationKey, args: JSON.parse(row.args_json) })
         }
         break
       }

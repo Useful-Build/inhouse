@@ -2,15 +2,17 @@
 // order how many, all worked out in code), and `supply_save` keeps what a person said about buying products. Any member's
 // or Admin's chat may do both; a routine's own run (`m_system`) only reads, since a fact must be somebody's word.
 import { z } from 'zod'
-import { SUPPLY_FACTS, lineOf, orderFirst } from '../../../../shared/reorder.ts'
+import { SUPPLY_FACTS, lineOf, orderFirst, orderName } from '../../../../shared/reorder.ts'
 import type { SupplyFact } from '../../../../shared/reorder.ts'
 import { currencyDigits } from '../../../../shared/currency-digits.ts'
 import type { Money } from '../../../../shared/contract/common.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
+import { closeOrder } from '../../../stock/on-order.ts'
 import { newestStockRead } from '../../../stock/plan.ts'
 import type { StockedVariant } from '../../../stock/plan.ts'
 import { saveSupply } from '../../../stock/supply.ts'
 import { brandZone } from '../../../today/result.ts'
+import { recordActivity } from '../../../activity/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
 
@@ -56,6 +58,7 @@ function rowOf(today: string, v: StockedVariant) {
     ...(v.tracked ? {
       available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
       order_by: line.orderBy, order_quantity: line.quantity, order_cost: line.cost && amountOf(line.cost), time_to_order: due,
+      ...(line.overdue === undefined ? {} : { overdue_order: { order: orderName(line.overdue.order), expected_on: line.overdue.expectedOn } }),
     } : { stock_tracked: false }),
   }
 }
@@ -77,7 +80,11 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
       const text = `${products.length} of ${found.length} products that sold in the last 14 days, the one to order first on top, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
-      return answer(text, { as_of: read.today, total: found.length, products, ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
+      const orders = read.orders.map(o => ({
+        order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
+      }))
+      return answer(text, { as_of: read.today, total: found.length, products, ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
     },
   }),
   supply_save: tool({
@@ -93,6 +100,19 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const o = await saveSupply(deps.db, input, scope)
       if ('why' in o) return refusal('invalid', `Nothing was saved. ${o.why}`)
       return answer(`Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`, { saved: o.saved })
+    },
+  }),
+  purchase_order_close: tool({
+    input: z.strictObject({
+      order: z.string().regex(/^PO-[1-9][0-9]{0,8}$/).describe('The order, such as PO-7.'),
+      why: z.enum(['arrived', 'not_sent', 'cancelled']).describe('What the person said: its stock came in, they never sent it, or it was cancelled.'),
+    }),
+    async call(a, scope, deps) {
+      if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', "Not closed: only a person can say what became of an order, so a routine can't close one.")
+      const number = Number(a.order.slice('PO-'.length))
+      if (!(await closeOrder(deps.db, number, a.why, scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
+      await deps.db.batch([recordActivity(deps.db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: scope.memberId, atMs: scope.nowMs }, { source: 'supply', key: a.order })])
+      return answer(`${a.order} is closed. Its units no longer count as on their way, and the next store check works out what to order without them.`, { order: a.order, why: a.why })
     },
   }),
 }

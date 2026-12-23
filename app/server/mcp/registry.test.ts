@@ -23,7 +23,7 @@ const THE_20 = [
   // A job a connected tool started comes back to the chat.
   'check_back',
   // What to reorder, and what a person said about buying it.
-  'supply_get', 'supply_save',
+  'supply_get', 'supply_save', 'purchase_order_close',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
@@ -48,7 +48,7 @@ describe('the inhouse tool registry', () => {
       memory_save: ['memory'], memory_update: ['memory'], memory_forget: ['memory'],
       approval_withdraw: ['approvals', 'problems', 'activity'],
       routine_create: ['routines'], routine_update: ['routines', 'meta'], routine_delete: ['routines'], routine_run_now: ['routines'],
-      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'], supply_save: ['activity', 'problems'],
+      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'], supply_save: ['activity', 'problems'], purchase_order_close: ['activity', 'problems'],
     })
     for (const t of INHOUSE_TOOLS.filter(x => x.annotations.readOnlyHint)) expect(t.changes, t.name).toEqual([])
   })

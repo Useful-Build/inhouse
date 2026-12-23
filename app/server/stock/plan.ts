@@ -5,6 +5,8 @@ import type { Money } from '../../shared/contract/common.ts'
 import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
 import { intlZone } from '../routines/slots.ts'
 import type { StockedItem, SupplyFact } from '../../shared/reorder.ts'
+import { onOrder, openOrders } from './on-order.ts'
+import type { OpenOrder } from './on-order.ts'
 
 /** The date a check's stock is counted from, for its reads and its end alike: the brand's day when it was claimed. */
 export const checkDay = (tz: string, claimedAtMs: number): string => intlZone(tz)(claimedAtMs).date
@@ -30,8 +32,8 @@ export interface StockedVariant extends StockedItem {
   tracked: boolean
   saved: Partial<Record<SupplyFact, SavedFact>>
 }
-/** The brand's local date the reads count from, and every variant sold in the 14 days before it that is still for sale. */
-export interface StockRead { today: string; variants: StockedVariant[] }
+/** The brand's local date the reads count from, every variant sold in the 14 days before it that is still for sale, and our open purchase orders. */
+export interface StockRead { today: string; variants: StockedVariant[]; orders: OpenOrder[] }
 
 interface LevelRow { variant_id: string; gone: number; sku: string | null; title: string; tracked: number; available: number; incoming: number; vendor: string | null; unit_cost_minor: number | null; currency: string; read_at_ms: number }
 
@@ -51,15 +53,16 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   if (levels.results.length < sold.size) return null
   const saved = new Map<string, StockedVariant['saved']>()
   for (const f of facts.results) saved.set(f.variant_id, { ...saved.get(f.variant_id), [f.fact]: { value: JSON.parse(f.value_json), by: f.set_by, atMs: f.set_at_ms } })
+  const orders = await openOrders(db, tz, today)
   return {
-    today,
+    today, orders,
     variants: levels.results.filter(l => l.gone === 0).map(l => {
       const own = saved.get(l.variant_id) ?? {}
       const said = <T>(fact: SupplyFact, shopify: T | null): T | null => (own[fact]?.value as T | undefined) ?? shopify
+      const { ordered, overdue } = onOrder(orders, l.variant_id, today)
       return {
         variantId: l.variant_id, sku: l.sku, title: l.title, tracked: l.tracked === 1, readAtMs: l.read_at_ms, saved: own,
-        // Our own open purchase orders count in `ordered`; there are none yet.
-        stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered: 0 },
+        stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered }, ...(overdue === null ? {} : { overdue }),
         supply: {
           supplier: said('supplier', l.vendor), deliveryDays: said('delivery_days', null), minOrder: said('min_order', null), packSize: said('pack_size', null),
           unitCost: said<Money>('unit_cost', l.unit_cost_minor === null ? null : { minor: l.unit_cost_minor, currency: l.currency }),

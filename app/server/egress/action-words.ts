@@ -1,6 +1,7 @@
 // What the agent reads about an action it asked for, in server words: a refusal before any card, where the card stands, and
 // what came of it. Used by the actions route (actions.ts), a script's proposals and the approval tools.
 import type { ActionState } from '../../shared/contract/actions.ts'
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { WENT_OUT_FAILED } from '../do/brand-agent/invocations.ts'
 import { itemState } from '../outbox/card.ts'
 import { stepsOfOne } from '../outbox/group/read.ts'
@@ -10,6 +11,7 @@ import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
 import { failedForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
+import { ORDER_NEXT } from '../prompt/outcome.ts'
 import { stepsWords } from '../prompt/steps.ts'
 import { trustAdvice } from './arg-guard.ts'
 import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
@@ -21,6 +23,9 @@ export const ACTION_WORDS = {
   sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
   /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
   sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
+  /** A purchase order: made here, so it never "goes out", and the message to its supplier is still to write. */
+  orderMade: (ref: string) => `Done. ${ref} Its file is in this task and the Library. ${ORDER_NEXT}.`,
+  orderFailed: "The order wasn't made, and nothing was saved.",
   denied: 'The person said no.',
   /** A No with a change asked for: the approver's words, credited to them. */
   changeAsked: (note: string, laterWait: boolean) => `It didn't go out. ${changeAskedWords(note, laterWait)}`,
@@ -124,6 +129,8 @@ const toolErrored = (resultJson: string | null): boolean => resultJson !== null 
 export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean => row.state === 'sent' && toolErrored(row.result_json)
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
+  if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
+  if (row.operation === OWN_OPERATION && row.state === 'failed') return ACTION_WORDS.orderFailed
   const part = row.state === 'needs_check' || row.state === 'sent' ? partForAgent(row.result_json) : null
   if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {

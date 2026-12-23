@@ -35,8 +35,8 @@ export const ResultsFoundSchema = z.object({
   run: RunRefSchema.optional(),
 })
 
-/** Money on real records, by what it was for and its currency. Never an estimate. */
-export const RESULTS_MONEY = ['refunds'] as const
+/** Money on real records, by what it was for and its currency. Never an estimate. A purchase order's is what the brand agreed to buy: Inhouse pays nobody. */
+export const RESULTS_MONEY = ['refunds', 'purchase_orders'] as const
 export type ResultsMoney = (typeof RESULTS_MONEY)[number]
 
 /** What became of the changes one yes covered, record by record. They add up to `approved`. */
@@ -57,7 +57,7 @@ export const ResultsChangeSchema = z.object({
   at: InstantSchema,
   by: MemberIdSchema,
   ...ChangeCounts,
-  /** Money that moved by it: what for, how many times, and the amount for a viewer who may open the card. */
+  /** Money it moved or committed: what for, how many times, and the amount for a viewer who may open the card. */
   money: z.array(z.object({ what: z.enum(RESULTS_MONEY), currency: z.string(), count: z.number().int().positive(), total: MoneySchema.optional() })),
   /** The task it was asked in: the asker's own only. */
   taskId: ChatIdSchema.nullable(),

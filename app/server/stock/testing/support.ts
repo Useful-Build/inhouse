@@ -1,7 +1,11 @@
 // Finished stock reads as the `stock-reads` task leaves them, for tests of what comes after it.
 import { env } from 'cloudflare:workers'
 import { SOLD_DAYS, plusDays } from '../../../shared/reorder.ts'
+import type { KeyedBucket } from '../../db/r2-keys.ts'
+import { sendAction } from '../../outbox/dispatch.ts'
+import { fresh, notices } from '../../outbox/test-support.ts'
 import { brandZone } from '../../today/result.ts'
+import { makeOrder } from '../orders.ts'
 import { checkDay } from '../plan.ts'
 
 const db = env.DB
@@ -28,3 +32,8 @@ export async function readStock(claimedAtMs: number, stock: readonly StockOf[] =
       .bind(variant(s.id), s.gone ? 1 : 0, s.sku === undefined ? `SKU-${s.id}` : s.sku, s.title ?? `Item ${s.id}`, s.tracked === false ? 0 : 1, s.available, s.incoming ?? 0, s.vendor ?? null, s.cost ?? null, currency, claimedAtMs)),
   ])
 }
+
+/** An approved purchase order made as BrandAgent's send task would, with no hub to reach. */
+export const sendOrder = (id: string, nowMs: number, bucket: Pick<KeyedBucket, 'put'> = env.FILES) => sendAction(id, {
+  db, nowMs, hub: null, own: async row => (await makeOrder({ db, bucket, nowMs }, row)).answer, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 },
+})

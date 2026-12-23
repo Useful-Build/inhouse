@@ -5,7 +5,7 @@
 import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
 import { settingLabel, settingSpec } from './contract/settings.ts'
 import { PROBLEM_KINDS } from './contract/today-kinds.ts'
-import { isCeilingOperation, operationData, type WriteOperationKey } from './packs/installed.ts'
+import { isCeilingOperation, operationData, OWN_OPERATION, type WriteOperationKey } from './packs/installed.ts'
 
 export interface AuditText {
   what: string
@@ -97,9 +97,12 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  * every audit line has said them; and its old `ceiling.changed` lines say only the one limit it had.
  */
 const CONNECTED_TOOL_WORDS = 'Use a write tool in a connected tool'
+/** Inhouse's own operation has no data either: a purchase order it keeps, which sends and pays nothing. */
+export const OWN_WORDS = 'Make a purchase order'
 const CONNECTED_TOOL_LIMITS = { perDay: false, batch: false, money: false } as const
 /** What an operation does and in which tool, as the audit line says it (its title from the operation's data). A title that already ends with its tool ("Post messages to Slack") isn't said twice. */
 const operation = (op: WriteOperationKey) => {
+  if (op === OWN_OPERATION) return OWN_WORDS
   if (!isCeilingOperation(op)) return CONNECTED_TOOL_WORDS
   const d = operationData(op)
   return d.title.endsWith(d.toolLabel) ? d.title : `${d.title} in ${d.toolLabel}`
@@ -123,7 +126,7 @@ const GUARDRAIL: Record<string, string> = {
 /** Settings' words for a change that affects a customer who isn't told of it. */
 const NOT_TOLD = 'it affects a customer'
 const guardrailWords = (guardrail: string, op: WriteOperationKey): string | undefined =>
-  guardrail === 'customer' && isCeilingOperation(op) && operationData(op).customerNotTold ? NOT_TOLD : GUARDRAIL[guardrail]
+  op === OWN_OPERATION && guardrail === 'money' ? 'it commits the brand to a purchase' : guardrail === 'customer' && isCeilingOperation(op) && operationData(op).customerNotTold ? NOT_TOLD : GUARDRAIL[guardrail]
 const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
