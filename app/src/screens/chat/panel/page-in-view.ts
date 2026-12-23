@@ -2,12 +2,13 @@
 const READING_LINE = 1 / 3
 
 /**
- * The page (from 1) a scrolled PDF is on: the last one whose top is above the reading line, or the last page of all at
- * the end of the scroll (a short last page never gets up to the line). `tops` are the pages' tops from the view's top,
- * in order; `left` is how far the view can still scroll.
+ * The page (from 1) a scrolled PDF is on: the first at the start of the scroll and the last at its end, where short pages
+ * share a screen and never cross the reading line, and between them the last one whose top is above that line. `tops`
+ * are the pages' tops from the view's top, in order. Pages that all fit with no scroll are on the first.
  */
-export function pageInView(tops: readonly number[], height: number, left: number): number {
-  // Zoomed, a view at its end can report a fraction of a pixel left.
-  if (left <= 1) return tops.length
-  return Math.max(1, tops.filter(top => top <= height * READING_LINE).length)
+export function pageInView(tops: readonly number[], view: { scrollTop: number; clientHeight: number; scrollHeight: number }): number {
+  // Zoomed, a view at either end can report a fraction of a pixel left.
+  if (view.scrollTop <= 1) return 1
+  if (view.scrollHeight - view.clientHeight - view.scrollTop <= 1) return tops.length
+  return Math.max(1, tops.filter(top => top <= view.clientHeight * READING_LINE).length)
 }

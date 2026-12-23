@@ -3,7 +3,7 @@
 // (no address for PDF.js to fetch), no links or form fields (the annotation layer is off), and PDF.js set up as pdfjs.ts
 // says (no WebAssembly, fonts and character maps from the app's own origin). A page is drawn when it comes near the view; past PDF_PAGES_SHOWN the panel stops.
 // Under the pages, a footer steps through them. A deck (`preview`) shows the PDF the runner made of it (route 174), in this same view.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Document, Page } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { agent } from '../../../agent'
@@ -96,25 +96,30 @@ export default function PdfView({ fileId, name, preview = false, source }: { fil
   // tell them apart and Next would never reach the end.
   const stepped = useRef(false)
   const readerScrolls = () => { stepped.current = false }
-  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
-  if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
-  const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   const pagesIn = () => [...ref.current?.querySelectorAll<HTMLElement>('[data-pdf-page]') ?? []]
-  const onScroll = () => {
-    const view = ref.current
-    if (!view || stepped.current || shown === 0) return
+  const follow = () => {
+    const view = ref.current, pages = pagesIn()
+    if (!view || stepped.current || pages.length === 0) return
     const top = view.getBoundingClientRect().top
-    setPage(pageInView(pagesIn().map(p => p.getBoundingClientRect().top - top), view.clientHeight, view.scrollHeight - view.clientHeight - view.scrollTop))
+    setPage(pageInView(pages.map(p => p.getBoundingClientRect().top - top), view))
   }
+  const showPage = (n: number, behavior: ScrollBehavior) => pagesIn()[n - 1]?.scrollIntoView({ block: 'start', behavior })
   const stepTo = (n: number) => {
     stepped.current = true
     setPage(n)
-    pagesIn()[n - 1]?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    showPage(n, prefersReducedMotion() ? 'auto' : 'smooth')
   }
+  // Pages redrawn at another width (full screen, a drag of the panel's edge) move under a scroll that stays put: the page
+  // stepped to comes back into view, and otherwise the footer reads the page again.
+  const resized = useEffectEvent(() => { if (stepped.current) showPage(page, 'auto'); else follow() })
+  useEffect(() => { resized() }, [width])
+  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
+  if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
+  const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* A PDF's white pages run on as one sheet, a hairline between two; a deck's slides stand apart, each in its frame. */}
-      <div ref={ref} data-pdf-view onScroll={onScroll} onWheel={readerScrolls} onPointerDown={readerScrolls} onTouchMove={readerScrolls} onKeyDown={readerScrolls}
+      <div ref={ref} data-pdf-view onScroll={follow} onWheel={readerScrolls} onPointerDown={readerScrolls} onTouchMove={readerScrolls} onKeyDown={readerScrolls}
         className={cn('min-h-0 flex-1 overflow-auto', preview && 'px-4.5 pt-1 pb-4.5')}>
         {file.state === 'loading' || width === 0 ? <PreviewLoading /> : (
           // Not through Suspense (react-pdf's default): a PDF that won't open would be thrown to the chat's error boundary

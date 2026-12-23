@@ -1,12 +1,22 @@
 import { expect, test } from 'vitest'
 import { pageInView } from './page-in-view'
 
-test('the page in view is the last one past the top third, and the last page at the end of the scroll', () => {
-  expect(pageInView([0, 900, 1800], 600, 2100)).toBe(1)
-  expect(pageInView([-600, 300, 1200], 600, 1500)).toBe(1)
-  expect(pageInView([-700, 200, 1100], 600, 1400)).toBe(2)
-  // Slides shorter than the view: at the end, the last one sits below the line.
-  expect(pageInView([-1600, -1200, -800, -400, 0, 400], 800, 0)).toBe(6)
-  // Pulled past its start (a rubber band), it's still on the first page.
-  expect(pageInView([250, 1150], 600, 1400)).toBe(1)
+/** `count` pages of `height` px, a view of `clientHeight` scrolled to `scrollTop`. */
+const at = (scrollTop: number, { count, height, clientHeight }: { count: number; height: number; clientHeight: number }) =>
+  pageInView(Array.from({ length: count }, (_, i) => i * height - scrollTop), { scrollTop, clientHeight, scrollHeight: Math.max(clientHeight, count * height) })
+
+test('a page counts as the one in view once its top passes the top third', () => {
+  const pdf = { count: 3, height: 900, clientHeight: 600 }
+  expect(at(0, pdf)).toBe(1)
+  expect(at(600, pdf)).toBe(1)
+  expect(at(750, pdf)).toBe(2)
+  expect(at(2100, pdf)).toBe(3)
+})
+
+test('slides that share a screen: the first at the start, the last at the end, and the first when nothing scrolls', () => {
+  const deck = { count: 6, height: 175, clientHeight: 800 }
+  expect(at(0, deck)).toBe(1)
+  expect(at(250, deck)).toBe(6)
+  expect(at(100, deck)).toBe(3)
+  expect(at(0, { ...deck, count: 4 })).toBe(1)
 })

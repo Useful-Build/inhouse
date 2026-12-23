@@ -315,6 +315,12 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(slides).toContainText('Page 6 of 6')
   await slides.getByRole('button', { name: 'Previous page' }).click()
   await expect(slides).toContainText('Page 5 of 6')
+  // At another width the slides are redrawn; the one stepped to stays in view.
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(panel.getByRole('group', { name: 'Page 5 of weekly-numbers.pptx' })).toBeInViewport({ ratio: 0.5 })
+  await expect(slides).toContainText('Page 5 of 6')
+  await panel.getByRole('button', { name: 'Exit full screen' }).click()
+  await expect(panel.getByRole('group', { name: 'Page 5 of weekly-numbers.pptx' })).toBeInViewport({ ratio: 0.5 })
   await page.screenshot({ path: test.info().outputPath('side-panel-slides.png') })
   const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
   await last.scrollIntoViewIfNeeded()
